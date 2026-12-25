@@ -13,16 +13,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-public func editAccountUpdateBirthday(_ date: Date, context: any AccountContextProtocol) {
-    let window = context.window
-    _ = (context.engine.accountData.updateBirthday(birthday: date.birthday) |> deliverOnMainQueue).startStandalone(error: { [weak context, weak window] error in
-        guard let context, let window, context.window === window else { return }
-        SettingsNotices.show("toast", [error == .flood ? "birthdayFlood" : "failed"], context: context)
-    }, completed: { [weak context, weak window] in
-        guard let context, let window, context.window === window else { return }
-        SettingsNotices.show("toast", ["birthdaySaved"], context: context)
-    })
-}
 public final class ProfileMedia: LoomBoundLibrary {
     public convenience init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }

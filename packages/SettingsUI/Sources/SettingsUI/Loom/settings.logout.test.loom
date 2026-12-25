@@ -11,6 +11,13 @@ test "each option closes the sheet and opens its page" {
     expectCall("ui.closeModals", count: 3)
 }
 
+test "a quick double press asks once" {
+    handle("primary")
+    handle("primary")
+    advance(200)
+    expectCall("ui.confirm", count: 1)
+}
+
 test "without room for another account the add option is gone" {
     scenario("noAdd")
     expect(!element("addAccount").exists)

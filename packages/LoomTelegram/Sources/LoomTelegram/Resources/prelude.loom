@@ -625,10 +625,6 @@ component RichFieldInput(placeholder, value, options, limit, id, fill = "clear")
 component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)
 }
-component RichTextInput(placeholder, text, options) {
-    TextField(placeholder, text: text)
-        .rich(options)
-}
 component SearchRow(text, id = "search", placeholder = "") {
     HStack(spacing: 0) {
         SearchInputFrame(placeholder: placeholder == "" ? l10n("SearchField.Search") : placeholder, filled: text != "") {

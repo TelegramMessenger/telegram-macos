@@ -1,0 +1,32 @@
+func videoRowWidth(width) = min(width - 32, 440)
+func videoIcon(asset, on) = "theme:" + asset + (on ? ":#2ea6ff" : ":white")
+
+func videoFittedSize(width, height, chromeHeight, contentWidth, contentHeight) {
+    let w = max(1, contentWidth)
+    let h = max(1, contentHeight)
+    let scale = min(max(1, width - 48) / w, max(1, height - chromeHeight) / h)
+    return ["width": floor(w * scale), "height": floor(h * scale)]
+}
+
+component VideoGlassIcon(id, image, label) {
+    CanvasAction(variant: .overlay, image: image).id(id).accessibility(label, role: "button")
+}
+
+component VideoRoundIcon(id, image, label, kind) {
+    CanvasAction(variant: .tool, image: image, kind: kind).id(id).accessibility(label, role: "button")
+}
+
+component VideoModalLayout(width) {
+    let row = videoRowWidth(width)
+    VStack(spacing: 0, alignment: .center) {
+        content
+        ZStack {
+            HStack(spacing: 0) {
+                VideoRoundIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"), kind: "cancel").onTap { emit("cancel") }
+                Spacer()
+                VideoRoundIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done").onTap { emit("done") }
+            }.frame(width: row, height: 40)
+            HStack(spacing: 10) { slot actions }.frame(height: 40)
+        }.frame(width: row, height: 40).margin(top: 16, bottom: 16)
+    }.fillWidth().fillHeight()
+}

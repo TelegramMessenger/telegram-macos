@@ -28,6 +28,12 @@ public final class WindowsSecrets: PlatformSecrets {
         self.protection = protection
     }
 
+    public func services(prefix: String) throws -> [String] {
+        try lock.withLock {
+            Set(try records().map(\.record.service).filter { $0.utf8.starts(with: prefix.utf8) }).sorted()
+        }
+    }
+
     public func accounts(service: String) throws -> [String] {
         try lock.withLock { try records().filter { $0.record.belongs(to: service) }.map(\.record.account).sorted() }
     }
@@ -58,8 +64,8 @@ public final class WindowsSecrets: PlatformSecrets {
 
     public func remove(service: String, account: String) throws {
         try lock.withLock {
-            for found in try records() where found.record.belongs(to: service, account) {
-                do { try FileManager.default.removeItem(at: found.file) } catch { throw PlatformSecretsError.failed }
+            while let file = try matches(service, account).first?.file {
+                do { try FileManager.default.removeItem(at: file) } catch { throw PlatformSecretsError.failed }
             }
         }
     }
@@ -69,18 +75,34 @@ public final class WindowsSecrets: PlatformSecrets {
     }
 
     private func find(_ service: String, _ account: String) throws -> (file: URL, record: Record)? {
-        try records().first { $0.record.belongs(to: service, account) }
+        let found = try matches(service, account)
+        guard found.count < 2 else { throw PlatformSecretsError.failed }
+        return found.first
+    }
+
+    private func matches(_ service: String, _ account: String) throws -> [(file: URL, record: Record)] {
+        let files = try files()
+        let found = files.compactMap { found in found.record.map { (file: found.file, record: $0) } }.filter { $0.record.belongs(to: service, account) }
+        guard !found.isEmpty || files.allSatisfy({ $0.record != nil }) else { throw PlatformSecretsError.failed }
+        return found
     }
 
     private func records() throws -> [(file: URL, record: Record)] {
+        try files().map { found in
+            guard let record = found.record else { throw PlatformSecretsError.failed }
+            return (found.file, record)
+        }
+    }
+
+    private func files() throws -> [(file: URL, record: Record?)] {
         guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
         do {
             return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == Self.fileExtension }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
-                .compactMap { file in
+                .map { file in
                     let data = try Data(contentsOf: file)
-                    return (try? PropertyListDecoder().decode(Record.self, from: data)).map { (file, $0) }
+                    return (file, try? PropertyListDecoder().decode(Record.self, from: data))
                 }
         } catch {
             throw PlatformSecretsError.failed

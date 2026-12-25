@@ -1,6 +1,6 @@
 import Foundation
 import LoomAssetWire
-#if canImport(AppKit)
+#if canImport(AppKit) && !LOOM_PORTABLE
 import PlatformMac
 #endif
 import PlatformServices
@@ -1099,8 +1099,10 @@ extension RemoteWidgetRenderer {
     }
 
     public func snapshot(completion: @escaping (WidgetSandbox.PlatformImage?) -> Void) {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         completion(snapshot()?.nsImage)
+        #elseif canImport(AppKit)
+        completion(nil)
         #else
         completion(snapshot { data, layout in
             var pixels = Data(capacity: layout.width * 4 * layout.rows)

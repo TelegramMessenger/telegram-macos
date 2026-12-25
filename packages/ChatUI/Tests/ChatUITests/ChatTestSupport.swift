@@ -3,6 +3,7 @@ import Foundation
 import InputDataUI
 import LoomCompiler
 import LoomCore
+import LoomNavigation
 import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
@@ -17,9 +18,18 @@ extension TestWindow {
         #if canImport(AppKit)
         displayIfNeeded()
         #else
+        LoomHostMotion.advance(to: LoomHostMotion.now())
+        advanceScrolling(in: root)
         root.layoutSubtreeIfNeeded()
         #endif
     }
+
+    #if !canImport(AppKit)
+    private func advanceScrolling(in host: LoomHostView) {
+        (host as? LoomView)?.advanceScrolling()
+        host.subviews.forEach(advanceScrolling)
+    }
+    #endif
 
     func resize(to size: CGSize) {
         #if canImport(AppKit)
@@ -42,6 +52,8 @@ final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false
+    var tokenize: ((String) -> String?)?
+    func pasteToken(for text: String) -> String? { tokenize?(text) }
     init(_ kind: ChatCustomContentsKind) { self.kind = kind }
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
     func isStreaming(_ message: Message) -> Bool { streaming }

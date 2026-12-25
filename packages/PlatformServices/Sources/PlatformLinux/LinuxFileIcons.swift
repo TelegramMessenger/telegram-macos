@@ -69,6 +69,7 @@ enum LinuxFileIcons {
             let directory: Int
         }
 
+        private var suffixLengths = Set<Int>()
         private var rules: [String: [Rule]] = [:]
         private var extensions: [String: Extension] = [:]
 
@@ -87,13 +88,17 @@ enum LinuxFileIcons {
                         removed.insert(type)
                         continue
                     }
-                    let body = pattern.dropFirst(pattern.hasPrefix("*.") ? 2 : 0)
-                    guard !body.isEmpty, !body.contains(where: { "*?[\\/".contains($0) }) else { continue }
+                    let body = pattern.dropFirst(pattern.hasPrefix("*") ? 1 : 0)
+                    guard !body.isEmpty, pattern != "*.", !body.contains(where: { "*?[\\/".contains($0) }) else { continue }
                     let sensitive = fields.count > 3 && fields[3].split(separator: ",").contains("cs")
                     let rule = Rule(type: type, weight: weight, exact: sensitive ? pattern : nil, directory: index)
                     rules[pattern.lowercased(), default: []].append(rule)
-                    guard pattern.hasPrefix("*.") else { continue }
-                    let suffix = String(pattern.dropFirst(2))
+                    guard pattern.hasPrefix("*") else { continue }
+                    guard body.hasPrefix(".") else {
+                        suffixLengths.insert(body.count)
+                        continue
+                    }
+                    let suffix = String(body.dropFirst())
                     let candidate = sensitive ? suffix : suffix.lowercased()
                     if let current = extensions[type],
                        current.weight > weight || (current.weight == weight && current.directory <= index) { continue }
@@ -122,6 +127,9 @@ enum LinuxFileIcons {
             if literal && !name.contains("*") { consider(name) }
             if best == nil {
                 for dot in name.indices where name[dot] == "." { consider("*" + name[dot...]) }
+                if literal {
+                    for length in suffixLengths { consider("*" + name.suffix(length)) }
+                }
             }
             return type
         }

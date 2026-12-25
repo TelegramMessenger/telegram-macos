@@ -251,7 +251,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     public var fileDidUpdate:((TelegramMediaFile?)->Void)?
 
-    private var preview: LoomPixelImage? {
+    var preview: LoomPixelImage? {
         didSet {
             #if DEBUG
             if InlineStickerStats.enabled, oldValue !== preview {
@@ -439,37 +439,13 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.contentsScale = System.backingScale
     }
 
-    var testPreview: LoomPixelImage? {
-        get { preview }
-        set { preview = newValue }
-    }
-
-    var testHasAnimation: Bool {
-        return animation != nil
-    }
-
-    var testHasContextToken: Bool {
-        return contextToken != nil
-    }
+    var testHasContextToken: Bool { contextToken != nil }
 
     #if DEBUG
     static var testCachedContextCount: Int {
         return MultiTargetContextCache.count
     }
     #endif
-
-    func testSetAnimation(_ animation: LottieAnimation?, force: Bool = false) {
-        self.set(animation, force: force)
-    }
-
-    func testUpdateState(_ state: LottiePlayerState) {
-        self.updateState(state)
-    }
-
-    func testHandleWindowDetachedFrame() {
-        self.stopPlaybackPreservingAnimation()
-    }
-
 
     private func initialize() {
         #if DEBUG
@@ -520,7 +496,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private var animation: LottieAnimation?
+    var animation: LottieAnimation?
     private var sourceAnimation: LottieAnimation?
     public private(set) var playerState: LottiePlayerState? {
         didSet {
@@ -583,7 +559,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         }
     }
     private var releasedAfterFinish: Bool = false
-    private func stopPlaybackPreservingAnimation() {
+    func stopPlaybackPreservingAnimation() {
         if let contextToken = contextToken {
             MultiTargetContextCache.remove(contextToken.0, for: contextToken.1)
         }
@@ -592,7 +568,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.delayDisposable.set(nil)
     }
 
-    private func set(_ animation: LottieAnimation?, force: Bool = false) {
+    func set(_ animation: LottieAnimation?, force: Bool = false) {
         self.releasedAfterFinish = false
         self.animation = animation
         if let animation = animation {
@@ -630,7 +606,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         }
     }
 
-    private func updateState(_ state: LottiePlayerState) {
+    func updateState(_ state: LottiePlayerState) {
         self.playerState = state
 
         let holdsFinalFrame: Bool

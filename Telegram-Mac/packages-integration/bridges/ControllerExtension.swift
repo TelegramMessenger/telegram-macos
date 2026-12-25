@@ -8,7 +8,6 @@ import TelegramMedia
 #endif
 
 func installTelegramUtilsHooks() {
-    installTelegramContextHooks(.init(peerTitle: { $0.displayTitle }))
     #if SHARE
     TelegramUtilsHooks.install(.init(isLite: { _ in false }))
     #else

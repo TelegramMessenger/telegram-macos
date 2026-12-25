@@ -43,7 +43,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let codeSigning: PlatformCodeSigning = MacCodeSigning()
     public let blockCipher: PlatformBlockCipher? = MacBlockCipher()
     public var application: PlatformApplication { macApplication }
-    public var input: PlatformInput { macApplication }
+    public let input: PlatformInput
     public let glass: PlatformGlassFactory = MacGlassFactory()
     public let fonts: PlatformFonts = MacFonts()
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
@@ -60,6 +60,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
 
+    public init(input: PlatformInput? = nil) { self.input = input ?? macApplication }
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
     public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {

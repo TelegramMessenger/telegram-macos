@@ -1,0 +1,142 @@
+import Foundation
+import XCTest
+@testable import MiniAppSecurity
+
+final class MiniAppBridgeRulesTests: XCTestCase {
+    func testVerifyAgeNeverTrapsAndMatchesUsernameCaseInsensitively() {
+        XCTAssertFalse(MiniAppBridgeRules.isVerifyAgeBot(botUsername: nil, configuredUsername: ""))
+        XCTAssertFalse(MiniAppBridgeRules.isVerifyAgeBot(botUsername: "", configuredUsername: ""))
+        XCTAssertTrue(MiniAppBridgeRules.isVerifyAgeBot(botUsername: "VerifyBot", configuredUsername: "verifybot"))
+        XCTAssertFalse(MiniAppBridgeRules.isVerifyAgeBot(botUsername: "other", configuredUsername: "verifybot"))
+
+        for bad: [String: Any] in [
+            ["passed": true, "age": Double.nan], ["passed": true, "age": Double.infinity],
+            ["passed": true, "age": -Double.infinity], ["passed": true, "age": NSNumber(value: true)],
+            ["passed": NSNumber(value: 1), "age": 25.0],
+        ] {
+            XCTAssertNil(MiniAppBridgeRules.verifyAge(payload: bad, minimumAge: 18, isVerifyAgeBot: true))
+        }
+        XCTAssertNil(MiniAppBridgeRules.verifyAge(payload: ["passed": true, "age": 25.0], minimumAge: 18, isVerifyAgeBot: false))
+        XCTAssertEqual(MiniAppBridgeRules.verifyAge(payload: ["passed": true, "age": 1e20], minimumAge: 18, isVerifyAgeBot: true), true)
+        XCTAssertEqual(MiniAppBridgeRules.verifyAge(payload: ["passed": true, "age": -1e20], minimumAge: 18, isVerifyAgeBot: true), false)
+        XCTAssertEqual(MiniAppBridgeRules.verifyAge(payload: ["passed": true, "age": 18.0], minimumAge: 18, isVerifyAgeBot: true), true)
+        XCTAssertEqual(MiniAppBridgeRules.verifyAge(payload: ["passed": true, "age": 17.9], minimumAge: 18, isVerifyAgeBot: true), false)
+        XCTAssertEqual(MiniAppBridgeRules.verifyAge(payload: ["passed": false, "age": 30.0], minimumAge: 18, isVerifyAgeBot: true), false)
+    }
+
+    func testTelegramLinkRejectsHostSpoofingFragmentsAndControlChars() {
+        XCTAssertEqual(MiniAppBridgeRules.telegramLink(pathFull: "/durov?start=1", meUrlPrefix: "https://t.me/"), "https://t.me/durov?start=1")
+        XCTAssertEqual(MiniAppBridgeRules.telegramLink(pathFull: "/+invite", meUrlPrefix: "https://t.me"), "https://t.me/+invite")
+        for path in ["", "durov", "//evil.example/x", "@evil.example/x", "https://evil.example", "/a#b", "/a\nb", "/a b", "/a\u{00}", "/\\evil.example"] {
+            XCTAssertNil(MiniAppBridgeRules.telegramLink(pathFull: path, meUrlPrefix: "https://t.me/"), path)
+            XCTAssertNil(MiniAppBridgeRules.telegramLink(pathFull: path, meUrlPrefix: "https://t.me"), path)
+        }
+    }
+
+    func testOpenLinkBlocksDangerousSchemesAndPreservesValidExternalSchemes() {
+        XCTAssertEqual(
+            MiniAppBridgeRules.openLink(payload: ["url": "  https://example.org/a?x=1  ", "try_instant_view": true]),
+            MiniAppOpenLink(url: "https://example.org/a?x=1", scheme: "https", tryInstantView: true)
+        )
+        XCTAssertEqual(MiniAppBridgeRules.openLink(payload: ["url": "mailto:a@b.example"]), MiniAppOpenLink(url: "mailto:a@b.example", scheme: "mailto", tryInstantView: false))
+        XCTAssertEqual(MiniAppBridgeRules.openLink(payload: ["url": "https://example.org/my file.html"])?.scheme, "https")
+        for url in ["", "   ", "example.org/x", "javascript:alert(1)", "JAVASCRIPT:x", "data:text/html,x", "file:///etc/passwd", "vbscript:x", "blob:https://a/1", "about:blank", "https://example.org/\n", "https://example.org/a\nb"] {
+            XCTAssertNil(MiniAppBridgeRules.openLink(payload: ["url": url]), url)
+        }
+    }
+
+    func testUserGestureRefreshesOnNewClickAndRejectsBackwardsClockSkew() {
+        var gesture = MiniAppUserGesture()
+        XCTAssertFalse(gesture.isRecent(now: 5))
+        gesture.record(now: 1.0); gesture.record(now: 9.0)
+        XCTAssertTrue(gesture.isRecent(now: 11.5))
+        XCTAssertFalse(gesture.isRecent(now: 8.5))
+        XCTAssertTrue(gesture.consumeIfRecent(now: 19.0))
+        XCTAssertFalse(gesture.isRecent(now: 19.0))
+        gesture.record(now: 20.0)
+        XCTAssertFalse(gesture.consumeIfRecent(now: 30.1))
+        gesture.record(now: 40.0); gesture.reset()
+        XCTAssertFalse(gesture.isRecent(now: 40.5))
+    }
+
+    func testDownloadRequestAndShareToStoryBlockSSRFAndPathTraversal() {
+        XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: nil), .ignore)
+        XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: ["url": 7, "file_name": "a.pdf"]), .ignore)
+        for url in ["http://cdn.example.com/a", "file:///etc/passwd", "https://127.0.0.1/a", "https://[::1]/a"] {
+            XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: ["url": url, "file_name": "a.txt"]), .reject, url)
+            XCTAssertNil(MiniAppBridgeRules.shareToStory(payload: ["media_url": url]), url)
+        }
+        for name in ["", "   ", ".", "..", "../evil.pdf", "a/b.pdf", "a\\b.pdf", "a\u{00}b.pdf"] {
+            XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: ["url": "https://cdn.example.com/a", "file_name": name]), .reject, name)
+        }
+        for ext in [".jpg", ".jpeg", ".png", ".gif", ".tiff", ".tif", ".webp", ".heic", ".heif"] {
+            XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: ["url": "https://cdn.example.com/a", "file_name": "p\(ext)"]), .download(url: "https://cdn.example.com/a", fileName: "p\(ext)", kind: .photo))
+        }
+        for ext in [".mp4", ".mov", ".m4v", ".webm", ".mkv"] {
+            XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: ["url": "https://cdn.example.com/a", "file_name": "v\(ext)"]), .download(url: "https://cdn.example.com/a", fileName: "v\(ext)", kind: .video))
+        }
+        XCTAssertEqual(MiniAppBridgeRules.downloadRequest(payload: ["url": "https://cdn.example.com/a", "file_name": "r.pdf"]), .download(url: "https://cdn.example.com/a", fileName: "r.pdf", kind: .file))
+        XCTAssertEqual([MiniAppDownloadKind.photo, .video, .file].map(\.savedNoticeKind), ["webPhoto", "webVideo", "file"])
+        XCTAssertEqual(MiniAppBridgeRules.shareToStory(payload: ["media_url": "https://cdn.example.com/a.png", "text": "Hi"]), MiniAppShareToStory(mediaUrl: "https://cdn.example.com/a.png", text: "Hi"))
+    }
+
+    func testSwitchInlineSendDataCustomMethodAndWhitelistedBot() {
+        XCTAssertNil(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q"], botUsername: nil))
+        XCTAssertNil(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q"], botUsername: "  "))
+        XCTAssertNil(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q", "chat_types": ["bad"]], botUsername: "shop"))
+        XCTAssertEqual(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q", "chat_types": ["groups", "bad", "users", "groups"]], botUsername: "shop"), MiniAppSwitchInline(inputText: "@shop q", chatTypes: ["groups", "users"]))
+        XCTAssertEqual(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q"], botUsername: "shop"), MiniAppSwitchInline(inputText: "@shop q", chatTypes: []))
+
+        XCTAssertNil(MiniAppBridgeRules.sendData(rawData: #"{"data":"ok"}"#, isSimple: false))
+        for bad in [nil, "{", "{}", #"{"data":""}"#, #"{"data":null}"#, #"{"data":123}"#, #"{"data":true}"#] as [String?] {
+            XCTAssertNil(MiniAppBridgeRules.sendData(rawData: bad, isSimple: true))
+        }
+        let maxStr = String(repeating: "a", count: 4096)
+        XCTAssertEqual(MiniAppBridgeRules.sendData(rawData: "{\"data\":\"\(maxStr)\"}", isSimple: true), maxStr)
+        XCTAssertNil(MiniAppBridgeRules.sendData(rawData: "{\"data\":\"\(maxStr)a\"}", isSimple: true))
+        XCTAssertNil(MiniAppBridgeRules.sendData(rawData: "{\"data\":\"\(String(repeating: "я", count: 2049))\"}", isSimple: true))
+        XCTAssertEqual(MiniAppBridgeRules.sendData(rawData: #"{"data":{"b":2,"a":1}}"#, isSimple: true), #"{"a":1,"b":2}"#)
+
+        XCTAssertNil(MiniAppBridgeRules.customMethod(payload: ["req_id": "1", "method": "", "params": [:]]))
+        XCTAssertEqual(MiniAppBridgeRules.customMethod(payload: ["req_id": "r1", "method": "m", "params": ["b": 2, "a": 1]]), MiniAppCustomMethod(requestId: "r1", method: "m", params: #"{"a":1,"b":2}"#))
+        XCTAssertEqual(MiniAppBridgeRules.customMethod(payload: ["req_id": "r2", "method": "m", "params": 123])?.params, "123")
+        XCTAssertEqual(MiniAppBridgeRules.customMethod(payload: ["req_id": "r3", "method": "m", "params": NSNumber(value: true)])?.params, "true")
+        XCTAssertEqual(MiniAppBridgeRules.customMethod(payload: ["req_id": "r4", "method": "m", "params": NSNull()])?.params, "null")
+
+        let cfg: [Any] = [Double.nan, Double.infinity, -Double.infinity, 1e30, Double(Int64.max), 123.5, NSNumber(value: true), 42.0]
+        XCTAssertTrue(MiniAppBridgeRules.isWhitelistedBot(rawBotId: 42, configuredValues: cfg))
+        XCTAssertFalse(MiniAppBridgeRules.isWhitelistedBot(rawBotId: 1, configuredValues: [NSNumber(value: true)]))
+        XCTAssertFalse(MiniAppBridgeRules.isWhitelistedBot(rawBotId: Int64.max, configuredValues: [Double(Int64.max)]))
+        XCTAssertFalse(MiniAppBridgeRules.isWhitelistedBot(rawBotId: 123, configuredValues: [123.5]))
+    }
+
+    func testPopupBiometryStorageAndEmojiStatusNullDuration() {
+        for bad: [String: Any] in [
+            ["message": "   "], ["message": String(repeating: "m", count: 257)],
+            ["message": "Hi", "title": String(repeating: "t", count: 65)],
+            ["message": "Hi", "buttons": [:]], ["message": "Hi", "buttons": [["type": "default", "text": "  "]]],
+            ["message": "Hi", "buttons": [["type": "destructive"]]], ["message": "Hi", "buttons": [["type": 7, "text": "Ok"]]],
+        ] {
+            XCTAssertNil(MiniAppBridgeRules.popup(payload: bad, defaultTitle: "Telegram"))
+        }
+        XCTAssertEqual(MiniAppBridgeRules.popup(payload: ["message": "Saved", "title": "  "], defaultTitle: "Telegram"), MiniAppPopup(title: "Telegram", message: "Saved", buttons: [MiniAppPopupButton(id: "", kind: .close, title: nil)]))
+        let confirm = MiniAppBridgeRules.popup(payload: ["title": "Confirm", "message": "Delete?", "buttons": [["id": "del", "type": "destructive", "text": "Delete"], ["type": "cancel"], ["id": "x", "type": "default", "text": " "], ["id": "ok", "type": "ok"], ["id": "4", "type": "close"]]], defaultTitle: "Telegram")
+        XCTAssertEqual(confirm?.buttons, [MiniAppPopupButton(id: "del", kind: .destructive, title: "Delete"), MiniAppPopupButton(id: "", kind: .cancel, title: nil), MiniAppPopupButton(id: "ok", kind: .ok, title: nil)])
+
+        XCTAssertEqual(MiniAppBridgeRules.biometryTokenUpdate(payload: ["token": 7]), .ignore)
+        XCTAssertEqual(MiniAppBridgeRules.biometryTokenUpdate(payload: ["token": String(repeating: "t", count: 1024)]), .update(token: String(repeating: "t", count: 1024)))
+        XCTAssertEqual(MiniAppBridgeRules.biometryTokenUpdate(payload: ["token": String(repeating: "t", count: 1025)]), .invalid)
+
+        XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .secure, operation: .restore, payload: ["req_id": 7], hasBot: true), .ignore)
+        XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .secure, operation: .restore, payload: ["req_id": "r1"], hasBot: true), .fail(requestId: "r1", error: .key))
+        XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .device, operation: .get, payload: ["req_id": "r2", "key": "k"], hasBot: false), .fail(requestId: "r2", error: .unknown))
+        XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .device, operation: .save, payload: ["req_id": "r3", "key": "k", "value": NSNull()], hasBot: true), .save(requestId: "r3", key: "k", value: nil))
+        XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .device, operation: .save, payload: ["req_id": "r4", "key": "k", "value": 99], hasBot: true), .fail(requestId: "r4", error: .value))
+        XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .secure, operation: .restore, payload: ["req_id": "r5", "key": "tok"], hasBot: true), .restore(requestId: "r5", key: "tok"))
+
+        XCTAssertEqual(MiniAppBridgeRules.parseEmojiStatus(["custom_emoji_id": "12345", "duration": NSNull()], timestamp: 1000), .success(MiniAppEmojiStatusParameters(fileId: 12345, duration: nil)))
+        for bad: Any in [Double.nan, Double.infinity, 1.5, Int32.max] {
+            XCTAssertEqual(MiniAppBridgeRules.parseEmojiStatus(["custom_emoji_id": "12345", "duration": bad], timestamp: 1000), .failure(.invalidDuration))
+        }
+    }
+}

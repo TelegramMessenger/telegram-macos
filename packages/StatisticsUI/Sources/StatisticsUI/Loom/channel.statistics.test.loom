@@ -158,3 +158,17 @@ test "zooming out keeps an earlier reply from reopening the chart" {
     advance(75)
     expect(state("chartDetails").interactionsGraph == nil)
 }
+
+test "returning to the same day accepts only the latest zoom request" {
+    scenario("repeatedDayZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    advance(25)
+    expect(state("chartDetails").interactionsGraph == nil)
+    advance(75)
+    expect(state("chartDetails").interactionsGraph == nil)
+    advance(50)
+    expect(state("chartDetails").interactionsGraph.data.x[0] == 1795176000)
+    expect(state("chartDetails").interactionsGraph.data.series[0].values == [30, 31])
+}

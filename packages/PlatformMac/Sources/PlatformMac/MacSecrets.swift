@@ -24,16 +24,13 @@ final class MacSecrets: PlatformSecrets {
         self.keychain = keychain
     }
 
+    func services(prefix: String) throws -> [String] {
+        let services = try items([:]).compactMap { $0[kSecAttrService as String] as? String }
+        return Set(services.filter { $0.utf8.starts(with: prefix.utf8) }).sorted()
+    }
+
     func accounts(service: String) throws -> [String] {
-        let (status, result) = keychain.copy([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: true
-        ])
-        if status == errSecItemNotFound { return [] }
-        guard status == errSecSuccess, let items = result as? [[String: Any]] else { throw Self.error(status) }
-        return try items.map {
+        try items([kSecAttrService as String: service]).map {
             guard let account = $0[kSecAttrAccount as String] as? String else { throw PlatformSecretsError.failed }
             return account
         }
@@ -69,6 +66,17 @@ final class MacSecrets: PlatformSecrets {
     func remove(service: String, account: String) throws {
         let status = keychain.delete(Self.query(service, account))
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.error(status) }
+    }
+
+    private func items(_ matching: [String: Any]) throws -> [[String: Any]] {
+        let (status, result) = keychain.copy(matching.merging([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true
+        ]) { $1 })
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let items = result as? [[String: Any]] else { throw Self.error(status) }
+        return items
     }
 
     private static func query(_ service: String, _ account: String) -> [String: Any] {

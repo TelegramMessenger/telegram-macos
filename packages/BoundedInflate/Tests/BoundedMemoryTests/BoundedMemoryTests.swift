@@ -129,7 +129,6 @@ final class BoundedMemoryTests: XCTestCase {
             XCTAssertNotEqual(current, 0)
             queue.async(execute: BoardCrashMarker.carrying { XCTAssertEqual(BMCrashCurrent(), current) })
             queue.sync {}
-            BoardWord.withoutCrashMarker { XCTAssertEqual(BMCrashCurrent(), 0) }
         }
         let idle = expectation(description: "worker keeps no marker")
         queue.async { XCTAssertEqual(BMCrashCurrent(), 0); idle.fulfill() }
@@ -141,11 +140,7 @@ final class BoundedMemoryTests: XCTestCase {
         let board = try surface()
         let word = try XCTUnwrap(BoardWord(board, offset: 8))
         let outer = try XCTUnwrap(BoardWord(board, offset: 12))
-        let result: Int = outer.withCrashMarker {
-            word.withCrashMarker {
-                BoardWord.withoutCrashMarker { 3 }
-            } + 1
-        }
+        let result: Int = outer.withCrashMarker { word.withCrashMarker { 3 } + 1 }
         XCTAssertEqual(result, 4)
         enum Failure: Error { case expected }
         outer.withCrashMarker {

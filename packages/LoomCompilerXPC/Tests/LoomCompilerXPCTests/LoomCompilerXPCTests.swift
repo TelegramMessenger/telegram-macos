@@ -39,19 +39,6 @@ final class LoomCompilerXPCTests: XCTestCase {
     }
     #endif
 
-    @MainActor
-    func testUserSourceRejectsExternalBytecodeAndRunsWithRestrictedTrust() throws {
-        let source = "Text(\"Loom\")"
-        let binary = try LoomCompiler.compile(source).encoded()
-        XCTAssertThrowsError(try client.loadUserSource(binary, fileName: "test.loomb"))
-        XCTAssertThrowsError(try client.loadUserSource(binary, fileName: "test.loom"))
-        XCTAssertThrowsError(try client.loadUserSource(Data("import account\nButton(\"Log out\") { account.logout() }".utf8), fileName: "test.loom"))
-        let loaded = try client.loadUserSource(Data(source.utf8), fileName: "test.loom")
-        let scope = LoomDocumentScope()
-        let runtime = try loaded.makeRuntime(in: scope)
-        XCTAssertEqual(runtime.trust, .user)
-    }
-
     func testCompilesInTheHelperWithSourceMapsAndTheSameBytes() throws {
         let source = "import format\nstate n = 1536\nVStack {\n    Text(format.bytes(n))\n    Button(\"a\") { n += 1 }\n}"
         let (doc, map) = try client.compile(source, prelude: nil, trust: .untrusted)

@@ -38,8 +38,9 @@ final class LinuxServicesTests: XCTestCase {
         func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
     }
 
-    private final class Elsewhere: PlatformServicing {
-        let base = Platform.headless()
+    private class Elsewhere: PlatformServicing {
+        let base: PlatformServicing
+        init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
         var workspace: PlatformWorkspace { base.workspace }
         var accessibility: PlatformAccessibility { base.accessibility }
         var pasteboard: PlatformPasteboard { base.pasteboard }
@@ -60,6 +61,10 @@ final class LinuxServicesTests: XCTestCase {
         var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
         var compositor: PlatformCompositor { base.compositor }
         func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+    }
+
+    private final class PassingOn: Elsewhere {
+        var audio: PlatformAudio { base.audio }
     }
 
     private final class GlassHost: LinuxGlassHost {
@@ -197,6 +202,24 @@ final class LinuxServicesTests: XCTestCase {
         Platform.install(Platform.headless())
         LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false))
         XCTAssertEqual(watching, 0)
+    }
+
+    func testTheSoundOutputStaysWhenAWindowPutsItsPlatformInFront() {
+        let native = LinuxNativeSound(served: { false }, open: { _, _, _, _ in 2 }, need: { _ in 0 }, put: { _, _, _ in 0 }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
+                                      state: { _ in 0 }, played: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in }, devices: { _ in 0 })
+        defer { Platform.installAudio(nil) }
+        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+            Platform.installAudio(nil)
+            Platform.install(Platform.headless())
+            LinuxServices.install(directory: Self.programs)
+            XCTAssertTrue(LinuxAudio.install(native))
+            Platform.install(window(Platform.current))
+            XCTAssertTrue(Platform.current.audio is LinuxAudio)
+            Platform.installAudio(nil)
+            XCTAssertFalse(Platform.current.audio is LinuxAudio)
+            XCTAssertTrue(LinuxAudio.install(native))
+            XCTAssertTrue(Platform.current.audio is LinuxAudio)
+        }
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {

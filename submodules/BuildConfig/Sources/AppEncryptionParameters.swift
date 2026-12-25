@@ -1,7 +1,8 @@
 import Foundation
+import PlatformServices
 
 public final class AppEncryptionParameters {
-    fileprivate typealias Files = DatabaseKeyFiles
+    fileprivate typealias Files = PlatformFiles
     fileprivate typealias Envelope = DatabaseKeyEnvelope
 
     fileprivate enum PendingState {

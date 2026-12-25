@@ -27,6 +27,6 @@ final class StartTray {
 
     private func menu() -> PlatformStatusMenu? {
         let application = Platform.current.application
-        return shared.map { PlatformStatusMenu($0, primary: info.primary, accounts: info.accounts, isWindowShown: { application.isVisible }) { application.activate(ignoringOtherApps: true) } }
+        return shared.map { PlatformStatusMenu($0, primary: info.primary, accounts: info.accounts, isLocked: $0.lock.state.isLocked, isWindowShown: { application.isVisible }) { application.activate(ignoringOtherApps: true) } }
     }
 }

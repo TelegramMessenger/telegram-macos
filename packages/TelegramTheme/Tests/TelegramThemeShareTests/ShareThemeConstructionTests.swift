@@ -172,10 +172,7 @@ final class ShareThemeConstructionTests: XCTestCase {
         let variants: [(TelegramIconsTheme.Key, [TelegramThemeImage], Int)] = [
             (.verifyDialog, [.iconVerifyDialog], pixels(16)),
             (.verifyDialogActive, [.iconVerifyDialog], pixels(16)),
-            (.verify_dialog_left, [.iconVerifiedTelegram], pixels(16)),
-            (.verify_dialog_active_left, [.iconVerifiedTelegram], pixels(16)),
             (.chatMention, [.iconChatMention], pixels(38)),
-            (.chat_failed_scroller_active, [.iconDialogSendingError], pixels(38)),
             (.ivAudioPlay, [.iconChatMusicPlay], pixels(40)),
             (.ivAudioPause, [.iconChatMusicPause], pixels(40)),
             (.chatSecretThumb, [.iconSecretAutoremoveMedia], secretWidth),
@@ -232,7 +229,6 @@ final class ShareThemeConstructionTests: XCTestCase {
             (.chatActionsActive, [.iconChatActionsActive], CGSize(width: 36, height: 36)),
             (.chatScrollDown, [], CGSize(width: 38, height: 38)),
             (.chatScrollUp, [], CGSize(width: 38, height: 38)),
-            (.premium_account, [.iconPremiumStickerPack], CGSize(width: 24, height: 24)),
             (.poll_selected, [.iconPollSelected], CGSize(width: 19, height: 19)),
             (.login_qr_empty_cap, [], CGSize(width: 60, height: 60)),
         ]

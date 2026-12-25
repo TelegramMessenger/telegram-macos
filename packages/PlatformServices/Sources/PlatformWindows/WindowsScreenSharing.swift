@@ -85,9 +85,9 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
 
     static func screens(_ monitorsOfDisplayDevices: [WindowsMonitor?]) -> [PlatformShareSource] {
         let active = monitorsOfDisplayDevices.enumerated().compactMap { device, monitor in
-            monitor.flatMap { $0.bounds.isEmpty ? nil : (device: device, monitor: $0) }
+            monitor.map { (device: device, monitor: $0) }
         }
-        return PlatformShareSource.screens(WindowsDisplayLayout.ordered(active, by: \.monitor).map {
+        return PlatformShareSource.screens(WindowsMonitor.ordered(active, by: \.monitor).map {
             (number: $0.device, width: $0.monitor.bounds.width, height: $0.monitor.bounds.height)
         })
     }

@@ -79,7 +79,7 @@ for target in package.targets where target.name == "DocumentXPC" {
         }
     }
 }
-package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", .product(name: "LoomWireBytes", package: "Loom")]))
+package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom")]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",
     "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
@@ -94,13 +94,17 @@ package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies 
 #endif
 #if os(Windows)
 package.targets.append(.target(name: "DocumentWindowsPDFNative", linkerSettings: ["ole32", "runtimeobject"].map { .linkedLibrary($0) }))
+package.products.append(.library(name: "DocumentWindowsPDFNative", targets: ["DocumentWindowsPDFNative"]))
 package.targets.first { $0.name == "DocumentPortableServer" }?.dependencies += ["DocumentWindowsPDFNative"]
 #endif
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += [platform, windows]
 package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, windows, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }, exclude: otherTests))
+#if os(Windows)
+package.targets.last?.dependencies.append("DocumentWindowsPDFNative")
+#endif
 #else
 #if os(macOS)
-let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1" && (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
 let portableOnly = true
 #endif

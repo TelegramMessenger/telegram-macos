@@ -31,7 +31,6 @@ public protocol LoomTransferDraft: LoomWalletFeed {
     func dismiss()
     func prepareTransfer()
     func launchTransfer(fly: Bool)
-    func refract(_ value: Value)
 }
 
 @available(macOS 10.15, *)
@@ -220,7 +219,6 @@ extension LoomAppDataAccountBackend {
         case .dismissTransfer: host.dismiss()
         case .prepareTransfer: host.prepareTransfer()
         case .launchTransfer(let inputFly): host.launchTransfer(fly: inputFly)
-        case .refractDiamond(let inputDiamond): host.refract(inputDiamond["refraction"] ?? .null)
         default: break
         }
     }

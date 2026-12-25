@@ -1,5 +1,5 @@
 import Foundation
-import LoomAssetServer
+import LoomAssetCore
 import LoomUI
 @_spi(LoomPluginTools) import LoomPlugins
 import XCTest

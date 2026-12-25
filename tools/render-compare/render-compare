@@ -1,0 +1,438 @@
+#!/usr/bin/env -S python3 -B
+import argparse
+import ctypes
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import apps
+from apps import NAMES, SIDES
+
+QUIET = 6
+TIMES = ("gap_50", "gap_95", "gap_99", "late", "delay_50", "delay_max")
+PROFILE = f"rc-{os.getpid()}"
+FIELDS = """user system idle_wakeups interrupt_wakeups pageins wired resident footprint started ended child_user child_system child_idle child_interrupt child_pageins child_elapsed
+disk_read disk_written qos_default qos_maintenance qos_background qos_utility qos_legacy qos_initiated qos_interactive billed_system serviced_system logical_writes peak_footprint
+instructions cycles billed_energy serviced_energy interval_peak runnable flags user_p system_p instructions_p cycles_p energy energy_p""".split()
+KEYS = {"a": 0, "e": 14, "i": 34, "l": 37, "n": 45, "r": 15, "s": 1, "t": 17, " ": 49, "delete": 51, "escape": 53, "h": 4, "g": 5}
+
+
+class Timebase(ctypes.Structure):
+    _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+
+SYSTEM = ctypes.CDLL("/usr/lib/libSystem.dylib")
+BASE = Timebase()
+SYSTEM.mach_timebase_info(ctypes.byref(BASE))
+TICK = BASE.numer / BASE.denom / 1e9
+
+
+def usage(pid):
+    words = (ctypes.c_uint64 * 64)()
+    if SYSTEM.proc_pid_rusage(pid, 6, words) != 0:
+        return None
+    return dict(zip(FIELDS, words[2:2 + len(FIELDS)]))
+
+
+def output(*command, timeout=60):
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout).stdout
+
+
+def gpu_times():
+    totals = {}
+    for client in output("ioreg", "-r", "-c", "AGXDeviceUserClient", "-l", "-w0").split("+-o ")[1:]:
+        if owner := re.search(r'"IOUserClientCreator" = "pid (\d+),', client):
+            totals[int(owner[1])] = totals.get(int(owner[1]), 0) + sum(map(int, re.findall(r'"accumulatedGPUTime"=(\d+)', client)))
+    return totals
+
+
+def picture_memory(pid):
+    with tempfile.NamedTemporaryFile(suffix=".json") as file:
+        subprocess.run(["footprint", "-j", file.name, "-p", str(pid)], capture_output=True)
+        try:
+            kinds = json.load(file)["processes"][0]["categories"]
+        except (ValueError, LookupError):
+            return None
+    return sum(kind["dirty"] for name, kind in kinds.items() if name.startswith(("IOAccelerator", "IOSurface", "CoreAnimation", "CG image", "CG raster", "Owned physical footprint (unmapped) (graphics)"))) / 1e6
+
+
+class App(apps.App):
+    def helpers(self):
+        prefix = str(self.bundle) + "/"
+        found = []
+        for line in output("ps", "-axo", "pid=,comm=").splitlines():
+            pid, _, path = line.strip().partition(" ")
+            if path.strip().startswith(prefix) and int(pid) != self.pid:
+                found.append(int(pid))
+        return found
+
+    def measure(self):
+        return {pid: usage(pid) for pid in [self.pid, *self.helpers()]}
+
+
+def fling(x, y, strength, start=0.0):
+    steps, at = [], start
+    for index in range(8):
+        steps.append({"kind": "wheel", "at": at, "x": x, "y": y, "dy": -strength, "phase": 1 if index == 0 else 2, "answers": index == 0})
+        at += 1 / 60
+    steps.append({"kind": "wheel", "at": at, "x": x, "y": y, "dy": 0, "phase": 4})
+    speed, first = float(strength), True
+    while abs(speed) >= 1:
+        at += 1 / 60
+        steps.append({"kind": "wheel", "at": at, "x": x, "y": y, "dy": -round(speed), "momentum": 1 if first else 2})
+        speed, first = speed * 0.955, False
+    steps.append({"kind": "wheel", "at": at + 1 / 60, "x": x, "y": y, "dy": 0, "momentum": 3})
+    return steps
+
+
+def click(x, y, at):
+    return [{"kind": kind, "x": x, "y": y, "at": at + delay} for kind, delay in (("move", 0), ("down", 0.03), ("up", 0.08))]
+
+
+def key(name, at, answers=True):
+    return {"kind": "key", "code": KEYS[name], "text": {"delete": "\x7f", "escape": "\x1b"}.get(name, name), "at": at, "answers": answers}
+
+
+def list_fling(options):
+    return fling(150, options.size[1] / 2, 70) + fling(150, options.size[1] / 2, -70, 1.9)
+
+
+def typed(word="the rig is still in"):
+    return [key(letter, 0.5 + index * 0.1) for index, letter in enumerate(word)] + [key("delete", 2.6 + index * 0.05) for index in range(len(word))]
+
+
+def typing(options):
+    return click(150, 66, 0) + typed() + [key("escape", 3.7, answers=False), key("escape", 3.8, answers=False)]
+
+
+def answered(steps):
+    return [step | {"answers": step["kind"] == "up"} for step in steps]
+
+
+def chat(row):
+    return lambda options: click(150, 125 + 70 * row, 0)
+
+
+def chat_open(options):
+    return [step for index in range(4) for step in answered(click(150, 125 + 70 * (MEDIA if index % 2 else LONG), 0.1 + index * 0.9))]
+
+
+def chat_fling(options):
+    x, y = (options.size[0] + 300) / 2, options.size[1] / 2
+    return fling(x, y, -70) + fling(x, y, 70, 1.9)
+
+
+def chat_typing(options):
+    return click((options.size[0] + 300) / 2, options.size[1] - 32, 0) + typed()
+
+
+def glass(options):
+    return [step for index in range(4) for step in answered(click(245 if index % 2 == 0 else 182, options.size[1] - 40, 0.1 + index * 0.9))]
+
+
+def sticker_panel(options):
+    x, y = options.size[0] - 82, options.size[1] - 32
+    return answered(click(x, y, 0.1)) + fling(x - 60, y - 200, -25, 0.9) + answered(click(x - PANEL, y, 3.2))
+
+
+def theme_change(options):
+    return [{"kind": "dark", "on": index % 2 == 0, "at": index * 0.8, "answers": True} for index in range(4)] + [{"kind": "dark", "at": 3.3}]
+
+
+def resize(options):
+    width, height = options.size
+    steps = []
+    for index in range(180):
+        part = 1 - abs(index - 90) / 90
+        steps.append({"kind": "size", "w": round(width + 300 * part), "h": round(height + 120 * part), "at": index / 60, "answers": index == 1})
+    return steps + [{"kind": "size", "w": width, "h": height, "at": 3.05}]
+
+
+def rows_strip(options):
+    return {"x": 70, "y": 100, "w": 200, "h": options.size[1] - 200}
+
+
+def search_strip(options):
+    return {"x": 30, "y": 52, "w": 200, "h": 28}
+
+
+def chat_strip(options):
+    return {"x": 320, "y": 70, "w": options.size[0] - 340, "h": options.size[1] - 130}
+
+
+def film_strip(options):
+    return {"x": 320, "y": 130, "w": options.size[0] - 340, "h": options.size[1] - 250}
+
+
+def input_strip(options):
+    return {"x": 370, "y": options.size[1] - 46, "w": 300, "h": 28}
+
+
+def ring_strip(options):
+    return {"x": 0, "y": options.size[1] - 140, "w": 340, "h": 140}
+
+
+def window_strip(options):
+    return {"x": 0, "y": 0, "w": options.size[0] + 300, "h": options.size[1] + 120}
+
+
+SCENES = {
+    "idle": (lambda options: [], None, "a still window of a connected account"),
+    "chat-list-fling": (list_fling, rows_strip, "two trackpad flings in the chat list, down and up again"),
+    "typing": (typing, search_strip, "a search text typed at 10 letters a second and deleted at 20"),
+    "theme-change": (theme_change, rows_strip, "the system's appearance changes five times"),
+    "window-resize": (resize, window_strip, "the window grows by 300x120 points and back in 3 s, one step for every 1/60 s"),
+    "glass": (glass, window_strip, "the glass bar of the tabs changes between Chats and Settings, four times"),
+    "chat-open": (chat_open, chat_strip, "two chats are opened in turn, four times: one of 1,000 messages, one with films, photos and a sticker"),
+    "chat-fling": (chat_fling, chat_strip, "two trackpad flings in a chat of 1,000 messages, up and down again, under its glass bars"),
+    "chat-typing": (chat_typing, input_strip, "a message typed at 10 letters a second and deleted at 20"),
+    "sticker-panel": (sticker_panel, chat_strip, "the panel of emoji and stickers opens, a fling scrolls it, it closes"),
+    "chat-media": (lambda options: [], film_strip, "a still chat, where only a looping film and an animated sticker move"),
+    "connecting": (lambda options: [], ring_strip, "a still window without a connection, where only the ring of the connection turns"),
+}
+
+
+LONG, MEDIA, PANEL = 4, 2, 358
+OPENED = {"chat-open": chat(MEDIA), "chat-fling": chat(LONG), "chat-typing": chat(LONG), "sticker-panel": chat(LONG), "chat-media": chat(MEDIA)}
+
+
+def group(scene):
+    return "connecting" if scene == "connecting" else "chat" if scene in OPENED else "list"
+
+
+def window_server():
+    return int(output("pgrep", "-x", "WindowServer").split()[0])
+
+
+class Meter:
+    def __init__(self, pid, length):
+        self.process = subprocess.Popen(["top", "-l", "2", "-s", str(length), "-pid", str(pid), "-stats", "pid,time,instrs,cycles,power"], stdout=subprocess.PIPE, text=True)
+        self.pid = str(pid)
+        self.begun = self.cpu()
+        self.line()
+
+    def cpu(self):
+        minutes, _, seconds = output("ps", "-o", "time=", "-p", self.pid).strip().rpartition(":")
+        return int(minutes or 0) * 60 + float(seconds)
+
+    def line(self):
+        for line in self.process.stdout:
+            if line.split()[:1] == [self.pid]:
+                return line.split()
+        sys.exit("top gave no numbers for WindowServer")
+
+    def finish(self):
+        words = self.line()
+        self.process.wait()
+        return {"cpu": self.cpu() - self.begun, "instructions": float(words[-3]), "cycles": float(words[-2]), "power": float(words[-1])}
+
+
+class Interval:
+    def __init__(self, apps, server, seconds):
+        self.apps, self.server = apps, server
+        self.before, self.gpu = {app.side: app.measure() for app in apps}, gpu_times()
+        self.meter, self.start = Meter(server, seconds), time.monotonic()
+
+    def finish(self):
+        system = self.meter.finish()
+        self.seconds = time.monotonic() - self.start
+        gpu = gpu_times()
+        self.server_cost = {"cpu": system["cpu"] * 1e3, "instructions": system["instructions"] / 1e6, "cycles": system["cycles"] / 1e6, "gpu": (gpu.get(self.server, 0) - self.gpu.get(self.server, 0)) / 1e6}
+        self.cost = {app.side: self.of(app, gpu) for app in self.apps}
+        return self
+
+    def of(self, app, gpu):
+        totals = dict.fromkeys(("user", "system", "instructions", "cycles", "energy", "idle_wakeups"), 0)
+        before, after = self.before[app.side], app.measure()
+        for pid, now in after.items():
+            for name in totals if now else ():
+                totals[name] += now[name] - (before[pid][name] if before.get(pid) else 0)
+        return {"app_cpu": (totals["user"] + totals["system"]) * TICK * 1e3, "app_instructions": totals["instructions"] / 1e6, "app_cycles": totals["cycles"] / 1e6, "app_energy": totals["energy"] / 1e6,
+                "app_wakeups": totals["idle_wakeups"], "app_gpu": sum(gpu.get(pid, 0) - self.gpu.get(pid, 0) for pid in after) / 1e6,
+                "footprint": sum(value["footprint"] for value in after.values() if value) / 1e6, "peak": after[app.pid]["peak_footprint"] / 1e6}
+
+
+def rest(app, scene, options):
+    app.ask("play", steps=[{"kind": "wheel", "at": 0, "x": 150, "y": options.size[1] / 2, "dy": 100000}])
+    if scene in OPENED:
+        time.sleep(0.3)
+        app.ask("play", steps=OPENED[scene](options))
+        time.sleep(1)
+
+
+def run(app, other, scene, options, server, baseline=True):
+    app.ask("hide")
+    other.ask("hide")
+    if baseline:
+        time.sleep(0.4)
+        hidden = Interval([], server, 2)
+        hidden.finish()
+    app.ask("show", w=options.size[0], h=options.size[1])
+    rest(app, scene, options)
+    time.sleep(0.6)
+    steps = SCENES[scene][0](options)
+    interval = Interval([app], server, options.seconds)
+    if steps:
+        app.ask("play", steps=steps)
+    if time.monotonic() - interval.start > options.seconds + 0.2:
+        sys.exit(f"{scene} takes longer than --seconds")
+    interval.finish()
+    result = {"seconds": interval.seconds, **interval.cost[app.side], "pictures": picture_memory(app.pid)}
+    if baseline:
+        for name, value in interval.server_cost.items():
+            still = hidden.server_cost[name] / hidden.seconds
+            result |= {"server_" + name: value - still * interval.seconds, "hidden_" + name: still, "total_" + name: result["app_" + name] + value - still * interval.seconds}
+    return result
+
+
+def quantile(values, part):
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(len(ordered) * part))] if ordered else None
+
+
+def watch(app, other, scene, options, picture):
+    make, strip, _ = SCENES[scene]
+    other.ask("hide")
+    app.ask("show", w=options.size[0], h=options.size[1])
+    rest(app, scene, options)
+    time.sleep(0.8)
+    steps, refresh = make(options), 1000 / app.seen["hz"]
+    reply = app.ask("play", steps=steps, watch=strip(options) | {"rate": app.seen["hz"] * 4, "seconds": options.seconds}, picture=str(picture))
+    tick, frames = reply["tick"] * 1e3, reply["frames"]
+    if len({frame[2] for frame in frames}) < 2:
+        return {"frames": 0, "gone": f"{NAMES[app.side]}: nothing changes in this scene, so it shows no cost of the same work. See {picture.name}"}
+    changes = []
+    for earlier, later in zip(frames, frames[1:]):
+        if earlier[2] != later[2] and (not changes or (later[0] - changes[-1]) * tick > refresh * 0.6):
+            changes.append(later[0])
+    gaps = [gap for gap in ((later - earlier) * tick for earlier, later in zip(changes, changes[1:])) if gap < 150]
+    asked = [moment for moment, step in zip(reply["times"], steps) if step.get("answers")]
+    answers = [next((change for change in changes if moment < change < following), None) for moment, following in zip(asked, asked[1:] + [float("inf")])]
+    delays = [(answer - moment) * tick for moment, answer in zip(asked, answers) if answer]
+    found = {"frames": len(changes), "gap_50": quantile(gaps, 0.5), "gap_95": quantile(gaps, 0.95), "gap_99": quantile(gaps, 0.99), "late": sum(gap > refresh * 1.5 for gap in gaps),
+            "delay_50": quantile(delays, 0.5), "delay_max": max(delays, default=None), "unanswered": len(asked) - len(delays), "silent": bool(asked) and not any(0 < (change - asked[0]) * tick < 700 for change in changes)}
+    return found | (dict.fromkeys(TIMES) if os.getloadavg()[0] > QUIET else {})
+
+
+FRAMES = [("frames", "new pictures shown"), ("gap_50", "time between pictures, median, ms"), ("gap_95", "time between pictures, 95 %, ms"), ("gap_99", "time between pictures, 99 %, ms"),
+          ("late", "pictures that came more than half a refresh late"), ("delay_50", "from input to its picture, median, ms"), ("delay_max", "from input to its picture, longest, ms"),
+          ("unanswered", "inputs without a new picture")]
+ROWS = [("app_cpu", "app: processor time, ms"), ("server_cpu", "WindowServer: processor time, ms"), ("total_cpu", "both: processor time, ms"),
+        ("app_instructions", "app: million instructions"), ("server_instructions", "WindowServer: million instructions"), ("total_instructions", "both: million instructions"),
+        ("app_cycles", "app: million cycles"), ("server_cycles", "WindowServer: million cycles"), ("total_cycles", "both: million cycles"),
+        ("app_gpu", "app: GPU time, ms"), ("server_gpu", "WindowServer: GPU time, ms"), ("total_gpu", "both: GPU time, ms"),
+        ("app_instructions_each", "app, for each new picture: million instructions"), ("total_instructions_each", "both, for each new picture: million instructions"),
+        ("app_cycles_each", "app, for each new picture: million cycles"), ("total_cycles_each", "both, for each new picture: million cycles"),
+        ("app_energy", "app: energy, mJ"), ("app_wakeups", "app: idle wakeups"), ("footprint", "app: memory, MB"), ("pictures", "app without its helpers: part of its memory for pictures and the GPU, MB"), ("peak", "app without its helpers: highest memory so far, MB"),
+        ("hidden_cpu", "WindowServer with both windows hidden: ms of processor time a second")]
+
+
+def table(scene, runs, rows):
+    lines = [f"\n### {scene}: {SCENES[scene][2]}\n\nLoad {os.getloadavg()[0]:.0f}.\n", "| | Core Animation | gpui | gpui to Core Animation |", "|---|---|---|---|"]
+    for name, title in rows:
+        middle, cells = [], []
+        for side in SIDES:
+            values = [run[name] for run in runs[side] if run.get(name) is not None]
+            if not values:
+                middle.append(None)
+                cells.append(f"not measured, the load is above {QUIET}" if name in TIMES and runs[side] else "not measured")
+                continue
+            middle.append(statistics.median(values))
+            cells.append(f"{middle[-1]:.1f} ({min(values):.1f} to {max(values):.1f})")
+        ratio = f"{middle[1] / middle[0]:.2f}x" if None not in middle and middle[0] > 0 else ""
+        lines.append(f"| {title} | {cells[0]} | {cells[1]} | {ratio} |")
+    return "\n".join(lines)
+
+
+def conditions(options, running):
+    if hidden := [NAMES[side] for side in SIDES if not running[side].seen["visible"]]:
+        sys.exit(f"{' and '.join(hidden)}: the window isn't visible on a display, so it doesn't draw. Unlock the screen and uncover the windows")
+    screens = {side: running[side].seen for side in SIDES}
+    lines = [f"Commit {apps.commit(running['ca'].bundle)}, {output('sysctl', '-n', 'machdep.cpu.brand_string').strip()}, macOS {output('sw_vers', '-productVersion').strip()}, load {os.getloadavg()[0]:.0f} on {os.cpu_count()} cores, "
+             + output("pmset", "-g", "batt").splitlines()[0].replace("Now drawing from ", "power from ").replace("'", "")]
+    for side, state in screens.items():
+        lines.append(f"{NAMES[side]}: {state['width']:.0f}x{state['height']:.0f} at {state['scale']:.0f}x, {state['hz']} Hz, {state['space']}, visible: {bool(state['visible'])}")
+    if len({(state["width"], state["height"], state["scale"], state["hz"]) for state in screens.values()}) != 1:
+        lines.append("**The windows differ in size, scale or refresh rate, so these runs can't be compared.**")
+    return "\n".join("- " + line for line in lines)
+
+
+def compare(scenes, both, probe, folder, options):
+    everything, running, server = {}, {}, window_server()
+    other = lambda side: running[SIDES[side == "ca"]]
+    try:
+        for side in SIDES:
+            running[side] = App(side, both[side], probe, folder, PROFILE, options.size, options.chats, online="connecting" not in scenes)
+        for side in SIDES:
+            running[side].wait()
+        time.sleep(8)
+        for side in SIDES:
+            other(side).ask("hide")
+            running[side].ask("show", w=options.size[0], h=options.size[1])
+            time.sleep(1)
+            running[side].seen = running[side].ask("state")
+        report = [conditions(options, running)]
+        for scene in scenes:
+            runs, seen = {side: [] for side in SIDES}, {side: [] for side in SIDES}
+            for side in SIDES:
+                run(running[side], other(side), scene, options, server, baseline=False)
+            order = [SIDES[(index + 1) // 2 % 2] for index in range(options.runs * 2)]
+            for side in order:
+                runs[side].append(run(running[side], other(side), scene, options, server))
+            for side in order[:6] if SCENES[scene][1] else ():
+                seen[side].append(watch(running[side], other(side), scene, options, folder / f"{scene}-{side}.png"))
+            everything[scene] = {"cost": runs, "pictures": seen, "load": os.getloadavg()[0]}
+            for side in SIDES if SCENES[scene][1] else ():
+                if all(watched.get("silent") for watched in seen[side]):
+                    seen[side][0]["gone"] = f"{NAMES[side]}: the first input of this scene doesn't change the picture within 0.7 s, so the numbers aren't for the same work. See {scene}-{side}.png"
+                pictures = statistics.median(watched["frames"] for watched in seen[side])
+                for cost in runs[side] if pictures else ():
+                    cost |= {f"{name}_each": cost[name] / pictures for name in ("app_instructions", "total_instructions", "app_cycles", "total_cycles")}
+            report.append(table(scene, runs, ROWS) + ("\n" + table(scene, seen, FRAMES).split("|---|---|---|---|\n")[1] if SCENES[scene][1] else "")
+                          + "".join(f"\n\n**{note}**" for note in sorted({run["gone"] for side in SIDES for run in seen[side] if "gone" in run})))
+            print(report[-1], flush=True)
+        return report, everything
+    finally:
+        for app in running.values():
+            app.stop()
+        apps.remove_profile(PROFILE, folder)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Plays the same input in Telegram on Core Animation and in Telegram drawn by gpui, and compares what both cost.")
+    apps.add_build_options(parser)
+    parser.add_argument("--ca", type=Path, help="Telegram.app. Without --ca and --gpui both are built from this checkout, or taken from the packed folder")
+    parser.add_argument("--gpui", type=Path, help="Telegram gpui.app of the same commit and configuration")
+    parser.add_argument("--scenes", default=",".join(SCENES), help="default: " + ", ".join(SCENES))
+    parser.add_argument("--runs", type=int, default=5, help="runs of each app in each scene (default: 5)")
+    parser.add_argument("--seconds", type=int, default=4, help="length of a run (default: 4)")
+    parser.add_argument("--size", type=lambda text: tuple(map(int, text.split("x"))), default=(1100, 720))
+    parser.add_argument("--chats", type=int, default=400, help="chats of the sample account (default: 400)")
+    parser.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "render-compare")
+    options = parser.parse_args()
+    scenes = options.scenes.split(",")
+    if unknown := set(scenes) - set(SCENES):
+        sys.exit("Unknown scenes: " + ", ".join(sorted(unknown)))
+    if bool(options.ca) != bool(options.gpui):
+        parser.error("--ca and --gpui go together")
+    both = {side: getattr(options, side) for side in SIDES} if options.ca else apps.chosen(options)
+    folder = options.out.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    probe, report, everything = apps.build_probe(folder), [], {}
+    for kind in ("list", "chat", "connecting"):
+        if some := [scene for scene in scenes if group(scene) == kind]:
+            lines, results = compare(some, both, probe, folder, options)
+            report += lines[bool(report):]
+            everything |= results
+    (folder / "result.md").write_text("\n".join(report) + "\n")
+    (folder / "result.json").write_text(json.dumps(everything, indent=1))
+    print("\n" + report[0] + f"\n\nSaved in {folder}")
+
+
+main()

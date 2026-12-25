@@ -8,10 +8,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
     private let font = LoomFont.normal(.text)
 
     private func fresh(_ text: String, width: CGFloat, font: LoomFont) -> CGFloat {
-        if text.isEmpty {
-            return LoomTypesetter.containerSize(NSAttributedString(string: "", attributes: [.font: font]), width: 10000).height
-        }
-        return LoomTypesetter.containerSize(NSAttributedString(string: text, attributes: [.font: font]), width: width).height
+        LoomTypesetter.Text(text, font: font).containerSize(width: text.isEmpty ? 10000 : width).height
     }
 
     private func assertMatches(_ text: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
@@ -169,13 +166,12 @@ final class LoomInputControlMeasureTests: XCTestCase {
     func testOffMainMeasureMatchesMain() {
         let width: CGFloat = 125
         let texts = ["Alice" + String(repeating: "e", count: 80), "Константин Константинопольский Константинович", "word word word word word word word"]
-        let expected = texts.map { fresh($0, width: width, font: font) }
+        let font = self.font, expected = texts.map { fresh($0, width: width, font: font) }
         for text in texts {
             _ = LoomInputControl.textHeight(text, width: width, font: font)
         }
         let done = expectation(description: "off main")
         var measured: [CGFloat] = []
-        let font = self.font
         DispatchQueue.global(qos: .userInitiated).async {
             measured = texts.map { LoomInputControl.textHeight($0, width: width, font: font) }
             done.fulfill()

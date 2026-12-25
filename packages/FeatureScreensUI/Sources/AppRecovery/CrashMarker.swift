@@ -9,17 +9,6 @@ public struct CrashMarker: Equatable {
     public let signal: Int32, elapsed: Double
     public let bundleVersion, queueLabel, threadName: String?, timestamp: Int32
     public var isInstantCrash: Bool { elapsed < instantCrashInterval }
-    public func crashedRun(onThread ownsThread: (String) -> Bool, orQueue ownsQueue: (String) -> Bool) -> CrashedRun? {
-        guard let bundleVersion = self.bundleVersion else { return nil }
-        let onThread = self.threadName.map(ownsThread) ?? false, onQueue = self.queueLabel.map(ownsQueue) ?? false
-        guard onThread || onQueue else { return nil }
-        return CrashedRun(bundleVersion: bundleVersion, timestamp: self.timestamp)
-    }
-}
-
-public struct CrashedRun: Equatable {
-    public let bundleVersion: String, timestamp: Int32
-    public init(bundleVersion: String, timestamp: Int32) { (self.bundleVersion, self.timestamp) = (bundleVersion, timestamp) }
 }
 
 public func armCrashMarker(folder: String) {

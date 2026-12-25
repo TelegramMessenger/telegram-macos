@@ -110,4 +110,57 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         layer.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
         XCTAssertEqual(layer.quarterTurns, 3)
     }
+
+    func testTheLayerIsNotKeptByItsFilm() {
+        weak var kept: LoomVideoLayer?
+        do {
+            let layer = LoomEffects.videoLayer()
+            kept = layer
+            _ = PortableSampleVideoLayer(layer) { _, _ in }
+        }
+        XCTAssertNil(kept)
+    }
+
+    func testEveryPixelOfATurnedPictureComesFromItsPlace() {
+        for (width, height) in [(1, 1), (5, 3), (33, 65), (1031, 769)] {
+            let pixels = (0 ..< width * height * 4).map { UInt8(truncatingIfNeeded: ($0 &* 2_654_435_761) >> 13) }
+            for turns in 0 ... 3 {
+                let turned = PortableSampleVideoLayer.turned(pixels, width: width, height: height, by: turns, processors: 4)
+                XCTAssertEqual([turned.width, turned.height], turns % 2 == 1 ? [height, width] : [width, height])
+                var wrong = turned.pixels.count == pixels.count ? 0 : 1
+                for row in 0 ..< turned.height {
+                    for column in 0 ..< turned.width {
+                        let (x, y) = [(column, row), (row, height - 1 - column), (width - 1 - column, height - 1 - row), (width - 1 - row, column)][turns]
+                        let from = (y * width + x) * 4, to = (row * turned.width + column) * 4
+                        if (0 ..< 4).contains(where: { turned.pixels[to + $0] != pixels[from + $0] }) { wrong += 1 }
+                    }
+                }
+                XCTAssertEqual(wrong, 0, "\(width)x\(height) by \(turns)")
+            }
+        }
+    }
+
+    func testAFilmFollowsTheTurnOfItsLayerBeforeAndAfterItIsDecoded() throws {
+        func shown() -> [Int] {
+            guard let image = layer.contents as? LoomPixelImage else { return [] }
+            return [image.width, image.height, Int(image.pixels[0]), Int(image.pixels[4])]
+        }
+        layer.setAffineTransform(CGAffineTransform(rotationAngle: .pi / 2))
+        let video = PortableSampleVideoLayer(layer) { _, _ in }
+        video.clock = clock
+        video.enqueue(try sample(80, at: 0))
+        settle()
+        XCTAssertEqual(shown(), [1, 2, 80, 0])
+        layer.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
+        XCTAssertEqual(shown(), [1, 2, 0, 80])
+        video.enqueue(try sample(90, at: 1))
+        layer.setAffineTransform(CGAffineTransform(rotationAngle: .pi))
+        XCTAssertEqual(shown(), [2, 1, 0, 80])
+        settle()
+        clock.seconds = 0.1
+        video.advance()
+        XCTAssertEqual(shown(), [2, 1, 0, 90])
+        layer.setAffineTransform(.identity)
+        XCTAssertEqual(shown(), [2, 1, 90, 0])
+    }
 }

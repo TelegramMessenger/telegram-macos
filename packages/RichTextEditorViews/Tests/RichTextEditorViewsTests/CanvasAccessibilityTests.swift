@@ -12,9 +12,9 @@ final class CanvasAccessibilityTests: AppKitTestCase {
         let v = canvas(["Hello", "World"])
         XCTAssertEqual(v.view.accessibilityValue() as? String, "Hello\nWorld")
         XCTAssertEqual(v.view.accessibilityNumberOfCharacters(), 11)
-        XCTAssertEqual(v.view.accessibilityLabel(), "Text Editor")
-        v.view.setAccessibilityLabel("Article")
-        XCTAssertEqual(v.view.accessibilityLabel(), "Article")
+        XCTAssertEqual(v.accessibility.label, "Text Editor")
+        v.setAccessibilityLabel("Article")
+        XCTAssertEqual(v.accessibility.label, "Article")
     }
 
     func testSelectionMapsBetweenFlatTextAndDocumentPositions() {

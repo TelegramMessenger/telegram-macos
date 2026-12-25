@@ -1354,7 +1354,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
             view.routesKeys = true
             view.routesShortcutKeys = true
         }
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         view.hapticBudget = .plugin
         view.shapesOffMain = false
         #endif

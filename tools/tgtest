@@ -68,7 +68,7 @@ def locate(names):
 def run_swift_test(package, arguments, log_path):
     command = ["swift", "test", "--package-path", package] + arguments
     started = time.time()
-    with open(log_path, "w") as log:
+    with open(log_path, "w", encoding="utf-8") as log:
         code = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT)
     return code, time.time() - started
 
@@ -94,7 +94,7 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def failure_lines(log_path, limit=6):
-    with open(log_path, errors="replace") as handle:
+    with open(log_path, encoding="utf-8", errors="replace") as handle:
         lines = [ANSI.sub("", line).rstrip() for line in handle]
     return [line for line in lines if ": error: " in line or "Fatal error" in line][:limit]
 
@@ -192,8 +192,8 @@ def run_swift_test_build(package, log_path, list_tests):
         command = ["swift", "test", "--package-path", package, "list"]
     else:
         command = ["swift", "build", "--build-tests", "--package-path", package]
-    with open(log_path, "w") as log:
-        result = subprocess.run(command, stdout=subprocess.PIPE if list_tests else log, stderr=log, text=True, errors="replace")
+    with open(log_path, "w", encoding="utf-8") as log:
+        result = subprocess.run(command, stdout=subprocess.PIPE if list_tests else log, stderr=log, text=True, encoding="utf-8", errors="replace")
         if result.stdout:
             log.write(result.stdout)
     return result.returncode, time.time() - started, result.stdout
@@ -256,6 +256,8 @@ def main(arguments):
 
 if __name__ == "__main__":
     try:
+        if not sys.stdout.isatty():
+            sys.stdout.reconfigure(encoding="utf-8")
         sys.exit(main(sys.argv[1:]))
     except KeyboardInterrupt:
         sys.exit(130)

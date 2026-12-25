@@ -107,7 +107,7 @@ package final class LoomWalletFeatures: LoomBackendFeatures {
             backend.protectedWords(call)?.perform(requestAction, call)
         case .walletSend, .hideCollectibles, .staking, .walletTransaction, .walletNext, .showWalletCard, .refreshWalletMedia, .endTransfer, .accountProtection, .walletNotice, .walletFunds, .setFiatCurrency, .openPasscode, .walletSettings, .tonEarnings:
             if #available(macOS 10.15, *), let slot = backend.dashboard(call) { backend.dashboardAction(slot, requestAction, call) }
-        case .setTransferAmount, .submitTransfer, .transferComment, .transferDetails, .transferPeer, .cancelTransfer, .dismissTransfer, .prepareTransfer, .launchTransfer, .refractDiamond:
+        case .setTransferAmount, .submitTransfer, .transferComment, .transferDetails, .transferPeer, .cancelTransfer, .dismissTransfer, .prepareTransfer, .launchTransfer:
             if #available(macOS 10.15, *), let slot = backend.transferDraft(call) { backend.transferAction(slot, requestAction) }
         case .checkFirstTransfer, .confirmTransfer, .openWallet, .setTransferComment, .toggleEncryption, .decryptComment, .returnTransfer, .sendToCounterparty, .gramInfo:
             if #available(macOS 10.15, *), let review = backend.transferReview(call) { backend.reviewAction(review, requestAction, call) }

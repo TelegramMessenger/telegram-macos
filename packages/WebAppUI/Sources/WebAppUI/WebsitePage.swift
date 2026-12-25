@@ -9,6 +9,7 @@ import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramLinks
 import TelegramTheme
 
 func WebsitePage(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, environment: LoomUIEnvironment? = nil, store: @escaping () -> PlatformWebStore) -> WebpageModalPage? {
@@ -87,7 +88,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     private func publishLocation() {
         let address = currentState.url ?? url
         let parsed = URL(string: address)
-        let parts = parsed.flatMap(BrowserHooks.shared.urlWithoutScheme)
+        let parts = parsed.flatMap(urlWithoutScheme(from:))
         send("location", [.string(address), parsed?.scheme.map(Value.string) ?? .null,
             parts.map { .string($0.0) } ?? .null, parts.map { .string($0.1) } ?? .null, .bool(currentState.isBackButton)])
     }
@@ -184,7 +185,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
                 webView.go(to: items[index])
             }
         case "address":
-            guard let address = target.asString, let url = URL(string: BrowserHooks.shared.explicitUrl(address)) else { return }
+            guard let address = target.asString, let url = URL(string: explicitUrl(address)) else { return }
             confirmLockdownCategory(for: window ?? context.hostWindow, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
                 if confirmed { self?.webView.load(PlatformWebRequest(url)) }
             }

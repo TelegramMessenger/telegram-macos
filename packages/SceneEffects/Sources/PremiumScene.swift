@@ -3,17 +3,19 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PlatformServices
 
 public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
     private static let documents = ["goldenStar": "star", "premiumStar": "star", "businessCoin": "star", "affiliateCoin": "star",
                                     "diamond": "diamond", "swirlStars": "particles", "fasterStars": "particles", "badgeStars": "particles"]
-    private let screen: LoomEmbeddedScreen
+    fileprivate let screen: LoomEmbeddedScreen
     private let interactive: Bool
     private var applied: [Value] = []
     private var playback: [String: Value] = [:]
     public var onEvent: ((String) -> Void)?
 
     public var nativeHost: LoomHost { screen.view }
+    fileprivate var width: CGFloat? { playback["width"]?.asDouble.map { CGFloat($0) } }
     public var hitPolicy: LoomNativeHitPolicy { interactive ? .view : .none }
     public var drawsOutsideFrame: Bool { true }
     public var followsAncestorOpacity: Bool { playback["mode"] != nil }
@@ -41,6 +43,17 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         interactive = options["interactive"]?.isTruthy == true
         screen.view.layer?.zPosition = CGFloat(options["depth"]?.asDouble ?? 0)
         screen.view.setAccessibilityElement(false)
+        screen.onEvent = { [weak self] name, _ in self?.onEvent?(name) }
+    }
+
+    public var motion: Value { screen.view.runtime.value(of: "m") ?? .null }
+
+    public func fly(width: Double, speed: Double, cool: Bool) {
+        if playback["mode"] != "transfer" {
+            playback = ["mode": "transfer"]
+            screen.handle("playback", [.record(LoomRecord(playback))])
+        }
+        apply(["width": width, "speed": speed, "cool": cool ? 1 : 0])
     }
 
     public func update(_ element: Element, theme: LoomTheme, animated: Bool) {
@@ -70,4 +83,24 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         guard case let .record(options) = element.style.playback else { return [:] }
         return Dictionary(uniqueKeysWithValues: options.map { ($0.key, $0.value) })
     }
+}
+
+public final class DiamondFlight {
+    public let scene: PremiumScene
+    public let view: LoomView
+    public private(set) weak var window: PlatformWindow?
+    public let center: CGPoint
+    public let width: CGFloat
+
+    public init?(_ scene: PremiumScene) {
+        let view = scene.screen.view, bounds = view.bounds
+        guard let window = view.hostWindow, let side = scene.width else { return nil }
+        let left = view.point(CGPoint(x: bounds.midX - side / 2, y: bounds.midY), toHost: nil)
+        let right = view.point(CGPoint(x: bounds.midX + side / 2, y: bounds.midY), toHost: nil)
+        (self.scene, self.view, self.window) = (scene, view, window)
+        center = view.point(CGPoint(x: bounds.midX, y: bounds.midY), toHost: nil)
+        width = hypot(right.x - left.x, right.y - left.y)
+    }
+
+    public func discard() { view.removeFromSuperview() }
 }

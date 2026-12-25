@@ -3,18 +3,19 @@
 import Foundation
 import PackageDescription
 
-let contentDigest = Package.Dependency.package(name: "BoundedInflate", path: "../BoundedInflate")
+let foundation: [Package.Dependency] = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")]
+let platformServices = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let hiddenSpace: [Target] = [
     .target(
         name: "HiddenSpaceArgon2",
         path: "Sources/HiddenSpaceArgon2"),
     .target(
         name: "HiddenSpace",
-        dependencies: ["HiddenSpaceArgon2", .product(name: "ContentDigest", package: "BoundedInflate")],
+        dependencies: ["HiddenSpaceArgon2", platformServices, .product(name: "ContentDigest", package: "BoundedInflate")],
         path: "Sources/HiddenSpace"),
     .testTarget(
         name: "HiddenSpaceTests",
-        dependencies: ["HiddenSpace", .product(name: "ContentDigest", package: "BoundedInflate")],
+        dependencies: ["HiddenSpace", platformServices, .product(name: "ContentDigest", package: "BoundedInflate")],
         path: "Tests/HiddenSpaceTests"),
 ]
 
@@ -34,14 +35,12 @@ package = Package(
         .library(name: "HiddenChats", targets: ["HiddenChats"]),
         .library(name: "HiddenSpace", targets: ["HiddenSpace"]),
     ],
-    dependencies: [
-        contentDigest, .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"),
-    ],
+    dependencies: foundation + [.package(name: "SharedCore", path: "../SharedCore")],
     targets: hiddenSpace + [
         .target(
             name: "HiddenChats",
             dependencies: [
-                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore", condition: nil),
+                platformServices, .product(name: "SharedCore", package: "SharedCore", condition: nil),
             ],
             path: "Sources/HiddenChats"),
         .testTarget(
@@ -54,7 +53,7 @@ package = Package(
 package = Package(
     name: "HiddenChats",
     products: [.library(name: "HiddenSpace", targets: ["HiddenSpace"])],
-    dependencies: [contentDigest],
+    dependencies: foundation,
     targets: hiddenSpace
 )
 }

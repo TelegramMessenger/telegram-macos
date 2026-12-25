@@ -275,7 +275,7 @@ func pageResolvedAvatar(avatar, photo, video) = avatar == nil ? nil : [...avatar
 ]
 
 func pageScrolledAvatar(avatar) = avatar == nil || avatar.scroll == nil ? avatar
-    : [...avatar, "scale": headerAvatarScale([...avatar.scroll, "offset": pageScroll, "pull": 0]), "fraction": headerPhotoFraction([...avatar.scroll, "offset": pageScroll])]
+    : [...avatar, "scroll": [...avatar.scroll, "offset": pageScroll], "scale": headerAvatarScale([...avatar.scroll, "offset": pageScroll, "pull": 0]), "fraction": headerPhotoFraction([...avatar.scroll, "offset": pageScroll])]
 
 func pageHeaderLayout(raw) {
     let layout = raw.layout
@@ -1029,12 +1029,13 @@ ZStack(alignment: .topLeading) {
         if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
             let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
             HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
-                           visible: hasPinned || headerOverlays)
+                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top)
         }
     }.fillWidth().fillHeight().aboveNatives()
     if giftOrbit && header != nil {
         ProfileCornerFrame(topRadius: cardRadius, bottomRadius: cardRadius, curve: "continuous") {
-            GiftOrbitPlane(plane: "front").fillWidth().fillHeight()
+            GiftOrbitPlane(plane: "front").fillWidth().fillHeight().offset(y: 0 - pageScroll)
+                .scrollPath(offset: pageScroll, at: [0 - headerPathReach, headerPathReach], y: [headerPathReach, 0 - headerPathReach])
         }.fillWidth().fillHeight().aboveNatives().hitThrough()
     }
     ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")

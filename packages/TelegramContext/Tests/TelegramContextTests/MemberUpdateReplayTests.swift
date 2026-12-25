@@ -53,7 +53,7 @@ final class MemberUpdateReplayTests: XCTestCase {
     }
 
     func testAdminReplayUsesTheCurrentRoleForRemovalAndKeepsCreators() {
-        let group = ChannelMemberListCategory.admins(nil)
+        let group = ChannelMemberListCategory.admins
         let owner = member(1, creator: true)
         let admin = member(2, admin: true)
         let plain = member(2)
@@ -63,7 +63,6 @@ final class MemberUpdateReplayTests: XCTestCase {
         XCTAssertEqual(group.replaying([(nil, plain, nil)], on: [owner, admin]), [owner])
         XCTAssertEqual(group.replaying([(nil, promoted, nil)], on: [owner, admin]), [owner, promoted])
         XCTAssertNil(group.replaying([(admin.participant, nil, nil)], on: [promoted]))
-        XCTAssertEqual(ChannelMemberListCategory.admins("other").replaying([(admin.participant, promoted, nil)], on: [owner]), [promoted, owner])
     }
 
     func testRestrictionChangesMoveOnlyMatchingRoles() {
@@ -99,7 +98,7 @@ final class MemberUpdateReplayTests: XCTestCase {
     func testAddedMembersAreReplayedTogetherWithTheSameResult() {
         let chat = PeerId(1_000)
         let kinds: [(PeerChannelMemberContextKey, ChannelMemberListCategory)] = [
-            (.recent, .recent), (.recentSearch("test"), .recentSearch("test")), (.admins(nil), .admins(nil)), (.contacts(nil), .contacts(nil)),
+            (.recent, .recent), (.recentSearch("test"), .recentSearch("test")), (.admins, .admins), (.contacts(nil), .contacts(nil)),
             (.restricted(nil), .restricted(nil)), (.banned(nil), .banned(nil)), (.mentions(threadId: nil, query: nil), .mentions(nil, nil)),
         ]
         func someone() -> RenderedChannelParticipant {

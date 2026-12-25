@@ -114,7 +114,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
             "previous": .record(motion), "tasks": .bool(tasks), "total": .int(message.totalCount), "index": .int(message.index),
             "latest": .bool(message.isLatest), "previousLatest": old.map { .bool($0.isLatest) } ?? .null,
             "animated": .bool(animated), "changedMessage": .bool(old?.messageId != message.messageId), "sameTranslation": .bool(sameLanguage),
-            "newer": .bool(old.map { message.messageId > $0.messageId } ?? false), "now": .double(CACurrentMediaTime()),
+            "newer": .bool(old.map { message.messageId > $0.messageId } ?? false), "now": .double(PlatformClock.now),
             "capture": animated && button == nil && call == nil ? capture("button", relativeTo: "open") : .null
         ])), let key = next["key"]?.asInt else { return }
         motion = next

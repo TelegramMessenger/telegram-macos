@@ -151,9 +151,6 @@ final class LottiePlayerStateTests: XCTestCase {
                 return timingFrame(key: key, frame: frame, fps: fps)
             }
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
-            func cacheFrame(_ current: RenderedFrame) {}
-            func markFinished() {}
-            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
         let key = LottieAnimationEntryKey(key: .bundle("step-60-to-30"), size: CGSize(width: 16, height: 16))
         let container = StubContainer(key: key)
@@ -205,9 +202,6 @@ final class LottiePlayerStateTests: XCTestCase {
                 frame == 0 ? timingFrame(key: key, frame: frame, fps: fps) : nil
             }
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
-            func cacheFrame(_ current: RenderedFrame) {}
-            func markFinished() {}
-            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
         let key = LottieAnimationEntryKey(key: .bundle("single-frame"), size: CGSize(width: 16, height: 16))
         let animation = LottieAnimation(compressed: Data([1]), key: key, type: .lottie, cachePurpose: .none, playPolicy: .once, maximumFps: 30)
@@ -269,9 +263,6 @@ final class LottiePlayerStateTests: XCTestCase {
             }
             func render(at frame: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? { nil }
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
-            func cacheFrame(_ current: RenderedFrame) {}
-            func markFinished() {}
-            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
         let key = LottieAnimationEntryKey(key: .bundle("waiting-cb"), size: CGSize(width: 16, height: 16))
         let container = WaitingContainer(key: key)

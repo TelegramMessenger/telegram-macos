@@ -1,6 +1,6 @@
 import Foundation
 import LottieFrameStorage
-#if canImport(MacVideoPixels)
+#if canImport(MacVideoPixels) && !LOOM_PORTABLE
 import MacVideoPixels
 #endif
 import MediaDecodeXPC

@@ -53,7 +53,8 @@ def main(argv=None):
     options = parser.parse_args(argv)
     listed = json.loads((ROOT / LIST).read_text(encoding="utf-8"))
     engine = bool(os.environ.get("TELEGRAM_ENGINE"))
-    names = options.packages or (whole(listed) if engine else listed["packages"])
+    foreign = [name for name, platform in listed.get("only", {}).items() if platform != PLATFORM]
+    names = options.packages or [name for name in (whole(listed) if engine else listed["packages"]) if name not in foreign]
     if unknown := [name for name in names if not (ROOT / "packages" / name / "Package.swift").is_file()]:
         parser.error(f"no such package: {', '.join(unknown)}")
     if lost := removed(recorded(options.base), whole(listed)) if options.base else []:
@@ -75,6 +76,8 @@ def main(argv=None):
         lines += ["", "SKIPPED, neither built nor tested:", "", *[f"- {name}: {reason}" for name, reason in skips.items()]]
     lines += ["", f"{len({*names} - {*failed, *skips})} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
     lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items()]
+    if foreign:
+        lines += ["", f"Not made for {PLATFORM.capitalize()}, not built:", "", f"- {', '.join(foreign)}"]
     if not engine:
         lines += ["", "Not built without TELEGRAM_ENGINE, the folder of tools/engine/stage.py:", "", f"- {', '.join(listed['engine'])}"]
     lines += ["", f"Failed: {', '.join(failed)}. {RULE}"] if failed else []

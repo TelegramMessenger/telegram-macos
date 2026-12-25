@@ -1,8 +1,6 @@
-#if !canImport(MacVideoPixels)
+#if !canImport(MacVideoPixels) || LOOM_PORTABLE
 import Foundation
 import PlatformServices
-
-public typealias MediaDecodeSurface = MediaPlaneBuffer
 
 public final class MediaDecodeSampleBuffer: PlatformMediaSample {
     public enum Content {
@@ -31,6 +29,9 @@ extension PlatformVideoPixels {
 extension MediaDecodeAudioFrame {
     public func playbackSample() -> MediaDecodeSampleBuffer? { MediaDecodeSampleBuffer(.audio(data, sampleCount: sampleCount), position: pts, duration: duration) }
 }
+
+#if !canImport(MacVideoPixels)
+public typealias MediaDecodeSurface = MediaPlaneBuffer
 
 public struct MediaDecodeFrames {
     let reply: MediaDecodeReply
@@ -100,7 +101,10 @@ public struct MediaDecodeFrames {
         guard surface.width <= Int(maximumSize.width), surface.height <= Int(maximumSize.height), surface.format == .bgra else { return nil }
         return surface.image
     }
+}
+#endif
 
+extension MediaDecodeFrames {
     static func image(_ pixels: PlatformVideoPixels, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool) -> PlatformImage? {
         guard let source = (pixels as? MediaPlaneBuffer)?.image, let image = preparedImage(Platform.current.pictures.picture(source), info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling) else { return nil }
         return renderer.image(image, in: image.extent)

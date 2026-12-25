@@ -1,6 +1,7 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+import g3d
 import haptic
 import motion
 import text
@@ -404,7 +405,8 @@ state palettes = []
 state shineBase = []
 state styleKeyShown = "stock"
 state styleWaveHit = false
-state diamondSpins = [0, 0]
+state gem = gemRest()
+state aim = [0, 0]
 state diamondTint = nil
 state accentRGBA = [0.42745098039215684, 0.8627450980392157, 1, 1]
 
@@ -447,14 +449,13 @@ func stopSway() {
     sway = 0
 }
 
-on diamondMotion(rotation, time, energy) {
-    if rotation == nil || reduceMotion {
-        spinSeen = nil
-        spinRate = 0
-    } else {
-        spinRate = swayRate(spinRate, spinSeen, rotation, time)
-        spinSeen = [rotation, time]
-    }
+on spinning(rotation, time) {
+    spinRate = swayRate(spinRate, spinSeen, rotation, time)
+    spinSeen = [rotation, time]
+}
+on tick(dt) {
+    gem = gemTick(gem, gemFacts(), g3d.time(), dt)
+    emit("spinning", gem.m.yaw, gem.m.time)
 }
 
 on change(name) {
@@ -916,7 +917,7 @@ on style(fromStyle, toStyle, progress, o, image, aspect) {
         let distance = max(1, sqrt(dx * dx + dy * dy))
         if isReceding ? r <= distance : r >= distance {
             styleWaveHit = true
-            diamondSpins = cardDiamondKick(diamondSpins, (dx >= 0 ? 4.6 : -4.6) * (isReceding ? -1 : 1))
+            gem = gemSpin(gem, gemFacts(), (dx >= 0 ? 4.6 : -4.6) * (isReceding ? -1 : 1), 0.7)
         }
     }
     if progress >= 1 {
@@ -1111,7 +1112,7 @@ component CardTouch() {
             .onTap { emit("receive") }.id("receive")
     }
     HitArea(width: size[0], height: size[1]).pressOpacity(1).accessibility(role: "none")
-        .onHover { overSelection = false }
+        .onHover { overSelection = false; aim = aimAt(hovering, x, y) }
         .onPress { emit("cardPress", pressed, [x, y]) }
         .onDrag { emit("cardDrag", [dx, dy], ended) }
         .onLongPress(delay: 0.3) { emit("cardHold") }
@@ -1297,16 +1298,18 @@ component BalanceDigits(text, points, turns, box) {
 
 component Balance() {
     Parallax(amount: 4) {
-        HStack(alignment: .firstBaseline, spacing: 0) {
-            BalanceDigits(text: integral, points: 22, turns: fractional == "" ? 2 : 1, box: integralBox).geometry($integralBox).id("integral")
-            if fractional != "" {
-                Spacer().frame(width: 1 * s()).pixelSnap(false)
-                BalanceDigits(text: fractional, points: 18, turns: 2, box: fractionalBox).geometry($fractionalBox).id("fractional")
-            }
-            Spacer().frame(width: 5 * s()).pixelSnap(false)
-            WalletCardShadowText(text: currency, size: 22 * s(), style: "rounded", ink: accent, smooth: scale == 1, width: size[0], emphasis: emphasis(currencyBox)).pixelSnap(false).opacity(currencyAlpha())
-                .geometry($currencyBox).id("currency")
-        }.pixelSnap(false).geometry($balanceBox).anchor(.topLeading).scale(balanceScale()).margin(leading: balanceX(), top: integralY())
+        ZStack(alignment: .topLeading) {
+            HStack(alignment: .firstBaseline, spacing: 0) {
+                BalanceDigits(text: integral, points: 22, turns: fractional == "" ? 2 : 1, box: integralBox).geometry($integralBox).id("integral")
+                if fractional != "" {
+                    Spacer().frame(width: 1 * s()).pixelSnap(false)
+                    BalanceDigits(text: fractional, points: 18, turns: 2, box: fractionalBox).geometry($fractionalBox).id("fractional")
+                }
+                Spacer().frame(width: 5 * s()).pixelSnap(false)
+                WalletCardShadowText(text: currency, size: 22 * s(), style: "rounded", ink: accent, smooth: scale == 1, width: size[0], emphasis: emphasis(currencyBox)).pixelSnap(false).opacity(currencyAlpha())
+                    .geometry($currencyBox).id("currency")
+            }.pixelSnap(false).geometry($balanceBox).anchor(.topLeading).scale(balanceScale()).margin(leading: balanceX(), top: integralY())
+        }.frame(width: size[0], height: size[1], alignment: .topLeading).id("gramDiamondLens")
     }.hitThrough()
 }
 
@@ -1332,7 +1335,21 @@ component Address() {
     }.hitThrough().id("address")
 }
 
-func diamondState() = cardDiamondState(["card": size, "frame": slice(diamondFrame(), 0, 2), "side": diamondFrame()[2], "width": diamondGeometry(s(), s(), gramIcon(s(), s())).width, "leftInset": diamondGeometry(s(), s(), gramIcon(s(), s())).leftInset, "rendering": !folded, "interactive": collapse <= 0 && enabled != false, "tilt": collapse <= 0 ? 6.5 * 3.141592653589793 / 180 : 0, "tint": diamondTint, "spin": diamondSpins])
+func aimAt(hovering, x, y) = hovering ? [clamp(2 * x / max(1, size[0]) - 1, -1, 1), clamp(2 * y / max(1, size[1]) - 1, -1, 1)] : [0, 0]
+func aimReach() = collapse <= 0 && !tiltSuspended() ? 6.5 * 3.141592653589793 / 180 : 0
+func gemCenter() = centerOf(diamondFrame())
+func gemInteractive() = !transfer && diamond && collapse <= 0 && enabled != false
+func gemFacts() {
+    let placed = diamondGeometry(s(), s(), gramIcon(s(), s()))
+    return ["look": walletGem, "still": reduceMotion, "rendering": !folded, "interactive": gemInteractive(), "side": placed.diamond[2], "reach": placed.diamond[2], "width": placed.width,
+        "leftInset": placed.leftInset, "tilt": aim[1] * aimReach() * 2.8, "lean": (aim[0] * aimReach() + sway) * 2.6, "tint": diamondTint ?? [0, 0, 0, 0]]
+}
+component GemTouch(radius) {
+    HitArea(width: radius * 2, height: radius * 2).pixelSnap(false).offset(x: gemCenter()[0] - radius, y: gemCenter()[1] - radius).hitShape("circle").pressOpacity(1).accessibility(role: "none")
+        .onPress { gem = pressed ? gemHold(gem, gemFacts()) : gemRelease(gem, gemFacts(), x < radius ? -1 : 1) }
+        .onDrag { gem = gemDrag(gem, gemFacts(), dx, dy, vx) }.dragThreshold(0)
+        .onMagnify { gem = gemPinch(gem, magnification) }.id("gem")
+}
 
 let stakeIconPath = "M9.456 3.287C9.756 3.287 10.0 3.531 10.0 3.831L10.0 5.935C10.0 6.235 9.756 6.478 9.456 6.479C9.155 6.479 8.911 6.235 8.911 5.935L8.911 5.195L5.411 8.88C5.212 9.09 4.882 9.106 4.662 8.918L3.409 7.844L1.896 9.356C1.684 9.569 1.34 9.569 1.127 9.356C0.914 9.144 0.914 8.8 1.127 8.587L2.996 6.718C3.197 6.517 3.519 6.504 3.735 6.689L4.978 7.754L8.188 4.376L7.353 4.376C7.052 4.376 6.809 4.132 6.809 3.831C6.809 3.531 7.052 3.287 7.353 3.287L9.456 3.287ZM1.044 4.222C1.344 4.222 1.589 4.465 1.589 4.766L1.589 6.401C1.589 6.702 1.345 6.946 1.044 6.946C0.744 6.946 0.5 6.702 0.5 6.401L0.5 4.766C0.5 4.465 0.744 4.222 1.044 4.222ZM3.147 2.353C3.448 2.353 3.691 2.596 3.691 2.896L3.691 5.0C3.691 5.3 3.448 5.544 3.147 5.544C2.847 5.544 2.603 5.301 2.603 5.0L2.603 2.896C2.603 2.596 2.847 2.353 3.147 2.353ZM5.25 0.483C5.551 0.483 5.794 0.727 5.794 1.027L5.794 5.0C5.794 5.301 5.551 5.544 5.25 5.544C4.949 5.544 4.706 5.301 4.706 5.0L4.706 1.027C4.706 0.727 4.949 0.483 5.25 0.483Z"
 
@@ -1400,10 +1417,7 @@ component Face() {
         }
         if !transfer && diamond {
             Parallax(amount: 4) {
-                ZStack(alignment: .topLeading) {
-                    CardDiamond(state: diamondState(), width: diamondFrame()[2], height: diamondFrame()[3], behind: ["integral", "fractional", "currency"])
-                        .margin(leading: diamondFrame()[0], top: diamondFrame()[1])
-                }.frame(width: size[0], height: size[1], alignment: .topLeading)
+                CardGem(g: gem, f: gemFacts(), x: gemCenter()[0], y: gemCenter()[1], behind: [0, 0, size[0], size[1]])
             }.hitThrough()
         }
         if transfer {
@@ -1436,13 +1450,14 @@ ZStack(alignment: .topLeading) {
                     .transform(matrix: collapseMatrix()).hitThrough().accessibility(role: "none").id("stickerSelection")
             }
             CardTouch()
+            if gemInteractive() { GemTouch(radius: diamondFrame()[2] * 0.28125) }
             if folded {
                 ZStack {}.onAppear { stopSway() }
             }
             if !acceptsStickers() {
                 ZStack {}.onAppear { finishEdit(); emit("deselect", true) }
             }
-        }.frame(width: size[0], height: size[1]).layoutDirection(.leftToRight).id("card")
+        }.frame(width: size[0], height: size[1]).layoutDirection(.leftToRight).onHover { aim = aimAt(hovering, x, y) }.id("card")
     }
 }.fillWidth().fillHeight().onAppear { folded = collapse >= 1; emit("introChanged") }
     .onChange(of: collapse >= 1) { folded = newValue }

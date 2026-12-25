@@ -1,39 +1,14 @@
 import Foundation
+import AppWiring
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramContext
-import BuildConfig
 import PlatformServices
 import LoomUI
 import FeatureScreensUI
-import PasscodeCore
-import WalletContext
 import LocalAgent
-import GalleryUI
 import InputDataUI
 import TelegramTheme
-
-struct LockNotificationsData : Equatable {
-    let screenLock:Bool
-    let passcodeLock:Bool
-    
-    init(screenLock: Bool = false, passcodeLock: Bool = false) {
-        self.screenLock = screenLock
-        self.passcodeLock = passcodeLock
-    }
-    
-    func withUpdatedScreenLock(_ lock: Bool) -> LockNotificationsData {
-        return LockNotificationsData(screenLock: lock, passcodeLock: passcodeLock)
-    }
-    func withUpdatedPasscodeLock(_ lock: Bool) -> LockNotificationsData {
-        return LockNotificationsData(screenLock: screenLock, passcodeLock: lock)
-    }
-    
-    var isLocked: Bool {
-        return screenLock || passcodeLock
-    }
-}
 
 final class SharedNotificationBindings {
     let navigate: (AccountRecordId, LaunchNavigation) -> Void
@@ -43,50 +18,56 @@ final class SharedNotificationBindings {
 }
 
 
-final class SharedNotificationManager : NSObject {
-
-    private let screenLocked: Promise<LockNotificationsData>
-    private(set) var _lockedValue:LockNotificationsData = LockNotificationsData() {
-        didSet {
-            didUpdateLocked?(_lockedValue)
-        }
-    }
-    
-    var didUpdateLocked:((LockNotificationsData)->Void)? = nil
-    
-    private let passlockTrigger = PasscodeLockTrigger()
-    private let passcodeLockDeferral = PasscodeLockDeferral()
-    private var hasPasscodeState = false
+final class SharedNotificationManager {
+    private let lock: AppLock
     private var passcodeEnabled: Bool?
     private var appliedAgentAccess: LocalAgentAccessLock?
-    private let passcodeEnabledDisposable = MetaDisposable()
     private var agentLockPolicyObserver: NSObjectProtocol?
+    private let notificationListener: NotificationListener
+    private let subscriptions = DisposableSet()
+    private(set) var requestUserAttention = false
+    var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) { notificationListener.activeAccounts }
+    let bindings: SharedNotificationBindings
 
-    var passlocked: Signal<Bool, NoError> {
-        return passlockTrigger.signal
+    init(_ sharedContext: SharedAccountContext, bindings: SharedNotificationBindings, presence: AccountPresence) {
+        let lock = sharedContext.lock, accountManager = sharedContext.accountManager
+        (self.lock, self.bindings) = (lock, bindings)
+        notificationListener = NotificationListener(accountManager: accountManager, screenLocked: lock.states |> map(\.isLocked))
+
+        UNUserNotifications.initialize(manager: self, lock: lock)
+        subscriptions.add((appNotificationSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.notificationListener.showNotificationsOutOfFocus = $0.showNotificationsOutOfFocus
+            self?.requestUserAttention = $0.requestUserAttention
+        }))
+        Platform.current.notifications.requestAuthorization { _ in }
+
+        let rootPath = appDelegate?.containerUrl
+        var host = AppLock.Host(windows: {
+            var contexts: [any AppAccountContext] = []
+            appDelegate?.supportAccountContextValue?.enumerateExternalChatContext { contexts.append($0) }
+            appDelegate?.enumerateAccountContexts { contexts.append($0) }
+            return contexts
+        }, hideContent: { hidden in appDelegate?.enumerateAccountContexts { setRootSplitHidden(hidden, in: $0.window) } }, erase: { eraseProfile(rootPath: rootPath) })
+        host.willLock = { LocalAgentPasscodeGate.shared.setLocked(true) }
+        host.willChange = { [weak self] in self?.applyAgentAccess(for: $0) }
+        host.didChange = { [weak presence] in presence?.update() }
+        host.erased = { LocalAgentAccountLifecycle.accountsRemoved(nil) }
+        lock.start(host)
+
+        subscriptions.add((accountManager.accessChallengeData() |> map { $0.data.isLockable } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.passcodeEnabled = $0
+            self?.updateAgentAccess()
+        }))
+        agentLockPolicyObserver = NotificationCenter.default.addObserver(forName: LocalAgentLockPolicy.didChange, object: nil, queue: .main) { [weak self] _ in self?.updateAgentAccess() }
+        subscriptions.add((sharedContext.activeAccounts |> deliverOnMainQueue).start(next: { [weak self] in self?.notificationListener.updateAccounts(($0.primary, $0.accounts.map { ($0.0, $0.1) })) }))
     }
 
-    
-    private func updateLocked(_ f:(LockNotificationsData) -> LockNotificationsData) {
-        let value = f(_lockedValue)
-        if value.isLocked && !_lockedValue.isLocked {
-            MediaBoxPlaintextLeaseStore.shared.purgeAll()
-        }
-        applyAgentAccess(agentAccess(for: value))
-        _lockedValue = value
-        if #available(macOS 10.15, *) {
-            PasscodeSession.setApplicationAvailable(!_lockedValue.passcodeLock)
-        }
-        screenLocked.set(.single(_lockedValue))
-        passcodeLockDeferral.updateLocked(_lockedValue.passcodeLock)
+    private func agentAccess(for state: AppLockState) -> LocalAgentAccessLock {
+        LocalAgentLockPolicy.access(passcodeEnabled: lock.isResolved ? passcodeEnabled : nil, screenLocked: state.isScreenLocked, passcodeLocked: state.isPasscodeLocked, locksWithScreen: LocalAgentLockPolicy.locksWithScreen)
     }
 
-    private func agentAccess(for value: LockNotificationsData) -> LocalAgentAccessLock {
-        return LocalAgentLockPolicy.access(passcodeEnabled: hasPasscodeState ? passcodeEnabled : nil, screenLocked: value.screenLock, passcodeLocked: value.passcodeLock, locksWithScreen: LocalAgentLockPolicy.locksWithScreen)
-    }
-
-    private func applyAgentAccess(_ access: LocalAgentAccessLock) {
-        let previous = appliedAgentAccess
+    private func applyAgentAccess(for state: AppLockState) {
+        let access = agentAccess(for: state), previous = appliedAgentAccess
         appliedAgentAccess = access
         switch access {
         case .pending:
@@ -104,278 +85,7 @@ final class SharedNotificationManager : NSObject {
         }
     }
 
-    private func updateAgentAccess() {
-        let access = agentAccess(for: _lockedValue)
-        if access != appliedAgentAccess {
-            applyAgentAccess(access)
-        }
-    }
-
-    func deferUntilPasscodeUnlock(_ action: @escaping () -> Void) -> Bool {
-        return passcodeLockDeferral.deferWhileLocked(action)
-    }
-
-    var isPasscodeLocked: Signal<Bool, NoError> {
-        return screenLocked.get() |> map { $0.passcodeLock } |> distinctUntilChanged
-    }
-    
-    private let notificationListener: NotificationListener
-    private let inAppSettingsDisposable = MetaDisposable()
-    private let lockTimeoutDisposable = MetaDisposable()
-    let accountManager: AccountManager<TelegramAccountManagerTypes>
-    
-    var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) {
-        return notificationListener.activeAccounts
-    }
-    let bindings: SharedNotificationBindings
-    
-    private var lockers:[ModalPresentable] = []
-    private var localWipeOutcome: Signal<Bool, NoError>?
-    
-    init(activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>, accountManager: AccountManager<TelegramAccountManagerTypes>, bindings: SharedNotificationBindings) {
-        let screenLocked = Promise(LockNotificationsData())
-        self.screenLocked = screenLocked
-        self.notificationListener = NotificationListener(accountManager: accountManager, screenLocked: screenLocked.get() |> map { $0.isLocked })
-        self.accountManager = accountManager
-        self.bindings = bindings
-        
-        
-        super.init()
-
-        if #available(macOS 10.15, *) {
-            PasscodeSession.setApplicationAvailable(true)
-        }
-        
-        UNUserNotifications.initialize(manager: self)
-        
-        inAppSettingsDisposable.set((appNotificationSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { [weak self] inAppSettings in
-            self?.notificationListener.showNotificationsOutOfFocus = inAppSettings.showNotificationsOutOfFocus
-            self?.requestUserAttention = inAppSettings.requestUserAttention
-        }))
-
-        Platform.current.notifications.requestAuthorization { _ in }
-        
-        self.workspaceObservations = [
-            Platform.current.workspace.observe(.screenDidLock) { [weak self] in self?.screenIsLocked() },
-            Platform.current.workspace.observe(.screenDidUnlock) { [weak self] in self?.screenIsUnlocked() },
-            Platform.current.workspace.observe(.sessionDidResignActive) { [weak self] in self?.screenIsLocked() },
-            Platform.current.workspace.observe(.sessionDidBecomeActive) { [weak self] in self?.sessionDidBecomeActive() },
-        ]
-        if LocalAgentScreenLock.isCurrentSessionLocked {
-            updateLocked { $0.withUpdatedScreenLock(true) }
-            _isLockedValue.set(true)
-        }
-
-        passcodeEnabledDisposable.set((accountManager.accessChallengeData() |> map { $0.data.isLockable } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] enabled in
-            self?.passcodeEnabled = enabled
-            self?.updateAgentAccess()
-        }))
-        agentLockPolicyObserver = NotificationCenter.default.addObserver(forName: LocalAgentLockPolicy.didChange, object: nil, queue: .main, using: { [weak self] _ in
-            self?.updateAgentAccess()
-        })
-
-        
-        _ = (passlockTrigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0) }} |> deliverOnMainQueue |> mapToSignal { show, settings -> Signal<Bool, NoError> in
-            if show {
-                LocalAgentPasscodeGate.shared.setLocked(true)
-                closeGalleryViewer(false)
-                closePipVideo()
-                QuickLookPreview.current.hide()
-                
-                var signals:[Signal<Bool, NoError>] = []
-
-                let lock: (AccountContext)->Void = { context in
-                    LoomModals.closeAll(in: context.window)
-                    context.sharedContext.closeCallWindowModals()
-                    _ = context.sharedContext.getAudioPlayer()?.pause()
-                    let unlocked = ValuePromise<Bool>(false)
-                    let session = PasscodeLock(accountManager, useTouchId: settings.useTouchId, logoutImpl: self.logout)
-                    guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
-                          let controller = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session], onResult: { if $0 == .bool(true) { unlocked.set(true) } }) else {
-                        Logger.shared.log("PasscodeLock", "the lock screen could not be loaded")
-                        signals.append(.single(false))
-                        return
-                    }
-
-                    self.lockers.append(controller)
-                    LoomScreens.present(controller, for: context.window, style: .overlay)
-                    signals.append(unlocked.get())
-                }
-                appDelegate?.supportAccountContextValue?.enumerateExternalChatContext(lock)
-                appDelegate?.enumerateAccountContexts(lock)
-                let signal: Signal<Bool, NoError> = combineLatest(signals)
-                |> map { values in
-                    return passcodeLockIsActive(unlockedByWindow: values, loggedOut: false)
-                }
-                return .single(show && !signals.isEmpty) |> then(signal)
-            }
-            if !self.hasPasscodeState {
-                return .single(false)
-            }
-            return .never()
-        } |> deliverOnMainQueue).start(next: { lock in
-                
-                appDelegate?.enumerateAccountContexts({ context in
-                    setRootSplitHidden(lock, in: context.window)
-                })
-                if !lock {
-                    while !self.lockers.isEmpty {
-                        self.lockers.removeLast().close()
-                    }
-                }
-                
-                self.hasPasscodeState = true
-                self.updateLocked { previous -> LockNotificationsData in
-                    return previous.withUpdatedPasscodeLock(lock)
-                }
-            })
-        
-        _ = (activeAccounts |> deliverOnMainQueue).start(next: { accounts in
-            self.notificationListener.updateAccounts(accounts)
-        })
-        
-        
-        let cachedLockTimeout = Atomic<Int32??>(value: nil)
-        lockTimeoutDisposable.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)).start(next: { challenge, settings in
-            let _ = cachedLockTimeout.swap(.some(challenge.data.isLockable ? settings.timeout : nil))
-        }))
-        
-        let idleTicks = Signal<Void, NoError>.single(Void()) |> delay(10, queue: Queue.concurrentDefaultQueue()) |> restart
-        passlockTrigger.installIdleTrigger(self.passlockCheck(idleTicks, cachedLockTimeout: cachedLockTimeout))
-        passlockTrigger.trigger(self.passlockCheck(.single(Void()), cachedLockTimeout: cachedLockTimeout))
-
-    }
-
-    private func passlockCheck(_ ticks: Signal<Void, NoError>, cachedLockTimeout: Atomic<Int32??>) -> Signal<Bool, NoError> {
-        let accountManager = self.accountManager
-        return ticks |> mapToSignal { () -> Signal<Int32?, NoError> in
-            if let timeout = cachedLockTimeout.with({ $0 }) {
-                return .single(timeout)
-            }
-            return accountManager.transaction { transaction -> Int32? in
-                if transaction.getAccessChallengeData().isLockable {
-                    return passcodeSettings(transaction).timeout
-                } else {
-                    return nil
-                }
-            }
-            } |> map { timeout -> Bool in
-                if let timeout = timeout {
-                    return Int64(timeout) < Int64(Platform.current.input.idleTime)
-                } else  {
-                    return false
-                }
-            }
-            |> filter { [weak self] _ in
-                return self?._lockedValue.passcodeLock == false
-            }
-            |> deliverOnMainQueue
-    }
-    
-    func updatePasslock() {
-        guard !_lockedValue.passcodeLock else { return }
-        passlockTrigger.trigger(accountManager.transaction { $0.getAccessChallengeData() != .none })
-    }
-
-    func logout() -> Signal<Bool, NoError> {
-        if let localWipeOutcome = self.localWipeOutcome {
-            return localWipeOutcome
-        }
-        guard let rootPath = appDelegate?.containerUrl else {
-            return .single(false)
-        }
-        let accountManager = self.accountManager
-        let ids = self.activeAccounts.accounts.map { $0.0 }
-        let outcome = Promise<Bool>()
-        let result = outcome.get() |> take(1)
-        self.localWipeOutcome = result
-        let committed: Signal<Bool, NoError> = Signal { subscriber in
-            let lock = acquireLocalWipeLock(rootPath: rootPath)
-            guard writeLocalWipeMarker(rootPath: rootPath) else {
-                releaseLocalWipeLock(lock)
-                Logger.shared.log("LocalWipe", "marker could not be written, logout aborted")
-                subscriber.putNext(false)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
-            let shredded = shredLocalDatabaseKey(rootPath: rootPath)
-            if #available(macOS 10.15, *) {
-                _ = try? resetWalletLocalSecrets()
-            }
-            Logger.shared.log("LocalWipe", "marker written, key shredded: \(shredded)")
-            subscriber.putNext(true)
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(Queue.concurrentDefaultQueue())
-        let recordsRemoved = accountManager.accountRecords()
-        |> filter { view in
-            return !view.records.contains(where: { ids.contains($0.id) })
-        }
-        |> take(1)
-        |> ignoreValues
-        let serverLogout = (combineLatest(ids.map { logoutFromAccount(id: $0, accountManager: accountManager, alreadyLoggedOutRemotely: false) }) |> ignoreValues |> then(recordsRemoved))
-        |> timeout(5.0, queue: Queue.mainQueue(), alternate: .complete())
-        _ = (committed |> deliverOnMainQueue).start(next: { [weak self] committed in
-            guard committed else {
-                self?.localWipeOutcome = nil
-                outcome.set(.single(false))
-                return
-            }
-            LocalAgentAccountLifecycle.accountsRemoved(nil)
-            self?.passcodeLockDeferral.discardPendingAction()
-            _ = (serverLogout |> deliverOnMainQueue).start(completed: {
-                SharedNotificationManager.relaunchAfterLocalWipe()
-            })
-        })
-        return result
-    }
-
-    static func relaunchAfterLocalWipe() {
-        do {
-            try Platform.current.application.relaunchAfterExit()
-        } catch {
-            Logger.shared.log("LocalWipe", "relaunch failed: \(error)")
-        }
-        Platform.current.application.terminate()
-    }
-    
-    
-    func screenIsLocked() {
-        updatePasslock()
-        updateLocked { (previous) -> LockNotificationsData in
-            return previous.withUpdatedScreenLock(true)
-        }
-        _isLockedValue.set(true)
-    }
-    
-    func sessionDidBecomeActive() {
-        LocalAgentScreenLock.whenUnlocked { [weak self] in
-            guard let self, self._lockedValue.screenLock else {
-                return
-            }
-            self.screenIsUnlocked()
-        }
-    }
-
-    func screenIsUnlocked() {
-        updateLocked { (previous) -> LockNotificationsData in
-            return previous.withUpdatedScreenLock(false)
-        }
-        _isLockedValue.set(false)
-    }
-    
-    private let _isLockedValue = ValuePromise(false, ignoreRepeated: true)
-    var isLockedValue: Signal<Bool, NoError> {
-        return _isLockedValue.get()
-    }
-
-    
-    var isLocked: Bool {
-        return _lockedValue.isLocked
-    }
-    
-    private(set) var requestUserAttention: Bool = false
-    private var workspaceObservations: [PlatformObservation] = []
+    private func updateAgentAccess() { if agentAccess(for: lock.state) != appliedAgentAccess { applyAgentAccess(for: lock.state) } }
 }
 
 func setRootSplitHidden(_ hidden: Bool, in window: PlatformWindow) {

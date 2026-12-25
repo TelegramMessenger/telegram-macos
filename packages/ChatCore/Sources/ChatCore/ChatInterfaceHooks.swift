@@ -1,3 +1,4 @@
+import AppAnalytics
 import Foundation
 import LoomUI
 import Postbox
@@ -11,6 +12,7 @@ public protocol ChatInterfaceController: AnyObject {
     var navigationController: LoomNavigationHost? { get }
     var chatInteraction: ChatInteraction { get }
     var chatHistory: ChatLoomHistoryModel { get }
+    func inheritAnalyticsContext(_ inherited: AnalyticsContext)
 }
 
 public extension AppAction where Input == (PeerId, Bool, GroupCallSummary), Output == Signal<GroupCallPanelData?, GetCurrentGroupCallError> {
@@ -19,29 +21,4 @@ public extension AppAction where Input == (PeerId, Bool, GroupCallSummary), Outp
 
 public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
     static var chatInterfaceNewsFeedEnabled: Self { .init("chatInterface.newsFeedEnabled") }
-}
-
-public struct ChatInterfaceHooks {
-    public let executeUrl: (ChatInteraction, String) -> Void
-    public let executeConfirmedUrl: (ChatInteraction, String) -> Void
-
-    public init(executeUrl: @escaping (ChatInteraction, String) -> Void,
-                executeConfirmedUrl: @escaping (ChatInteraction, String) -> Void) {
-        self.executeUrl = executeUrl
-        self.executeConfirmedUrl = executeConfirmedUrl
-    }
-
-    private static var _shared: ChatInterfaceHooks?
-
-    public static var shared: ChatInterfaceHooks {
-        if let value = _shared {
-            return value
-        }
-        preconditionFailure("ChatInterfaceHooks.install must be called before chat interface is used")
-    }
-
-    public static func install(_ hooks: ChatInterfaceHooks) {
-        assert(Thread.isMainThread, "ChatInterfaceHooks.install must be called on the main thread")
-        _shared = hooks
-    }
 }

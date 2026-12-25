@@ -38,18 +38,13 @@ public protocol LinuxWebPageClient: AnyObject {
     func receive(_ event: LinuxWebEvent)
 }
 
-public protocol LinuxWebPage: AnyObject {
-    var host: PlatformHost? { get }
+public protocol LinuxWebPage: DesktopWebPage {
     var history: (back: [PlatformWebHistoryItem], forward: [PlatformWebHistoryItem]) { get }
     func load(_ url: URL, prefersCache: Bool)
-    func reload()
-    func stop()
     func go(to item: PlatformWebHistoryItem)
     func run(_ script: String, completion: @escaping (Any?) -> Void)
     func call(_ function: String, arguments: [String: Any], isolated: Bool, completion: @escaping (Result<Any?, PlatformWebScriptError>) -> Void)
     func find(_ text: String, backwards: Bool, completion: @escaping (Bool) -> Void)
-    func setBackground(_ color: PlatformColor)
-    func close()
 }
 
 public protocol LinuxWebHost: AnyObject {

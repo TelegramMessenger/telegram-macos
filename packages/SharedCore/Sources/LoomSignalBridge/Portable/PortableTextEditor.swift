@@ -14,7 +14,7 @@ final class PortableTextEditors: PlatformTextEditors {
         PortableTextLayout(LoomEditorText(width: size.width), size: size, rules: rules)
     }
 
-    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { nil }
+    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { LoomFormattedText(text, width: width) }
 }
 
 final class PortableTextLayout: PlatformTextLayout {
@@ -120,7 +120,10 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             switch kind {
             case .cut where isEditable && selects: name = "cut:"
             case .copy where selects: name = "copy:"
-            case .paste where isEditable && (Platform.current.pasteboard.string(forType: .string) != nil || Platform.current.pasteboard.canReadImage): name = "paste:"
+            case .paste where isEditable:
+                let board = Platform.current.pasteboard
+                guard board.hasString || host.canPasteAttachment(from: board) else { return nil }
+                name = "paste:"
             case .selectAll where !editor.string.isEmpty: name = "selectAll:"
             default: return nil
             }
@@ -169,6 +172,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     var selectionColor = PlatformColor.clear { didSet { if selectionColor != oldValue { editor.selectionColor = selectionColor.cgColor } } }
 }
 
+#if !os(macOS)
 final class PortableTextStyles: PlatformTextStyles {
     private final class Shadow: LoomAttributeValue {
         let value: PlatformTextShadow
@@ -176,8 +180,6 @@ final class PortableTextStyles: PlatformTextStyles {
         override func isEqual(_ object: Any?) -> Bool { (object as? Shadow)?.value == value }
         override var hash: Int { value.hashValue }
     }
-
-    private static func stored(_ value: AnyObject) -> AnyObject { [value] as NSArray }
 
     func native(_ image: PlatformImage) -> AnyObject? { image.cgImage }
     func ink(_ color: PlatformColor) -> AnyObject { color.cgColor }
@@ -214,6 +216,41 @@ final class PortableTextStyles: PlatformTextStyles {
     }
 
     func spacer(width: CGFloat, ascent: CGFloat, descent: CGFloat) -> AnyObject? { nil }
-    func attachment(_ content: PlatformTextAttachment) -> AnyObject { Self.stored(content) }
-    func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? NSArray)?.firstObject as? PlatformTextAttachment }
+    func attachment(_ content: PlatformTextAttachment) -> AnyObject {
+        let picture = content.attachmentImage as? LoomPixelImage
+        return LoomTextInlineAttachment(payload: content, picture: picture) { attributes in
+            let bounds = content.attachmentBounds(for: attributes)
+            guard picture == nil else { return bounds }
+            let below = (-bounds.minY).rounded()
+            return CGRect(x: bounds.minX, y: -below, width: bounds.width, height: bounds.maxY.rounded() + below)
+        }
+    }
+    func attachment(in value: Any?) -> PlatformTextAttachment? { (value as? LoomTextInlineAttachment)?.payload as? PlatformTextAttachment }
+}
+#endif
+
+extension LoomFormattedText: @retroactive PlatformTextFlow {
+    public func didReplaceText() {}
+
+    public func segments(in range: NSRange) -> [CGRect] {
+        range.location >= 0 && range.length >= 0 && range.location <= text.length && range.length <= text.length - range.location ? segments(of: range) : []
+    }
+
+    public func paint(at origin: CGPoint) -> Any {
+        var marks: [LoomContextPaint] = []
+        text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length), options: []) { value, range, _ in
+            guard let color = LoomColor.attribute(value) else { return }
+            marks += segments(in: range).map { .fill(.rect($0.offsetBy(dx: origin.x, dy: origin.y)), .coreGraphics(color)) }
+        }
+        return LoomContextPaint.group(marks + [paint(at: origin) as LoomContextPaint])
+    }
+
+    public func visitLines(_ visit: (PlatformTextFlowLine) -> Bool) {
+        visitLines { (line: Line) in
+            visit(PlatformTextFlowLine(paragraphStart: line.paragraph, range: NSRange(location: line.range.location - line.paragraph, length: line.range.length),
+                                       origin: .zero, bounds: line.frame, baseline: line.baseline) { [self] point in
+                index(at: CGPoint(x: line.frame.minX + point.x, y: line.frame.minY + point.y)) - line.paragraph
+            })
+        }
+    }
 }

@@ -37,7 +37,7 @@ final class MacTextFlow: NSObject, PlatformTextFlow, NSTextStorageDelegate {
         return height
     }
 
-    func invalidate() { manager.invalidateLayout(for: manager.documentRange) }
+    func didReplaceText() { manager.invalidateLayout(for: manager.documentRange) }
 
     func hide(_ ranges: [NSRange]) {
         hidden.forEach { manager.removeRenderingAttribute(.foregroundColor, for: $0) }

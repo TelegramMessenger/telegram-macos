@@ -45,7 +45,7 @@ func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerId: Peer
     }
 }
 
-public final class ChatController<Context: AccountContextProtocol>: LoomPageSession, ChatHistoryGroupResolver, ChatInterfaceController, ChatPane {
+public final class ChatController<Context: AccountContextProtocol>: LoomPageSession, ChatHistoryGroupResolver, ChatInterfaceController, ChatSession {
     public let context: Context
     public private(set) weak var page: LoomScreenController?
     public static func binding(_ controller: LoomScreenHost?) -> ChatController<Context>? { (controller as? LoomScreenController)?.pageSession as? Self }

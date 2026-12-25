@@ -50,3 +50,18 @@ test "date range rows format picked start timestamps, clamp endpoints and fall b
     expect(contains(element("from").text, "Oldest") || contains(element("from").text, "ChatExport.Controller.RangeOldest"))
     expect(contains(element("until").text, "Present") || contains(element("until").text, "ChatExport.Controller.RangePresent"))
 }
+
+test "folder picker, media expansion, individual toggle and all-media switch work" {
+    tap("folder")
+    expectCall("ui.pickFolder", args: ["folderPicked"], count: 1)
+    tap("media")
+    expect(state("expanded") == true && element("_id_export_voice").exists)
+    tap("_id_export_voice")
+    expect(contains(state("excluded"), "_id_export_voice"))
+    tap("_id_export_voice")
+    expect(!contains(state("excluded"), "_id_export_voice"))
+    tap("allMedia")
+    expect(count(state("excluded")) == 7)
+    tap("allMedia")
+    expect(count(state("excluded")) == 0)
+}

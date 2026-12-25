@@ -27,6 +27,15 @@ final class FixUndefinedEmojiesTests: XCTestCase {
         return (string.string, ranges)
     }
 
+    func testAHeartInsideALongerEmojiIsReplacedOnce() {
+        for (text, wanted) in [("❤\u{200D}🔥", "❤\u{FE0F}\u{200D}🔥"), ("a ❤\u{200D}🩹 ❤", "a ❤\u{FE0F}\u{200D}🩹 ❤\u{FE0F}"), ("👩\u{200D}❤\u{200D}👨", "👩\u{200D}❤\u{FE0F}\u{200D}👨"),
+                               ("👩\u{200D}❤\u{200D}💋\u{200D}👨", "👩\u{200D}❤\u{FE0F}\u{200D}💋\u{200D}👨")] {
+            let fixed = fixingUndefinedEmojies(text, entities: [.init(range: 0 ..< text.utf16.count, type: .Bold)])
+            XCTAssertEqual(Array(fixed.text.utf16), Array(wanted.utf16))
+            XCTAssertEqual(fixed.entities.map(\.range), [0 ..< wanted.utf16.count])
+        }
+    }
+
     func testEntitiesFollowTheReplacedSymbolsLikeAttributes() {
         let text = "a✌b ❤ love ♥ x 1⃣ go ➡ end ✌"
         let source = text as NSString
