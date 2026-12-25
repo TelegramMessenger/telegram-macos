@@ -101,8 +101,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 63 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 64 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 65 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 66 | [@larrymandes](https://github.com/larrymandes) | 588 | Core | 31 | 2 | 29 |
+| 65 | [@larrymandes](https://github.com/larrymandes) | 598 | Core | 32 | 2 | 29 |
+| 66 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 67 | [@gulldan](https://github.com/gulldan) | 564 | Core | 7 | 5 | 113 |
 | 68 | [@DemidPT](https://github.com/DemidPT) | 563 | Core | 10 | 7 | – |
 | 69 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
