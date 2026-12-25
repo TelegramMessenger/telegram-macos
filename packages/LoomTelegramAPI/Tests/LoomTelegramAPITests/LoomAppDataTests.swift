@@ -1214,6 +1214,13 @@ final class LoomAppDataTests: XCTestCase {
                           LoomAppData.topic(id: 9007199254740993, key: "p", index: 2, title: nil, peerTitle: "N", media: "a", pinnedIndex: 0, closed: false, muted: true, unreadCount: 1, monochrome: false))
     }
 
+    func testNamesAreSortedWithTheOrderOfTheHost() {
+        let libraries = LoomTelegramLibraries.registry()
+        LoomAppData.install(libraries, compareNames: { $1.compare($0) }, backend: { _, _ in nil })
+
+        XCTAssertEqual(libraries.callPure("app.localizedOrder", [["Anna", "1", "Zoe", "Bo"], true]), [2, 3, 0, 1])
+    }
+
     func testPureFunctions() {
         var detected: [String] = []
         let libraries = LoomTelegramLibraries.registry()

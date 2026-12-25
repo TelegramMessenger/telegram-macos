@@ -44,7 +44,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
     }
 
-    public var updateHeaderLayout: ((ContainedViewLayoutTransition) -> Void)?
+    public var updateHeaderLayout: ((_ animated: Bool) -> Void)?
     private var appliedPlan: ChatHeaderInlineLayout?
     private var lastBarLayoutScale: CGFloat?
     private var lastBarLayoutLeftInset: CGFloat?
@@ -292,7 +292,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         })
 
         clusterPart.onAction = { [weak self] action in self?.performClusterAction(action) }
-        updateLocalizationAndTheme(theme: theme)
+        applyTheme(theme)
         refreshPluginHeader()
     }
 
@@ -313,8 +313,10 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         needsLayout = true
     }
 
-    public func updateLocalizationAndTheme(theme: TelegramPresentationTheme) {
-        self.currentChatTheme = theme
+    public func updateLocalizationAndTheme(theme: TelegramPresentationTheme) { applyTheme(theme) }
+
+    private func applyTheme(_ theme: TelegramPresentationTheme) {
+        currentChatTheme = theme
 
         backLoomView.push(.record(["icons": .record([
             "back": backLoomView.asset("back", theme.icons[.chat_header_back]),
@@ -322,11 +324,13 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         ])]))
         updatePanelButtonImage()
         updateForumSidebarButtonImage()
-        titleLoom.updateLocalizationAndTheme(theme: theme)
-        backLoomView.updateLocalizationAndTheme(theme: theme)
-        clusterPart.updateLocalizationAndTheme(theme: theme)
+        updateLiveBadge()
         updateStatusText(presentation: chatInteraction.presentation)
         needsLayout = true
+    }
+
+    private func updateLiveBadge() {
+        liveBadge = story?.hasLiveItems == true ? generateLiveStreamBadge(fontSize: 7, outerColor: (currentChatTheme ?? theme).colors.background) : nil
     }
 
     private func updatePanelButtonImage() {
@@ -350,7 +354,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         if peerView != nil {
             updateCompanion()
         }
-        liveBadge = story?.hasLiveItems == true ? generateLiveStreamBadge(fontSize: 7, outerColor: theme.colors.background) : nil
+        updateLiveBadge()
         updateStatusText(presentation: chatInteraction.presentation)
         updatePeerExtras(presentation: chatInteraction.presentation, animated: animated)
         syncCluster()
@@ -380,10 +384,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     public func setMenuMode(_ mode: MenuMode) {
         let duration = ChatHeaderPanelsHooks.shared.fieldMotionDuration
-        guard let resolvedDuration = headerDocument.clusterRequest("mode", [
-            "done": .bool(mode == .done), "duration": .double(duration),
-        ])?["duration"]?.asFiniteDouble else { return }
-        updateHeaderLayout?(.animated(duration: resolvedDuration, curve: .easeOut))
+        guard headerDocument.clusterRequest("mode", ["done": .bool(mode == .done), "duration": .double(duration)])?["duration"] != nil else { return }
+        updateHeaderLayout?(true)
     }
 
     private func showClusterMenu() {

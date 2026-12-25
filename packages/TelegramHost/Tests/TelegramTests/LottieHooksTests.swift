@@ -1,6 +1,7 @@
 import Foundation
 import Glibc
 import IsolatedProcess
+import LinuxServices
 import LoomCompiler
 import LoomCore
 import LoomNavigation
@@ -213,13 +214,12 @@ final class LottieHooksTests: XCTestCase {
     }
 
     func testTheProgramsOwnServicesReachTheDrawer() throws {
-        backend = RecordingBackend(Self.programs)
-        WindowInput.install(isolatedHelpers: backend)
+        XCTAssertTrue(LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start())))
         LottieRemoteHooks.install()
         let sticker = sticker(try tgs("menu_apps"))
         try host([sticker], side: 80)
         XCTAssertGreaterThan(shown(by: [sticker], for: 3)[0].count, 5)
-        XCTAssertEqual(backend.launches, 1)
+        XCTAssertEqual(helpers().count, 1)
     }
 
     func testTwentyStickersPlayOnOneDrawerAndClosingThePageClosesThem() throws {

@@ -20,3 +20,31 @@ public protocol PlatformTextLine {
     func index(at position: CGPoint) -> Int
     func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)]
 }
+
+public struct TextLineRun {
+    let range: NSRange
+    let minX: CGFloat
+    let maxX: CGFloat
+    let isRightToLeft: Bool
+
+    public init(range: NSRange, minX: CGFloat, maxX: CGFloat, isRightToLeft: Bool) {
+        (self.range, self.minX, self.maxX, self.isRightToLeft) = (range, minX, maxX, isRightToLeft)
+    }
+}
+
+public extension PlatformTextLine {
+    var trimmedWidth: CGFloat { width - trailingWhitespace }
+
+    func spans(of range: NSRange, in runs: [TextLineRun]) -> [(minX: CGFloat, maxX: CGFloat)] {
+        var result: [(minX: CGFloat, maxX: CGFloat)] = []
+        for run in runs {
+            let start = max(range.location, run.range.location), end = min(NSMaxRange(range), NSMaxRange(run.range))
+            guard start < end else { continue }
+            let edges = run.isRightToLeft ? (run.maxX, run.minX) : (run.minX, run.maxX)
+            let leading = start == run.range.location ? edges.0 : offset(at: start), trailing = end == NSMaxRange(run.range) ? edges.1 : offset(at: end)
+            let span = (minX: min(leading, trailing), maxX: max(leading, trailing))
+            if let last = result.last, abs(last.maxX - span.minX) < 0.5 { result[result.count - 1].maxX = span.maxX } else { result.append(span) }
+        }
+        return result
+    }
+}

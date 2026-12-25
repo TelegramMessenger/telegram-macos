@@ -1,6 +1,6 @@
 import Foundation; import InputDataUI
 import FeatureNavigation
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 
@@ -11,8 +11,7 @@ extension ChatHistoryMediaModeTests {
             let controller = try XCTUnwrap(ChatController<MediaModeTestContext>.binding(page))
             defer { withExtendedLifetime(page) {} }
             let window = UITestBootstrap.window(size: CGSize(width: 200, height: 200))
-            window.isReleasedWhenClosed = false
-            page._window = window
+            page.storedWindow = window
             let present = FeatureFilePanelsHooks.presentFilePanel
             defer {
                 FeatureFilePanelsHooks.presentFilePanel = present

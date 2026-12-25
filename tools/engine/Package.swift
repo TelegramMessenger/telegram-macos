@@ -26,7 +26,7 @@ func module(_ name: String, _ dependencies: [Target.Dependency] = [], resources:
 }
 
 let targets: [Target] = [
-    .target(name: "PortablePOSIX", path: "Sources/PortablePOSIX", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
+    .target(name: "PortablePOSIX", path: "Sources/PortablePOSIX", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows])), .linkedLibrary("ntdll", .when(platforms: [.windows]))]),
     .target(name: "ClientNative", path: "Sources/ClientNative", publicHeadersPath: "include", linkerSettings: [
         .unsafeFlags(["-L\(nativeLibrary)"]),
         .linkedLibrary("client_native"),

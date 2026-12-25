@@ -1,10 +1,15 @@
+import Foundation
 #if os(Windows)
 import CrashSignalMarker
-import Foundation
+#endif
 
 let isCrashReportArmed: Bool = {
+    #if os(Windows)
     guard let report = try? NextCrashReport(folder: CrashReportStore.systemReports, executablePath: Bundle.main.executablePath ?? "", homeDirectory: NSHomeDirectory(), info: Bundle.main.infoDictionary ?? [:]) else { return false }
     return armCrashReport(report.file.path, report.beginning) != 0
+    #else
+    return false
+    #endif
 }()
 
 struct NextCrashReport {
@@ -34,4 +39,3 @@ struct NextCrashReport {
         for old in reports.sorted(by: { $0.date > $1.date }).dropFirst(CrashReportStore.maxReports) { try? FileManager.default.removeItem(at: old.file) }
     }
 }
-#endif

@@ -1,5 +1,5 @@
 {
-  "total": 329,
+  "total": 331,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -78,6 +78,7 @@
     "TelegramMediaResources",
     "TelegramTheme",
     "TelegramUtils",
+    "TelegramXPC",
     "ThemeSettings",
     "UniqueGiftBackground",
     "UniqueGiftRenderer",
@@ -132,7 +133,7 @@
     "InputTextView": ["CaptionText", "MessageSelection", "RichTextPasteCore"],
     "InputView": ["ChatInputText", "InputView"],
     "InstantPageRendering": ["InstantPageCore", "InstantPageRendering"],
-    "InstantPageUI": ["InstantPageDocument", "InstantPageState"],
+    "InstantPageUI": ["InstantPageDocument", "InstantPageState", "InstantPageUI"],
     "InviteLinksUI": ["InviteLinksUI"],
     "LinuxServices": ["LinuxGeocoderHelper", "LinuxServices"],
     "LiveCaptions": ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsStreams", "TinyASR"],
@@ -190,7 +191,7 @@
     "TelegramMediaResources": ["TelegramMediaResources"],
     "TelegramTheme": ["TelegramTheme", "TelegramThemeShare", "ThemeInk"],
     "TelegramUtils": ["LocalizedDateFormatting", "PeerPresenceRefresh", "RepliesPeerIds", "TelegramUtils", "TelegramUtilsShare"],
-    "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderPortable", "LottieRenderXPC", "TLottieNative", "WidgetEngineContract", "WidgetEngineCore"],
+    "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderPortable", "LottieRenderXPC", "TLottieNative", "WidgetEngineContract", "WidgetEngineCore", "WidgetEngineXPC"],
     "ThemeSettings": ["ThemeSettings"],
     "UniqueGiftBackground": ["UniqueGiftBackground"],
     "UniqueGiftRenderer": ["UniqueGiftRenderer"],

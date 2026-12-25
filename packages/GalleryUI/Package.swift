@@ -27,12 +27,9 @@ let galleryRulesTests: Target = .testTarget(
     dependencies: ["GalleryRules", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")])
 
 let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia", "TelegramMediaImages"]
-let macPlayer: [Target.Dependency] = portableOnly ? [] : [
-    .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: .when(platforms: [.macOS])),
-]
 let galleryPlayer: Target = .target(
     name: "GalleryPlayer",
-    dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) } + macPlayer)
+    dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) })
 let galleryPlayerTests: Target = .testTarget(
     name: "GalleryPlayerTests",
     dependencies: ["GalleryPlayer"] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
@@ -74,7 +71,6 @@ package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
-        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: recognition + [
         galleryRules,

@@ -2,7 +2,7 @@ import Foundation; import ChatHistoryModel; import Localization; import SwiftSig
 import InlineStickerLayer
 import Postbox
 import TelegramCore
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatDrawnRows
 @testable import ChatUI

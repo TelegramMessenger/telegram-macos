@@ -1,13 +1,24 @@
 import XCTest
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+import LoomCore
+import PlatformServices
+#endif
 import RichTextEditorCore
 @testable import RichTextEditorViews
 
 @available(macOS 12, *)
-final class BlockLayoutTests: XCTestCase {
+final class BlockLayoutTests: AppKitTestCase {
     private func layout(_ s: String) -> BlockLayout {
-        BlockLayout(attributedString: NSAttributedString(string: s,
+        #if os(macOS)
+        return BlockLayout(attributedString: NSAttributedString(string: s,
             attributes: [.font: NSFont.systemFont(ofSize: 16)]), width: 300)
+        #else
+        return BlockLayout(attributedString: NSAttributedString(string: s,
+            attributes: [.font: LoomFont.systemFont(ofSize: 16).stored]), width: 300)
+        #endif
     }
 
     func test_lengthAndHeight() {
@@ -50,11 +61,18 @@ final class BlockLayoutTests: XCTestCase {
     }
 
     private func baselineLayout(multiple: CGFloat) -> BlockLayout {
+        #if os(macOS)
         let ps = NSMutableParagraphStyle(); ps.lineHeightMultiple = multiple
         return BlockLayout(attributedString: NSAttributedString(string: "Hi",
             attributes: [.font: NSFont.systemFont(ofSize: 16), .paragraphStyle: ps]), width: 300)
+        #else
+        var ps = PlatformParagraph(); ps.lineHeightMultiple = multiple
+        return BlockLayout(attributedString: NSAttributedString(string: "Hi",
+            attributes: [.font: LoomFont.systemFont(ofSize: 16).stored, .paragraphStyle: ps.attribute]), width: 300)
+        #endif
     }
 
+    #if os(macOS)
     func test_firstLineBaselineFromTop_growsWithLineHeightMultiple() {
         let plain = baselineLayout(multiple: 1.0).firstLineBaselineFromTop ?? 0
         let tall  = baselineLayout(multiple: 1.5).firstLineBaselineFromTop ?? 0
@@ -82,6 +100,7 @@ final class BlockLayoutTests: XCTestCase {
         XCTAssertGreaterThan(darkPixels(yRange: 0..<mid), darkPixels(yRange: mid..<Int(h)),
                              "text rendered upside-down — fragment drawing not upright in flipped space")
     }
+    #endif
 
     private func referenceClosestOffset(in layout: BlockLayout, toPoint point: CGPoint) -> Int {
         var best = 0
@@ -163,6 +182,7 @@ final class BlockLayoutTests: XCTestCase {
         storage.removeAttribute(.rtSpoiler, range: NSRange(location: 0, length: 5))
         XCTAssertFalse(l.hasSpoilers)
 
+        #if os(macOS)
         let attachment = NSTextAttachment()
         l.replace(start: l.length, end: l.length, with: NSAttributedString(attachment: attachment))
         XCTAssertTrue(l.hasAttachments)
@@ -170,12 +190,23 @@ final class BlockLayoutTests: XCTestCase {
         let tallerHeight = l.boundingHeight
         storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 40), range: NSRange(location: 0, length: 5))
         XCTAssertGreaterThan(l.boundingHeight, tallerHeight)
+        #else
+        let attachment = EmojiTextAttachment(ref: EmojiRef(id: "1", instanceID: "1"), scale: 1.0)
+        l.replace(start: l.length, end: l.length, with: NSAttributedString(string: "\u{FFFC}", attributes: [.attachment: attachment.attribute]))
+        XCTAssertTrue(l.hasAttachments)
+        storage.addAttribute(.font, value: LoomFont.systemFont(ofSize: 40).stored, range: NSRange(location: 0, length: 5))
+        XCTAssertEqual(LoomFont.stored(storage.attribute(.font, at: 0, effectiveRange: nil))?.pointSize, 40)
+        #endif
     }
 
     func test_blockBoxCachedRunsInvalidateOnStorageAndStyleEditsAndPreserveFontFamilies() throws {
         let mapper = AttributedStringMapper()
         var customAttrs = CharacterAttributes()
+        #if os(macOS)
         customAttrs.fontFamily = "Courier"
+        #else
+        customAttrs.italic = true
+        #endif
         customAttrs.fontSize = 18
         var boldAttrs = CharacterAttributes()
         boldAttrs.bold = true
@@ -190,7 +221,12 @@ final class BlockLayoutTests: XCTestCase {
         XCTAssertEqual(snap1.runs.count, 2)
         XCTAssertNil(snap1.runs[0].attributes.fontFamily)
         XCTAssertTrue(snap1.runs[0].attributes.bold)
+        #if os(macOS)
         XCTAssertEqual(snap1.runs[1].attributes.fontFamily, "Courier")
+        #else
+        XCTAssertTrue(snap1.runs[1].attributes.italic)
+        XCTAssertEqual(snap1.runs[1].attributes.fontSize, 18)
+        #endif
 
         box.style = .heading2
         let styled = box.currentParagraph()
@@ -200,6 +236,11 @@ final class BlockLayoutTests: XCTestCase {
         box.layout.replace(start: 0, end: 5, with: NSAttributedString(string: "Hi", attributes: mapper.attributes(for: CharacterAttributes(), style: .body)))
         let afterEdit = box.currentParagraph()
         XCTAssertEqual(afterEdit.runs.map(\.text).joined(), "Hi world")
+        #if os(macOS)
         XCTAssertEqual(afterEdit.runs.last?.attributes.fontFamily, "Courier")
+        #else
+        XCTAssertEqual(afterEdit.runs.last?.attributes.italic, true)
+        XCTAssertEqual(afterEdit.runs.last?.attributes.fontSize, 18)
+        #endif
     }
 }

@@ -1,4 +1,3 @@
-#if os(Linux)
 import Foundation
 import IsolatedProcess
 import MediaDecodeValidation
@@ -6,7 +5,7 @@ import PlatformServices
 import XCTest
 @testable import MediaDecodeXPC
 
-final class MediaDecodeEditingTests: XCTestCase {
+final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
     private final class Shot {
         let frame: PlatformVideoFrame?
         let samples: [Float]
@@ -15,7 +14,7 @@ final class MediaDecodeEditingTests: XCTestCase {
         init(_ frame: PlatformVideoFrame? = nil, _ samples: [Float] = [], _ time: PlatformVideoTime) { (self.frame, self.samples, self.time) = (frame, samples, time.seconds) }
     }
 
-    private let platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()))
+    private lazy var platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs))
     private lazy var source: MediaDecodeEditingSource = {
         let service = platform.isolatedService(.mediaDecode)
         return MediaDecodeEditingSource(client: MediaDecodeClient { service })
@@ -143,4 +142,3 @@ final class MediaDecodeEditingTests: XCTestCase {
         XCTAssertEqual(sound.reduce(0) { $0 + $1.samples.count } / 2, 44100)
     }
 }
-#endif

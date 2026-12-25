@@ -1,0 +1,168 @@
+#if os(Linux)
+import EncryptionProvider
+import Foundation
+import LoomCore
+import LoomTelegramAPI
+import NetworkPrimitives
+@testable import PlatformLinux
+import PlatformServices
+import Postbox
+@testable import SecurityKeyFixtures
+import SwiftSignalKit
+import TelegramCore
+@testable import TelegramEngineBackend
+import XCTest
+
+final class LoomPasskeyButtonTests: XCTestCase {
+    private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
+        let kind: NetworkEngineKind = .rust
+        let datacenterId = 2
+        var requestService: NetworkEngineRequestService { self }
+        private let log = Atomic<[Data]>(value: [])
+
+        func received(_ text: String) -> Bool { log.with { $0.contains { $0.range(of: Data(text.utf8)) != nil } } }
+        func makeEngine(context: MTContext) -> NetworkEngine { self }
+        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
+        func setPaused(_ paused: Bool) {}
+        func setOnline(_ online: Bool) {}
+        func awaitLaunchLead() {}
+        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
+        func stop() {}
+
+        func add(_ request: NetworkEngineRequest) -> Disposable {
+            _ = log.modify { $0 + [request.payload] }
+            return EmptyDisposable
+        }
+    }
+
+    private static let environment: Void = {
+        let logger = Logger(rootPath: "", basePath: "")
+        (logger.logToFile, logger.logToConsole) = (false, false)
+        Logger.setSharedLogger(logger)
+        initializeAccountManagement()
+    }()
+
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let options = #"{"publicKey":{"challenge":"-_8B","rpId":"telegram.org","allowCredentials":[]}}"#
+    private let signedData = #"{"type":"webauthn.get","challenge":"-_8B","origin":"https://telegram.org","crossOrigin":false}"#
+    private let platform = Platform.current
+    private let server = SilentServer()
+    private let key = SimulatedSecurityKey()
+    private let dialog = ScriptedDialog()
+    private var backend: LoomAppDataAuthBackend!
+    private var stops: [() -> Void] = []
+    private var steps: [String: LoomRecord] = [:]
+    private var ended = 0
+
+    override func setUpWithError() throws {
+        _ = Self.environment
+        let (account, manager) = try unauthorizedAccount()
+        let hooks = LoomAppDataAuthHooks(apiId: 1, apiHash: "", appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: { $0 }, openProxy: { _, _ in }, pickPhoto: { _, _ in },
+                                         removePhoto: {}, presentationAnchor: { nil }, bindSecret: { _, _, _, _ in nil }, countries: { _ in .list([]) })
+        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccountPhoneNumbers: (nil, []), switchToAccount: { _ in }, hooks: hooks)
+        for step in ["qr", "phone"] {
+            stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authStep, [.string(step)])), LoomCall { _, _ in }) { [unowned self] in
+                if case let .record(fields) = $0 { steps[step] = fields }
+            })
+        }
+        stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authState, [])), LoomCall { _, _ in }) { _ in })
+        try wait { self.steps["qr"]?["ready"] == true }
+        key.pin = "1234"
+        key.passkeys = [SimulatedSecurityKey.Passkey(relyingParty: "telegram.org", user: ["id": .bytes([UInt8]("\(account.masterDatacenterId):777".utf8)), "name": "Ann"], id: [7, 8, 9], scalar: SimulatedSecurityKey.scalar(), needsVerification: true)]
+    }
+
+    override func tearDown() {
+        stops.forEach { $0() }
+        (stops, backend) = ([], nil)
+        Platform.install(platform)
+        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
+        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        super.tearDown()
+    }
+
+    private func unauthorizedAccount() throws -> (UnauthorizedAccount, AccountManager<TelegramAccountManagerTypes>) {
+        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
+                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
+        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramEngineBackendTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
+                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
+                                                     encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: server)
+        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
+        var opened: UnauthorizedAccount?
+        let disposable = (manager.transaction { $0.createAuth([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { [root] record -> Signal<AccountResult, NoError> in
+            guard let record else { return .complete() }
+            return accountWithId(accountManager: manager, networkArguments: network, id: record.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root.path,
+                                 beginWithTestingEnvironment: true, backupData: nil, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
+        } |> mapToSignal { result -> Signal<UnauthorizedAccount, NoError> in
+            guard case let .unauthorized(account) = result else { return .complete() }
+            let media = account.postbox.mediaBox
+            return combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in account }
+        } |> take(1) |> deliverOnMainQueue).start(next: { opened = $0 })
+        defer { disposable.dispose() }
+        try wait { opened != nil }
+        return (try XCTUnwrap(opened), manager)
+    }
+
+    private func wait(line: UInt = #line, until isDone: () -> Bool) throws {
+        let end = Date().addingTimeInterval(15)
+        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
+    }
+
+    private func install(isReachable: Bool = true) {
+        let devices = SecurityKeyDevices(names: { ["hidraw0"] }, connect: { [key] _ in key }, isReachable: { isReachable })
+        Platform.install(Platform.headless(passkeys: LinuxPasskeys(devices: devices, dialog: dialog, text: { $0.english }, show: { _ in }, parentWindow: { _ in nil }, deliver: { [weak self] body in
+            DispatchQueue.main.async {
+                body()
+                self?.ended += 1
+            }
+        })))
+    }
+
+    private func perform(_ action: LoomAppDataAction) throws {
+        backend.perform(try XCTUnwrap(LoomActionRequest(action, [])), LoomCall { _, _ in })
+    }
+
+    func testNothingIsAskedBeforeTheButtonIsPressed() throws {
+        install()
+        XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
+        backend.receivePasskeyData(options)
+        try wait { self.steps["qr"]?["passkeyAvailable"] == true }
+        try perform(.authCancelQr)
+        try wait { self.steps["phone"]?["passkeyAvailable"] == true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(ended, 0)
+        XCTAssertTrue(dialog.questions.isEmpty)
+        XCTAssertTrue(key.requests.isEmpty)
+
+        dialog.steps = [.cancel]
+        try perform(.authPasskey)
+        try wait { self.ended == 1 }
+        XCTAssertEqual(dialog.questions.count, 1)
+        XCTAssertEqual(steps["phone"]?["passkeyAvailable"], true)
+        XCTAssertEqual(steps["phone"]?["locked"], false)
+        XCTAssertEqual(steps["phone"]?["error"], "")
+        XCTAssertFalse(server.received(signedData))
+
+        dialog.steps = [.type("1234")]
+        try perform(.authPasskey)
+        try wait { self.steps["phone"]?["locked"] == true }
+        XCTAssertEqual(key.requests.last?.command, 2)
+        XCTAssertEqual(key.requests.last?.parameters[1], "telegram.org")
+        try wait { self.server.received(self.signedData) }
+    }
+
+    func testThereIsNoButtonWithoutAccessToSecurityKeys() throws {
+        for isInstalled in [false, true] {
+            if isInstalled { install(isReachable: false) } else { Platform.install(Platform.headless()) }
+            backend.receivePasskeyData(options)
+            try perform(isInstalled ? .authUseQr : .authCancelQr)
+            try wait { self.steps[isInstalled ? "qr" : "phone"]?["ready"] == true }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            XCTAssertEqual(steps["qr"]?["passkeyAvailable"], false)
+            XCTAssertEqual(steps["phone"]?["passkeyAvailable"], false)
+        }
+        XCTAssertTrue(key.requests.isEmpty)
+    }
+}
+#endif

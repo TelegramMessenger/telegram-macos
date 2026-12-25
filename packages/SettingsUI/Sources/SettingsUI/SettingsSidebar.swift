@@ -54,7 +54,6 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
                 let navigation = context.bindings.rootNavigation()
                 if navigation.isMainStack { root.select(openedController: navigation.controller) }
             }
-            screen.navigationController?.updateLocalizationAndTheme(theme: theme)
             root.viewDidAppear()
             context.window.set(.Escape, nil, with: screen, priority: .low) { [weak screen] _ in screen?.escapeKeyAction() ?? .invokeNext }
             context.starsContext.load(force: true)

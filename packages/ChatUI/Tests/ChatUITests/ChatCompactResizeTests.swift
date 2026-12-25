@@ -3,7 +3,7 @@ import ChatHistoryModel
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 

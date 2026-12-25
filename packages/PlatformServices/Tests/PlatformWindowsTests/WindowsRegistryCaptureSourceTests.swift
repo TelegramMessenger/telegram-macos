@@ -12,6 +12,27 @@ private final class FakeWindowsCaptureRegistry: WindowsCaptureRegistry {
     private var binaries: [String: Data] = [:]
     private var defaultOut: String?
     private var defaultIn: String?
+    private var calls = [Bool: String]()
+    private var snapshots = [String: [[String]]]()
+    private var counts = [String: Int]()
+    let readCallDefault = DispatchSemaphore(value: 0)
+
+    func setCallDefault(_ id: String?, capture: Bool) {
+        lock.withLock { calls[capture] = id }
+    }
+
+    func defaultCommunicationsID(capture: Bool) -> String? {
+        defer { readCallDefault.signal() }
+        return lock.withLock { calls[capture] }
+    }
+
+    func supply(_ lists: [[String]], at path: String) {
+        lock.withLock { snapshots[normalized(path)] = lists }
+    }
+
+    func reads(at path: String) -> Int {
+        lock.withLock { counts[normalized(path), default: 0] }
+    }
 
     private func normalized(_ path: String) -> String { path.lowercased() }
     private func valueKey(_ path: String, _ name: String) -> String { normalized(path) + "\u{0}" + name.lowercased() }
@@ -51,7 +72,15 @@ private final class FakeWindowsCaptureRegistry: WindowsCaptureRegistry {
     }
 
     func subkeyNames(at path: String) -> [String] {
-        lock.withLock { subkeys[normalized(path)] ?? [] }
+        lock.withLock {
+            let key = normalized(path)
+            let index = counts[key, default: 0]
+            counts[key] = index + 1
+            if let lists = snapshots[key] {
+                return lists.indices.contains(index) ? lists[index] : []
+            }
+            return subkeys[key] ?? []
+        }
     }
 
     func stringValue(_ name: String, at path: String) -> String? {
@@ -191,6 +220,93 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         XCTAssertEqual(devices.defaultMicrophone?.uniqueID, "{0.0.1.00000000}.\(first)")
     }
 
+    func testCommunicationsDevicesWinOverIdenticalNamesAndRoles() {
+        let registry = FakeWindowsCaptureRegistry()
+        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
+        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
+        let devices = WindowsCaptureDevices(source: WindowsRegistryCaptureSource(registry: registry))
+        for capture in [false, true] {
+            addAudioEndpoint(to: registry, capture: capture, guid: a, explicitName: "USB headset", level0: capture ? 5 : 1)
+            addAudioEndpoint(to: registry, capture: capture, guid: b, explicitName: "USB headset", level0: capture ? 1 : 5)
+            registry.setDefaultWaveName("USB headset", capture: capture)
+        }
+        let input = "{0.0.1.00000000}." + b
+        let output = "{0.0.0.00000000}." + a
+        registry.setCallDefault(input.uppercased(), capture: true)
+        registry.setCallDefault(output, capture: false)
+        XCTAssertEqual(devices.microphones.count, 2)
+        XCTAssertEqual(devices.audioOutputs.count, 2)
+        XCTAssertEqual(registry.readCallDefault.wait(timeout: .now()), .timedOut)
+        XCTAssertEqual(devices.defaultMicrophone?.uniqueID, input)
+        XCTAssertEqual(devices.defaultAudioOutputID, output)
+        registry.removeSubkey(b, under: captureRoot)
+        XCTAssertEqual(devices.defaultMicrophone?.uniqueID, "{0.0.1.00000000}." + a)
+        registry.addSubkey(b, under: captureRoot)
+        XCTAssertEqual(devices.defaultMicrophone?.uniqueID, input)
+    }
+
+    func testUnavailableLookupKeepsLegacyChoiceButMissingDeviceUsesFirstActive() {
+        let registry = FakeWindowsCaptureRegistry()
+        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
+        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
+        let c = "{cccccccc-3333-3333-3333-333333333333}"
+        let devices = WindowsCaptureDevices(source: WindowsRegistryCaptureSource(registry: registry))
+        XCTAssertEqual(devices.defaultAudioOutputID, "")
+        XCTAssertNil(devices.defaultMicrophone)
+        addAudioEndpoint(to: registry, capture: false, guid: a, explicitName: "First")
+        addAudioEndpoint(to: registry, capture: false, guid: b, explicitName: "Second")
+        addAudioEndpoint(to: registry, capture: false, guid: c, state: 2, explicitName: "Disabled")
+        registry.setDefaultWaveName("Second", capture: false)
+        XCTAssertEqual(devices.defaultAudioOutputID, "{0.0.0.00000000}." + b)
+        for id in ["", "invalid", "{0.0.1.00000000}." + b, "{0.0.0.00000000}." + c] {
+            registry.setCallDefault(id, capture: false)
+            XCTAssertEqual(devices.defaultAudioOutputID, "{0.0.0.00000000}." + a)
+        }
+    }
+
+    func testOneEndpointListPerDefaultReadDuringDeviceChanges() {
+        let registry = FakeWindowsCaptureRegistry()
+        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
+        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
+        let c = "{cccccccc-3333-3333-3333-333333333333}"
+        for id in [a, b, c] {
+            addAudioEndpoint(to: registry, capture: false, guid: id, explicitName: "Headset")
+        }
+        registry.supply([[a, b], [b, c], []], at: renderRoot)
+        registry.setCallDefault("{0.0.0.00000000}." + c, capture: false)
+        let devices = WindowsCaptureDevices(source: WindowsRegistryCaptureSource(registry: registry))
+        XCTAssertEqual(devices.defaultAudioOutputID, "{0.0.0.00000000}." + a)
+        XCTAssertEqual(devices.defaultAudioOutputID, "{0.0.0.00000000}." + c)
+        XCTAssertEqual(devices.defaultAudioOutputID, "")
+        XCTAssertEqual(registry.reads(at: renderRoot), 3)
+    }
+
+    func testObserverTracksCommunicationRoleWithUnchangedDeviceList() {
+        let registry = FakeWindowsCaptureRegistry()
+        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
+        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
+        for id in [a, b] {
+            addAudioEndpoint(to: registry, capture: true, guid: id, explicitName: "Headset")
+        }
+        registry.setCallDefault("{0.0.1.00000000}." + a, capture: true)
+        let devices = WindowsCaptureDevices(source: WindowsRegistryCaptureSource(registry: registry, interval: 0.1))
+        let queue = DispatchQueue(label: "call-default-test")
+        let changed = DispatchSemaphore(value: 0)
+        let observation = devices.observeChanges(on: queue) {
+            dispatchPrecondition(condition: .onQueue(queue))
+            changed.signal()
+        }
+        defer { observation.cancel() }
+        XCTAssertEqual(registry.readCallDefault.wait(timeout: .now() + 3), .success)
+        XCTAssertEqual(changed.wait(timeout: .now() + 0.35), .timedOut)
+        registry.setCallDefault("{0.0.1.00000000}." + b, capture: true)
+        XCTAssertEqual(changed.wait(timeout: .now() + 4), .success)
+        XCTAssertEqual(changed.wait(timeout: .now() + 0.35), .timedOut)
+        observation.cancel()
+        registry.setCallDefault("{0.0.1.00000000}." + a, capture: true)
+        XCTAssertEqual(changed.wait(timeout: .now() + 0.35), .timedOut)
+    }
+
     func testCamerasDeduplicatePhysicalClassesAndIncludeVirtualCameras() {
         let registry = FakeWindowsCaptureRegistry()
         let camKey = #"##?#USB#VID_046D&PID_082D&MI_00#7&123456&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}"#
@@ -317,10 +433,7 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
         let outputs = devices.audioOutputs
         XCTAssertEqual(Set(outputs.map(\.uniqueID)).count, outputs.count)
         XCTAssertEqual(Set(outputs.map(\.id)).count, outputs.count)
-        if !outputs.isEmpty {
-            XCTAssertTrue(outputs.contains { $0.uniqueID == devices.defaultAudioOutputID })
-        } else {
-            XCTAssertEqual(devices.defaultAudioOutputID, "")
-        }
+        let output = devices.defaultAudioOutputID
+        XCTAssertTrue(outputs.isEmpty ? output.isEmpty : outputs.contains { $0.uniqueID == output })
     }
 }

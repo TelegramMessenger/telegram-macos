@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 import ChatHistoryModel
 import Postbox
 import TelegramCore
@@ -11,7 +11,7 @@ import LoomUI
 import HostedRows
 import TelegramTheme
 import ThemeSettings
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatUI
 import LoomCompiler
 

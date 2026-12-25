@@ -1,3 +1,4 @@
+import BoundedMemory
 import Foundation
 import XCTest
 import MediaDecodeSession
@@ -36,17 +37,28 @@ final class MediaDecodeSessionTests: XCTestCase {
         return try XCTUnwrap(Data(base64Encoded: base64))
     }
 
-    private func withSession<T>(_ data: Data, video: Bool = true, _ body: (OpaquePointer?) throws -> T) throws -> T {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try data.write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { file.closeFile() }
-        var options = MDSessionOptions()
-        options.video = video
-        let session = MDSessionOpenFile(file.fileDescriptor, &options)
+    private final class Input {
+        let data: Data
+        init(_ data: Data) { self.data = data }
+    }
+    private static let inputs = CallbackContexts<Input>()
+
+    static func withSession<T>(_ data: Data, _ options: MDSessionOptions, _ body: (OpaquePointer?) throws -> T) throws -> T {
+        let token = inputs.register(Input(data))
+        defer { inputs.remove(token) }
+        var options = options
+        let session = MDSessionOpenInput(MDSessionContext(token), Int64(data.count), { context, offset, sink, count in
+            guard let bytes = (MediaDecodeSessionTests.inputs.value(MDSessionToken(context))?.data.dropFirst(Int(offset)).prefix(Int(count))).map(Array.init) else { return -1 }
+            return MDInputSinkWriteBytes(sink, bytes, Int64(bytes.count), 0, Int32(bytes.count))
+        }, &options)
         defer { MDSessionClose(session) }
         return try body(session)
+    }
+
+    private func withSession<T>(_ data: Data, video: Bool = true, _ body: (OpaquePointer?) throws -> T) throws -> T {
+        var options = MDSessionOptions()
+        options.video = video
+        return try Self.withSession(data, options, body)
     }
 
     private func readPicture(_ session: OpaquePointer) throws -> (status: Int, picture: Picture?) {
@@ -143,6 +155,7 @@ final class MediaDecodeSessionTests: XCTestCase {
         XCTAssertTrue(MDDecoderLastOpenHadNoTrack())
     }
 
+    #if !os(Windows)
     func testOnlyReadableRegularFilesAreOpened() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fixture(Self.losslessVP9).write(to: url)
@@ -155,6 +168,7 @@ final class MediaDecodeSessionTests: XCTestCase {
         XCTAssertNil(MDSessionOpenFile(-1, &options))
         try withSession(Data()) { XCTAssertNil($0) }
     }
+    #endif
 
     func testPlaneCopiesCheckTheDestination() throws {
         try withSession(fixture(Self.losslessVP9)) { session in

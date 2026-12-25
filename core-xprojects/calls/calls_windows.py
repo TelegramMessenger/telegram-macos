@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -64,14 +65,52 @@ LIBRARIES = {
 C_FLAGS = "-fms-runtime-lib=dll -DNDEBUG -D_CRT_SECURE_NO_WARNINGS"
 
 
-def visual_studio():
+def recipes(arch):
+    if arch == "x64":
+        return RECIPES
+    if arch != "arm64":
+        raise ValueError(f"unsupported Windows architecture {arch}")
+    return RECIPES | {
+        "openssl": [RECIPES["openssl"][0].replace("VC-WIN64A", "VC-WIN64-CLANGASM-ARM"), *RECIPES["openssl"][1:]],
+        "opus": [
+            RECIPES["opus"][0].replace("-DOPUS_DRED=ON", "-DOPUS_DRED=ON -DOPUS_MAY_HAVE_NEON=OFF -DOPUS_PRESUME_NEON=ON")
+                .replace("/DUSE_WEIGHTS_FILE", "/DUSE_WEIGHTS_FILE /DOPUS_ARM_MAY_HAVE_NEON_INTR"),
+            *RECIPES["opus"][1:],
+        ],
+        "vpx": [RECIPES["vpx"][0].replace("x86_64-win64-gcc", "arm64-win64-gcc"), RECIPES["vpx"][1]],
+        "ffmpeg": [RECIPES["ffmpeg"][0].replace("--arch=x86_64", "--arch=aarch64"), *RECIPES["ffmpeg"][1:]],
+    }
+
+
+def visual_studio(arch="x64", msvc_version=""):
+    if msvc_version and (arch != "arm64" or not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", msvc_version)):
+        sys.exit("use --msvc-version with ARM64 and a numeric Visual Studio toolset version")
     finder = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio/Installer/vswhere.exe")
     found = subprocess.run([finder, "-products", "*", "-latest", "-utf8", "-property", "installationPath"], capture_output=True, encoding="utf-8").stdout.strip() if finder.is_file() else ""
-    script = Path(found, "VC/Auxiliary/Build/vcvars64.bat")
+    script = Path(found, "VC/Auxiliary/Build", "vcvarsall.bat" if arch == "arm64" else "vcvars64.bat")
+    argument = " arm64" if arch == "arm64" else ""
+    if msvc_version:
+        argument += f" -vcvars_ver={msvc_version}"
     if not found or not script.is_file():
         sys.exit("install the Visual Studio Build Tools with the C++ build tools")
-    lines = subprocess.run(f'cmd /d /u /c ""{script}" >nul && set"', capture_output=True, check=True).stdout.decode("utf-16-le").splitlines()
-    return {name.upper(): value for name, separator, value in (line.partition("=") for line in lines) if separator and name}
+    try:
+        lines = subprocess.run(f'cmd /d /u /c ""{script}"{argument} >nul && set"', capture_output=True, check=True).stdout.decode("utf-16-le").splitlines()
+    except subprocess.CalledProcessError:
+        if msvc_version:
+            sys.exit(f"cannot select ARM64 MSVC {msvc_version}: install the matching Visual Studio C++ tools")
+        raise
+    studio = {name.upper(): value for name, separator, value in (line.partition("=") for line in lines) if separator and name}
+    if msvc_version:
+        chosen = studio.get("VCTOOLSVERSION", "")
+        if not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", chosen) or not (chosen == msvc_version or chosen.startswith(msvc_version + ".")):
+            sys.exit(f"Visual Studio selected {chosen or 'no toolset'}, not {msvc_version}")
+        expected = Path(found, "VC/Tools/MSVC", chosen).resolve()
+        installed = studio.get("VCTOOLSINSTALLDIR")
+        compiler = shutil.which("cl", path=studio.get("PATH", ""))
+        if not installed or Path(installed).resolve() != expected or not compiler or Path(compiler).resolve() != (expected / "bin/HostARM64/ARM64/cl.exe").resolve():
+            sys.exit(f"Visual Studio did not select the native ARM64 compiler of {expected}")
+        print(f"Visual Studio ARM64 toolset: {chosen}", flush=True)
+    return studio
 
 
 def git_tools(path):
@@ -97,16 +136,20 @@ def clean_environment(output, studio):
     }
 
 
-def compilers(name, output):
+def compilers(name, output, arch="x64"):
     if name == "tde2e":
         return {"_CL_": f'"/d1trimfile:{output}\\\\"'}
     if name == "vpx":
-        return {"CC": "clang", "CXX": "clang++", "LD": "clang", "AR": "llvm-ar", "NM": "llvm-nm", "AS": "nasm", "STRIP": "true"}
+        tools = {"CC": "clang", "CXX": "clang++", "LD": "clang", "AR": "llvm-ar", "NM": "llvm-nm", "AS": "nasm", "STRIP": "true"}
+        if arch == "arm64":
+            del tools["AS"]
+        return tools
     return {} if name == "ffmpeg" else {"CC": "clang-cl", "CXX": "clang-cl"}
 
 
-def check(path):
-    missing = [name for name in TOOLS if shutil.which(name, path=path) is None]
+def check(path, arch="x64"):
+    needed = [name for name in TOOLS if arch == "x64" or name != "nasm"]
+    missing = [name for name in needed if shutil.which(name, path=path) is None]
     if missing:
         sys.exit(f"put {', '.join(missing)} on the PATH, see core-xprojects/calls/README.md")
     status = run("git", "submodule", "status", "--", *SUBMODULES, cwd=REPO, capture_output=True, text=True).stdout
@@ -116,10 +159,11 @@ def check(path):
         sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
 
 
-def zlib(path):
+def zlib(path, arch="x64"):
     compiler = Path(shutil.which("clang", path=path)).resolve()
     root = next((folder for folder in compiler.parents if (folder / "Platforms").is_dir()), compiler.parent)
-    libraries = sorted(root.glob("Platforms/*/Windows.platform/Developer/SDKs/Windows.sdk/usr/lib/swift_static/windows/x86_64/zlibstatic.lib"))
+    machine = "aarch64" if arch == "arm64" else "x86_64"
+    libraries = sorted(root.glob(f"Platforms/*/Windows.platform/Developer/SDKs/Windows.sdk/usr/lib/swift_static/windows/{machine}/zlibstatic.lib"))
     if not libraries:
         sys.exit(f"no zlibstatic.lib below {root}: use the clang of Swift for Windows")
     return libraries[-1]
@@ -135,7 +179,7 @@ def openssl_headers(makefile):
 
 
 def commands(name, folder, known):
-    for line in RECIPES[name]:
+    for line in recipes(known.get("arch", "x64"))[name]:
         if line == "{headers}":
             yield [["nmake", "/nologo", *openssl_headers((folder / "makefile").read_text(errors="replace"))]]
         elif line == "{objects}":
@@ -160,7 +204,7 @@ def build(name, output, known, environment):
     if name == "openh264":
         (folder / "test").mkdir(exist_ok=True)
         (folder / "test/meson.build").touch()
-    environment = environment | compilers(name, output)
+    environment = environment | compilers(name, output, known.get("arch", "x64"))
     log = folder.with_suffix(".log")
 
     def start(command):
@@ -213,13 +257,45 @@ def check_library(output, library, environment):
         sys.exit(f"{path.name} has paths of this machine in it")
 
 
+def check_arm64_image(path):
+    with path.open("rb") as file:
+        dos = file.read(64)
+        if len(dos) == 64 and dos[:2] == b"MZ":
+            file.seek(int.from_bytes(dos[60:64], "little"))
+            if file.read(6) == b"PE\0\0\x64\xaa":
+                print(f"{path.name}: ARM64 (0xAA64)", flush=True)
+                return
+    sys.exit(f"{path} is not a native ARM64 PE image")
+
+
+def check_arm64_compilers(environment):
+    compilers = [shutil.which(name, path=environment["PATH"]) for name in ("clang", "clang-cl")]
+    if None in compilers or Path(compilers[0]).resolve().parent != Path(compilers[1]).resolve().parent:
+        sys.exit("use clang and clang-cl from the same ARM64 Swift toolchain")
+    target = run("clang", "-dumpmachine", env=environment, capture_output=True, text=True).stdout.strip()
+    version = run("clang-cl", "--version", env=environment, capture_output=True, text=True).stdout
+    clang_cl = re.search(r"^Target: (\S+)$", version, re.M)
+    def native_target(value):
+        return re.fullmatch(r"(?:aarch64|arm64)-[^-]+-windows-msvc\S*", value, re.I) is not None
+    if not native_target(target) or clang_cl is None or not native_target(clang_cl[1]):
+        sys.exit(f"use native ARM64 Swift clang and clang-cl (found {target}, {clang_cl[1] if clang_cl else 'unknown'})")
+    print(f"clang: {target}; clang-cl: {clang_cl[1]}", flush=True)
+
+
 def build_calls(output, known, environment):
     folder = output / "build/calls"
     configure = [part.format(**known) for part in shlex.split(CMAKE)]
+    if known.get("arch") == "arm64":
+        configure.append("-DCALLS_ARCH=arm64")
     run(*configure, "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output.as_posix()}", env=environment)
     run("ninja", "-C", folder, f"-j{known['jobs']}", env=environment)
     for library in ("call_engine", "call_parts"):
         check_library(output, library, environment)
+        if known.get("arch") == "arm64":
+            check_arm64_image(output / f"lib/{library}.dll")
+    if known.get("arch") == "arm64":
+        for name in ("probe.exe", "engine_probe.exe", "group_probe.exe"):
+            check_arm64_image(folder / name)
     run("ninja", "-C", folder, "check", env=environment | {"PATH": f"{output / 'lib'};{environment['PATH']}"})
 
 
@@ -230,32 +306,44 @@ def pkg_config(output):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build WebRTC, tgcalls and call_engine.dll on Windows x64")
+    parser = argparse.ArgumentParser(description="Build WebRTC, tgcalls and call_engine.dll on Windows x64 or ARM64")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--arch", choices=("x64", "arm64"), default="x64")
+    parser.add_argument("--msvc-version", default="", help="ARM64 only: select an installed Visual Studio toolset version")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     options = parser.parse_args()
+    if options.msvc_version and options.arch != "arm64":
+        parser.error("--msvc-version requires --arch arm64")
     if sys.platform != "win32":
         sys.exit("run this on Windows, or calls.py on Linux")
-    output = options.output.resolve() / "x64"
+    arch = options.arch
+    if arch == "arm64":
+        if platform.machine().lower() not in ("arm64", "aarch64"):
+            sys.exit("ARM64 requires Windows on ARM64 to run the native probes")
+        check_arm64_image(Path(sys.executable))
+    output = options.output.resolve() / arch
     if output.exists():
         sys.exit(f"{output} is there already: remove it or choose another folder")
-    environment = clean_environment(output, visual_studio())
+    environment = clean_environment(output, visual_studio(arch, options.msvc_version) if options.msvc_version else visual_studio(arch))
     os.environ["PATH"] = environment["PATH"]
-    check(environment["PATH"])
+    check(environment["PATH"], arch)
+    if arch == "arm64":
+        check_arm64_compilers(environment)
+    zlib_library = zlib(environment["PATH"], arch) if arch == "arm64" else None
     for name in ("build/temporary", "lib"):
         (output / name).mkdir(parents=True)
-    known = {"jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "pkgconfig": pkg_config(output), "zlib": WINDOWS.as_posix()}
+    known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "pkgconfig": pkg_config(output), "zlib": WINDOWS.as_posix()}
     started = time.monotonic()
     for name in RECIPES:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
-    shutil.copy(zlib(environment["PATH"]), output / "lib")
+    shutil.copy(zlib_library or zlib(environment["PATH"], arch), output / "lib")
     prepare(output / "sources", environment)
     copy_headers(output)
     build_calls(output, known, environment)
     sums = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted((output / "lib").iterdir()))
     (output / "SHA256SUMS").write_text(sums)
-    print(f"{sums}x64 is ready after {time.monotonic() - started:.0f} s")
+    print(f"{sums}{arch} is ready after {time.monotonic() - started:.0f} s")
 
 
 if __name__ == "__main__":

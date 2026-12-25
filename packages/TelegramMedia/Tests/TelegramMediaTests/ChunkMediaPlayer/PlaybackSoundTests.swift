@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import TelegramMedia
 

@@ -1,4 +1,3 @@
-#if os(Linux)
 import CLinuxOCR
 import DocumentImportCore
 import DocumentXPC
@@ -137,4 +136,3 @@ struct RecognitionPixels {
                       width: CGFloat(line.right - line.left) / CGFloat(width), height: CGFloat(line.bottom - line.top) / CGFloat(height))
     }
 }
-#endif

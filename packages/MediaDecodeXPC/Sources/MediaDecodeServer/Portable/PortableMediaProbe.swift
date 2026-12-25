@@ -18,6 +18,12 @@ extension PortableMediaStream {
         return .init(MediaDecodeReply(.facts, values: words))
     }
 
+    static func artwork(_ token: UInt, _ size: Int64, _ read: MDInputRead) -> MediaDecodeAnswer {
+        var picture = [UInt8](repeating: 0, count: Int(min(size, Int64(MediaDecodeLimits.maximumArtworkBytes))))
+        let count = Int(MDProbeArtwork(MDSessionContext(token), size, read, &picture, picture.count))
+        return count > 0 && count <= picture.count ? .init(MediaDecodeReply(.artwork, bytes: Data(picture.prefix(count)))) : .init(.rejected)
+    }
+
     static func probe(_ token: UInt, _ size: Int64, _ read: MDInputRead, _ timing: Bool) -> MediaDecodeAnswer {
         if timing {
             var tracks = MDMediaTiming()
