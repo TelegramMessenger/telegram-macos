@@ -156,6 +156,8 @@
   "PremiumUI -> small package": "Premium screens opened through the registry; the SceneKit scenes moved to Loom documents in SceneEffects",
   "NumberPluralization -> small package": "Localization and SharedCore already link this package. It holds the plural rules of every language as one Swift table.",
   "TelegramIconsTheme -> small package": "Core icon theme module referenced by SharedCore",
+  "WalletUI -> ChatModeTypes": "Opens chats and gifts with the shared requests instead of through closures of the Mac app",
+  "WalletUI -> TelegramMediaImages": "Draws a collectible's web picture with the shared image loader instead of through a closure of the Mac app",
   "WalletUI -> LoomTelegramAPI": "Binds native media and signing sessions to the shared app data protocols.",
   "InputTextView -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WalletUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",

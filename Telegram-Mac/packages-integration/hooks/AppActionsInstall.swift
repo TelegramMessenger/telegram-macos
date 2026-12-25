@@ -161,7 +161,7 @@ private func installStarsAppActions() {
         registerForAccount(.starsCanMakeOnchainGiftOffer, whenUnavailable: false) { WalletUI.canMakeStarGiftOnchainOffer(context: $0, gift: $1, hooks: walletOnchainGiftHooks) }
         registerForAccount(.starsOpenMarketplaceWallet) { context, window in
             if context.walletContext != nil {
-                WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: window)
+                WalletUI.showWallet(context: context, walletContext: context.walletContext, for: window)
             } else {
                 context.showStars(currency: .ton, in: window)
             }
@@ -177,7 +177,7 @@ private func installStarsAppActions() {
         registerForAccount(.starsGiftMoveToGiftsAction, whenUnavailable: nil) { context, input in
             guard case let .address(address) = input.1.owner, let walletContext = context.walletContext, WalletContext.isSelfTransfer(recipient: address, walletAddress: giftWalletAddress(context)) else { return nil }
             let gift = input.1
-            return { WalletUI.walletMoveCollectibleToGifts(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
+            return { WalletUI.walletMoveCollectibleToGifts(context: context, walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
         }
     }
 }
@@ -231,7 +231,7 @@ private func installSettingsAppActions() {
     }
     AppActions.register(.featureHasWallet, AppActionHandlers.hasWallet)
     registerForAccount(.settingsShowWallet) { context, input in
-        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0 ?? context.window, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
+        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, walletContext: context.walletContext, for: input.0 ?? context.window, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
     }
     AppActions.register(.settingsWalletBalance) { context, _ in
         guard #available(macOS 10.15, *), let walletContext = (context as! AccountContext).walletContext else { return .single(nil) }
@@ -245,9 +245,9 @@ private func installSettingsAppActions() {
 
 private func installPeerInfoAppActions() {
     if #available(macOS 10.15, *) {
-        registerWalletAction(.peerInfoSendMoney) { showWalletSendMoney(context: $0, environment: makeAppWalletUIEnvironment($0), walletContext: $1, peer: $2.0, analyticsContext: $2.1) }
+        registerWalletAction(.peerInfoSendMoney) { showWalletSendMoney(context: $0, walletContext: $1, peer: $2.0, analyticsContext: $2.1) }
         registerForAccount(.peerInfoPreloadPeerCard) { preloadWalletPeerCard(context: $0, card: $1) }
-        registerWalletAction(.peerInfoShowPeerBalance) { showWalletPeerBalance(context: $0, environment: makeAppWalletUIEnvironment($0), walletContext: $1, peer: $2.0, morphSource: $2.1, analyticsContext: $2.2) }
+        registerWalletAction(.peerInfoShowPeerBalance) { showWalletPeerBalance(context: $0, walletContext: $1, peer: $2.0, morphSource: $2.1, analyticsContext: $2.2) }
     } else {
         AppActions.register(.peerInfoSendMoney) { _, _ in }
         AppActions.register(.peerInfoPreloadPeerCard) { _, _ in }
@@ -273,7 +273,6 @@ private func installCallsAppActions() {
 }
 
 let walletOnchainGiftHooks = WalletOnchainGiftHooks(
-    restrictsCollectibleTrading: { StarsHooks.shared.restrictGiftResaleToStars },
     offerCard: { message in
         guard let card = StarGiftOnchainOfferCard(message: message) else { return nil }
         return WalletGiftOfferCard(offer: card.offer, messageId: card.messageId, allows: { decision, timestamp in
@@ -298,28 +297,19 @@ let walletOnchainGiftHooks = WalletOnchainGiftHooks(
     }
 )
 
-func makeAppWalletUIEnvironment(_ context: AccountContext) -> WalletAccountEnvironment {
-    WalletAccountEnvironment(context: context, hooks: .init(
-        restrictsCollectibleTrading: { StarsHooks.shared.restrictGiftResaleToStars },
-        openChat: { context.pushChat($0) },
-        openGift: { LoomScreens.present("stars.gift.nft", context: context, native: ["gift": StarGift.unique($0), "source": StarGiftNftSource.previewWear(.init(context.myPeer!), $0)]) },
-        openGiftListing: { LoomScreens.present("stars.gift.nft", context: context, native: ["gift": StarGift.unique($0), "source": StarGiftNftSource.quickLook(nil, $0)]) },
-        prepareOnrampNavigation: { url in
-            let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, _, messageId, initialAction in
-                context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction)
-            })
-            guard case .followResolvedName = link else { return nil }
-            return { execute(inapp: link, window: context.window) }
-        },
-        webFilePhoto: { chatMessageWebFilePhoto(account: $0, photo: $1, scale: $2, useActualDimensions: $3) }
-    ))
-}
-
 private func installWalletAppActions() {
     if #available(macOS 10.15, *) {
         WalletUIHooks.install(.init(submit: LoomAppDataAccountBackend.submitTransfer,
             walletContext: { ($0 as? AccountContext)?.walletContext },
-            makeEnvironment: { makeAppWalletUIEnvironment($0 as! AccountContext) },
+            restrictsTrading: { StarsHooks.shared.restrictGiftResaleToStars },
+            onrampNavigation: { context, url in
+                guard let context = context as? AccountContext else { return nil }
+                let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, _, messageId, initialAction in
+                    context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction)
+                })
+                guard case .followResolvedName = link else { return nil }
+                return { execute(inapp: link, window: context.window) }
+            },
             syncPasscodeCredential: syncPasscodeCredential(code:rootPath:),
             authenticateBiometrics: authenticateWalletBiometricsPrompt(namespace:lifetime:reason:completion:)
         ))

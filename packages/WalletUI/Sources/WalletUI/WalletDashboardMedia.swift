@@ -17,7 +17,6 @@ import LoomTelegram
 public final class WalletHomeLoomSession: LoomBoundLibrary {
     private let analytics: AnalyticsContext?, lifetime: AnalyticsPresentation?
     let context: any AccountContextProtocol
-    let environment: WalletUIEnvironment
     public let walletContext: WalletContext
     let collectables: WalletCollectablesStage
     let gramTip: WalletHomeGramTip
@@ -47,10 +46,9 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     private var scrollObserver: Int?
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let (context, environment, walletContext) = arguments.walletServices else { return nil }
+        guard let (context, walletContext) = arguments.walletServices else { return nil }
         (analytics, lifetime) = (arguments.native("analytics"), arguments.native("lifetime"))
         self.context = context
-        self.environment = environment
         self.walletContext = walletContext
         self.collectables = WalletCollectablesStage(context: context, walletContext: walletContext)
         self.gramTip = WalletHomeGramTip(context: context)
@@ -72,7 +70,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             deliver(TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), true)
             return nil
         }
-        WalletCollectibleImages.register(images, context: context, environment: environment, item: { [weak self] address in
+        WalletCollectibleImages.register(images, context: context, item: { [weak self] address in
             self?.media.grid.items[address] ?? self?.state.walletState?.transactions.items.lazy.compactMap(\.collectible).first { $0.address == address }.map(walletTransactionDisplayCollectible)
         })
         collectables.limitReached = { [weak self] in
@@ -105,7 +103,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     public func setAccount(_ peer: EnginePeer?) {
-        update { $0.accountName = peer.map { environment.peerTitle($0._asPeer(), compact: false) } ?? "" }
+        update { $0.accountName = peer.map { $0._asPeer().displayTitle } ?? "" }
     }
 
     public func setBalanceURL(_ url: String?, available: Bool) {
@@ -258,7 +256,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             guard walletContext.stateValue.walletAddress == address else { return }
             self?.showTransactions()
         }
-        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": environment, "wallet": walletContext, "appeared": appeared], source: morphSource ?? .automatic)
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": walletContext, "appeared": appeared], source: morphSource ?? .automatic)
     }
 
     private var transferAnimation: WalletSendTransferAnimation {
@@ -279,7 +277,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     private func presentSend(_ morphSource: LoomModalSource?) {
-        LoomScreens.present("wallet.recipient", context: context, native: ["environment": environment, "wallet": walletContext, "animation": transferAnimation], source: morphSource ?? .automatic)
+        LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "animation": transferAnimation], source: morphSource ?? .automatic)
     }
 
     func send(_ morphSource: LoomModalSource? = nil) {
@@ -289,7 +287,6 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     private func openSend(_ morphSource: LoomModalSource?) {
         let context = self.context
-        let environment = self.environment
         let walletContext = self.walletContext
         switch walletContext.stateValue.phase {
         case let .wallet(info) where info.canSign:
@@ -297,7 +294,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             presentSend(morphSource)
         case let .wallet(info) where info.canExportPhrase:
             setResolving(true)
-            signingAccessDisposable.set(walletRestoreSigningAccess(context: context, environment: environment, window: context.window, walletContext: walletContext, authorization: restoreAuthorization, progress: pending.progress("send"), retry: { [weak self] in
+            signingAccessDisposable.set(walletRestoreSigningAccess(context: context, window: context.window, walletContext: walletContext, authorization: restoreAuthorization, progress: pending.progress("send"), retry: { [weak self] in
                 self?.openSend(morphSource)
             }, next: { [weak self] in
                 self?.setResolving(false)
@@ -333,7 +330,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             let unstake = mode == "unstake"
             let completed: () -> Void = { [weak self] in self?.showTransactions() }
             LoomScreens.present("wallet.send", context: context, state: ["stakingMode": unstake ? "unstake" : "stake"],
-                                native: ["environment": environment, "wallet": walletContext, "animation": transferAnimation, "completed": completed], source: morphSource ?? .automatic)
+                                native: ["wallet": walletContext, "animation": transferAnimation, "completed": completed], source: morphSource ?? .automatic)
             return
         }
         LoomScreens.present("wallet.staking", context: context, state: ["mode": .string(mode), "amount": amount, "closesAt": closesAt], source: morphSource ?? .automatic, onResult: { [weak self] value in
@@ -353,16 +350,16 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     private func openTransaction(_ transaction: WalletContext.Transaction, morphSource: LoomModalSource?) {
         let shown = walletTransactionHidingPeer(transaction, visibility: state.hiddenChats)
-        LoomScreens.present("wallet.transaction", context: context, native: ["environment": environment, "wallet": walletContext, "subject": WalletTransactionSubject.transaction(shown), "animation": transferAnimation], source: morphSource ?? .automatic)
+        LoomScreens.present("wallet.transaction", context: context, native: ["wallet": walletContext, "subject": WalletTransactionSubject.transaction(shown), "animation": transferAnimation], source: morphSource ?? .automatic)
     }
 
     func openCollectible(_ collectible: WalletContext.Collectible, action: String) {
         let source = screen?.loomView.map { LoomModalSource.element(WalletCollectablesGrid.elementId(collectible.address), in: $0) } ?? .automatic
         if action == "assignUsername" {
-            LoomScreens.present("wallet.recipient", context: context, native: ["environment": environment, "wallet": walletContext, "usernameItem": collectible], source: source)
+            LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "usernameItem": collectible], source: source)
             return
         }
-        LoomScreens.present("wallet.collectible", context: context, state: ["initialAction": .string(action)], native: ["environment": environment, "wallet": walletContext, "collectible": collectible, "stage": collectables], source: source, onResult: { [weak self] address in
+        LoomScreens.present("wallet.collectible", context: context, state: ["initialAction": .string(action)], native: ["wallet": walletContext, "collectible": collectible, "stage": collectables], source: source, onResult: { [weak self] address in
             guard address.asString != nil else { return }
             _ = self?.screen?.handle("collectibleSent", [address])
             self?.showTransactions()
@@ -370,7 +367,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     public func openAccountProtection() {
-        environment.openAccountProtection()
+        openWalletSettingsPage("settings.twostep", context: context)
     }
 
     public func openEarnings() {
@@ -378,14 +375,13 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     public func openSettings() {
-        LoomScreens.present("wallet.settings", context: context, native: ["environment": environment, "wallet": walletContext])
+        LoomScreens.present("wallet.settings", context: context, native: ["wallet": walletContext])
     }
 
     public func openWaltBalance(_ request: Signal<String?, NoError>) {
         let window = context.window
-        let environment = self.environment
         if let url = balanceURL {
-            if let navigate = environment.prepareOnrampNavigation(url) {
+            if let navigate = walletOnrampNavigation(context, url) {
                 navigate()
             } else {
                 notify("walletUnavailable")
@@ -394,8 +390,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         }
         isAwaitingWaltBalanceUrl = true
         waltBalanceDisposable.set((walletSpinner(request, progress: pending.progress("walt"), window: window)
-        |> deliverOnMainQueue).start(next: { [weak self] url in
-            guard let url, let navigate = environment.prepareOnrampNavigation(url) else {
+        |> deliverOnMainQueue).start(next: { [weak self, context] url in
+            guard let url, let navigate = walletOnrampNavigation(context, url) else {
                 self?.notify("walletUnavailable")
                 return
             }
@@ -406,13 +402,13 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     private func openPendingWaltBalanceUrl(_ url: String) {
         guard isAwaitingWaltBalanceUrl else { return }
         isAwaitingWaltBalanceUrl = false
-        if let navigate = environment.prepareOnrampNavigation(url) {
+        if let navigate = walletOnrampNavigation(context, url) {
             navigate()
         }
     }
 
     public func openPasscode() {
-        environment.openPasscodeSettings()
+        openWalletSettingsPage("settings.passcode_settings", context: context, state: ["installsForWallet": .bool(true)])
     }
 
     static func transaction(in transactions: [WalletContext.Transaction], presentationId: String, at index: Int?) -> WalletContext.Transaction? {
@@ -440,7 +436,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         walletTransactionHidingPeer(tx, visibility: state.hiddenChats)
     }
     public func title(_ peer: EnginePeer) -> String {
-        environment.peerTitle(peer._asPeer(), compact: false)
+        peer._asPeer().displayTitle
     }
 
     private static func morphSource(_ id: String, call: LoomCall) -> LoomModalSource? {
@@ -450,7 +446,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     public func hide(_ ids: [String]) { collectables.hide(Set(ids)) }
     public func endTransfer(_ id: String) { flights.end(id) }
-    public func showNotice(_ kind: String) { showWalletNotice(kind, environment: environment, for: context.window) }
+    public func showNotice(_ kind: String) { showWalletNotice(kind, context: context, for: context.window) }
     public func receiveFunds(_ call: LoomCall) { openReceive(Self.morphSource("actionReceive", call: call)) }
     public func sendFunds(_ call: LoomCall) { send(Self.morphSource("actionSend", call: call)) }
     public func restoreSend(_ call: LoomCall) {
@@ -476,13 +472,13 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 }
 
 @available(macOS 10.15, *)
-public func showWallet(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)? = nil, opensCollectibles: Bool = false, opensStaking: Bool = false) {
-    presentWallet(context: context, environment: environment, walletContext: walletContext, for: window, morphRegion: morphRegion, analyticsContext: nil, opensCollectibles: opensCollectibles, opensStaking: opensStaking)
+public func showWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)? = nil, opensCollectibles: Bool = false, opensStaking: Bool = false) {
+    presentWallet(context: context, walletContext: walletContext, for: window, morphRegion: morphRegion, analyticsContext: nil, opensCollectibles: opensCollectibles, opensStaking: opensStaking)
 }
 
 @available(macOS 10.15, *)
-public func showWallet(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext?, for window: PlatformWindow, analyticsContext: AnalyticsContext, opensCollectibles: Bool = false) {
-    presentWallet(context: context, environment: environment, walletContext: walletContext, for: window, morphRegion: nil, analyticsContext: analyticsContext, opensCollectibles: opensCollectibles, opensStaking: false)
+public func showWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, analyticsContext: AnalyticsContext, opensCollectibles: Bool = false) {
+    presentWallet(context: context, walletContext: walletContext, for: window, morphRegion: nil, analyticsContext: analyticsContext, opensCollectibles: opensCollectibles, opensStaking: false)
 }
 
 extension ModalPresentable {
@@ -498,7 +494,7 @@ extension ModalPresentable {
 }
 
 @available(macOS 10.15, *)
-private func presentWallet(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)?, analyticsContext: AnalyticsContext?, opensCollectibles: Bool, opensStaking: Bool) {
+private func presentWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)?, analyticsContext: AnalyticsContext?, opensCollectibles: Bool, opensStaking: Bool) {
     guard let walletContext = walletContext else {
         return
     }
@@ -507,7 +503,7 @@ private func presentWallet(context: any AccountContextProtocol, environment: Wal
     switch walletContext.stateValue.phase {
     case .restoring, .empty, .creating, .wallet:
         let wallet = LoomScreens.open("wallet.home", context: context, state: ["opensStaking": .bool(opensStaking), "opensCollectibles": .bool(opensCollectibles)],
-            native: ["environment": environment, "wallet": walletContext, "analytics": analyticsContext as Any, "lifetime": presentation as Any], window: window,
+            native: ["wallet": walletContext, "analytics": analyticsContext as Any, "lifetime": presentation as Any], window: window,
             source: morphRegion.map(LoomModalSource.region) ?? .automatic)
         if wallet == nil { presentation?.end() }
     case let .failed(error):
@@ -517,10 +513,10 @@ private func presentWallet(context: any AccountContextProtocol, environment: Wal
         case .corrupted, .unsupportedVersion: code = "unreadable"
         case .keychainStatus: code = "storage"
         }
-        if let settings = LoomScreens.controller("wallet.settings", context: context, native: ["environment": environment, "wallet": walletContext]) as? ModalPresentable {
+        if let settings = LoomScreens.controller("wallet.settings", context: context, native: ["wallet": walletContext]) as? ModalPresentable {
             if let analyticsContext, let presentation { settings.attachWalletAnalytics(analyticsContext, presentation: presentation) }
             LoomScreens.present(settings, for: window)
         }
-        showWalletNotice("openFailed", ["code": .string(code)], environment: environment, for: window)
+        showWalletNotice("openFailed", ["code": .string(code)], context: context, for: window)
     }
 }

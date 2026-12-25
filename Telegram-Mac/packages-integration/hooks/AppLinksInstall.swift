@@ -57,7 +57,7 @@ private struct AppWalletLinks: WalletLinks {
 
     func connect(_ link: String, _ context: any AppAccountContext) {
         withAvailableWallet(context: context.concrete) { context, walletContext in
-            WalletUI.walletEnsureSigningAccess(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, window: context.window) {
+            WalletUI.walletEnsureSigningAccess(context: context, walletContext: walletContext, window: context.window) {
                 walletContext.processTonConnectUrl(link)
             }
         }
@@ -82,11 +82,11 @@ private extension LinkResolver {
         switch data {
         case .invalid: LoomAppUI.toast(L.inAppLinks.invalidWalletLink, for: window)
         case .wallet, .staking:
-            WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, for: window, opensStaking: data == .staking)
+            WalletUI.showWallet(context: context, walletContext: walletContext, for: window, opensStaking: data == .staking)
         case let .send(recipient, amount):
             switch walletContext.stateValue.phase {
             case .empty, .creating, .failed:
-                WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, for: window)
+                WalletUI.showWallet(context: context, walletContext: walletContext, for: window)
             case .restoring, .wallet:
                 switch recipient {
                 case let .address(address):

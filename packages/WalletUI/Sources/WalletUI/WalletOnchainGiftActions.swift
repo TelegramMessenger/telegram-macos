@@ -124,8 +124,7 @@ public func performOnchainGiftWalletAction(
         showGiftNotice("listingInProgress", context: context, for: window)
         return
     }
-    let environment = walletHooks.makeEnvironment(context)
-    walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window, next: {
+    walletEnsureSigningAccess(context: context, walletContext: wallet, window: window, next: {
         let preparation = context.engine.payments.requestStarGiftOnchainSalePayload(slug: gift.slug, action: action)
         |> mapError { OnchainGiftWalletError.sale($0) }
         |> mapToSignal { payload -> Signal<(WalletContext.PreparedTransfer, StarGiftOnchainSalePayload), OnchainGiftWalletError> in
@@ -163,7 +162,7 @@ public func performOnchainGiftWalletAction(
                 guard !confirmed else { return }
                 confirmed = true
                 operation.hold(until: prepared.expiresAt)
-                submitWalletTransferDetached(context: context, environment: environment, walletContext: wallet, prepared: prepared, window: window, recipientName: nil, showTransferSuccess: false, submitted: {
+                submitWalletTransferDetached(context: context, walletContext: wallet, prepared: prepared, window: window, recipientName: nil, showTransferSuccess: false, submitted: {
                     submitted {
                         wallet.refreshCollectibles()
                         operation.finish()
@@ -262,7 +261,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
     }
     let deposit = {
         form?.close()
-        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": walletHooks.makeEnvironment(context), "wallet": wallet], window: window, onClose: form?.reopen)
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": wallet], window: window, onClose: form?.reopen)
     }
     guard required > 0, let balance = wallet.stateValue.balance.currentValue, required > balance else {
         deposit()
@@ -355,7 +354,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
 
 @available(macOS 10.15, *)
 public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks) -> Bool {
-    guard !hooks.restrictsCollectibleTrading(),
+    guard !walletRestrictsTrading,
           let wallet = WalletUIHooks.shared?.walletContext(context), WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable,
           gift.giftAddress != nil, !gift.slug.isEmpty, gift.hostPeerId != context.peerId,
           !gift.flags.contains(.isBurned), !gift.isMySale, !gift.isListedOnchain, gift.resellAmounts?.isEmpty != false,
@@ -426,7 +425,7 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
 @available(macOS 10.15, *)
 public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, messageId: MessageId, decision: WalletGiftOfferDecision, hooks: WalletOnchainGiftHooks) {
     let window = context.window
-    if case .accept = decision, hooks.restrictsCollectibleTrading() {
+    if case .accept = decision, walletRestrictsTrading {
         showGiftNotice("offerUnavailable", context: context, for: window)
         return
     }
@@ -525,8 +524,7 @@ private func performGiftOfferTransfer(
         return
     }
 
-    let environment = walletHooks.makeEnvironment(context)
-    walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window, cancelled: fundingForm?.finishPreparation, next: {
+    walletEnsureSigningAccess(context: context, walletContext: wallet, window: window, cancelled: fundingForm?.finishPreparation, next: {
         guard fundingForm?.isCurrent() != false else {
             fundingForm?.finishPreparation()
             return
@@ -691,5 +689,5 @@ private extension TelegramEngine {
 @available(macOS 10.15, *)
 private func showWalletForGift(context: any AccountContextProtocol, window: PlatformWindow) {
     guard let hooks = WalletUIHooks.shared else { return }
-    showWallet(context: context, environment: hooks.makeEnvironment(context), walletContext: hooks.walletContext(context), for: window)
+    showWallet(context: context, walletContext: hooks.walletContext(context), for: window)
 }
