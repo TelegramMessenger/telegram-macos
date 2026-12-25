@@ -28,6 +28,8 @@
   "LoomPluginsCore -> ContentDigest": "Hashes plugin package bytes and bot authentication codes with SHA-256 without CommonCrypto",
   "ImageDecodeServer -> Svg": "The former SvgCore renderer under the package's only name; its AppKit wrapper is gone",
   "TGUIKit -> LoomUIShared": "telegram-ios MetalEngine and MediaPlayer import TGUIKit for SimpleLayer and UIImage on macOS; drop it when they import LoomUI",
+  "LoomDocumentTesting -> LoomTools": "Plays the .test.loom files of a package with the interpreter and the mock session of loom test, without a window",
+  "LoomDocumentTesting -> LoomCompiler": "Compiles the screens of a package from their source, as loom test does",
   "InputDataUI -> TelegramUtils": "Gives LinkHooks the app's link interactions, so TelegramUtils no longer needs InputView",
   "SharedCore -> NetworkPrimitives": "Expose the shared proxy models, archive types and encryption primitives used by TelegramCore clients.",
   "InputDataUI -> PlatformMac": "On the Mac only: the conformances of NSView, NSWindow and NSEvent to the PlatformServices contracts must be visible where screens are hosted (#2828)",
