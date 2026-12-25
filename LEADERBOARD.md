@@ -58,8 +58,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 1969 | Legend | 96 | 6 | 106 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 22 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 23 | [@Breakdownx](https://github.com/Breakdownx) | 1710 | Legend | 46 | 19 | 18 |
+| 22 | [@Breakdownx](https://github.com/Breakdownx) | 1748 | Legend | 47 | 19 | 18 |
+| 23 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 1673 | Legend | 31 | 18 | – |
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1646 | Legend | 48 | 16 | 21 |
 | 26 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
@@ -71,8 +71,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1361 | Legend | 42 | 11 | 314 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1290 | Legend | 29 | 12 | 31 |
 | 34 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
-| 35 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
-| 36 | [@prorok210](https://github.com/prorok210) | 1229 | Legend | 30 | 14 | – |
+| 35 | [@prorok210](https://github.com/prorok210) | 1254 | Legend | 31 | 14 | – |
+| 36 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 37 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |
 | 38 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 39 | [@vezmenov](https://github.com/vezmenov) | 1073 | Legend | 32 | 6 | – |
