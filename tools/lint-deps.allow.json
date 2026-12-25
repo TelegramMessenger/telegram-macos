@@ -319,6 +319,7 @@
   "LoomDeveloperBridge -> ContentDigest": "Stores pairing tokens as SHA-256 hashes without CommonCrypto",
   "ModelPreviewCore -> IsolatedBulk": "Model payloads over 1 MiB arrive in an IOSurface",
   "ModelPreviewImport -> IsolatedXPC": "The model helper answers over XPC",
+  "ModelPreviewScene -> PlatformServices": "Draws the models of PlatformModelPreview with Loom3D for every platform (#2842)",
   "ModelPreviewReaders -> LoomModelPayload": "Readers for OBJ, STL, PLY and USD build the preview payload without SceneKit and ModelIO (#2842)",
   "ModelPreviewCore -> ContentDigest": "Fingerprints quarantined model bytes with SHA-256 without CommonCrypto",
   "MediaDecodeXPC -> ContentDigest": "Fingerprints media input bytes and cache keys with SHA-256 without CommonCrypto",

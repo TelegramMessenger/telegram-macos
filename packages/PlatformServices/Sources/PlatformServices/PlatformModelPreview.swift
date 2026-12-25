@@ -32,6 +32,10 @@ public protocol PlatformModelPreviewView: AnyObject {
     func resetCamera()
 }
 
+public extension Platform {
+    static var modelPreview: PlatformModelPreview?
+}
+
 public final class PlatformModelSnapshot {
     public let image: AnyObject
     public let size: CGSize
@@ -51,7 +55,7 @@ public final class PlatformModelSnapshot {
 public struct PlatformModelCameraState: Equatable {
     public static let defaultYaw: Float = .pi / 5
     public static let defaultPitch: Float = 0.38
-    public static let maxPitch: Float = .pi / 2 - 0.02
+    public static let maxPitch: Float = .pi / 2 - 0.05
     public static let rotationSpeed: Float = 0.01
 
     public var yaw: Float, pitch: Float, distance: Float
