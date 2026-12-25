@@ -101,7 +101,13 @@ final class PortableMediaStream {
     }
 
     private func reserve(_ bytes: Int64) -> Bool {
-        guard bytes > 0, bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: Int(max(minimumWorking, bytes)), outputHeadroom: Int(MDDecoderReservingOutputBytes())) else {
+        guard bytes > 0 else {
+            pixels = []
+            budget.releaseWorking(owner: owner)
+            return true
+        }
+        let working = Int(max(minimumWorking, bytes)), headroom = Int(MDDecoderReservingOutputBytes())
+        guard bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: working, outputHeadroom: headroom) || budget.reserveWorking(owner: owner, bytes: working, outputHeadroom: headroom) else {
             (refused, mayFitLater) = (true, bytes + MDDecoderReservingOutputBytes() <= 432 << 20)
             return false
         }
