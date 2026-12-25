@@ -3,7 +3,7 @@ test "Widget chrome derives the visible title, card and presence without animati
         "cardInset": 8, "cardCornerRadius": 20, "inWindow": true, "showsInfo": false]])
     expect(result.available && result.shown && result.changed)
     expect(result.title == "Bot" && result.status == "@assistant")
-    expect(result.cardInset == 8 && result.cardCornerRadius == 20 && result.duration == 0)
+    expect(result.cardInset == 8 && result.cardCornerRadius == 20 && !result.animated)
     expect(result.addressStatus == "@assistant")
     handle("chrome", args: [["api": true, "bot": true, "cached": true, "title": "Bot", "address": ""]])
     expect(result.addressStatus == nil)
@@ -13,9 +13,9 @@ test "Toggling widget info animates the card only inside a window and preserves 
     handle("chrome", args: [["api": true, "bot": true, "cached": true,
         "showsInfo": true, "previousShowsInfo": false, "previousTitle": "Bot", "previousStatus": "@assistant", "inWindow": true]])
     expect(result.available && !result.shown && result.changed && result.showsInfo)
-    expect(result.title == nil && result.cardInset == 0 && result.cardCornerRadius == 0 && result.duration == 0.25)
+    expect(result.title == nil && result.cardInset == 0 && result.cardCornerRadius == 0 && result.animated)
     handle("chrome", args: [["api": true, "bot": true, "cached": true, "showsInfo": true, "previousShowsInfo": false]])
-    expect(result.duration == 0)
+    expect(!result.animated)
 }
 
 test "Restricted web content hides the card while editing and topics suppress the widget itself" {

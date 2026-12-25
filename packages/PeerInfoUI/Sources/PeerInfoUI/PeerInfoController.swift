@@ -568,7 +568,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     private(set) var cardInset: CGFloat = 0
 
-    func setCard(inset: CGFloat, cornerRadius: CGFloat, transition: ContainedViewLayoutTransition = .immediate) {
+    func setCard(inset: CGFloat, cornerRadius: CGFloat, animated: Bool) {
         guard cardInset != inset || list.screen?.view.layer?.cornerRadius != cornerRadius else { return }
         cardInset = inset
         list.setCardRadius(cornerRadius)
@@ -576,8 +576,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
             let previous = layer.cornerRadius
             layer.cornerRadius = cornerRadius
             if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
-            if case let .animated(duration, _) = transition, previous != cornerRadius,
-               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius)), .double(duration)]) {
+            if animated, previous != cornerRadius,
+               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius))]) {
                 motion.mirrorKeyframes(of: "page.card-corner", onto: listView)
             }
         }
