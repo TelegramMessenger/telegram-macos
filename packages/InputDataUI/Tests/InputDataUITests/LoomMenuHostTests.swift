@@ -1,4 +1,7 @@
+import Foundation
+import LoomCompiler
 import LoomCore
+import PlatformServices
 import SwiftSignalKit
 import XCTest
 @testable import InputDataUI
@@ -111,5 +114,17 @@ final class LoomMenuHostTests: XCTestCase {
         XCTAssertTrue(submenu.supermenu === root)
         XCTAssertTrue(child.owningMenu === submenu)
         XCTAssertEqual(host.entries(submenu).first?.title, child.title)
+    }
+
+    func testDatesInAMenuDocumentAreWrittenAsInTheRestOfTheApp() throws {
+        UITestBootstrap.install()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-menu-\(UUID().uuidString)"), id = "menu.dates"
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        let document = try LoomCompiler.compile("state result = \"\"\non written(time) { result = formatDate(time, \"dateTimeSeconds\") }\nRect()", trust: .app)
+        let bundle = try LoomTestFixtures.bundle(at: root.appendingPathComponent("Menu.bundle"), id: id, binary: document.encoded())
+        let formatter = DateFormatter()
+        (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (SystemLanguage.formats, .medium, .medium)
+        let time = 1_766_574_000
+        XCTAssertEqual(LoomMenuHost.evaluate(id, bundle: bundle, handler: "written", arguments: [.int(time)])?.asString, formatter.string(from: Date(timeIntervalSince1970: TimeInterval(time))))
     }
 }
