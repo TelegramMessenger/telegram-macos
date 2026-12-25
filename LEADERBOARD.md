@@ -129,10 +129,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 90 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 91 | [@howdeploy](https://github.com/howdeploy) | 279 | Regular | 7 | 2 | – |
 | 92 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 93 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 94 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
-| 95 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
-| 96 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
+| 93 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 256 | Regular | 9 | 2 | – |
+| 94 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
+| 95 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
+| 96 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 97 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 229 | Regular | 8 | 1 | – |
 | 98 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 99 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
