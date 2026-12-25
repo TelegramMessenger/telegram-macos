@@ -41,8 +41,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12173 | Legend | 740 | 112 | 1351 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@lincoln-study](https://github.com/lincoln-study) | 5736 | Legend | 106 | 65 | 138 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 5696 | Legend | 151 | 38 | 1368 |
+| 5 | [@vedma1337](https://github.com/vedma1337) | 5846 | Legend | 151 | 38 | 1518 |
+| 6 | [@lincoln-study](https://github.com/lincoln-study) | 5736 | Legend | 106 | 65 | 138 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
@@ -238,3 +238,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 199 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
 | 200 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
 | 201 | [@HsEarth](https://github.com/HsEarth) | 3 | Newcomer | 1 | 0 | – |
+| 202 | [@Dezijer](https://github.com/Dezijer) | 3 | Newcomer | 1 | 0 | – |
