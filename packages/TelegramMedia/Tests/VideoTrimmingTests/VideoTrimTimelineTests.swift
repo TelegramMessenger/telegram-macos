@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import XCTest
 @testable import VideoTrimming
@@ -381,6 +382,58 @@ final class VideoTrimTimelineTests: XCTestCase {
         sync.handle(.playing)
         sync.handle(.paused)
         XCTAssertEqual(playhead(record(state.box)).value("moving"), 0)
+    }
+
+    private final class Film: PlatformMoviePlayback, PlatformVideoSurface {
+        var send: ((PlatformMoviePlaybackEvent) -> Void)?
+        var time = 0.0
+        func play() {}
+        func pause() {}
+        func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
+            time = seconds
+            completion(true)
+        }
+        func setVolume(_ volume: Float) {}
+        func close() {}
+        func show(_ frame: PlatformVideoFrame) {}
+        func clear() {}
+        func setAspectFill(_ fill: Bool) {}
+    }
+
+    func testThePlayheadRunsWhileThePortablePlayerPlays() {
+        let platform = Platform.current
+        Platform.install(Platform.headless())
+        defer { Platform.install(platform) }
+        let timeline = makeTimeline()
+        let state = latest(timeline)
+        defer { state.disposable.dispose() }
+        let film = Film()
+        let player = PortableMediaPlayer(surface: film, open: { _, _, _, send in
+            film.send = send
+            return film
+        })
+        let sync = VideoTrimPlaybackSync(player: player.underlyingPlayer, timeline: timeline, time: { film.time }, isActive: { true })
+        func head() -> LoomRecord {
+            let delivered = expectation(description: "the main queue delivers the play state")
+            DispatchQueue.main.async { delivered.fulfill() }
+            wait(for: [delivered], timeout: 5)
+            return playhead(record(state.box))
+        }
+        player.load(.url(URL(fileURLWithPath: "/film.mp4")))
+        player.play()
+        XCTAssertEqual(head().value("moving"), 0)
+        film.send?(.ready(duration: 10))
+        XCTAssertEqual(head().value("moving"), 1)
+        film.time = 3
+        player.pause()
+        let rest = head()
+        XCTAssertEqual(rest.value("moving"), 0)
+        XCTAssertEqual(rest.value("x"), 123)
+        player.play()
+        let run = head()
+        XCTAssertEqual(run.value("moving"), 1)
+        XCTAssertEqual(run.value("from"), 123)
+        withExtendedLifetime(sync) {}
     }
 
     func testStatusChangesAreIgnoredWhileInteractingOrInactive() {
