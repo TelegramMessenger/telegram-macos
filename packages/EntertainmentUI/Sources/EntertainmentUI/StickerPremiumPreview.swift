@@ -106,8 +106,12 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
             }
             return true
         }
+        #if os(macOS)
         if let contents = sticker.contents, CFGetTypeID(contents as CFTypeRef) == LoomPixelImage.typeID,
            send(contents as! LoomPixelImage) { return }
+        #else
+        if let image = sticker.contents as? LoomPixelImage, send(image) { return }
+        #endif
         sticker.contentDidUpdate = { [weak sticker] image in
             if send(image) { sticker?.contentDidUpdate = nil }
         }

@@ -37,6 +37,7 @@
     "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
+    "EntertainmentUI",
     "FeatureNavigation",
     "HostedRows",
     "InAppSettings",
