@@ -47,9 +47,18 @@ on prepare(w, h, darken) {
     plan = ["frame": container(w, h, nil), "tint": darken ? "black" : "source"]
 }
 
+func glyphs(fraction, darken, opacity, scale) = reduce(range(count(rings)), [], (items, row) => items + ring(row, fraction, darken, opacity, scale))
+
 on place(w, h, center, fraction, darken, opacity, scale) {
     plan = ["frame": container(w, h, center), "blend": darken ? "overlayBlendMode" : nil,
-        "items": reduce(range(count(rings)), [], (items, row) => items + ring(row, fraction, darken, opacity, scale))]
+        "items": glyphs(fraction, darken, opacity, scale)]
+}
+
+on gather(start, height, darken, opacity, scale) {
+    let steps = map(range(33), i => glyphs(start + (1 - start) * i / 32, darken, opacity, scale))
+    let at = map(range(33), i => height * (1 - start) * i / 32)
+    plan = ["paths": map(range(count(steps[0])), i => ["offset": 0, "at": at, "x": map(steps, s => s[i].frame[0]),
+        "y": map(steps, s => s[i].frame[1]), "opacity": map(steps, s => s[i].alpha)])]
 }
 
 on fadeItems(tracks, duration) {

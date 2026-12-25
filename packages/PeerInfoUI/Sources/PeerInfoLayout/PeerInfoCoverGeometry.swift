@@ -1,12 +1,5 @@
 import Foundation
 
-public enum PeerInfoCoverGeometry {
-    public static func patternFraction(scrollOffset: CGFloat, headerHeight: CGFloat) -> CGFloat {
-        guard headerHeight > 0 else { return scrollOffset > 0 ? 1 : 0.341 }
-        return min(1, 0.341 + max(0, scrollOffset) / headerHeight)
-    }
-}
-
 public enum ProfileGiftOrbitGeometry {
     public static let lightStride = 7
 

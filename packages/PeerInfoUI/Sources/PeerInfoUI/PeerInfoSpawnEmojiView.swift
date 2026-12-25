@@ -2,13 +2,14 @@ import FoundationUtils
 import InlineStickerLayer
 import LoomCore
 import LoomUI
-import PeerInfoLayout
 
-final class PeerInfoPatternMount: LoomLayerProvider {
+final class PeerInfoPatternMount: LoomLayerProvider, LoomScrollPathContent {
     private let host = SimpleLayer()
     private var hostSize: CGSize = .zero
     private(set) var pattern: PeerInfoSpawnEmojiPattern?
     let source: String
+    var onScrollPathsChange: (() -> Void)?
+    var scrollPaths: [(layer: LoomHostLayer, path: LoomScrollPath)] { pattern?.scrollPaths ?? [] }
 
     init(source: String) {
         self.source = source
@@ -32,12 +33,5 @@ final class PeerInfoPatternMount: LoomLayerProvider {
         guard hostSize != size else { return }
         hostSize = size
         pattern?.updateLayout(size: size)
-    }
-}
-
-extension PeerInfoSpawnEmojiPattern {
-    func updateProfilePattern(center: CGPoint, scrollOffset: CGFloat, headerHeight: CGFloat) {
-        patternCenter = center
-        fraction = PeerInfoCoverGeometry.patternFraction(scrollOffset: scrollOffset, headerHeight: headerHeight)
     }
 }
