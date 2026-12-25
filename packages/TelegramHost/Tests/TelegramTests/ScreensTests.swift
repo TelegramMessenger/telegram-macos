@@ -66,10 +66,23 @@ final class ScreensTests: XCTestCase {
         let record = ["--open", "settings.shortcuts", "--size", "900x1650", "--tap", "toggle_camera", "--wait", "1"]
         let recording = "Press a shortcut…", changed = "Reset"
         XCTAssertTrue(try texts(run(["--day", "--wait", "3"] + record).elements).contains(recording))
-        let set = try texts(run(["--day", "--wait", "3"] + record + ["--key", "ctrl+g", "--wait", "1"]).elements)
-        XCTAssertTrue(set.contains(changed) && !set.contains(recording), "\(set)")
         let stopped = try texts(run(["--day", "--wait", "3"] + record + ["--key", "escape", "--wait", "1"]).elements)
         XCTAssertFalse(stopped.contains(changed) || stopped.contains(recording), "\(stopped)")
+        let set = try texts(run(["--day", "--wait", "3"] + record + ["--key", "ctrl+g", "--wait", "1"]).elements)
+        XCTAssertTrue(set.contains(changed) && !set.contains(recording), "\(set)")
+    }
+
+    func testAChangedShortcutIsKeptForTheNextStart() throws {
+        let screen = ["--sample", folder.path, "--open", "settings.shortcuts", "--size", "900x1650"]
+        let changed = try texts(run(["--day", "--wait", "3"] + screen + ["--tap", "quick_search", "--wait", "1", "--key", "ctrl+j", "--wait", "1"]).elements)
+        XCTAssertTrue(changed.isSuperset(of: ["Ctrl+J", "Reset"]), "\(changed)")
+        let next = try texts(run(["--day", "--wait", "3"] + screen).elements)
+        XCTAssertTrue(next.isSuperset(of: ["Ctrl+J", "Reset"]), "\(next)")
+    }
+
+    func testAShortcutCanBeAddedForACommandOfTheList() throws {
+        let page = try page("--sample", folder.path, "--open", "settings.shortcuts", "--size", "900x2400", "--tap", "add_shortcut", "--wait", "1", shows: "Open Saved Messages")
+        XCTAssertTrue(page.contains("Show Chats"), "\(page)")
     }
 
     func testASecondCopyStopsWithoutTouchingTheFolder() throws {

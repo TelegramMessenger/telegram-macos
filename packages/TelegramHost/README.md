@@ -15,6 +15,8 @@ The media files are encrypted too. Their key is in the encrypted database of the
 
 The program uses Telegram's test servers unless it gets `--production`.
 
+Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. The keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program, Ctrl+M minimises the window and Ctrl+, goes back to the settings page.
+
 One copy runs for each folder. A second start with a `tg:` link as the first argument after its own options hands the link to the running copy and ends (`StartLinks`), without a link it stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
