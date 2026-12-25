@@ -106,6 +106,29 @@ final class LockdownFileActionsTests: XCTestCase {
         }
     }
 
+    func testANeutralNameHidesNoRiskyExtension() throws {
+        for name in ["run\u{378}.command", "a\u{378}.SH", "a.settingcontent-ms", "page\u{378}.html.", "run.command ", "a.ex\u{378}e", "a.txt"] {
+            let neutral = (try XCTUnwrap(downloadName(file(name: name))).neutral.fileName as NSString).pathExtension.lowercased()
+            let original = (try XCTUnwrap(downloadName(file(name: name))).fileName as NSString).pathExtension.lowercased()
+            XCTAssertTrue(neutral == original || neutral.isEmpty, name.debugDescription)
+            if isRiskyFileExtension(original) { XCTAssertEqual(neutral, original, name.debugDescription) }
+            if isRiskyFileExtension(neutral) { XCTAssertTrue(needsPreviewWarning(file(name: name)), name.debugDescription) }
+        }
+    }
+
+    #if os(macOS)
+    func testAFileWithARefusedNameIsStillCopiedForAnotherApp() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("attachment".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        for (name, expected) in [("a\u{378}.pdf", "file.pdf"), ("a\u{378}.sh", "file.sh"), ("a.p\u{378}df", "file")] {
+            let copy = try XCTUnwrap(lockdownFileTemporaryCopy(file(name: name), path: source.path, fileName: name))
+            XCTAssertEqual((copy as NSString).lastPathComponent, expected)
+            XCTAssertEqual(try String(contentsOfFile: copy, encoding: .utf8), "attachment")
+        }
+    }
+    #endif
+
     func testNamelessRiskyFilesAreRecognizedByTheirType() {
         let risky = ["image/svg+xml", "text/markdown", "text/x-python", "application/x-7z-compressed", "application/vnd.rar", "application/gzip",
                      "application/vnd.android.package-archive", "application/java-archive", "application/x-apple-diskimage", "application/x-msdownload"]

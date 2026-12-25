@@ -59,8 +59,10 @@ public func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: Pla
 }
 
 public func lockdownFileTemporaryCopy(_ file: TelegramMediaFile, path: String, fileName: String) -> String? {
-    let name = PlatformDownloadName(fileName, fallbackExtension: nil)?.fileName ?? fileName
-    guard lockdownFileRule(file, scope: .extended) != .never, let copy = MediaBoxContent.temporaryCopy(path: path, fileName: name) else { return nil }
+    let name = PlatformDownloadName(fileName, fallbackExtension: nil)
+    guard lockdownFileRule(file, scope: .extended) != .never,
+          let copy = MediaBoxContent.temporaryCopy(path: path, fileName: name?.fileName ?? fileName)
+            ?? name.flatMap({ MediaBoxContent.temporaryCopy(path: path, fileName: $0.neutral.fileName) }) else { return nil }
     let unannounced = isRiskyFileExtension(copy.pathWithSingleSlashes.pathExtension.lowercased()) && !needsPreviewWarning(file)
     return unannounced && LockdownMode.effectiveRule(for: .riskyFiles, scope: .extended) != .allow ? nil : copy
 }

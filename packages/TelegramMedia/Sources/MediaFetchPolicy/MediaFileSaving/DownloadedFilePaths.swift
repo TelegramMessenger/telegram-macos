@@ -67,7 +67,19 @@ private struct StagedDownload {
     }
 }
 
-public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false) -> Signal<String?, NoError>  {
+func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDownloadSettings.defaultSettings.downloadFolder, home: String) {
+    let manager = FileManager.default
+    guard !manager.fileExists(atPath: folder) else { return }
+    let parents = sequence(first: folder.nsstring.deletingLastPathComponent) { path in
+        let parent = path.nsstring.deletingLastPathComponent
+        return folder == standard && parent != path ? parent : nil
+    }
+    func components(_ path: String) -> [String] { URL(fileURLWithPath: path).resolvingSymlinksInPath().pathComponents }
+    guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }), components(parent).starts(with: components(home)) else { return }
+    try? manager.createDirectory(atPath: folder, withIntermediateDirectories: folder == standard)
+}
+
+public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
     let path = downloadFilePath(file, postbox)
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
@@ -82,7 +94,9 @@ public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAny
             return path
         }
         let staysTemporary = risky || lockdown && !saveAnyway
-        guard let staged = StagedDownload(boxPath, name: name.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
+        if !staysTemporary { restoreDownloadFolder(folder, home: home) }
+        let named = staysTemporary ? StagedDownload(boxPath, name: name.fileName, for: nil, automatic: automatic) : nil
+        guard let staged = named ?? StagedDownload(boxPath, name: name.neutral.fileName, for: staysTemporary ? nil : folder, automatic: automatic) else {
             return nil
         }
         if staysTemporary {
