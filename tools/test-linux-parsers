@@ -21,7 +21,7 @@ SUITES = [
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "ZipArchiveTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
-    {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "platform": "linux", "tlottie": True},
+    {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "tlottie": True},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma"]},
@@ -39,6 +39,7 @@ SUITES = [
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeTIFFTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCacheTests", "submodules": ["packages/Loom"]},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeXPCTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeProcessTests", "submodules": ["packages/Loom"], "platform": "linux", "loom_media": True},
@@ -131,6 +132,7 @@ SUITES = [
     {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "PeerModerationUI", "suite": "ModerationRulesTests", "submodules": []},
+    {"package": "PollResultsUI", "suite": "PollDraftRulesTests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoryRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "DataUsageUI", "suite": "DataUsageRulesTests", "submodules": []},
     {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": []},
@@ -390,7 +392,7 @@ def run(entry, scratch, prefix):
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
     if entry.get("tlottie"):
-        subprocess.run([str(TLOTTIE)], check=True)
+        subprocess.run(["bash", str(TLOTTIE)], check=True)
     report = scratch / (entry["suite"] + ".xml")
     for path in reports(report):
         path.unlink(missing_ok=True)

@@ -1,17 +1,18 @@
 import Foundation
 import ImageDecodeCore
+import ImageDecodeTIFF
 import ImageDecodeTransport
 import PlatformServices
 import Svg
 
 enum PortableImageDecodeService {
-    static func answer(_ request: IsolatedHelperRequest, isCancelled _: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+    static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
         if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }
         let workingSet = ImageDecodeWorkingSet()
         do {
             try workingSet.reserve(request.payload.count)
             guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions, decode.profile == nil else { return .failure(.malformedInput) }
-            let reply = try reply(to: decode, workingSet: workingSet)
+            let reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
             return withExtendedLifetime(workingSet) { reply.map { .success($0.message.data) } ?? .failure(.unsupportedInput) }
         } catch ImageDecodeWorkingSet.Failure.busy {
             return .failure(.resourceLimit)
@@ -20,8 +21,9 @@ enum PortableImageDecodeService {
         }
     }
 
-    private static func reply(to request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+    private static func reply(to request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         switch request.options.format {
+        case .automatic where ImageDecodeWorkingSet.hasRasterHeader(request.source): return try tiff(request, workingSet: workingSet, isCancelled: isCancelled)
         case .automatic, .webP, .pluginPNG, .pluginJPEG: return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
         case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
@@ -33,10 +35,7 @@ enum PortableImageDecodeService {
         guard let header = ImageDecodeFileHeader(request.source), !header.isAnimated, options.frameIndex == 0,
               header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
               let maximum = ImageDecodeLimits.thumbnailMaximum(width: header.width, height: header.height, requested: options.maxPixelSize) else { return nil }
-        var reply = ImageDecodeReply(width: header.width, height: header.height)
-        reply.type = header.kind.rawValue
-        reply.orientation = header.orientation
-        reply.properties = ["PixelWidth": NSNumber(value: header.width), "PixelHeight": NSNumber(value: header.height), "Orientation": NSNumber(value: header.orientation)]
+        var reply = described(header.kind.rawValue, width: header.width, height: header.height, orientation: header.orientation)
         if options.probeOnly { return reply }
         let ratio = min(1, Double(maximum) / Double(max(header.width, header.height)))
         let outputBytes = (Int(Double(header.width) * ratio) + 16) * (Int(Double(header.height) * ratio) + 16) * 4
@@ -53,6 +52,41 @@ enum PortableImageDecodeService {
         (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (picture.width, picture.height, picture.width * 4)
         reply.pixels = Data(pixels)
         reply.opaque = !header.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    private static func described(_ type: String, width: Int, height: Int, orientation: Int) -> ImageDecodeReply {
+        var reply = ImageDecodeReply(width: width, height: height)
+        reply.type = type
+        reply.orientation = orientation
+        reply.properties = ["PixelWidth": NSNumber(value: width), "PixelHeight": NSNumber(value: height), "Orientation": NSNumber(value: orientation)]
+        return reply
+    }
+
+    private static func tiff(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options
+        try workingSet.reserve(request.source.count)
+        guard let picture = TIFFPicture([UInt8](request.source), page: options.frameIndex),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described("public.tiff", width: picture.width, height: picture.height, orientation: picture.orientation)
+        reply.count = picture.pageCount
+        if options.probeOnly { return reply }
+        let ratio = min(1, Double(maximum) / Double(max(picture.width, picture.height)))
+        var width = max(1, Int(Double(picture.width) * ratio)), height = max(1, Int(Double(picture.height) * ratio))
+        let isThumbnail = options.thumbnail || max(picture.width, picture.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: picture.width, height: picture.height)
+        let isTurned = isThumbnail && options.transform && picture.orientation > 1
+        if isThumbnail, options.transform, let size = picture.correctedSize {
+            (width, height) = (max(1, Int((size.width * ratio).rounded())), max(1, Int((size.height * ratio).rounded())))
+            guard ImageDecodeLimits.validOutput(width: width, height: height) else { return nil }
+        }
+        try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, jpeg: PictureDecoder.packedJPEG) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
+        reply.rowBytes = reply.pixelWidth * 4
+        reply.pixels = Data(pixels)
+        reply.opaque = !picture.hasAlpha
         reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
         return reply
     }

@@ -294,4 +294,37 @@ final class HLSFragmentTimingTests: XCTestCase {
         let moovBadTrex = self.box("moov", self.trak(spec) + self.box("mvex", truncatedTrex + self.box("free", Data(count: 16))))
         XCTAssertNil(HLSFragmentTiming.parse(moovBadTrex + self.box("moof", validTraf)))
     }
+
+    func testMultipleTrunsUniformOverflowNegativeLastOffsetAndThreeTracks() throws {
+        var uniformOverflow = self.audio()
+        uniformOverflow.baseDecodeTime = UInt64(Int64.max) - 500
+        uniformOverflow.sampleCount = 2
+        uniformOverflow.defaultDuration = 1000
+        XCTAssertNil(HLSFragmentTiming.parse(self.part([uniformOverflow])))
+
+        var lateNegDefault = self.video()
+        lateNegDefault.compositionOffsets = [2000, 3000, 1000, UInt32(bitPattern: -1)]
+        XCTAssertNil(HLSFragmentTiming.parse(self.part([lateNegDefault, self.audio()])))
+
+        var lateNegVariable = self.video()
+        lateNegVariable.durations = [1000, 1000, 1000, 1000]
+        lateNegVariable.compositionOffsets = [2000, 3000, 1000, UInt32(bitPattern: -1)]
+        XCTAssertNil(HLSFragmentTiming.parse(self.part([lateNegVariable, self.audio()])))
+
+        let subt = TrackSpec(trackId: 3, handler: "subt", sampleEntry: "tx3g", timescale: 1000, edits: [], defaultDuration: 500, baseDecodeTime: 0, durations: nil, compositionOffsets: nil, sampleCount: 4)
+        let threeTracks = try XCTUnwrap(HLSFragmentTiming.parse(self.part([self.video(), self.audio(), subt])))
+        XCTAssertEqual(threeTracks.video?.duration ?? 0.0, 4000.0 / 25000.0, accuracy: 1e-9)
+        XCTAssertEqual(threeTracks.audio?.duration ?? 0.0, 3072.0 / 48000.0, accuracy: 1e-9)
+
+        let v = self.video(edits: [])
+        let emptyTrun = self.fullBox("trun", flags: 0x1, self.u32(0) + self.u32(0))
+        let firstTrun = self.fullBox("trun", flags: 0x901, self.u32(2) + self.u32(0) + self.u32(1000) + self.u32(3000) + self.u32(1500) + self.u32(0))
+        let secondTrun = self.fullBox("trun", flags: 0x901, self.u32(1) + self.u32(0) + self.u32(2500) + self.u32(1000))
+        let multiTrunTraf = self.box("traf", self.fullBox("tfhd", flags: 0x20000, self.u32(1)) + self.fullBox("tfdt", version: 1, self.u64(10_000)) + emptyTrun + firstTrun + secondTrun)
+        let moov = self.box("moov", self.trak(v) + self.box("mvex", self.fullBox("trex", self.u32(1) + self.u32(1) + self.u32(1000) + self.u32(0) + self.u32(0))))
+        let moof = self.box("moof", self.fullBox("mfhd", self.u32(1)) + multiTrunTraf)
+        let multiInfo = try XCTUnwrap(HLSFragmentTiming.parse(moov + moof))
+        XCTAssertEqual(multiInfo.video?.start ?? 0.0, 13_000.0 / 25000.0, accuracy: 1e-9)
+        XCTAssertEqual(multiInfo.video?.duration ?? 0.0, 2000.0 / 25000.0, accuracy: 1e-9)
+    }
 }

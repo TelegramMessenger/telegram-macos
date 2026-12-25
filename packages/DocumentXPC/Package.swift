@@ -65,6 +65,7 @@ package.dependencies.removeAll { ["PlatformMac", "Svg", "libphonenumber"].contai
 #endif
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.dependencies.append(.package(name: "Strings", path: "../Strings"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
     target.linkerSettings = nil
@@ -77,7 +78,7 @@ for target in package.targets where target.name == "DocumentXPC" {
     }
 }
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
-    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom")
+    "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
 ] + wallpaperDependencies))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }

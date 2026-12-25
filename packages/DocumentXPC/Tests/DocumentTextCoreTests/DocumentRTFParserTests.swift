@@ -203,4 +203,25 @@ final class DocumentRTFParserTests: XCTestCase {
             XCTAssertLessThanOrEqual(work(Data(bytes)), bytes.count * 2 + 16)
         }
     }
+
+    func testFastASCIIBatchSkippedRunsAndPackedControlWords() throws {
+        let skipped = "{\\pict\\pngblip " + String(repeating: "abcdef0123456789", count: 500) + "}"
+        let longUnknown = "{\\*\\averylongunknowncontrolword12345 hidden text}"
+        let doc = head + skipped + longUnknown + #"\pard\f0\fs24\cf1 Hello\u8212? world\emdash plain ASCII run {\b bold} \u-10179?after\bin2 XYok\par}"#
+        let parsed = try XCTUnwrap(parse(doc))
+        XCTAssertEqual(parsed.text, "Hello— world—plain ASCII run bold \u{fffd}afterok\n")
+        XCTAssertEqual(pieces(parsed) { $0.bold }, ["bold"])
+        XCTAssertEqual(pieces(parsed) { $0.foreground == [1, 0, 0, 1] }.joined(), parsed.text)
+        XCTAssertLessThanOrEqual(work(Data(doc.utf8)), doc.utf8.count * 2 + 16)
+
+        let exactColor = #"{\rtf1{\colortbl;\red0\green0\blue0;}{\*\expandedcolortbl;\csgenericrgb\c50000\c25000\c100000\c100000;}\cf1 tinted}"#
+        let tinted = try XCTUnwrap(parse(exactColor))
+        XCTAssertEqual(tinted.text, "tinted")
+        XCTAssertEqual(tinted.runs.first?.foreground, [0.5, 0.25, 1.0, 1.0])
+
+        XCTAssertEqual(text(#"\u-10179?\u-8704?|\u-10179?\b x\b0|\u-10179?"#), "😀|\u{fffd}x|\u{fffd}")
+        XCTAssertEqual(parse(head + #"\u-10179?\u-4?\u-8704?}"#, sanitized: true)?.text, "😀")
+        XCTAssertEqual(parse(head + #"\u-10179?\u-4?\u-8704?}"#, sanitized: false)?.text, "\u{fffd}\u{fffc}\u{fffd}")
+        XCTAssertEqual(text(#"\u128?\u2047?\u2048?\u55295?\u57344?\u65535?"#), "\u{80}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}")
+    }
 }

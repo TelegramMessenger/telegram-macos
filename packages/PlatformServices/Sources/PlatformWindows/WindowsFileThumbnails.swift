@@ -29,7 +29,20 @@ public struct WindowsFileState: Equatable, Sendable {
 
 public protocol WindowsThumbnailShell: AnyObject {
     func fileState(at path: String) -> WindowsFileState?
+    func fileIdentity(at path: String) -> String?
     func thumbnail(_ request: WindowsThumbnailRequest, reply: @escaping (PlatformImage?) -> Void) -> PlatformObservation
+}
+
+public extension WindowsThumbnailShell {
+    func fileIdentity(at path: String) -> String? {
+        #if os(Windows)
+        guard WindowsFilePath.validWindowsPath(path), !path.utf8.contains(127),
+              WindowsFilePath.isLocalItem(path), path.utf16.count > 3 else { return nil }
+        return Platform.current.regularFiles.version(ofFile: path, avoidingRecall: true)?.stamp
+        #else
+        return nil
+        #endif
+    }
 }
 
 public final class WindowsFileThumbnails {
@@ -58,9 +71,20 @@ public final class WindowsFileThumbnails {
         work { [shell, work, schedule] in
             guard let state = shell.fileState(at: path), !state.isDirectory else { return answer.finish(nil) }
             answer.keep(schedule(Self.timeout) { answer.finish(nil) })
+            guard !answer.isFinished else { return }
+            let identity = state.isStoredElsewhere ? nil : shell.fileIdentity(at: path)
+            let isSame = { (current: WindowsFileState) in
+                guard current.isSameFile(as: state) else { return false }
+                guard !state.isStoredElsewhere else { return true }
+                let currentIdentity = current.isStoredElsewhere ? nil : shell.fileIdentity(at: path)
+                return currentIdentity == identity
+            }
             let finish = { (image: PlatformImage?) in
                 guard image != nil else { return answer.finish(nil) }
-                work { answer.finish(shell.fileState(at: path)?.isSameFile(as: state) == true ? image : nil) }
+                work {
+                    guard !answer.isFinished, let current = shell.fileState(at: path), !answer.isFinished else { return answer.finish(nil) }
+                    answer.finish(isSame(current) ? image : nil)
+                }
             }
             let request = { (flags: Int32, reply: @escaping (PlatformImage?) -> Void) in
                 guard !answer.isFinished else { return }
@@ -70,7 +94,7 @@ public final class WindowsFileThumbnails {
                 guard cached == nil, !state.isStoredElsewhere else { return finish(cached) }
                 work {
                     guard !answer.isFinished else { return }
-                    guard let current = shell.fileState(at: path), !current.isStoredElsewhere, current.isSameFile(as: state) else { return answer.finish(nil) }
+                    guard let current = shell.fileState(at: path), !current.isStoredElsewhere, !answer.isFinished, isSame(current) else { return answer.finish(nil) }
                     request(WindowsThumbnailRequest.thumbnailOnly | WindowsThumbnailRequest.biggerSizeOK, finish)
                 }
             }
