@@ -8,9 +8,9 @@ public final class IsolatedProgram {
     private let lock = NSLock()
     private var process: isolated_process?
 
-    public init?(path: String, files: [String] = [], connect: (_ input: HANDLE, _ output: HANDLE) -> Bool, onEnd: @escaping (_ status: UInt32) -> Void) {
+    public init?(path: String, files: [String] = [], showsWindow: Bool = false, connect: (_ input: HANDLE, _ output: HANDLE) -> Bool, onEnd: @escaping (_ status: UInt32) -> Void) {
         for file in files { isolated_process_share_file(file) }
-        var process = isolated_process_launch(path, .max)
+        var process = showsWindow ? isolated_process_launch_window(path, .max) : isolated_process_launch(path, .max)
         guard process.failure == 0, let input = Self.handle(process.input), let output = Self.handle(process.output) else { return nil }
         let isConnected = connect(input, output)
         CloseHandle(input)
@@ -41,10 +41,10 @@ public final class IsolatedProgram {
 
     public func terminate() { lock.withLock { process.map(isolated_process_kill) } }
 
-    public static func enter() -> (input: HANDLE, output: HANDLE)? {
+    public static func enter() -> (input: HANDLE, output: HANDLE, showsWindow: Bool)? {
         let process = isolated_process_enter()
         guard process.failure == 0, let input = handle(process.input), let output = handle(process.output) else { return nil }
-        return (input, output)
+        return (input, output, process.shows_window != 0)
     }
 
     public static func exit(_ status: Int32) -> Never { isolated_process_exit(status) }

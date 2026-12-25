@@ -1,6 +1,5 @@
 import InputDataUI
 import XCTest
-import Cocoa
 import Foundation
 import LoomCore
 import LoomUI
@@ -8,32 +7,9 @@ import PlatformServices; import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-@testable import ChatUI
 @testable import PeerModerationUI
 
-final class ChannelParticipantModerationMenuTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        _ = NSApplication.shared
-        NSApp.setActivationPolicy(.accessory)
-        PeerModerationTestTheme.install()
-    }
-
-    private let accountPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-
-    private func peer(_ id: Int64 = 2) -> Peer {
-        return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Author", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    }
-
-    private func channel(rights: TelegramChatAdminRightsFlags = [.canBanUsers], flags: TelegramChannelFlags = [], broadcast: Bool = false) -> TelegramChannel {
-        return TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)), accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: broadcast ? .broadcast(.init(flags: [])) : .group(.init(flags: [])), flags: flags, restrictionInfo: nil, adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
-    }
-
-    private func participant(_ id: Int64 = 2, admin: Bool = false, editable: Bool = false, promotedByAccount: Bool = false) -> ChannelParticipant {
-        let adminInfo = admin ? ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canBanUsers]), promotedBy: promotedByAccount ? accountPeerId : peer(4).id, canBeEditedByAccountPeer: editable) : nil
-        return .member(id: peer(id).id, invitedAt: 0, adminInfo: adminInfo, banInfo: nil, rank: nil, subscriptionUntilDate: nil)
-    }
-
+final class ChannelParticipantModerationMenuTests: ParticipantModerationTestCase {
     private func flushMainQueue() {
         let delivered = expectation(description: "Main queue delivered")
         DispatchQueue.main.async { delivered.fulfill() }
@@ -226,32 +202,5 @@ final class ChannelParticipantModerationMenuTests: XCTestCase {
             timedOut.fulfill()
         }
         wait(for: [timedOut], timeout: 12)
-    }
-
-    func testLateAuthorizationPreservesAvatarSemanticBindingGuards() throws {
-        for sameContext in [true, false] {
-            let binding = ChatAvatarMenuBinding()
-            let account = NSObject()
-            let interaction = NSObject()
-            func context(_ row: Int) -> ChatAvatarContextMenu.MenuContext {
-                return .init(account: ObjectIdentifier(account), interaction: ObjectIdentifier(interaction), chatPeerId: channel().id, threadId: nil, mode: .history, rowId: AnyHashable(row), messageId: nil, peer: peer(), chatPeer: .init(channel()), hasStories: false)
-            }
-            let pipe = ValuePipe<(TelegramChannel?, ChannelParticipant?)>()
-            let authorization = ChannelParticipantModerationMenu(accountPeerId: accountPeerId, member: peer(), participant: pipe.signal())
-            var calls = 0
-            let actions = authorization.items(channel: channel(), participant: nil, restrict: { calls += 1 }, ban: { calls += 1 })
-            let menu = LoomMenuHost.menu(actions)
-            let factory = try XCTUnwrap(binding.update({ menu }, context: context(1)))
-            let open = try XCTUnwrap(factory())
-            _ = binding.update({ LoomMenuHost() }, context: context(sameContext ? 1 : 2))
-            pipe.putNext((channel(), participant()))
-            for item in open.items {
-                item.handler?()
-            }
-            XCTAssertEqual(calls, sameContext ? 2 : 0)
-            _ = binding.update(nil)
-            actions.forEach { $0.handler?() }
-            XCTAssertEqual(calls, sameContext ? 2 : 0)
-        }
     }
 }

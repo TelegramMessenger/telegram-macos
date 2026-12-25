@@ -12,10 +12,9 @@ let package: Package
 if portableOnly {
 let environment = ProcessInfo.processInfo.environment, playbackLibrary = environment["MEDIA_PLAYBACK_LIBRARY"]
 #if os(Windows)
-let posixSources = ["MediaDecodeClient.swift", "MediaDecodeEditingSource.swift", "MediaDecodeInput.swift"]
 let playbackLink: [LinkerSetting] = [.unsafeFlags(["-L" + (playbackLibrary ?? "")])] + ["media_playback", "ws2_32", "userenv", "ntdll", "bcrypt", "advapi32"].map { .linkedLibrary($0) }
 #else
-let posixSources: [String] = [], playbackLink: [LinkerSetting] = [.unsafeFlags([(playbackLibrary ?? "") + "/libmedia_playback.a"]), .linkedLibrary("stdc++")]
+let playbackLink: [LinkerSetting] = [.unsafeFlags([(playbackLibrary ?? "") + "/libmedia_playback.a"]), .linkedLibrary("stdc++")]
 #endif
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let macSources = ["MediaDecodeHelperStream.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift", "MediaDecodeTimingProbe.swift"]
@@ -27,7 +26,7 @@ package = Package(
     dependencies: ["BoundedInflate", "PlatformServices"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(name: "MediaDecodeValidation"),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform], exclude: posixSources),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform]),
         server,
         .target(name: "MediaPlayback", dependencies: [platform]),
         .testTarget(name: "MediaPlaybackTests", dependencies: ["MediaPlayback", platform]),
