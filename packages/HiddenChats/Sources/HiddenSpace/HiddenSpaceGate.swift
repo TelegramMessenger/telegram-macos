@@ -37,95 +37,61 @@ public final class HiddenSpaceGate {
     public func evaluate(_ query: String, completion: @escaping (Outcome) -> Void) {
         let password = HiddenSpacePhrase.normalizedBytes(query)
         let fingerprint = password.map(self.fingerprint)
-        self.lock.lock()
-        self.generation &+= 1
-        let superseded = self.pending
-        self.pending = nil
-        var start = false
-        if let password = password, let fingerprint = fingerprint {
+        let (superseded, start): (Request?, Bool) = self.lock.sync {
+            self.generation &+= 1
+            let previous = self.pending
+            self.pending = nil
+            guard let password, let fingerprint else { return (previous, false) }
             self.pending = Request(generation: self.generation, password: password, fingerprint: fingerprint, completion: completion)
-            if !self.isRunning {
-                self.isRunning = true
-                start = true
-            }
+            if self.isRunning { return (previous, false) }
+            self.isRunning = true
+            return (previous, true)
         }
-        self.lock.unlock()
-        if let superseded = superseded {
-            self.deliveryQueue.async {
-                superseded.completion(.superseded)
-            }
-        }
-        if password == nil {
-            self.deliveryQueue.async {
-                completion(.notMatched)
-            }
-        }
-        if start {
-            self.queue.async {
-                self.drain()
-            }
-        }
+        if let superseded { self.deliver(superseded.completion, .superseded) }
+        if password == nil { self.deliver(completion, .notMatched) }
+        if start { self.queue.async { self.drain() } }
     }
 
     public func cancel() {
-        self.lock.lock()
-        self.generation &+= 1
-        let pending = self.pending
-        self.pending = nil
-        self.lock.unlock()
-        if let pending = pending {
-            self.deliveryQueue.async {
-                pending.completion(.superseded)
-            }
+        let pending = self.lock.sync { () -> Request? in
+            self.generation &+= 1
+            defer { self.pending = nil }
+            return self.pending
         }
+        if let pending { self.deliver(pending.completion, .superseded) }
     }
 
-    private func isCurrent(_ request: Request) -> Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.generation == request.generation
+    private func isCurrent(_ request: Request) -> Bool { self.lock.sync { self.generation == request.generation } }
+
+    private func deliver(_ completion: @escaping (Outcome) -> Void, _ outcome: Outcome) {
+        self.deliveryQueue.async { completion(outcome) }
     }
 
     private func drain() {
-        while true {
-            self.lock.lock()
+        while let request = self.lock.sync({ () -> Request? in
             guard let request = self.pending else {
                 self.isRunning = false
-                self.lock.unlock()
-                return
+                return nil
             }
             self.pending = nil
-            self.lock.unlock()
-
+            return request
+        }) {
             let outcome = self.resolve(request)
-            self.deliveryQueue.async {
-                request.completion(self.isCurrent(request) ? outcome : .superseded)
-            }
+            self.deliveryQueue.async { request.completion(self.isCurrent(request) ? outcome : .superseded) }
         }
     }
 
     private func resolve(_ request: Request) -> Outcome {
         let revision = self.store.revision()
-        self.lock.lock()
-        let known = revision != nil && revision == self.rejectedRevision && self.rejected.contains(request.fingerprint)
-        let stale = self.generation != request.generation
-        self.lock.unlock()
-        if known {
-            return .notMatched
+        let (known, stale) = self.lock.sync {
+            (revision != nil && revision == self.rejectedRevision && self.rejected.contains(request.fingerprint), self.generation != request.generation)
         }
-        if stale {
-            return .superseded
-        }
+        if known { return .notMatched }
+        if stale { return .superseded }
         let result = self.store.evaluate(password: request.password)
-        if let slot = result.slot {
-            return .matched(slot)
-        }
-        guard let revision = result.revision else {
-            return .superseded
-        }
-        self.lock.lock()
-        self.remember(request.fingerprint, revision: revision)
-        self.lock.unlock()
+        if let slot = result.slot { return .matched(slot) }
+        guard let revision = result.revision else { return .superseded }
+        self.lock.sync { self.remember(request.fingerprint, revision: revision) }
         return .notMatched
     }
 
@@ -134,13 +100,9 @@ public final class HiddenSpaceGate {
             self.rejected.removeAll()
             self.rejectedRevision = revision
         }
-        guard !self.rejected.contains(fingerprint) else {
-            return
-        }
+        guard !self.rejected.contains(fingerprint) else { return }
         self.rejected.append(fingerprint)
-        if self.rejected.count > HiddenSpaceGate.rejectedLimit {
-            self.rejected.removeFirst()
-        }
+        if self.rejected.count > HiddenSpaceGate.rejectedLimit { self.rejected.removeFirst() }
     }
 
     private func fingerprint(_ password: SecretBytes) -> Data {
