@@ -11,6 +11,7 @@
 #include <libavformat/avformat.h>
 #include <libavutil/avstring.h>
 #include <libavutil/display.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 
@@ -86,6 +87,7 @@ struct MDSession {
     AVRational targetUnit;
     int stream;
     bool video;
+    bool audioPacketSent;
     bool draining;
     bool failed;
     bool pendingFrame;
@@ -721,6 +723,27 @@ static bool ends_before_target(const MDSession *session, int64_t timestamp, int6
         av_compare_ts(end, session->format->streams[session->stream]->time_base, session->target, session->targetUnit) <= 0;
 }
 
+static bool apply_opus_pre_skip(MDSession *session, const AVStream *stream) {
+    AVPacket *packet = session->packet;
+    int padding = stream->codecpar->initial_padding;
+    if (padding <= 0 || stream->start_time == AV_NOPTS_VALUE || packet->pts == AV_NOPTS_VALUE) return true;
+    int64_t first = stream->start_time;
+    if (session->format->iformat == av_find_input_format("ogg")) first = av_sat_sub64(first, padding);
+    else if (session->format->iformat != av_find_input_format("matroska")) return true;
+    const size_t skipDataSize = 10;
+    size_t size;
+    uint8_t *skip = av_packet_get_side_data(packet, AV_PKT_DATA_SKIP_SAMPLES, &size);
+    if (skip) {
+        if (size < skipDataSize || AV_RL32(skip)) return true;
+    } else {
+        skip = av_packet_new_side_data(packet, AV_PKT_DATA_SKIP_SAMPLES, skipDataSize);
+        if (!skip) return false;
+        memset(skip, 0, skipDataSize);
+    }
+    AV_WL32(skip, packet->pts == first ? padding : 0);
+    return true;
+}
+
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
     if (!session || !output || session->failed) return MDDecodeError;
     memset(output, 0, sizeof(*output));
@@ -810,6 +833,9 @@ int32_t MDSessionRead(MDSession *session, MDSessionFrame *output) {
             if (session->video) {
                 bool isUnneeded = attempt < MDSkippedPacketsPerRead && ends_before_target(session, session->packet->pts, session->packet->duration);
                 session->codec->skip_frame = isUnneeded ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+            } else if (!session->audioPacketSent) {
+                if (stream->codecpar->codec_id == AV_CODEC_ID_OPUS && !apply_opus_pre_skip(session, stream)) break;
+                session->audioPacketSent = true;
             }
             result = session->platformDecodes ? session->platform->send(session->platformContext, session->packet) : avcodec_send_packet(session->codec, session->packet);
             session->thumbnailPacketSent = result >= 0 && !(session->packet->flags & AV_PKT_FLAG_DISCARD);
@@ -826,7 +852,12 @@ bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
     if (!session || value < 0 || timescale <= 0 || session->failed) return false;
     AVStream *stream = session->format->streams[session->stream];
     int64_t timestamp = av_rescale_q(value, (AVRational){1, timescale}, stream->time_base);
-    if (timestamp < 0 || timestamp == INT64_MAX || av_seek_frame(session->format, session->stream, timestamp, AVSEEK_FLAG_BACKWARD) < 0) return false;
+    if (timestamp < 0 || timestamp == INT64_MAX) return false;
+    if (timestamp == 0 && stream->start_time < 0 && stream->start_time != AV_NOPTS_VALUE &&
+        stream->codecpar->codec_id == AV_CODEC_ID_OPUS && session->format->iformat == av_find_input_format("matroska")) {
+        timestamp = stream->start_time;
+    }
+    if (av_seek_frame(session->format, session->stream, timestamp, AVSEEK_FLAG_BACKWARD) < 0) return false;
     avcodec_flush_buffers(session->codec);
     av_packet_unref(session->packet);
     av_frame_unref(session->frame);
@@ -837,6 +868,7 @@ bool MDSessionSeek(MDSession *session, int64_t value, int32_t timescale) {
     session->nextAudioTimestamp = AV_NOPTS_VALUE;
     session->target = session->video && value > 0 ? value : AV_NOPTS_VALUE;
     session->targetUnit = (AVRational){1, timescale};
+    session->audioPacketSent = false;
     session->draining = false;
     session->pendingFrame = false;
     return true;
