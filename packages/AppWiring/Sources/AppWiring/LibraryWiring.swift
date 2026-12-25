@@ -312,6 +312,7 @@ public enum AppLibrary {
         }
         accountAction("navigate.mediaLimit") { context, args, _ in showPremiumLimit(context: context, type: args.first == "savedGifs" ? .savedGifs : .faveStickers) }
         accountAction("navigate.accountsLimit") { context, args, _ in showPremiumLimit(context: context, type: .accounts(args.first?.asInt ?? normalAccountsLimit)) }
+        accountAction("navigate.plugins") { context, _, _ in TelegramLoomPlugins.openSettings(context) }
         accountAction("navigate.export") { context, _, _ in showFullExportModal(context: context) }
         accountSource("peers.get") { context, args, call, update in
             let ids = (args.first?.asList ?? []).compactMap { $0.asInt.map { PeerId(Int64($0)) } ?? Int64($0.text).map(PeerId.init) }

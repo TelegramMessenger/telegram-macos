@@ -104,7 +104,6 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, false])
     }
 
-
     func testARightToLeftInterfacePutsTheSwitchLeftOfItsTitle() throws {
         for (turned, value) in [(false, "0"), (true, "1")] {
             let page = try shown("--open", "settings.general", environment: ["TG_RTL_INTERFACE": value])
@@ -112,6 +111,10 @@ final class ScreensTests: XCTestCase {
             let title = try left { $0["text"] as? String == "Check Spelling While Typing" }, toggle = try left { $0["kind"] as? String == "toggle" }
             XCTAssertEqual(toggle < title, turned, "\(toggle) \(title)")
         }
+    }
+
+    func testGeneralSettingsOpenThePageOfThePlugins() throws {
+        _ = try page("--sample", folder.path, "--size", "900x1650", "--open", "settings.general", "--tap", "plugins", "--wait", "2", shows: "No Plugins")
     }
 
     func testAShortcutIsRecordedFromTheKeyboard() throws {

@@ -46,8 +46,9 @@ public final class DesktopInputEvent: PlatformInputEvent {
     public let momentumScrollPhase: PlatformScrollPhase
     public let deltaX: CGFloat
     public let deltaY: CGFloat
+    public let isFromHardware: Bool
 
-    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, buttonNumber: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
+    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, buttonNumber: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0, isFromHardware: Bool = false) {
         self.typeMask = typeMask
         self.kind = kind
         self.timestamp = timestamp.isFinite ? timestamp : 0
@@ -70,6 +71,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
         self.momentumScrollPhase = momentumScrollPhase
         self.deltaX = deltaX.isFinite ? deltaX : 0
         self.deltaY = deltaY.isFinite ? deltaY : 0
+        self.isFromHardware = isFromHardware
     }
 
     public var modifiers: PlatformModifierFlags {

@@ -20,7 +20,7 @@ FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/package-app"))
 from package import app_information
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
+HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -45,7 +45,9 @@ def build_helper(output, jobs, package, name, suffix=""):
 
 
 def build_windows_helper(output, jobs):
-    build_helper(output, jobs, "ModelPreviewUI", "ModelPreviewService", ".exe")
+    for package in ("LoomCompilerXPC", "ModelPreviewUI"):
+        for name in HELPERS[package]:
+            build_helper(output, jobs, package, name, ".exe")
     runtime = next((Path(path) for path in os.get_exec_path() if (Path(path) / "swiftCore.dll").is_file()), None)
     if runtime is None:
         sys.exit("Add the Swift runtime folder to PATH to build ModelPreviewService")

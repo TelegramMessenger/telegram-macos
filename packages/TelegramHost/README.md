@@ -34,7 +34,7 @@ The tray icon (`StartTray`) follows the switch in General Settings. A click on i
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library and the 3D model helper. On Windows the build copies the Swift runtime DLLs from PATH so the isolated helper can load them. On Linux it also builds FFmpeg and the helpers for photos, video, audio, documents and animations. The helpers use the release configuration even in a debug build:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [the call library](../../core-xprojects/calls/README.md#build) need, with its submodules, and stage the engine once. The first build also builds the call library, the 3D model helper and the helpers that read the stored values of pages and compile plugins. On Windows the build copies the Swift runtime DLLs from PATH so the isolated helpers can load them. On Linux it also builds FFmpeg and the helpers for photos, video, audio, documents and animations. The helpers use the release configuration even in a debug build:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>

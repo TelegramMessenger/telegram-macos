@@ -1,4 +1,5 @@
 import QuartzCore
+import AppWiring
 import AssistantStudio
 import ColorPalette
 import ImageDecodeXPC

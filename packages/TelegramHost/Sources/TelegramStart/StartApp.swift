@@ -50,6 +50,7 @@ final class StartApp {
         PasscodeCredentialHooks.install(.database(rootPath: { folder.url.path }, encryption: { folder.key }))
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         LottieRemoteHooks.install(log: warn)
+        StartStore.install()
         LoomScreenController.defaultLayers = .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) })
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
@@ -153,6 +154,7 @@ final class StartApp {
         }
         context = account.map { StartContext($0, shared: shared, window: window, environment: environment) }
         main = context.map { MainWindow($0, window: window, first: shared.getLaunchActionOnce(for: $0.account.id)) }
+        StartPlugins.activate(context, shared)
         main?.hide(shared.lock.state.isPasscodeLocked)
         if context != nil { AppHooks.prepareMenuIcons() }
         HiddenChatsCoordinator.shared.leaveAll()
@@ -175,6 +177,7 @@ final class StartApp {
 
     func finish() {
         notifications = nil
+        TelegramLoomPlugins.shutdown()
         settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
     }

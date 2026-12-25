@@ -6,6 +6,7 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import LoomUI
+import LoomStore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -14,6 +15,7 @@ import TelegramEngineBackend
 import TelegramUtils
 
 public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProviding, LoomUIContextProviding, SidebarUIEnvironment, FolderSharingUIEnvironment, LoomAppDataAccountProviding {
+    var loomStore: LoomStore { get }
     var mediaContentSettings: ValuePromise<ContentSettingsConfiguration> { get }
     var meUrlHost: String { get }
     var layout: SplitViewState { get set }

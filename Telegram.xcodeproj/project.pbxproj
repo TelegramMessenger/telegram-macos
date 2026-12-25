@@ -584,7 +584,6 @@
 		A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65065DACC903E5991FF2771 /* LoomUIInstall.swift */; };
 		F1564EF116C51EF7E77AEB24 /* LoomUIActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */; };
 		1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */; };
-		D8646D54FE1773A074A1C960 /* LoomStorePostbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */; };
 		D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */; };
 		771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */; };
 		F4777891DB3536C48AD9CD6F /* LoomPluginComposerBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F86F873E7B96DBCA4BDBE0 /* LoomPluginComposerBackend.swift */; };
@@ -1638,7 +1637,6 @@
 		D65065DACC903E5991FF2771 /* LoomUIInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIInstall.swift; sourceTree = "<group>"; };
 		C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIActionsInstall.swift; sourceTree = "<group>"; };
 		2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIContextExtensions.swift; sourceTree = "<group>"; };
-		C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomStorePostbox.swift; sourceTree = "<group>"; };
 		089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUpdatesInstall.swift; sourceTree = "<group>"; };
 		CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomPluginsInstall.swift; sourceTree = "<group>"; };
 		09F86F873E7B96DBCA4BDBE0 /* LoomPluginComposerBackend.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomPluginComposerBackend.swift; sourceTree = "<group>"; };
@@ -3265,7 +3263,6 @@
 				D65065DACC903E5991FF2771 /* LoomUIInstall.swift */,
 				C2A7ADA0D27E094085C87FA6 /* LoomUIActionsInstall.swift */,
 				2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */,
-				C3FF3E551C3EEE8AF64E54B1 /* LoomStorePostbox.swift */,
 				089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */,
 				CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */,
 				09F86F873E7B96DBCA4BDBE0 /* LoomPluginComposerBackend.swift */,
@@ -4993,7 +4990,6 @@
 				A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */,
 				F1564EF116C51EF7E77AEB24 /* LoomUIActionsInstall.swift in Sources */,
 				1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */,
-				D8646D54FE1773A074A1C960 /* LoomStorePostbox.swift in Sources */,
 				D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */,
 				771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */,
 				F4777891DB3536C48AD9CD6F /* LoomPluginComposerBackend.swift in Sources */,

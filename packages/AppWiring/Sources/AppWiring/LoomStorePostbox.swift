@@ -1,12 +1,12 @@
-import PlatformServices
 import Foundation
-import Postbox
-import SwiftSignalKit
 import InputDataUI
 import LoomCore
 import LoomStore
+import PlatformServices
+import Postbox
+import SwiftSignalKit
 
-final class LoomStorePostbox: LoomStoreBackend {
+public final class LoomStorePostbox: LoomStoreBackend {
     static let collectionId: Int8 = -76
 
     private let postbox: Postbox
@@ -31,13 +31,13 @@ final class LoomStorePostbox: LoomStoreBackend {
         return ItemCacheEntryId(collectionId: LoomStorePostbox.collectionId, key: key)
     }
 
-    func loadRegistry(_ done: @escaping (Data?) -> Void) {
+    public func loadRegistry(_ done: @escaping (Data?) -> Void) {
         _ = postbox.transaction { transaction -> Data? in
             transaction.retrieveItemCacheEntry(id: LoomStorePostbox.entry(nil))?.data
         }.start(next: done)
     }
 
-    func load(_ ids: [Data], _ done: @escaping ([Data: Data]) -> Void) {
+    public func load(_ ids: [Data], _ done: @escaping ([Data: Data]) -> Void) {
         _ = postbox.transaction { transaction -> [Data: Data] in
             var out: [Data: Data] = [:]
             for id in ids where id.count == LoomStoreNamespace.idLength {
@@ -47,7 +47,7 @@ final class LoomStorePostbox: LoomStoreBackend {
         }.start(next: done)
     }
 
-    func commit(_ blobs: [Data: Data?], registry: Data, _ done: @escaping () -> Void) {
+    public func commit(_ blobs: [Data: Data?], registry: Data, _ done: @escaping () -> Void) {
         _ = postbox.transaction { transaction -> Void in
             for (id, blob) in blobs where id.count == LoomStoreNamespace.idLength {
                 if let blob {
@@ -62,7 +62,7 @@ final class LoomStorePostbox: LoomStoreBackend {
 
     private static var observers: [NSObjectProtocol] = []
 
-    static func makeStore(postbox: Postbox) -> LoomStore {
+    public static func makeStore(postbox: Postbox) -> LoomStore {
         let store = LoomStore(backend: LoomStorePostbox(postbox: postbox), isolatesPersistence: true)
         observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.willTerminate), object: nil, queue: nil) { [weak store] _ in
             store?.flushAndWait(timeout: 1)
@@ -76,9 +76,9 @@ final class LoomStorePostbox: LoomStoreBackend {
     }
 }
 
-func installLoomStoreHooks() {
+public func installLoomStoreHooks() {
     LoomScreenController.storeLibraries = { controller in
-        guard let id = controller.screenId, let context = controller.account as? AccountContext, controller.document.meta["sensitive"]?.isTruthy != true else { return nil }
+        guard let id = controller.screenId, let context = controller.account as? any AppAccountContext, controller.document.meta["sensitive"]?.isTruthy != true else { return nil }
         let namespace: LoomStoreNamespace
         switch controller.origin {
         case .override: namespace = .override(screen: id, signer: "local")
