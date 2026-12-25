@@ -1246,7 +1246,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
             let variants = quality.qualityFiles.map { key, value -> Value in
                 if value.media.size != nil { actions["hls:\(key)"] = { downloadOrShow(value.media) } }
                 return .record([
-                    "key": .int(key), "quality": .int(ChatNavigationHooks.shared.roundToStandardQuality(key)),
+                    "key": .int(key), "quality": .int(roundToStandardQuality(size: key)),
                     "size": value.media.size.map { .string(String.prettySized(with: $0)) } ?? .null
                 ])
             }
