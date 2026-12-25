@@ -30,7 +30,8 @@ component PickRow(gifts) {
     HStack(spacing: 10, alignment: .top) {
         for g in gifts key g.id {
             ZStack(alignment: .topLeading) {
-                GiftCard(g: displayGift(g, false, false), width: tile(), height: h, showsToggle: false)
+                let card = displayGift(g, false, false)
+                GiftCard(g: card, width: tile(), height: h, showsToggle: false)
                 Checkbox(selected: isOn(g)).padding(leading: 5, top: 5)
             }.frame(width: tile(), height: h).transition("bounce")
         }

@@ -392,6 +392,6 @@ public func instantPagePreview(_ instantPage: InstantPage, concealSpoilers: Bool
     return instantPagePreviewInternal(instantPage, concealSpoilers: concealSpoilers, recordEntities: true)
 }
 
-package func instantPagePreviewText(_ instantPage: InstantPage) -> String {
-    return instantPagePreviewInternal(instantPage, concealSpoilers: false, recordEntities: false).text
+package func instantPagePreviewText(_ instantPage: InstantPage, concealSpoilers: Bool = false) -> String {
+    return instantPagePreviewInternal(instantPage, concealSpoilers: concealSpoilers, recordEntities: false).text
 }

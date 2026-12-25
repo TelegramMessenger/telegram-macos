@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import Foundation
 
 public struct CallVideoSource {
@@ -9,40 +8,51 @@ public struct CallVideoSource {
         self.frame = frame
         self.pixels = pixels
     }
+
+    public var isComplete: Bool { CallVideoPlanes(frame, pixels) != nil }
+
+    public func upright(_ size: CallVideoPictureSize) -> CallVideoBitmap? {
+        CallVideoFrame(pixelLayout: frame.pixelLayout)?.bitmap(pixels, size: size)
+    }
 }
 
-public final class CallVideoPictureMaker<Picture> {
+public final class CallVideoPictureMaker<Frame, Source, Picture> {
     public struct Shown {
         public let metrics: CallVideo.VideoMetrics
         public let pictures: [Int: Picture]
     }
 
-    private let makePicture: (CallVideoBitmap) -> Picture?
-    private var pending: CallVideoSource?
-    private var current: CallVideoSource?
+    private let source: (Frame) -> Source?
+    private let frame: (Source) -> CallVideoFrame
+    private let picture: (Source, CallVideoPictureSize) -> Picture?
+    private let keep: (Set<CallVideoPictureSize>) -> Void
+    private var pending: Frame?
+    private var current: Source?
     private var made: Set<Int> = []
 
-    public init(picture: @escaping (CallVideoBitmap) -> Picture?) {
-        makePicture = picture
+    public init(source: @escaping (Frame) -> Source?, frame: @escaping (Source) -> CallVideoFrame, picture: @escaping (Source, CallVideoPictureSize) -> Picture?,
+                keep: @escaping (Set<CallVideoPictureSize>) -> Void = { _ in }) {
+        (self.source, self.frame, self.picture, self.keep) = (source, frame, picture, keep)
     }
 
-    public func make(_ next: CallVideoSource?, for wanted: [Int: CGSize]) -> Shown? {
+    public func make(_ next: Frame?, for wanted: [Int: CGSize]) -> Shown? {
         pending = next ?? pending
         let isNew = pending != nil && (current == nil || !wanted.isEmpty)
-        if isNew, let source = pending {
+        if isNew, let next = pending {
             pending = nil
-            guard CallVideoPlanes(source.frame, source.pixels) != nil else { return nil }
-            (current, made) = (source, [])
+            guard let read = source(next) else { return nil }
+            (current, made) = (read, [])
         }
-        guard let current, isNew || !made.isSuperset(of: wanted.keys), let upright = CallVideoFrame(pixelLayout: current.frame.pixelLayout) else { return nil }
+        guard let current, isNew || !made.isSuperset(of: wanted.keys) else { return nil }
         made = Set(wanted.keys)
+        let frame = frame(current)
         var bySize: [CallVideoPictureSize: Picture] = [:]
         var result: [Int: Picture] = [:]
-        for (id, size) in CallVideoPictureSizes.plan(for: current.frame.resolution, wanted: wanted) {
-            if bySize[size] == nil { bySize[size] = upright.bitmap(current.pixels, size: size).flatMap(makePicture) }
+        for (id, size) in CallVideoPictureSizes.plan(for: frame.resolution, wanted: wanted) {
+            if bySize[size] == nil { bySize[size] = picture(current, size) }
             result[id] = bySize[size]
         }
-        return Shown(metrics: current.frame.metrics, pictures: result)
+        keep(Set(bySize.keys))
+        return Shown(metrics: frame.metrics, pictures: result)
     }
 }
-#endif

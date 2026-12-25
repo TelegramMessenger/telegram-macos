@@ -3,10 +3,13 @@ import TelegramMedia
 import Foundation
 import SwiftSignalKit
 import TelegramCore
+#if canImport(AVFoundation)
 import TelegramMediaPlayer
+#endif
 import RangeSet
 import LoomUI
 import HLSPlayback
+import LottiePlayer
 
 final class HLSVideoNativeContentView: UniversalVideoContentView {
     private let engine: TelegramEngine
@@ -58,7 +61,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     private var downloadPriorityDisposables: [Disposable]?
     private var networkClass = "unknown"
 
-    init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality) {
+    init?(engine: TelegramEngine, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, baseRate: Double, volume: Float, initialQuality: UniversalVideoContentVideoQuality, preventsCapture: Bool = false, readTiming: @escaping HLSPartTimingReader = { isolatedMediaTiming(path: $0, fragment: true, completion: $1) }) {
         guard let qualities = hlsNativeQualities(file: fileReference) else {
             return nil
         }
@@ -82,14 +85,15 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
             self.preloadLevel = HLSLevels.preloadQualityKey(keys: levels.map(\.key)).flatMap({ key in levels.firstIndex(where: { $0.key == key }) }) ?? 0
         }
 
-        self.partStore = HLSNativePartStore(engine: engine, files: qualities.files)
+        self.partStore = HLSNativePartStore(engine: engine, files: qualities.files, readTiming: readTiming)
         self.environment = HLSNativeEnvironment(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, partStore: self.partStore)
         self.playlistLoader = HLSNativePlaylistLoader(mediaBox: engine.account.postbox.mediaBox, userLocation: userLocation, files: qualities.files, startLevel: self.preloadLevel)
         self.controller = HLSPlaybackController(levels: levels, preloadLevel: self.preloadLevel, environment: self.environment)
         self.playerSource = HLSNativePlayerSource()
 
+        self.view.preventsCapture = preventsCapture
         self.player = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true),
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
             source: .custom(self.playerSource),
             video: true,
             enableSound: true,

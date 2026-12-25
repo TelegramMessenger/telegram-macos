@@ -11,8 +11,11 @@ enum PortableImageDecodeService {
         let workingSet = ImageDecodeWorkingSet()
         do {
             try workingSet.reserve(request.payload.count)
-            guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions, decode.profile == nil else { return .failure(.malformedInput) }
-            let reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
+            guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions else { return .failure(.malformedInput) }
+            let colorSpace = decode.profile.flatMap { ImageDecodeColorSpace(iccData: $0) }
+            guard decode.profile == nil || colorSpace != nil else { return .failure(.malformedInput) }
+            var reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
+            if let colorSpace { reply = try reply.flatMap { try converted($0, to: colorSpace, workingSet: workingSet) } }
             return withExtendedLifetime(workingSet) { reply.map { .success($0.message.data) } ?? .failure(.unsupportedInput) }
         } catch ImageDecodeWorkingSet.Failure.busy {
             return .failure(.resourceLimit)
@@ -126,6 +129,24 @@ enum PortableImageDecodeService {
         (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (image.width, image.height, image.bytesPerRow)
         reply.pixels = Data(image.pixels)
         return reply
+    }
+
+    private static func converted(_ reply: ImageDecodeReply, to colorSpace: ImageDecodeColorSpace, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        guard let pixels = reply.pixels else { return reply }
+        guard reply.rowBytes == reply.pixelWidth * 4 else { return nil }
+        try workingSet.reserve(pixels.count * 4)
+        let source = PlatformPixels(premultipliedRGBA: redAndBlueSwapped(pixels), colorSpace: .sRGB)
+        guard let target = source.converted(to: colorSpace.space) else { return nil }
+        var reply = reply
+        reply.pixels = redAndBlueSwapped(target.premultipliedRGBA)
+        reply.colorSpace = colorSpace.profile
+        return reply
+    }
+
+    private static func redAndBlueSwapped(_ pixels: Data) -> Data {
+        var bytes = [UInt8](pixels)
+        for index in stride(from: 0, to: bytes.count, by: 4) { bytes.swapAt(index, index + 2) }
+        return Data(bytes)
     }
 
     private static func color(_ values: [Double]?) -> SvgColor? {

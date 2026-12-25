@@ -65,6 +65,31 @@ test "contacts are left out of the other members, also with thousands of both" {
     expect(count(otherRows()) == 1000 && otherRows()[999].id == "3999")
 }
 
+test "the rows on screen follow the join dates and every change of the members" {
+    expect(element("1").frame.y < element("10").frame.y && element("10").frame.y < element("30").frame.y)
+    expect(element("30").frame.y < element("31").frame.y && element("31").frame.y < element("32").frame.y)
+    set(data: [...data, "contacts": [data.contacts[1], ["id": "32", "title": "Regular", "role": "member", "invitedAt": 1700000050], data.contacts[0]], "recent": [data.recent[2], ["id": "41", "title": "New", "role": "member", "invitedAt": 1700000250], data.recent[1], data.recent[0]]])
+    expect(element("1").frame.y < element("32").frame.y && element("32").frame.y < element("10").frame.y && element("10").frame.y < element("30").frame.y)
+    expect(element("30").frame.y < element("41").frame.y && element("41").frame.y < element("31").frame.y)
+    set(data: [...data, "recent": [data.recent[2], ["id": "10", "title": "Self", "invitedAt": 1700000260], data.recent[1], data.recent[3]]])
+    expect(element("31").frame.y - element("41").frame.y == element("41").frame.y - element("30").frame.y)
+    set(data: [...data, "contacts": []])
+    expect(!element("1").exists && element("30").frame.y < element("41").frame.y && element("41").frame.y < element("10").frame.y)
+    expect(element("10").frame.y < element("31").frame.y)
+    set(data: [...data, "contacts": [["id": "10", "title": "Self", "role": "member"]], "recent": [["id": "10", "title": "Self", "role": "member"]]])
+    expect(element("10").exists && !element("30").exists && !element("32").exists)
+}
+
+test "a row opens the menu of its own member in both sections" {
+    tap("10")
+    expectCall("ui.menu", count: 1)
+    menu("31")
+    expectCall("ui.menu", count: 2)
+    handle("barButton", args: ["edit"])
+    tap("10")
+    expectCall("ui.menu", count: 2)
+}
+
 test "Directory search merges contacts and recent peers without duplicates" {
     expect(count(directoryRows("")) == 5)
     expect(count(directoryRows("  ADMINby ")) == 2)
@@ -78,6 +103,11 @@ test "Directory search merges contacts and recent peers without duplicates" {
 test "a short list can request the next page when more members arrive" {
     expectCall("peers.moreChannelMembers", args: ["100"], count: 1)
     set(data: [...data, "recent": data.recent + [["id": "41", "title": "More", "role": "member"]]])
+    expectCall("peers.moreChannelMembers", args: ["100"], count: 2)
+}
+
+test "a short list also requests the next page when a contact arrives" {
+    set(data: [...data, "contacts": data.contacts + [["id": "42", "title": "Friend", "role": "member"]]])
     expectCall("peers.moreChannelMembers", args: ["100"], count: 2)
 }
 

@@ -1,0 +1,14 @@
+#!/bin/sh
+case "$*" in
+    *--exists*) exit 0 ;;
+    *--version*) echo 0.29 && exit 0 ;;
+    *opus*) headers=opus/include libraries="-lopus -lm" ;;
+    *vpx*) headers=vpx libraries="-lvpx -lm" ;;
+    *openh264*) headers=openh264/codec/api libraries="-lopenh264 $CALLS_CXX_LIBRARIES -lm" ;;
+    *dav1d*) headers=dav1d/include libraries="-ldav1d -lm" ;;
+    *zlib*) headers= libraries=-lz ;;
+esac
+case "$*" in
+    *--cflags*) [ -z "$headers" ] || echo "-I$CALLS_OUTPUT/build/$headers" ;;
+    *--libs*) echo "-L$CALLS_OUTPUT/lib $libraries" ;;
+esac
