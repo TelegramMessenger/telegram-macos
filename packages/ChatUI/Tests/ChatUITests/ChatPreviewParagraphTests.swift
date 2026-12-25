@@ -103,6 +103,7 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
     }
 
     func testZeroWidthTextAndShellKeepOnlyPermittedLinks() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         let zw = NSMutableAttributedString(string: "\u{200B}\u{200B}", attributes: [.font: LoomFont.systemFont(ofSize: 14)])
         zw.addAttribute(.link, value: "open", range: NSRange(location: 0, length: 1)); zw.addAttribute(.link, value: "copy", range: NSRange(location: 1, length: 1))
         #if canImport(AppKit)

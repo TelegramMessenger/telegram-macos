@@ -189,6 +189,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testZeroWidthAndDecoratedBodiesStayShells() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         let interaction = try previewInteraction(selects: true), text = "Plain words, then a linked and code"
         let attrs = [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 20 ..< 26, type: .TextUrl(url: "https://telegram.org"))])]
         let linked = try previewItem(tagEntry(nil, renderType: .bubble, text: text, attributes: attrs), interaction: interaction)

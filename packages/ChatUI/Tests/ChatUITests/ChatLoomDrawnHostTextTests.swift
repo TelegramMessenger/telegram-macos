@@ -34,6 +34,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testQuoteFollowedByAZeroWidthNoBreakSpaceStillDraws() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         try cardContext { _, peer, interaction in
             let quote = "Quoted text", size = CGSize(width: 460, height: 0)
             let entity = MessageTextEntity(range: 0 ..< quote.utf16.count, type: .BlockQuote(isCollapsed: false))
