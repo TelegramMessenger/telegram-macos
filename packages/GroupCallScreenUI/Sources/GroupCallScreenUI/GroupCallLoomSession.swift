@@ -572,7 +572,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             }
             self?.handle("sourcePicked")
         }
-        let select: (CallVideoSource) -> Void = { source in
+        let select: (CallCaptureSource) -> Void = { source in
             share(source.deviceIdKey(), (source as? CameraCaptureDevice).map { $0.device.capturesMuxedMedia == true } ?? true)
         }
 

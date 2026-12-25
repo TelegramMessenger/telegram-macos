@@ -60,7 +60,7 @@ public struct GroupCallScreenUIHooks {
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
     public var isCallActionBlockedByPasscodeLock: (PlatformWindow) -> Bool = { _ in true }
-    public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (CallVideoSource, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
+    public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (CallCaptureSource, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
     public var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 
     public init(forceUpdateStatusBarIconByDockTile: @escaping (any SharedAccountContextProtocol) -> Void,

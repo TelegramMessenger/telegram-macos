@@ -36,7 +36,7 @@ public struct DesktopCaptureSource: Equatable {
 #if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
 
-public typealias CallVideoSource = VideoSourceMac
+public typealias CallCaptureSource = VideoSourceMac
 
 extension DesktopCaptureSource {
     public static func screens() -> [DesktopCaptureSource] {
@@ -57,12 +57,12 @@ extension CameraCaptureDevice: VideoSourceMac {
     }
 }
 #else
-public protocol CallVideoSource {
+public protocol CallCaptureSource {
     func deviceIdKey() -> String
     func uniqueKey() -> String
 }
 
-extension DesktopCaptureSource: CallVideoSource {
+extension DesktopCaptureSource: CallCaptureSource {
     public func deviceIdKey() -> String {
         return self.deviceId
     }
@@ -77,5 +77,5 @@ extension DesktopCaptureSource: CallVideoSource {
     }
 }
 
-extension CameraCaptureDevice: CallVideoSource {}
+extension CameraCaptureDevice: CallCaptureSource {}
 #endif
