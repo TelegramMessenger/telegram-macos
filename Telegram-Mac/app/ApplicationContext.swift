@@ -206,7 +206,7 @@ final class AuthorizedApplicationContext: NSObject {
         observeWindow(context, window: window)
         observeAccount(context, window: window)
         installShortcuts(context, window: window)
-        observePreferences(context, window: window)
+        observePreferences(context)
         if let folders { updateFoldersSidebar(with: folders, layout: context.layout) }
         split.layout()
         prepareLaunch(launchSettings.navigation)
@@ -403,28 +403,8 @@ final class AuthorizedApplicationContext: NSObject {
         }, with: self, for: .Slash, priority: .low, modifierFlags: [.command])
     }
 
-    private func observePreferences(_ context: AccountContext, window: Window) {
-        subscriptions.add(( context.account.postbox.preferencesView(keys: [PreferencesKeys.suggestedLocalization]) |> mapToSignal { preferences -> Signal<SuggestedLocalizationInfo, NoError> in
-            let preferences = preferences.values[PreferencesKeys.suggestedLocalization]?.get(SuggestedLocalizationEntry.self)
-            if preferences == nil || !preferences!.isSeen, preferences?.languageCode != appCurrentLanguage.languageCode, preferences?.languageCode != "en" {
-                let current = Locale.preferredLanguages[0]
-                let split = current.split(separator: "-")
-                let lan: String = !split.isEmpty ? String(split[0]) : "en"
-                if lan != "en" {
-                    return context.engine.localization.suggestedLocalizationInfo(languageCode: lan, extractKeys: ["Suggest.Localization.Header", "Suggest.Localization.Other"]) |> take(1)
-                }
-            }
-            return .complete()
-        } |> deliverOnMainQueue).start(next: { suggestionInfo in
-            if suggestionInfo.availableLocalizations.count >= 2, let controller = LoomScreens.modal("settings.language.suggestion", context: context, state: ["data": .record([
-                "code": .string(suggestionInfo.languageCode),
-                "languages": .list(suggestionInfo.availableLocalizations.map { .record(["code": .string($0.languageCode), "title": .string($0.title), "localizedTitle": .string($0.localizedTitle)]) }),
-                "header": .string(suggestionInfo.localizedKey("Suggest.Localization.Header")), "englishHeader": .string(NativeLocalization("Suggest.Localization.Header")),
-                "other": .string(suggestionInfo.localizedKey("Suggest.Localization.Other")), "englishOther": .string(NativeLocalization("Suggest.Localization.Other")),
-            ])]) {
-                LoomScreens.present(controller, for: window)
-            }
-        }))
+    private func observePreferences(_ context: AccountContext) {
+        subscriptions.add(askForLanguage(context))
         subscriptions.add(context.account.stateManager.appliedIncomingReadMessages.start(next: { msgIds in
             DeliveredNotifications.clear(msgIds)
         }))

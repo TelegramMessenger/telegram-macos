@@ -57,5 +57,6 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window)
         observePremiumProducts(.single([]))
         subscriptions.add(followServer(showTerms: { [weak self] in if let self { LoomScreens.present("auth.terms", context: self) } }, showNotice: { LoomAppUI.notice($0, logOut: $1, for: window) }))
+        subscriptions.add(askForLanguage(self))
     }
 }
