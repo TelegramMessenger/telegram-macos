@@ -127,6 +127,7 @@ public enum AppHooks {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         installPages()
+        AudioPlayerUIHooks.install(audioPlayer(account))
         StarsHooks.install(.init())
         installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))

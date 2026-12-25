@@ -12,7 +12,6 @@ import InstantPageRendering
 import LoomUI
 import MediaRecorder
 import Postbox
-import SceneEffects
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -24,7 +23,6 @@ enum StartChat {
                                                   updateEntertainmentSidebar: { StartContext.current?.panes?.focusEmoji(FastSettings.sidebarShown, animated: $0) },
                                                   isEntertainmentSidebarVisible: { _ in StartContext.current?.panes?.showsEmoji == true }))
         installEntertainment { _, _, _, _, _ in }
-        SceneEffectsHooks.install(.placeholder)
         ChatNavigationHooks.install(AppHooks.navigation)
         ChatHistoryModelHooks.installChat()
         MediaRecorderHooks.installChat()

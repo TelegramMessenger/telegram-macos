@@ -40,8 +40,8 @@ let package = Package(
     ] + (portableOnly ? [
         .testTarget(name: "AppWiringTests", dependencies: [
             "AppWiring",
-            .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"),
+            .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
-        ] + ["FeatureNavigation", "GroupCallScreenUI", "HiddenChats", "InputDataUI", "LoomTelegram", "PeerMediaUI", "PlatformServices", "PollResultsUI", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) }),
+        ] + ["ChatModeTypes", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "InlineStickerLayer", "InputDataUI", "LocalAnimations", "LoomTelegram", "LottiePlayer", "PeerMediaUI", "PlatformServices", "PollResultsUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) }),
     ] : [])
 )
