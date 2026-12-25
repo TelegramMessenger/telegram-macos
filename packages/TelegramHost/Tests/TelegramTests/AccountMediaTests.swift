@@ -6,6 +6,7 @@ import InputDataUI
 import IsolatedProcess
 import LoomCore
 import LoomUI
+@testable import LottiePlayer
 import MediaRecorder
 import PlatformServices
 import Postbox
@@ -39,6 +40,8 @@ final class AccountMediaTests: XCTestCase {
     private static let photo = compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 36))!, quality: 0.9)!
     private static let gif = Data(base64Encoded: "R0lGODlhBgADAIIAAAAAAP8AAAD/AAAA/////wAAAAAAAAAAACH5BAUCAAAALAAAAAAGAAMAAAMMGBGBEREYEYERERiRACH5BAUDAAAALAEAAQACAAEAAAMCKJIAIfkECQAAAAAsAwAAAAMAAgAAAwU4M4MwCQAh+QQNAQAAACwAAAIABgABAAADBUhEhEQJACH5BAUFAAAALAUAAAABAAIAAAMCSJQAIfkEBQoAAAAsAAAAAAYAAwAAAwwIAIAAMAgAgAAACJAAOw==")!
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
+    private static let oldFrames = "old-" + UUID().uuidString, newFrames = "new-" + UUID().uuidString
+    private static var framesBeforeTheStart = 0
     static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
     static var account: Account!, shared: StartShared!
@@ -56,6 +59,12 @@ final class AccountMediaTests: XCTestCase {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
+            for name in [oldFrames, newFrames] {
+                let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
+                _ = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
+            }
+            framesBeforeTheStart = frames(oldFrames).count
+            for file in frames(oldFrames) { try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 24 * 60 * 60)], ofItemAtPath: file.path) }
             let opened = try StartFolder(root, warn: { _ in })
             (shared, logger) = (StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), Logger.shared)
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
@@ -76,10 +85,15 @@ final class AccountMediaTests: XCTestCase {
         if let usual { Platform.install(usual) }
         MediaBox.migrationDelay = usualDelay
         temporaryMediaFolder = NSTemporaryDirectory()
-        for folder in [folder, copiesOfACrash, copiesOfARunningProcess] { try? files.removeItem(at: folder) }
+        for item in [folder, copiesOfACrash, copiesOfARunningProcess] + frames(oldFrames) + frames(newFrames) { try? files.removeItem(at: item) }
     }
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
+
+    private static func frames(_ name: String) -> [URL] {
+        let folder = ApiEnvironment.containerURL?.appendingPathComponent("lottie-animations")
+        return folder.flatMap { try? files.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }?.filter { $0.lastPathComponent.hasPrefix(name) } ?? []
+    }
 
     static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
         let limit = Date(timeIntervalSinceNow: seconds)
@@ -335,6 +349,12 @@ final class AccountMediaTests: XCTestCase {
         let earlier = MediaResourceId("earlier")
         try Self.photo.write(to: URL(fileURLWithPath: box.storePathsForId(earlier).complete))
         XCTAssertEqual(MediaBoxContent.read(path: try XCTUnwrap(box.completedResourcePath(id: earlier))), Self.photo)
+    }
+
+    func testTheStartRemovesOnlyTheStickerFramesThatExpired() {
+        XCTAssertEqual(Self.framesBeforeTheStart, 2)
+        XCTAssertTrue(Self.wait(20) { Self.frames(Self.oldFrames).isEmpty }, "the expired frames are still on the disk")
+        XCTAssertEqual(Self.frames(Self.newFrames).count, 2)
     }
 
     func testTheStartEncryptsAPictureOfAnEarlierStart() {

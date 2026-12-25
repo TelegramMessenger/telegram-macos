@@ -3,6 +3,7 @@ import AppWiring
 import BuildConfig
 import EncryptionProvider
 import Foundation
+import LottiePlayer
 import MTProtoRustEngine
 import PlatformServices
 import Postbox
@@ -76,6 +77,7 @@ enum StartAccounts {
         initializeAccountManagement()
         MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
+        startLottieCacheCleaner()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in key.hasPasscode() ? .plaintextPassword(value: "") : .none }, finishInitialization: {}), encryptionParameters: encryption)
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
