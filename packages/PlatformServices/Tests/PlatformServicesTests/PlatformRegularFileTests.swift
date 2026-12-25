@@ -368,6 +368,7 @@ final class PlatformRegularFileTests: XCTestCase {
             XCTAssertEqual(files.readFile(file) { 1 ..< $0 }?.bytes, [4, 5], "\(length)")
             XCTAssertEqual(files.readFile(URL(fileURLWithPath: file), maximumBytes: 3)?.bytes, [3, 4, 5], "\(length)")
             XCTAssertEqual(try files.openFile(file).read(upTo: 9), Data([3, 4, 5]), "\(length)")
+            XCTAssertEqual(try files.withContents(of: URL(fileURLWithPath: file)) { $0 }, Data([3, 4, 5]), "\(length)")
             XCTAssertEqual(files.version(ofFile: file)?.size, 3, "\(length)")
             let saved = root.appendingPathComponent("saved").path
             try files.moveFile(file, toUnused: saved)
@@ -377,6 +378,7 @@ final class PlatformRegularFileTests: XCTestCase {
             XCTAssertEqual(files.readFile(URL(fileURLWithPath: file), maximumBytes: 1)?.bytes, [6], "\(length)")
             files.removeFile(file)
             XCTAssertFalse(FileManager.default.fileExists(atPath: file), "\(length)")
+            XCTAssertNil(try files.withContents(of: URL(fileURLWithPath: file)) { $0 }, "\(length)")
         }
     }
 
