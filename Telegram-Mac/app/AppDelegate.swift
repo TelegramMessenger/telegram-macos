@@ -91,7 +91,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    let presentAccountStatus = Promise(false)
     var containerUrl:String!
 
     private let sharedContextPromise = Promise<SharedApplicationContext>()
@@ -748,7 +747,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
         let sharedNotificationManager = SharedNotificationManager(activeAccounts: sharedContext.activeAccounts |> map { ($0.0, $0.1.map { ($0.0, $0.1) }) }, accountManager: accountManager, bindings: notificationsBindings)
-        let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, inForeground: self.presentAccountStatus.get())
+        let sharedWakeupManager = SharedWakeupManager(sharedContext: sharedContext, isLocked: { sharedNotificationManager.isLocked })
         let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, sharedWakeupManager: sharedWakeupManager)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
@@ -856,11 +855,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         (window.contentView as? View)?.viewDidChangedEffectiveAppearance = { [weak services] in services?.appearanceChanged() }
         window.contentView?.wantsLayer = true
         sharedContext.updateStatusBarLock(notifications.isLocked)
-        notifications.didUpdateLocked = { [weak self, weak sharedContext] value in
-            self?.updatePeerPresence()
+        notifications.didUpdateLocked = { [weak sharedContext, weak presence = application.sharedWakeupManager.presence] value in
+            presence?.update()
             sharedContext?.updateStatusBarLock(value.isLocked)
         }
-        services.observePresence(application) { [weak self] in self?.updatePeerPresence() }
     }
 
     private enum PrimarySession { case active(AuthorizedApplicationContext), restricted(AccountContext) }
@@ -1056,15 +1054,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             application.sharedContext.openAccounts.signIns |> map { request in
                 request.flatMap { UnauthorizedApplicationContext(window: window, sharedContext: application.sharedContext, request: $0) }
             }
-        }
-    }
-
-    private func updatePeerPresence() {
-        if let sharedApplicationContextValue = sharedApplicationContextValue {
-            let isOnline = Platform.current.application.isActive && Platform.current.application.isRunning && !Platform.current.application.isHidden
-                && !sharedApplicationContextValue.sharedWakeupManager.isSleeping
-                && !sharedApplicationContextValue.notificationManager.isLocked && Platform.current.input.idleTime < 30
-            presentAccountStatus.set(.single(isOnline) |> then(.single(isOnline) |> delay(50, queue: Queue.concurrentBackgroundQueue())) |> restart)
         }
     }
 
@@ -1267,7 +1256,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        updatePeerPresence()
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
         Analytics.shared.send(AnalyticsEvents.appForeground())
@@ -1292,7 +1280,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidHide(_ notification: Notification) {
-        updatePeerPresence()
         updateRenderingVisibility()
     }
 
@@ -1375,7 +1362,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
-        updatePeerPresence()
         if let start = analyticsForegroundStart {
             analyticsForegroundStart = nil
             Analytics.shared.send(AnalyticsEvents.appBackground(durationMs: Int(((Analytics.shared.now - start) * 1000).rounded())))
