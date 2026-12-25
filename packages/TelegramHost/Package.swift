@@ -24,8 +24,8 @@ let link: [String] = []
 #endif
 
 #if os(Windows)
-let platformPackages: [Package.Dependency] = []
-let platform: [Target.Dependency] = services
+let platformPackages: [Package.Dependency] = [.package(name: "WindowsServices", path: "../WindowsServices")]
+let platform: [Target.Dependency] = services + [.product(name: "WindowsServices", package: "WindowsServices")]
 let linuxTests = ["LottieHooksTests.swift", "PictureHelperTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]

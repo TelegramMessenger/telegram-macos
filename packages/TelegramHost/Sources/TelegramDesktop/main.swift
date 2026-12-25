@@ -7,6 +7,7 @@ import TelegramStart
 import LinuxServices
 #elseif os(Windows)
 import PlatformWindows
+import WindowsServices
 #endif
 
 #if os(Windows)
@@ -42,6 +43,8 @@ func report(_ message: String) { FileHandle.standardError.write(Data((message + 
 do {
     #if os(Linux)
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
+    #elseif os(Windows)
+    WindowsServices.install(options: WindowsServices.Options(input: WindowInput.start()))
     #else
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
