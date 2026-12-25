@@ -2,7 +2,15 @@
 import Foundation
 import FoundationNetworking
 
-public enum PlatformSession {
+public final class PlatformSession: PlatformNetwork {
+    private let unknown = UnknownNetwork()
+
+    public init() {}
+
+    public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { unknown.observePath(on: queue, handler) }
+
+    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? { Self.make(configuration, handlers: handlers) }
+
     public static func make(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession {
         URLSession(configuration: configuration, delegate: SessionDelegate(handlers), delegateQueue: .main)
     }

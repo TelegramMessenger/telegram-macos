@@ -138,6 +138,7 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(platform.network === network && platform.passkeys === passkeys && platform.captureDevices === devices && platform.codeSigning === codeSigning && platform.callSound === callSound)
         XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])) && platform.callSound.isSupported)
         let plain = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers())
+        XCTAssertNotNil(plain.network.session(.ephemeral, handlers: PlatformSessionHandlers()))
         XCTAssertFalse(plain.network === network || plain.codeSigning === codeSigning || plain.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])) || plain.callSound === callSound || plain.callSound.isSupported)
     }
 

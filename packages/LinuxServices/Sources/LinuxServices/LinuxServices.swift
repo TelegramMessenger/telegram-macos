@@ -36,7 +36,7 @@ public enum LinuxServices {
         Platform.headless(
             isolatedHelpers: isolatedHelpers,
             input: options.input,
-            network: options.network,
+            network: options.network ?? PlatformSession(),
             passkeys: options.passkeys,
             captureDevices: options.captureDevices ?? HeadlessCaptureDevices(),
             fonts: LinuxFonts(),
