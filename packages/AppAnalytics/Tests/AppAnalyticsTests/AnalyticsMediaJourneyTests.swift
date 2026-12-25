@@ -21,8 +21,18 @@ final class AnalyticsMediaJourneyTests: AnalyticsFlowTestCase {
 
     func testMultipartSubmissionContextRetentionMismatchAndAccountSwitch() {
         let analytics = hub(); let origin = ordinary(analytics)
-        let sub = submit(selected(analytics, entry: .attachFile, count: 21, context: origin), parts: 4)
-        XCTAssertTrue(sub?.context === origin); sub?.restrict(to: origin); sub?.skip(part: 0)
+        let task = selected(analytics, entry: .attachFile, count: 21, context: origin)
+        let sub = submit(task, parts: 4)
+        XCTAssertTrue(sub?.context === origin); sub?.restrict(to: origin)
+        let skipped = sub?.group(part: 0, count: 1); XCTAssertNotNil(skipped); sub?.skip(part: 0)
+        analytics.setSink({ [unowned self] name, value in
+            XCTAssertEqual(task.retainedStateCount, 0)
+            XCTAssertTrue(sub?.context.isExcluded == true)
+            XCTAssertEqual(skipped?.retainedStateCount, 0)
+            skipped?.complete(index: 0, buildResult: { XCTFail("Read result after completion"); return .accepted })
+            XCTAssertEqual(name, AnalyticsEventName.flowEnd.rawValue)
+            if case let .dictionary(data) = value { self.sent.append(data); self.events.append((name, data)) }
+        }, owner: owner)
         for part in [3, 1, 2] { sub?.restrict(to: origin); sub?.group(part: part, count: 1)?.complete(index: 0, result: .accepted) }
         assertPayload(["attachment_count": .string("21_100"), "entry_point": .string("attach_file"), "outcome": .string("success")])
         sub?.complete(part: 3, result: .rejected); XCTAssertEqual(sent.count, 1); XCTAssertTrue(sub?.context.isExcluded == true)
