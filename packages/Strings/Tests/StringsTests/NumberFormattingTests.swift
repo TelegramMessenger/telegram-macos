@@ -31,4 +31,20 @@ final class NumberFormattingTests: XCTestCase {
         XCTAssertEqual(Int64(1_000).prettyFormatter(1_000, iteration: 2), "1B")
         XCTAssertEqual(Int64(1_500).prettyFormatter(1_500, iteration: 1, rounded: true), "1M")
     }
+
+    func testDigitsAreGroupedAsTheLanguageWritesThem() {
+        let cases = [
+            ("en_IN", "999", "12,345", "1,23,456", "-12,34,56,789"),
+            ("hi_IN", "999", "12,345", "1,23,456", "-12,34,56,789"),
+            ("en_US", "999", "12,345", "123,456", "-123,456,789"),
+            ("de_DE", "999", "12.345", "123.456", "-123.456.789"),
+            ("es_ES", "999", "12.345", "123.456", "-123.456.789"),
+        ]
+        for (language, hundreds, thousands, lakh, crores) in cases {
+            let formatter = Formatter.separating(in: Locale(identifier: language))
+            XCTAssertEqual([999, 12_345, 123_456, -123_456_789].map { formatter.string(for: $0) }, [hundreds, thousands, lakh, crores], language)
+        }
+        XCTAssertEqual(Formatter.separating(in: Locale(identifier: "es_ES")).string(for: 1_234), "1234")
+        XCTAssertEqual(Formatter.separating(in: Locale(identifier: "en_IN")).string(for: 1_234_567.25), "12,34,567.25")
+    }
 }
