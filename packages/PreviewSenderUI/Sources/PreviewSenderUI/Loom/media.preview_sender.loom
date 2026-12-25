@@ -438,6 +438,10 @@ on sendResult(status, detail) {
         )
     } else if status == "permissionError" {
         ui.toast(detail)
+    } else if status == "archiveFailed" {
+        ui.toast(l10n("PreviewSender.Archive.Failed"))
+    } else if status == "archiveTooLarge" {
+        ui.toast(l10n("PreviewSender.Archive.TooLarge"))
     } else if status == "boostNeeded" {
         ui.confirm("boostConfirmed", nil, l10n("BoostGroup.ChatInput.SendMedia"), l10n("BoostGroup.ChatInput.Boost"), false)
     } else if status == "sourceInvalid" {
