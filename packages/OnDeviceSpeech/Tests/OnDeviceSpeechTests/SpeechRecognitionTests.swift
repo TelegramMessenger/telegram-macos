@@ -145,7 +145,7 @@ final class SpeechRecognitionTests: XCTestCase {
             throw XCTSkip("ON_DEVICE_SPEECH_CORPUS is not set")
         }
         let corpus = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: corpus.appendingPathComponent("en-Daniel.f32").path) else { throw XCTSkip("en-Daniel.f32 is not in the corpus") }
+        guard Self.recordedSpeech.contains(where: { FileManager.default.fileExists(atPath: corpus.appendingPathComponent("\($0.name).f32").path) }) else { throw XCTSkip("none of the recordings is in the corpus") }
         XCTAssertTrue(validateSpeechVAD(corpus.appendingPathComponent("silero_vad.onnx")))
         let recognizer = try XCTUnwrap(SpeechRecognizer(model: corpus.appendingPathComponent("en-ru-uk.tzf"), vad: corpus.appendingPathComponent("silero_vad.onnx")))
         for speech in Self.recordedSpeech {

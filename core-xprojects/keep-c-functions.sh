@@ -11,7 +11,7 @@ trap 'rm -rf "${FOLDER:?}"' EXIT
 
 visible() { nm -g --defined-only "$1" 2>/dev/null | awk 'NF == 3 { print $3 }' | sort -u; }
 
-visible "$INPUT" | grep -E "$PATTERN" > "$FOLDER/names"
+visible "$INPUT" | grep -E "$PATTERN" > "$FOLDER/names" || { echo "no C function in $INPUT matches $PATTERN" >&2; exit 1; }
 sed 's/^/--undefined=/' "$FOLDER/names" > "$FOLDER/roots"
 ld -r --gc-sections --force-group-allocation "@$FOLDER/roots" "$INPUT" -o "$FOLDER/library.o"
 objcopy --strip-unneeded --remove-section=.llvmbc --remove-section=.llvmcmd --keep-global-symbols="$FOLDER/names" "$FOLDER/library.o"
