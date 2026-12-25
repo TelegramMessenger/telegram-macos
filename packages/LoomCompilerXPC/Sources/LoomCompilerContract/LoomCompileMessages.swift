@@ -340,24 +340,33 @@ public extension IsolatedOperationID {
 }
 
 public extension IsolatedHelper {
-    static let loomCompile = IsolatedHelper(name: "LoomCompileService", operations: [
-        IsolatedOperation(id: .loomCompile, maximumRequestBytes: LoomCompileRequest.maximumBytes, maximumReplyBytes: LoomCompileReply.maximumBytes,
-                          timeLimit: LoomCompilerXPCInterface.requestWatchdog, validateRequest: { LoomCompileRequest($0) != nil },
-                          validateReply: { reply, request in LoomCompileRequest(request).flatMap { LoomCompileReply(reply, to: $0) } != nil }),
-        edit(.loomEditSource, maximum: LoomCompilerXPCInterface.maximumSourceBytes),
-        edit(.loomEditSkin, maximum: LoomCompilerXPCInterface.maximumSkinBytes),
-        IsolatedOperation(id: .loomCompileSkin, maximumRequestBytes: LoomCompilerXPCInterface.maximumSkinChainBytes + 12,
-                          maximumReplyBytes: LoomCompilerXPCInterface.maximumSkinReplyBytes + 5, timeLimit: LoomCompilerXPCInterface.requestWatchdog,
-                          validateRequest: { LoomSkinRequest($0) != nil },
-                          validateReply: { reply, _ in LoomEditReply.decode(reply, maximum: LoomCompilerXPCInterface.maximumSkinReplyBytes) != nil }),
-        IsolatedOperation(id: .loomDeveloperCall, maximumRequestBytes: LoomDeveloperCall.maximumBytes, maximumReplyBytes: LoomDeveloperCall.maximumBytes + 1024,
-                          timeLimit: LoomCompilerXPCInterface.requestWatchdog, validateRequest: { !$0.isEmpty },
-                          validateReply: { reply, _ in LoomDeveloperCall(reply) != nil }),
-    ], maximumConcurrentRequests: 4, files: ["LoomTelegram_LoomTelegram.resources", "Loom_LoomCompiler.resources"])
+    static let loomCompile = loomCompile(timeLimit: LoomCompilerXPCInterface.requestWatchdog)
 
-    private static func edit(_ id: IsolatedOperationID, maximum: Int) -> IsolatedOperation {
+    static func loomCompile(timeLimit: TimeInterval) -> IsolatedHelper {
+        var limits = IsolatedLimits()
+        if timeLimit > limits.requestLifetime { limits.requestLifetime = timeLimit }
+        return IsolatedHelper(name: "LoomCompileService", operations: [
+            IsolatedOperation(id: .loomCompile, maximumRequestBytes: LoomCompileRequest.maximumBytes, maximumReplyBytes: LoomCompileReply.maximumBytes,
+                              timeLimit: timeLimit, validateRequest: { LoomCompileRequest($0) != nil },
+                              validateReply: { reply, request in LoomCompileRequest(request).flatMap { LoomCompileReply(reply, to: $0) } != nil }),
+            edit(.loomEditSource, maximum: LoomCompilerXPCInterface.maximumSourceBytes, timeLimit: timeLimit),
+            edit(.loomEditSkin, maximum: LoomCompilerXPCInterface.maximumSkinBytes, timeLimit: timeLimit),
+            IsolatedOperation(id: .loomCompileSkin, maximumRequestBytes: LoomCompilerXPCInterface.maximumSkinChainBytes + 12,
+                              maximumReplyBytes: LoomCompilerXPCInterface.maximumSkinReplyBytes + 5, timeLimit: timeLimit,
+                              validateRequest: { LoomSkinRequest($0) != nil },
+                              validateReply: { reply, _ in LoomEditReply.decode(reply, maximum: LoomCompilerXPCInterface.maximumSkinReplyBytes) != nil }),
+            IsolatedOperation(id: .loomDeveloperCall, maximumRequestBytes: LoomDeveloperCall.maximumBytes, maximumReplyBytes: LoomDeveloperCall.maximumBytes + 1024,
+                              timeLimit: timeLimit, validateRequest: { !$0.isEmpty },
+                              validateReply: { reply, _ in LoomDeveloperCall(reply) != nil }),
+        ], maximumConcurrentRequests: 4, limits: limits, files: [
+            "LoomTelegram_LoomTelegram.resources", "LoomTelegram_LoomTelegram.bundle",
+            "Loom_LoomCompiler.resources", "Loom_LoomCompiler.bundle",
+        ])
+    }
+
+    private static func edit(_ id: IsolatedOperationID, maximum: Int, timeLimit: TimeInterval) -> IsolatedOperation {
         IsolatedOperation(id: id, maximumRequestBytes: maximum + LoomCompilerXPCInterface.maximumEditBytes + 8,
-                          maximumReplyBytes: LoomCompilerXPCInterface.maximumSkinBytes + 5, timeLimit: LoomCompilerXPCInterface.requestWatchdog,
+                          maximumReplyBytes: LoomCompilerXPCInterface.maximumSkinBytes + 5, timeLimit: timeLimit,
                           validateRequest: { LoomEditRequest($0, maximum: maximum) != nil },
                           validateReply: { reply, _ in LoomEditReply.decode(reply, maximum: LoomCompilerXPCInterface.maximumSkinBytes) != nil })
     }

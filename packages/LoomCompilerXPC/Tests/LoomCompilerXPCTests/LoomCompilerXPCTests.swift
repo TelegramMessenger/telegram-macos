@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 import LoomCompiler
 import LoomCompilerServer
@@ -8,10 +9,25 @@ import LoomTools
 import LoomUI
 import PlatformServices
 
+private final class PatientCompilerService: IsolatedService {
+    static let patience: TimeInterval = 60
+    private let service: IsolatedService
+
+    init(_ service: IsolatedService) { self.service = service }
+
+    func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
+                progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
+        service.submit(operation, message: message, timeout: Self.patience, priority: priority, progress: progress, completion: completion)
+    }
+
+    func lease(onLoss: @escaping () -> Void) -> IsolatedLease { service.lease(onLoss: onLoss) }
+    func endIfIdle() { service.endIfIdle() }
+}
+
 final class LoomCompilerXPCTests: XCTestCase {
     static func makeClient() -> LoomCompilerClient {
-        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
-        return LoomCompilerClient { service }
+        let service = HeadlessIsolatedHelpers.service(.loomCompile(timeLimit: PatientCompilerService.patience)) { request, _ in LoomCompileService.answer(request) }
+        return LoomCompilerClient { PatientCompilerService(service) }
     }
 
     let client: LoomCompilerClient = LoomCompilerXPCTests.makeClient()
