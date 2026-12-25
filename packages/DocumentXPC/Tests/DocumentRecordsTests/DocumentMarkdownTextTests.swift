@@ -47,6 +47,16 @@ final class DocumentMarkdownTextTests: XCTestCase {
         }
     }
 
+    func testAllTextRecordsUseUTF16ScalarBoundaries() {
+        let text = "a😀e\u{301}", count = text.utf16.count
+        for offset in 1 ..< count {
+            let valid = offset != 2
+            XCTAssertEqual(DocumentMarkdownText(text: text, runs: [run([paragraph], length: offset), run([paragraph], location: offset, length: count - offset)]).isValid, valid)
+            XCTAssertEqual(DocumentAttributedText(text: text, runs: [.init(location: offset, length: count - offset)]).isValid, valid)
+            XCTAssertEqual(DocumentInlineMarkdown(text: text, entities: [.init(range: offset ..< count, type: .Bold)], wantsPage: false).isValid, valid)
+        }
+    }
+
     func testSanitizedTextHasNoImagesAndOnlySafeLinks() {
         XCTAssertTrue(DocumentMarkdownText(text: "x", runs: [run([paragraph], link: "https://example.com")]).isSanitized)
         XCTAssertFalse(DocumentMarkdownText(text: "x", runs: [run([paragraph], link: "file:///etc/hosts")]).isSanitized)

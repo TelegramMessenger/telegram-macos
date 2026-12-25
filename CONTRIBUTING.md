@@ -8,6 +8,8 @@ Every pull request must use the [pull request template](.github/pull_request_tem
 
 **One open pull request per person in this repository**, also while it waits for our review (since 24 December 2026). Open the next one when it is merged or closed. Requests that were already open that day stay. Put small fixes that belong together into one request.
 
+💬 **Join the contributors' group on Telegram: [t.me/macswift](https://t.me/macswift).**
+
 ## Files allowed in contributor pull requests
 
 Pull requests from forks targeting `master` may change Swift and Objective-C sources and headers, raster images and TGS animations, localization files, property lists, Xcode entitlements (`.entitlements`), Loom sources (`.loom`), Loom bytecode (`.loomb`), Loom mock data (`.mock.json`), and shared Xcode project and workspace metadata. Asset catalogs may also change their `Contents.json` files. All added or modified files must be regular, non-executable files. The policy checks the PR diff and the proposed merge result, including both paths of a rename and the paths of deleted files.

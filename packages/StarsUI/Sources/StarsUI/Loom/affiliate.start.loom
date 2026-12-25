@@ -10,6 +10,7 @@ import app
 import peers
 import time
 import ui
+import "./affiliate.shared.loom"
 
 state data = ["ready": false, "commission": nil, "minCommission": 0, "duration": 3, "minDuration": 0, "hasProgram": false, "ending": false]
 state peerId = ""
@@ -21,9 +22,8 @@ state prepared = false
 state pending = nil
 state bar = ["title": "Affiliate.Start", "enabled": true]
 
-func lifetime() = 2147483647
-func durations() = [1, 3, 6, 12, 24, 36, lifetime()]
-func durationTitle(v) = v == lifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
+func durations() = [1, 3, 6, 12, 24, 36, affiliateLifetime()]
+func durationTitle(v) = v == affiliateLifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
 func lowest() = max(10, minimumConfig ?? 10)
 func highest() = max(lowest() + 10, maximumConfig ?? 800)
 func position(permille) = max(0, min(1000, ceil((permille - lowest()) * 1000 / (highest() - lowest()))))
@@ -32,9 +32,8 @@ func commission() = data.commission ?? (data.hasProgram ? minPosition() : positi
 func permille() = floor(lowest() + commission() * (highest() - lowest()) / 1000)
 func percent() = floor(permille() / 10)
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(clock) ? source.program.endDate : nil
-func termText(months) = months < 12 ? l10nPlural("Timer.Months", months) : months == lifetime() ? l10n("AffiliateProgram.DurationLifetime") : l10nPlural("Timer.Years", floor(months / 12))
-func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? lifetime(),
-    "minDuration": p == nil ? 0 : p.months ?? lifetime(), "hasProgram": p != nil, "ending": p != nil && p.endDate != nil]
+func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? affiliateLifetime(),
+    "minDuration": p == nil ? 0 : p.months ?? affiliateLifetime(), "hasProgram": p != nil, "ending": p != nil && p.endDate != nil]
 
 on change(name) {
     if name == "source" && source != nil && !prepared {
@@ -53,12 +52,12 @@ on done() {
         ui.confirmTable("applyConfirmed", l10n("AffiliateSetup.AlertApply.Title"), l10n("AffiliateSetup.AlertApply.Text"),
             l10n(data.hasProgram ? "AffiliateSetup.Update" : "AffiliateSetup.Start"), l10n("Modal.Cancel"), [
                 ["label": l10n("AffiliateSetup.AlertApply.SectionCommission"), "value": "\(fixed(pending.commission / 10, 1))%"],
-                ["label": l10n("AffiliateSetup.AlertApply.SectionDuration"), "value": termText(pending.months)]])
+                ["label": l10n("AffiliateSetup.AlertApply.SectionDuration"), "value": affiliateDuration(pending.months)]])
     }
 }
 on applyConfirmed() {
     if pending != nil {
-        peers.setStarRefProgram(peerId, pending.commission, pending.months == lifetime() ? nil : pending.months)
+        peers.setStarRefProgram(peerId, pending.commission, pending.months == affiliateLifetime() ? nil : pending.months)
         pending = nil
         emit("applied", nil)
     }
@@ -94,20 +93,12 @@ FormPage(ready: data.ready, sections: [
     slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: ["\(lowest() / 10)%", "\(highest() / 10)%"], showValue: "\(percent())%") }
     slot section(s) {
         if s.id == "intro" {
-            VStack(spacing: 10) {
-                ZStack { Media("scene:affiliateCoin").value(1).playback(["interactive": true, "replay": 5, "canvasScale": 2]).frame(height: 150).fillWidth().margin(v: -30) }.frame(height: 90).fillWidth().accessibility(role: "none")
-                VStack(spacing: 10) {
-                    Label(text: l10n("AffiliateSetup.TitleNew"), role: .heading).textAlign(.center)
-                    Label(text: l10n("AffiliateSetup.Header.Info")).textAlign(.center)
-                }.padding(h: headerInset, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
-            }.fillWidth()
-            Card(trailing: 0) {
-                OptionsList(options: [
-                    ["image": "theme:Icon_BotAffiliate_Star:accent", "title": l10n("AffiliateSetup.IntroNew.Title1"), "text": l10n("AffiliateSetup.IntroNew.Text1")],
-                    ["image": "theme:Icon_BotAffiliate_Channel:accent", "title": l10n("AffiliateSetup.IntroNew.Title2"), "text": l10n("AffiliateSetup.IntroNew.Text2")],
-                    ["image": "theme:Icon_BotAffiliate_Link:accent", "title": l10n("AffiliateSetup.IntroNew.Title3"), "text": l10n("AffiliateSetup.IntroNew.Text3")]
-                ], spacing: 15).padding(h: rowInset, top: 15, bottom: 15)
-            }
+            AffiliateCoinHero(title: l10n("AffiliateSetup.TitleNew"), subtitle: l10n("AffiliateSetup.Header.Info"))
+            AffiliateIntroCard(options: [
+                ["image": "theme:Icon_BotAffiliate_Star:accent", "title": l10n("AffiliateSetup.IntroNew.Title1"), "text": l10n("AffiliateSetup.IntroNew.Text1")],
+                ["image": "theme:Icon_BotAffiliate_Channel:accent", "title": l10n("AffiliateSetup.IntroNew.Title2"), "text": l10n("AffiliateSetup.IntroNew.Text2")],
+                ["image": "theme:Icon_BotAffiliate_Link:accent", "title": l10n("AffiliateSetup.IntroNew.Title3"), "text": l10n("AffiliateSetup.IntroNew.Text3")]
+            ])
         } else {
             HStack(spacing: 0, alignment: .bottom) {
                 ListSectionCaption(text: l10n("Affiliate.Duration"))

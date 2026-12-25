@@ -11,6 +11,7 @@ import navigate
 import peers
 import text
 import ui
+import "./affiliate.shared.loom"
 
 state bot = ""
 state commission = 0
@@ -32,7 +33,7 @@ func commissionText() = format.percent(commission / 1000.0, 1)
 func substitute(template, placeholder, value) = text.replacing(template, placeholder, value) ?? template
 func displayLink(url) = utf16(url) <= 16384 ? url : substring(url, 0, 16384)
 func linkText(template, fee) = substitute(substitute(template, "{commission}", fee), "{bot}", bot)
-func subtitleTemplate() = months == 2147483647 ? l10n("AffiliateProgram.LinkSubtitleLifetime") :
+func subtitleTemplate() = months == affiliateLifetime() ? l10n("AffiliateProgram.LinkSubtitleLifetime") :
     (months == 1 ? l10n("AffiliateProgram.LinkSubtitleMonths_1") :
     (months == 12 ? l10n("AffiliateProgram.LinkSubtitleYears_1") :
     (months < 12 || months % 12 != 0 ? l10n("AffiliateProgram.LinkSubtitleMonths_any", months) :
@@ -119,8 +120,7 @@ InfoSheet(card: true, blocks: [
                         }.padding(top: 10)
                     }.fillWidth().pixelCenter("round")
                 }
-                SheetIconButton(image: "icon.glassClose").margin(top: 10, leading: 10).id("dismiss")
-                    .accessibility(l10n("VoiceOver.Common.Close")).onTap { ui.done() }
+                AffiliateCloseButton(id: "dismiss")
             }.fillWidth()
         } else {
             ActionButton(title: l10n("AffiliateProgram.ActionCopyLink"), enabled: !connecting && link.url != "", variant: .cta)

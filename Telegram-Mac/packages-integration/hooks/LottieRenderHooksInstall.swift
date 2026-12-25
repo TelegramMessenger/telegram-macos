@@ -14,8 +14,6 @@ import ImageDecodeXPC
 import MediaDecodeXPC
 import CodeHighlightXPC
 
-extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
-
 private final class IsolatedServiceEarlyLog {
     static let shared = IsolatedServiceEarlyLog()
     private let lock = NSLock()
@@ -174,7 +172,4 @@ func installLottieRenderHooks() {
         IsolatedServiceEarlyLog.shared.log("LottieRender", text)
     }
     LottieRenderPool.install(log: log).prewarm()
-    LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
-        return LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
-    }))
 }

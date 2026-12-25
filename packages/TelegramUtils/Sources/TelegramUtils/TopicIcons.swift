@@ -1,13 +1,42 @@
-import TelegramMediaImages
 import Foundation
+import Postbox
 import SwiftSignalKit
 import LoomUI
 import PlatformServices
 import LoomCore
 import FoundationUtils
 import Colors
+import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
+
+public enum TopicIcon {
+    private static let colors: [([UInt32], [UInt32])] = [
+        ([0x6FB9F0, 0x0261E4], [0x026CB5, 0x064BB7]),
+        ([0xFFD67E, 0xFC8601], [0xDA9400, 0xFA5F00]),
+        ([0xCB86DB, 0x9338AF], [0x812E98, 0x6F2B87]),
+        ([0x8EEE98, 0x02B504], [0x02A01B, 0x009716]),
+        ([0xFF93B2, 0xE23264], [0xFC447A, 0xC80C46]),
+        ([0xFB6F5F, 0xD72615], [0xDC1908, 0xB61506])
+    ]
+
+    public static func file(title: String, iconColor: Int32 = 0, isGeneral: Bool = false) -> TelegramMediaFile {
+        isGeneral ? generalFile(color: theme.chatList.badgeMutedBackgroundColor) : letterFile(title: title, iconColor: iconColor).file
+    }
+
+    public static func generalFile(color: PlatformColor) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: .init(namespace: 0, id: 523134), partialReference: nil, resource: LocalBundleResource(name: "Icon_Topic_General", ext: "", color: color), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
+    }
+
+    public static func letterFile(title: String, iconColor: Int32) -> (file: TelegramMediaFile, resourceId: String) {
+        let colors = colors.first { $0.0.contains(UInt32(bitPattern: iconColor)) } ?? colors[0]
+        let resource = ForumTopicIconResource(title: title.prefix(1), bgColors: colors.0.map { PlatformColor($0) }, strokeColors: colors.1.map { PlatformColor($0) }, iconColor: iconColor)
+        let resourceId = resource.id.stringRepresentation
+        let id = Int64(resourceId.hashValue)
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
+        return (file, resourceId)
+    }
+}
 
 public func makeTopicIcon(_ title: String, _ color: Int32) -> Signal<ImageDataTransformation, NoError> {
     topicIcon(scale: System.backingScale, complete: false) { arguments in

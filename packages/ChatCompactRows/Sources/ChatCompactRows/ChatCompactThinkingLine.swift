@@ -1,4 +1,5 @@
 import Colors
+import ChatCore
 import Foundation
 import ChatDrawnRows
 import LoomUI; import PlatformServices
@@ -17,6 +18,7 @@ public enum ChatCompactThinkingLine {
     private static let seenLifetime: Double = 1.5
     private static let trackLimit = 64
     private static var tracks: [AnyHashable: ChatCompactThinkingTrack] = [:]
+    private static let scrambleDuration = 0.3
     private static let planner = (try? LoomScreenSource.bundled(id: "chat.activity.thinking", bundle: .module).bundledDocument())
         .map { LoomRuntime(document: $0, trust: .app) }
 
@@ -66,8 +68,8 @@ public enum ChatCompactThinkingLine {
         let now = PlatformClock.now
         let track = makeTrack(key, now: now)
         guard let planner, planner.handle("update", [track.plan, .string(status), .double(now),
-                                                        .double(ChatCompactRowsHooks.shared.scrambleDuration),
-                                                        .list(ChatCompactRowsHooks.shared.scrambleAllSymbols.map(Value.string))]),
+                                                        .double(scrambleDuration),
+                                                        .list(ScrambledText.all.map(Value.string))]),
               let plan = planner.value(of: "plan"), case let .record(data) = plan else { return false }
         track.plan = plan
         track.lastSeen = now
@@ -129,11 +131,11 @@ public enum ChatCompactThinkingLine {
         return children
     }
 
-    public static func observe(stableId: AnyHashable, key: Int, owner: ChatLoomDrawnRows, listStorage: AnyObject, tick: @escaping () -> String?) {
+    public static func observe(stableId: AnyHashable, key: Int, owner: ChatLoomDrawnRows, list: any ChatLoomDrawnCardList, tick: @escaping () -> String?) {
         guard case let .record(plan)? = tracks[stableId]?.plan, let dotsSince = plan["dotsSince"]?.asDouble,
               let interval = planner?.value(of: "dotInterval")?.asDouble else { return }
         let state = owner.cardState
-        state.listStorage = listStorage
+        state.list = list
         state.observe(key, "\(observeId).\(dotsSince)", signal: { ticks(interval: interval, tick: tick) })
     }
 

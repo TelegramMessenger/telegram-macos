@@ -27,6 +27,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
+    ("LottiePlayer", "../LottiePlayer"),
 ]
 
 let package = Package(

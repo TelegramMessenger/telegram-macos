@@ -2,6 +2,7 @@ import FeatureNavigation
 import Foundation
 import LoomCore
 import LoomUI
+import LottiePlayer
 import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
@@ -18,7 +19,7 @@ func roundVideoDecoration(before deadline: Date) -> PlatformVideoMessageDecorati
     let logo: Data? = nil
     #endif
     guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage, let data = logo,
-          let animation = LottieRenderHooks.shared.makeRendererFromData(data, nil, 5 * 1024 * 1024) else { return nil }
+          let animation = LottieRemoteHooks.makeRenderer(data, maximumOutputSize: 5 * 1024 * 1024) else { return nil }
     let side = 68, count = 27
     var strip: [UInt8] = []
     strip.reserveCapacity(side * side * 4 * count)

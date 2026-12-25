@@ -37,47 +37,21 @@ func getItalicized(_ ch:Character) -> UInt32  {
     return unicode
 }
 
-// mathbf
-func getBold(_ ch:Character) -> UInt32 {
-    var unicode = ch.utf32Char
+func getBold(_ ch:Character, italic: Bool = false) -> UInt32 {
     if ch.isUpperEnglish {
-        unicode = UnicodeSymbol.mathCapitalBoldStart + (ch.utf32Char - Character("A").utf32Char)
+        return (italic ? UnicodeSymbol.mathCapitalBoldItalicStart : UnicodeSymbol.mathCapitalBoldStart) + (ch.utf32Char - Character("A").utf32Char)
     } else if ch.isLowerEnglish {
-        unicode = UnicodeSymbol.mathLowerBoldStart + (ch.utf32Char - Character("a").utf32Char)
+        return (italic ? UnicodeSymbol.mathLowerBoldItalicStart : UnicodeSymbol.mathLowerBoldStart) + (ch.utf32Char - Character("a").utf32Char)
     } else if ch.isCapitalGreek {
-        // Capital Greek characters
-        unicode = UnicodeSymbol.greekCapitalBoldStart + (ch.utf32Char - UnicodeSymbol.capitalGreekStart);
+        return (italic ? UnicodeSymbol.greekCapitalBoldItalicStart : UnicodeSymbol.greekCapitalBoldStart) + (ch.utf32Char - UnicodeSymbol.capitalGreekStart)
     } else if ch.isLowerGreek {
-        // Greek characters
-        unicode = UnicodeSymbol.greekLowerBoldStart + (ch.utf32Char - UnicodeSymbol.lowerGreekStart);
+        return (italic ? UnicodeSymbol.greekLowerBoldItalicStart : UnicodeSymbol.greekLowerBoldStart) + (ch.utf32Char - UnicodeSymbol.lowerGreekStart)
     } else if ch.isGreekSymbol {
-        return UnicodeSymbol.greekSymbolBoldStart + ch.greekSymbolOrder!
+        return (italic ? UnicodeSymbol.greekSymbolBoldItalicStart : UnicodeSymbol.greekSymbolBoldStart) + ch.greekSymbolOrder!
     } else if ch.isNumber {
-        unicode = UnicodeSymbol.numberBoldStart + (ch.utf32Char - Character("0").utf32Char)
+        return UnicodeSymbol.numberBoldStart + (ch.utf32Char - Character("0").utf32Char)
     }
-    return unicode
-}
-
-// mathbfit
-func getBoldItalic(_ ch:Character) -> UInt32 {
-    var unicode = ch.utf32Char
-    if ch.isUpperEnglish {
-        unicode = UnicodeSymbol.mathCapitalBoldItalicStart + (ch.utf32Char - Character("A").utf32Char)
-    } else if ch.isLowerEnglish {
-        unicode = UnicodeSymbol.mathLowerBoldItalicStart + (ch.utf32Char - Character("a").utf32Char)
-    } else if ch.isCapitalGreek {
-        // Capital Greek characters
-        unicode = UnicodeSymbol.greekCapitalBoldItalicStart + (ch.utf32Char - UnicodeSymbol.capitalGreekStart);
-    } else if ch.isLowerGreek {
-        // Greek characters
-        unicode = UnicodeSymbol.greekLowerBoldItalicStart + (ch.utf32Char - UnicodeSymbol.lowerGreekStart);
-    } else if ch.isGreekSymbol {
-        return UnicodeSymbol.greekSymbolBoldItalicStart + ch.greekSymbolOrder!
-    } else if ch.isNumber {
-        // No bold italic for numbers so we just bold them.
-        unicode = getBold(ch);
-    }
-    return unicode;
+    return ch.utf32Char
 }
 
 // LaTeX default
@@ -241,7 +215,7 @@ func styleCharacter(_ ch:Character, fontStyle:MTFontStyle) -> UInt32 {
         case .italic:
             return getItalicized(ch);
         case .boldItalic:
-            return getBoldItalic(ch);
+            return getBold(ch, italic: true)
         case .caligraphic:
             return getCaligraphic(ch);
         case .typewriter:

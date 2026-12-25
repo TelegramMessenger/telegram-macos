@@ -312,8 +312,26 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             row.documentSubmenu = menu
             return row
         }
-        let titles: [PlatformTextCommand.Kind: String] = [.cut: L.richTextEditor.menuCut, .copy: L.richTextEditor.menuCopy, .paste: L.richTextEditor.menuPaste, .selectAll: L.richTextEditor.menuSelectAll]
-        let edits = commands.map { command in ContextMenuItem(titles[command.kind] ?? "", handler: command.perform) }
+        func title(_ kind: PlatformTextCommand.Kind) -> String {
+            switch kind {
+            case let .correction(word): return word
+            case .ignoreSpelling: return L.richTextEditor.menuIgnoreSpelling
+            case .learnSpelling: return L.richTextEditor.menuLearnSpelling
+            case .cut: return L.richTextEditor.menuCut
+            case .copy: return L.richTextEditor.menuCopy
+            case .paste: return L.richTextEditor.menuPaste
+            case .selectAll: return L.richTextEditor.menuSelectAll
+            case .checkSpelling: return L.generalSettings.spellingCheckWhileTyping
+            }
+        }
+        let edits = commands.flatMap { command -> [ContextMenuItem] in
+            let row = ContextMenuItem(title(command.kind), handler: command.perform, state: command.kind == .checkSpelling(isOn: true) ? .on : nil)
+            switch command.kind {
+            case .ignoreSpelling, .checkSpelling: return [ContextMenuItem.separator(), row]
+            case .learnSpelling: return [row, ContextMenuItem.separator()]
+            default: return [row]
+            }
+        }
         editor.showMenu(edits + items.flatMap { [ContextMenuItem.separator(), row($0)] }, event: event)
         return true
     }

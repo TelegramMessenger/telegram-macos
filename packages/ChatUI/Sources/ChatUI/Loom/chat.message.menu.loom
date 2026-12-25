@@ -1,24 +1,14 @@
 import dates from "telegram:dates"
+import "./chat.menu.shared.loom"
 state items = []
 
 on menu(m) {
     items = messageMenu(m)
 }
 
-func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
-
 func keyed(title, icon, id, key) = ["title": title, "icon": icon, "id": id, "key": key]
 
-func danger(title, icon, id) = ["title": title, "icon": icon, "id": id, "destructive": true]
-
 func note(title, icon) = ["title": title, "icon": icon]
-
-func separator() = ["separator": true]
-
-func present(list) = filter(list, item => item != nil)
-
-func groups(lists) = reduce(filter(lists, list => count(list) > 0), [],
-    (out, list) => count(out) == 0 ? list : out + [separator()] + list)
 
 func service(m) = m.action || m.saved || m.preview || m.log || m.storyMention
 
@@ -76,11 +66,10 @@ export func welcomeMenu(m) = present([
     m.canDelete ? danger(l10n("Message.Context.Delete"), "menu_delete", "delete") : nil
 ])
 
-func adInfoItems(ad) {
-    let sponsor = ad.sponsorInfo == nil ? [] : [["title": ad.sponsorInfo, "id": ["adCopy", "sponsor"], "tail": false]]
-    let additional = ad.additionalInfo == nil ? [] : [["title": ad.additionalInfo, "id": ["adCopy", "additional"], "tail": false]]
-    return count(sponsor) > 0 && count(additional) > 0 ? sponsor + [separator()] + additional : sponsor + additional
-}
+func adInfoItems(ad) = groups([
+    ad.sponsorInfo == nil ? [] : [["title": ad.sponsorInfo, "id": ["adCopy", "sponsor"], "tail": false]],
+    ad.additionalInfo == nil ? [] : [["title": ad.additionalInfo, "id": ["adCopy", "additional"], "tail": false]]
+])
 
 export func adMenu(m, ad) {
     let info = adInfoItems(ad)
@@ -108,7 +97,7 @@ func todoMenu(m, t) {
     return present([
         completed ? entry(dates.fullDate(t.completedAt), "menu_check_selected", "noop") : nil,
         completed ? separator() : nil,
-        toggles ? entry(t.completed ? l10n("Chat.Context.Todo.Uncheck") : l10n("Chat.Context.Todo.Check"), t.completed ? "menu_uncheck" : "menu_check", "todoToggle") : nil,
+        toggles ? toggle(t.completed, l10n("Chat.Context.Todo.Uncheck"), "menu_uncheck", l10n("Chat.Context.Todo.Check"), "menu_check", "todoToggle") : nil,
         entry(l10n("Context.Copy"), "menu_copy", "todoCopy"),
         m.canEdit ? entry(l10n("Chat.Context.Todo.Edit"), "menu_edit", "todoEdit") : nil,
         m.canEdit ? separator() : nil,
@@ -169,24 +158,17 @@ func textBlock(m) = !m.textLayout || !m.textCopyAllowed || !m.knownPlainPeer ? [
 
 func hlsMenu(h) = map(h.options, option => ["title": option.title, "id": ["hls", option.original ? "original" : option.key]])
 
-func saveFileItem(m, f) = f.hls != nil
+func saveFileItem(f) = f.hls != nil
     ? ["title": f.hls.title, "icon": "menu_save_as", "items": hlsMenu(f.hls)]
     : keyed(l10n("Chat.Context.SaveMedia"), "menu_save_as", "saveFile", "⌘S")
 
-func fileItems(m, f) = present([
-    f.gif == "saved" ? entry(l10n("Message.Context.RemoveGif"), "menu_remove_gif", "removeGif") : nil,
-    f.gif == "unsaved" ? entry(l10n("Message.Context.SaveGif"), "menu_add_gif", "saveGif") : nil,
-    f.sticker != nil && f.sticker.set ? entry(l10n("Context.ViewStickerSet"), "menu_view_sticker_set", "stickerSet") : nil,
-    f.sticker == nil ? nil : f.sticker.saved
-        ? entry(l10n("Chat.Context.RemoveFavoriteSticker"), "menu_remove_from_favorites", "faveSticker")
-        : entry(l10n("Chat.Context.AddFavoriteSticker"), "menu_add_to_favorites", "faveSticker"),
-    f.ringtone == "remove" ? entry(l10n("Chat.Context.SaveRingtone.Remove"), "menu_note_slash", "ringtone") : nil,
-    f.ringtone == "add" ? entry(l10n("Chat.Context.SaveRingtone.Add"), "menu_note_download", "ringtone") : nil,
-    !m.mediaStory && !m.processing ? saveFileItem(m, f) : nil
-])
+func mediaRow(f, spec) = spec.id == "saveFile" ? saveFileItem(f)
+    : spec.key != nil ? keyed(spec.title, spec.icon, spec.id, spec.key)
+    : entry(spec.title, spec.icon, spec.id)
 
-func imageItems(m, media) = m.mediaStory ? []
-    : present([media.complete ? copyMediaItem() : nil, keyed(l10n("Chat.Context.SaveMedia"), "menu_save_as", "saveImage", "⌘S")])
+func fileItems(m, f) = map(fileMediaSpecs(f.gif, f.sticker != nil && f.sticker.set, f.sticker != nil ? f.sticker.saved == true : nil, f.ringtone, !m.mediaStory && !m.processing), spec => mediaRow(f, spec))
+
+func imageItems(m, media) = m.mediaStory ? [] : map(imageMediaSpecs(media.complete), spec => mediaRow(nil, spec))
 
 func mediaItems(m) = m.media == nil || m.protected ? []
     : m.media.kind == "file" ? fileItems(m, m.media)
@@ -222,32 +204,18 @@ func pinShown(m) = m.pinRule == "self" ? true
     : false
 
 func pinItem(m) = pinAllowed(m) && pinShown(m)
-    ? (m.pinned ? entry(l10n("Message.Context.Unpin"), "menu_unpin", "pin") : entry(l10n("Message.Context.Pin"), "menu_pin", "pin")) : nil
+    ? toggle(m.pinned, l10n("Message.Context.Unpin"), "menu_unpin", l10n("Message.Context.Pin"), "menu_pin", "pin") : nil
 
 func peerRow(peer) = ["custom": "peer", "peer": peer.id]
 
 func folderRow(folder) = ["custom": "folder", "folder": folder]
 
 export func forwardMenu(f) {
-    let recent = slice(filter(f.recent, p => p.accepts), 0, 5)
-    let recentIds = map(recent, p => p.id)
-    let favorite = slice(filter(f.favorite, p => !contains(recentIds, p.id) && p.accepts), 0, 5)
-    let excluded = recentIds + map(favorite, p => p.id)
-    let dialogs = slice(filter(reverse(f.dialogs), p => !contains(excluded, p.id) && p.accepts), 0, 5)
-    let anyOther = count(recent) > 0 || count(dialogs) > 0 || count(favorite) > 0
-    let recentRows = map(filter(recent, p => !p.secret), p => peerRow(p))
-    let dialogRows = map(filter(dialogs, p => !p.secret), p => peerRow(p))
+    let plan = forwardPlan(filter(f.recent, p => p.accepts), filter(f.favorite, p => p.accepts), filter(f.dialogs, p => p.accepts))
     let folders = count(f.folders) == 0 ? []
         : [separator(), ["title": l10n("Chat.Context.Folders"), "icon": "menu_folder", "items": map(range(count(f.folders)), index => folderRow(index))]]
-    return [peerRow(f.me)]
-        + (anyOther ? [separator()] : [])
-        + recentRows
-        + (count(recent) > 0 ? [separator()] : [])
-        + map(favorite, p => peerRow(p))
-        + ((count(favorite) > 0 || count(recent) > 0) && count(dialogs) > 0 ? [separator()] : [])
-        + dialogRows
-        + folders
-        + [entry(l10n("Chat.Context.Forward.More"), "menu_more", "forwardMore")]
+    return [peerRow(f.me)] + map(plan, item => item.sep ? separator() : peerRow(item.peer))
+        + folders + [entry(l10n("Chat.Context.Forward.More"), "menu_more", "forwardMore")]
 }
 
 func forwardItem(m) {
@@ -290,8 +258,7 @@ func sevenBlock(m) = present([
 ])
 
 func withPlugins(m, items) = m.plugins && !m.protected && !m.ephemeral && !service(m) && !m.fromAdPromo && delivered(m)
-    ? items + (count(items) > 0 ? [separator()] : []) + [["custom": "plugins"]]
-    : items
+    ? groups([items, [["custom": "plugins"]]]) : items
 
 func compactActions(m) {
     let edit = secondBlock(m)

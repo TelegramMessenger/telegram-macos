@@ -162,6 +162,8 @@ func overdampedRemaining(t) {
     return a * pow(2.718281828459045, slow * t) + (1 - a) * pow(2.718281828459045, fast * t)
 }
 
+func chipScales() = map(range(31), k => 0.9 + 0.1 * (1 - overdampedRemaining(k * 0.5 / 30)) / (1 - overdampedRemaining(0.5)))
+
 func bounceRemaining(t) {
     let omega = sqrt(900 / 5)
     let zeta = 88 / (2 * sqrt(900 * 5))
@@ -306,7 +308,7 @@ ZStack(alignment: .topLeading) {
         if interactive() && near(i) {
             LiveTextCodeChip(text: chip.label, textWidth: chip.labelWidth)
                 .frame(width: chip.frame[2], height: chip.frame[3])
-                .keyframes(scale: map(range(31), k => 0.9 + 0.1 * (1 - overdampedRemaining(k * 0.5 / 30))), duration: 0.5, curve: "linear")
+                .keyframes(scale: chipScales(), duration: 0.5, curve: "linear")
                 .offset(x: chip.frame[0], y: chip.frame[1])
                 .cursor("pointingHand")
                 .onHover { hover = hovering ? "chip-\(i)" : nil }

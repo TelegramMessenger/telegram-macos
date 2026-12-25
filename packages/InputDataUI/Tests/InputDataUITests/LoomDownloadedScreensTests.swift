@@ -77,4 +77,14 @@ final class LoomDownloadedScreensTests: XCTestCase {
         XCTAssertEqual(screens.map(\.id), [id])
         XCTAssertEqual(screens.first?.url.pathExtension, "loomb")
     }
+
+    func testScreensAreFoundThroughALinkToTheirFolder() throws {
+        try Data(#"[{"id":"\#(id)"}]"#.utf8).write(to: root.appendingPathComponent("Test.bundle/Contents/Resources/Loom/screens.json"))
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("loom-link-\(UUID().uuidString)")
+        try XCTSkipIf((try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)) == nil, "This account can't create links")
+        defer { try? FileManager.default.removeItem(at: link) }
+
+        XCTAssertEqual(LoomScreenCatalog.bundledScreens(in: link).map(\.id), [id])
+        XCTAssertEqual(LoomScreenIndex.load(in: link)[id]?.header.id, id)
+    }
 }
