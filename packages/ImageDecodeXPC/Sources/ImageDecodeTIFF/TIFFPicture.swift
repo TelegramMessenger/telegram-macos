@@ -278,7 +278,7 @@ public struct TIFFPicture: RowPicture {
                 return profile?.color(red, green, blue) ?? SIMD3(UInt8((red + 128) / 257), UInt8((green + 128) / 257), UInt8((blue + 128) / 257))
             })
         case .rgb, .ycc: colors = profile(levels).flatMap { $0.channels == 3 ? .profile($0) : nil } ?? .rgb
-        case .cmyk: colors = .cmyk
+        case .cmyk: colors = .cmyk(range.flatMap { TIFFCMYK(file.bytes[$0], levels: levels) })
         case .cieLab, .iccLab: colors = .lab(TIFFLab(levels: levels, encoding: model == .cieLab ? .cie : .icc))
         }
         return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: model.channels, scale: scale)

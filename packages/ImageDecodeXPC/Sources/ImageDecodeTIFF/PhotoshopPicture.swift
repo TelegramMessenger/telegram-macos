@@ -117,17 +117,19 @@ public struct PhotoshopPicture: RowPicture {
     private func painter() -> TIFFPainter {
         let levels = depth == 1 ? 2 : depth == 8 ? 256 : 65536, highest = levels - 1
         let scale = (0 ..< levels).map { UInt8(($0 * 510 + highest) / (2 * highest)) }
-        let profile = profile.flatMap { TIFFProfile(bytes[$0], levels: levels) }.flatMap { $0.channels == mode.channels ? $0 : nil }
+        let profile = mode == .cmyk ? nil : profile.flatMap { TIFFProfile(bytes[$0], levels: levels) }.flatMap { $0.channels == mode.channels ? $0 : nil }
         let colors: TIFFPainter.Colors
         switch mode {
         case .bitmap: colors = .table([SIMD3(repeating: 255), .zero])
         case .gray, .duotone: colors = .table((0 ..< levels).map { SIMD3(repeating: profile?.gray($0) ?? scale[$0]) })
         case .indexed: colors = .table((palette.lowerBound ..< palette.lowerBound + 256).map { SIMD3(bytes[$0], bytes[$0 + 256], bytes[$0 + 512]) })
         case .rgb: colors = profile.map { .profile($0) } ?? .rgb
-        case .cmyk: colors = .cmyk
+        case .cmyk: colors = .cmyk(self.profile.flatMap { TIFFCMYK(bytes[$0], levels: levels) })
         case .lab: colors = .lab(TIFFLab(levels: levels))
         }
-        return TIFFPainter(colors: colors, blend: hasAlpha ? .overWhite : .opaque, samples: samples, channels: mode.channels, scale: scale)
+        var blend: TIFFPainter.Blend = hasAlpha ? .overWhite : .opaque
+        if hasAlpha, case .cmyk(.some) = colors { blend = .associated }
+        return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: mode.channels, scale: scale)
     }
 
     private struct Reader {

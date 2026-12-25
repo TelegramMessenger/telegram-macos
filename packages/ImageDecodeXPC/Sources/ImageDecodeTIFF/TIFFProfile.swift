@@ -68,7 +68,7 @@ struct TIFFProfile {
               0.0719453 * x - 0.2289914 * y + 1.4052427 * z)
     }
 
-    private struct Reader {
+    struct Reader {
         let bytes: [UInt8]
 
         init(_ bytes: [UInt8]) { self.bytes = bytes }
