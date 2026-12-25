@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 11584 | Legend | 164 | 112 | 1094 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 11609 | Legend | 165 | 112 | 1094 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10238 | Legend | 723 | 104 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7380 | Legend | 341 | 60 | 3431 |
@@ -138,17 +138,17 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 194 | Regular | 6 | 1 | – |
 | 100 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
 | 101 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 102 | [@07MAXQ](https://github.com/07MAXQ) | 167 | Regular | 10 | 0 | – |
-| 103 | [@howdeploy](https://github.com/howdeploy) | 166 | Regular | 4 | 1 | – |
-| 104 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 105 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 106 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
-| 107 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 108 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
-| 109 | [@0443n](https://github.com/0443n) | 151 | Regular | 8 | 1 | – |
-| 110 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 111 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 112 | [@Kapuletti27](https://github.com/Kapuletti27) | 146 | Contributor | 5 | 1 | – |
+| 102 | [@Kapuletti27](https://github.com/Kapuletti27) | 171 | Regular | 6 | 1 | – |
+| 103 | [@07MAXQ](https://github.com/07MAXQ) | 167 | Regular | 10 | 0 | – |
+| 104 | [@howdeploy](https://github.com/howdeploy) | 166 | Regular | 4 | 1 | – |
+| 105 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 106 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
+| 107 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
+| 108 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
+| 109 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
+| 110 | [@0443n](https://github.com/0443n) | 151 | Regular | 8 | 1 | – |
+| 111 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
+| 112 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 113 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 114 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
 | 115 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
