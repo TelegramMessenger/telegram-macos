@@ -341,6 +341,18 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertFalse(pasteboard.canReadImage)
     }
 
+    func testDeclaredConcealmentMarksTheFirstOfferAndEndsWithTheCopy() {
+        pasteboard.declareTypes([.string, .concealed])
+        pasteboard.setString("private", forType: .string)
+        settle()
+        XCTAssertEqual(clipboard.text("text/plain"), "private")
+        XCTAssertEqual(clipboard.text("x-kde-passwordManagerHint"), "secret")
+        pasteboard.copy("ordinary")
+        settle()
+        XCTAssertEqual(clipboard.text("text/plain"), "ordinary")
+        XCTAssertNil(clipboard.text("x-kde-passwordManagerHint"))
+    }
+
     func testAPasswordIsMarkedWithoutBeingRepeatedInTheMark() {
         pasteboard.declareTypes([.string, .concealed])
         pasteboard.setString("hunter2", forType: .string)

@@ -133,11 +133,12 @@ final class LinuxServicesTests: XCTestCase {
 
     func testTheNetworkPasskeysAndCaptureDevicesOfTheStartFileStayUnderPlatformCurrent() {
         let network = Network(), devices = HeadlessCaptureDevices(), passkeys = Passkeys(), codeSigning = UnsignedCode(verifySignature: { signature, message, algorithm, certificate in (signature, message, algorithm, certificate) == (Data([1]), Data([2]), .ecdsaSHA256, Data([3])) })
-        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(network: network, passkeys: passkeys, captureDevices: devices, codeSigning: codeSigning))
-        XCTAssertTrue(platform.network === network && platform.passkeys === passkeys && platform.captureDevices === devices && platform.codeSigning === codeSigning)
-        XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
+        let callSound = LinuxCallSound(native: LinuxNativeCallSound(served: { true }, open: { _ in 2 }, read: { _, _, _ in -1 }, close: { _ in }), microphone: nil)
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(network: network, passkeys: passkeys, captureDevices: devices, codeSigning: codeSigning, callSound: callSound))
+        XCTAssertTrue(platform.network === network && platform.passkeys === passkeys && platform.captureDevices === devices && platform.codeSigning === codeSigning && platform.callSound === callSound)
+        XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])) && platform.callSound.isSupported)
         let plain = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers())
-        XCTAssertFalse(plain.network === network || plain.codeSigning === codeSigning || plain.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
+        XCTAssertFalse(plain.network === network || plain.codeSigning === codeSigning || plain.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])) || plain.callSound === callSound || plain.callSound.isSupported)
     }
 
     func testWithoutAHyprlandRequestNothingIsProtected() {
@@ -213,9 +214,7 @@ final class LinuxServicesTests: XCTestCase {
         }
     }
 
-    func testARefusedOrMissingAnswerGivesNothing() {
-        searching(nil, nil)
-    }
+    func testARefusedOrMissingAnswerGivesNothing() { searching(nil, nil) }
 
     func testWithoutTheHelperProgramNothingIsParsedInTheApp() throws {
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent("linux-services-" + UUID().uuidString, isDirectory: true)

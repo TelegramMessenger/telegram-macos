@@ -71,9 +71,20 @@ package struct ChatExportName {
         self.isDirectory = isDirectory
     }
 
+    package var neutral: ChatExportName {
+        let isPlain = PlatformDownloadName.isPlainExtension(fileExtension.dropFirst())
+        return ChatExportName(isDirectory ? "chat" : "file" + (isPlain ? fileExtension : ""), prefix: prefix, isDirectory: isDirectory)
+    }
+
+    package func createdFolder(in directory: URL) -> URL {
+        let url = availableURL(in: directory)
+        let isCreated = (try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)) != nil
+        return isCreated ? url : neutral.availableURL(in: directory)
+    }
+
     private static func clean(_ name: String) -> String {
         var result = name
-        for character in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] {
+        for character in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\0", "\n", "\r", "\t"] {
             result = result.replacingOccurrences(of: character, with: "_", options: .literal)
         }
         result = result.trimmingCharacters(in: .whitespaces)

@@ -3,9 +3,7 @@ import Foundation
 import XCTest
 import Postbox
 import TelegramCore
-#if canImport(ChatModeTypes)
 import ChatModeTypes
-#endif
 @testable import InstantPageRendering
 
 final class InstantPageRichQuoteTests: XCTestCase {
@@ -91,7 +89,6 @@ final class InstantPageRichQuoteTests: XCTestCase {
         XCTAssertEqual(span.marker, PlatformColor(0x00ff00))
     }
 
-    #if canImport(ChatModeTypes)
     func testRichQuotePreviewUsesUTF16EntityRangesAcrossParts() {
         let quote = EngineMessageReplyQuote(text: "", offset: nil, entities: [], media: nil, richText: [
             .bold(.plain("😀")),
@@ -112,5 +109,4 @@ final class InstantPageRichQuoteTests: XCTestCase {
         XCTAssertEqual(preview.text, quote.text)
         XCTAssertEqual(preview.entities, entities)
     }
-    #endif
 }

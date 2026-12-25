@@ -68,14 +68,14 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
         case .videoRecorderShowLive:
             state.analyticsRecordingJourney?.started()
             state.analyticsRecordingJourney?.resumed()
-            preview.showLive()
+            preview.showLive(in: call.origin as? LoomView)
         case .videoRecorderShowPaused:
             guard case let .paused(info) = status else { return }
             state.analyticsRecordingJourney?.paused()
             preview.showPaused(info.path, duration: info.duration)
         case .videoRecorderShowFinished:
-            guard case let .finishRecording(path, _, _, thumb) = status else { return }
-            preview.showFinished(path, thumbnail: thumb)
+            guard case let .finishRecording(path, _, _, _) = status else { return }
+            preview.showFinished(path)
         case .videoRecorderSaveThumbnail:
             guard case let .madeThumbnail(thumbnail) = status else { return }
             _ = thumbnail.blurred.saveToFile(NSTemporaryDirectory() + "video_last_thumbnail.jpg")
@@ -135,21 +135,16 @@ final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
         let end: PlatformObservation
     }
     private(set) var capture: LoomHostLayer?
-    private let placeholder = SimpleLayer()
     let finishedPlayer = GIFPlayer()
     private var paused: PausedPreview?
     private var seekGeneration = 0
     private var size = CGSize.zero
     var nativeHost: LoomHost { finishedPlayer.slot.view }
-    init() {
-        finishedPlayer.sampleBufferLayer.isHidden = true
-        finishedPlayer.layer.addSublayer(placeholder)
-    }
+    init() { finishedPlayer.sampleBufferLayer.isHidden = true }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         applySlot(element)
         size = element.frame.size
         capture?.frame = CGRect(origin: .zero, size: size)
-        placeholder.frame = CGRect(x: size.width / 2 - 150, y: size.height / 2 - 150, width: 300, height: 300)
         paused?.layer.frame = CGRect(origin: .zero, size: size)
     }
     func attach(_ layer: AnyObject?) {
@@ -157,22 +152,18 @@ final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
         layer.opacity = 0
         layer.actions = ["opacity": NSNull()]
         layer.frame = CGRect(origin: .zero, size: size)
-        finishedPlayer.layer.insertSublayer(layer, above: placeholder)
+        finishedPlayer.layer.addSublayer(layer)
         capture = host
     }
-    func showLive() {
+    func showLive(in screen: LoomView?) {
         hideFinished()
         capture?.appKitLayer?.opacity = 1
-        let fade = ContainedViewLayoutTransition.animated(duration: 0.3, curve: .easeInEaseOut)
-        if let pausedLayer = removePausedPlayer()?.appKitLayer {
-            fade.updateAlpha(layer: pausedLayer, alpha: 0, completion: { [weak pausedLayer] _ in pausedLayer?.removeFromSuperlayer() })
-        } else {
-            fade.updateAlpha(layer: placeholder, alpha: 0)
-        }
+        guard let layer = removePausedPlayer()?.appKitLayer else { return }
+        let remove: () -> Void = { [weak layer] in layer?.removeFromSuperlayer() }
+        if screen?.mirrorKeyframes(of: "resume-fade", onto: layer, holdsLastFrame: true, completesWhenCut: true, completion: remove) != true { remove() }
     }
     func showPaused(_ path: String, duration: Double) {
         hideFinished()
-        placeholder.opacity = 0
         capture?.appKitLayer?.opacity = 0
         guard path != paused?.path else { return }
         removePausedPlayer()?.removeFromSuperlayer()
@@ -188,13 +179,11 @@ final class VideoRecorderLoomPreview: LoomNativeSlot, LoomHostProvider {
         paused = PausedPreview(path: path, player: player, layer: host, duration: duration, trimRange: nil, end: end)
         player.play()
     }
-    func showFinished(_ path: String, thumbnail: LoomPixelImage?) {
+    func showFinished(_ path: String) {
         removePausedPlayer()?.removeFromSuperlayer()
         capture?.removeFromSuperlayer()
         finishedPlayer.set(data: AVGifData.dataFrom(path))
         finishedPlayer.sampleBufferLayer.isHidden = false
-        placeholder.contents = thumbnail
-        ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInEaseOut).updateAlpha(layer: placeholder, alpha: 0)
     }
     func seekPreview(range: Range<Double>?, to seconds: Double, play: Bool) {
         guard let player = paused?.player, let duration = paused?.duration else { return }

@@ -136,10 +136,6 @@ enum L {
         static func couldNotOpenBot(_ p1: String) -> String { Localization.translate(key: "CrashReport.CouldNotOpenBot", hash: 0xc1de36c5475ae669, [p1]) }
     }
 
-    enum editAccount {
-        static var logout: String { Localization.translate(key: "EditAccount.Logout", hash: 0x452598b2998a54ef) }
-    }
-
     enum error {
         static var anError: String { Localization.translate(key: "Error.AnError", hash: 0x02baddfb944750ae) }
     }
@@ -355,12 +351,6 @@ enum L {
 
     enum stars {
         static var youHaveEnough: String { Localization.translate(key: "Stars.YouHaveEnough", hash: 0xf5ea18e7c9b4d0c9) }
-    }
-
-    enum statusBar {
-        static var activate: String { Localization.translate(key: "StatusBar.Activate", hash: 0x5b4099d2c34aecfd) }
-        static var hide: String { Localization.translate(key: "StatusBar.Hide", hash: 0x50bf7ff1b91ab585) }
-        static var quit: String { Localization.translate(key: "StatusBar.Quit", hash: 0x7e10ac13536db748) }
     }
 
     enum storiesHooksInstall {

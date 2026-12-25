@@ -2,19 +2,27 @@ import DocumentRecords
 import Foundation
 import LoomWireBytes
 
-struct PortableIcon {
+public struct PortableIcon {
     private static let png: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
-    private static let ico: [UInt8] = [0, 0, 1, 0]
+    public static let icoSignature: [UInt8] = [0, 0, 1, 0]
     private let data: Data
 
-    init?(_ data: Data) {
-        guard data.starts(with: Self.png) || data.starts(with: Self.ico) else { return nil }
+    public init?(_ data: Data) {
+        guard data.starts(with: Self.png) || data.starts(with: Self.icoSignature) else { return nil }
         self.data = data
     }
 
-    func preview(fitting size: CGSize?, pixelLimit: Int) -> DocumentImagePreview? {
-        guard data.starts(with: Self.ico) else { return IconPNG(Array(data), pixelLimit: pixelLimit)?.preview(size) }
-        guard let entry = frame(fitting: size), entry.width * entry.height <= pixelLimit else { return nil }
+    public var count: Int {
+        guard data.starts(with: Self.icoSignature) else { return 1 }
+        guard data.count >= 6 else { return 0 }
+        let count = Int(LoomWireBytes.word(data, at: data.startIndex + 4, as: UInt16.self))
+        return 6 + count * 16 <= data.count ? count : 0
+    }
+
+    public func preview(fitting size: CGSize?, pixelLimit: Int, frameIndex: Int? = nil) -> DocumentImagePreview? {
+        if let frameIndex, !(0 ..< count).contains(frameIndex) { return nil }
+        guard data.starts(with: Self.icoSignature) else { return IconPNG(Array(data), pixelLimit: pixelLimit)?.preview(size) }
+        guard let entry = frame(fitting: size, requested: frameIndex), entry.width * entry.height <= pixelLimit else { return nil }
         let bytes = data[entry.range]
         if bytes.starts(with: Self.png) {
             return IconPNG(Array(bytes), pixelLimit: pixelLimit, frame: entry.size)?.preview(size)
@@ -28,7 +36,7 @@ struct PortableIcon {
         let width, height, depth: Int
         let range: Range<Int>
         let header: Int, alpha: Alpha
-        var size: CGSize { CGSize(width: width, height: height) }
+        var size: CGSize { CGSize(width: CGFloat(width), height: CGFloat(height)) }
 
         func rank(for target: CGSize?) -> (Int, Int, Int) {
             let fits = target.map { size.width >= $0.width && size.height >= $0.height } ?? false
@@ -36,13 +44,13 @@ struct PortableIcon {
         }
     }
 
-    private func frame(fitting size: CGSize?) -> Frame? {
+    private func frame(fitting size: CGSize?, requested: Int?) -> Frame? {
+        let count = self.count
+        guard count > 0 else { return nil }
         let start = data.startIndex
-        guard data.count >= 6 else { return nil }
-        let count = Int(LoomWireBytes.word(data, at: start + 4, as: UInt16.self))
         let directory = 6 + count * 16
-        guard directory <= data.count else { return nil }
         var best: Frame?
+        var frames: [Frame] = []
         for offset in stride(from: start + 6, to: start + directory, by: 16) {
             let length = Int(LoomWireBytes.word(data, at: offset + 8, as: UInt32.self))
             let position = Int(LoomWireBytes.word(data, at: offset + 12, as: UInt32.self))
@@ -61,9 +69,16 @@ struct PortableIcon {
                 alpha = mode
             }
             let frame = Frame(width: width, height: height, depth: depth, range: range, header: header, alpha: alpha)
-            if best.map({ frame.rank(for: size) < $0.rank(for: size) }) ?? true { best = frame }
+            if requested != nil {
+                frames.append(frame)
+            } else if best.map({ frame.rank(for: size) < $0.rank(for: size) }) ?? true {
+                best = frame
+            }
         }
-        return best
+        guard let requested else { return best }
+        guard frames.count == count else { return nil }
+        frames.sort { $0.rank(for: nil) < $1.rank(for: nil) }
+        return frames[requested]
     }
 
     private func extendedBitmap(_ bytes: Data, header: Int, width: Int, height: Int) -> Alpha? {
@@ -144,6 +159,6 @@ struct IconPixels {
     }
 
     func preview(_ size: CGSize?) -> DocumentImagePreview {
-        DocumentImagePreview(data: Data(bytes), width: width, height: height, size: size ?? CGSize(width: width, height: height))
+        DocumentImagePreview(data: Data(bytes), width: width, height: height, size: size ?? CGSize(width: CGFloat(width), height: CGFloat(height)))
     }
 }
