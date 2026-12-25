@@ -37,12 +37,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14951 | Legend | 208 | 122 | 2818 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12694 | Legend | 751 | 116 | 1401 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 15294 | Legend | 208 | 122 | 3161 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12794 | Legend | 751 | 116 | 1501 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@vedma1337](https://github.com/vedma1337) | 6245 | Legend | 159 | 41 | 1543 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 6235 | Legend | 113 | 69 | 248 |
+| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6311 | Legend | 113 | 69 | 324 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 6245 | Legend | 159 | 41 | 1543 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@markovvii](https://github.com/markovvii) | 3555 | Legend | 63 | 35 | 221 |
@@ -71,7 +71,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 33 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1353 | Legend | 31 | 12 | 31 |
-| 35 | [@vezmenov](https://github.com/vezmenov) | 1320 | Legend | 41 | 7 | – |
+| 35 | [@vezmenov](https://github.com/vezmenov) | 1345 | Legend | 41 | 7 | 25 |
 | 36 | [@le-sanzhar](https://github.com/le-sanzhar) | 1294 | Legend | 20 | 10 | 319 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
@@ -82,8 +82,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 46 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
-| 47 | [@v0id-core](https://github.com/v0id-core) | 824 | Legend | 36 | 6 | 16 |
+| 46 | [@v0id-core](https://github.com/v0id-core) | 828 | Legend | 37 | 6 | 16 |
+| 47 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
 | 48 | [@tkorsi](https://github.com/tkorsi) | 820 | Legend | 14 | 10 | 3 |
 | 49 | [@TheStalin1](https://github.com/TheStalin1) | 818 | Legend | 73 | 3 | 48 |
 | 50 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
@@ -94,10 +94,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 56 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 57 | [@govbss-spec](https://github.com/govbss-spec) | 667 | Legend | 17 | 7 | 6 |
-| 58 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
-| 59 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 60 | [@larrymandes](https://github.com/larrymandes) | 623 | Legend | 33 | 2 | 29 |
-| 61 | [@VolokhMike](https://github.com/VolokhMike) | 619 | Legend | 8 | 5 | 183 |
+| 58 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
+| 59 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
+| 60 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 61 | [@larrymandes](https://github.com/larrymandes) | 623 | Legend | 33 | 2 | 29 |
 | 62 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 63 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 64 | [@gulldan](https://github.com/gulldan) | 614 | Legend | 8 | 6 | 113 |
