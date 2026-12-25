@@ -51,7 +51,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2598 | Legend | 60 | 24 | 57 |
 | 13 | [@amrual](https://github.com/amrual) | 2377 | Legend | 37 | 10 | 976 |
 | 14 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 15 | [@adirov](https://github.com/adirov) | 2241 | Legend | 33 | 21 | 228 |
+| 15 | [@adirov](https://github.com/adirov) | 2256 | Legend | 34 | 21 | 228 |
 | 16 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 17 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 18 | [@scarexx](https://github.com/scarexx) | 2082 | Legend | 71 | 23 | 154 |
