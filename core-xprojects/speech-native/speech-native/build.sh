@@ -117,6 +117,7 @@ if [ "$(uname -s)" != Darwin ]; then
         LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_sp/g' "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
     else
         cp "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+        objcopy --weaken-symbol=rust_eh_personality "$BUILD_DIR/$LIBRARY"
     fi
     echo "speech-native artifacts updated in $BUILD_DIR"
     exit 0
