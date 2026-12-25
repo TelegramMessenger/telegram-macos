@@ -126,7 +126,8 @@ if portableOnly {
             .executableTarget(name: "WidgetServiceProbe", dependencies: shared, path: "Tests/WidgetServiceProbe"),
             .testTarget(
                 name: "WidgetRenderProcessTests",
-                dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")],
+                dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+                                        .product(name: "WidgetSandbox", package: "WidgetSandbox")],
                 path: "Tests/WidgetRenderProcessTests"),
         ]
     } else {

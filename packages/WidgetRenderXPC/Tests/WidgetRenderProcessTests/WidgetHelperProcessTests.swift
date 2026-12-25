@@ -3,6 +3,7 @@ import IsolatedProcess
 import IsolatedServiceChecks
 import PlatformServices
 import WidgetRenderContract
+import WidgetSandbox
 import XCTest
 @testable import WidgetRenderXPC
 
@@ -15,6 +16,23 @@ private final class Surface: PlatformSurface {
     var isMoving: Bool { false }
     var parentSurface: PlatformSurface? { nil }
     var childSurfaces: [PlatformSurface] { [] }
+}
+
+private final class Frame: PlatformFrameSurface {
+    let width = 32, height = 32, bytesPerRow = 144, bytesPerElement = 4, planeCount = 0
+    let pixelFormat: UInt32 = 0x42475241
+    let isInUse = false
+    let bytes = Data((0 ..< 144 * 32).map { UInt8(truncatingIfNeeded: $0) })
+    var allocationSize: Int { bytes.count }
+
+    func copyBytes(offset: Int, count: Int) -> Data? { bytes.subdata(in: offset ..< offset + count) }
+    func readOnlyBytes(count: Int) -> Data? { copyBytes(offset: 0, count: count) }
+    func zeroBytes(offset: Int, count: Int) -> Bool { false }
+    func writeBytes(_ data: Data, range: Range<Int>, at offset: Int) -> Bool { false }
+    func writeRows(_ data: Data, from sourceOffset: Int, sourceRow: Int, rowBytes: Int, rows: Int, at offset: Int, targetRow: Int) -> Bool { false }
+    func planes<Plane>(_ make: (_ width: Int, _ height: Int, _ bytesPerRow: Int, _ bytesPerElement: Int, _ offset: Int) -> Plane) -> [Plane]? { nil }
+    func removeAllAttachments() {}
+    func tagSRGB() {}
 }
 
 private final class Host: PlatformRemoteWidgetHost {
@@ -84,6 +102,21 @@ final class WidgetHelperProcessTests: XCTestCase {
             if kind == "probe", detail == "open" { answered.fulfill() }
         }
         wait(for: [answered], timeout: 20)
+    }
+
+    func testASnapshotIsAPictureOfTheShownFrame() {
+        let renderer = renderer(theme: "light", programs: programs, host: Host())
+        defer { renderer.destroy() }
+        let frame = Frame()
+        var answers: [WidgetSandbox.PlatformImage?] = []
+        renderer.snapshot { image in answers.append(image) }
+        renderer.receiver.surface(0, surface: frame)
+        renderer.receiver.frame(1, slot: 0, width: 32, height: 32, top: 0, sizes: 0)
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while renderer.framesShown == 0, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        renderer.snapshot { image in answers.append(image) }
+        XCTAssertEqual(answers.map { $0.map { [$0.width, $0.height] } }, [nil, [32, 32]])
+        XCTAssertEqual(answers.last??.pixels, Data((0 ..< 32).flatMap { frame.bytes[$0 * 144 ..< $0 * 144 + 128] }))
     }
 
     func testThereIsNoWidgetRendererWithoutAWidgetService() {

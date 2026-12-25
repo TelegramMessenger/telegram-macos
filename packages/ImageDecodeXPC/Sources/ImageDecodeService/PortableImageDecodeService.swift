@@ -5,13 +5,19 @@ import ImageDecodeTransport
 import PlatformServices
 import Svg
 
+extension ImageDecodeTransport.ImageDecodeOptions: ImageDecodeCore.ImageDecodeSessionOptions {}
+
 enum PortableImageDecodeService {
+    private static let pool = ImageDecodeSessionPool(memory: ImageDecodeWorkingSet.sharedBudget, maximumBytes: 384 * 1024 * 1024, expiryQueue: DispatchQueue(label: "ImageDecode.session-expiry", qos: .utility))
+    private static let sessions = ImageDecodeSourceSessions { ImageDecodeSourceSession<AnimatedPicture, ImageDecodeOptions>(pool: pool, clock: { ProcessInfo.processInfo.systemUptime }) { data, _ in try AnimatedPicture(data) } }
+
     static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
         if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }
         let workingSet = ImageDecodeWorkingSet()
         do {
             try workingSet.reserve(request.payload.count)
             guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions else { return .failure(.malformedInput) }
+            sessions.end(decode.endedSessions)
             let colorSpace = decode.profile.flatMap { ImageDecodeColorSpace(iccData: $0) }
             guard decode.profile == nil || colorSpace != nil else { return .failure(.malformedInput) }
             var reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
@@ -50,10 +56,13 @@ enum PortableImageDecodeService {
 
     private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
         let options = request.options
-        guard let header = ImageDecodeFileHeader(request.source), !header.isAnimated, options.frameIndex == 0,
+        guard let header = ImageDecodeFileHeader(request.source) else { return nil }
+        if header.isAnimated { return try animation(request, header: header, workingSet: workingSet) }
+        guard options.frameIndex == 0, !options.gifSession,
               header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
               let maximum = ImageDecodeLimits.thumbnailMaximum(width: header.width, height: header.height, requested: options.maxPixelSize) else { return nil }
         var reply = described(header.kind.rawValue, width: header.width, height: header.height, orientation: header.orientation)
+        if header.kind == .webP { reply.properties["duration"] = NSNumber(value: 0) }
         if options.probeOnly { return reply }
         let ratio = min(1, Double(maximum) / Double(max(header.width, header.height)))
         let outputBytes = (Int(Double(header.width) * ratio) + 16) * (Int(Double(header.height) * ratio) + 16) * 4
@@ -66,6 +75,44 @@ enum PortableImageDecodeService {
         header.hideBlocks(in: &source, exceptFirstEXIF: isThumbnail && options.transform && header.orientation != 1)
         guard let picture = PictureDecoder.decode(source, pixelCount: pixelCount, maximumSide: maximum) else { return nil }
         return raster(picture, reply: reply, opaque: !header.hasAlpha, options: options)
+    }
+
+    private static func animation(_ request: ImageDecodeRequest, header: ImageDecodeFileHeader, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options, animation: AnimatedPicture
+        guard ImageDecodeLimits.validOutput(width: header.width, height: header.height), header.kind == .webP || options.format != .webP,
+              header.kind == .webP ? !options.gifSession : !options.webPSession else { return nil }
+        if request.session != 0, options.gifSession || options.webPSession {
+            switch sessions.session(request.session).source(data: request.source, options: options) {
+            case let .ready(value): animation = value
+            case .busy: throw ImageDecodeWorkingSet.Failure.busy
+            case .invalid: return nil
+            }
+        } else {
+            guard let value = try AnimatedPicture(request.source), let shape = value.shape(isWebP: header.kind == .webP, inputBytes: request.source.count) else { return nil }
+            try workingSet.reserve(shape.retainedBytes)
+            animation = value
+        }
+        guard animation.lock.try() || animation.lock.lock(before: Date(timeIntervalSinceNow: 0.25)) else { throw ImageDecodeWorkingSet.Failure.busy }
+        defer {
+            animation.opening = nil
+            animation.lock.unlock()
+        }
+        guard request.profile == nil || options.probeOnly || animation.canConvert(inputBytes: request.source.count, maximumSide: options.maxPixelSize) else { return nil }
+        do {
+            try workingSet.reserve(animation.neededBytes(inputBytes: request.source.count, probeOnly: options.probeOnly))
+        } catch {
+            if animation.isNew { sessions.end([request.session]) }
+            throw error
+        }
+        guard ImageDecodeLimits.validFrame(options.frameIndex, count: animation.durations.count) else { return nil }
+        var reply = described(header.kind.rawValue, width: header.width, height: header.height, orientation: header.orientation)
+        reply.properties["Orientation"] = nil
+        reply.count = animation.durations.count
+        let duration = NSNumber(value: animation.durations[options.frameIndex])
+        if header.kind == .webP { reply.properties["duration"] = duration } else { reply.properties["{GIF}"] = ["UnclampedDelayTime": duration] }
+        if options.probeOnly { return reply }
+        guard let picture = animation.frame(options.frameIndex, of: request.source, maximumSide: options.maxPixelSize) else { return nil }
+        return raster(picture, reply: reply, opaque: false, options: options)
     }
 
     private static func raster(_ picture: PlatformImage, reply: ImageDecodeReply, opaque: Bool, options: ImageDecodeOptions) -> ImageDecodeReply? {

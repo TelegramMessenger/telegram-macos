@@ -70,6 +70,25 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
         }
     }
 
+    func testReadsAnimations() throws {
+        for version in ["GIF87a", "GIF89a"] {
+            let gif = try XCTUnwrap(ImageDecodeFileHeader(Data(version.utf8) + [64, 1, 240, 0]))
+            XCTAssertEqual([gif.width, gif.height], [320, 240])
+            XCTAssertEqual([gif.kind == .gif, gif.isAnimated], [true, true])
+            XCTAssertNil(ImageDecodeFileHeader(Data(version.utf8) + [64, 1, 240]))
+        }
+        XCTAssertNil(ImageDecodeFileHeader(Data("GIF88a".utf8) + [64, 1, 240, 0]))
+        func film(_ milliseconds: [Int]) -> ImageDecodeFileHeader? {
+            let frames = milliseconds.map { Data("ANMF".utf8) + [16, 0, 0, 0] + Data(count: 12) + [UInt8($0 & 255), UInt8($0 >> 8), 0, 0] }.joined(), count = 22 + frames.count
+            return ImageDecodeFileHeader(Data("RIFF".utf8) + [UInt8(count & 255), UInt8(count >> 8 & 255), UInt8(count >> 16), 0] + Data("WEBPVP8X".utf8) + [10, 0, 0, 0, 2, 0, 0, 0, 63, 0, 0, 31, 0, 0] + frames)
+        }
+        let webP = try XCTUnwrap(film([40, 1, 1000]))
+        XCTAssertEqual(webP.frameDurations, [0.04, 0.001, 1])
+        XCTAssertEqual([webP.isAnimated, webP.largestFrameBytes == 16], [true, true])
+        XCTAssertEqual(film(Array(repeating: 40, count: 4096))?.frameDurations.count, 4096)
+        XCTAssertNil(film(Array(repeating: 40, count: 4097)))
+    }
+
     func testRejectsWebPWhoseCanvasAndPictureDifferInSize() throws {
         func picture(_ width: UInt8, _ height: UInt8, length: UInt8 = 10) -> Data { Data("VP8 ".utf8) + [length, 0, 0, 0, 0x30, 0, 0, 0x9d, 1, 0x2a, width, 0, height, 0] }
         XCTAssertEqual(ImageDecodeFileHeader(webP(picture(64, 32)))?.isAnimated, false)
