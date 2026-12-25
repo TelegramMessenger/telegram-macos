@@ -92,8 +92,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
-            ] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]),
-            path: "Tests/InstantPageUITests",
-            exclude: portableOnly ? ["InstantPageGifFocusTests.swift", "InstantPageStackTests.swift", "InstantPageWebEmbedLockdownTests.swift"] : []),
+            ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [.product(name: "PlatformMac", package: "PlatformMac")]),
+            path: "Tests/InstantPageUITests"),
     ])
 )

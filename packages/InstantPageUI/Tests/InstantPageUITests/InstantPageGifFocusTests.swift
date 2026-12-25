@@ -1,4 +1,3 @@
-import Cocoa
 import Foundation; import LoomCore; import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -9,20 +8,19 @@ import XCTest
 final class InstantPageGifFocusTests: XCTestCase {
     private var previous: PlatformServicing!
     private var windows: HeadlessWindows!
-    private var first: NSWindow!
-    private var second: NSWindow!
-    private var host: NSView!
+    private var first: ReaderTestWindow!
+    private var second: ReaderTestWindow!
+    private var host: LoomHostView!
     private var file: URL!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        _ = NSApplication.shared
         previous = Platform.current
         windows = HeadlessWindows()
         Platform.install(Platform.headless(windows: windows))
         first = makeWindow()
         second = makeWindow()
-        host = NSView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        host = LoomHostView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         try Data().write(to: file)
     }
@@ -33,9 +31,8 @@ final class InstantPageGifFocusTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: .borderless, backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+    private func makeWindow() -> ReaderTestWindow {
+        let window = makeReaderWindow(CGSize(width: 40, height: 40))
         windows.update(window) { $0 = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true) }
         return window
     }
@@ -47,7 +44,7 @@ final class InstantPageGifFocusTests: XCTestCase {
     func testPlaybackFollowsFocusAndPlayabilityOnly() throws {
         first.contentView?.addSubview(host)
         let gif = try makeLayer()
-        gif.hosted(in: host)
+        gif.attached(to: host)
         XCTAssertNil(gif.playing)
         gif.setPlayable(true)
         XCTAssertNotNil(gif.playing)
@@ -75,14 +72,14 @@ final class InstantPageGifFocusTests: XCTestCase {
     func testTheOldWindowCannotRestartPlaybackAfterMovingOrDetaching() throws {
         first.contentView?.addSubview(host)
         let gif = try makeLayer()
-        gif.hosted(in: host)
+        gif.attached(to: host)
         gif.setPlayable(true)
-        gif.hosted(in: host)
+        gif.attached(to: host)
         XCTAssertEqual(windows.observationCount, 1)
 
         windows.update(second) { $0.isKey = false }
         second.contentView?.addSubview(host)
-        gif.hosted(in: host)
+        gif.attached(to: host)
         XCTAssertNil(gif.playing)
         XCTAssertEqual(windows.observationCount(of: first), 0)
         XCTAssertEqual(windows.observationCount(of: second), 1)
@@ -93,8 +90,8 @@ final class InstantPageGifFocusTests: XCTestCase {
         XCTAssertNotNil(gif.playing)
 
         host.removeFromSuperview()
-        gif.hosted(in: nil)
-        gif.hosted(in: nil)
+        gif.attached(to: nil)
+        gif.attached(to: nil)
         XCTAssertNil(gif.playing)
         XCTAssertEqual(windows.observationCount, 0)
         for window in [first!, second!] {
@@ -104,7 +101,7 @@ final class InstantPageGifFocusTests: XCTestCase {
         XCTAssertNil(gif.playing)
 
         first.contentView?.addSubview(host)
-        gif.hosted(in: host)
+        gif.attached(to: host)
         XCTAssertNotNil(gif.playing)
         XCTAssertEqual(windows.observationCount(of: first), 1)
     }
@@ -112,7 +109,7 @@ final class InstantPageGifFocusTests: XCTestCase {
     func testClosingTheWindowAndReleasingTheLayerLeaveNoObservation() throws {
         first.contentView?.addSubview(host)
         var gif: InstantPageGifLayer? = try makeLayer()
-        gif?.hosted(in: host)
+        gif?.attached(to: host)
         gif?.setPlayable(true)
         windows.close(first)
         XCTAssertNil(gif?.playing)
