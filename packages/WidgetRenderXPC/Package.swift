@@ -3,6 +3,23 @@
 import PackageDescription
 import Foundation
 
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+var clientDependencies: [Target.Dependency] = [
+    "WidgetRenderContract",
+    .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "LoomAssetWire", package: "Loom"),
+    .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+    .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
+]
+if !portableOnly {
+    clientDependencies.append(.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])))
+}
+
 let package = Package(
     name: "WidgetRenderXPC",
     platforms: [.macOS(.v10_13)],
@@ -36,13 +53,7 @@ let package = Package(
             path: "Sources/WidgetRenderCore"),
         .target(
             name: "WidgetRenderXPC",
-            dependencies: [
-                "WidgetRenderContract",
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomAssetWire", package: "Loom"),
-                .product(name: "WidgetSandbox", package: "WidgetSandbox"),
-                .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
-            ],
+            dependencies: clientDependencies,
             path: "Sources/WidgetRenderXPC"),
         .target(
             name: "WidgetRenderServer",
@@ -88,12 +99,6 @@ let package = Package(
     ]
 )
 
-#if os(macOS)
-let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
 if portableOnly {
     package.dependencies.removeAll { ["PlatformMac", "twidget"].contains($0.name) }
     package.products.removeAll { $0.name == "WidgetRenderServer" }
@@ -106,7 +111,18 @@ if portableOnly {
         package.dependencies.removeAll { ["Loom", "WidgetSandbox"].contains($0.name) }
         package.products.removeAll { $0.name == "WidgetRenderXPC" }
         package.targets.removeAll { $0.name == "WidgetRenderXPC" }
+    } else {
+#if os(Linux)
+        package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+        let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+        let shared: [Target.Dependency] = ["WidgetRenderContract", process, .product(name: "PlatformServices", package: "PlatformServices")]
+        package.targets += [
+            .executableTarget(name: "WidgetServiceProbe", dependencies: shared, path: "Tests/WidgetServiceProbe"),
+            .testTarget(
+                name: "WidgetRenderProcessTests",
+                dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")],
+                path: "Tests/WidgetRenderProcessTests"),
+        ]
+#endif
     }
-} else {
-    package.targets.first { $0.name == "WidgetRenderXPC" }?.dependencies.append(.product(name: "PlatformMac", package: "PlatformMac"))
 }
