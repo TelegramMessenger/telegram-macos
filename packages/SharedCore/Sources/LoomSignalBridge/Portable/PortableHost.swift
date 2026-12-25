@@ -348,6 +348,7 @@ final class PortableHosts: HostProvider {
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool {
         guard let layer = layer as? SimpleLayer, let surface = (host as? LoomHostView)?.layer else { return false }
         layer.frame = host.bounds
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         surface.addSublayer(layer)
         return true
     }

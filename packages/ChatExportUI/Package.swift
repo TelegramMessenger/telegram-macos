@@ -97,7 +97,7 @@ if Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
     chatExport.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
     chatExport.exclude = [
         "ChatExportHtmlWriter.swift", "ChatExportManager.swift", "ChatExportSelection.swift",
-        "EncryptedExportSupport.swift", "ExportJsonWriter.swift",
+        "EncryptedExportSupport.swift", "ExportFileSaver.swift", "ExportJsonWriter.swift",
     ]
     chatExportTests.dependencies = ["ChatExport"]
     chatExportTests.path = "Tests/ChatExportTests/Overview"
