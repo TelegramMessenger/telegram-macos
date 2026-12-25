@@ -411,6 +411,9 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
         XCTAssertNil(decode(client, PictureSample.bmp).result)
         XCTAssertNil(decode(client, PictureSample.photoshop(width: 64, height: 32)).result)
+        let exr = makeOpenEXR(width: 8, height: 8, compression: 0)
+        XCTAssertNil(decode(client, exr).result)
+        XCTAssertNil(decode(client, exr, ImageDecodeOptions(probeOnly: true)).result)
         let rle = compressedBitmap(8, [3, 1, 0, 1])
         XCTAssertNil(decode(client, rle).result)
         XCTAssertNil(decode(client, rle, ImageDecodeOptions(probeOnly: true)).result)
@@ -484,6 +487,566 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
         try assertCorners(decode(client, PictureSample.photoshop(width: 8000, height: 8000), ImageDecodeOptions(maxPixelSize: 100)).result?.raster, "a large file", within: 0)
         XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAnOpenEXRFileComesThroughTheClient() throws {
+        let client = makeClient(), type = "com.ilm.openexr-image"
+        let lavcEXR = try XCTUnwrap(Data(base64Encoded: "di8xAQIAAABjaGFubmVscwBjaGxpc3QASQAAAEEAAgAAAAAAAAABAAAAAQAAAEIAAgAAAAAAAAABAAAAAQAAAEcAAgAAAAAAAAABAAAAAQAAAFIAAgAAAAAAAAABAAAAAQAAAABjb21wcmVzc2lvbgBjb21wcmVzc2lvbgABAAAAA2RhdGFXaW5kb3cAYm94MmkAEAAAAAAAAAAAAAAAPwAAAB8AAABkaXNwbGF5V2luZG93AGJveDJpABAAAAAAAAAAAAAAAD8AAAAfAAAAbGluZU9yZGVyAGxpbmVPcmRlcgABAAAAAHNjcmVlbldpbmRvd0NlbnRlcgB2MmYACAAAAAAAAAAAAAAAc2NyZWVuV2luZG93V2lkdGgAZmxvYXQABAAAAAAAgD9mcmFtZXNQZXJTZWNvbmQAcmF0aW9uYWwACAAAABkAAAABAAAAZ2FtbWEAZmxvYXQABAAAAAAAgD93cml0ZXIAc3RyaW5nAAQAAABsYXZjAIsBAAAAAAAARAIAAAAAAAAAAAAAsQAAAHic1dABDQAwDMOwUTuzMRu1w4jsEqgyE1uc3k//X9P76f9rej/9f03vp/+v6f30/zW9n/6/pvfT/9f0fvr/mt5P/1/T++n/a3o//X9N76f/r+n99P81vZ/+v6b30//X9H732i1O76f/r+n99P81vZ/+v6b30//X9H76/5reT/9f0/vp/2t6P/1/Te+n/6/p/fT/Nb2f/r+m99P/1/R++v+a3k//X9P76f9rZ/f7qpUA6RAAAACwAAAAeJzl0UENACAQxECs4QxnWEMEj8mlXQFNumvFOZ9M99fR/bW/ju6v/XV0f+2vo/trfx3dX/vr6P7aX0f31/46ur/219H9tb+O7q/9dXR/7a+j+2t/Hd1f++vo/tpfR/fX/rvb++0/3V+f7q/99en+2l+f7q/99en+2l+f7q/99en+2l+f7q/99en+2l+f7q/99en+2l+f7q/99en+2l+f7q/99en+2l/faf//AF6dAOw="))
+        let lavc = try XCTUnwrap(decode(client, lavcEXR).result)
+        XCTAssertEqual([lavc.raster?.width, lavc.raster?.height, lavc.orientation, lavc.frameCount], [64, 32, 1, 1])
+        XCTAssertEqual(lavc.originalSize, CGSize(width: 64, height: 32))
+        XCTAssertEqual(lavc.typeIdentifier, type)
+        try assertCorners(lavc.raster, "lavc zip16", within: 0)
+
+        let probe = try XCTUnwrap(decode(client, lavcEXR, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual(probe.typeIdentifier, type)
+        XCTAssertEqual(probe.originalSize, CGSize(width: 64, height: 32))
+        XCTAssertEqual(probe.orientation, 1)
+
+        let small = try XCTUnwrap(decode(client, lavcEXR, ImageDecodeOptions(maxPixelSize: 16)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [16, 8])
+        try assertCorners(small, "resized EXR", within: 2)
+
+        var p3 = ImageDecodeOptions(maxPixelSize: 64)
+        p3.displayColorSpace = .displayP3
+        let p3Raster = try XCTUnwrap(decode(client, lavcEXR, p3).result?.raster)
+        XCTAssertEqual(p3Raster.pixels?.colorSpace, PlatformColorSpace.displayP3)
+        XCTAssertEqual(p3Raster.pixels?.premultipliedRGBA, try XCTUnwrap(lavc.raster?.pixels?.converted(to: .displayP3)).premultipliedRGBA)
+
+        let done = expectation(description: "import exr")
+        DispatchQueue.global().async {
+            if case let .decoded(importedImage, importedType)? = isolatedImportFile(data: lavcEXR, compress: true, client: client) {
+                XCTAssertEqual([importedImage.width, importedImage.height], [64, 32])
+                XCTAssertEqual(importedType, type)
+            } else {
+                XCTFail("EXR not imported")
+            }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 30)
+
+        for (name, compression, pixelType) in [("none half", UInt8(0), Int32(1)), ("rle half", 1, 1), ("zips half", 2, 1), ("zip half", 3, 1),
+                                               ("pxr24 half", 5, 1), ("pxr24 float", 5, 2), ("pxr24 uint", 5, 0), ("zip uint", 3, 0)] {
+            let file = makeOpenEXR(width: 64, height: 32, compression: compression, pixelType: pixelType)
+            let decoded = try XCTUnwrap(decode(client, file).result, name)
+            XCTAssertEqual(decoded.typeIdentifier, type, name)
+            XCTAssertEqual([decoded.raster?.width, decoded.raster?.height], [64, 32], name)
+            try assertCorners(decoded.raster, name, within: 1)
+        }
+
+        let decreasing = makeOpenEXR(width: 32, height: 32, compression: 3, pixelType: 1, lineOrder: 1)
+        try assertCorners(decode(client, decreasing).result?.raster, "decreasing Y", within: 1)
+
+        let alphaFile = makeOpenEXR(width: 32, height: 32, compression: 3, pixelType: 1, alpha: 0.5)
+        try assertCorners(decode(client, alphaFile).result?.raster, "premultiplied alpha",
+                          [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]], within: 1)
+
+        let gray = try XCTUnwrap(decode(client, makeOpenEXRGray(width: 16, height: 16, yValue: 0.2158605, alpha: nil)).result?.raster)
+        XCTAssertEqual(try pixel(gray, 8, 8), [128, 128, 128, 255])
+        let grayAlpha = try XCTUnwrap(decode(client, makeOpenEXRGray(width: 16, height: 16, yValue: 0.5, alpha: 0.5)).result?.raster)
+        XCTAssertEqual(try pixel(grayAlpha, 8, 8), [128, 128, 128, 128])
+
+        let specials = try XCTUnwrap(decode(client, makeOpenEXRSpecialHalfs()).result?.raster)
+        XCTAssertEqual(try pixel(specials, 0, 0), [0, 0, 0, 255])
+        XCTAssertEqual(try pixel(specials, 1, 0), [0, 0, 0, 255])
+        XCTAssertEqual(try pixel(specials, 2, 0), [255, 255, 255, 255])
+        XCTAssertEqual(try pixel(specials, 3, 0), [255, 255, 255, 255])
+
+        let windowed = try XCTUnwrap(decode(client, makeOpenEXR(width: 8, height: 8, compression: 2, pixelType: 1, alpha: 1.0,
+                                                                dataOrigin: (4, 4), displayWindow: (0, 0, 15, 15))).result?.raster)
+        XCTAssertEqual([windowed.width, windowed.height], [16, 16])
+        XCTAssertEqual(try pixel(windowed, 1, 1), [0, 0, 0, 0])
+        XCTAssertEqual(try pixel(windowed, 5, 5), Self.red)
+        XCTAssertEqual(try pixel(windowed, 10, 10), Self.white)
+
+        let clipped = try XCTUnwrap(decode(client, makeOpenEXR(width: 16, height: 16, compression: 0, pixelType: 1,
+                                                               dataOrigin: (-4, -4), displayWindow: (0, 0, 7, 7))).result?.raster)
+        XCTAssertEqual([clipped.width, clipped.height], [8, 8])
+        XCTAssertEqual(try pixel(clipped, 0, 0), Self.red)
+        XCTAssertEqual(try pixel(clipped, 7, 7), Self.white)
+
+        for (name, levelMode, roundingMode) in [("tiled one level", UInt8(0), UInt8(0)), ("tiled mipmap down", 1, 0), ("tiled mipmap up", 1, 1)] {
+            let tiled = makeOpenEXRTiled(width: 20, height: 14, tileWidth: 8, tileHeight: 8, compression: 3, levelMode: levelMode, roundingMode: roundingMode)
+            let raster = try XCTUnwrap(decode(client, tiled).result?.raster, name)
+            XCTAssertEqual([raster.width, raster.height], [20, 14], name)
+            try assertCorners(raster, name, within: 1)
+        }
+
+        let longNameFile = makeOpenEXR(width: 16, height: 16, compression: 0, pixelType: 1, longNames: true)
+        try assertCorners(decode(client, longNameFile).result?.raster, "long names", within: 1)
+
+        var gifOptions = ImageDecodeOptions(), webPOptions = ImageDecodeOptions()
+        gifOptions.gifSession = true
+        webPOptions.webPSession = true
+        for options in [ImageDecodeOptions(format: .pluginPNG), ImageDecodeOptions(format: .webP), ImageDecodeOptions(frameIndex: 1), gifOptions, webPOptions] {
+            XCTAssertNil(decode(client, lavcEXR, options).result)
+            XCTAssertFalse(client.isPayloadPoisoned(lavcEXR))
+        }
+
+        var badVersion = lavcEXR
+        badVersion[4] = 3
+        var deepFlag = lavcEXR
+        deepFlag[5] = 0x08
+        var multiPartFlag = lavcEXR
+        multiPartFlag[5] = 0x10
+        var reservedFlag = lavcEXR
+        reservedFlag[5] = 0x01
+        let unsupportedPIZ = makeOpenEXR(width: 8, height: 8, compression: 4)
+        for invalid in [badVersion, deepFlag, multiPartFlag, reservedFlag, unsupportedPIZ, Data([0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0, 0])] {
+            guard case .terminalFailure = decode(client, invalid) else { return XCTFail("accepted invalid EXR") }
+            XCTAssertFalse(client.isPayloadPoisoned(invalid))
+        }
+
+        for index in stride(from: 0, to: min(lavcEXR.count, 320), by: 5) {
+            var damaged = lavcEXR
+            damaged[index] ^= 0xff
+            for data in [damaged, lavcEXR.prefix(index)] {
+                _ = decode(client, Data(data))
+                XCTAssertFalse(client.isPayloadPoisoned(Data(data)))
+            }
+        }
+        try assertCorners(decode(client, lavcEXR).result?.raster, "after damaged EXR")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    private func exrAppendU32(_ out: inout [UInt8], _ value: UInt32) {
+        out.append(contentsOf: [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24)])
+    }
+
+    private func exrAppendI32(_ out: inout [UInt8], _ value: Int32) {
+        exrAppendU32(&out, UInt32(bitPattern: value))
+    }
+
+    private func exrAppendU64(_ out: inout [UInt8], _ value: UInt64) {
+        exrAppendU32(&out, UInt32(truncatingIfNeeded: value))
+        exrAppendU32(&out, UInt32(truncatingIfNeeded: value >> 32))
+    }
+
+    private func exrAppendAttr(_ out: inout [UInt8], name: String, type: String, payload: [UInt8]) {
+        out.append(contentsOf: name.utf8)
+        out.append(0)
+        out.append(contentsOf: type.utf8)
+        out.append(0)
+        exrAppendU32(&out, UInt32(payload.count))
+        out.append(contentsOf: payload)
+    }
+
+    private func exrFloatToHalf(_ value: Float) -> UInt16 {
+        let bits = value.bitPattern
+        let sign = UInt16((bits >> 16) & 0x8000)
+        let exp = Int((bits >> 23) & 0xff) - 127
+        let mant = bits & 0x7fffff
+        if exp == 128 { return sign | 0x7c00 | UInt16(mant != 0 ? 1 : 0) }
+        if exp > 15 { return sign | 0x7c00 }
+        if exp < -14 { return sign }
+        return sign | UInt16((exp + 15) << 10) | UInt16(mant >> 13)
+    }
+
+    private func exrReorderAndPredict(_ raw: [UInt8]) -> [UInt8] {
+        var out = [UInt8](repeating: 0, count: raw.count)
+        let half = (raw.count + 1) / 2
+        var even = 0, odd = half
+        for i in 0 ..< raw.count {
+            if i.isMultiple(of: 2) { out[even] = raw[i]; even += 1 } else { out[odd] = raw[i]; odd += 1 }
+        }
+        if out.count > 1 {
+            var prev = Int(out[0])
+            for i in 1 ..< out.count {
+                let curr = Int(out[i])
+                out[i] = UInt8(truncatingIfNeeded: curr - prev + 128)
+                prev = curr
+            }
+        }
+        return out
+    }
+
+    private func exrCompressRLE(_ raw: [UInt8]) -> [UInt8] {
+        let data = exrReorderAndPredict(raw)
+        var out: [UInt8] = []
+        var i = 0
+        while i < data.count {
+            var run = 1
+            while i + run < data.count && run < 128 && data[i + run] == data[i] { run += 1 }
+            if run >= 3 {
+                out.append(UInt8(run - 1))
+                out.append(data[i])
+                i += run
+            } else {
+                let start = i
+                i += 1
+                while i < data.count && i - start < 128 {
+                    if i + 2 < data.count && data[i] == data[i + 1] && data[i] == data[i + 2] { break }
+                    i += 1
+                }
+                let len = i - start
+                out.append(UInt8(bitPattern: Int8(-len)))
+                out.append(contentsOf: data[start ..< i])
+            }
+        }
+        return out.count < raw.count ? out : raw
+    }
+
+    private func exrDeflateZlib(_ input: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = [0x78, 0x01]
+        var bitBuf: UInt32 = 0
+        var bitCount = 0
+        func putBits(_ value: UInt32, _ count: Int) {
+            bitBuf |= value << bitCount
+            bitCount += count
+            while bitCount >= 8 {
+                out.append(UInt8(truncatingIfNeeded: bitBuf))
+                bitBuf >>= 8
+                bitCount -= 8
+            }
+        }
+        func putMSB(_ code: UInt32, _ count: Int) {
+            var rev: UInt32 = 0
+            for b in 0 ..< count {
+                if ((code >> (count - 1 - b)) & 1) != 0 { rev |= 1 << b }
+            }
+            putBits(rev, count)
+        }
+        func putLiteral(_ byte: UInt8) {
+            if byte <= 143 { putMSB(0x30 + UInt32(byte), 8) } else { putMSB(0x190 + UInt32(byte) - 144, 9) }
+        }
+        putBits(0b011, 3)
+        var i = 0
+        while i < input.count {
+            var run = 1
+            while i + run < input.count && input[i + run] == input[i] { run += 1 }
+            putLiteral(input[i])
+            var rem = run - 1
+            while rem >= 3 {
+                if rem >= 258 {
+                    putMSB(0xc5, 8)
+                    putMSB(0, 5)
+                    rem -= 258
+                } else if rem >= 10 {
+                    putMSB(8, 7)
+                    putMSB(0, 5)
+                    rem -= 10
+                } else {
+                    putMSB(UInt32(rem - 2), 7)
+                    putMSB(0, 5)
+                    rem = 0
+                }
+            }
+            for _ in 0 ..< rem { putLiteral(input[i]) }
+            i += run
+        }
+        putMSB(0, 7)
+        if bitCount > 0 { out.append(UInt8(truncatingIfNeeded: bitBuf)) }
+        var s1: UInt32 = 1, s2: UInt32 = 0
+        for b in input {
+            s1 = (s1 + UInt32(b)) % 65521
+            s2 = (s2 + s1) % 65521
+        }
+        let adler = (s2 << 16) | s1
+        out.append(contentsOf: [UInt8(truncatingIfNeeded: adler >> 24), UInt8(truncatingIfNeeded: adler >> 16), UInt8(truncatingIfNeeded: adler >> 8), UInt8(truncatingIfNeeded: adler)])
+        return out
+    }
+
+    private func exrPackPXR24(_ raw: [UInt8], width: Int, lines: Int, channelTypes: [Int32]) -> [UInt8] {
+        var packed: [UInt8] = []
+        var src = 0
+        for _ in 0 ..< lines {
+            for pt in channelTypes {
+                if pt == 1 {
+                    var p0 = [UInt8](repeating: 0, count: width), p1 = [UInt8](repeating: 0, count: width)
+                    var prev: UInt32 = 0
+                    for x in 0 ..< width {
+                        let cur = UInt32(raw[src]) | UInt32(raw[src + 1]) << 8
+                        src += 2
+                        let diff = cur &- prev
+                        prev = cur
+                        p0[x] = UInt8(truncatingIfNeeded: diff >> 8)
+                        p1[x] = UInt8(truncatingIfNeeded: diff)
+                    }
+                    packed.append(contentsOf: p0)
+                    packed.append(contentsOf: p1)
+                } else if pt == 2 {
+                    var p0 = [UInt8](repeating: 0, count: width), p1 = [UInt8](repeating: 0, count: width), p2 = [UInt8](repeating: 0, count: width)
+                    var prev: UInt32 = 0
+                    for x in 0 ..< width {
+                        let full = UInt32(raw[src]) | UInt32(raw[src + 1]) << 8 | UInt32(raw[src + 2]) << 16 | UInt32(raw[src + 3]) << 24
+                        src += 4
+                        let cur = full >> 8
+                        let diff = cur &- prev
+                        prev = cur
+                        p0[x] = UInt8(truncatingIfNeeded: diff >> 16)
+                        p1[x] = UInt8(truncatingIfNeeded: diff >> 8)
+                        p2[x] = UInt8(truncatingIfNeeded: diff)
+                    }
+                    packed.append(contentsOf: p0)
+                    packed.append(contentsOf: p1)
+                    packed.append(contentsOf: p2)
+                } else {
+                    var p0 = [UInt8](repeating: 0, count: width), p1 = [UInt8](repeating: 0, count: width), p2 = [UInt8](repeating: 0, count: width), p3 = [UInt8](repeating: 0, count: width)
+                    var prev: UInt32 = 0
+                    for x in 0 ..< width {
+                        let cur = UInt32(raw[src]) | UInt32(raw[src + 1]) << 8 | UInt32(raw[src + 2]) << 16 | UInt32(raw[src + 3]) << 24
+                        src += 4
+                        let diff = cur &- prev
+                        prev = cur
+                        p0[x] = UInt8(truncatingIfNeeded: diff >> 24)
+                        p1[x] = UInt8(truncatingIfNeeded: diff >> 16)
+                        p2[x] = UInt8(truncatingIfNeeded: diff >> 8)
+                        p3[x] = UInt8(truncatingIfNeeded: diff)
+                    }
+                    packed.append(contentsOf: p0)
+                    packed.append(contentsOf: p1)
+                    packed.append(contentsOf: p2)
+                    packed.append(contentsOf: p3)
+                }
+            }
+        }
+        let deflated = exrDeflateZlib(packed)
+        return deflated.count < packed.count ? deflated : packed
+    }
+
+    private func exrEncodeSample(_ out: inout [UInt8], _ value: Float, pixelType: Int32) {
+        if pixelType == 1 {
+            let h = exrFloatToHalf(value)
+            out.append(UInt8(truncatingIfNeeded: h))
+            out.append(UInt8(truncatingIfNeeded: h >> 8))
+        } else if pixelType == 2 {
+            exrAppendU32(&out, value.bitPattern)
+        } else {
+            let u = UInt32(max(0, min(1, Double(value))) * Double(UInt32.max))
+            exrAppendU32(&out, u)
+        }
+    }
+
+    private func exrCompressChunk(_ raw: [UInt8], compression: UInt8, width: Int, lines: Int, channelTypes: [Int32]) -> [UInt8] {
+        switch compression {
+        case 0: return raw
+        case 1: return exrCompressRLE(raw)
+        case 2, 3:
+            let z = exrDeflateZlib(exrReorderAndPredict(raw))
+            return z.count < raw.count ? z : raw
+        case 5: return exrPackPXR24(raw, width: width, lines: lines, channelTypes: channelTypes)
+        default: return raw
+        }
+    }
+
+    private func exrChannelsAttr(_ specs: [(String, Int32)]) -> [UInt8] {
+        var out: [UInt8] = []
+        for (name, pt) in specs {
+            out.append(contentsOf: name.utf8)
+            out.append(0)
+            exrAppendI32(&out, pt)
+            out.append(contentsOf: [0, 0, 0, 0])
+            exrAppendI32(&out, 1)
+            exrAppendI32(&out, 1)
+        }
+        out.append(0)
+        return out
+    }
+
+    private func exrBoxAttr(_ x0: Int32, _ y0: Int32, _ x1: Int32, _ y1: Int32) -> [UInt8] {
+        var out: [UInt8] = []
+        exrAppendI32(&out, x0)
+        exrAppendI32(&out, y0)
+        exrAppendI32(&out, x1)
+        exrAppendI32(&out, y1)
+        return out
+    }
+
+    private func makeOpenEXR(width: Int, height: Int, compression: UInt8, pixelType: Int32 = 1, alpha: Float? = nil,
+                             lineOrder: UInt8 = 0, dataOrigin: (Int, Int) = (0, 0), displayWindow: (Int, Int, Int, Int)? = nil,
+                             longNames: Bool = false) -> Data {
+        let specs: [(String, Int32)] = alpha != nil ? [("A", pixelType), ("B", pixelType), ("G", pixelType), ("R", pixelType)] : [("B", pixelType), ("G", pixelType), ("R", pixelType)]
+        let types = specs.map(\.1)
+        var out: [UInt8] = []
+        exrAppendU32(&out, 20_000_630)
+        exrAppendU32(&out, longNames ? 0x402 : 0x002)
+        exrAppendAttr(&out, name: "channels", type: "chlist", payload: exrChannelsAttr(specs))
+        exrAppendAttr(&out, name: "compression", type: "compression", payload: [compression])
+        let dw = (Int32(dataOrigin.0), Int32(dataOrigin.1), Int32(dataOrigin.0 + width - 1), Int32(dataOrigin.1 + height - 1))
+        let disp = displayWindow.map { (Int32($0.0), Int32($0.1), Int32($0.2), Int32($0.3)) } ?? dw
+        exrAppendAttr(&out, name: "dataWindow", type: "box2i", payload: exrBoxAttr(dw.0, dw.1, dw.2, dw.3))
+        exrAppendAttr(&out, name: "displayWindow", type: "box2i", payload: exrBoxAttr(disp.0, disp.1, disp.2, disp.3))
+        exrAppendAttr(&out, name: "lineOrder", type: "lineOrder", payload: [lineOrder])
+        if longNames {
+            exrAppendAttr(&out, name: String(repeating: "a", count: 40), type: "string", payload: [65])
+        }
+        out.append(0)
+        let linesPerBlock = (compression == 3 || compression == 5) ? 16 : 1
+        let chunkCount = (height + linesPerBlock - 1) / linesPerBlock
+        var chunks: [(Int32, [UInt8])] = []
+        for b in 0 ..< chunkCount {
+            let y0 = b * linesPerBlock
+            let lines = min(linesPerBlock, height - y0)
+            var raw: [UInt8] = []
+            for ly in 0 ..< lines {
+                let y = y0 + ly
+                let top = y < height / 2
+                for (name, pt) in specs {
+                    for x in 0 ..< width {
+                        let left = x < width / 2
+                        let a = alpha ?? 1.0
+                        let value: Float
+                        switch name {
+                        case "A": value = a
+                        case "R": value = (top ? (left ? 1 : 0) : (left ? 0 : 1)) * a
+                        case "G": value = (top ? (left ? 0 : 1) : (left ? 0 : 1)) * a
+                        case "B": value = (top ? 0 : 1) * a
+                        default: value = 0
+                        }
+                        exrEncodeSample(&raw, value, pixelType: pt)
+                    }
+                }
+            }
+            chunks.append((Int32(dataOrigin.1 + y0), exrCompressChunk(raw, compression: compression, width: width, lines: lines, channelTypes: types)))
+        }
+        let ordered = lineOrder == 1 ? Array(chunks.reversed()) : chunks
+        var cursor = UInt64(out.count + ordered.count * 8)
+        for (_, payload) in ordered {
+            exrAppendU64(&out, cursor)
+            cursor += UInt64(8 + payload.count)
+        }
+        for (y, payload) in ordered {
+            exrAppendI32(&out, y)
+            exrAppendI32(&out, Int32(payload.count))
+            out.append(contentsOf: payload)
+        }
+        return Data(out)
+    }
+
+    private func makeOpenEXRGray(width: Int, height: Int, yValue: Float, alpha: Float?) -> Data {
+        let specs: [(String, Int32)] = alpha != nil ? [("A", 2), ("Y", 2)] : [("Y", 2)]
+        var out: [UInt8] = []
+        exrAppendU32(&out, 20_000_630)
+        exrAppendU32(&out, 2)
+        exrAppendAttr(&out, name: "channels", type: "chlist", payload: exrChannelsAttr(specs))
+        exrAppendAttr(&out, name: "compression", type: "compression", payload: [2])
+        exrAppendAttr(&out, name: "dataWindow", type: "box2i", payload: exrBoxAttr(0, 0, Int32(width - 1), Int32(height - 1)))
+        exrAppendAttr(&out, name: "displayWindow", type: "box2i", payload: exrBoxAttr(0, 0, Int32(width - 1), Int32(height - 1)))
+        exrAppendAttr(&out, name: "lineOrder", type: "lineOrder", payload: [0])
+        out.append(0)
+        var chunks: [[UInt8]] = []
+        for _ in 0 ..< height {
+            var raw: [UInt8] = []
+            for (name, _) in specs {
+                for _ in 0 ..< width {
+                    exrEncodeSample(&raw, name == "A" ? (alpha ?? 1.0) : yValue, pixelType: 2)
+                }
+            }
+            chunks.append(exrCompressChunk(raw, compression: 2, width: width, lines: 1, channelTypes: specs.map(\.1)))
+        }
+        var cursor = UInt64(out.count + chunks.count * 8)
+        for payload in chunks {
+            exrAppendU64(&out, cursor)
+            cursor += UInt64(8 + payload.count)
+        }
+        for (y, payload) in chunks.enumerated() {
+            exrAppendI32(&out, Int32(y))
+            exrAppendI32(&out, Int32(payload.count))
+            out.append(contentsOf: payload)
+        }
+        return Data(out)
+    }
+
+    private func makeOpenEXRSpecialHalfs() -> Data {
+        let specs: [(String, Int32)] = [("B", 1), ("G", 1), ("R", 1)]
+        let values: [UInt16] = [0x7e00, 0xfc00, 0x7c00, 0x4500]
+        var out: [UInt8] = []
+        exrAppendU32(&out, 20_000_630)
+        exrAppendU32(&out, 2)
+        exrAppendAttr(&out, name: "channels", type: "chlist", payload: exrChannelsAttr(specs))
+        exrAppendAttr(&out, name: "compression", type: "compression", payload: [0])
+        exrAppendAttr(&out, name: "dataWindow", type: "box2i", payload: exrBoxAttr(0, 0, 3, 0))
+        exrAppendAttr(&out, name: "displayWindow", type: "box2i", payload: exrBoxAttr(0, 0, 3, 0))
+        exrAppendAttr(&out, name: "lineOrder", type: "lineOrder", payload: [0])
+        out.append(0)
+        exrAppendU64(&out, UInt64(out.count + 8))
+        var raw: [UInt8] = []
+        for _ in 0 ..< 3 {
+            for h in values {
+                raw.append(UInt8(truncatingIfNeeded: h))
+                raw.append(UInt8(truncatingIfNeeded: h >> 8))
+            }
+        }
+        exrAppendI32(&out, 0)
+        exrAppendI32(&out, Int32(raw.count))
+        out.append(contentsOf: raw)
+        return Data(out)
+    }
+
+    private func makeOpenEXRTiled(width: Int, height: Int, tileWidth: Int, tileHeight: Int, compression: UInt8, levelMode: UInt8, roundingMode: UInt8) -> Data {
+        let specs: [(String, Int32)] = [("B", 1), ("G", 1), ("R", 1)]
+        var out: [UInt8] = []
+        exrAppendU32(&out, 20_000_630)
+        exrAppendU32(&out, 0x202)
+        exrAppendAttr(&out, name: "channels", type: "chlist", payload: exrChannelsAttr(specs))
+        exrAppendAttr(&out, name: "compression", type: "compression", payload: [compression])
+        exrAppendAttr(&out, name: "dataWindow", type: "box2i", payload: exrBoxAttr(0, 0, Int32(width - 1), Int32(height - 1)))
+        exrAppendAttr(&out, name: "displayWindow", type: "box2i", payload: exrBoxAttr(0, 0, Int32(width - 1), Int32(height - 1)))
+        exrAppendAttr(&out, name: "lineOrder", type: "lineOrder", payload: [2])
+        var tilePayload: [UInt8] = []
+        exrAppendU32(&tilePayload, UInt32(tileWidth))
+        exrAppendU32(&tilePayload, UInt32(tileHeight))
+        tilePayload.append((roundingMode << 4) | levelMode)
+        exrAppendAttr(&out, name: "tiles", type: "tiledesc", payload: tilePayload)
+        out.append(0)
+        var levelDims: [(Int, Int)] = [(width, height)]
+        if levelMode == 1 {
+            var s = max(width, height), l = 1
+            while s > 1 {
+                s = roundingMode == 0 ? (s >> 1) : ((s + 1) >> 1)
+                let step = 1 << l
+                let lw = roundingMode == 0 ? max(1, width >> l) : max(1, (width + step - 1) / step)
+                let lh = roundingMode == 0 ? max(1, height >> l) : max(1, (height + step - 1) / step)
+                levelDims.append((lw, lh))
+                l += 1
+            }
+        }
+        var tiles: [(Int32, Int32, Int32, Int32, [UInt8])] = []
+        for (lvl, (lw, lh)) in levelDims.enumerated() {
+            let nx = (lw + tileWidth - 1) / tileWidth
+            let ny = (lh + tileHeight - 1) / tileHeight
+            for dy in 0 ..< ny {
+                for dx in 0 ..< nx {
+                    let tw = min(tileWidth, lw - dx * tileWidth)
+                    let th = min(tileHeight, lh - dy * tileHeight)
+                    var raw: [UInt8] = []
+                    for ly in 0 ..< th {
+                        let y = dy * tileHeight + ly
+                        let top = y < lh / 2
+                        for (name, pt) in specs {
+                            for lx in 0 ..< tw {
+                                let x = dx * tileWidth + lx
+                                let left = x < lw / 2
+                                let value: Float
+                                switch name {
+                                case "R": value = top ? (left ? 1 : 0) : (left ? 0 : 1)
+                                case "G": value = top ? (left ? 0 : 1) : (left ? 0 : 1)
+                                case "B": value = top ? 0 : 1
+                                default: value = 0
+                                }
+                                exrEncodeSample(&raw, value, pixelType: pt)
+                            }
+                        }
+                    }
+                    tiles.append((Int32(dx), Int32(dy), Int32(lvl), Int32(lvl), exrCompressChunk(raw, compression: compression, width: tw, lines: th, channelTypes: specs.map(\.1))))
+                }
+            }
+        }
+        var cursor = UInt64(out.count + tiles.count * 8)
+        for (_, _, _, _, payload) in tiles {
+            exrAppendU64(&out, cursor)
+            cursor += UInt64(20 + payload.count)
+        }
+        for (dx, dy, lx, ly, payload) in tiles {
+            exrAppendI32(&out, dx)
+            exrAppendI32(&out, dy)
+            exrAppendI32(&out, lx)
+            exrAppendI32(&out, ly)
+            exrAppendI32(&out, Int32(payload.count))
+            out.append(contentsOf: payload)
+        }
+        return Data(out)
     }
 
     func testAFaxWithUnequalResolutionGetsItsShape() throws {

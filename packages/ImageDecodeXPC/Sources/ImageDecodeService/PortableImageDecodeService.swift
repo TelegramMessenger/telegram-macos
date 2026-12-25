@@ -34,6 +34,17 @@ enum PortableImageDecodeService {
         if request.restrictsFormats { ImageDecodeImageIOPolicy.restrictFormats() }
         switch request.options.format {
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
+            if request.source.starts(with: [0x76, 0x2f, 0x31, 0x01]) {
+                let options = request.options
+                guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
+                      !options.gifSession, !options.webPSession else { return nil }
+                try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: OpenEXR.type))
+                guard let exr = OpenEXR(request.source) else { return nil }
+                let reply = described(OpenEXR.type, width: exr.width, height: exr.height, orientation: 1)
+                if options.probeOnly { return reply }
+                guard let image = try exr.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+                return raster(image, reply: reply, opaque: !exr.hasAlpha, options: options)
+            }
             if request.source.starts(with: [0x42, 0x4d]) {
                 let options = request.options
                 guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
