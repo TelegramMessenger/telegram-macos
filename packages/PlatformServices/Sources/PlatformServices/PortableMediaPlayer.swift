@@ -93,7 +93,8 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         self.init(surface: surface, queue: .main, open: open, schedule: Self.schedule)
     }
 
-    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures, open: @escaping PlatformDecodedPlaybackOpener) {
+    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures = Platform.current.pictures,
+                            open: @escaping PlatformDecodedPlaybackOpener = PortableMoviePlayback.init) {
         self.init(surface: surface, queue: .main, decoder: decoder, pictures: pictures, open: open, schedule: Self.schedule)
     }
 
@@ -322,6 +323,10 @@ public final class PortableLoopingVideoPlayer: PlatformLoopingVideoPlayer {
 
     public convenience init(url: URL, range: PlatformMediaRange?, surface: PlatformVideoSurface, open: @escaping PlatformMoviePlaybackOpener) {
         self.init(url: url, range: range, player: PortableMediaPlayer(surface: surface, open: open))
+    }
+
+    public convenience init(url: URL, range: PlatformMediaRange?, surface: PlatformVideoSurface, decoder: PlatformMediaDecoding) {
+        self.init(url: url, range: range, player: PortableMediaPlayer(surface: surface, decoder: decoder))
     }
 
     init(url: URL, range: PlatformMediaRange?, player: PortableMediaPlayer) {
