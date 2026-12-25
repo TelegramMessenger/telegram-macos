@@ -13,6 +13,7 @@ meta width = width
 meta height = height
 
 import ui
+import "./media.video.shared.loom"
 
 state width = 720
 state height = 600
@@ -62,11 +63,8 @@ func toolValueText(value) {
     return amount == 0 ? "" : (amount > 0 ? "+" : "") + fixed(amount / 100, 2)
 }
 
-func rowWidth() = min(width - 32, 440)
 func panelWidth() = min(width - 32, 560)
-func previewScale() = min(max(1, width - 48) / max(1, previewWidth), max(1, height - 338) / max(1, previewHeight))
-func previewW() = floor(previewWidth * previewScale())
-func previewH() = floor(previewHeight * previewScale())
+func previewSize() = videoFittedSize(width, height, 338, previewWidth, previewHeight)
 func previewImage() = "videoTools:preview:\(previewRevision)" + (original ? ":original" : "")
 func changed() = tools != initialTools || tint != initialTint
 func sliderValue(v, lo, hi) = lo < 0 && abs(v) < (hi - lo) * 0.02 ? 0 : round(v)
@@ -161,18 +159,6 @@ on close() {
     emit("cancel")
 }
 
-component ToolsGlassIcon(id, image, label) {
-    CanvasAction(variant: .overlay, image: image)
-        .id(id)
-        .accessibility(label, role: "button")
-}
-
-component ToolsRoundIcon(id, image, label, kind) {
-    CanvasAction(variant: .tool, image: image, kind: kind)
-        .id(id)
-        .accessibility(label, role: "button")
-}
-
 component ToolRow(tool, title, value) {
     ZStack(alignment: .topLeading) {
         HStack(spacing: 0) {
@@ -226,11 +212,12 @@ component TintSection(section, title) {
 }
 
 ZStack(alignment: .top) {
-    VStack(spacing: 0, alignment: .center) {
+    VideoModalLayout(width: width) {
         ZStack {
+            let preview = previewSize()
             Picture(name: previewImage())
                 .contentMode("stretch")
-                .frame(width: previewW(), height: previewH())
+                .frame(width: preview.width, height: preview.height)
                 .id("preview")
                 .accessibility(l10n(original ? "EditVideo.ToolsController.ShowEdited" : "EditVideo.ToolsController.ShowOriginal"), role: "button")
                 .onPress { emit("preview", pressed) }
@@ -270,29 +257,13 @@ ZStack(alignment: .top) {
         }
             .clip()
 
-        ZStack {
-            HStack(spacing: 0) {
-                ToolsRoundIcon(id: "cancel", image: "glyph:close", label: l10n("VoiceOver.Common.Cancel"), kind: "cancel")
-                    .onTap { emit("cancel") }
-                Spacer()
-                ToolsRoundIcon(id: "done", image: "glyph:check", label: l10n("VoiceOver.Common.Done"), kind: "done")
-                    .onTap { emit("done") }
-            }
-                .frame(width: rowWidth(), height: 40)
-
-            HStack(spacing: 10) {
-                ToolsGlassIcon(id: "tab.tools", image: tab == "tools" ? "theme:Icon_EditVideoTools:#2ea6ff" : "theme:Icon_EditVideoTools:white", label: l10n("EditVideo.ToolsController.Tools"))
-                    .onTap { tab = "tools" }
-                ToolsGlassIcon(id: "tab.tint", image: tab == "tint" ? "theme:Icon_EditVideoTint:#2ea6ff" : "theme:Icon_EditVideoTint:white", label: l10n("EditVideo.ToolsController.Tint"))
-                    .onTap { tab = "tint" }
-            }
-                .frame(height: 40)
+        slot actions {
+            VideoGlassIcon(id: "tab.tools", image: videoIcon("Icon_EditVideoTools", tab == "tools"), label: l10n("EditVideo.ToolsController.Tools"))
+                .onTap { tab = "tools" }
+            VideoGlassIcon(id: "tab.tint", image: videoIcon("Icon_EditVideoTint", tab == "tint"), label: l10n("EditVideo.ToolsController.Tint"))
+                .onTap { tab = "tint" }
         }
-            .frame(width: rowWidth(), height: 40)
-            .margin(top: 16, bottom: 16)
     }
-        .fillWidth()
-        .fillHeight()
 
     if hud != "" {
         MediaPlate(kind: "solid", radius: 6) {

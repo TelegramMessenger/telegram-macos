@@ -92,6 +92,8 @@ private final class StoredSecrets: PlatformSecrets {
     var values: [String: [String: Data]] = [:]
     var reads = 0
 
+    func services(prefix: String) throws -> [String] { values.keys.filter { $0.hasPrefix(prefix) } }
+
     func accounts(service: String) throws -> [String] { values[service, default: [:]].keys.sorted() }
 
     func read(service: String, account: String) throws -> Data? {

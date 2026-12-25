@@ -130,7 +130,7 @@ extension DocumentCanvasSession {
         }
     }
 
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     func allowsCommand(_ action: Selector) -> Bool? { allowsCommand(named: NSStringFromSelector(action)) }
     func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action), sender: sender) }
     #else

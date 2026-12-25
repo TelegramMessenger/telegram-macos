@@ -149,9 +149,8 @@ final class SupportAccountContext {
             TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId),
             TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)
         )
-        let passcodeLocked: Signal<Bool, NoError> = appDelegate?.isPasscodeLocked ?? .single(false)
         let isSavedMessages = peerId == context.peerId
-        external.subscriptions.add(combineLatest(queue: .mainQueue(), titlePeers, passcodeLocked).start(next: { [weak window] peers, locked in
+        external.subscriptions.add(combineLatest(queue: .mainQueue(), titlePeers, context.sharedContext.isPasscodeLocked).start(next: { [weak window] peers, locked in
             window?.title = externalChatWindowTitle(chat: peers.0, account: peers.1, isSavedMessages: isSavedMessages, passcodeLocked: locked)
         }))
 
@@ -195,7 +194,7 @@ final class SupportAccountContext {
         external.subscriptions.add(out.start(next: { [weak self] _ in self?.close(key) }))
         guard externalChats[key] === external else { return }
         window.set(shortcut: "lock_passcode", with: navigation, priority: .supreme) { _ -> KeyHandlerResult in
-            appDelegate?.sharedApplicationContextValue?.notificationManager.updatePasslock()
+            appDelegate?.lock?.lock()
             return .invoked
         }
 

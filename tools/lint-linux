@@ -346,10 +346,10 @@ class Checker:
             return {"state": "mac", "by": [f"{module.name} (Mac only)"]}
         if module.kind == "binary":
             return self.binary(module)
-        if module.unknown:
-            return {"state": "blocked", "by": [f"{name} (no Linux product)" for name in sorted(set(module.unknown))], "absent": sorted(module.absent)}
         if not self.graph.engine and any(not self.graph.ours(need[0]) for need in module.needs + self.closure(key)):
             return {"state": "skipped", "by": [ENGINE]}
+        if module.unknown:
+            return {"state": "blocked", "by": [f"{name} (no Linux product)" for name in sorted(set(module.unknown))], "absent": sorted(module.absent)}
         absent = missing_headers(module, self.graph.root)
         if absent:
             return {"state": "skipped", "by": absent}

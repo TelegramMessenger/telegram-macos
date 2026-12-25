@@ -14,9 +14,7 @@ final class MediaDecodeBufferedReader<Element, Position> {
     private var failure: MediaDecodeError?
     private var generation: UInt64 = 0
     private var seekRequest: (Position, (Bool) -> Void)?
-    private var retryWork: DispatchWorkItem?
-    private var retryToken: UInt64 = 0
-    private var busy = MediaDecodeBackoff(initial: 0.001, maximum: 0.032)
+    private let retries = MediaDecodeRetry(initial: 0.001)
 
     init(capacity: Int, read: @escaping (@escaping Reply) -> Void, seek: @escaping (Position, @escaping (Bool) -> Void) -> Void) {
         self.capacity = max(1, min(4, capacity))
@@ -25,7 +23,7 @@ final class MediaDecodeBufferedReader<Element, Position> {
     }
 
     deinit {
-        retryWork?.cancel()
+        retries.work?.cancel()
     }
 
     func start() {
@@ -68,10 +66,8 @@ final class MediaDecodeBufferedReader<Element, Position> {
         lock.lock()
         guard failure == nil else { lock.unlock(); completion(false); return }
         generation &+= 1
-        retryToken &+= 1
-        let retry = retryWork
-        retryWork = nil
-        busy.reset()
+        let retry = retries.invalidate()
+        retries.reset()
         values.removeAll()
         ended = false
         started = true
@@ -86,9 +82,7 @@ final class MediaDecodeBufferedReader<Element, Position> {
     func fail(_ error: MediaDecodeError) {
         lock.lock()
         generation &+= 1
-        retryToken &+= 1
-        let retry = retryWork
-        retryWork = nil
+        let retry = retries.invalidate()
         failure = error
         values.removeAll()
         let reply = waiter
@@ -109,10 +103,8 @@ final class MediaDecodeBufferedReader<Element, Position> {
         let expected = generation
         if let seek = seekRequest {
             seekRequest = nil
-            retryToken &+= 1
-            let retry = retryWork
-            retryWork = nil
-            busy.reset()
+            let retry = retries.invalidate()
+            retries.reset()
             pending = true
             lock.unlock()
             retry?.cancel()
@@ -128,7 +120,7 @@ final class MediaDecodeBufferedReader<Element, Position> {
             }
             return
         }
-        guard !ended, retryWork == nil, values.count < capacity else { lock.unlock(); return }
+        guard !ended, retries.work == nil, values.count < capacity else { lock.unlock(); return }
         pending = true
         lock.unlock()
         readInput { [weak self] result in
@@ -136,24 +128,11 @@ final class MediaDecodeBufferedReader<Element, Position> {
             self.lock.lock()
             if expected == self.generation, self.failure == nil, case .failure(.busy) = result {
                 self.pending = false
-                let delay = self.busy.next()
-                self.retryToken &+= 1
-                let token = self.retryToken
-                let work = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    self.lock.lock()
-                    guard self.retryToken == token else { self.lock.unlock(); return }
-                    self.retryWork = nil
-                    self.lock.unlock()
-                    self.pump()
-                }
-                self.retryWork = work
-                self.lock.unlock()
-                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay, execute: work)
+                self.retries.scheduleAndUnlock(self, lock: self.lock) { $0.pump() }
                 return
             }
             self.pending = false
-            self.busy.reset()
+            self.retries.reset()
             var delivery: (Reply, Result<Element?, MediaDecodeError>)?
             if expected == self.generation, self.failure == nil {
                 switch result {

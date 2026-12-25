@@ -57,7 +57,11 @@ final class MacMediaClock: PlatformMediaClock {
         self.timebase = timebase
     }
 
+    #if LOOM_PORTABLE
+    var nativeClock: AnyObject { self }
+    #else
     var nativeClock: AnyObject { timebase }
+    #endif
     var seconds: Double { CMTimebaseGetTime(timebase).seconds }
     var rate: Double { CMTimebaseGetRate(timebase) }
 

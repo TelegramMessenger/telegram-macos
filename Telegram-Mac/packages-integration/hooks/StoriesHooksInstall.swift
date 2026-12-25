@@ -1,3 +1,5 @@
+import AppWiring
+import ChatCore
 import Foundation
 import AppAnalytics
 import Postbox
@@ -285,7 +287,7 @@ private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {
 }
 
 extension AppEmojiPicker: StoryEmojiPopoverHost {
-    func show(for anchor: LoomPresentationHost, insert: @escaping (Updated_ChatTextInputState) -> Void) {
+    public func show(for anchor: LoomPresentationHost, insert: @escaping (Updated_ChatTextInputState) -> Void) {
         interactions.sendEmoji = { text, _ in insert(Updated_ChatTextInputState(string: text)) }
         interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
             let file = sticker.file._parse()

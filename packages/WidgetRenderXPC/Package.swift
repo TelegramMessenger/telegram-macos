@@ -115,7 +115,7 @@ if portableOnly {
         && (try? String(contentsOfFile: sandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") != true {
         missing.append("widget-sandbox")
     }
-#else
+#elseif !os(macOS)
     missing.append("Linux")
 #endif
     if missing.isEmpty {

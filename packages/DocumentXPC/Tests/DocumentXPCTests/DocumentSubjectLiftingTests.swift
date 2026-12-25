@@ -1,4 +1,3 @@
-import PlatformServices
 import MacPixels
 import XCTest
 import AppKit

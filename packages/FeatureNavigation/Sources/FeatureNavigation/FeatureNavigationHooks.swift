@@ -174,6 +174,7 @@ public extension AppAction where Input == (String, TelegramMediaWebpage, String?
 }
 
 public extension AppAction where Input == Void, Output == Void {
+    static var settingsDictatorOpen: Self { .init("settings.dictatorOpen") }
     static var featureBringMiniAppsToFront: Self { .init("feature.bringMiniAppsToFront") }
 }
 
@@ -233,10 +234,6 @@ public extension AppAction where Input == Peer?, Output == Value {
     static var featurePeerColors: Self { .init("feature.peerColors") }
 }
 
-public extension AppAction where Input == Date, Output == Void {
-    static var featureUpdateAccountBirthday: Self { .init("feature.updateAccountBirthday") }
-}
-
 public extension AppAction where Input == (PeerId, Bool), Output == Signal<CommunityViewSnapshot, NoError> {
     static var featureCommunityViewSnapshot: Self { .init("feature.communityViewSnapshot") }
 }
@@ -277,6 +274,18 @@ public extension AppAction where Input == (PeerId, LoomNavigationHost?, Bool, Bo
 public extension AccountContextProtocol {
     func openProfile(_ peerId: PeerId, in navigation: LoomNavigationHost? = nil, animated: Bool = true, shake: Bool = true) {
         AppActions.perform(.featureOpenProfile, self, (peerId, navigation, animated, shake))
+    }
+
+    func addBirthday(height: Int, from source: LoomModalSource = .automatic, picked: @escaping () -> Void = {}) {
+        LoomScreens.open("calendar.picker", context: self, state: ["height": .int(height), "lowYear": 1900, "canBeNoYear": true], source: source) { [weak self] result in
+            guard let self, let seconds = result.asDouble else { return }
+            let toast: (String) -> Void = { [weak window] text in if let window { LoomAppUI.toast(text, for: window) } }
+            DispatchQueue.main.async { [engine] in
+                _ = (engine.accountData.updateBirthday(birthday: Date(timeIntervalSince1970: seconds).birthday) |> deliverOnMainQueue)
+                    .startStandalone(error: { toast($0 == .flood ? L.login.floodWait : L.unscoped.unknownError) }, completed: { toast(L.birthday.alertAdded) })
+                picked()
+            }
+        }
     }
 
     func freezeAlert() {

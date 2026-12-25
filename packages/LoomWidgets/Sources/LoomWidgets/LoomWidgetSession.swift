@@ -69,7 +69,7 @@ public final class LoomWidgetSession {
     }
 
     public static func makeView(document: Document, state: [String: Value], theme: LoomTheme, locale: String, frame: NSRect) -> LoomView {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         Loom2D.install()
         Loom3D.install()
         #endif

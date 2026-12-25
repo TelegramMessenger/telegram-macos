@@ -31,8 +31,6 @@ state counter = ""
 
 func isSelected(peerId) = selectedMap[peerId] == true
 func selectedIds() = map(selected, s => s.peerId)
-func compactName(p) = (p.kind == "user" || p.kind == "bot") ? (p.firstName != "" ? p.firstName : p.lastName) : p.title
-func tokenItems() = map(selected, s => ["id": s.tokenId, "title": s.title == "" ? l10n("Peer.DeletedUser") : s.title, "avatar": s.avatar])
 func maxGroup() = !initData.isNewGroup ? 0 : (initData.maxGroupMembers > 0 ? initData.maxGroupMembers : (limits?.maxGroupMembers ?? 0))
 func maxSupergroup() = !initData.isNewGroup ? 0 : (initData.maxSupergroupMembers > 0 ? initData.maxSupergroupMembers : (limits?.maxSupergroupMembers ?? 0))
 func effectiveLimit() = maxGroup() > 0 ? maxGroup() : initData.limit
@@ -54,36 +52,32 @@ on syncInit() {
     if initData.ready {
         if !initialized && (count(initialPeerIds) == 0 || initialPeers != nil) {
             initialized = true
-            selected = map(initData.selected, s => selectedPeer(s.peerId, s.title, s.avatar)) + map(initialPeers ?? [], p => selectedPeer(p.id, compactName(p), p.avatar))
+            selected = initialSelected(initData.selected, initialPeers)
             selectedMap = [:]
-            for s in selected {
-                selectedMap[s.peerId] = true
-            }
+            for s in selected { selectedMap[s.peerId] = true }
         }
-        bar = barFor()
-        headerTitle = headerFor()
-        counter = counterFor()
+        emit("refreshChrome")
         boxTitle = l10n("Telegram.SelectPeersController")
     }
 }
 
-on appear() {
-    emit("syncInit")
+on refreshChrome() {
+    bar = barFor()
+    headerTitle = headerFor()
+    counter = counterFor()
 }
+
+on appear() { emit("syncInit") }
 
 on change(name) {
     if name == "list" {
         trustText = trustLabels()
         list.items = orderedEntries(list.items)
     }
-    if name == "initData" || name == "initialPeers" || name == "limits" {
-        emit("syncInit")
-    }
+    if name == "initData" || name == "initialPeers" || name == "limits" { emit("syncInit") }
 }
 
-on request(args) {
-    try { await ui.request(args) } catch _ {}
-}
+on request(args) { try { await ui.request(args) } catch _ {} }
 
 on searchChanged(text) {
     query = text
@@ -91,94 +85,47 @@ on searchChanged(text) {
 }
 
 on togglePeer(peerId) {
-    let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
-    if isSelected(peerId) {
-        selectedMap[peerId] = false
-        selected = filter(selected, s => s.peerId != peerId)
-        bar = barFor()
-        headerTitle = headerFor()
-        counter = counterFor()
-    } else if item != nil && item.enabled {
-        let lim = effectiveLimit()
-        if lim > 0 && count(selected) >= lim {
-            ui.info(l10n("Compose.CreateGroup.LimitError"))
-        } else {
-            selectedMap[item.peerId] = true
-            selected.append(selectedPeer(item.peerId, item.shortTitle, item.avatar))
-            if query != "" {
-                query = ""
-                emit("request", ["search", ""])
-            }
-            bar = barFor()
-            headerTitle = headerFor()
-            counter = counterFor()
-        }
+    let change = togglePeerResult(list.items, selected, selectedMap, peerId, effectiveLimit())
+    if change.status == "limit" {
+        ui.info(l10n("Compose.CreateGroup.LimitError"))
+    } else if change.status != "noop" {
+        selectedMap[change.peerId] = change.status == "added"
+        selected = change.selected
+        if change.status == "added" && query != "" { emit("searchChanged", "") }
+        emit("refreshChrome")
     }
 }
 
 on removeToken(tokenId) {
-    let removed = find(selected, s => s.tokenId == tokenId)
-    if removed != nil {
-        selectedMap[removed.peerId] = false
-    }
-    selected = filter(selected, s => s.tokenId != tokenId)
-    bar = barFor()
-    headerTitle = headerFor()
-    counter = counterFor()
+    let next = removeTokenResult(selected, tokenId)
+    if next.peerId != nil { selectedMap[next.peerId] = false }
+    selected = next.selected
+    emit("refreshChrome")
 }
 
 on open(id) { emit("togglePeer", id) }
 on pick(id) { emit("togglePeer", id) }
-
-on menu(id) {
-    emit("request", ["menu", id])
-}
-
-on action(id, actionId) {
-    emit("request", ["peerAction", id, actionId])
-}
+on menu(id) { emit("request", ["menu", id]) }
+on action(id, actionId) { emit("request", ["peerAction", id, actionId]) }
 
 on tapActionButton(entryId, closes) {
     emit("request", ["action", entryId])
-    if closes {
-        ui.done()
-    }
+    if closes { ui.done() }
 }
 
 on done() {
-    if initData.ready && (count(selected) > 0 || initData.isNewGroup) {
-        emit("request", ["proceed", selectedIds()])
-    }
+    if initData.ready && (count(selected) > 0 || initData.isNewGroup) { emit("request", ["proceed", selectedIds()]) }
 }
 
 on key(name) {
-    if name == "return" {
-        emit("done")
-    } else {
-        ui.pass()
-    }
+    if name == "return" { emit("done") } else { ui.pass() }
 }
 
 Surface(role: .page) {
-    MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: tokenItems()) {
+    MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: pickerTokens(selected)) {
         ZStack(alignment: .top) {
             ScrollView {
-                List(spacing: 0) {
-                    for item in (list.ready ? list.items : []) key item.id {
-                        if item.kind == "peer" {
-                            VStack(spacing: 0) {
-                                PickerPeerRow(item: item, labels: trustText, selectSide: "right", picked: isSelected(item.peerId))
-                                PickerRowDivider()
-                            }.fillWidth()
-                        } else if item.kind == "actionButton" {
-                            ActionButtonRow(item: item)
-                        } else if item.kind == "separator" {
-                            SeparatorRow(item: item)
-                        } else if item.kind == "searchEmpty" {
-                            SearchEmptyRow(item: item)
-                        }
-                    }
-                }.fillWidth()
+                PickerEntryList(items: list.ready ? list.items : [], labels: trustText, selectedMap: selectedMap)
             }.fillWidth().fillHeight()
             VStack(spacing: 0) {
                 Separator()

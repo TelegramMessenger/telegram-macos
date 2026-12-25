@@ -140,7 +140,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
 
         private var hostLoomView: LoomView? {
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             var current = Optional(layer)
             while let candidate = current {
                 if let view = (candidate.delegate as AnyObject?) as? LoomView { return view }
@@ -454,7 +454,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         let view = screen.view
         cells.configure(view)
         panel.addSubview(view)
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         panel.postsFrameChangedNotifications = true
         #endif
         frameObserver = NotificationCenter.default.addObserver(forName: LoomView.frameDidChangeNotification, object: panel, queue: nil) { [weak self, weak panel] _ in

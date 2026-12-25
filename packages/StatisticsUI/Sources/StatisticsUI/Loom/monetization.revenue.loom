@@ -34,29 +34,19 @@ state countdown = false
 state now = 0 from time.now(500, countdown)
 
 func graphTitle(id) = id == "topHours" ? "Monetization.ImpressionsTitle" : id == "adRevenue" ? "Monetization.AdRevenueTitle" : "Fragment.Stars.RevenueTitle"
-func dot(s) = findIndex(range(count(s)), i => substring(s, i, i + 1) == ".")
-func decimal(s, size, weight, color) = dot(s) < 0
-    ? [["text": s, "size": size, "weight": weight, "color": color]]
-    : [["text": substring(s, 0, dot(s)), "size": size, "weight": weight, "color": color],
-       ["text": substring(s, dot(s)), "size": size / 1.5, "weight": weight, "color": color]]
-
-func withStar(s) = withStarAt(s, findIndex(range(count(s)), i => substring(s, i, i + 1) == "🤡"))
-func withStarAt(s, i) = i < 0 ? [["text": s]] : [["text": substring(s, 0, i)], ["text": "🤡", "emoji": "lottie:star_currency_new"], ["text": substring(s, i + 1)]]
+func withStar(s) {
+    let i = indexOf(s, "🤡")
+    return i < 0 ? [["text": s]] : [["text": substring(s, 0, i)], ["text": "🤡", "emoji": "lottie:star_currency_new"], ["text": substring(s, i + 1)]]
+}
 func clock() = now + revenue.clockOffset
 func locked() = revenue.unlockAt > 0 && (now == 0 || revenue.unlockAt >= clock())
-func isPositive(balance) = balance != nil && (balance.amount > 0 || (balance.amount == 0 && (balance.nanos ?? 0) > 0))
+func isPositive(balance) = balance != nil && hasPositiveBalance(balance.amount, balance.nanos)
 func showsTonWithdrawal() = (revenue.isCreator || revenue.isBot) && isPositive(revenue.ton)
 func tonWithdrawalEnabled() = showsTonWithdrawal() && revenue.canWithdrawTon && !checking
 func tonPending() = checking && withdrawal == nil
 func starsPending() = checking && withdrawal != nil
 func starsSelected() = (count(revenue.starRows) > 0 && currency == "XTR") || (count(revenue.tonRows) == 0 && revenue.hasStarsHistory)
 func adsUnlocked() = ads.boostLevel != nil && ads.level != nil && ads.boostLevel >= ads.level
-func fragmentTransactionIcon(source) = [
-    "appStore": "theme:Icon_StarTransaction_Row_Stars",
-    "playMarket": "theme:Icon_StarTransaction_Row_Android",
-    "premiumBot": "theme:Icon_StarTransaction_Row_PremiumBot",
-    "apiLimitExtension": "theme:Icon_StarTransaction_Row_PaidBroadcast"
-][source] ?? "theme:Icon_StarTransaction_Row_Fragment"
 func entered() = text.number(amount)
 func validAmount() = entered() != nil && entered() > 0 && entered() >= withdrawalMinimum && entered() <= withdrawalMaximum
 
@@ -157,12 +147,12 @@ component OverviewRow(ton, stars, label) {
         HStack(spacing: 0, alignment: .top) {
             Media("lottie:ton_logo").frame(width: 20, height: 20).offset(y: -3).accessibility(role: "none")
             Spacer().frame(width: 2)
-            TintedRichLabel(spans: decimal(balanceText(ton, true), 16, "medium", "text") + [["text": " ≈", "color": "secondary"]] + decimal(balanceUsd(ton, true), 14, "regular", "secondary"), font: 14)
+            TintedRichLabel(spans: decimalSpans(balanceText(ton, true), 16, "medium", "text") + [["text": " ≈", "color": "secondary"]] + decimalSpans(balanceUsd(ton, true), 14, "regular", "secondary"), font: 14)
             if stars != nil {
                 Spacer().frame(width: 20)
                 HStack(spacing: 3) {
                     Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
-                    TintedRichLabel(spans: [["text": balanceText(stars, false)], ["text": " =", "color": "secondary", "weight": "regular"]] + decimal(balanceUsd(stars, false), 14, "regular", "secondary"), font: 14, weight: "medium")
+                    TintedRichLabel(spans: [["text": balanceText(stars, false)], ["text": " =", "color": "secondary", "weight": "regular"]] + decimalSpans(balanceUsd(stars, false), 14, "regular", "secondary"), font: 14, weight: "medium")
                 }.pixelCenter()
             }
         }
@@ -184,14 +174,20 @@ component BalanceButton(title, enabled, lock = false, id, loading = false) {
         .pressScale(1.03).pressOpacity(1).opacity(enabled || loading ? 1 : 0.5).disabled(!enabled && !loading).busy(loading).accessibility(title, role: "button").id(id)
 }
 
-component BalanceAmount(balance, logo, isTon) {
-    VStack(spacing: 0, alignment: .center) {
-        HStack(spacing: 0) {
-            Media(logo).frame(width: 34, height: 34).accessibility(role: "none")
-            TintedRichLabel(spans: decimal(balanceText(balance, isTon), 30, "medium", "text"), font: 30, weight: "medium").lineLimit(1)
-        }.pixelCenter()
-        TintedRichLabel(spans: decimal("≈" + balanceUsd(balance, isTon), 14, "regular", "secondary"), font: 14)
-    }.fillWidth().pixelCenter()
+component BalanceSection(title, balance, logo, isTon, footer) {
+    SectionCard(title: title) {
+        VStack(spacing: 22) {
+            VStack(spacing: 0, alignment: .center) {
+                HStack(spacing: 0) {
+                    Media(logo).frame(width: 34, height: 34).accessibility(role: "none")
+                    TintedRichLabel(spans: decimalSpans(balanceText(balance, isTon), 30, "medium", "text"), font: 30, weight: "medium").lineLimit(1)
+                }.pixelCenter()
+                TintedRichLabel(spans: decimalSpans("≈" + balanceUsd(balance, isTon), 14, "regular", "secondary"), font: 14)
+            }.fillWidth().pixelCenter()
+            content
+        }.padding(leading: 14, trailing: 14, top: 12, bottom: 14).fillWidth()
+    }
+    Footer(text: footer)
 }
 
 func adsProceedsDate(fromDate, toDate) {
@@ -205,10 +201,9 @@ component TransactionRow(transaction, stars) {
     let title = adsProceeds ? l10n("Monetization.Transaction.Proceeds") : transactionTitle(transaction)
     let date = adsProceeds ? adsProceedsDate(transaction.adsProceedsFromDate, transaction.adsProceedsToDate) : transactionDate(transaction)
     let detail = transactionDetail(transaction, true)
-    let negative = txValueNegative(transaction)
-    let amount = (negative ? "" : "+") + txAmountText(transaction)
+    let amount = txSignedAmount(transaction)
     let hasImage = (transaction.image ?? "") != ""
-    let image = hasImage ? transaction.image : fragmentTransactionIcon(transaction.source)
+    let image = hasImage ? transaction.image : transactionIcon(transaction.source)
     let size = hasImage ? 44 : 40
     let protected = transaction.paidMedia == true
     let radius = protected ? 10 : size / 2
@@ -231,7 +226,7 @@ component TransactionRow(transaction, stars) {
         }.padding(v: 7).fillWidth()
         Spacer().frame(width: 10)
         HStack(spacing: 3) {
-            TintedLabel(text: amount, font: 14, ink: negative ? "red" : "green", weight: "medium")
+            TintedLabel(text: amount, font: 14, ink: txTint(transaction), weight: "medium")
             Media(stars ? "lottie:star_currency_new:once" : "lottie:ton_logo:once")
                 .frame(width: 16, height: 16).accessibility(role: "none")
         }.pixelCenter()
@@ -240,49 +235,19 @@ component TransactionRow(transaction, stars) {
         .onTap { monetization.openTransaction(revenuePeerId, transaction.id) }.id(transaction.id)
 }
 
-component SkeletonShape(width, height, radius) {
-    SkeletonBlock(radius: radius).frame(width: width, height: height)
-}
-
-component OverviewSkeleton() {
-    VStack(spacing: 7, alignment: .leading) {
-        SkeletonShape(width: 150, height: 16, radius: 6)
-        SkeletonShape(width: 96, height: 10, radius: 5)
-    }.padding(h: rowInset, top: 13, bottom: 14).frame(height: 61, alignment: .top).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
+component TransactionsLoadFooter(loading, more, stars) {
+    if loading { LoadingRow(height: 40).frame(height: 40) }
+    else if more {
+        Row(id: "load-more") { RowTitle(text: l10n(stars ? "Fragment.Stars.ShowMore" : "Star.List.Transactions.ShowMore"), color: "accent"); Spacer() }
+            .onTap { monetization.loadMore(revenuePeerId, stars ? "XTR" : "TON") }
+    }
 }
 
 component LoadingSkeleton() {
-    SectionGap()
-    Header(text: l10n("Monetization.ImpressionsTitle"))
-    StatsChart(chart: revenue.skeletonCharts[0]).id("topHoursSkeleton")
-    SectionGap()
-    Header(text: l10n("Monetization.AdRevenueTitle"))
-    StatsChart(chart: revenue.skeletonCharts[1]).id("adRevenueSkeleton")
-    SectionGap()
-    Header(text: l10n("Monetization.OverviewTitle"))
-    Card(trailing: 0) {
-        ZStack(alignment: .bottomLeading) {
-            OverviewSkeleton()
-            RowSeparator()
-        }
-        OverviewSkeleton()
-    }
-    SectionGap()
-    Header(text: l10n("Monetization.TransactionsTitle"))
-    Card(trailing: 0) {
-        for i in range(3) {
-            HStack(spacing: 10) {
-                SkeletonShape(width: 36, height: 36, radius: 18)
-                VStack(spacing: 7, alignment: .leading) {
-                    SkeletonShape(width: 120, height: 11, radius: 5.5)
-                    SkeletonShape(width: 72, height: 9, radius: 4.5)
-                }
-                Spacer()
-                SkeletonShape(width: 58, height: 11, radius: 5.5)
-            }.padding(h: rowInset).frame(height: 50).fillWidth()
-            if i < 2 { RowSeparator() }
-        }
-    }
+    ChartSection(title: l10n("Monetization.ImpressionsTitle"), chart: revenue.skeletonCharts[0], id: "topHoursSkeleton")
+    ChartSection(title: l10n("Monetization.AdRevenueTitle"), chart: revenue.skeletonCharts[1], id: "adRevenueSkeleton")
+    OverviewSkeletonSection(title: l10n("Monetization.OverviewTitle"))
+    TransactionsSkeletonSection()
 }
 
 component WithdrawalForm() {
@@ -298,7 +263,7 @@ component WithdrawalForm() {
         Surface(shape: .tile) { HStack(spacing: 10, alignment: .top) {
             TintedRichLabel(spans: withStar("🤡"), font: "row").frame(height: 40).pixelCenter()
             ValidatedAmountInput(text: $amount, placeholder: l10n("Fragment.Star.AmountPlaceholder"), options: ["transforms": false, "digits": true, "selectOnShake": false], invalid: !validAmount())
-                .frame(height: 26).margin(top: 7).fillWidth().onChange { emit("input", newValue.text) }.onTap { emit("submit", "amount") }.id("amount")
+                .frame(height: 26).margin(top: 7).fillWidth().onChange { emit("input", newValue.text ?? newValue) }.onTap { emit("submit", "amount") }.id("amount")
         }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth()
         if validAmount() {
             Surface(role: .accent, shape: .capsule) { TintedRichLabel(spans: withStar(l10n("Fragment.Star.WithdrawInput", "🤡" + amount)), font: 14, ink: "accentText", weight: "medium")
@@ -329,46 +294,30 @@ Screen {
                         LoadingSkeleton()
                     } else {
                         for graph in revenue.graphs key graph.id {
-                            SectionGap()
-                            Header(text: l10n(graphTitle(graph.id)))
-                            StatsChart(chart: graph.chart).id(graphTitle(graph.id))
+                            ChartSection(title: l10n(graphTitle(graph.id)), chart: graph.chart, id: graphTitle(graph.id))
                         }
-                        SectionGap()
-                        Header(text: l10n("Monetization.OverviewTitle"))
-                        Card(trailing: 0) {
+                        SectionCard(title: l10n("Monetization.OverviewTitle")) {
                             OverviewRow(ton: revenue.ton, stars: revenue.stars, label: l10n("Monetization.Overview.Available"))
                             RowSeparator()
                             OverviewRow(ton: revenue.totalTon, stars: revenue.totalStars, label: l10n("Monetization.Overview.Total"))
                         }
                         if isPositive(revenue.ton) {
-                            SectionGap()
-                            Header(text: l10n("Monetization.BalanceTitle"))
-                            Card(trailing: 0) {
-                                VStack(spacing: 22) {
-                                    BalanceAmount(balance: revenue.ton, logo: "lottie:ton_logo", isTon: true)
-                                    if showsTonWithdrawal() {
-                                        BalanceButton(title: l10n("Monetization.BalanceWithdraw.Ton"), enabled: tonWithdrawalEnabled(), id: "withdraw-ton", loading: tonPending())
-                                            .onTap { emit("withdrawTon") }
-                                    }
-                                }.padding(leading: 14, trailing: 14, top: 12, bottom: 14).fillWidth()
+                            BalanceSection(title: l10n("Monetization.BalanceTitle"), balance: revenue.ton, logo: "lottie:ton_logo", isTon: true, footer: l10n(revenue.tonWithdrawal ? "Monetization.BalanceInfo" : "Monetization.Balance.ComingLaterInfo")) {
+                                if showsTonWithdrawal() {
+                                    BalanceButton(title: l10n("Monetization.BalanceWithdraw.Ton"), enabled: tonWithdrawalEnabled(), id: "withdraw-ton", loading: tonPending())
+                                        .onTap { emit("withdrawTon") }
+                                }
                             }
-                            Footer(text: l10n(revenue.tonWithdrawal ? "Monetization.BalanceInfo" : "Monetization.Balance.ComingLaterInfo"))
                         }
                         if revenue.stars != nil {
-                            SectionGap()
-                            Header(text: l10n("Fragment.Stars.BalanceTitle"))
-                            Card(trailing: 0) {
-                                VStack(spacing: 22) {
-                                    BalanceAmount(balance: revenue.stars, logo: "lottie:star_currency_new", isTon: false)
-                                    VStack(spacing: 10) {
-                                        BalanceButton(title: l10n("Monetization.BalanceWithdraw.Stars"), enabled: revenue.canWithdrawStars && isPositive(revenue.stars) && !locked() && !checking, lock: locked() && now > 0, id: "withdraw-stars", loading: starsPending())
-                                            .onTap { emit("withdrawStars") }
-                                        BalanceButton(title: l10n("Stars.Balance.BuyAds"), enabled: true, id: "buy-ads")
-                                            .onTap { if revenue.adsURL != "" { navigate.link(revenue.adsURL) } }
-                                    }.fillWidth()
-                                }.padding(leading: 14, trailing: 14, top: 12, bottom: 14).fillWidth()
+                            BalanceSection(title: l10n("Fragment.Stars.BalanceTitle"), balance: revenue.stars, logo: "lottie:star_currency_new", isTon: false, footer: l10n("Fragment.Stars.WithdrawInfo")) {
+                                VStack(spacing: 10) {
+                                    BalanceButton(title: l10n("Monetization.BalanceWithdraw.Stars"), enabled: revenue.canWithdrawStars && isPositive(revenue.stars) && !locked() && !checking, lock: locked() && now > 0, id: "withdraw-stars", loading: starsPending())
+                                        .onTap { emit("withdrawStars") }
+                                    BalanceButton(title: l10n("Stars.Balance.BuyAds"), enabled: true, id: "buy-ads")
+                                        .onTap { if revenue.adsURL != "" { navigate.link(revenue.adsURL) } }
+                                }.fillWidth()
                             }
-                            Footer(text: l10n("Fragment.Stars.WithdrawInfo"))
                         }
                         if revenue.affiliate {
                             SectionGap()
@@ -387,9 +336,7 @@ Screen {
                         let loading = stars ? revenue.starsLoading : revenue.tonLoading
                         let more = stars ? revenue.moreStars : revenue.moreTon
                         if count(rows) > 0 {
-                            SectionGap()
-                            Header(text: l10n("Monetization.TransactionsTitle"))
-                            Card(trailing: more && !loading ? 1 : 0) {
+                            SectionCard(title: l10n("Monetization.TransactionsTitle"), trailing: more && !loading ? 1 : 0) {
                                 let tonTab = l10n("Monetization.Transactions.TON")
                                 let starTab = l10n("Monetization.Transactions.Stars")
                                 let both = count(revenue.tonRows) > 0 && count(revenue.starRows) > 0
@@ -401,24 +348,12 @@ Screen {
                                         TransactionRow(transaction: transaction, stars: stars)
                                     }
                                 }
-                                if loading { LoadingRow(height: 40).frame(height: 40) }
-                                else {
-                                    if more {
-                                        Row(id: "load-more") { RowTitle(text: l10n(stars ? "Fragment.Stars.ShowMore" : "Star.List.Transactions.ShowMore"), color: "accent"); Spacer() }
-                                            .onTap { monetization.loadMore(revenuePeerId, stars ? "XTR" : "TON") }
-                                    }
-                                }
+                                TransactionsLoadFooter(loading: loading, more: more, stars: stars)
                             }
-                        } else {
-                            if loading || more {
-                                SectionGap()
-                                Card(trailing: loading ? 0 : 1) {
-                                    if loading { LoadingRow(height: 40).frame(height: 40) }
-                                    else {
-                                        Row(id: "load-more") { RowTitle(text: l10n(stars ? "Fragment.Stars.ShowMore" : "Star.List.Transactions.ShowMore"), color: "accent"); Spacer() }
-                                            .onTap { monetization.loadMore(revenuePeerId, stars ? "XTR" : "TON") }
-                                    }
-                                }
+                        } else if loading || more {
+                            SectionGap()
+                            Card(trailing: loading ? 0 : 1) {
+                                TransactionsLoadFooter(loading: loading, more: more, stars: stars)
                             }
                         }
                         SectionGap()

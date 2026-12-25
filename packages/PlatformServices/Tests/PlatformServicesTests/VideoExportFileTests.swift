@@ -116,6 +116,11 @@ final class VideoExportFileTests: XCTestCase {
         """, [0, 5, 1, 4, 2, 3].enumerated().map { picture($1, decodedAt: $0 - 2, isKeyframe: $0 == 0, size: 70) })
     }
 
+    func testDeeplyReorderedPicturesThatStartLateLastUntilTheEnd() throws {
+        let bytes = try export([1, 6, 2, 5, 3, 4].enumerated().map { picture($1, decodedAt: $0 - 2, isKeyframe: $0 == 0, size: 70) })
+        XCTAssertEqual(try XCTUnwrap(Boxes(bytes).tracks.first).table("stts", width: 2), [[5, 3000], [1, 6000]])
+    }
+
     func testSoundThatArrivesAfterThePicturesGetsTheHeaderOfFFmpeg() throws {
         let pictures = (0 ..< 26).map { picture($0, decodedAt: $0, duration: 45000, isKeyframe: true, size: 40) }
         try assertHeader("""

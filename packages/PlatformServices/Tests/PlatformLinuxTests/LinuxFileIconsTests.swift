@@ -94,6 +94,13 @@ final class LinuxFileIconsTests: XCTestCase {
             50:text/two:*.shared
             50:text/example:file.xyz
             50:text/bad:*.x?z
+            50:application/x-trash:*~
+            50:application/x-trash:*%
+            50:text/plain:*,v
+            50:text/saved:*.save~
+            30:text/literal:Makefile~
+            40:text/weak:*.log~
+            60:text/strong:*draft~
             """)
         ] {
             let directory = root.appendingPathComponent(folder + "/mime")
@@ -117,6 +124,16 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertEqual(icon(.fileExtension("shared")), "unknown")
         XCTAssertEqual(icon(.fileExtension("xyz")), "unknown")
         XCTAssertEqual(icon(.path("/missing/file.xyz")), "text-example")
+        XCTAssertEqual(icon(.path("/missing/notes.txt~")), "application-x-trash")
+        XCTAssertEqual(icon(.path("/missing/draft%")), "application-x-trash")
+        XCTAssertEqual(icon(.path("/missing/document,v")), "text-plain")
+        XCTAssertEqual(icon(.path("/missing/document,V")), "text-plain")
+        XCTAssertEqual(icon(.path("/missing/notes.save~")), "text-saved")
+        XCTAssertEqual(icon(.path("/missing/Makefile~")), "text-literal")
+        XCTAssertEqual(icon(.path("/missing/debug.log~")), "application-x-trash")
+        XCTAssertEqual(icon(.path("/missing/a.draft~")), "text-strong")
+        XCTAssertEqual(icon(.fileExtension("txt~")), "unknown")
+        XCTAssertNil(database.filenameExtension(forMIMEType: "application/x-trash"))
     }
     #endif
 

@@ -136,3 +136,9 @@ test "missing config limit falls back to 200 characters matching gift preview" {
     handle("appear")
     expect(state("draft").input.limit == 200)
 }
+
+test "a field that reports plain text keeps the message" {
+    type("input", "Hello")
+    expect(state("draft").messageText == "Hello")
+    expect(state("draft").input.length == 5)
+}

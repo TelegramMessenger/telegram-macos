@@ -46,7 +46,7 @@ public final class LinuxTimeZone {
     private var signature: Signature
     private var pending: PlatformObservation?
     private var observations: [PlatformObservation] = []
-    private var isStopped = false
+    private var generation: UInt64? = 0
 
     public static func system(bus: LinuxTimeZoneBus? = nil, watch: Watch? = LinuxTimeZone.watch,
                               environment: [String: String] = ProcessInfo.processInfo.environment) -> LinuxTimeZone? {
@@ -73,7 +73,7 @@ public final class LinuxTimeZone {
 
     public func stop() {
         let ended = lock.withLock { () -> [PlatformObservation] in
-            isStopped = true
+            generation = nil
             defer { observations = []; pending = nil }
             return observations + (pending.map { [$0] } ?? [])
         }
@@ -86,30 +86,34 @@ public final class LinuxTimeZone {
     }
 
     func changed() {
-        let (isRunning, previous) = lock.withLock { () -> (Bool, PlatformObservation?) in
+        let change = lock.withLock { () -> (UInt64, PlatformObservation?)? in
+            guard let generation else { return nil }
+            let request = generation + 1
+            self.generation = request
             defer { pending = nil }
-            return (!isStopped, pending)
+            return (request, pending)
         }
+        guard let (request, previous) = change else { return }
         previous?.cancel()
-        guard isRunning else { return }
-        let next = schedule(Self.settleTime) { [weak self] in self?.settle() }
-        let isStoppedNow = lock.withLock { () -> Bool in
-            if !isStopped { pending = next }
-            return isStopped
+        let next = schedule(Self.settleTime) { [weak self] in self?.settle(request) }
+        let installed = lock.withLock {
+            guard generation == request else { return false }
+            pending = next
+            return true
         }
-        if isStoppedNow { next.cancel() }
+        if !installed { next.cancel() }
     }
 
-    private func settle() {
+    private func settle(_ request: UInt64) {
         let now = Self.signature(of: zoneFile)
         let isChanged = lock.withLock { () -> Bool in
-            guard !isStopped, now != signature else { return false }
+            guard generation == request, now != signature else { return false }
             signature = now
             return true
         }
         guard isChanged else { return }
         deliver { [weak self] in
-            guard let self, !self.lock.withLock({ self.isStopped }) else { return }
+            guard let self, self.lock.withLock({ self.generation != nil }) else { return }
             self.apply()
             self.notify()
         }

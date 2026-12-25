@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import TelegramCore
 
 package enum InstantPageAgentText {
@@ -27,7 +28,7 @@ package enum InstantPageAgentText {
             case let .subtitle(text), let .kicker(text), let .paragraph(text), let .footer(text), let .thinking(text):
                 add(clean(text), into: &lines, indent: indent)
             case let .authorDate(author, date):
-                let day = date > 0 ? DateFormatter.localizedString(from: Date(timeIntervalSince1970: TimeInterval(date)), dateStyle: .medium, timeStyle: .none) : ""
+                let day = date > 0 ? SystemLanguage.string(from: Date(timeIntervalSince1970: TimeInterval(date)), dateStyle: .medium) : ""
                 add([clean(author), day].filter { !$0.isEmpty }.joined(separator: " · "), into: &lines, indent: indent)
             case let .header(text): add(clean(text), prefix: "## ", into: &lines, indent: indent)
             case let .subheader(text): add(clean(text), prefix: "### ", into: &lines, indent: indent)

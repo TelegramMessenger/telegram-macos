@@ -126,10 +126,6 @@ package enum SearchControllerTarget {
     case forum(PeerId)
     case savedMessages(PeerId)
     case community(PeerId)
-    var isCommon: Bool {
-        if case .common = self { return true }
-        return false
-    }
     package var isForum: Bool {
         switch self {
         case .forum, .savedMessages: return true

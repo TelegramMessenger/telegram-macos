@@ -1,4 +1,5 @@
 import PlatformServices; import Foundation; import LoomCore
+import InputDataUI
 import LoomUI
 
 final class ChatListFolderLoomSurface {
@@ -121,7 +122,7 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
     func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
         invalidate()
         consumed = false
-        guard let event = event as? PlatformInputEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+        guard let event = event.platformEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
               let target = view.interactiveElement(at: point), let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }

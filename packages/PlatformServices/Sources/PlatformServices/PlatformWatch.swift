@@ -40,6 +40,18 @@ public final class PlatformWatch<Value: Equatable>: PlatformObservation {
         }
     }
 
+    package static func observeChanges(on queue: DispatchQueue, read: @escaping (@escaping (Value) -> Void) -> Void,
+                                       readFirst: Bool = false, follow: (@escaping () -> Void) -> PlatformObservation,
+                                       _ handler: @escaping () -> Void) -> PlatformObservation {
+        var isKnown = false
+        let watch = PlatformWatch(queue: queue) { _ in if isKnown { handler() }; isKnown = true }
+        let refresh: () -> Void = { [weak watch] in watch?.refresh(read) }
+        if readFirst { refresh() }
+        watch.follow(follow(refresh))
+        if !readFirst { refresh() }
+        return watch
+    }
+
     private func beginRequest() -> UInt64? {
         lock.withLock {
             guard handler != nil else { return nil }

@@ -123,9 +123,9 @@ final class WalletAmountHeroTests: XCTestCase {
 
     func testDetailsTableHidesAddressesUntilTheReveal() throws {
         let source = """
-        import walletDetails
+        state table = ["column": 80, "spoken": "", "rows": []]
         state intro = ["phase": "pending", "tick": 0, "reveal": 0]
-        Screen { WalletDetailsTable(table: walletDetails.table([], 320, false), intro: intro) }
+        Screen { WalletDetailsTable(table: table, intro: intro) }
         """
         let libraries = LoomTelegramLibraries.registry()
         let row: Value = .record([
@@ -133,9 +133,9 @@ final class WalletAmountHeroTests: XCTestCase {
             "action": .string(""), "secondary": .string(""), "valueColor": .string("text"), "address": .bool(true), "loading": .bool(false), "tap": .bool(false),
             "showAction": .bool(false), "height": .int(70), "valueMax": .int(180), "placeholderY": .int(11), "spans": .list([.record(["text": .string("AAAA")])]),
         ])
-        libraries.implement("walletDetails.table") { _ in .record(["column": .int(80), "spoken": .string(""), "rows": .list([row])]) }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        runtime.set("table", .record(["column": .int(80), "spoken": .string(""), "rows": .list([row])]))
         _ = runtime.flush()
         func address() -> Element? {
             var found: Element?

@@ -1,0 +1,60 @@
+#!/usr/bin/env -S python3 -B
+import argparse
+import fcntl
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+import apps
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Builds Telegram on Core Animation and Telegram drawn by gpui from this checkout and opens both side by side, on test profiles of their own.")
+    apps.add_build_options(parser)
+    parser.add_argument("--sign-in", action="store_true", help="sign in to a real account instead of the made-up one. Each app gets a session of its own, and both keep it for the next start")
+    parser.add_argument("--chats", type=int, default=400, help="chats of the made-up account (default: 400)")
+    parser.add_argument("--pack", type=Path, help="put both apps, open-both and render-compare into this new folder instead of opening them, to run on a Mac without the checkout")
+    options = parser.parse_args()
+    folder = options.folder.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "open-both.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            sys.exit("Another open-both is running with this folder")
+        show(options, folder)
+
+
+def show(options, folder):
+    both = apps.chosen(options)
+    if options.pack:
+        return apps.pack(both, options.pack.resolve())
+    profile = f"compare-{options.configuration}" if options.sign_in else f"compare-{os.getpid()}"
+    for ending in signal.SIGINT, signal.SIGTERM, signal.SIGHUP:
+        signal.signal(ending, signal.default_int_handler)
+    probe, running = apps.build_probe(folder), []
+    try:
+        for side in apps.SIDES:
+            running.append(apps.App(side, both[side], probe, folder, profile, (900, 720), None if options.sign_in else options.chats))
+        for app in running:
+            app.wait()
+        time.sleep(4)
+        screen = running[0].ask("state")["screen"]
+        width, height = min(1100, (screen[0] - 60) // 2), min(720, screen[1] - 80)
+        for index, app in [*enumerate(running)] * 2:
+            app.ask("show", x=20 + index * (width + 20), w=width, h=height)
+        print("Core Animation is on the left, gpui on the right. Quit both apps or press Control-C here to end", flush=True)
+        while any(app.process.poll() is None for app in running):
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        print()
+    finally:
+        for app in running:
+            app.stop()
+        if not options.sign_in:
+            apps.remove_profile(profile, folder)
+
+
+main()

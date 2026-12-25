@@ -6,9 +6,11 @@ import re
 import sys
 import time
 from collections import deque
+from types import SimpleNamespace
 
 from checkout_links import checkout_links
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
+from xcode_project import OpenStepPlistError, loads
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
 FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
@@ -36,6 +38,8 @@ RULES = {
     "xpc_ui": "XPC client package depends on UI",
     "lottie_isolation": "Lottie renderer linked into the app or share extension",
     "share_product": "*Share product used outside the share extension",
+    "missing_source": "source in Telegram.xcodeproj that doesn't exist",
+    "share_import": "package of the app imported into the share extension",
     "core_member": "SharedCore member declared directly",
     "duplicate": "duplicate declaration (a merge kept both sides)",
     "cycle": "package dependency cycle",
@@ -741,6 +745,53 @@ def xcode_product_links(root):
     return links
 
 
+def xcode_sources(root):
+    text = _read(os.path.join(root, "Telegram.xcodeproj", "project.pbxproj"))
+    if text is None or not re.search(r"^\s*objects = \{", text, re.M):
+        return [], {}
+    objects = loads(text)["objects"]
+    parents = {child: key for key, value in objects.items() for child in value.get("children", [])}
+
+    def place(key):
+        value = objects[key]
+        tree, path = value.get("sourceTree"), value.get("path", "")
+        if tree == "SOURCE_ROOT" or (tree == "<group>" and key not in parents):
+            return path
+        above = place(parents[key]) if tree == "<group>" else None
+        return None if above is None else os.path.normpath(os.path.join(above, path))
+
+    files = {key: place(key) for key, value in objects.items()
+             if value.get("isa") == "PBXFileReference" and value.get("path", "").endswith(".swift") and (key in parents or value.get("sourceTree") == "SOURCE_ROOT")}
+    targets = {}
+    for value in objects.values():
+        if value.get("isa") == "PBXNativeTarget":
+            builds = [build for phase in value.get("buildPhases", []) if objects[phase].get("isa") == "PBXSourcesBuildPhase" for build in objects[phase].get("files", [])]
+            targets[value["name"]] = sorted({path for build in builds for path in [files.get(objects.get(build, {}).get("fileRef"))] if path})
+    return sorted(filter(None, files.values())), targets
+
+
+def check_xcode_sources(graph, links, add):
+    try:
+        files, targets = xcode_sources(graph.root)
+    except (OpenStepPlistError, KeyError) as error:
+        graph.errors.append(f"Telegram.xcodeproj/project.pbxproj: {error}")
+        return
+    for path in files:
+        if not os.path.isfile(os.path.join(graph.root, path)):
+            add("missing_source", "Telegram.xcodeproj", path)
+    for target in SHARE_EXTENSION_TARGETS:
+        products = links.get(target, [])
+        linked = {name for package in graph.packages.values() for product in products for name in package.products.get(product, ())}
+        reached = set().union(*(graph.provided(name) | graph.closure(name) for name in linked))
+        for path in targets.get(target, []):
+            source = os.path.join(graph.root, path)
+            scanned = SimpleNamespace(defines={"SHARE"}, imports={}, exports=set())
+            graph._scan_swift(scanned, source, _read(source) or "", graph.flags - {"SHARE"})
+            for module, info in scanned.imports.items():
+                if module in graph.known_modules and module not in reached and not info["optional"]:
+                    add("share_import", target, f"{path} -> {module}", {"module": module, "file": path})
+
+
 def lottie_engine_path(graph, products):
     pending = deque()
     for product in products:
@@ -835,7 +886,9 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
                     add("share_product", target.name, dep.name, {"package": package.rel})
                 if edge_exempt(graph, package, kind, target, dep, other_kind):
                     exempt.setdefault(target.name, set()).add(dep.name)
-    for target, products in xcode_product_links(graph.root).items():
+    links = xcode_product_links(graph.root)
+    check_xcode_sources(graph, links, add)
+    for target, products in links.items():
         if target == "Telegram" or target in SHARE_EXTENSION_TARGETS:
             path = lottie_engine_path(graph, products)
             if path:
@@ -1058,7 +1111,8 @@ def evaluate_state(result, baseline, allow):
         exempt_pairs = allowed if rule == "unused" else ({pair for pair in allowed if pair[1] == SMALL_PACKAGE} if rule == "small_package" else set())
         new[rule] = sorted(current - known - exempt_pairs) if rule != "small_package" or rule in baseline else []
         stale[rule] = sorted(known - current)
-    new["lottie_isolation"] = sorted(flatten(found["lottie_isolation"]))
+    for rule in ("lottie_isolation", "missing_source", "share_import"):
+        new[rule] = sorted(flatten(found[rule]))
     current_edges = flatten(result["edges"])
     known_edges = flatten(baseline.get("edges", {}))
     exempt = flatten(result["exempt"])
@@ -1109,6 +1163,10 @@ def describe(rule, source, item, result):
         return f"{' -> '.join(detail['path'])}: link LottieRenderXPC here and keep the engine in LottieRenderService"
     if rule == "share_product":
         return f"{where}: {source} uses {item}; *Share products are for the share extension only"
+    if rule == "missing_source":
+        return f"{source} names {item}, which doesn't exist; remove the file from the project too"
+    if rule == "share_import":
+        return f"{detail['file']}: {source} compiles this file and doesn't link {detail['module']}; put the import and the code that needs it under #if !SHARE"
     if rule == "core_member":
         if detail.get("redundant"):
             return f"{where}: {source} declares {item} next to SharedCore, which already provides it; remove it (tools/lint-deps --fix-unused)"

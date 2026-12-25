@@ -1,48 +1,98 @@
 import ApiCredentials
+import AppWiring
+import BuildConfig
 import EncryptionProvider
 import Foundation
 import MTProtoRustEngine
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
 
-enum StartAccounts {
-    struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
+final class StartFolder {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "DataFolder") as? String
+    static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name ?? "Telegram Desktop Loom")
+    private static let own = "telegram.folder", kept: Set<String> = [own, "lock", "links.socket"]
 
-    static func open(in folder: URL, usesTestServers: Bool, links: [String], openLinks: @escaping ([String]) -> Void, warn: @escaping (String) -> Void) throws -> StartShared {
+    let url: URL, key: AppEncryptionParameters, encryption: ValueBoxEncryptionParameters?
+    var openLink: ((String) -> Void)? { didSet { received([]) } }
+    private var waiting: [String]
+    private let hold: (lock: PlatformFileLock, listener: AnyObject?), secretsObservation = WalletSecrets.closeOnLock()
+
+    init(_ folder: URL, links: [String] = [], warn: @escaping (String) -> Void) throws {
+        let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let (lock, listener) = try StartLinks.hold(folder, links: links, openLinks: openLinks, warn: warn)
+        let arrivals = ValuePipe<[String]>(), hold = try StartLinks.hold(folder, links: links, openLinks: arrivals.putNext, warn: warn)
+        if isNew { _ = PlatformFiles.save([], to: folder.appendingPathComponent(Self.own)) }
+        if Self.isOwn(folder) {
+            guard performPendingLocalWipe(rootPath: folder.path, keeping: Self.kept, deleteDeviceKey: { _ in DatabaseKey.forget(in: folder, secrets: Platform.current.secrets) }) != .failed else { throw DatabaseKey.Failure.unerased }
+            DispatchQueue.global(qos: .utility).async { _ = removeLocalWipeLeftovers(rootPath: folder.path) }
+        }
         let temporary = folder.appendingPathComponent("temp/app")
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: temporary.path)
-        let (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn), root = folder.path, logger = Logger(rootPath: root, basePath: root + "/logs")
+        (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn)
+        (url, waiting, self.hold) = (folder, links, hold)
+        WalletSecrets.open(in: folder)
+        let logger = Logger(rootPath: folder.path, basePath: folder.path + "/logs")
         TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
         temporaryMediaFolder = TempBox.shared.tempDirectory().path + "/"
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)
+        _ = arrivals.signal().start(next: { [weak self] in self?.received($0) })
+    }
+
+    static func isOwn(_ folder: URL) -> Bool { isHome(folder) || PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
+
+    private static func isHome(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path }
+
+    var relaunches: Bool { Self.isHome(url) }
+
+    func erase() -> Bool {
+        guard Self.isOwn(url), writeLocalWipeMarker(rootPath: url.path) else { return false }
+        _ = shredLocalDatabaseKey(rootPath: url.path) { [url] _ in DatabaseKey.forget(in: url, secrets: Platform.current.secrets) }
+        return true
+    }
+
+    private func received(_ links: [String]) {
+        waiting += links
+        guard let openLink else { return }
+        let links = waiting
+        waiting = []
+        links.forEach(openLink)
+    }
+}
+
+enum StartAccounts {
+    struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
+
+    static func open(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
+        let root = folder.url.path, key = folder.key
         initializeAccountManagement()
         MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}), encryptionParameters: encryption)
+                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in key.hasPasscode() ? .plaintextPassword(value: "") : .none }, finishInitialization: {}), encryptionParameters: encryption)
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
+        ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName
         let network = NetworkInitializationArguments(
-            apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
+            apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: .supported, appData: .single(nil),
             externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil), encryptionProvider: PortableEncryptionProvider(),
-            deviceModelName: Platform.current.application.deviceModelName, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SystemProxyEngineFactory(RustNetworkEngineFactory(), follower: systemProxy))
+            deviceModelName: ApiEnvironment.deviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SystemProxyEngineFactory(RustNetworkEngineFactory(), follower: systemProxy))
         let account = { (entry: AccountEntry) in
             accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root,
                           beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptsDatabase: true)
         }
-        let shared = StartShared(accountManager: manager, key: key, lock: lock, listener: listener, systemProxy: systemProxy)
+        let shared = StartShared(accountManager: manager, folder: folder, systemProxy: systemProxy)
         shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
+        shared.followDeviceName()
         return shared
     }
 }

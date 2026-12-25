@@ -96,6 +96,15 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
             XCTAssertNil(ImageDecodeFileHeader(webP(chunks)))
         }
         XCTAssertEqual(ImageDecodeFileHeader(webP(picture(64, 32) + Data("ANMF".utf8) + [0, 0, 0, 0]))?.isAnimated, true)
+        func lossless(_ width: Int, _ height: Int, length: UInt8 = 5, signature: UInt8 = 0x2f) -> Data {
+            let bits = UInt32(width - 1) | UInt32(height - 1) << 14
+            let header = (0 ..< 4).map { UInt8(truncatingIfNeeded: bits >> ($0 * 8)) }
+            return Data("VP8L".utf8) + [length, 0, 0, 0, signature] + header
+        }
+        XCTAssertEqual(ImageDecodeFileHeader(webP(lossless(64, 32)))?.isAnimated, false)
+        for chunks in [lossless(65, 32), lossless(64, 33), lossless(16384, 16384), lossless(64, 32) + lossless(16, 16), lossless(64, 32, length: 4), lossless(64, 32, signature: 0x2e)] {
+            XCTAssertNil(ImageDecodeFileHeader(webP(chunks)))
+        }
     }
 
     func testRejectsJPEGWithoutOneUsableFrame() {

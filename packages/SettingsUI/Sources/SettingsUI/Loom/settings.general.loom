@@ -80,7 +80,7 @@ SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
     ["header": l10n("GeneralSettings.AdvancedHeader"), "rows": [
         ["kind": "switch", "id": "rtf", "title": l10n("GeneralSettings.CopyRTF"), "on": rtf],
         ["kind": "switch", "id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "on": largePhotos]]],
-    ["header": l10n("GeneralSettings.ForceTouchHeader"), "rows": [
+    ["header": l10n("GeneralSettings.ForceTouchHeader"), "hidden": !features.forceTouch, "rows": [
         ["kind": "check", "id": "forceTouchReply", "title": l10n("GeneralSettings.ForceTouch.Reply"), "on": forceTouch == "reply"],
         ["kind": "check", "id": "forceTouchEdit", "title": l10n("GeneralSettings.ForceTouch.Edit"), "on": forceTouch == "edit"],
         ["kind": "check", "id": "forceTouchForward", "title": l10n("GeneralSettings.ForceTouch.Forward"), "on": forceTouch == "forward"],

@@ -1,9 +1,3 @@
-import Foundation
+import ChatCore
 
-public enum ChatDrawnRowsBundle {
-    public static var overrideBundle: Bundle?
-
-    public static var bundle: Bundle {
-        overrideBundle ?? Bundle.main
-    }
-}
+public typealias ChatDrawnRowsBundle = ChatCoreBundle

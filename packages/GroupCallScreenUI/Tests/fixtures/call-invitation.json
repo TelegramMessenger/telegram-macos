@@ -26,13 +26,7 @@
       "closes" : true,
       "kind" : "actionButton",
       "link" : 0,
-      "title" : "VoiceChat.Invite.CopyListenersLink"
-    },
-    {
-      "closes" : true,
-      "kind" : "actionButton",
-      "link" : 1,
-      "title" : "VoiceChat.Invite.CopySpeakersLink"
+      "title" : "VoiceChat.Invite.CopyInviteLink"
     },
     {
       "ids" : [
@@ -299,7 +293,7 @@
       "kind" : "outsiders"
     }
   ],
-  "add, links without voice rights, all" : [
+  "add, address without voice rights, all" : [
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.GroupMembers"
@@ -335,7 +329,7 @@
       "kind" : "outsiders"
     }
   ],
-  "add, links without voice rights, search" : [
+  "add, address without voice rights, search" : [
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.GroupMembers"
@@ -445,13 +439,7 @@
       "closes" : true,
       "kind" : "actionButton",
       "link" : 0,
-      "title" : "VoiceChat.Invite.CopyListenersLink"
-    },
-    {
-      "closes" : true,
-      "kind" : "actionButton",
-      "link" : 1,
-      "title" : "VoiceChat.Invite.CopySpeakersLink"
+      "title" : "VoiceChat.Invite.CopyInviteLink"
     },
     {
       "kind" : "separator",
@@ -1281,48 +1269,6 @@
       "kind" : "outsiders"
     }
   ],
-  "add, the right was taken away while open" : [
-    {
-      "closes" : true,
-      "kind" : "actionButton",
-      "link" : 0,
-      "title" : "VoiceChat.Invite.CopyInviteLink"
-    },
-    {
-      "kind" : "separator",
-      "title" : "VoiceChat.Invite.GroupMembers"
-    },
-    {
-      "actions" : [
-
-      ],
-      "enabled" : true,
-      "ignoreStatus" : false,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "10",
-      "presence" : true,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-
-      ],
-      "enabled" : false,
-      "ignoreStatus" : false,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "13",
-      "presence" : true,
-      "selectLeft" : true
-    },
-    {
-      "ids" : [
-
-      ],
-      "kind" : "outsiders"
-    }
-  ],
   "add, unmuted channel, all" : [
     {
       "closes" : true,
@@ -1825,6 +1771,12 @@
   ],
   "conference, add, all" : [
     {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
+    {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.Chats"
     },
@@ -1843,21 +1795,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -1940,8 +1878,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -1952,7 +1889,7 @@
       "selectLeft" : true
     }
   ],
-  "conference, links without voice rights, all" : [
+  "conference, address without voice rights, all" : [
     {
       "closes" : true,
       "kind" : "actionButton",
@@ -1978,21 +1915,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2003,7 +1926,7 @@
       "selectLeft" : true
     }
   ],
-  "conference, links without voice rights, search" : [
+  "conference, address without voice rights, search" : [
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.GlobalSearch"
@@ -2075,8 +1998,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2113,21 +2035,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2210,8 +2118,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2223,6 +2130,12 @@
     }
   ],
   "conference, no peer, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.Chats"
@@ -2242,21 +2155,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2339,8 +2238,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2352,6 +2250,12 @@
     }
   ],
   "conference, no rights, all" : [
+    {
+      "closes" : true,
+      "kind" : "actionButton",
+      "link" : 0,
+      "title" : "VoiceChat.Invite.CopyInviteLink"
+    },
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.Chats"
@@ -2371,21 +2275,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2468,8 +2358,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2512,21 +2401,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2609,8 +2484,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2653,21 +2527,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2750,8 +2610,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2794,21 +2653,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2891,8 +2736,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -2929,21 +2773,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
-      ],
-      "enabled" : true,
-      "ignoreStatus" : true,
-      "kind" : "peer",
-      "passLeft" : true,
-      "peerId" : "4294967346",
-      "presence" : false,
-      "selectLeft" : true
-    },
-    {
-      "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -3026,8 +2856,7 @@
     },
     {
       "actions" : [
-        "0:VoiceOver.Common.VideoCall",
-        "1:VoiceOver.Common.Call"
+
       ],
       "enabled" : false,
       "ignoreStatus" : true,
@@ -3181,13 +3010,7 @@
       "selectLeft" : true
     }
   ],
-  "invite, links without voice rights, all" : [
-    {
-      "closes" : true,
-      "kind" : "actionButton",
-      "link" : 0,
-      "title" : "VoiceChat.Invite.CopyInviteLink"
-    },
+  "invite, address without voice rights, all" : [
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.Chats"
@@ -3229,7 +3052,7 @@
       "selectLeft" : true
     }
   ],
-  "invite, links without voice rights, search" : [
+  "invite, address without voice rights, search" : [
     {
       "kind" : "separator",
       "title" : "VoiceChat.Invite.GlobalSearch"

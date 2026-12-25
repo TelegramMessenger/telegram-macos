@@ -1,10 +1,12 @@
 #if os(macOS)
 import LoomAppKit
+#else
+import struct LoomUI.LoomImage
 #endif
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomUI
 import PlatformServices
 import XCTest
 @testable import InputView
@@ -30,6 +32,7 @@ final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
     func inputViewMaybeClosed() -> Bool { false }
+    let acceptsPastedImages = true
     func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
     func inputViewRevealSpoilers() {}
@@ -60,12 +63,12 @@ class InputReentrantEditTests: XCTestCase {
         let textView = input.textView
         let restoredLength = (restored as NSString).length
         var nestedInsertions = 0
-        let observer = NotificationCenter.default.addObserver(forName: Platform.textSelectionDidChange, object: textView, queue: nil) { _ in
+        let observer = NotificationCenter.default.observe([Platform.textSelectionDidChange], object: textView) {
             guard nestedInsertions == 0 else { return }
             nestedInsertions += 1
             textView.insertText("world", replacementRange: NSMakeRange(0, restoredLength))
         }
-        defer { NotificationCenter.default.removeObserver(observer) }
+        defer { observer.cancel() }
 
         let replacement = NSAttributedString(string: restored, attributes: textView.typingAttributes)
         input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: replacement, wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(restoredLength, 0)))

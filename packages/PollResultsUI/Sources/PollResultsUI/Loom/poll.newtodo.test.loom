@@ -200,3 +200,8 @@ test "adding tasks to a checklist asks only when a new task has text" {
     handle("close")
     expectCall("ui.confirm", count: 1)
 }
+
+test "a field that reports plain text keeps the task" {
+    type("task.1", "Milk")
+    expect(state("tasks")[0].text == "Milk")
+}

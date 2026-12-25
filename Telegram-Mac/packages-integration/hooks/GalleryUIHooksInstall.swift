@@ -1,3 +1,4 @@
+import AppWiring
 import TelegramMedia
 import ChatHeaderPanels
 import DocumentXPC

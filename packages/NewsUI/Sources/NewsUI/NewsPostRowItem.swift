@@ -69,7 +69,7 @@ struct NewsCompactText: Equatable {
         guard !emoji.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
         let result = NSMutableString(string: text)
         for range in emoji.sorted(by: { $0.lowerBound > $1.lowerBound }) where range.upperBound <= result.length {
-            result.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: "")
+            result.replaceExactly(in: NSRange(location: range.lowerBound, length: range.count), with: "")
         }
         var spoken = result as String
         spoken = spoken.replacingOccurrences(of: "[ \u{2009}\u{200A}\u{202F}]{2,}", with: " ", options: .regularExpression)
@@ -137,7 +137,7 @@ private func newsPostText(_ post: NewsPost) -> NewsCompactText {
         return (entity.range, formatDateTimeEntity(format: format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false), date: date))
     }
     for date in relativeDates.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) where date.range.upperBound <= text.length {
-        text.replaceCharacters(in: NSRange(location: date.range.lowerBound, length: date.range.count), with: date.text)
+        text.replaceExactly(in: NSRange(location: date.range.lowerBound, length: date.range.count), with: date.text)
         let delta = (date.text as NSString).length - date.range.count
         entities = entities.compactMap { entity in
             newsShift(entity.range, replacing: date.range, delta: delta).map { MessageTextEntity(range: $0, type: entity.type) }

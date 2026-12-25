@@ -36,8 +36,7 @@ state creating = false
 state bar = ["loading": false]
 
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
-func revocableChannels() = map(sortBy(options.channels, c => -(c.created ?? 0)), c => [...c, "status": linkPrefix + (c.username ?? "unknown")])
-func hasValidation() = utf16(username) >= 5 && validation != nil && validation.username == username
+func hasValidation() = hasPublicNameValidation(username, validation)
 func canEditUsername() = requiresUsername && !needsSlot()
 func timeout() = autoremove != nil ? autoremove : privacy.timeout
 func timerTitle(seconds) {
@@ -171,11 +170,7 @@ on openPhoto() {
         if photo == "" {
             ui.publish("pickPhoto")
         } else {
-            ui.menu("photoMenu", [
-                ["id": "update", "title": l10n("Peer.CreatePeer.Context.UpdatePhoto"), "icon": "menu_shared_media"],
-                ["separator": true],
-                ["id": "remove", "title": l10n("Peer.CreatePeer.Context.RemovePhoto"), "icon": "menu_delete", "destructive": true]
-            ])
+            ui.menu("photoMenu", createPhotoMenuItems())
         }
     }
 }
@@ -215,53 +210,16 @@ FormPage(ready: options.ready, sections: [
         if r.kind == "forum" {
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
         } else {
-            ZStack(alignment: .topLeading) {
-                HStack(spacing: 0) {
-                    Spacer().frame(width: 62)
-                    TextFieldFrame(focused: focusedField == "name", placeholder: l10n("CreateGroup.NameHolder"), filled: name != "") {
-                        slot input(fill, hint) {
-                            PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(140).id("name").fillWidth().onChange { ui.publish("change_title") }
-                        }
-                    }
-                }.pixelCenter().padding(top: 11, bottom: 13, trailing: 20).frame(minHeight: 74).fillWidth()
-                ZStack(alignment: .topLeading) {
-                    if photo == "" {
-                        ChannelPhotoPlaceholder()
-                    } else {
-                        Avatar(image: photo, size: 52, shape: .circle).transition("fade")
-                    }
-                }.frame(width: 52, height: 52).id("photo").onTap { emit("openPhoto") }
-                    .accessibility(l10n("Peer.CreatePeer.Context.UpdatePhoto"), role: "button")
-                    .accessibilityAction(l10n("Peer.CreatePeer.Context.UpdatePhoto")) { emit("photoMenu", "update") }
-                    .accessibilityAction(photo != "" ? l10n("Peer.CreatePeer.Context.RemovePhoto") : "") { emit("photoMenu", "remove") }
-                    .offset(y: 12)
-            }.padding(h: rowInset).fillWidth()
+            CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder")) {
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(140).id("name").fillWidth().onChange { ui.publish("change_title") } }
+            }
         }
     }
     slot section(s) {
         if s.id == "revoke" {
-            Label(text: l10n("CreateChannel.TooManyError.Title"), role: .caption, tone: .destructive)
-                .padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
-            Card {
-                for peer, i in revocableChannels() key peer.id {
-                    if i > 0 { RowSeparator(inset: 80) }
-                    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: peer.status,
-                        height: 42, photo: 32, enabled: peer.id != revoking, deleting: true).pixelCenter().padding(top: 1)
-                }
-            }
+            RevokeChannelsSection(channels: sortRevocableChannels(options.channels, linkPrefix), revoking: revoking)
         } else if s.id == "username" {
-            Card {
-                HStack(spacing: 0) {
-                    Label(text: linkPrefix).lineLimit(1)
-                    TextFieldFrame(focused: focusedField == "username", placeholder: l10n("CreateGroup.Requires.Username.Placeholder"), filled: username != "") {
-                        slot input(fill, hint) {
-                            PlainTextInput(text: $username, placeholder: hint, fill: fill).limit(30)
-                                .id("username").fillWidth()
-                        }
-                    }
-                }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
-            }
-            if hasValidation() { PublicUsernameStatus(validation: validation) }
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
         } else {
             Card {
                 if count(peerIds) < 200 {

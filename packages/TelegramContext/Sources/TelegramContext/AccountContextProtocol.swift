@@ -54,9 +54,6 @@ public protocol AccountContextProtocol: AnyObject {
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError>
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex)
     func addRecentlyUsedPeer(peerId: PeerId)
-    #endif
-
-    #if !SHARE
     var giftAuctionsManager: GiftAuctionsManager { get }
     var debug: Bool { get }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { get }

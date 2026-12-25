@@ -45,7 +45,7 @@ extension ChatLoomHistoryList {
 
     func drawnReactionRect(for item: HostedRowItem, value: MessageReaction.Reaction) -> NSRect? {
         guard let root = loomView, root.window != nil, let key = drawnKey(for: item),
-              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), element.rendered else { return nil }
+              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
         let rect = root.rect(of: element)
         guard !rect.isEmpty, rect.intersects(root.visibleRect) else { return nil }
         return root.convert(rect, to: nil)

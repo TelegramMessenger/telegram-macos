@@ -84,12 +84,17 @@ enum L {
         static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
     }
 
+    enum requestJoin {
+        static var button: String { Localization.translate(key: "RequestJoin.Button", hash: 0x9c2772a3b308d876) }
+    }
+
     enum share {
         static var linkCopied: String { Localization.translate(key: "Share.Link.Copied", hash: 0xf3d1d46d7a0b6299) }
     }
 
     enum slowMode {
         static var forwardCommentError: String { Localization.translate(key: "SlowMode.ForwardComment.Error", hash: 0xf728dbba32b1747a) }
+        static var multipleError: String { Localization.translate(key: "SlowMode.Multiple.Error", hash: 0x35bfa58081c4ceaa) }
         static var tooLongError: String { Localization.translate(key: "SlowMode.TooLong.Error", hash: 0x8ffdcc24658324c1) }
     }
 

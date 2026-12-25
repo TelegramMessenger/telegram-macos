@@ -18,6 +18,7 @@ private final class MemorySecrets: PlatformSecrets {
         }
     }
 
+    func services(prefix: String) throws -> [String] { try use { $0.keys.filter { $0.hasPrefix(prefix) } } }
     func accounts(service: String) throws -> [String] { try use { Array(($0[service] ?? [:]).keys) } }
     func read(service: String, account: String) throws -> Data? { try use { $0[service]?[account] } }
     func add(_ secret: Data, service: String, account: String) throws {

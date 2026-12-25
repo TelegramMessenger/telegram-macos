@@ -2,6 +2,26 @@ func orderedEntries(items) = sortBy(items, "index")
 
 func selectedPeer(peerId, title, avatar) = ["peerId": peerId, "tokenId": parseInt(peerId), "title": title, "avatar": avatar]
 
+func compactName(p) = (p.kind == "user" || p.kind == "bot") ? (p.firstName != "" ? p.firstName : p.lastName) : p.title
+
+func pickerTokens(selected) = map(selected, s => ["id": s.tokenId, "title": s.title == "" ? l10n("Peer.DeletedUser") : s.title, "avatar": s.avatar])
+
+func initialSelected(preset, peers) = map(preset, s => selectedPeer(s.peerId, s.title, s.avatar)) + map(peers ?? [], p => selectedPeer(p.id, compactName(p), p.avatar))
+
+func togglePeerResult(items, selected, selectedMap, peerId, limit) {
+    let item = find(items, x => x.kind == "peer" && x.peerId == peerId)
+    return selectedMap[peerId] == true
+        ? ["status": "removed", "peerId": peerId, "selected": filter(selected, s => s.peerId != peerId)]
+        : item == nil || !item.enabled ? ["status": "noop"]
+        : limit > 0 && count(selected) >= limit ? ["status": "limit"]
+        : ["status": "added", "peerId": item.peerId, "selected": selected + [selectedPeer(item.peerId, item.shortTitle, item.avatar)]]
+}
+
+func removeTokenResult(selected, tokenId) {
+    let removed = find(selected, s => s.tokenId == tokenId)
+    return ["peerId": removed?.peerId, "selected": filter(selected, s => s.tokenId != tokenId)]
+}
+
 func digitGroup(digits, end) = substring(digits, max(0, end - 3), end)
 
 func groupedMembers(n) {
@@ -90,13 +110,14 @@ func requirementSpans(req, includeTitle) {
 func botRequestButtonTitle(kind) = kind == "group" ? l10n("ChoosePeer.Requirements.Group.Create")
     : kind == "channel" ? l10n("ChoosePeer.Requirements.Channel.Create") : ""
 
-component PickerRowContent(item, labels, status, statusColor, selectSide, picked, passLeft) {
+component PickerPeerRow(item, labels, selectSide, picked, passLeft = false) {
+    let showPresence = peerPresenceShown(item) && !item.bot
     PeerRow(
         id: item.peerId,
         avatar: item.avatar,
         title: peerSaved(item) ? l10n("Peer.SavedMessages") : item.title,
-        status: status,
-        statusColor: statusColor,
+        status: showPresence ? item.presence : fallbackStatus(item),
+        statusColor: (showPresence ? item.presenceAccent : fallbackAccent(item)) ? "accent" : "secondary",
         badge: peerBadge(item),
         mark: peerMark(item),
         markWidth: peerMarkWidth(item),
@@ -112,29 +133,78 @@ component PickerRowContent(item, labels, status, statusColor, selectSide, picked
     )
 }
 
-component PickerPeerRow(item, labels, selectSide, picked, passLeft = false) {
-    if peerPresenceShown(item) && !item.bot {
-        PickerRowContent(item: item, labels: labels, status: item.presence, statusColor: item.presenceAccent ? "accent" : "secondary",
-                         selectSide: selectSide, picked: picked, passLeft: passLeft)
-    } else {
-        PickerRowContent(item: item, labels: labels, status: fallbackStatus(item), statusColor: fallbackAccent(item) ? "accent" : "secondary",
-                         selectSide: selectSide, picked: picked, passLeft: passLeft)
-    }
-}
-
-component ActionButtonRow(item) {
-    PickerActionRowFace(icon: item.icon, iconWidth: item.iconWidth, iconHeight: item.iconHeight, title: item.title, color: item.color)
-        .onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
-}
-
-component SeparatorRow(item) {
-    SectionTitle(variant: .picker, title: item.title).pixelCenter("round").id(item.id)
-}
-
-component SearchEmptyRow(item) {
+component PeerEntryRow(item, labels, selectedMap, single) {
+    let selectSide = single ? "" : (item.selectLeft == true ? "left" : "right")
+    let picked = selectedMap[item.peerId] == true
+    let passLeft = item.passLeft == true
     VStack(spacing: 0) {
-        Spacer()
-        Picture(name: item.icon).frame(width: item.iconWidth, height: item.iconHeight)
-        Spacer()
-    }.frame(minHeight: 330).fillWidth().id(item.id)
+        if count(item.actions) == 0 {
+            PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft)
+        } else {
+            HStack(spacing: 0) {
+                PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft).grow()
+                for a in slice(item.actions, 0, 4) key a.id {
+                    HStack(spacing: 0) {
+                        IconButtonFrame(image: a.icon) {
+                            Icon(name: a.icon).frame(width: a.width, height: a.height)
+                        }.spacing(0).justify(.center).pressScale(1.03).pressOpacity(1).onTap { emit("action", item.peerId, a.id) }.accessibility(a.label)
+                    }.padding(trailing: 10)
+                }
+            }.fillWidth()
+        }
+        PickerRowDivider()
+    }.fillWidth()
+}
+
+component BotRequestEmpty(item) {
+    let reqText = requirementText(item.requirements)
+    let buttonTitle = botRequestButtonTitle(item.requirements?.kind)
+    VStack(spacing: 0, alignment: .center) {
+        Media("lottie:duck_empty").frame(width: 120, height: 120).accessibility(role: "none").id("botRequestEmptyAnimation")
+        let title = l10n("ChoosePeer.Requirements.Title")
+        VStack(spacing: 0, alignment: .center) {
+            Label(title, role: .title).textAlign(.center)
+                .padding(h: 30, top: 20).id("botRequestEmptyTitle")
+            RichLabel(spans: requirementSpans(item.requirements, false)).padding(h: 30, top: 5).id("botRequestEmptyRequirements")
+        }.pixelCenter("round").accessibility(title, role: "group", value: reqText).id("botRequestEmptySummary")
+        if buttonTitle != "" {
+            Spacer().frame(height: 20)
+            TextButtonFrame(title: buttonTitle) {
+                Surface(role: .accent, shape: .tile) {
+                    Glare(radius: 10)
+                    Label(text: buttonTitle, role: .headline, tone: .onAccent).lineLimit(1)
+                        .textAlign(.center).padding(h: 50)
+                }.frame(height: 40)
+            }.pressScale(1.03).pressOpacity(1)
+                .onTap { emit("tapActionButton", item.id, false) }.id("botRequestCreate")
+        }
+    }.padding(top: 20).fillWidth().id(item.id)
+}
+
+component PickerEntryList(items, labels, selectedMap, single = false) {
+    List(spacing: 0) {
+        for item in items key item.id {
+            if item.kind == "peer" {
+                PeerEntryRow(item: item, labels: labels, selectedMap: selectedMap, single: single)
+            } else if item.kind == "requirements" {
+                VStack(spacing: 0, alignment: .leading) {
+                    Separator()
+                    RichLabel(spans: requirementSpans(item.requirements, true)).padding(leading: 10, trailing: 10, top: 4, bottom: 4).id(item.id + ":text")
+                }.fillWidth().id(item.id)
+            } else if item.kind == "actionButton" {
+                PickerActionRowFace(icon: item.icon, iconWidth: item.iconWidth, iconHeight: item.iconHeight, title: item.title, color: item.color)
+                    .onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
+            } else if item.kind == "separator" {
+                SectionTitle(variant: .picker, title: item.title).pixelCenter("round").id(item.id)
+            } else if item.kind == "searchEmpty" {
+                VStack(spacing: 0) {
+                    Spacer()
+                    Picture(name: item.icon).frame(width: item.iconWidth, height: item.iconHeight)
+                    Spacer()
+                }.frame(minHeight: 330).fillWidth().id(item.id)
+            } else if item.kind == "botRequestEmpty" {
+                BotRequestEmpty(item: item)
+            }
+        }
+    }.fillWidth()
 }

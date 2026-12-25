@@ -2,7 +2,8 @@ import Foundation
 
 enum DesktopFileURI {
     static func fileURL(_ uri: String, isDirectory: Bool) -> URL? {
-        guard uri.lowercased().hasPrefix("file:/"), !uri.contains("?"), !uri.contains("#") else { return nil }
+        let lower = uri.lowercased()
+        guard lower.hasPrefix("file:/"), !lower.contains("%2f"), !uri.contains("?"), !uri.contains("#") else { return nil }
         let location = uri.dropFirst("file:".count)
         let rest = location.hasPrefix("//") ? location.dropFirst(2) : location
         guard let slash = rest.firstIndex(of: "/"), ["", "localhost"].contains(rest[..<slash].lowercased()),
