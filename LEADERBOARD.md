@@ -125,10 +125,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 86 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 87 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 88 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
-| 89 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
-| 90 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 91 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 92 | [@niikmynick](https://github.com/niikmynick) | 220 | Regular | 10 | 2 | – |
+| 89 | [@niikmynick](https://github.com/niikmynick) | 235 | Regular | 11 | 2 | – |
+| 90 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
+| 91 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 92 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 93 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 94 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 95 | [@prorok210](https://github.com/prorok210) | 188 | Regular | 3 | 2 | – |
