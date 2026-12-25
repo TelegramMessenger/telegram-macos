@@ -1,4 +1,5 @@
 import ChatListUI
+import ChatUI
 import Foundation
 import InAppSettings
 import InputDataUI
@@ -46,5 +47,6 @@ final class MainWindow {
         return page
     }
 
+    func saveChat(until deadline: DispatchTime) { ChatController<StartContext>.binding(pages.controller)?.saveBeforeLeaving(until: deadline) }
     func close() { columns.split.view.removeFromSuperview() }
 }

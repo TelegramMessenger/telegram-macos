@@ -27,6 +27,7 @@ import WindowChrome
 public final class TelegramStart {
     public struct LinksHandedOver: Error {}
 
+    private static let savingTime: TimeInterval = 2
     public static let size = CGSize(width: 900, height: 640)
 
     public let window: PortableWindow
@@ -35,15 +36,16 @@ public final class TelegramStart {
     private let folder: URL
     private let warn: (String) -> Void
     private let language: AppLanguage
-    private let shared: StartShared
+    let shared: StartShared
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
     private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private var presence: AccountPresence?
     private var signIn: SignIn?
-    private var context: StartContext?
-    private var main: MainWindow?
+    private var isSaved = false
+    private(set) var context: StartContext?
+    private(set) var main: MainWindow?
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
@@ -92,6 +94,8 @@ public final class TelegramStart {
         window.root.addSubview(navigation.view)
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
+        let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.saveBeforeExit() }
+        subscriptions.add(ActionDisposable { termination.cancel() })
         shared.observeSettings()
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark)
@@ -124,6 +128,7 @@ public final class TelegramStart {
     }
 
     private func show(_ account: Account?, first screen: String?, state: [String: Value]) {
+        main?.saveChat(until: .now() + Self.savingTime)
         main?.close()
         main = nil
         if let context {
@@ -148,7 +153,19 @@ public final class TelegramStart {
         if let signIn { LoomScreens.present(signIn.modal, for: window, style: .sheet.animated(false), replacesSameClass: true, ordersFront: true) }
     }
 
+    private func saveBeforeExit() {
+        isSaved = true
+        let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
+        main?.saveChat(until: deadline)
+        for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
+            written.enter()
+            queue.async { queue.async { written.leave() } }
+        }
+        _ = written.wait(timeout: deadline)
+    }
+
     public func finish() {
+        if !isSaved { saveBeforeExit() }
         settings.synchronize()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
     }

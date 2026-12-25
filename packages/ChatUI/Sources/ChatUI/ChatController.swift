@@ -153,6 +153,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public var openChat: any ChatInteractionProtocol { chatInteraction }
 
     let nextTransaction = Atomic<(() -> Void)?>(value: nil)
+    var forwardsAfterText: Atomic<ChatInterfaceState?>?
     var agentSendBypass = false
     var agentSend: (token: Int, disposable: MetaDisposable, glow: ChatAgentGlow?)?
     var agentSendToken = 0
@@ -639,6 +640,18 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             readMetricsManager?.pause()
         }
         setVisibleRefreshActive(active)
+    }
+
+    public func saveBeforeLeaving(until deadline: DispatchTime) {
+        chatInteraction.invalidateDeferredSendActions()
+        let unsent = forwardsAfterText?.swap(nil)
+        nextTransaction.swap(nil)?()
+        if let unsent {
+            chatInteraction.update { $0.updatedInterfaceState {
+                $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds).withUpdatedHideSendersName(unsent.hideSendersName, saveTempValue: false).withUpdatedHideCaption(unsent.hideCaptions)
+            } }
+        }
+        chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {

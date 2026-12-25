@@ -79,11 +79,14 @@ let package = Package(
             "TelegramStart",
             .product(name: "ApiCredentials", package: "ApiCredentials"),
             .product(name: "AppWiring", package: "AppWiring"),
+            .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
+            .product(name: "ChatUI", package: "ChatUI"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomDesktopHost", package: "LoomDesktop"),
             .product(name: "LoomNavigation", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LottiePlayer", package: "LottiePlayer"),
@@ -94,6 +97,6 @@ let package = Package(
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
             .product(name: "TelegramMedia", package: "TelegramMedia"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
-        ] + platform, exclude: linuxTests),
+        ] + platform, exclude: linuxTests, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux])), .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )

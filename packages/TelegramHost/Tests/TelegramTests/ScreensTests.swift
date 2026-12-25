@@ -220,4 +220,16 @@ final class ScreensTests: XCTestCase {
         let page = try page("--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", shows: "Quarterly Report.pdf")
         XCTAssertTrue(page.isSuperset(of: ["The report", "Write a message...", "Saved Messages"]), "\(page)")
     }
+
+    private func chat(_ steps: String..., shows text: String) throws -> Set<String> {
+        let open = ["--day", "--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", "--wait", "12"]
+        let page = try texts(run(open + steps).elements)
+        XCTAssertTrue(page.contains(text), "\(page)")
+        return page
+    }
+
+    func testTextTypedJustBeforeTheProgramEndsIsInTheFieldAtTheNextStart() throws {
+        XCTAssertFalse(try chat("--click", "600,615", "--wait", "1", "--commit", "Bring the keys", "--wait", "1", shows: "Bring the keys").contains("Write a message..."))
+        XCTAssertFalse(try chat(shows: "Bring the keys").contains("Write a message..."))
+    }
 }
