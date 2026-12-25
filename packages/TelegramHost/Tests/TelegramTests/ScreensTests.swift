@@ -84,10 +84,10 @@ final class ScreensTests: XCTestCase {
 
     func testAChangedShortcutIsKeptForTheNextStart() throws {
         let screen = ["--sample", folder.path, "--open", "settings.shortcuts", "--size", "900x1650"]
-        let changed = try texts(run(["--day", "--wait", "3"] + screen + ["--tap", "quick_search", "--wait", "1", "--key", "ctrl+j", "--wait", "1"]).elements)
-        XCTAssertTrue(changed.isSuperset(of: ["Ctrl+J", "Reset"]), "\(changed)")
+        let changed = try texts(run(["--day", "--wait", "3"] + screen + ["--tap", "toggle_camera", "--wait", "1", "--key", "ctrl+g", "--wait", "1"]).elements)
+        XCTAssertTrue(changed.isSuperset(of: ["Ctrl+G", "Reset"]), "\(changed)")
         let next = try texts(run(["--day", "--wait", "3"] + screen).elements)
-        XCTAssertTrue(next.isSuperset(of: ["Ctrl+J", "Reset"]), "\(next)")
+        XCTAssertTrue(next.isSuperset(of: ["Ctrl+G", "Reset"]), "\(next)")
     }
 
     func testAShortcutCanBeAddedForACommandOfTheList() throws {
