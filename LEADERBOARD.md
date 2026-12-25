@@ -123,10 +123,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 85 | [@amrual](https://github.com/amrual) | 251 | Regular | 6 | 2 | – |
 | 86 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
-| 87 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
-| 88 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 89 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 90 | [@SrlDnk](https://github.com/SrlDnk) | 219 | Regular | 12 | 0 | – |
+| 87 | [@SrlDnk](https://github.com/SrlDnk) | 234 | Regular | 13 | 0 | – |
+| 88 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
+| 89 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 90 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 91 | [@niikmynick](https://github.com/niikmynick) | 216 | Regular | 9 | 2 | – |
 | 92 | [@jettsba](https://github.com/jettsba) | 216 | Regular | 7 | 1 | – |
 | 93 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
