@@ -4,12 +4,14 @@ struct TIFFPainter {
         case rgb
         case cmyk
         case profile(TIFFProfile)
+        case lab(TIFFLab)
     }
 
     enum Blend {
         case opaque
         case associated
         case unassociated
+        case overWhite
     }
 
     let colors: Colors
@@ -64,6 +66,8 @@ struct TIFFPainter {
                 let light = 255 - Int(scale[Int(values[$0 + 3])])
                 return SIMD3(Self.product(255 - Int(scale[Int(values[$0])]), light), Self.product(255 - Int(scale[Int(values[$0 + 1])]), light), Self.product(255 - Int(scale[Int(values[$0 + 2])]), light))
             }
+        case let .lab(lab):
+            fill(values, place, count, &row, start) { lab.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
         case let .profile(profile):
             if blend == .associated {
                 fill(values, place, count, &row, start) {
@@ -86,10 +90,10 @@ struct TIFFPainter {
             var pixel = color(input), alpha: UInt8 = 255
             if blend != .opaque {
                 alpha = scale[Int(values[input + channels])]
-                if blend == .unassociated {
-                    pixel = SIMD3(Self.product(Int(pixel.x), Int(alpha)), Self.product(Int(pixel.y), Int(alpha)), Self.product(Int(pixel.z), Int(alpha)))
-                } else {
-                    pixel = SIMD3(min(pixel.x, alpha), min(pixel.y, alpha), min(pixel.z, alpha))
+                switch blend {
+                case .unassociated: pixel = SIMD3(Self.product(Int(pixel.x), Int(alpha)), Self.product(Int(pixel.y), Int(alpha)), Self.product(Int(pixel.z), Int(alpha)))
+                case .overWhite: pixel = pixel &- pointwiseMin(pixel, SIMD3(repeating: 255 - alpha))
+                default: pixel = SIMD3(min(pixel.x, alpha), min(pixel.y, alpha), min(pixel.z, alpha))
                 }
             }
             (row[output], row[output + 1], row[output + 2], row[output + 3]) = (pixel.z, pixel.y, pixel.x, alpha)
