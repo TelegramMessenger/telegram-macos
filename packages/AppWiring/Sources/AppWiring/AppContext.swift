@@ -6,7 +6,6 @@ import DataUsageUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
-import GalleryUI
 import InAppSettings
 import FoundationUtils
 import HiddenChats
@@ -22,7 +21,6 @@ import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import WebAppUI
 
 private var freeSpaceNoticeTime: TimeInterval?
 
@@ -97,19 +95,10 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
 
     public func follow(in window: PlatformWindow) {
         guard let context = self as? any AppAccountContext else { return }
-        let id = account.id, shared = sharedContext
         subscriptions.add(followServer(showTerms: { [weak context] in if let context { LoomScreens.present("auth.terms", context: context) } }, showNotice: { [weak window] text, logOut in
             guard let window else { return }
             let notice = ServerNotice()
             LoomAppUI.notice(text, logOut: logOut, for: window, closed: notice.end)
-        }, ended: {
-            FastSettings.clear_uuid(id.int64)
-            BrowserStateContext.cleanup(id)
-            closePipVideo(accountId: id)
-            if let call = shared.getCrossAccountGroupCall(), call.call.account.id == id { _ = shared.endGroupCall(terminate: false).start() }
-            Queue.mainQueue().async {
-                if let call = shared.getCrossAccountCallSession(), call.account.id == id { _ = call.hangUpCurrentCall() }
-            }
         }))
         subscriptions.add(askForLanguage(context))
         subscriptions.add(DeliveredNotifications.clearRead(of: account))

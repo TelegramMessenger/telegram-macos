@@ -17,8 +17,9 @@ import TelegramUtils
 
 public extension AccountContextProtocol {
     var isUnavailable: Signal<Bool, NoError> {
-        combineLatest(Signal<Bool, NoError>.single(false) |> then(account.loggedOut), engine.accountData.simBindState())
-            |> map { loggedOut, state in loggedOut || state?.restricted == true } |> filter { $0 } |> take(1)
+        let id = account.id, isOpen = sharedContext.activeAccounts |> map { _, accounts, _ in accounts.contains { $0.0 == id } }
+        return combineLatest(isOpen, engine.accountData.simBindState())
+            |> map { isOpen, state in !isOpen || state?.restricted == true } |> filter { $0 } |> take(1)
     }
 }
 

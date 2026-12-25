@@ -3,14 +3,14 @@ import XCTest
 @testable import TelegramContext
 
 final class AccountServerEventsTests: XCTestCase {
-    private let loggedOut = ValuePromise(false, ignoreRepeated: true), notices = ValuePipe<[(text: String, isDropAuth: Bool)]>(), hasNewTerms = ValuePromise(false)
+    private let notices = ValuePipe<[(text: String, isDropAuth: Bool)]>(), hasNewTerms = ValuePromise(false)
     private var events: [String] = [], logOut: (() -> Void)?
 
     private func observe() -> Disposable {
-        observeServer(loggedOut: loggedOut.get(), notices: notices.signal(), hasNewTerms: hasNewTerms.get(), logOut: { self.events.append("log out") }, showTerms: { self.events.append("terms") }, showNotice: { text, logOut in
+        observeServer(notices: notices.signal(), hasNewTerms: hasNewTerms.get(), logOut: { self.events.append("log out") }, showTerms: { self.events.append("terms") }, showNotice: { text, logOut in
             self.events.append(logOut == nil ? text : text + " (log out?)")
             self.logOut = logOut
-        }, ended: { self.events.append("ended") })
+        })
     }
 
     func testNothingHappensWithoutAnEvent() {
@@ -18,20 +18,6 @@ final class AccountServerEventsTests: XCTestCase {
         defer { subscription.dispose() }
         notices.putNext([])
         XCTAssertEqual(events, [])
-    }
-
-    func testAnEndedSessionLogsOutOnce() {
-        let subscription = observe()
-        defer { subscription.dispose() }
-        loggedOut.set(true)
-        loggedOut.set(true)
-        XCTAssertEqual(events, ["log out", "ended"])
-    }
-
-    func testAnAccountThatWasEndedBeforeItIsShownLogsOutToo() {
-        loggedOut.set(true)
-        observe().dispose()
-        XCTAssertEqual(events, ["log out", "ended"])
     }
 
     func testNoticesAreShownInOrderAndOnlyOneThatEndsTheSessionOffersToLogOut() {
@@ -53,7 +39,6 @@ final class AccountServerEventsTests: XCTestCase {
 
     func testNothingIsShownAfterTheAccountIsClosed() {
         observe().dispose()
-        loggedOut.set(true)
         notices.putNext([("Welcome", false)])
         hasNewTerms.set(true)
         XCTAssertEqual(events, [])

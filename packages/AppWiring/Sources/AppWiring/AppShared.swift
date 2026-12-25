@@ -1,6 +1,8 @@
 import CallsUI
 import FeatureScreensUI
+import GalleryUI
 import GroupCallScreenUI
+import InAppSettings
 import InputDataUI
 import LoomUI
 import Postbox
@@ -11,6 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
+import WebAppUI
 
 open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public var peerCall: PeerCallScreen?
@@ -31,6 +34,16 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     open override func baseSettingsChanged() { applyEffects() }
     open override func batteryChanged() { applyEffects() }
     public func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
+
+    open override func accountClosed(_ id: AccountRecordId) {
+        FastSettings.clear_uuid(id.int64)
+        BrowserStateContext.cleanup(id)
+        closePipVideo(accountId: id)
+        if viewer?.accountId == id { closeGalleryViewer(false) }
+        if getAudioPlayer()?.account.id == id { endInlinePlayer(animated: false) }
+        if getCrossAccountGroupCall()?.call.account.id == id { _ = endGroupCall(terminate: false).start() }
+        if let call = getCrossAccountCallSession(), call.account.id == id { _ = call.hangUpCurrentCall() }
+    }
 
     public var hasActiveCall: Bool { getCrossAccountCallSession() != nil || getCrossAccountGroupCall() != nil }
     public var groupCallContext: Signal<GroupCallContext?, NoError> { groupCalls.get() }
