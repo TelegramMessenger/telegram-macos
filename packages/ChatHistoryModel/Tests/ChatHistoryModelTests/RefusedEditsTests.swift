@@ -35,14 +35,18 @@ final class RefusedEditsTests: XCTestCase {
         } ?? .peer(peer), mode: mode)
     }
 
-    private func refuse(_ edit: ChatEditState, over composer: ChatInterfaceState? = nil) { XCTAssertFalse(edits.refuse(SubmittedEdit(edit, in: place(), over: composer ?? self.composer()))) }
+    private func refuse(_ edit: ChatEditState, over composer: ChatInterfaceState? = nil) {
+        let submitted = edits.submit(edit, in: place(), over: composer ?? self.composer())
+        XCTAssertTrue(edits.keep(submitted))
+        XCTAssertFalse(edits.offer(submitted))
+    }
 
     func testTheEditComesBackWithItsTextAndMediaAndIsNoLongerLoading() {
         let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 5), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let media = RequestEditMessageMedia.update(.standalone(media: photo))
         refuse(edit(7, "typed", loading: .progress(0.2), media: media))
         XCTAssertEqual(edits.next(in: place(), over: composer())?.id, message(7).id)
-        XCTAssertEqual(edits.take(message(7).id, account: me), edit(7, "typed", media: media))
+        XCTAssertEqual(edits.take(message(7).id, account: me)?.reopened(in: composer()).editState, edit(7, "typed", media: media))
         XCTAssertNil(edits.next(in: place(), over: composer()))
         XCTAssertNil(edits.take(message(7).id, account: me))
     }
@@ -68,7 +72,7 @@ final class RefusedEditsTests: XCTestCase {
         refuse(edit(8, "other"))
         refuse(edit(7, "second"))
         var texts: [String] = []
-        while let next = edits.next(in: place(), over: composer()), let edit = edits.take(next.id, account: me) { texts.append(edit.inputState.inputText) }
+        while let next = edits.next(in: place(), over: composer()), let edit = edits.take(next.id, account: me)?.reopened(in: composer()).editState { texts.append(edit.inputState.inputText) }
         XCTAssertEqual(texts, ["other", "second"])
     }
 
@@ -76,8 +80,34 @@ final class RefusedEditsTests: XCTestCase {
         let watch = edits.changes.start(next: { [edits, me] count in
             if count > 0, let next = edits.next(in: self.place(), over: self.composer()) { edits.take(next.id, account: me) }
         })
-        XCTAssertTrue(edits.refuse(SubmittedEdit(edit(7, "typed"), in: place(), over: composer())))
-        XCTAssertFalse(edits.refuse(SubmittedEdit(edit(7, "typed"), in: place(boris), over: composer())))
+        for (place, isTaken) in [(place(), true), (place(boris), false)] {
+            let submitted = edits.submit(edit(7, "typed"), in: place, over: composer())
+            XCTAssertTrue(edits.keep(submitted))
+            XCTAssertEqual(edits.offer(submitted), isTaken)
+        }
         watch.dispose()
+    }
+
+    func testALateRefusalOfAnOlderTextDoesNotReplaceTheNewerOne() {
+        let older = edits.submit(edit(7, "first"), in: place(), over: composer())
+        let newer = edits.submit(edit(7, "second"), in: place(), over: composer())
+        XCTAssertFalse(edits.keep(older))
+        XCTAssertNil(edits.next(in: place(), over: composer()))
+        XCTAssertTrue(edits.keep(newer))
+        XCTAssertEqual(edits.take(message(7).id, account: me)?.reopened(in: composer()).editState?.inputState.inputText, "second")
+    }
+
+    func testSendingAMessageAgainDropsItsWaitingText() {
+        refuse(edit(7, "first"))
+        _ = edits.submit(edit(7, "second"), in: place(), over: composer())
+        XCTAssertNil(edits.next(in: place(), over: composer()))
+    }
+
+    func testTheEditComesBackWithItsLinkPreview() throws {
+        refuse(edit(7, "typed"), over: composer().withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true))
+        let state = try XCTUnwrap(edits.take(message(7).id, account: me)).reopened(in: composer("a draft"))
+        XCTAssertFalse(state.linkBelowMessage)
+        XCTAssertEqual(state.largeMedia, true)
+        XCTAssertEqual(state.inputState.inputText, "a draft")
     }
 }

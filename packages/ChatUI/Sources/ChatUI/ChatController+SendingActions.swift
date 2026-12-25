@@ -185,9 +185,8 @@ extension ChatController {
             let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
-                let submitted = SubmittedEdit(state, in: self.refusedEditPlace, over: presentation.interfaceState)
-                RefusedEdits.shared.take(state.message.id, account: context.peerId)
-                self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
+                let submitted = RefusedEdits.shared.submit(state, in: self.refusedEditPlace, over: presentation.interfaceState)
+                self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { [weak self] result in
                     mediaEditSubmission?.complete {
                         switch result {
                         case .applied: return .applied
@@ -200,11 +199,15 @@ extension ChatController {
                     pendingEditPresentation.end()
                     guard case .failed = result else { return }
                     Queue.mainQueue().async {
-                        if RefusedEdits.shared.refuse(submitted) {
-                            ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
-                        } else {
-                            LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
+                        guard RefusedEdits.shared.keep(submitted) else { return }
+                        let offer = {
+                            if RefusedEdits.shared.offer(submitted) {
+                                ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
+                            } else {
+                                LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
+                            }
                         }
+                        if self?.nextTransaction.modify({ $0.map { sent in { sent(); offer() } } }) == nil { offer() }
                     }
                 })
                 
