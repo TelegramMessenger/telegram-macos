@@ -70,7 +70,7 @@ component StoryTile(story) {
             EdgeShadow(color: "black@0.6", edge: "top").frame(height: 25).fillWidth().alignSelf(.topLeading)
             HStack(spacing: 5) {
                 Avatar(image: "peer:" + story.peerId, size: 15, shape: .circle)
-                Label(story.author, role: .smallStrong, tone: .onColor).lineLimit(1)
+                Label(story.author, role: .smallStrong, tone: .onColor).lineLimit(1).id("author." + story.id)
             }.padding(leading: 5, trailing: 10).frame(height: 25).pixelCenter("round").alignSelf(.topLeading)
 
             if story.peerId == results.accountPeerId && story.privacyBase != nil {
@@ -89,9 +89,9 @@ component StoryTile(story) {
             }
 
             if story.duration != nil {
-                MediaDuration(text: padStart(format.duration(story.duration), 5, "0"), live: story.streamable, kind: "search").margin(leading: 5, top: 5)
+                MediaDuration(text: padStart(format.duration(story.duration), 5, "0"), live: story.streamable, kind: "search").margin(trailing: 5, bottom: 5).alignSelf(.bottomTrailing).id("duration." + story.id)
             } else if story.livePhoto {
-                Icon("icon.storySearchLivePhoto").margin(leading: 5, top: 5)
+                Icon("icon.storySearchLivePhoto").margin(trailing: 5, bottom: 5).alignSelf(.bottomTrailing)
             }
         } else {
             StoryTileNote(text: l10n("MediaCell.Unsupported")).alignSelf(.center)

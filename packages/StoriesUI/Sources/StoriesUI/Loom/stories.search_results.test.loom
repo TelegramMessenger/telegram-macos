@@ -22,3 +22,8 @@ test "opening requests the current list" {
     handle("appear")
     expectCall("stories.loadSearchItems", args: ["search"], count: 1)
 }
+
+test "the length of a video doesn't cover its author" {
+    scenario("populated")
+    expect(element("duration.s1").frame.y >= element("author.s1").frame.y + element("author.s1").frame.height)
+}
