@@ -55,10 +55,6 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         sound.shutdown()
     }
 
-    public static func opener(_ decoder: PlatformMediaDecoding) -> PlatformMoviePlaybackOpener {
-        { PortableMoviePlayback(decoder, $0, $1, $2, $3) }
-    }
-
     public var time: Double {
         let end = lock.withLock { duration }
         return min(max(0, sound.seconds), end)

@@ -198,7 +198,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         let movie = FakeMovie()
         movie.frames = 8
         let screen = Screen()
-        var looper: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: nil, surface: screen, open: PortableMoviePlayback.opener(movie))
+        var looper: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: nil, surface: screen, decoder: movie)
         looper?.play()
         until { screen.shown.value.count >= 26 }
         XCTAssertEqual(Array(screen.shown.value.prefix(25)), [0] + Array(1 ..< 8) + Array(0 ..< 8) + Array(0 ..< 8) + [0])
