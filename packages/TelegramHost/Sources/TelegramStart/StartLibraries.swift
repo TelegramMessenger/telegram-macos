@@ -1,5 +1,6 @@
 import AuthUI
 import Foundation
+import FoundationUtils
 import InputDataUI
 import Localization
 import LoomCore
@@ -19,15 +20,14 @@ final class StartLibraries {
     private let data: LoomAppDataAppBackend
     private unowned let window: PortableWindow
     private lazy var functions: LoomLibraries = {
-        let libraries = LoomTelegramLibraries.registry()
-        LoomAppData.install(libraries, qrMatrix: { QRCode.matrix($0, level: "Q", scale: 2) }, formatPhone: formatPhoneNumber, backend: { [data] call, scope in
+        let libraries = Self.registry { [data] call, scope in
             switch scope {
             case .app: data
             case .auth: SignIn.data(for: call)
             case .account: Self.account(of: call)?.data
             case .mediaHistory: nil
             }
-        })
+        }
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in window }, menu: { [unowned self] _ in (context(), nil) }, opens: { [unowned self] id, _ in
             guard LoomScreenRegistry.entry(id) == nil else { return false }
             unavailable()
@@ -38,6 +38,17 @@ final class StartLibraries {
         }
         return libraries
     }()
+
+    static func registry(backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) -> LoomLibraries {
+        let libraries = LoomTelegramLibraries.registry()
+        LoomAppData.install(libraries, qrMatrix: { QRCode.matrix($0, level: "Q", scale: 2) }, formatPhone: formatPhoneNumber,
+                            fullDate: stringForFullDate(timestamp:), listDate: { DateUtils.string(forMessageListDate: $0) },
+                            formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime,
+                            formatDistance: stringForDistance(distance:), detectExternalURL: { candidate in
+                                detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text
+                            }, backend: backend)
+        return libraries
+    }
 
     init(_ accounts: AccountManager<TelegramAccountManagerTypes>, window: PortableWindow) {
         self.window = window
