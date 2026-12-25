@@ -1,7 +1,6 @@
 import Foundation
 import XCTest
 
-/// The manifest that `Telegram.exe` links on Windows. Read as text, so the check runs on every system.
 final class WindowsManifestTests: XCTestCase {
     private let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 

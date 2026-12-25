@@ -21,7 +21,7 @@ let link = ["-rpath", "@executable_path/../Frameworks", "-rpath", hostLibrary]
 let linuxStart: [Target.Dependency] = []
 let securityKeys: [Target.Dependency] = []
 #elseif os(Windows)
-let screens = shared
+let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InviteLinksUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 let manifest = Context.packageDirectory + "/Windows/Telegram.exe.manifest"
 let link = ["/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:" + manifest]
