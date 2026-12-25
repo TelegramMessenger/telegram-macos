@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import platform
+import re
 import tempfile
 import unittest
 from pathlib import Path, PureWindowsPath
@@ -472,6 +473,16 @@ Text(title).onTap { emit("Separator()") }''')
     def test_desktop_runner_named_skin_composes_profiles_and_compares_base(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".test.loom").touch()
+        protected_screen = self.screen("auth.login", "Page()")
+        protected_screen.with_suffix(".test.loom").touch()
+        contracts_path = self.root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
+        contracts_path.parent.mkdir(parents=True, exist_ok=True)
+        contracts_path.write_text(json.dumps({
+            "contracts": {
+                "Label": {"parameters": ["text", "variant = .plain"], "allowedValues": {"variant": ["plain", "accent"]}, "protected": True},
+                "AccentLabel": {"base": "Label", "variant": "accent", "parameters": ["text"], "protected": True},
+            }
+        }))
         base_skin = self.root / "skins/base"
         (base_skin / "components").mkdir(parents=True)
         (base_skin / "manifest.json").write_text(json.dumps({"id": "base"}))
@@ -485,30 +496,62 @@ Text(title).onTap { emit("Separator()") }''')
         strings.write_text('"ok" = "OK";\n')
 
         runner = self.fake_desktop_runner()
-        seen_preludes = []
+        seen_preludes = {}
         seen_commands = []
 
         def run_named(command, env):
             seen_commands.append(command)
             prelude_path = Path(command[command.index("--prelude") + 1])
-            seen_preludes.append(prelude_path.read_text(encoding="utf-8"))
+            seen_preludes[Path(command[command.index("--test") + 1]).stem] = prelude_path.read_text(encoding="utf-8")
             return 0, "ok"
 
         env = dict(os.environ, LOOM_DESKTOP_BIN=str(runner))
         env.pop("LOOM_BIN", None)
         with patch.dict(os.environ, env, clear=True), patch.object(verify, "run", side_effect=run_named):
-            results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",)})
+            results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",), protected_screen: ("Label",)})
         self.assertEqual(results["tdesktop"], [])
-        self.assertEqual(len(seen_preludes), 1)
-        self.assertIn('Text("tdesktop")', seen_preludes[0])
-        self.assertNotIn('Text("base")', seen_preludes[0])
+        self.assertIn('Text("tdesktop")', seen_preludes["plain"])
+        self.assertNotIn('Text("base")', seen_preludes["plain"])
+        self.assertIn("component AccentLabel(text) { Label(text: text, variant: .accent) }", seen_preludes["plain"])
+        self.assertEqual(seen_preludes["auth.login"], seen_preludes["plain"])
         self.assertIn("--strings", seen_commands[0])
 
-        # Missing parent skin is reported cleanly.
+        with tempfile.TemporaryDirectory() as scratch:
+            errors, _, unofficial = verify.export_desktop_profiles(
+                "tdesktop", [screen, protected_screen], scratch, official=False
+            )
+            self.assertEqual(errors, [])
+            self.assertIn('Text("tdesktop")', (unofficial[False] / "prelude.loom").read_text(encoding="utf-8"))
+            self.assertNotIn('Text("tdesktop")', (unofficial[True] / "prelude.loom").read_text(encoding="utf-8"))
+
         (child_skin / "manifest.json").write_text(json.dumps({"id": "tdesktop", "extends": "missing-parent"}))
         with patch.dict(os.environ, env, clear=True):
             bad_results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",)})
         self.assertTrue(any("missing parent skin" in p for p in bad_results["tdesktop"]), bad_results["tdesktop"])
+
+    def test_real_tdesktop_desktop_profile_declares_every_contract_component(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        registry = verify.contracts["read_contracts"](
+            repo_root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
+        )
+        ordinary = repo_root / "packages/SettingsUI/Sources/SettingsUI/Loom/settings.main.loom"
+        protected = repo_root / "packages/AuthUI/Sources/AuthUI/Loom/auth.login.loom"
+        with tempfile.TemporaryDirectory() as scratch:
+            errors, report, profiles = verify.export_desktop_profiles(
+                "tdesktop", [ordinary, protected], scratch, root=repo_root
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual(report["chain"], ["desktop-base", "tdesktop"])
+            ordinary_text = (profiles[False] / "prelude.loom").read_text(encoding="utf-8")
+            protected_text = (profiles[True] / "prelude.loom").read_text(encoding="utf-8")
+            self.assertEqual(ordinary_text, protected_text)
+            declared = set(re.findall(r"^[ \t]*component\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", ordinary_text, re.MULTILINE))
+            missing = [
+                entry.get("component", name)
+                for name, entry in sorted(registry.items())
+                if entry.get("component", name) not in declared
+            ]
+            self.assertEqual(missing, [])
 
     def test_explain_trees_computes_semantic_diff_without_loom_bin(self):
         before = self.root / "before.png.json"

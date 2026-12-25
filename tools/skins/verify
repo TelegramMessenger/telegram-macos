@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "tools/loom"))
 import layout_gate
 LOOM = ROOT / "tools/loom/loom"
 GOLDENS = ROOT / "skins/goldens"
+contracts = runpy.run_path(str(Path(__file__).resolve().parent / "contracts.py"))
 coverage = runpy.run_path(str(ROOT / "tools/lint-skin-coverage"))
 CONTRACTS = coverage["load_contracts"](str(ROOT))
 POLICY = (ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Prelude.swift").read_text()
@@ -306,14 +307,39 @@ _FIXED_TOKENS = {
 }
 
 
-def _assemble_desktop_prelude(source_file):
+def _contract_forwarding(registry):
+    lines = []
+    for name in sorted(registry):
+        entry = registry[name]
+        base = entry.get("base")
+        if not base or base not in registry:
+            continue
+        parameters = entry.get("parameters", [])
+        mapping = entry.get("map") or {}
+        arguments = []
+        for parameter in parameters:
+            key = parameter.split("=")[0].split(":")[0].strip()
+            arguments.append(f"{mapping.get(key, key)}: {key}")
+        if entry.get("variant"):
+            arguments.append(f"variant: .{entry['variant']}")
+        base_component = registry[base].get("component", base)
+        target_component = entry.get("component", name)
+        call = f"{base_component}({', '.join(arguments)})" + (" { content }" if entry.get("content") is True else "")
+        lines.append(f"component {target_component}({', '.join(parameters)}) {{ {call} }}\n")
+    return "".join(lines)
+
+
+def _assemble_desktop_prelude(source_file, registry=None):
     core = source_file.read_text(encoding="utf-8").replace("\r\n", "\n")
     families_dir = source_file.parent / "families"
+    forwarding = _contract_forwarding(registry) if registry else ""
     if "//@family " not in core and families_dir.is_dir():
-        parts = [core]
+        parts = [core + ("\n" + forwarding if forwarding else "")]
         for family in sorted(families_dir.glob("*.loom")):
             parts.append(f"//@family {family.stem}\n" + family.read_text(encoding="utf-8").replace("\r\n", "\n"))
         core = "\n".join(parts)
+    elif forwarding:
+        core = core + "\n" + forwarding
     if "{{barFadeColors}}" in core or "{{barFadeStops}}" in core:
         alphas = [0.6 * (1.0 - (i / 32.0) ** 3 * ((i / 32.0) * ((i / 32.0) * 6.0 - 15.0) + 10.0)) for i in range(33)]
         colors = "[" + ", ".join(f"color(.background, opacity: {a})" for a in [0.6, *alphas]) + "]"
@@ -425,7 +451,7 @@ def _desktop_skin_chain(skin_folder):
     return layers
 
 
-def export_desktop_profiles(skin, screens, scratch, root=None):
+def export_desktop_profiles(skin, screens, scratch, root=None, *, official=True):
     base_root = root or ROOT
     skin_folder = base_root / "skins" / skin
     if not is_skin(skin_folder):
@@ -435,7 +461,7 @@ def export_desktop_profiles(skin, screens, scratch, root=None):
     except (OSError, ValueError) as error:
         return [f"{skin}: {error}"], {}, None
     contracts_path = base_root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
-    registry = contracts.read_contracts(contracts_path) if contracts_path.is_file() else {}
+    registry = contracts["read_contracts"](contracts_path) if contracts_path.is_file() else {}
     tokens = {}
     for _, pkg in layers:
         layer_tokens = (pkg.get("style") or {}).get("tokens")
@@ -446,7 +472,7 @@ def export_desktop_profiles(skin, screens, scratch, root=None):
     prelude_path = base_root / coverage["PRELUDE"]
     if not prelude_path.is_file():
         return [f"{skin}: missing prelude {coverage['PRELUDE']}"], {}, None
-    base_text = _style_desktop_prelude(_assemble_desktop_prelude(prelude_path), tokens)
+    base_text = _style_desktop_prelude(_assemble_desktop_prelude(prelude_path, registry), tokens)
 
     def build_profile(protected_only):
         text = base_text
@@ -454,7 +480,7 @@ def export_desktop_profiles(skin, screens, scratch, root=None):
             for name, source in sorted((pkg.get("components") or {}).items()):
                 entry = registry.get(name)
                 if entry is not None:
-                    if protected_only and entry.get("protected", False):
+                    if protected_only and not official and entry.get("protected", False):
                         continue
                     target = entry.get("component", name)
                     if target != name:
