@@ -1,0 +1,19 @@
+import format
+import time
+
+let businessCategoryNames = ["existingChats", "newChats", "contacts", "nonContacts"]
+let businessRecipientHeight = 44
+
+func timeTimestamp(m, offset) = 1705276800 + (((m % 1440) + 1440) % 1440) * 60 - offset
+func formatTime(m) {
+    let t0 = timeTimestamp(m, time.tzOffset(1705276800))
+    return format.time(timeTimestamp(m, time.tzOffset(t0))) ?? ""
+}
+func businessUrlPrefix(prefixConfig) = prefixConfig == nil ? "https://t.me/" : string(prefixConfig)
+func businessPickOptions(categories, current, visibleIds) = ["categories": categories, "selected": filter(current, id => contains(businessCategoryNames, id) || contains(visibleIds, id)), "limit": 100, "categoriesTitle": l10n("Business.Message.SelectPeers.ChatTypes"), "chatsTitle": l10n("Business.Message.SelectPeers.Chats"), "limitText": l10n("Business.SelectPeers.Limit")]
+func mergePickedRecipients(current, pickedIds, prevSelected, visibleSelected) = pickedIds + filter(current, id => !contains(pickedIds, id) && (!contains(prevSelected, id) || !contains(visibleSelected, id)))
+func businessRemoveMenuItem(id) = ["id": id, "title": l10n("Context.Remove"), "destructive": true, "icon": "menu_delete"]
+
+component BusinessAddChatsRow(id, icon, title) {
+    Row(id: id) { RowIcon(name: icon); RowTitle(text: title, color: "accent").lineLimit(1); Spacer() }
+}
