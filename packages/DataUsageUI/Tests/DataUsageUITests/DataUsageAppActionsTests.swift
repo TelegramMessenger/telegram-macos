@@ -1,5 +1,5 @@
 import XCTest
-import ChatModeTypes
+import MessageTypes
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -18,9 +18,8 @@ final class DataUsageAppActionsTests: XCTestCase {
 
     func testDataUsageScreensAndAppActionsRegister() {
         XCTAssertNotNil(LoomScreenRegistry.entry("storage.usage"))
-        check(AppAction<(TelegramMediaFile, ChatHistoryEntryId, InteractionContentViewProtocol?), Void>.dataUsageShowQuickLookPreview, "dataUsage.showQuickLookPreview") { _, _ in }
+        check(AppAction<(TelegramMediaFile, Message, InteractionContentViewProtocol?), Void>.dataUsageShowQuickLookPreview, "dataUsage.showQuickLookPreview") { _, _ in }
         check(AppAction<(PeerId, Bool, Int64), Void>.dataUsageOpenForum, "dataUsage.openForum") { _, _ in }
-        check(AppAction<MessageId, Void>.dataUsageOpenMessage, "dataUsage.openMessage") { _, _ in }
         check(AppAction<(Message, InteractionContentViewProtocol?), Void>.dataUsageShowChatGallery, "dataUsage.showChatGallery") { _, _ in }
         check(AppAction<PeerId?, Void>.dataUsageClearWidgetStorage, "dataUsage.clearWidgetStorage") { _, _ in }
     }

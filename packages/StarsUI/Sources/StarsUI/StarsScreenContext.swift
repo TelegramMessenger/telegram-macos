@@ -16,7 +16,7 @@ import TelegramUtils
 
 public final class StarsScreenContext: LoomBoundLibrary {
     private let context: any AccountContextProtocol
-    private let source: Star_ListScreenSource
+    private let source: StarsListSource
     private let onPurchased: (() -> Void)?
     #if APP_STORE || DEBUG
     private var storeProducts: [String: InAppPurchaseManager.Product] = [:]
@@ -33,7 +33,7 @@ public final class StarsScreenContext: LoomBoundLibrary {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
-        let source: Star_ListScreenSource = arguments.native("source") ?? .buy(suffix: arguments.state["suffix"]?.asString, amount: arguments.state["amount"]?.asInt.map { Int64($0) })
+        let source: StarsListSource = arguments.native("source") ?? .buy(suffix: arguments.state["suffix"]?.asString, amount: arguments.state["amount"]?.asInt.map { Int64($0) })
         self.context = context
         self.source = source
         currency = arguments.native("currency") ?? .stars
@@ -82,7 +82,7 @@ public final class StarsScreenContext: LoomBoundLibrary {
     }
 
     public let intent: (String, EnginePeer?, Int64?, String)
-    private static func intent(_ source: Star_ListScreenSource) -> (String, EnginePeer?, Int64?, String) {
+    private static func intent(_ source: StarsListSource) -> (String, EnginePeer?, Int64?, String) {
         switch source {
         case .account: ("account", nil, nil, "")
         case let .buy(suffix, count): ("buy", nil, count, suffix ?? "")
@@ -105,8 +105,8 @@ public final class StarsScreenContext: LoomBoundLibrary {
         #else
         let store = false
         #endif
-        return (System.blurEnabled, topUp, context.appConfiguration.getBoolValue("wallet_available", orElse: false),
-                !starsSpendTopupInvoiceDisabled(context: context, source: source), store)
+        return (Platform.current.glass.blurEnabled, topUp, context.appConfiguration.getBoolValue("wallet_available", orElse: false),
+                !source.isUnavailable(context), store)
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {

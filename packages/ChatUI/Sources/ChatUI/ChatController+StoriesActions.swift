@@ -34,7 +34,7 @@ extension ChatController {
 
         chatInteraction.openChatPeerStories = { [weak self] messageId, peerId, setProgress in
             ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: messageId, transitionSlot: { _, messageId, _ in
-                self?.genericView.loomHistoryList.photos.storySlot(for: messageId)
+                self?.genericView.loomHistoryList.pins.photos.storySlot(for: messageId)
             }, setProgress: setProgress), true, analyticsContext: captureStoryOrigin(messageId, peerId))
         }
     }

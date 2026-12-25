@@ -50,3 +50,22 @@ public final class LoomChainedImageSource: LoomImageSource {
         return fallback.loadImage(name, size: size, scale: scale, update: update)
     }
 }
+
+open class LoomRoutedImages: LoomImageSource {
+    public init() {}
+
+    open func route(_ name: String) -> (source: LoomImageSource, name: String)? { nil }
+    open func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { nil }
+
+    public func handles(_ name: String) -> Bool { route(name).map { $0.source.handles($0.name) } == true }
+    public func appliesTransforms(_ name: String) -> Bool { route(name).map { $0.source.appliesTransforms($0.name) } == true }
+    public func imageSize(_ name: String, scale: CGFloat) -> CGSize? { route(name).flatMap { $0.source.imageSize($0.name, scale: scale) } }
+
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        route(name).flatMap { $0.source.loadImage($0.name, size: size, scale: scale, update: update) }
+    }
+
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        route(name).flatMap { $0.source.loadImage($0.name, size: size, scale: scale, options: options, update: update) }
+    }
+}

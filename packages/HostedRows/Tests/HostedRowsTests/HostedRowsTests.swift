@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
 import XCTest
 import LoomCore
 import FoundationUtils; import TelegramTheme; import Colors
@@ -53,7 +57,7 @@ final class HostedRowsTests: XCTestCase {
     }
 
     func testWidthFollowsTheOwnerThenTheLastMeasuredWidth() {
-        let item = HostedRowItem(NSSize(width: 320, height: 0), stableId: 1)
+        let item = HostedRowItem(CGSize(width: 320, height: 0), stableId: 1)
         XCTAssertEqual(item.width, 320)
         item.makeSize(280)
         XCTAssertEqual(item.width, 280)
@@ -67,7 +71,7 @@ final class HostedRowsTests: XCTestCase {
 
     func testOwnerAnswersViews() throws {
         let owner = RecordingOwner()
-        let item = HostedRowItem(NSSize(width: 300, height: 0), stableId: "row")
+        let item = HostedRowItem(CGSize(width: 300, height: 0), stableId: "row")
         item.owner = owner
         let view = try XCTUnwrap(HostedRowView(frame: .zero))
         owner.views["row"] = view
@@ -97,8 +101,9 @@ final class HostedRowsTests: XCTestCase {
         XCTAssertEqual(item.ownerUpdates, 2)
     }
 
+    #if os(macOS)
     func testRepeatedFocusKeepsOneHighlightUntilCompletion() throws {
-        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 280, 44)))
+        let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 280, height: 44)))
         let layer = try XCTUnwrap(row.view.layer)
         let children = row.view.subviews
         row.focusAnimation(nil, text: nil)
@@ -124,13 +129,14 @@ final class HostedRowsTests: XCTestCase {
     }
 
     func testRowsDrawNoBackingStore() throws {
-        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 280, 44)))
+        let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 280, height: 44)))
         row.view.display()
         XCTAssertNil(row.view.layer?.contents)
     }
+    #endif
 
     func testViewTakesItsItemAndPaintsItsBackground() throws {
-        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 200, 40)))
+        let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 200, height: 40)))
         let item = PressRowItem(.zero, stableId: 1)
         row.set(item: item)
         XCTAssertTrue(row.item === item)
@@ -139,12 +145,13 @@ final class HostedRowsTests: XCTestCase {
         XCTAssertEqual(row.view.runtime.value(of: "fill")?.asString, item.backdorColor.loomSRGBHex)
     }
 
+    #if os(macOS)
     func testTheRowSpeaksForItsItem() throws {
         let accessibilityWasEnabled = Platform.accessibilityTreeEnabled
         Platform.accessibilityTreeEnabled = true
         defer { Platform.accessibilityTreeEnabled = accessibilityWasEnabled }
-        let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 300, 60)))
-        let item = FlatRowItem(NSMakeSize(300, 60), stableId: 1)
+        let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 300, height: 60)))
+        let item = FlatRowItem(CGSize(width: 300, height: 60), stableId: 1)
         item.actions = [PlatformAccessibilityAction("privacy notes") { true }]
         row.set(item: item)
         XCTAssertTrue(row.isAccessibilityElement())
@@ -153,9 +160,10 @@ final class HostedRowsTests: XCTestCase {
         XCTAssertEqual(row.view.accessibilityRole(), .group)
         XCTAssertEqual(row.view.accessibilityCustomActions()?.map(\.name), ["privacy notes"])
     }
+    #endif
 
     func testRowTextDropsItsTrailingChevron() {
-        let item = ChevronRowItem(NSMakeSize(300, 40))
+        let item = ChevronRowItem(CGSize(width: 300, height: 40))
         XCTAssertEqual(item.accessibilitySpokenLabel, "Message Fee")
         XCTAssertEqual(item.accessibilitySpokenValue as? String, "You receive 85%. Change Fee")
     }

@@ -2,7 +2,6 @@ import Foundation
 import DocumentXPC
 import DocumentImportCore
 import DocumentNative
-import BoundedMemory
 import PlatformDocumentMac
 import PlatformServices
 
@@ -21,7 +20,7 @@ enum DocumentSubjectLifting {
         return DocumentSubjectLift.lift(reader, at: point, register: register) { subject, rgba in
             let row = subject.width * 4
             guard let surface = DocumentLimits.makeSurface(width: subject.width, height: subject.height, clear: true),
-                  SurfaceBytes.writeRows(rgba, from: 0, sourceRow: row, rowBytes: row, rows: subject.height, to: surface, at: 0, targetRow: surface.bytesPerRow) else { return nil }
+                  surface.writeRows(rgba, from: 0, sourceRow: row, rowBytes: row, rows: subject.height, at: 0, targetRow: surface.bytesPerRow) else { return nil }
             return Output(subject: subject, surface: surface)
         }
     }

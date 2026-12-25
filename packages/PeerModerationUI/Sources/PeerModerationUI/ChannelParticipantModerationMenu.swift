@@ -5,7 +5,6 @@ import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI

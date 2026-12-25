@@ -1,5 +1,6 @@
 import CoreMedia
 import LottiePlayer
+import PlatformMac
 import SwiftSignalKit
 import XCTest
 

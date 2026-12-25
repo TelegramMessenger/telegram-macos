@@ -51,6 +51,20 @@ final class IsolatedHelperHostTests: XCTestCase {
         }
     }
 
+    func testAReplyGoesOutAsItsHeadAndThePayloadOfTheWork() {
+        let wire = Wire(), replies = Wire(), payload = Wire()
+        let host = IsolatedHelperHost(helper: .fixture, sendMessage: { wire.send($0.data) }, sendReply: { head, bytes in
+            replies.send(Data(head) + bytes)
+            payload.send(bytes)
+        }, exit: wire.exit, messageWork: { [self] in answer($0, $1).map { IsolatedMessage($0) } })
+        [Golden.start, Golden.request].forEach(host.receive)
+        XCTAssertTrue(replies.wait { sent, _ in sent.count >= Golden.reply.count } == (Golden.reply, 0))
+        XCTAssertTrue(payload.wait { sent, _ in sent.count >= Golden.payload.count } == (Golden.payload, 0))
+        host.receive(Golden.secondRequest)
+        let refused = Golden.ready + Golden.malformedInput
+        XCTAssertTrue(wire.wait { sent, _ in sent.count >= refused.count } == (refused, 0))
+    }
+
     func testAMalformedStreamEndsTheHelper() {
         for bytes in [Golden.request, Golden.unknownVersion, Golden.excessLength] {
             let wire = Wire()

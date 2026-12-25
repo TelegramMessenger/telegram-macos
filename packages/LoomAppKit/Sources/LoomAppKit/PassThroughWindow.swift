@@ -66,11 +66,3 @@ public final class PassThroughWindow: Window {
 
     public override func performClose(_ sender: Any?) { close() }
 }
-
-public extension PlatformWindow {
-    var openMenuFrames: [CGRect] {
-        let hosts = contentHost?.subhosts ?? []
-        return hosts.filter { ($0.subhosts.first as? NSUserInterfaceItemIdentification)?.identifier == LoomMenuPanel.identifier }
-            .map { convertToScreen($0.rect($0.bounds, toHost: nil)) }
-    }
-}

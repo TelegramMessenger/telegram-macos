@@ -46,7 +46,8 @@ final class HostedGlassTests: XCTestCase {
         let view = try makeView("VStack { ZStack { Text(\"Hi\") }.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") }")
         let layer = try XCTUnwrap(element(view, id: "g")?.renderObject as? LoomLayer), sl = try slot(view, "g")
         XCTAssertNil(layer.surface?.glass)
-        XCTAssertTrue(sl.host.superview === view && made[0].view.superview === sl.host && layer.sublayers?.first === sl.layer)
+        let host = try XCTUnwrap(made[0].view.superview)
+        XCTAssertTrue(host.superview === view && host.layer === sl.layer && layer.sublayers?.first === sl.layer)
         XCTAssertEqual(made[0].sizes.last, CGSize(width: 120, height: 40))
         XCTAssertTrue(view.hitTest(NSPoint(x: 10, y: 10)) === view)
 
@@ -153,9 +154,9 @@ final class HostedGlassTests: XCTestCase {
         try autoreleasepool {
             made = []
             let v = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") } ZStack {}.frame(width: 60, height: 40).glass(radius: 999, appearance: \"dark\") }")
-            let s = try slot(v, "g")
+            weakHost = try XCTUnwrap(made.first?.view.superview)
             v.runtime.set("on", .bool(false)); v.updateNow()
-            weakView = v; weakHost = s.host; weakGlass = made.first?.view
+            weakView = v; weakGlass = made.first?.view
             windows.forEach { $0.contentView = nil; $0.close() }; windows = []; made = []
         }
         CATransaction.flush()

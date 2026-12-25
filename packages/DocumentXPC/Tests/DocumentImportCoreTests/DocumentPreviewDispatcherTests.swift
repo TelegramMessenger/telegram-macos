@@ -40,6 +40,8 @@ final class DocumentPreviewDispatcherTests: XCTestCase {
             rejected(dispatcher.reply(to: request, data: try input(Data(xml.utf8))))
         }
         XCTAssertFalse(DocumentSVGPreflight.isAcceptable(Data([0xff])))
+        XCTAssertTrue(DocumentSVGPreflight.isAcceptable(Data("<!DOCTYPE svg><svg/>".utf8), allowsDoctype: true))
+        XCTAssertFalse(DocumentSVGPreflight.isAcceptable(Data("<!DOCTYPE svg [<!ENTITY x 'y'>]><svg/>".utf8), allowsDoctype: true))
         dispatcher.favicon = { [size] _, _ in DocumentImagePreview(data: Data(count: 3), width: 1, height: 1, size: size) }
         rejected(dispatcher.reply(to: request, data: bytes))
 

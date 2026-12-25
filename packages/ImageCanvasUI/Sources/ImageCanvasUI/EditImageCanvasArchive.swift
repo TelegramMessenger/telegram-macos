@@ -58,7 +58,7 @@ extension EditImageCanvasEntity.Sticker {
 
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
-        let isFloat = image.bitmapInfo.contains(.floatComponents)
+        let isFloat = PlatformImage(image).storage.hasFloatingPointComponents
         guard let encodedImage = isFloat ? Platform.current.tiffData(image) : Platform.current.pngData(image) else {
             throw EncodingError.invalidValue(image, .init(codingPath: values.codingPath, debugDescription: "Invalid sticker image"))
         }

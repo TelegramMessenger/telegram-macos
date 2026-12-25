@@ -1,5 +1,5 @@
 import CanvasMetrics
-import Colors; import FoundationUtils
+import Colors; import FoundationUtils; import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -13,7 +13,7 @@ extension EditImageCanvasEntity.TextAlignment {
 func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     let pictures = Platform.current.pictures, source = PlatformImage(image), fitted = image.size.fitted(CGSize(width: 256, height: 256))
     let bounds = CGRect(x: 0, y: 0, width: max(1, floor(fitted.width)), height: max(1, floor(fitted.height)))
-    let small = image.bitmapInfo.contains(.floatComponents) ? source : source.resized(width: Int(bounds.width), height: Int(bounds.height)) ?? source
+    let small = source.storage.hasFloatingPointComponents ? source : source.resized(width: Int(bounds.width), height: Int(bounds.height)) ?? source
     let backdrop = pictures.color(PlatformColor(red: 0, green: 0, blue: 0)).cropped(to: bounds)
     let picture = pictures.picture(small).resized(to: bounds.size).composited(over: backdrop).applying(.blur(sigma: 8))
     return pictures.renderer(matching: source, blendsInLinearLight: true).image(picture, in: bounds)?.cgImage
@@ -146,7 +146,7 @@ final class EditImageCanvasTextLayout {
         native.container.size.width = boxWidth
         let boxHeight = planner.evaluate("fit", [.double(native.size.height), .double(font.ascender), .double(font.descender)]).dimension("height")
         self.boxSize = CGSize(width: boxWidth, height: boxHeight)
-        self.fragments = Self.lineFragments(native.container.lineFragments)
+        self.fragments = Self.lineFragments(Hosts.current.lineFragments(of: native))
         if let layout = native.layout(size: boxSize) {
             let generation = registry.register("caption", layout)
             spans = LoomHostText.spans(id: "caption", generation: generation, text: text.string)
@@ -179,7 +179,7 @@ final class EditImageCanvasTextLayout {
     func image(scale: CGFloat) -> LoomPixelImage? {
         let unit = EditImageCanvasMetrics.unit(referenceSize)
         return Self.caption(text, fragments: fragments, size: boxSize, unit: unit, scale: scale, pad: 20 * unit, spans: spans, registry: registry)
-            .flatMap { LoomLayerSnapshot.image(of: $0, space: deviceColorSpace) }
+            .flatMap { LoomArtwork.image(of: $0, space: deviceColorSpace) }
     }
 }
 

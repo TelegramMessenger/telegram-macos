@@ -1,13 +1,14 @@
+import FeatureNavigation
 import LoomUI
 import Foundation
 import InputDataUI
 import NetworkPrimitives
 import PremiumUI
+import QrStudioUI
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
 import TelegramTheme
-import TelegramContext
 import TelegramCore
 import TelegramLinks
 import TelegramUtils
@@ -63,12 +64,15 @@ private func reactionsNotificationFocus(_ section: InAppSettingsSection.Notifica
 private func selectivePrivacyKind(for subSection: InAppSettingsSection.PrivacySubSection) -> SelectivePrivacySettingsKind? {
     switch subSection {
     case .phone: return .phoneNumber
+    case .last_seen: return .presence
     case .calls, .p2p: return .voiceCalls
     case .forwards: return .forwards
     case .profile_photos: return .profilePhoto
     case .bio: return .bio
     case .birthday: return .birthday
     case .gifts: return .gifts
+    case .voice: return .voiceMessages
+    case .invites: return .groupInvitations
     case .saved_music: return .savedMusic
     default: return nil
     }
@@ -144,7 +148,7 @@ extension LinkResolver {
         case .ask_question:
             _ = pending(context.engine.peers.supportPeerId()).start(next: { peerId in
                 guard let peerId else { return }
-                openChatWithLockdown(context, peerId: peerId, navigation: navigation)
+                context.pushChat(peerId, in: navigation)
             })
         case .faq: _ = pending(resolveFaq(context: context)).start()
         case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
@@ -158,8 +162,8 @@ extension LinkResolver {
         case let .business(subSection):
             LoomScreens.open("premium.boarding", context: context, state: ["sourceName": "businessStandalone"],
                 native: ["focus": (subSection == .do_not_hide_ads ? PremiumBoardingEntryTag.toggleAds : nil) as Any], presentation: .push, navigation: navigation)
-        case .stars(nil): present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.account]))
-        case .stars(.top_up): present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: nil, amount: nil)]))
+        case .stars(nil): context.showStars(in: window)
+        case .stars(.top_up): context.showStars(.buy(), in: window)
         case .stars(.stats):
             LoomScreens.open("monetization.stars", context: context, native: ["peerId": context.peerId], presentation: .push, navigation: navigation)
         case .stars(.gift): multigift(context: context, type: .stars)
@@ -168,7 +172,7 @@ extension LinkResolver {
         case .premium: present(LoomScreens.controller("premium.boarding", context: context) as? ModalPresentable)
         case .language: return page("settings.language")
         case let .translation(subSection): return page("settings.language", focus: subSection == .do_not_translate ? "doNotTranslate" : "")
-        case .ton: present(LoomScreens.modal("stars.list", context: context, native: ["currency": CurrencyAmount.Currency.ton, "source": Star_ListScreenSource.account]))
+        case .ton: context.showStars(currency: .ton, in: window)
         case .data(nil): return page("settings.data_storage")
         case .data(.auto_download): return page("settings.data_storage", focus: "reset")
         case .data(.storage): return page("storage.usage")
@@ -195,6 +199,9 @@ extension LinkResolver {
             return afterComplete(LoomScreens.open("settings.phone.intro", context: context, presentation: .modal) != nil)
         case .my_stories:
             return page("stories.media.grid", native: ["peerId": context.peerId, "standalone": true])
+        case .my_profile: PeerInfoSession.push(navigation: navigation, context: context, peerId: context.peerId)
+        case .qr_code: showQrStudio(context: context, peerId: context.peerId)
+        case .power_saving: return page("settings.litemode")
         case .general: context.bindings.mainViewController?.showPreferences()
         case .chat: context.bindings.mainViewController?.showChatList()
         }

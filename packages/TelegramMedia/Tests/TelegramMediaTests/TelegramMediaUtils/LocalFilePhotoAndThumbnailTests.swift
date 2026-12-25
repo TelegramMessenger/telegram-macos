@@ -20,7 +20,9 @@ final class LocalFilePhotoAndThumbnailTests: XCTestCase {
         let both = localFilePhotoData(path: path, justThumbail: true)
         var thumb = try XCTUnwrap(both.thumbnail); let full = try XCTUnwrap(both.fullSize)
         XCTAssertEqual(thumb, expected); XCTAssertEqual(full, expected)
+        #if os(macOS)
         XCTAssertEqual((thumb as NSData).bytes, (full as NSData).bytes)
+        #endif
         thumb[0] = 0x17; XCTAssertEqual(both.fullSize, expected); XCTAssertEqual(thumb[0], 0x17)
 
         let fullOnly = localFilePhotoData(path: path, justThumbail: false)
@@ -29,10 +31,14 @@ final class LocalFilePhotoAndThumbnailTests: XCTestCase {
         XCTAssertNil(missing.thumbnail); XCTAssertNil(missing.fullSize)
     }
 
-    func testFileExtensionUTF16LimitAndBackingScaleCache() throws {
+    func testFileExtensionUTF16Limit() {
         for (input, exp) in [("project.PDF", "pdf"), ("project.tar.gz", "gz"), ("document.", ""), ("document", "file"), ("file.e\u{301}😀中", "e\u{301}😀中"), ("file.👩🏽‍🚀abc", "file")] {
             XCTAssertEqual(LoomMediaImages.fileExtension(input), exp)
         }
+    }
+
+    #if os(macOS)
+    func testExtensionImagesAreKeptForEachBackingScale() throws {
         let orig = System.backingScale; defer { System.updateScaleFactor(orig) }
         for (scale, exp) in [(CGFloat(1), 42), (CGFloat(2), 84)] {
             System.updateScaleFactor(scale)
@@ -41,4 +47,5 @@ final class LocalFilePhotoAndThumbnailTests: XCTestCase {
             XCTAssertTrue(img === extensionImage(fileExtension: "pdf"))
         }
     }
+    #endif
 }

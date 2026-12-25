@@ -15,4 +15,24 @@ final class BasicEmojiTests: XCTestCase {
             XCTAssertEqual(modifier, tone, input)
         }
     }
+
+    func testEmojisAreFoundWholeAndInOrder() {
+        let cases: [(String, [String])] = [
+            ("", []), ("Hello, 12 #tags * and ©", []), ("Привет\r\nмир", []),
+            ("a😀b😎 c😀", ["😀", "😎", "😀"]), ("👍🏽👍", ["👍🏽", "👍"]), ("x👩🏽‍❤️‍💋‍👨🏿y", ["👩🏽‍❤️‍💋‍👨🏿"]),
+            ("🏳️‍🌈 🇦🇪🇩🇪", ["🏳️‍🌈", "🇦🇪", "🇩🇪"]), ("1️⃣2", ["1️⃣"]), ("❤️", ["❤️"])
+        ]
+        for (text, expected) in cases { XCTAssertEqual(text.emojis, expected, text) }
+        for text in ["😀", "👍🏽", "👩🏽‍❤️‍💋‍👨🏿", "🇦🇪", "1️⃣"] { XCTAssertTrue(text.isSingleEmoji, text) }
+        for text in ["", "a", "1", "😀😀", "😀a", "Hello"] { XCTAssertFalse(text.isSingleEmoji, text) }
+    }
+
+    func testOnlyEmojiTextHasNothingElse() {
+        for text in ["😀", "😀😎🎉", "❤️", "👩🏽‍❤️‍💋‍👨🏿", "🇦🇪", "1️⃣", "©️"] {
+            XCTAssertTrue(text.unicodeScalars.isOnlyEmoji, text)
+        }
+        for text in ["", "a", "1", "❤", "😀a", "😀 😀", "©", "12"] {
+            XCTAssertFalse(text.unicodeScalars.isOnlyEmoji, text)
+        }
+    }
 }

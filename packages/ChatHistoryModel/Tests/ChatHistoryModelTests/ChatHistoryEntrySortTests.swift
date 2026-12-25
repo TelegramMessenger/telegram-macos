@@ -1,4 +1,4 @@
-import Foundation; import Colors; import LoomCore; import LoomUI
+import Foundation; import LoomUI
 import XCTest
 import Postbox
 import TelegramCore
@@ -33,36 +33,6 @@ final class ChatHistoryEntrySortTests: XCTestCase {
 
     private func signature(_ entries: [ChatHistoryEntry]) -> [String] {
         entries.map { "\($0.index)|\($0.stableId)" }
-    }
-
-    func testSyntaxKeyIncludesContentAndEveryThemeField() {
-        let id = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2)
-        let font = LoomFont.systemFont(ofSize: 13)
-        let differentFont = LoomFont.systemFont(ofSize: 14)
-        func key(code: String = "x", dark: Bool = false, color: PlatformColor = .black, text: LoomFont? = nil, italic: LoomFont? = nil, medium: LoomFont? = nil) -> CodeSyntaxKey {
-            let theme = CodeSyntaxThemeKey(dark: dark, textColor: color, textFont: text ?? font, italicFont: italic ?? font, mediumFont: medium ?? font)
-            return CodeSyntaxKey(messageId: id, range: NSRange(location: 0, length: 1), language: "swift", code: code, theme: theme)
-        }
-        let original = key()
-        XCTAssertEqual(original, key())
-        for other in [key(code: "y"), key(dark: true), key(color: .white), key(text: differentFont), key(italic: differentFont), key(medium: differentFont)] {
-            XCTAssertNotEqual(original, other)
-        }
-    }
-
-    func testHistoryDaysMatchCalendarWhenCrossingMidnightInEitherDirection() throws {
-        let calendar = Calendar.current
-        var lookup = ChatHistoryDayLookup()
-        for day in 0 ..< 370 {
-            let date = Date(timeIntervalSince1970: 1_704_067_200 + Double(day) * 86_400)
-            let interval = try XCTUnwrap(calendar.dateInterval(of: .day, for: date))
-            let start = Int32(interval.start.timeIntervalSince1970)
-            let end = Int32(interval.end.timeIntervalSince1970)
-            for timestamp in [start, end - 1, end, end - 1, start - 1, start] {
-                let sample = Date(timeIntervalSince1970: TimeInterval(timestamp))
-                XCTAssertEqual(lookup.id(for: timestamp), Int64(calendar.startOfDay(for: sample).timeIntervalSince1970))
-            }
-        }
     }
 
     func testStableOrderAtProjectionWindowBoundaries() {

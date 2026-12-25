@@ -8,6 +8,10 @@ func imageLong(_ value: Int) -> [UInt8] {
     imageWord(value >> 16) + imageWord(value)
 }
 
+extension PlatformColorSpace {
+    public var portableProfile: Data? { PortableImageProfile.data(self) }
+}
+
 enum PortableImageProfile {
     static let partSize = 65_533 - 14
 

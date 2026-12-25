@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import concurrent.futures
+import contextlib
 import glob
 import hashlib
 import json
@@ -12,6 +13,11 @@ import subprocess
 import sys
 import tempfile
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 sys.dont_write_bytecode = True
 
@@ -30,10 +36,12 @@ MISSING = ("no Linux toolchain. Install Swift 6.2.3 and its static Linux SDK fro
 CACHE_DAYS = 7
 CHECKED = ("regular", "executable")
 MODULE_TYPES = (*CHECKED, "system", "binary")
-HOST_VIEW = {"packages/Loom"}
+HOST_VIEW = {"packages/InstantPageRendering", "packages/Loom"}
 HOST = "PlatformMac"
+PLATFORM_FOLDERS = {"Portable": "Mac"}
 ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
+HEADERS = (".h", ".hh", ".hpp", ".modulemap", ".inc", ".def", ".ipp", ".tcc")
 CLANG_SOURCES = (".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".S")
 RESOURCES = "import Foundation\nextension Bundle { static let module = Bundle.main }\n"
 
@@ -61,7 +69,7 @@ class Module:
         return os.path.join("Sources", self.name)
 
     def files(self):
-        excluded = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("exclude") or []]
+        excluded = [os.path.normpath(os.path.join(self.path, PLATFORM_FOLDERS.get(name, name))) for name in self.record.get("exclude") or []]
         starts = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("sources") or ["."]]
         found = set()
         for start in starts:
@@ -72,6 +80,18 @@ class Module:
                 found.update(os.path.join(folder, name) for name in names if not name.startswith("."))
         found.discard(os.path.join(self.folder, "Package.swift"))
         return sorted(path for path in found if not any(path == skip or path.startswith(skip + os.sep) for skip in excluded))
+
+    def inputs(self):
+        found = {(os.path.relpath(path, self.path), path) for path in self.files() if path.endswith(".swift")}
+        for start in dict.fromkeys([self.path, *(flag[2:] for flag in self.settings("c", "cxx", "swift") if flag.startswith("-I"))]):
+            for folder, folders, names in os.walk(start, followlinks=True):
+                folders[:] = [name for name in folders if not name.startswith(".")]
+                paths = [os.path.join(folder, name) for name in names if name.endswith((*HEADERS, *CLANG_SOURCES))]
+                found.update((os.path.relpath(path, start), path) for path in paths if os.path.isfile(path))
+        return sorted(found)
+
+    def plugins(self):
+        return {usage["plugin"][0] for usage in self.record.get("pluginUsages") or []}
 
     def settings(self, *tools):
         flags = []
@@ -120,12 +140,10 @@ def view(source, system):
     return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
-def dump(folder, linux, cache, *, macos=False):
+def dump(folder, linux, cache, engine=None):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
-        source = handle.read()
-    if linux or macos or "TELEGRAM_ENGINE" in source:
-        source = view(source, "Linux" if linux else "macOS")
-    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform]).encode()).hexdigest()
+        source = view(handle.read(), "Linux" if linux else "macOS")
+    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform, engine]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
     if os.path.isfile(stored):
         with open(stored, encoding="utf-8") as handle:
@@ -135,7 +153,7 @@ def dump(folder, linux, cache, *, macos=False):
         os.makedirs(place)
         with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
             handle.write(source)
-        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": ""})
+        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": "", "TELEGRAM_ENGINE": engine or ""})
         if done.returncode:
             raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
         manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], "").replace(json.dumps(scratch)[1:-1], ""))
@@ -175,14 +193,14 @@ class Graph:
                 batch = [folder for folder in dict.fromkeys(folders) if folder not in loaded]
                 loaded.update(batch)
                 folders = []
-                for folder, manifest in zip(batch, pool.map(lambda folder: self.read(folder, cache), batch)):
+                for folder, manifest in zip(batch, pool.map(lambda folder: self.read(folder, cache, engine), batch)):
                     if manifest is None:
                         continue
                     manifests[folder] = manifest
                     packages.append(folder)
                     links = [dependency_folder(folder, dependency) for dependency in manifest["dependencies"]]
                     manifest["links"] = {name: path for name, path in links}
-                    folders += [path for _, path in links if path and path not in loaded and os.path.isfile(os.path.join(path, "Package.swift"))]
+                    folders += [path for _, path in links if path and path != engine and path not in loaded and os.path.isfile(os.path.join(path, "Package.swift"))]
         if engine:
             manifest = manifests[engine] = dump(engine, True, cache)
             links = [dependency_folder(engine, dependency) for dependency in manifest["dependencies"]]
@@ -199,8 +217,9 @@ class Graph:
     def ours(self, folder):
         return folder.startswith(os.path.join(self.root, "packages") + os.sep)
 
-    def read(self, folder, cache):
-        return dump(folder, os.path.relpath(folder, self.root) in HOST_VIEW, cache)
+    def read(self, folder, cache, engine=None):
+        linux = os.path.relpath(folder, self.root) in HOST_VIEW
+        return dump(folder, linux, cache, engine if linux else None)
 
     def label(self, folder):
         relative = os.path.relpath(folder, self.root)
@@ -218,7 +237,7 @@ class Graph:
             missing_by_package.setdefault(package, set()).add(name)
         confirmed = set()
         for package in sorted(missing_by_package.keys() & self.packages.keys()):
-            manifest = dump(self.packages[package], False, cache, macos=True)
+            manifest = dump(self.packages[package], False, cache)
             targets = {target["name"] for target in manifest["targets"] if target["type"] in MODULE_TYPES}
             confirmed.update(f"{package}/{name}" for name in missing_by_package[package] & targets)
         gone = (missing_mac - confirmed) | (self.libraries.keys() - known)
@@ -294,11 +313,21 @@ class Toolchain:
         return os.path.realpath(found[-1])
 
 
+@contextlib.contextmanager
+def alone(folder, name):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name), "w") as handle:
+        if fcntl:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 class Checker:
     def __init__(self, graph, toolchain, cache):
         self.graph = graph
         self.toolchain = toolchain
         self.cache = os.path.join(cache, "modules")
+        self.locks = os.path.join(cache, "locks")
         self.results = {}
 
     def closure(self, key):
@@ -348,15 +377,25 @@ class Checker:
         swift = [path for path in files if path.endswith(".swift")]
         clang = [path for path in files if path.endswith(CLANG_SOURCES)]
         digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.name, module.record, module.view, module.standards]).encode())
-        for path in files:
-            if path.endswith((".swift", ".h", ".hpp", ".modulemap", ".inc", *CLANG_SOURCES)):
-                digest.update(os.path.relpath(path, module.path).encode())
-                with open(path, "rb") as handle:
+        for label, path in module.inputs():
+            digest.update(label.encode())
+            with open(path, "rb") as handle:
+                digest.update(handle.read())
+        if "AppDataPlugin" in module.plugins():
+            with tempfile.TemporaryDirectory() as folder:
+                generated = self.app_data(folder)
+                if isinstance(generated, str):
+                    return {"state": "failed", "errors": [generated], "key": digest.hexdigest(), "seconds": 0}
+                with open(generated[0], "rb") as handle:
                     digest.update(handle.read())
         needs = sorted(self.closure(key))
         for need in needs:
             digest.update(self.results[need]["key"].encode())
         name = digest.hexdigest()
+        with alone(self.locks, name[:3]):
+            return self.compile(module, name, needs, swift, clang, started)
+
+    def compile(self, module, name, needs, swift, clang, started):
         output = os.path.join(self.cache, f"{module.identifier}-{name[:20]}")
         stored = os.path.join(output, "result.json")
         if os.path.isfile(stored):
@@ -386,6 +425,7 @@ class Checker:
         if f"{module.package}/{module.name}" not in self.graph.libraries:
             return {"state": "failed", "errors": ["binary target: there is no Linux library"]}
         maps = sorted(glob.glob(os.path.join(glob.escape(module.path), "*", "Headers", "module.modulemap")))
+        maps = maps or glob.glob(os.path.join(glob.escape(module.folder), "Sources", glob.escape(module.name), "module.modulemap"))
         if not maps:
             return {"state": "skipped", "by": [f"the headers in {os.path.relpath(module.path, self.graph.root)}"]}
         digest = hashlib.sha256()
@@ -395,15 +435,13 @@ class Checker:
         return {"state": "passed", "key": digest.hexdigest(), "flags": ["-Xcc", "-fmodule-map-file=" + maps[0], "-I" + os.path.dirname(maps[0])]}
 
     def compile_swift(self, module, files, includes, output):
-        plugins = {usage["plugin"][0] for usage in module.record.get("pluginUsages") or []}
+        plugins = module.plugins()
         if module.record.get("resources") or plugins & RESOURCE_PLUGINS:
             accessor = os.path.join(output, "resource_bundle_accessor.swift")
             with open(accessor, "w", encoding="utf-8") as handle:
                 handle.write(RESOURCES)
             files = [*files, accessor]
         generated = self.app_data(output) if "AppDataPlugin" in plugins else []
-        if isinstance(generated, str):
-            return {"state": "failed", "errors": [generated]}
         product = os.path.join(output, module.identifier + ".swiftmodule")
         mode = [] if "-swift-version" in module.settings("swift") else ["-swift-version", "6" if module.view.startswith("6") else "5"]
         entry = [] if module.kind == "executable" and any(os.path.basename(path) == "main.swift" for path in files) else ["-parse-as-library"]
@@ -547,7 +585,7 @@ def main(argv):
     parser.add_argument("--errors", type=int, default=5, help="errors to print per module (default 5, 0 for all)")
     parser.add_argument("--update-baseline", action="store_true", help="record the modules that pass now; never drops one that fails")
     parser.add_argument("--engine", default=os.environ.get("LINUX_ENGINE_TREE"),
-                        help="tree staged by tools/portable-client/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
+                        help="folder staged by tools/engine/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
     parser.add_argument("--arch", default="x86_64" if platform.machine() == "x86_64" else "aarch64", choices=["x86_64", "aarch64"], help="Linux processor (default: this machine's)")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3), help="modules compiled at once")
     parser.add_argument("--cache", default=os.path.expanduser("~/Library/Caches/telegram-lint-linux" if sys.platform == "darwin" else "~/.cache/telegram-lint-linux"))
@@ -620,7 +658,7 @@ def main(argv):
     print(f"linux: {count} modules compile, {len(whole)} whole packages ({len(kept)} recorded, {len(mac)} Mac only), in {time.time() - started:.0f} s")
     if skipped:
         needs = sorted({name for pair in skipped for name in checker.results[known[pair]]["by"]})
-        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/portable-client/stage.py <folder> stages the engine into <folder>/tree, "
+        print(f"skipped {len(skipped)} recorded modules that need {', '.join(needs)}; python3 tools/engine/stage.py <folder> stages the engine for --engine, "
               "scripts/configure_frameworks.sh builds the native libraries")
     unchecked = [pair for pair in failed if checker.results[known[pair]].get("absent")]
     if unchecked:

@@ -173,7 +173,7 @@ public struct LoomAppDataAccountHooks {
     public var createWallet: (LoomCall) -> CreateWallet? = { _ in nil }
     public typealias Card = (id: Int64, name: String, state: Signal<(String?, Value, Int64?, Int64?), NoError>, attach: (LoomCall) -> Void, render: (WalletCard?, Value, Int64?) -> Void)
     public var walletCard: (LoomCall) -> Card? = { _ in nil }
-    package weak var context: (any LoomBackendContext)?
+    public weak var context: (any LoomBackendContext)?
     package var features: (any LoomBackendFeatures)?
     public typealias Signing = (authorize: (@escaping (Bool) -> Void) -> Void, pending: MetaDisposable, finish: (String?) -> Void)
     public var signing: (LoomCall) -> Signing? = { _ in nil }
@@ -198,7 +198,10 @@ public struct LoomAppDataAccountHooks {
     public typealias Privacy = (observe: ThemePreview, open: (LoomCall, String) -> Void, refresh: (LoomCall) -> Void, timeout: (LoomCall, Signal<Void, NoError>) -> Void)
     public var privacy: Privacy?
     public typealias Profile = (LoomCall, Signal<(TelegramUser?, CachedUserData?, EnginePeer?), NoError>, @escaping (Value) -> Void) -> () -> Void
-    public typealias ProfileAccess = (observe: Profile, perform: (LoomCall, LoomProfileCommand) -> Void, birthday: (LoomCall, Int?) -> (Bool, TelegramBirthday?))
+    public struct ProfileAccess {
+        let observe: Profile, perform: (LoomCall, LoomProfileCommand) -> Void, birthday: (LoomCall, Int?) -> (Bool, TelegramBirthday?)
+        public init(_ observe: @escaping Profile, _ perform: @escaping (LoomCall, LoomProfileCommand) -> Void, _ birthday: @escaping (LoomCall, Int?) -> (Bool, TelegramBirthday?)) { (self.observe, self.perform, self.birthday) = (observe, perform, birthday) }
+    }
     public var profile: ProfileAccess?
     public typealias ThemeCatalog = (LoomCall, Signal<(ThemePaletteSettings, AutoNightThemePreferences, TelegramApplicationIcons, DockSettings), NoError>, @escaping (Value) -> Void) -> () -> Void
     public var themeCatalog: ThemeCatalog = { _, _, _ in {} }
@@ -239,7 +242,7 @@ public struct LoomAppDataAccountHooks {
     package var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     package var pickCommunityChat: (String, [PeerId], String, LoomCall) -> Disposable = { Self.unset("pickCommunityChat", $3); return EmptyDisposable }
     package var passwordFlow: (LoomCall) -> LoomPasswordFlow? = { _ in nil }
-    package init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
+    public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
     func addMembers(_ id: PeerId, _ members: [PeerId]) { _ = context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: members).startStandalone() }

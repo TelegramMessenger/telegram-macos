@@ -11,6 +11,7 @@ import InAppSettings
 import InputDataUI
 import LoomCore
 import TelegramContext
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -34,7 +35,7 @@ public func selectForumMembers<Context: AccountContextProtocol>(context: Context
     performForumAction(context: context, peerId: peerId, view: nil, action: "invite")
 }
 
-public func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: PeerId, view: PeerView?, action: String) -> Disposable {
+func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: PeerId, view: PeerView?, action: String) -> Disposable {
     let arguments = GroupInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(), pushViewController: { LoomScreens.open($0, in: context.bindings.rootNavigation()) }, pullNavigation: { context.bindings.rootNavigation() }, mediaController: { nil })
     switch action {
     case "manage": PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId, initialState: .Edit)
@@ -255,7 +256,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         let selectedMembers = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue |> mapToSignal { [self] cachedData -> Signal<[PeerId], NoError> in
             let excluded = (cachedData as? CachedChannelData).map { Array($0.peerIds) } ?? (cachedData as? CachedGroupData).map { Array($0.peerIds) } ?? []
             let openInviteLinks: ((Int) -> Void)? = canInviteByLink ? { [weak self] _ in self?.showInviteLinks() } : nil
-            return PeerInfoUIHooks.shared.selectAddMembers(context, L.peerInfo.addMember, excluded, peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirm, openInviteLinks)
+            return LoomPeerPicker.present(window: context.window, context: context, title: L.peerInfo.addMember, source: .contacts(settings: [.contacts, .remote], excludePeerIds: excluded, linkInvation: openInviteLinks), limit: peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirmation: confirm)
         }
         let notice = self.notice
         addMemberDisposable.set((selectedMembers |> deliverOnMainQueue |> mapToSignal(add)).start(next: { errors in

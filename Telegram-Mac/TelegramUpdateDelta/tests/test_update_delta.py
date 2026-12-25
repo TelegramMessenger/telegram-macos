@@ -2,6 +2,7 @@ import bz2
 import hashlib
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import signal
@@ -16,39 +17,66 @@ import unittest
 import zlib
 
 HERE = Path(__file__).resolve().parent
-HELPER_SOURCE = HERE.parent / "main.c"
+HELPER = HERE.parent
 REPOSITORY = HERE.parent.parent.parent
+CORE = REPOSITORY / "packages" / "BoundedInflate" / "Sources"
 BSDIFF = REPOSITORY / "submodules" / "Sparkle" / "Vendor" / "bsdiff"
+DEPLOYMENT = "11.0" if platform.machine() == "arm64" else "10.13"
+TARGET = ["-target", platform.machine() + "-apple-macosx" + DEPLOYMENT]
 SANITIZERS = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g"]
-SDK = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True, check=True).stdout.strip()
+PROVENANCE = re.compile(rb"<ea id=\"\d+\">(?:(?!</ea>).)*<name>com\.apple\.provenance</name>\s*</ea>", re.S)
 BUILD = None
 APP = "Lab.app"
 
 
 def compile_tool(name, sources, flags=(), libraries=()):
     output = BUILD / name
-    command = ["clang", "-O1", "-Wall", "-mmacosx-version-min=10.13", "-I", str(BSDIFF), "-I", SDK + "/usr/include/libxml2"] + list(flags) + ["-o", str(output)] + [str(source) for source in sources] + list(libraries)
+    command = ["clang", "-O1", "-Wall", *TARGET, "-I", str(BSDIFF)] + list(flags) + ["-o", str(output)] + [str(source) for source in sources] + list(libraries)
     subprocess.run(command, check=True, capture_output=True, text=True)
     return output
+
+
+def compile_core(folder, flags=()):
+    folder.mkdir()
+    for module, imports in (("BoundedInflate", []), ("UpdateDelta", ["-I", str(folder)])):
+        command = ["xcrun", "swiftc", "-O", "-wmo", "-swift-version", "5", *TARGET, "-parse-as-library", "-emit-module", "-emit-library", "-static", "-module-name", module]
+        command += list(flags) + imports + ["-emit-module-path", str(folder / (module + ".swiftmodule")), "-o", str(folder / ("lib" + module + ".a"))]
+        subprocess.run(command + [str(source) for source in sorted((CORE / module).glob("*.swift"))], check=True, capture_output=True, text=True)
+    return folder
+
+
+def compile_swift(name, sources, core, objects=(), flags=()):
+    command = ["xcrun", "swiftc", "-O", "-swift-version", "5", *TARGET, "-module-name", "TelegramUpdateDelta", "-import-objc-header", str(HELPER / "files.h"), "-I", str(core), "-L", str(core)]
+    command += list(flags) + ["-o", str(BUILD / name)] + [str(source) for source in list(sources) + list(objects)] + ["-lUpdateDelta", "-lBoundedInflate", "-framework", "CoreFoundation"]
+    subprocess.run(command, check=True, capture_output=True, text=True)
+
+
+def compile_helper(name, core, flags=(), hooks=(), swift_flags=()):
+    objects = []
+    for source in [HELPER / "files.c"] + list(hooks):
+        objects.append(BUILD / (name + "-" + source.stem + ".o"))
+        source_flags = list(flags) if source.name == "files.c" else []
+        subprocess.run(["clang", "-O1", "-Wall", *TARGET, "-c", *source_flags, "-o", str(objects[-1]), str(source)], check=True, capture_output=True, text=True)
+    compile_swift(name, sorted(HELPER.glob("*.swift")), core, objects, swift_flags)
 
 
 def setUpModule():
     global BUILD
     BUILD = Path(tempfile.mkdtemp())
-    helper_sources = [HELPER_SOURCE]
-    helper_libraries = ["-lbz2", "-lz", "-lxml2", "-framework", "CoreFoundation"]
-    compile_tool("helper", helper_sources, libraries=helper_libraries)
-    compile_tool("helper-sanitized", helper_sources, SANITIZERS, helper_libraries)
-    probe_object = BUILD / "probe.o"
-    subprocess.run(["clang", "-O1", "-mmacosx-version-min=10.13", "-c", "-o", str(probe_object), str(HERE / "probe.c")], check=True, capture_output=True, text=True)
-    compile_tool("helper-probe", helper_sources + [probe_object], ["-Dsandbox_init=labSandboxInit"], helper_libraries)
-    compile_tool("helper-pause", helper_sources + [HERE / "after-read-hook.c"], ["-DTELEGRAM_UPDATE_DELTA_AFTER_READ()=labAfterRead()", "-include", str(HERE / "after-read-hook.h")], helper_libraries)
-    compile_tool("helper-swap", helper_sources + [HERE / "swap-hook.c"], ["-DTELEGRAM_UPDATE_DELTA_BEFORE_WRITE(destination,relative)=labBeforeWrite(destination,relative)", "-include", str(HERE / "swap-hook.h")], helper_libraries)
-    compile_tool("helper-small-memory", helper_sources, ["-DTELEGRAM_UPDATE_DELTA_MEMORY_BYTES=(32ULL<<20)"], helper_libraries)
-    compile_tool("helper-small-disk", helper_sources, ["-DTELEGRAM_UPDATE_DELTA_DISK_BYTES=(1ULL<<20)"], helper_libraries)
-    compile_tool("helper-small-cpu", helper_sources, ["-DTELEGRAM_UPDATE_DELTA_CPU_SECONDS=1"], helper_libraries)
+    core = compile_core(BUILD / "core")
+    swift_sanitizers = ["-sanitize=address", "-sanitize=undefined", "-g"]
+    sanitized_core = compile_core(BUILD / "core-sanitized", swift_sanitizers)
+    compile_helper("helper", core)
+    compile_helper("helper-sanitized", sanitized_core, SANITIZERS, swift_flags=swift_sanitizers)
+    compile_helper("helper-probe", core, ["-Dsandbox_init=labSandboxInit"], [HERE / "probe.c"])
+    compile_helper("helper-pause", core, ["-DTELEGRAM_UPDATE_DELTA_AFTER_READ()=labAfterRead()", "-include", str(HERE / "after-read-hook.h")], [HERE / "after-read-hook.c"])
+    compile_helper("helper-swap", core, ["-DTELEGRAM_UPDATE_DELTA_BEFORE_WRITE(destination,relative)=labBeforeWrite(destination,relative)", "-include", str(HERE / "swap-hook.h")], [HERE / "swap-hook.c"])
+    compile_helper("helper-small-memory", core, ["-DTELEGRAM_UPDATE_DELTA_MEMORY_BYTES=(32ULL<<20)"])
+    compile_helper("helper-small-disk", core, ["-DTELEGRAM_UPDATE_DELTA_DISK_BYTES=(1ULL<<20)"])
+    compile_helper("helper-small-cpu", core, ["-DTELEGRAM_UPDATE_DELTA_CPU_SECONDS=1"])
+    compile_swift("core-driver", [HERE / "core-driver.swift"], sanitized_core, flags=swift_sanitizers)
     compile_tool("craft", [HERE / "craft.c"], libraries=["-lxar"])
-    compile_tool("units", [HERE / "paths-driver.c"], ["-Wno-unused-function"] + SANITIZERS, helper_libraries)
+    compile_tool("units", [HERE / "paths-driver.c"], ["-Wno-unused-function"] + SANITIZERS, ["-framework", "CoreFoundation"])
     compile_tool("bspatch-sanitized", [HERE / "bspatch-driver.c", BSDIFF / "bspatch.c", BSDIFF / "bscommon.c"], SANITIZERS, ["-lbz2"])
 
 
@@ -122,7 +150,7 @@ def tree_hash(root):
     return digest.hexdigest()
 
 
-def rewrite_table(path, replacements):
+def rewrite_table(path, replacements, removals=()):
     data = path.read_bytes()
     magic, size, version, compressed_length, _, algorithm = struct.unpack(">4sHHQQI", data[:28])
     table = zlib.decompress(data[size:size + compressed_length])
@@ -133,6 +161,8 @@ def rewrite_table(path, replacements):
         else:
             assert table.count(old) >= 1, old
             table = table.replace(old, new, 1)
+    for pattern in removals:
+        table = pattern.sub(b"", table)
     compressed = zlib.compress(table)
     heap = data[size + compressed_length:]
     heap = hashlib.sha1(compressed).digest() + heap[20:]
@@ -218,6 +248,7 @@ class Workspace:
                 flag = entry[3]
             command += [flag, entry[0], str(entry[1]), entry[2]]
         subprocess.run(command, check=True, capture_output=True, text=True)
+        rewrite_table(path, [], [PROVENANCE])
         return path
 
     def spawn(self, delta, helper="helper", digest=None, name=APP, environment=None, descriptors=True, arguments=None, pipe_delta=False, extra=()):
@@ -290,7 +321,7 @@ class BspatchTests(unittest.TestCase):
         patch_path = self.folder / "patch"
         patch_path.write_bytes(patch)
         results = []
-        for tool in ([str(BUILD / "bspatch-sanitized")], [str(BUILD / "units"), "--patch"]):
+        for tool in ([str(BUILD / "bspatch-sanitized")], [str(BUILD / "core-driver"), "--patch"]):
             new_path = self.folder / "new"
             if new_path.exists():
                 new_path.unlink()
@@ -440,7 +471,7 @@ class HelperTests(unittest.TestCase):
     def test_unsafe_entry_paths_are_refused(self):
         unsafe = ["../escape.txt", "Contents/../../escape.txt", "../../escape.txt", "/tmp/escape.txt", "Contents//Info.plist", "Contents/./Info.plist", ".", "..", "", "Contents/", "Contents/a\nb", "x" * 300]
         safe = ["Contents", "Contents/Info.plist", "Contents/Frameworks/Lab.framework/Versions/A/Lab", "Contents/..hidden", "Contents/a b"]
-        result = subprocess.run([str(BUILD / "units")] + unsafe + safe, capture_output=True, text=True, check=True)
+        result = subprocess.run([str(BUILD / "core-driver")] + unsafe + safe, capture_output=True, text=True, check=True)
         verdicts = [line.rsplit("\t", 1)[1] for line in result.stdout.split("\n") if "\t" in line]
         self.assertEqual(verdicts, ["unsafe"] * len(unsafe) + ["safe"] * len(safe))
 
@@ -777,14 +808,22 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(snapshot(self.space.output / APP), snapshot(expected))
 
     def test_the_memory_limit_stops_the_helper(self):
-        old_binary = (self.space.app / "Contents" / "MacOS" / "Lab").read_bytes()
-        size = 256 << 20
-        patch = bzip_patch(size, [(size, 0, 0)], b"\x00" * size, b"")
-        delta = self.space.craft([("Contents/MacOS/Lab", self.space.file(patch), "binary-delta=true")], tree_hash(self.space.app), "1" * 40)
+        big = self.space.file(b"\x00" * (256 << 20))
+        delta = self.space.craft([("Contents/Resources/big.bin", big, "extract=true")], tree_hash(self.space.app), "1" * 40)
         code, output = self.space.run(delta, helper="helper-small-memory")
         self.assertEqual(code, 3, output)
         self.assertIn("memory limit", output)
-        self.assertEqual(len(old_binary), 256 * 64)
+
+    def test_a_large_patched_file_is_written_in_parts(self):
+        size = 256 << 20
+        binary = self.space.app / "Contents" / "MacOS" / "Lab"
+        old = binary.read_bytes()
+        patch = bzip_patch(size, [(size, 0, 0)], b"\x00" * size, b"")
+        expected = self.space.expected(lambda app: (app / "Contents" / "MacOS" / "Lab").write_bytes(old + b"\x00" * (size - len(old))))
+        delta = self.space.craft([("Contents/MacOS/Lab", self.space.file(patch), "binary-delta=true")], tree_hash(self.space.app), tree_hash(expected))
+        code, output = self.space.run(delta, helper="helper-small-memory")
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.space.output / APP / "Contents" / "MacOS" / "Lab").stat().st_size, size)
 
     def test_the_disk_limit_stops_the_helper(self):
         big = self.space.file(b"\x00" * (8 << 20))

@@ -1,19 +1,27 @@
 import Foundation
+import PlatformServices
+#if os(Windows)
+import WinSDK
+#endif
 
 public enum DateUtils {
-    private struct Format {
+    struct Format {
         let uses12hFormat: Bool
         let separator: String
         let monthFirst: Bool
 
-        init(locale: Locale = .current) {
+        init(locale: Locale = SystemLanguage.formats) {
+            #if os(macOS)
             let formatter = DateFormatter()
             (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (locale, .none, .medium)
             let time = formatter.string(from: Date())
-            let date = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? ""
-            let separator = [".", "/", "-"].first(where: date.contains) ?? "."
             let halves: [String?] = [formatter.amSymbol, formatter.pmSymbol]
             uses12hFormat = halves.contains { half in half.map { time.contains($0) } ?? false }
+            #else
+            uses12hFormat = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale)?.contains("a") ?? false
+            #endif
+            let date = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? ""
+            let separator = [".", "/", "-"].first(where: date.contains) ?? "."
             monthFirst = date.contains("M\(separator)d")
             self.separator = separator
         }
@@ -28,25 +36,25 @@ public enum DateUtils {
     public static func monthFirst() -> Bool { format.monthFirst }
     public static func dateSeparator() -> String { format.separator }
 
-    public static func string(forMessageListDate timestamp: Int32) -> String {
-        let date = local(time_t(timestamp)), now = local(time(nil)), days = date.tm_yday - now.tm_yday
-        if date.tm_year == now.tm_year, days == 0 { return clock(date) }
-        guard date.tm_year == now.tm_year, (-6 ... -1).contains(days) else { return day(date) }
+    public static func string(forMessageListDate timestamp: Int32, now: time_t = time(nil)) -> String {
+        let date = localTime(timestamp), days = daysBetween(localTime(now), date)
+        if days == 0 { return clock(date) }
+        guard (-6 ... -1).contains(days) else { return day(date) }
         return text(["Weekday.ShortSunday", "Weekday.ShortMonday", "Weekday.ShortTuesday", "Weekday.ShortWednesday",
                      "Weekday.ShortThursday", "Weekday.ShortFriday", "Weekday.ShortSaturday"][Int(date.tm_wday)])
     }
 
-    public static func string(forLastSeen timestamp: Int32) -> String {
-        let date = local(time_t(timestamp)), now = local(time(nil)), days = date.tm_yday - now.tm_yday
-        guard date.tm_year == now.tm_year, days == 0 || days == -1 else { return day(date) }
+    public static func string(forLastSeen timestamp: Int32, now: time_t = time(nil)) -> String {
+        let date = localTime(timestamp), days = daysBetween(localTime(now), date)
+        guard days == 0 || days == -1 else { return day(date) }
         return [text(days == 0 ? "Time.today" : "Time.yesterday"), text("Time.at"), clock(date)].joined(separator: " ")
     }
 
-    public static func string(forRelativeLastSeen timestamp: Int32) -> String {
-        let current = time(nil), date = local(time_t(timestamp)), now = local(current), days = date.tm_yday - now.tm_yday
-        guard date.tm_year == now.tm_year, days == 0 || days == -1 else { return day(date) }
+    public static func string(forRelativeLastSeen timestamp: Int32, now: time_t = time(nil)) -> String {
+        let date = localTime(timestamp), days = daysBetween(localTime(now), date)
+        guard days == 0 || days == -1 else { return day(date) }
         guard days == 0 else { return [text("Time.yesterday"), text("Time.at"), clock(date)].joined(separator: " ") }
-        let minutes = (Int(current) - Int(timestamp)) / 60, hours = minutes / 60
+        let minutes = (Int(now) - Int(timestamp)) / 60, hours = minutes / 60
         if minutes < 1 { return text("Time.justnow") }
         let key = minutes < 60 ? (minutes == 1 ? "Time.agoMinute" : "Time.agoMinutes") : (hours == 1 ? "Time.agoHour" : "Time.agoHours")
         return text(key).replacingOccurrences(of: "{date}", with: String(minutes < 60 ? minutes : hours))
@@ -54,14 +62,38 @@ public enum DateUtils {
 
     private static func text(_ key: String) -> String { localize(key) ?? NSLocalizedString(key, comment: "") }
 
-    private static func local(_ timestamp: time_t) -> tm {
-        var timestamp = timestamp, result = tm()
+    public static func localTime(_ timestamp: some BinaryInteger) -> tm {
         #if os(Windows)
-        localtime_s(&result, &timestamp)
+        return local(time_t(timestamp))
         #else
+        var timestamp = time_t(timestamp), result = tm()
         localtime_r(&timestamp, &result)
-        #endif
         return result
+        #endif
+    }
+
+    #if os(Windows)
+    static func local(_ timestamp: time_t, in zone: DYNAMIC_TIME_ZONE_INFORMATION? = nil) -> tm {
+        let first: time_t = -11_644_473_600, last = time_t.max / 10_000_000 + first
+        let ticks = (min(max(timestamp, first), last) - first) * 10_000_000
+        var moment = FILETIME(dwLowDateTime: DWORD(truncatingIfNeeded: ticks), dwHighDateTime: DWORD(truncatingIfNeeded: ticks >> 32))
+        var utc = SYSTEMTIME(), local = SYSTEMTIME(), zone = zone
+        let isLocal = FileTimeToSystemTime(&moment, &utc)
+            && (zone == nil ? SystemTimeToTzSpecificLocalTimeEx(nil, &utc, &local) : SystemTimeToTzSpecificLocalTimeEx(&zone!, &utc, &local))
+        if !isLocal { local = utc }
+        let year = Int32(local.wYear), month = Int32(local.wMonth), day = Int32(local.wDay)
+        let yearDay = 275 * month / 9 - (month < 3 ? 0 : isLeap(year) ? 1 : 2) + day - 31
+        return tm(tm_sec: Int32(local.wSecond), tm_min: Int32(local.wMinute), tm_hour: Int32(local.wHour), tm_mday: day, tm_mon: month - 1,
+                  tm_year: year - 1900, tm_wday: Int32(local.wDayOfWeek), tm_yday: yearDay, tm_isdst: -1)
+    }
+    #endif
+
+    private static func isLeap(_ year: Int32) -> Bool { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
+
+    private static func daysBetween(_ now: tm, _ date: tm) -> Int32 {
+        if date.tm_year == now.tm_year { return date.tm_yday - now.tm_yday }
+        guard date.tm_year + 1 == now.tm_year else { return .min }
+        return date.tm_yday - (isLeap(date.tm_year + 1900) ? 366 : 365) - now.tm_yday
     }
 
     private static func padded(_ value: Int32) -> String { (0 ... 9).contains(value) ? "0\(value)" : "\(value)" }

@@ -33,7 +33,7 @@ final class ButtonTextAttachment: PlatformTextAttachment {
         attachmentImage = ThemeInk.editorButton.renderIfPossible(state: [
             "w": .double(pill.width), "h": .double(pill.height), "inset": .double(horizontalPadding),
             "labelWidth": .double(bounds.width), "labelHeight": .double(bounds.height)
-        ], theme: theme, labels: ["editor.button.label": label], size: pill) { $0.attachmentImage()?.nsImage }
+        ], theme: theme, labels: ["editor.button.label": label], size: pill) { $0.attachmentPicture }
     }
 
     func attachmentBounds(for _: [NSAttributedString.Key: Any]) -> CGRect {

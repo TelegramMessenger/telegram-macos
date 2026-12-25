@@ -8,6 +8,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MacSystem : NSObject
 + (NSString *)deviceModelName;
 + (NSArray<NSString *> *)keyboardLanguages;
++ (NSArray<NSString *> *)typingLanguages;
 + (nullable NSString *)keyboardLanguage;
 + (nullable NSObject *)layerFilter:(NSString *)type;
 + (nullable CALayer *)backdropLayer;

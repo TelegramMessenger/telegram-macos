@@ -79,8 +79,8 @@ final class ChatListFolderDragSource {
         }))
     }
 
-    func begin(from view: LoomView, event: PlatformInputEvent, frame: CGRect, presentation: ChatListFolderDragPresentation) {
-        session = view.dragToken(token, ChatListFolderDrop.pasteboardType, owner: self, event: event, frame: frame, image: presentation.image, size: presentation.imageSize, moved: { [weak self] point in
+    func begin(from view: LoomView, event: PlatformInputEvent, frame: CGRect, presentation: ChatListFolderDragPresentation) -> Bool {
+        session = Hosts.current.dragToken(token, ChatListFolderDrop.pasteboardType, from: view, owner: self, event: event, frame: frame, image: presentation.image, size: presentation.imageSize, moved: { [weak self] point in
             self?.presentation?.move(to: point)
         }, ended: { [weak self] point, frame in
             self?.isActive = false
@@ -88,6 +88,7 @@ final class ChatListFolderDragSource {
             if let frame { self?.presentation?.dragFrame = frame }
             self?.presentation?.ended(at: point)
         })
+        return session != nil
     }
 
     func isEligible(for filter: ChatListFilter) -> Bool {
@@ -272,7 +273,10 @@ enum ChatListFolderDrag {
                 source.presentation = presentation
                 let pickup = ChatListFolderDragMotion.pickupFrame(anchor: frame, reduced: Platform.current.accessibility.reduceMotion)
                 presentation.lift()
-                source.begin(from: loomView, event: event, frame: pickup, presentation: presentation)
+                guard source.begin(from: loomView, event: event, frame: pickup, presentation: presentation) else {
+                    source.consume()
+                    return nil
+                }
                 return ChatListFolderLoomPointer.Session(cancel: { source.consume() }, isPresenting: { presentation.isPresenting })
             })
         }

@@ -17,11 +17,11 @@ import TelegramUtils
 final class HeaderMediaSlot: LoomHostedArtwork {
     private(set) var content: LoomHostedLayer?
 
-    func replace(_ next: LoomHostedLayer?, animated: Bool) {
+    func replace(_ next: LoomHostedLayer?) {
         guard next !== content else { return }
         if let content {
             content.setPlayable(false)
-            performSublayerRemoval(content.layer, animated: animated)
+            content.layer.removeFromSuperlayer()
         }
         content = next
         if let next {
@@ -44,7 +44,6 @@ class ChatHeaderLoomPanelView {
     let chatInteraction: ChatInteraction
     private(set) var headerState: ChatHeaderState
     let images: LoomImageSource?
-    private var language = ObjectIdentifier(appCurrentLanguage)
 
     class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         usesNamedImages ? ChatHeaderClusterImages() : nil
@@ -71,15 +70,6 @@ class ChatHeaderLoomPanelView {
 
     func initialRecord(_ state: ChatHeaderState) -> Value {
         type(of: self).record(state, chatInteraction: chatInteraction)
-    }
-
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        let current = ObjectIdentifier(appCurrentLanguage)
-        guard current != language else { return }
-        language = current
-        if ChatHeaderLoomPanels.followsHeaderState(type(of: self).screenId) {
-            update(with: headerState, animated: false)
-        }
     }
 
     func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {}
@@ -124,17 +114,17 @@ class ChatHeaderLoomPanelView {
     func capture(_ id: String, relativeTo parent: String) -> Value {
         let prefix = documentKey.isEmpty ? "" : documentKey + "|"
         guard let view = document?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
-              let layer = (child.renderObject as? LoomHostLayer)?.appKitLayer else { return .null }
+              let opacity = view.shownOpacity(of: child) else { return .null }
         let rect = view.rect(of: child), origin = view.rect(of: anchor).origin
         return .record(["x": .double(rect.minX - origin.x), "y": .double(rect.minY - origin.y),
-            "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(Double(layer.presentation()?.opacity ?? layer.opacity))])
+            "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(opacity)])
     }
 
     var tappedElementId: String?
 
     var menuAnchor: PlatformHost? {
         guard let document else { return nil }
-        if let tappedElementId, let anchor = document.anchor(for: tappedElementId, slot: ChatHeaderDocumentView.menuSlot(documentKey)) {
+        if let tappedElementId, let anchor = document.view.popoverAnchor(id: tappedElementId, slot: "menu") {
             return anchor
         }
         return document.view
@@ -151,7 +141,7 @@ class ChatHeaderLoomPanelView {
     }
 
     func menuEvent() -> PlatformInputEvent? {
-        if let event = document?.view.menuEvent {
+        if let event = (document?.view.menuEvent as LoomInputEvent?)?.platformEvent {
             return event
         }
         let window = menuAnchor?.hostWindow
@@ -337,7 +327,7 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
             guard !isPending else { return }
             LoomSpinnerBinding.during(progress("block")) { chatInteraction.blockContact() }
         case (.report, .profilePremium):
-            AppActions.perform(.featureShowProfilePremiumBoarding, chatInteraction.interactionContext, chatInteraction.peerId)
+            chatInteraction.interactionContext.showPremium(.profile(chatInteraction.peerId))
         case (.setBotPhoto, .setBotPhoto):
             chatInteraction.openSetPeerAvatar()
         default: break
@@ -437,7 +427,7 @@ final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
         switch action {
         case .manageBot:
             guard let url = bot.settings.manageUrl else { return }
-            AppActions.perform(.chatExecuteInAppLink, context, (url as NSString, chatInteraction.openInfo))
+            context.openLink(url, openPeer: chatInteraction.openInfo)
         case .botSettingsManage: LoomScreens.open("business.chatbot", context: context, presentation: .push)
         default: break
         }
@@ -448,14 +438,13 @@ final class ChatRemovePaidLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.removepaid" }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .removePaidMessages(peer, amount) = state.main else { return .null }
-        let monoforum = chatInteraction.presentation.removePaidMessageFeeData?.peer._asPeer()
+        guard case let .removePaidMessages(payer, amount, isDirectMessages) = state.main else { return .null }
         return .record([
-            "peerTitle": .string((monoforum ?? peer).compactDisplayTitle),
-            "title": .string((monoforum ?? peer).displayTitle),
-            "scopeId": (monoforum == nil ? chatInteraction.interactionContext.peerId : peer.id).loomValue,
-            "targetId": (monoforum?.id ?? peer.id).loomValue,
-            "monoforum": .bool(monoforum != nil),
+            "peerTitle": .string(payer._asPeer().compactDisplayTitle),
+            "title": .string(payer._asPeer().displayTitle),
+            "scopeId": (isDirectMessages ? chatInteraction.peerId : chatInteraction.interactionContext.peerId).loomValue,
+            "targetId": payer.id.loomValue,
+            "monoforum": .bool(isDirectMessages),
             "amount": .double(amount.totalValue),
         ])
     }

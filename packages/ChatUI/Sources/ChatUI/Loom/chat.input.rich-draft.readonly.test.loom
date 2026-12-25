@@ -1,12 +1,12 @@
-test "An ordinary passive draft keeps its native scroller host and physical page insets" {
+test "An ordinary passive draft scrolls its page between physical insets" {
     handle("measureDraft", args: [320.5])
     expect(state("widths") == [304.5, 290.5])
     handle("fitDraft", args: [320.5, 304.5, 49.25, 45.5, 180, false])
     expect(state("viewport").height == 63.5 && state("viewport").documentHeight == 51.5)
     expect(state("viewport").pageHeight == 49.25 && state("viewport").pageWidth == 304.5)
-    expect(state("viewport").left == 8 && state("viewport").top == 3 && state("viewport").scrollInset == 6)
+    expect(state("viewport").left == 8 && state("viewport").top == 3)
     expect(!state("viewport").needsReserve)
-    expect(element("rich-draft-readonly-scroll").exists)
+    expect(element("rich-draft-readonly-scroll").exists && element("rich-draft-readonly-page").exists)
 }
 
 test "The display cap is inclusive and a strict overflow requests one 14 pt reserve" {

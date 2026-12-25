@@ -1,5 +1,6 @@
 import Foundation
 import MediaDecodeValidation
+import PlatformServices
 
 public struct MediaDecodeMetadata: Equatable {
     public let duration: Double
@@ -7,9 +8,11 @@ public struct MediaDecodeMetadata: Equatable {
     public let hasVideo: Bool
     public let title: String?
     public let performer: String?
+    public let hasAudio: Bool
+    public let width, height: Double
 
-    public init(duration: Double, audioDuration: Double = 0, hasVideo: Bool = false, title: String? = nil, performer: String? = nil) {
-        self.duration = duration
+    public init(duration: Double, audioDuration: Double = 0, hasVideo: Bool = false, title: String? = nil, performer: String? = nil, hasAudio: Bool = false, size: (width: Double, height: Double) = (0, 0)) {
+        (self.duration, self.hasAudio, width, height) = (duration, hasAudio, size.width, size.height)
         self.audioDuration = audioDuration
         self.hasVideo = hasVideo
         self.title = title.flatMap { $0.isEmpty ? nil : $0 }
@@ -25,7 +28,7 @@ public struct MediaDecodeMetadata: Equatable {
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
-        self.init(duration: numbers[0], audioDuration: numbers[1], hasVideo: values[7] == 1, title: title, performer: performer)
+        self.init(duration: numbers[0], audioDuration: numbers[1], hasVideo: values[7] == 1, title: title, performer: performer, hasAudio: values[8] == 1, size: (numbers[3], numbers[4]))
     }
 }
 
@@ -37,6 +40,7 @@ private func mediaDecodeFileTimes(_ info: stat) -> (modificationSeconds: Int64, 
     return (Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
     #endif
 }
+#endif
 
 final class MediaDecodeMetadataCache {
     private let lock = NSLock()
@@ -47,10 +51,14 @@ final class MediaDecodeMetadataCache {
     init(maximumCount: Int = 32) { self.maximumCount = min(32, max(1, maximumCount)) }
 
     func key(_ path: String) -> String? {
+        #if os(Windows)
+        return Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: MediaDecodeLimits.maximumInputBytes)?.identity
+        #else
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
         let times = mediaDecodeFileTimes(info)
         return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(times.modificationSeconds):\(times.modificationNanoseconds):\(times.changeSeconds):\(times.changeNanoseconds)"
+        #endif
     }
 
     func lookup(_ path: String) -> (key: String?, value: MediaDecodeMetadata?) {
@@ -66,4 +74,3 @@ final class MediaDecodeMetadataCache {
         while order.count > maximumCount { values.removeValue(forKey: order.removeFirst()) }
     }
 }
-#endif

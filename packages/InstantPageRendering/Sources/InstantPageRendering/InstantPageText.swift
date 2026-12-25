@@ -1,6 +1,9 @@
 import Colors; import Foundation
 import ChatInputText
 import LoomCore; import LoomUI
+#if canImport(PlatformTextMac)
+import PlatformTextMac
+#endif
 
 public struct InstantPageSpan {
     var face: LoomCoreTextBackend.Label.Span

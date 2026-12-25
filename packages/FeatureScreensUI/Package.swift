@@ -23,6 +23,13 @@ package = Package(
             name: "FeatureScreensUITests",
             dependencies: ["FeatureScreensUI"],
             path: "Tests/FeatureScreensUITests/Portable"),
+        .target(name: "CrashSignalMarker"),
+        .executableTarget(
+            name: "CrashSignalMarkerChild",
+            dependencies: ["CrashSignalMarkerCrashes"],
+            path: "Tests/CrashSignalMarkerChild"),
+        .target(name: "CrashSignalMarkerCrashes", dependencies: ["CrashSignalMarker"], path: "Tests/CrashSignalMarkerCrashes"),
+        .testTarget(name: "CrashSignalMarkerTests", dependencies: ["CrashSignalMarkerChild"]),
     ]
 )
 if !engine.isEmpty {
@@ -30,9 +37,8 @@ package.dependencies = [.package(name: "TelegramEngine", path: engine), .package
 package.targets += [
     .target(name: "AdminLogFacts", dependencies: engineModules),
     .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts"] + engineModules),
-    .target(name: "CrashSignalMarker"),
     .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", signals]),
-    .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", signals]),
+    .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", "CrashSignalMarkerChild", signals]),
     .target(name: "NotificationRules", dependencies: ["Localization", "PlatformServices", signals] + engineModules),
     .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices", signals] + engineModules),
 ]
@@ -73,6 +79,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -87,7 +94,8 @@ package = Package(
         .target(
             name: "FeatureScreensUI",
             dependencies: [
-                .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "LockdownDialogs", package: "LockdownMode"),
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+                .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AdminLogFacts",
                 "AppRecovery",
                 "NotificationRules",
@@ -95,6 +103,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/FeatureScreensUI",
             exclude: ["Loom"],

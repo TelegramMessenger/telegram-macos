@@ -239,9 +239,7 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
             let parameters = track.parameters
             parameters.showMedia = { [weak self, weak parameters] message in
                 guard let self else { return }
-                showChatGallery(context: self.context, message: message, self.chatHistory, parameters, type: message.containsSecretMedia ? .secret : .history,
-                                chatMode: self.chatInteraction.mode, chatLocation: self.chatInteraction.chatLocation, contextHolder: self.chatInteraction.contextHolder(),
-                                cachedPeerData: self.chatInteraction.presentation.cachedData, analyticsContext: self.chatInteraction.captureAnalyticsContext())
+                self.chatInteraction.openGallery(message, type: message.containsSecretMedia ? .secret : .history, from: self.chatHistory, interactions: parameters)
             }
         }
     }

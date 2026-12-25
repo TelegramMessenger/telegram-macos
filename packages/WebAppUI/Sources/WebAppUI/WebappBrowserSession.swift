@@ -13,7 +13,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import FoundationUtils
 import BrowserFind
 
 public final class WebappBrowserController {
@@ -220,10 +219,8 @@ final class WebappBrowserSession {
         guard !started else { return }
         started = true
         Platform.current.webViews?.clearCache()
-        actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] appearance in
-            guard let self else { return }
-            self.pages.values.forEach { $0.updateLocalizationAndTheme(theme: appearance.presentation) }
-            self.updateState { $0.themeVersion += 1 }
+        actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
+            self?.updateState { $0.themeVersion += 1 }
         }))
         if let initialTab {
             insertTab(initialTab, inheritedOrigin: initialAnalyticsOrigin, uniqueId: initialUniqueId)
@@ -394,7 +391,7 @@ final class WebappBrowserSession {
             "page": pageMenuItems(for: item),
             "fullscreen": .bool(window?.isFullScreen != false),
         ])
-        var options = LoomMenuOptions(event: view.menuEvent)
+        var options = LoomMenuOptions(event: (view.menuEvent as LoomInputEvent?)?.platformEvent)
         options.images = images
         view.withMenu(options) {
             _ = view.handle(handler, [facts])
@@ -416,7 +413,7 @@ final class WebappBrowserSession {
     }
 
     func showMoreMenu(anchor: String, handler: String) {
-        guard let view = screen?.loomView, let window = view.window,
+        guard let view = screen?.loomView, let window = view.hostWindow,
               let event = moreMenuEvent(anchor: anchor, view: view, window: window) else { return }
         let anchorView = view.interactionView(id: anchor) ?? view
         let signal = account.stateContext().fullState() |> take(1) |> deliverOnMainQueue
@@ -457,7 +454,7 @@ final class WebappBrowserSession {
     }
 
     private func moreMenuEvent(anchor: String, view: LoomView, window: PlatformWindow) -> PlatformInputEvent? {
-        view.menuEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
+        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
             ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 
@@ -584,7 +581,6 @@ final class WebappBrowserPageEntry {
     func add(_ tab: BrowserTabData.Data) -> Bool { analyticsOrigin.perform { page?.add(tab) ?? false } }
     func cancelPendingPageActions() { analyticsOrigin.perform { page?.cancelPendingPageActions() } }
     func fullscreenChanged(_ isFullscreen: Bool) { page?.fullscreenChanged(isFullscreen) }
-    func updateLocalizationAndTheme(theme: PresentationTheme) { controller?.updateLocalizationAndTheme(theme: theme) }
 
     func startLoading() {
         let presentation = analyticsOrigin.context.beginPresentation(); defer { presentation.end() }

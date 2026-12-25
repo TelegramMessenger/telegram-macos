@@ -83,6 +83,11 @@ final class PortalWorkspaceTests: XCTestCase {
             let observations = PlatformWorkspaceEvent.allCases.map { event in workspace.observe(event) { received.append(event) } }
             changes.forEach { unused.emit($0) }
             XCTAssertEqual(received, [])
+            used.emit(.locked(true))
+            XCTAssertEqual(workspace.isScreenLocked, true)
+            used.emit(.locked(false))
+            XCTAssertEqual(workspace.isScreenLocked, false)
+            received = []
             changes.forEach { used.emit($0) }
             XCTAssertEqual(received, [.willSleep, .didWake, .screensDidSleep, .screensDidWake,
                                       .sessionDidResignActive, .screenDidLock, .screenDidUnlock, .sessionDidBecomeActive])
@@ -116,6 +121,20 @@ final class PortalWorkspaceTests: XCTestCase {
         }
         returned = true
         wait(for: [finished], timeout: 5)
+    }
+
+    func testTrashAnswersBeforeItReturns() throws {
+        let root = file.resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let item = root.appendingPathComponent("item")
+        try Data("one".utf8).write(to: item)
+        let workspace: PlatformWorkspace = PortalWorkspace(bus: bus, base: Platform.headless().workspace, thumbnails: nil, dataDirectory: root.path)
+        let moved = try XCTUnwrap(workspace.trash(item))
+        XCTAssertEqual(moved, root.appendingPathComponent("Trash/files/item"))
+        XCTAssertEqual(try Data(contentsOf: moved), Data("one".utf8))
+        XCTAssertThrowsError(try workspace.trash(item)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileNoSuchFile) }
+        XCTAssertThrowsError(try Platform.headless().workspace.trash(moved)) { XCTAssertEqual(($0 as? CocoaError)?.code, .featureUnsupported) }
     }
 
     func testRecycleQueuesMovesWithoutCompletionAndReportsPartialFailure() throws {

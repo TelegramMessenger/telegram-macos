@@ -413,7 +413,7 @@ struct ChatCompactPollCard {
     }
 
     static func explanationText(_ block: ExplanationSource, maxWidth: CGFloat, style: RichStyle?) -> ChatDrawnSelectableText? {
-        let interactions = LinkHooks.shared.globalLinkExecutor()
+        let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
         return text(block.spans, rich: block.richSpans, maxWidth: maxWidth, maxLines: explanationMaxLines, interactions: interactions, style: style)
     }
 
@@ -481,11 +481,11 @@ struct ChatCompactPollCard {
         let message = source.message
         let context = interaction.interactionContext
         if let index {
-            showGalleryMedia(context: context, medias: galleryMedias().medias, parent: message, firstIndex: index, firstStableId: ChatHistoryEntryId.mediaId(index, message))
+            context.openGallery(.media(galleryMedias().medias, index: index, parent: message))
         } else if Self.isGalleryMedia(media) {
-            showGalleryMedia(context: context, medias: [media], parent: message, firstIndex: 0, firstStableId: ChatHistoryEntryId.mediaId(0, message))
+            context.openGallery(.media([media], parent: message))
         } else if let file = media as? TelegramMediaFile, !(file.isSticker || file.isAnimatedSticker || file.isVideoSticker) {
-            ChatMediaUIHooks.shared.showQuickLookPreview(context, file, message.chatStableId, nil)
+            context.openGallery(.file(file, message))
         } else {
             return false
         }

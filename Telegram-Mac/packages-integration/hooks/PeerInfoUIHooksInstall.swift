@@ -7,7 +7,6 @@ import Postbox
 import TelegramCore
 import TelegramCoreBackend
 import SwiftSignalKit
-import AppAnalytics
 import FeatureScreensUI
 import TelegramMedia
 import AvatarEditorUI
@@ -25,7 +24,6 @@ import InputDataUI
 import LockdownMode
 import PeerInfoUI
 import PeerMediaUI
-import PremiumUI
 import PreviewSenderUI
 import PeerModerationUI
 import StarsUI
@@ -124,10 +122,8 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
     }
 
     private static func isWalletAvailable(_ context: any AccountContextProtocol) -> Bool {
-        guard #available(macOS 10.15, *), let accountContext = context as? AccountContext else {
-            return false
-        }
-        return widgetWalletAvailable(accountContext)
+        guard #available(macOS 10.15, *) else { return false }
+        return widgetWalletAvailable(context)
     }
 
     private func installHandlers() {
@@ -140,7 +136,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
         }
         state.widgetRequestHandler = { [weak self] request, complete in self?.perform(request: request, botId: botId, complete: complete) }
         state.widgetWalletHandler = { [weak self] call, complete in
-            guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
+            guard #available(macOS 10.15, *), LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else {
                 complete(.failure(.notAllowed))
                 return
             }
@@ -148,11 +144,7 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
                 complete(.failure(.failed))
                 return
             }
-            guard #available(macOS 10.15, *), let accountContext = self.context as? AccountContext else {
-                complete(.failure(.notAllowed))
-                return
-            }
-            openProfileWidgetWallet(context: accountContext, bot: self.peer, call: call, complete: complete)
+            openProfileWidgetWallet(context: self.context, bot: self.peer, call: call.checked) { complete($0.map(WidgetRequestAnswer.init(result:))) }
         }
         state.widgetCopyHandler = { [weak self] text in
             guard let self else { return }
@@ -212,21 +204,9 @@ private func peerInfoVideoAvatarState(_ state: VideoAvatarGeneratorState) -> Pee
 }
 
 func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
-    let colors: Signal<PeerInfoMediaColors?, NoError> = arguments.native("colors") ?? .single(nil)
-    return colors |> map { value in
-        value.map {
-            PeerMediaProfileColors(
-                backgroundColor: $0.backgroundColor,
-                textColor: $0.textColor,
-                accentColor: $0.accentColor,
-                borderColor: $0.borderColor,
-                grayForeground: $0.grayForeground,
-                grayTextColor: $0.grayTextColor,
-                selectedImage: $0.selectedImage,
-                unselectedImage: $0.unselectedImage
-            )
-        }
-    }
+    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
+    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
+                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
 }
 
 private func matchingProfileMusicController(_ controller: AnyObject?, peerId: PeerId, accountId: AccountRecordId) -> APProfileSavedController? {
@@ -282,15 +262,6 @@ func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current:
     if let callJoinPeerId {
         join(callJoinPeerId, nil, false)
     } else { selectGroupCallJoiner(context: context, peerId: peerId, completion: join, waiting: peerInfoActionWait(link: true)) }
-}
-
-private func premiumLogEventsSource(_ source: PeerInfoPremiumSource) -> PremiumLogEventsSource {
-    switch source {
-    case .settings: return .settings
-    case .noforwards: return .noforwards
-    case let .profile(peerId): return .profile(peerId)
-    case .recommendedChannels: return .recommended_channels
-    }
 }
 
 private func installPeerInfoChannelAppActions() {
@@ -413,7 +384,6 @@ func installPeerInfoUIHooks() {
         let request = addBotAsMember(context: context, peer: bot, to: group)
         _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
     }
-    hooks.showPhotosGallery = { showPhotosGallery(context: $0, peerId: $1, firstStableId: $2, $3, nil) }
     hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
     hooks.toggleWebAppLocationPermission = { context, peerId in
         _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
@@ -422,7 +392,6 @@ func installPeerInfoUIHooks() {
     }
     hooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
     hooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
-    hooks.showPremiumBoarding = { prem(with: LoomScreens.controller("premium.boarding", context: $0, state: ["openFeatures": .bool($2)], native: ["source": premiumLogEventsSource($1), "analytics": $3 as Any]), for: $0.window) }
     hooks.selectReportReason = reportReasonSelector(context:)
     hooks.selectVideoAvatar = { context, path, localize, signal, confirm in
         selectVideoAvatar(context: context, path: path, localize: localize, signal: { signal($0 |> map(peerInfoVideoAvatarState)) }, confirm: confirm)
@@ -430,7 +399,6 @@ func installPeerInfoUIHooks() {
     hooks.showAvatarConstructor = { context, photo, video in
         presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) }) }
     }
-    hooks.showStories = { StoryModalController.ShowStories(context: $0 as! AccountContext, isHidden: false, initialId: $1, singlePeer: true, analyticsContext: $2) }
     hooks.isChatControllerForPeer = { controller, peerId, requireNoThread in
         guard let chat = ChatController.binding(controller) else { return false }
         return requireNoThread ? (chat.chatLocation.peerId == peerId && chat.chatLocation.threadId == nil) : chat.chatInteraction.peerId == peerId
@@ -450,14 +418,6 @@ func installPeerInfoUIHooks() {
     }
     hooks.selectionRestriction = MessageActionsRestriction.text
     hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
-    hooks.selectSearchMember = { context, peerId, title in
-        let source: PeerPickerSource = peerId.namespace == Namespaces.Peer.CloudGroup ? .groupMembers(peerId: peerId) : .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [])
-        return LoomPeerPicker.present(window: context.window, context: context, title: title, source: source, limit: 1)
-    }
-    hooks.selectAddMembers = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .contacts(settings: [.contacts, .remote], excludePeerIds: $2, linkInvation: $5), limit: $3, confirmation: $4) }
-    hooks.selectVerifyAccount = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.bots, .channels, .groups, .remote], excludePeerIds: [$2]), limit: 1, confirmation: $3) }
-    hooks.selectGroupOrChannel = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.groups, .channels]), limit: 1) }
-    hooks.presentBotInvitePicker = LoomPeerPicker.presentBotInvite(context:window:bot:)
     hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
     hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
     hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }

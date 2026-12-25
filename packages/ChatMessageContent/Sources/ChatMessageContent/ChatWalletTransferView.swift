@@ -148,7 +148,7 @@ public final class ChatWalletTransferSurface {
     private var arrivalDidGlint = false
 
     public init?(frame: CGRect) {
-        guard let slot = nativeSlot("wallet.card", CGRect(origin: .zero, size: ChatServicePayloads.WalletTransferData.cardSize)), let owner = slot.owner as? any ChatWalletCardView else { return nil }
+        guard let slot = LoomNativeSlots.slot("wallet.card", CGRect(origin: .zero, size: ChatServicePayloads.WalletTransferData.cardSize)), let owner = slot.owner as? any ChatWalletCardView else { return nil }
         let card = LoomHostedControl(slot.view, opacity: true, motion: true, transforms: true)
         let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
         guard let screen = LoomEmbeddedScreen(

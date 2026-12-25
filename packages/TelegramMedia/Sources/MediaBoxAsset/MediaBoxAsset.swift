@@ -1,4 +1,6 @@
+#if canImport(AVFoundation)
 import AssetBytes
+#endif
 import Foundation
 import LoomCore
 import Postbox
@@ -53,6 +55,7 @@ func mediaBoxAssetURL(path: String, pathExtension: String, isProtected: () -> Bo
     return components.url ?? URL(string: "tgmediabox://local/file.\(pathExtension)")!
 }
 
+#if canImport(AVFoundation)
 public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AssetFile {
     let url = mediaBoxAssetURL(path: path, pathExtension: pathExtension) { MediaBoxContent.isProtected(path: path) }
     if url.isFileURL { return AssetFile(url: url, options: options) }
@@ -71,3 +74,4 @@ func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> LoomPixelImage? {
 public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError> {
     generateVideoScrubberThumbs(for: AssetFile(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
 }
+#endif

@@ -1,11 +1,11 @@
 #include "MediaDecodeInput.h"
 #include <libavutil/avstring.h>
 #include <libavformat/avformat.h>
-#include <errno.h>
 #include <math.h>
 #include <string.h>
+#if !defined(_WIN32)
 #include <sys/stat.h>
-#include <unistd.h>
+#endif
 
 typedef struct {
     int fd;
@@ -19,17 +19,20 @@ static int timing_read(void *opaque, uint8_t *buffer, int count) {
     MDTimingInput *input = opaque;
     if (count <= 0 || input->offset >= input->size) return AVERROR_EOF;
     if (count > input->size - input->offset) count = (int)(input->size - input->offset);
-    ssize_t result;
-    if (input->read) {
+    int result;
+#if !defined(_WIN32)
+    if (!input->read) {
+        result = MDFileReadBytes(input->fd, input->offset, buffer, count);
+        if (result < 0) return result;
+    } else
+#endif
+    {
         result = MDInputReadBytes(input->read, input->context, input->offset, buffer, FFMIN(count, 512 * 1024));
         if (result < 0 || result > count) return AVERROR(EIO);
-    } else {
-        do { result = pread(input->fd, buffer, count, input->offset); } while (result < 0 && errno == EINTR);
-        if (result < 0) return AVERROR(errno);
     }
     if (result == 0) return AVERROR_EOF;
     input->offset += result;
-    return (int)result;
+    return result;
 }
 
 static int64_t timing_seek(void *opaque, int64_t offset, int whence) {
@@ -64,7 +67,43 @@ static int32_t timing_codec(enum AVCodecID codec) {
     }
 }
 
-static bool probe_input(MDTimingInput input, MDMediaFacts *facts, char *title, char *performer, size_t capacity) {
+static void read_size(AVFormatContext *format, AVStream *stream, MDMediaFacts *facts) {
+    MDMediaInfo shown = {0};
+    MDReadDisplay(format, stream, &shown);
+    double width = stream->codecpar->width * shown.sampleAspectRatio, height = stream->codecpar->height;
+    if (shown.sampleAspectRatio > 100 || width < 1 || width > 32768) width = stream->codecpar->width;
+    facts->width = fabs(width * shown.transformA + height * shown.transformC);
+    facts->height = fabs(width * shown.transformB + height * shown.transformD);
+    if (fabs(shown.transformA * shown.transformD - shown.transformB * shown.transformC) > 0.000000000001 &&
+        facts->width >= 1 && facts->height >= 1 && facts->width <= 32768 && facts->height <= 32768) return;
+    facts->width = width;
+    facts->height = height;
+}
+
+static bool has_track_times(const AVFormatContext *format) {
+    if (format->iformat != av_find_input_format("mov") || !format->nb_streams) return false;
+    for (unsigned int i = 0; i < format->nb_streams; i++) {
+        const AVStream *stream = format->streams[i];
+        if (stream->disposition & AV_DISPOSITION_ATTACHED_PIC) continue;
+        if (stream->codecpar->codec_type != AVMEDIA_TYPE_AUDIO && stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) return false;
+        if (stream->codecpar->codec_id == AV_CODEC_ID_NONE || stream->time_base.num <= 0 || stream->time_base.den <= 0 ||
+            stream->start_time == AV_NOPTS_VALUE || stream->duration <= 0 || stream->nb_frames <= 0) return false;
+    }
+    return true;
+}
+
+static void read_tag(const AVFormatContext *format, const char *const *names, char *text, size_t capacity) {
+    const AVDictionaryEntry *found = NULL;
+    for (; *names && !found; names++) {
+        found = av_dict_get(format->metadata, *names, NULL, 0);
+        for (unsigned int i = 0; i < format->nb_streams && !found; i++) {
+            if (format->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) found = av_dict_get(format->streams[i]->metadata, *names, NULL, 0);
+        }
+    }
+    av_strlcpy(text, found ? found->value : "", capacity);
+}
+
+static bool probe_input(MDTimingInput input, MDMediaFacts *facts, char *title, char *performer, size_t capacity, uint8_t *artwork, int64_t *artworkSize) {
     MDMediaTiming *result = &facts->timing;
     memset(facts, 0, sizeof(*facts));
     AVFormatContext *format = avformat_alloc_context();
@@ -82,11 +121,23 @@ static bool probe_input(MDTimingInput input, MDMediaFacts *facts, char *title, c
     format->max_streams = 32;
     if (!MDInputOptions(&options, false)) goto done;
     if (avformat_open_input(&format, NULL, NULL, &options) < 0) goto done;
-    for (int i = 0; i < 32; i++) {
-        av_dict_set(&probe[i], "threads", "1", 0);
-        av_dict_set(&probe[i], "thread_type", "0", 0);
+    if (artwork) {
+        for (unsigned int i = 0; i < format->nb_streams && !success; i++) {
+            const AVPacket *picture = &format->streams[i]->attached_pic;
+            if (!(format->streams[i]->disposition & AV_DISPOSITION_ATTACHED_PIC) || picture->size <= 0 || (size_t)picture->size > capacity) continue;
+            memcpy(artwork, picture->data, (size_t)picture->size);
+            *artworkSize = picture->size;
+            success = true;
+        }
+        goto done;
     }
-    if (avformat_find_stream_info(format, probe) < 0) goto done;
+    if (capacity || !has_track_times(format)) {
+        for (int i = 0; i < 32; i++) {
+            av_dict_set(&probe[i], "threads", "1", 0);
+            av_dict_set(&probe[i], "thread_type", "0", 0);
+        }
+        if (avformat_find_stream_info(format, probe) < 0) goto done;
+    }
     for (unsigned int i = 0; i < format->nb_streams; i++) {
         AVStream *stream = format->streams[i];
         if ((stream->disposition & AV_DISPOSITION_ATTACHED_PIC) || stream->time_base.num <= 0 || stream->time_base.den <= 0) continue;
@@ -102,18 +153,16 @@ static bool probe_input(MDTimingInput input, MDMediaFacts *facts, char *title, c
             result->videoStart = start;
             result->videoDuration = duration;
             result->videoCodec = timing_codec(stream->codecpar->codec_id);
-            facts->width = stream->codecpar->width;
-            facts->height = stream->codecpar->height;
+            if (!capacity) continue;
+            read_size(format, stream, facts);
             AVRational rate = av_guess_frame_rate(format, stream, NULL);
             if (rate.den > 0) facts->frameRate = av_q2d(rate);
         }
     }
     if (format->duration > 0) facts->duration = (double)format->duration / AV_TIME_BASE;
     if (capacity) {
-        const AVDictionaryEntry *name = av_dict_get(format->metadata, "title", NULL, 0);
-        const AVDictionaryEntry *artist = av_dict_get(format->metadata, "artist", NULL, 0);
-        av_strlcpy(title, name ? name->value : "", capacity);
-        av_strlcpy(performer, artist ? artist->value : "", capacity);
+        read_tag(format, (const char *const[]){"title", NULL}, title, capacity);
+        read_tag(format, (const char *const[]){"artist", "album_artist", "composer", NULL}, performer, capacity);
     }
     success = result->hasAudio || result->hasVideo;
 done:
@@ -125,16 +174,34 @@ done:
     return success;
 }
 
-bool MDProbeTiming(int fd, MDMediaTiming *result) {
-    struct stat info;
-    if (!result || fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > 68719476736LL) return false;
+static bool probe_timing(MDTimingInput input, MDMediaTiming *result) {
     MDMediaFacts facts;
-    bool success = probe_input((MDTimingInput){.fd = fd, .size = info.st_size}, &facts, NULL, NULL, 0);
+    bool success = probe_input(input, &facts, NULL, NULL, 0, NULL, NULL);
     *result = facts.timing;
     return success;
 }
 
+#if !defined(_WIN32)
+bool MDProbeTiming(int fd, MDMediaTiming *result) {
+    struct stat info;
+    if (!result || fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > 68719476736LL) return false;
+    return probe_timing((MDTimingInput){.fd = fd, .size = info.st_size}, result);
+}
+#endif
+
+bool MDProbeInputTiming(void *context, int64_t size, MDInputRead read, MDMediaTiming *result) {
+    if (!context || !read || !result || size <= 0 || size > INT64_C(68719476736)) return false;
+    return probe_timing((MDTimingInput){.fd = -1, .size = size, .context = context, .read = read}, result);
+}
+
 bool MDProbeInput(void *context, int64_t size, MDInputRead read, MDMediaFacts *result, char *title, char *performer, size_t capacity) {
     if (!context || !read || !result || !title || !performer || !capacity || size <= 0 || size > INT64_C(68719476736)) return false;
-    return probe_input((MDTimingInput){.fd = -1, .size = size, .context = context, .read = read}, result, title, performer, capacity);
+    return probe_input((MDTimingInput){.fd = -1, .size = size, .context = context, .read = read}, result, title, performer, capacity, NULL, NULL);
+}
+
+int64_t MDProbeArtwork(void *context, int64_t size, MDInputRead read, uint8_t *destination, size_t capacity) {
+    if (!context || !read || !destination || !capacity || size <= 0 || size > INT64_C(68719476736)) return 0;
+    MDMediaFacts facts;
+    int64_t count = 0;
+    return probe_input((MDTimingInput){.fd = -1, .size = size, .context = context, .read = read}, &facts, NULL, NULL, capacity, destination, &count) ? count : 0;
 }

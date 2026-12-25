@@ -1,6 +1,7 @@
 import ChatModeTypes
 import ChatCore
 import Foundation
+import PlatformServices
 import TelegramContext
 import TelegramTheme
 import InputDataUI
@@ -40,7 +41,7 @@ final class ChatInputStateProvider {
     private weak var document: ChatInputDocumentHost?
     private(set) var panel: ChatInputPartScreen?
     private(set) var content: ChatState?
-    private var chatTheme: TelegramPresentationTheme?
+    var chatTheme: TelegramPresentationTheme? { didSet { push(animated: false) } }
     private var size: NSSize = .zero
     private var progressAnimates = false
     private var pendingMotion: Value?
@@ -69,11 +70,6 @@ final class ChatInputStateProvider {
         self.chatInteraction = chatInteraction
         self.context = chatInteraction.interactionContext
         self.document = document
-    }
-
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        chatTheme = theme as? TelegramPresentationTheme
-        push(animated: false)
     }
 
     func update(_ next: ChatState?, animated: Bool) {
@@ -111,11 +107,11 @@ final class ChatInputStateProvider {
         }
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    func updateLayout(size: NSSize) {
         self.size = size
         guard let screen = panel else { return }
         if screen.isAttached { screen.roleFrame = NSRect(origin: .zero, size: size) }
-        push(animated: transition.isAnimated, layout: transition)
+        push(animated: false, layout: true)
     }
 
     @discardableResult
@@ -133,7 +129,7 @@ final class ChatInputStateProvider {
             case "partMenu": self.newsActions?.showMenu(screen)
             case "partPremium" where self.facts["kind"] == "block":
                 let context = interaction.interactionContext
-                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, nil, false, nil, nil))
+                context.showPremium()
             case "partTap":
                 switch self.content {
                 case let .action(_, action, _, _, _)?, let .botStart(_, action)?:
@@ -169,7 +165,7 @@ final class ChatInputStateProvider {
         }
     }
 
-    private func push(animated: Bool, layout: ContainedViewLayoutTransition? = nil, expired: Double = 0) {
+    private func push(animated: Bool, layout: Bool = false, expired: Double = 0) {
         guard let panel, let images = panel.images as? ChatInputLoomImageMap, size.width > 0, size.height > 0 else { return }
         let colors = theme.colors
         let palette: Value = [
@@ -190,13 +186,13 @@ final class ChatInputStateProvider {
             return ["side": .string(side), "kind": .string("\(action.icon)"), "help": .bool(action.showsHelp),
                     "icon": images.replaceSlot(side, image), "iconW": loomD(image.systemSize.width), "iconH": loomD(image.systemSize.height)]
         }
-        let time = newsActions != nil && animated ? ProcessInfo.processInfo.systemUptime : 0
+        let time = newsActions != nil && animated ? PlatformClock.now : 0
         var input: Value = .null
         if let actions = newsActions, let data = actions.data {
             input = ["member": .bool(data.isMember), "muted": .bool(data.isMuted), "inNews": .bool(data.isInNews),
                      "adding": .bool(actions.isAddingToNews), "joining": .bool(actions.joining), "time": .double(time), "expired": .double(expired),
                      "refresh": .bool(newsAppliedPalette != colors), "scale": loomD(scale),
-                     "motion": layout.map(ChatInputButtonsLoomMotion.record) ?? .null]
+                     "layout": .bool(layout)]
         } else if panel.kind == "news" { return }
         let plan = ChatInputRootPlanner.shared.resolve("stateLayout", [
             .record(facts), style, .list(icons), .record(newsActions?.news ?? [:]), input

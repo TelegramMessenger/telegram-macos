@@ -16,14 +16,6 @@ public enum PeerInfoFragmentSubject {
     case phoneNumber(String)
 }
 
-public extension AppAction where Input == (PeerId, AnalyticsContext), Output == Void {
-    static var similarPeersOpenChat: Self { .init("similarPeers.openChat") }
-}
-
-public extension AppAction where Input == Void, Output == Bool {
-    static var peerInfoHasWallet: Self { .init("peerInfo.hasWallet") }
-}
-
 public extension AppAction where Input == (Peer, AnalyticsContext), Output == Void {
     static var peerInfoSendMoney: Self { .init("peerInfo.sendMoney") }
 }
@@ -36,28 +28,12 @@ public extension AppAction where Input == (Peer, (() -> LoomHost?)?, AnalyticsCo
     static var peerInfoShowPeerBalance: Self { .init("peerInfo.showPeerBalance") }
 }
 
-public extension AppAction where Input == (PeerId, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
-    static var peerInfoOpenQrStudio: Self { .init("peerInfo.openQrStudio") }
-}
-
-public extension AppAction where Input == Peer, Output == Void {
-    static var peerInfoPrefetchQrStudio: Self { .init("peerInfo.prefetchQrStudio") }
-}
-
-public extension AppAction where Input == (String?, String, String), Output == Void {
-    static var peerInfoShowTranslateModal: Self { .init("peerInfo.showTranslateModal") }
-}
-
 public extension AppAction where Input == PeerId, Output == (raw: AnyObject, effectiveCount: Signal<Int32, NoError>)? {
     static var peerInfoMakeInviteLinksManager: Self { .init("peerInfo.makeInviteLinksManager") }
 }
 
 public extension AppAction where Input == PeerId, Output == Any? {
     static var peerInfoWelcomeContents: Self { .init("peerInfo.welcomeContents") }
-}
-
-public extension AppAction where Input == (PeerId, PeerAllowedReactions?, AvailableReactions, Int32?, Bool?), Output == Void {
-    static var peerInfoShowChannelReactions: Self { .init("peerInfo.showChannelReactions") }
 }
 
 public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (String) -> Void), Output == Void {
@@ -68,20 +44,8 @@ public extension AppAction where Input == Peer?, Output == Value {
     static var peerInfoPeerColors: Self { .init("peerInfo.peerColors") }
 }
 
-public extension AppAction where Input == String, Output == String {
-    static var peerInfoFormatPhoneNumber: Self { .init("peerInfo.formatPhoneNumber") }
-}
-
 public extension AppAction where Input == (PeerId, (Bool) -> Void), Output == Void {
     static var peerInfoShowDisableSharingModal: Self { .init("peerInfo.showDisableSharingModal") }
-}
-
-public extension AppAction where Input == (String, String), Output == Void {
-    static var peerInfoExecuteNftLink: Self { .init("peerInfo.executeNftLink") }
-}
-
-public extension AppAction where Input == (LoomNavigationHost?, ChatLocation, ChatMode, ChatFocusTarget?, Atomic<ChatLocationContextHolder?>?, AnalyticsContext), Output == Void {
-    static var peerInfoNavigateToChat: Self { .init("peerInfo.navigateToChat") }
 }
 
 enum PeerInfoAppActions {
@@ -89,7 +53,7 @@ enum PeerInfoAppActions {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.similarPeersOpenChat, context, (peerId, origin))
+        context.pushChat(peerId, additional: true, analyticsContext: origin)
     }
 
     static func sendMoneyObserved(_ context: any AccountContextProtocol, _ peer: Peer, analyticsContext: AnalyticsContext) {
@@ -107,7 +71,7 @@ enum PeerInfoAppActions {
     static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> LoomHost?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.peerInfoOpenQrStudio, context, (peerId, morphSource, analyticsContext))
+        AppActions.perform(.featureOpenQrStudio, context, (peerId, morphSource, analyticsContext))
     }
 
     static func showChannelParticipantObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ participant: RenderedChannelParticipant, analyticsContext: AnalyticsContext) {
@@ -140,7 +104,7 @@ enum PeerInfoAppActions {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: location.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.peerInfoNavigateToChat, context, (navigation, location, mode, focus, holder, origin))
+        context.openChat(location, in: navigation, mode: mode, focus: focus, holder: holder, additional: true, analyticsContext: origin)
     }
 
     static func peerColors(_ peer: Peer?, context: any AccountContextProtocol) -> Value {

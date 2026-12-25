@@ -17,7 +17,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
-import InstantPageRendering; import InstantPageState
+import InstantPageDocument; import InstantPageRendering; import InstantPageState
 
 public typealias ArticleBinding = (key: String, close: () -> Void, appearance: Signal<InstantViewAppearance, NoError>,
     stored: (TelegramMediaWebpage) -> Signal<InstantPageStoredState?, NoError>, actualize: (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>)
@@ -117,25 +117,13 @@ public final class InstantPageArticle: LoomScreenLibrary {
     }
 }
 
-enum ArticleIdentifiers {
+extension ArticleIdentifiers {
     static let findProjection = LoomTextFindProjection(localize: { key, args in
         translate(key: key, args.map { value -> CVarArg in
             if let number = value.asInt { return number }
             return value.text
         })
     })
-
-    static func encodeMediaId(_ id: MediaId?) -> String {
-        guard let id else { return "" }
-        return "\(id.namespace):\(id.id)"
-    }
-
-    static func decodeMediaId(_ raw: String) -> MediaId? {
-        guard !raw.isEmpty else { return nil }
-        let parts = raw.split(separator: ":", maxSplits: 1)
-        guard parts.count == 2, let ns = Int32(parts[0]), let id = Int64(parts[1]) else { return nil }
-        return MediaId(namespace: ns, id: id)
-    }
 }
 
 final class InstantPageSession {
@@ -333,9 +321,6 @@ final class InstantPageSession {
         loadWebpageDisposable.set(nil)
         AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, { value in
             progress(value)
-        }, { [weak self] peerId, openChat, messageId, initialAction in
-            guard let self else { return }
-            AppActions.perform(.instantPageOpenPeer, self.context, (peerId, openChat, messageId, initialAction))
         }, { [weak self] disposable in
             self?.loadWebpageDisposable.set(disposable)
         }))
@@ -344,7 +329,7 @@ final class InstantPageSession {
     func openMedia(_ index: Int) {
         guard let gallery = source?.gallery, gallery.indices.contains(index) else { return }
         interactiveGallery = screen?.interactionContent { ($0.base as? Int).map { "media_\($0)" } }
-        AppActions.perform(.instantPageShowGallery, context, (gallery, index, interactiveGallery))
+        context.openGallery(.instant(gallery.map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }, index: index), from: interactiveGallery)
     }
 
     func toggleAudio(audioId: String) {

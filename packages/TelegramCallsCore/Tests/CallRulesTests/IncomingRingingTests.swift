@@ -69,7 +69,7 @@ final class IncomingRingingTests: XCTestCase {
     func testAnUnansweredInvitationIsMissed() {
         let ended = expectation(description: "missed")
         var seen: [String] = []
-        let watching = conferenceInvitationStates(.single([invite()]), ringing: 0.05).start(next: { seen.append(self.name($0)) }, completed: ended.fulfill)
+        let watching = conferenceInvitationStates(.single([invite()]), ringing: 0.05).start(next: { seen.append(self.name($0)) }, completed: { ended.fulfill() })
         wait(for: [ended], timeout: 5)
         XCTAssertEqual(seen, ["ringing", "\(CallSessionTerminationReason.ended(.missed))"])
         watching.dispose()

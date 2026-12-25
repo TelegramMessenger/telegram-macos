@@ -1,9 +1,9 @@
 import Foundation
 
 public enum DocumentSVGPreflight {
-    public static func isAcceptable(_ data: Data) -> Bool {
+    public static func isAcceptable(_ data: Data, allowsDoctype: Bool = false) -> Bool {
         guard !data.contains(0), let text = String(data: data, encoding: .utf8),
-              !text.contains("<!ENTITY"), !text.contains("<!DOCTYPE") else { return false }
+              !text.contains("<!ENTITY"), allowsDoctype || !text.contains("<!DOCTYPE") else { return false }
         let document = text.drop { $0 == "\u{feff}" || $0.isWhitespace }
         guard document.hasPrefix("<?xml") else { return true }
         guard let end = document.range(of: "?>") else { return false }

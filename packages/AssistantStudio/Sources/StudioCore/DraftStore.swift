@@ -2,6 +2,7 @@ import Foundation
 import LoomAssetWire
 import LoomAudioPayload
 import LoomModelPayload
+import PlatformServices
 
 package final class DraftStore {
     static let maxFileBytes = 128 * 1024
@@ -76,6 +77,9 @@ package final class DraftStore {
                 (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0)
             }
         }) else { return false }
+        #if os(Windows)
+        guard !parts.contains(where: { $0.hasSuffix(".") }) else { return false }
+        #endif
         if path == "plugin.json" { return true }
         if path.hasPrefix("documents/") { return path.hasSuffix(".loom") && !path.hasSuffix(".test.loom") && !path.hasSuffix(".mock.loom") }
         if path.hasPrefix("l10n/") { return path.hasSuffix(".json") && parts.count == 2 }
@@ -96,19 +100,13 @@ package final class DraftStore {
     package func exists(_ id: String) -> Bool {
         if let folder = linked[id] { return FileManager.default.fileExists(atPath: folder.appendingPathComponent("plugin.json").path) }
         guard Self.validPluginID(id) else { return false }
-        var info = stat()
-        return lstat(folder(id).path, &info) == 0
+        return (try? FileManager.default.attributesOfItem(atPath: folder(id).path)) != nil
     }
 
     package func files(_ id: String) throws -> [String: Data] {
         if let folder = linked[id] { return try LoomDeveloperProjects.readFolder(folder) }
         guard Self.validPluginID(id) else { throw StudioError.denied("Invalid draft id") }
-        let rootFD = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard rootFD >= 0 else { throw StudioError.denied("Draft folder is unavailable") }
-        defer { close(rootFD) }
-        let project = openat(rootFD, id, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard project >= 0 else { throw StudioError("Draft \(id) is unavailable", kind: "missing") }
-        defer { close(project) }
+        guard let project = try member(id) ?? nil, project.kind == .folder else { throw StudioError("Draft \(id) is unavailable", kind: "missing") }
         var out: [String: Data] = [:]
         var budget = Self.maxTotalBytes
         var members = 0
@@ -116,90 +114,43 @@ package final class DraftStore {
         return out
     }
 
-    static func directoryEntryName(_ entry: dirent) -> String? {
-        var bytes: [UInt8] = []
-        for child in Mirror(reflecting: entry.d_name).children {
-            guard let character = child.value as? CChar, character != 0 else {
-                break
-            }
-            bytes.append(UInt8(bitPattern: character))
-        }
-        let name = String(decoding: bytes, as: UTF8.self)
-        return Array(name.utf8) == bytes ? name : nil
+    private func member(_ id: String) throws -> PlatformOpenFile?? {
+        guard let folder = try? Platform.current.regularFiles.openFolder(root.path) else { throw StudioError.denied("Draft folder is unavailable") }
+        var found: PlatformOpenFile??
+        guard folder.forEachMember({ name, open in
+            if name == id { found = .some(open()) }
+        }) else { throw StudioError.denied("Cannot inspect the draft folder") }
+        return found
     }
 
-    static func readUpTo(_ fd: Int32, count: Int) -> Data? {
-        guard count >= 0 else {
-            return nil
-        }
-        var data = Data(capacity: count)
-        var chunk = [UInt8](repeating: 0, count: min(max(count, 1), 1 << 16))
-        while data.count < count {
-            let wanted = min(chunk.count, count - data.count)
-            let received = pread(fd, &chunk, wanted, off_t(data.count))
-            if received == 0 {
-                break
-            }
-            if received < 0 {
-                if errno == EINTR {
-                    continue
-                }
-                return nil
-            }
-            guard received <= wanted else {
-                return nil
-            }
-            data.append(contentsOf: chunk[0 ..< received])
-        }
-        return data
-    }
-
-    private static func read(_ fd: Int32, prefix: String, remaining: inout Int, members: inout Int, into files: inout [String: Data]) throws {
-        let duplicate = dup(fd)
-        guard duplicate >= 0 else { throw StudioError.denied("Cannot read the draft folder") }
-        guard let directory = fdopendir(duplicate) else {
-            close(duplicate)
-            throw StudioError.denied("Cannot read the draft folder")
-        }
-        defer { closedir(directory) }
-        while true {
-            errno = 0
-            guard let entry = readdir(directory) else {
-                if errno != 0 { throw StudioError.denied("Cannot enumerate the draft folder") }
-                return
-            }
-            let name = directoryEntryName(entry.pointee)
-            guard let name, !name.hasPrefix(".") else { continue }
+    private static func read(_ folder: PlatformOpenFile, prefix: String, remaining: inout Int, members: inout Int, into files: inout [String: Data]) throws {
+        let isComplete = try folder.forEachMember { name, open in
+            guard let name, !name.hasPrefix(".") else { return }
             members += 1
             guard members <= maxFiles * 4 else { throw StudioError.budget("Too many draft entries") }
             let path = prefix + name
             guard path.utf8.count <= 200, path.split(separator: "/").count <= 4,
                   let first = path.split(separator: "/").first,
-                  ["documents", "l10n", "tests", "assets", "plugin.json"].contains(first) else { continue }
-            let child = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            guard child >= 0 else { throw StudioError.denied("Cannot open draft member \(path)") }
-            defer { close(child) }
-            var info = stat()
-            guard fstat(child, &info) == 0 else { throw StudioError.denied("Cannot inspect draft member \(path)") }
-            if info.st_mode & S_IFMT == S_IFDIR {
+                  ["documents", "l10n", "tests", "assets", "plugin.json"].contains(first) else { return }
+            guard let child = open() else { throw StudioError.denied("Cannot open draft member \(path)") }
+            if child.kind == .folder {
                 if first != "plugin.json", (first == "documents" || prefix.isEmpty), path.split(separator: "/").count < 4 {
                     try read(child, prefix: path + "/", remaining: &remaining, members: &members, into: &files)
                 }
-                continue
+                return
             }
-            guard allowedPath(path) else { continue }
+            guard allowedPath(path) else { return }
             let limit = path.hasPrefix("assets/") ? maxAssetBytes : maxFileBytes
-            guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
-                  info.st_size >= 0, info.st_size <= min(remaining, limit), files.count < maxFiles else {
+            guard child.kind == .file, child.links == 1, child.size <= min(remaining, limit), files.count < maxFiles else {
                 throw StudioError.denied("Draft member \(path) is not a bounded regular file")
             }
-            let size = Int(info.st_size)
-            guard let data = readUpTo(child, count: size + 1), data.count == size else {
+            guard let data = try? child.read(upTo: child.size + 1), data.count == child.size else {
                 throw StudioError.denied("Draft member \(path) changed while reading")
             }
-            remaining -= size
+            remaining -= data.count
             files[path] = data
         }
+        guard isComplete else { throw StudioError.denied("Cannot enumerate the draft folder") }
     }
 
     package func updated(_ id: String, files: [String: Data], changes: [String: Data?]) throws -> [String: Data] {
@@ -226,7 +177,7 @@ package final class DraftStore {
 
     private static func validate(_ files: [String: Data]) throws {
         guard files.count <= maxFiles, files.values.reduce(0, { $0 + $1.count }) <= maxTotalBytes else {
-            throw StudioError.budget("A draft holds at most \(maxFiles) files and 1 MB")
+            throw StudioError.budget("A draft holds at most \(maxFiles) files and \(maxTotalBytes >> 20) MB")
         }
         guard Set(files.keys.map { $0.lowercased() }).count == files.count else {
             throw StudioError.denied("Draft file names must be distinct")
@@ -255,15 +206,7 @@ package final class DraftStore {
         guard Self.validPluginID(id) else { throw StudioError.denied("Invalid draft id") }
         try Self.validate(files)
         let base = folder(id)
-        let rootFD = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard rootFD >= 0 else { throw StudioError.denied("Draft folder is unavailable") }
-        defer { close(rootFD) }
-        var info = stat()
-        if fstatat(rootFD, id, &info, AT_SYMLINK_NOFOLLOW) == 0 {
-            guard info.st_mode & S_IFMT == S_IFDIR else { throw StudioError.denied("Invalid draft folder") }
-        } else if errno != ENOENT {
-            throw StudioError.denied("Cannot inspect the draft folder")
-        }
+        if let existing = try member(id), existing?.kind != .folder { throw StudioError.denied("Invalid draft folder") }
         let staging = root.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         do {

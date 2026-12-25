@@ -1,8 +1,6 @@
 import LottiePlayer
 import Foundation
 import SwiftSignalKit
-import protocol TelegramMediaPlayer.MediaDataReader
-import enum TelegramMediaPlayer.MediaDataReaderReadSampleBufferResult
 import MediaPlayerCore
 import MediaDecodeXPC
 
@@ -16,7 +14,9 @@ protocol IsolatedMediaReaderStream: AnyObject {
 
 extension MediaDecodeStream: IsolatedMediaReaderStream {}
 
-final class IsolatedChunkMediaDataReader: MediaDataReader {
+final class IsolatedChunkMediaDataReader {
+    enum ReadResult { case frame(MediaDecodeSampleBuffer), waitingForMoreData, endOfStream, error }
+
     private let queue: Queue
     private let isVideo: Bool
     private let updated: () -> Void
@@ -160,7 +160,7 @@ final class IsolatedChunkMediaDataReader: MediaDataReader {
         }
     }
 
-    func readSampleBuffer() -> MediaDataReaderReadSampleBufferResult {
+    func readSampleBuffer() -> ReadResult {
         if failure == .missingTrack { return .endOfStream }
         if failure != nil { return .error }
         guard let prefetch else { waiting = true; return .waitingForMoreData }

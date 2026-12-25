@@ -3,6 +3,7 @@ import TelegramCore
 import SwiftSignalKit
 import PrivateCallScreen
 import TelegramCallsCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -70,7 +71,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         },
         upgradeToConference: { [weak session] window, title in
             guard !callActionBlockedByPasscodeLock(window), let session, let context = ownContext() else { return }
-            _ = (AppActions.perform(.phoneCallSelectModalPeers, context, (window, title, [session.peerId])) ?? .single([])).start(next: { [weak session, weak window] peerIds in
+            _ = LoomPeerPicker.present(window: window, context: context, title: title, selectedPeerIds: [session.peerId]).start(next: { [weak session, weak window] peerIds in
                 guard let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() else { return }
                 _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = PhoneCallUIHooks.shared.groupCallMinFullScreenSize() }
             })
@@ -146,7 +147,7 @@ public func showCallWindow(_ session: PCallSession) { callScreen(.success(sessio
 
 public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallResult) {
     assert(Thread.isMainThread)
-    callScreen(result, source: WindowSource.underCursor(fits: CallWindowTransition.fits))
+    callScreen(result, source: Hosts.current.sourceUnderCursor(fits: CallWindowTransition.fits))
 }
 
 public extension PCallSession {

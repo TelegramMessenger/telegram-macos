@@ -1,102 +1,15 @@
 #import "TLottieBridge.h"
 
-#include <tlottie.h>
+#include <TLottieNative.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
+#include <memory>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <vector>
 
 namespace {
-
-class KeyPath {
-public:
-    explicit KeyPath(const std::string &keyPath) {
-        std::stringstream stream(keyPath);
-        std::string item;
-        while (std::getline(stream, item, '.')) {
-            _keys.push_back(item);
-        }
-    }
-
-    bool isEmpty() const {
-        return _keys.empty();
-    }
-
-    bool matches(const std::string &key, size_t depth) const {
-        if (skip(key)) {
-            return true;
-        }
-        if (depth > size()) {
-            return false;
-        }
-        return _keys[depth] == key || _keys[depth] == "*" || _keys[depth] == "**";
-    }
-
-    size_t nextDepth(const std::string &key, size_t depth) const {
-        if (skip(key)) {
-            return depth;
-        }
-        if (_keys[depth] != "**") {
-            return depth + 1;
-        }
-        if (depth == size()) {
-            return depth;
-        }
-        if (_keys[depth + 1] == key) {
-            return depth + 2;
-        }
-        return depth;
-    }
-
-    bool fullyResolvesTo(const std::string &key, size_t depth) const {
-        if (depth >= _keys.size()) {
-            return false;
-        }
-        const bool isLastDepth = depth == size();
-        if (!isGlobstar(depth)) {
-            const bool matched = _keys[depth] == key || isGlob(depth);
-            return (isLastDepth || (depth == size() - 1 && endsWithGlobstar())) && matched;
-        }
-        const bool nextKeyMatches = !isLastDepth && _keys[depth + 1] == key;
-        if (nextKeyMatches) {
-            return depth == size() - 1 || (depth == size() - 2 && endsWithGlobstar());
-        }
-        if (isLastDepth) {
-            return true;
-        }
-        if (depth + 1 < size()) {
-            return false;
-        }
-        return _keys[depth + 1] == key;
-    }
-
-    bool propagate(const std::string &key, size_t depth) const {
-        return skip(key) ? true : (depth < size()) || (_keys[depth] == "**");
-    }
-
-private:
-    bool skip(const std::string &key) const {
-        return key == "__";
-    }
-    bool isGlobstar(size_t depth) const {
-        return _keys[depth] == "**";
-    }
-    bool isGlob(size_t depth) const {
-        return _keys[depth] == "*";
-    }
-    bool endsWithGlobstar() const {
-        return _keys.back() == "**";
-    }
-    size_t size() const {
-        return _keys.size() - 1;
-    }
-
-    std::vector<std::string> _keys;
-};
 
 struct KeyPathColor {
     std::string keyPath;
@@ -113,17 +26,17 @@ std::string NameOf(NSDictionary *object) {
     return std::string();
 }
 
-void ResolveContent(NSMutableDictionary *content, const KeyPath &keyPath, size_t depth, NSDictionary *color) {
+void ResolveContent(NSMutableDictionary *content, const tlottie_native_key_path *keyPath, size_t depth, NSDictionary *color) {
     id type = content[@"ty"];
     if (![type isKindOfClass:[NSString class]]) {
         return;
     }
     const std::string name = NameOf(content);
     if ([type isEqualToString:@"gr"]) {
-        if (!keyPath.matches(name, depth) || !keyPath.propagate(name, depth)) {
+        size_t next = depth;
+        if (!tlottie_native_key_path_enter(keyPath, name.c_str(), &next)) {
             return;
         }
-        const size_t next = keyPath.nextDepth(name, depth);
         id items = content[@"it"];
         if ([items isKindOfClass:[NSArray class]]) {
             for (id item in items) {
@@ -133,18 +46,18 @@ void ResolveContent(NSMutableDictionary *content, const KeyPath &keyPath, size_t
             }
         }
     } else if ([type isEqualToString:@"fl"] || [type isEqualToString:@"st"]) {
-        if (keyPath.matches(name, depth) && keyPath.fullyResolvesTo(name, depth)) {
+        if (tlottie_native_key_path_selects(keyPath, name.c_str(), depth)) {
             content[@"c"] = color;
         }
     }
 }
 
-void ResolveLayer(NSMutableDictionary *layer, const KeyPath &keyPath, size_t depth, NSDictionary *assets, NSDictionary *color) {
+void ResolveLayer(NSMutableDictionary *layer, const tlottie_native_key_path *keyPath, size_t depth, NSDictionary *assets, NSDictionary *color) {
     const std::string name = NameOf(layer);
-    if (!keyPath.matches(name, depth) || !keyPath.propagate(name, depth)) {
+    size_t next = depth;
+    if (!tlottie_native_key_path_enter(keyPath, name.c_str(), &next)) {
         return;
     }
-    const size_t next = keyPath.nextDepth(name, depth);
     id type = layer[@"ty"];
     if (![type isKindOfClass:[NSNumber class]]) {
         return;
@@ -191,8 +104,8 @@ NSData *ApplyKeyPathColors(NSData *json, const std::vector<KeyPathColor> &colors
         return nil;
     }
     for (const auto &entry : colors) {
-        const KeyPath keyPath(entry.keyPath);
-        if (keyPath.isEmpty()) {
+        const std::unique_ptr<tlottie_native_key_path, decltype(&tlottie_native_key_path_free)> keyPath(tlottie_native_key_path_new(entry.keyPath.c_str()), tlottie_native_key_path_free);
+        if (keyPath == nullptr) {
             continue;
         }
         NSDictionary *color = @{
@@ -201,23 +114,11 @@ NSData *ApplyKeyPathColors(NSData *json, const std::vector<KeyPathColor> &colors
         };
         for (id layer in layers) {
             if ([layer isKindOfClass:[NSMutableDictionary class]]) {
-                ResolveLayer(layer, keyPath, 0, assets, color);
+                ResolveLayer(layer, keyPath.get(), 0, assets, color);
             }
         }
     }
     return [NSJSONSerialization dataWithJSONObject:root options:0 error:nil];
-}
-
-TLottieInstance *CreateInstance(NSData *json) {
-    return tlottie_new_with_options(
-        (const uint8_t *)json.bytes,
-        (size_t)json.length,
-        TLOTTIE_FITZ_NONE,
-        nullptr,
-        0,
-        nullptr,
-        0,
-        TLOTTIE_CHANNEL_BGRA);
 }
 
 }
@@ -227,12 +128,8 @@ TLottieInstance *CreateInstance(NSData *json) {
     NSData *_json;
     std::vector<KeyPathColor> _colors;
     bool _colorsChanged;
-    TLottieInstance *_instance;
-    std::vector<uint32_t> _scratch;
-    int32_t _width;
-    int32_t _height;
-    int32_t _frameCount;
-    int32_t _fps;
+    tlottie_native_animation *_animation;
+    tlottie_native_size _size;
 }
 
 - (instancetype _Nullable)initWithJson:(NSString *)json {
@@ -242,20 +139,17 @@ TLottieInstance *CreateInstance(NSData *json) {
         if (_json == nil) {
             return nil;
         }
-        _instance = CreateInstance(_json);
-        if (_instance == nullptr) {
+        _animation = tlottie_native_open((const uint8_t *)_json.bytes, (size_t)_json.length);
+        if (_animation == nullptr) {
             return nil;
         }
-        _width = (int32_t)tlottie_width(_instance);
-        _height = (int32_t)tlottie_height(_instance);
-        _frameCount = (int32_t)tlottie_frame_count(_instance);
-        _fps = (int32_t)tlottie_frame_rate(_instance);
+        _size = tlottie_native_measure(_animation);
     }
     return self;
 }
 
 - (void)dealloc {
-    tlottie_drop(_instance);
+    tlottie_native_close(_animation);
 }
 
 - (int32_t)startFrame {
@@ -263,11 +157,11 @@ TLottieInstance *CreateInstance(NSData *json) {
 }
 
 - (int32_t)endFrame {
-    return _frameCount;
+    return _size.frames;
 }
 
 - (int32_t)fps {
-    return _fps;
+    return _size.rate;
 }
 
 - (void)setColorWithRed:(double)red green:(double)green blue:(double)blue forKeyPath:(NSString *)keyPath {
@@ -289,10 +183,10 @@ TLottieInstance *CreateInstance(NSData *json) {
     }
     _colorsChanged = false;
     NSData *json = ApplyKeyPathColors(_json, _colors);
-    TLottieInstance *instance = json != nil ? CreateInstance(json) : nullptr;
-    if (instance != nullptr) {
-        tlottie_drop(_instance);
-        _instance = instance;
+    tlottie_native_animation *animation = json != nil ? tlottie_native_open((const uint8_t *)json.bytes, (size_t)json.length) : nullptr;
+    if (animation != nullptr) {
+        tlottie_native_close(_animation);
+        _animation = animation;
     }
 }
 
@@ -320,41 +214,7 @@ TLottieInstance *CreateInstance(NSData *json) {
     std::lock_guard<std::mutex> lock(_mutex);
     [self applyColorsIfNeeded];
 
-    const size_t stride = (size_t)bytesPerRow;
-    if (_width <= 0 || _height <= 0) {
-        return NO;
-    }
-    const double scale = std::min(width / (double)_width, height / (double)_height);
-    const int32_t fitWidth = std::clamp((int32_t)std::lround(_width * scale), 1, width);
-    const int32_t fitHeight = std::clamp((int32_t)std::lround(_height * scale), 1, height);
-
-    if (fitWidth == width && fitHeight == height && stride == (size_t)width * 4) {
-        const size_t count = (size_t)width * (size_t)height;
-        return tlottie_render(_instance, (float)index, (uint32_t)width, (uint32_t)height, (uint32_t *)buffer, count, 1) == TLOTTIE_OK;
-    }
-
-    _scratch.resize((size_t)fitWidth * (size_t)fitHeight);
-    if (tlottie_render(_instance, (float)index, (uint32_t)fitWidth, (uint32_t)fitHeight, _scratch.data(), _scratch.size(), 1) != TLOTTIE_OK) {
-        return NO;
-    }
-    const int32_t skipX = (width - fitWidth) / 2;
-    const int32_t skipY = (height - fitHeight) / 2;
-    const int32_t after = skipX + fitWidth;
-    for (int32_t y = 0; y < height; y++) {
-        uint8_t *line = buffer + (size_t)y * stride;
-        if (y < skipY || y >= skipY + fitHeight) {
-            memset(line, 0, stride);
-            continue;
-        }
-        if (skipX > 0) {
-            memset(line, 0, (size_t)skipX * 4);
-        }
-        memcpy(line + (size_t)skipX * 4, _scratch.data() + (size_t)(y - skipY) * (size_t)fitWidth, (size_t)fitWidth * 4);
-        if ((size_t)after * 4 < stride) {
-            memset(line + (size_t)after * 4, 0, stride - (size_t)after * 4);
-        }
-    }
-    return YES;
+    return tlottie_native_draw(_animation, index, buffer, width, height, bytesPerRow);
 }
 
 @end

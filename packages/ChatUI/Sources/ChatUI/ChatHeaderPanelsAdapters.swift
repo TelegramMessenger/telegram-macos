@@ -2,6 +2,7 @@ import ChatCore
 import ChatHeaderPanels
 import ChatInputPanel
 import InlineStickerLayer
+import LoomCore
 import LoomUI
 import Postbox
 
@@ -15,19 +16,23 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool) {
-        guard let relative = document.anchor(for: anchor, slot: "search") else { return }
-        let scene = document.scene
-        helper.context(with: result, for: scene.view, relativeView: relative, position: .below, selectIndex: selectIndex, animated: animated,
-                       viewport: scene.viewport, mount: { scene.popup(LoomSplitSlot($0)) })
+        let scene = document.scene, view = scene.view
+        guard view.element(id: anchor) != nil else { return }
+        helper.context(with: result, for: view, relativeView: view, position: .below, selectIndex: selectIndex, animated: animated, viewport: scene.viewport,
+                       anchor: { [weak view] in view.flatMap { view in view.element(id: anchor).map(view.rect(of:)) } ?? .zero }, mount: { scene.popup(LoomSplitSlot($0)) })
     }
 
-    func updateLayout(_ transition: ContainedViewLayoutTransition) {
-        helper.updateLayout(transition)
+    func updateLayout(in document: ChatHeaderDocumentView) {
+        if case let .record(placing)? = document.scene.view.runtime.value(of: "placing"), let d = placing["d"], let c = placing["c"] { helper.updateLayout(motion: d.isTruthy ? ["duration": d, "curve": c] : .null) }
     }
 
     func dismiss() {
         helper.dismiss()
     }
+}
+
+extension ContainedViewLayoutTransition {
+    var motion: Value { isAnimated ? ["duration": .double(duration), "curve": .string(timingFunction.loomMotionCurve)] : .null }
 }
 
 private let installChatHeaderPanelsHooksOnce: Void = {

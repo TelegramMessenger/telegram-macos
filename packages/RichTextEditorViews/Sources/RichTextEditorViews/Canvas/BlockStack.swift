@@ -173,8 +173,6 @@ final class BlockStack {
     }
 
     func leafRegions() -> [LeafTextRegion] { boxes.flatMap { $0.leafRegions() } }
-    func contextualPaint() -> [LoomContextPaint] { boxes.flatMap { $0.contextualPaint() } }
-
     func visibleRange(in dirtyRect: NSRect) -> Range<Int> {
         let start = partitionIndex(upTo: boxes.count) { $0.frame.maxY < dirtyRect.minY }
         var end = start
@@ -182,14 +180,6 @@ final class BlockStack {
             end += 1
         }
         return start..<end
-    }
-
-    func contextualPaint(in viewport: CGRect) -> [LoomContextPaint] {
-        visibleRange(in: viewport).map { index in
-            let box = boxes[index]
-            let frame = CGRect(x: viewport.minX, y: box.frame.minY, width: viewport.width, height: box.frame.height)
-            return .culled(frame, box.contextualPaint())
-        }
     }
 
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {

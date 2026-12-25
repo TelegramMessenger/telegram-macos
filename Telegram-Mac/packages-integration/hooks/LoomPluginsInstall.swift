@@ -346,7 +346,7 @@ enum TelegramLoomPlugins {
                     AIAssistantAttachment.Command(text: "stop", description: "Stop the running project", run: request.stop),
                 ]
             )
-            return AIAssistantEmbeddedChat.contents(context: context, window: window as? AssistantWindow ?? context.window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
+            return AIAssistantEmbeddedChat.contents(context: context, window: window as? AssistantWindow ?? context.window.native(), key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
         }
         LoomDeveloperHooks.dictatorState = {
             let service = AIAssistantService.shared
@@ -756,10 +756,10 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 if let chat = ChatController.binding(navigation.controller), chat.chatLocation.peerId == peerId, chat.mode == .history {
                     chat.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
                 } else {
-                    navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId, string: nil), additional: above)
+                    context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId, string: nil), additional: above)
                 }
             } else {
-                navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), additional: above)
+                context.openChat(.peer(peerId), in: navigation, additional: above)
             }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.makeKeyAndOrderFront(nil)
@@ -781,7 +781,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             let inapp = inApp(for: url.absoluteString as NSString, context: context, openInfo: { [weak context, weak pluginRuntime] peerId, _, postId, action in
                 guard let context, let pluginRuntime, pluginRuntime.available,
                       let peer = LoomPluginPeer(telegramReadPeerKey(peerId)), pluginRuntime.isPeerVisible(peer) else { return }
-                openChatWithLockdown(context, peerId: peerId, focusTarget: .init(messageId: postId), initialAction: action)
+                context.pushChat(peerId, focus: .init(messageId: postId), action: action)
             })
             switch inapp {
             case .nothing:

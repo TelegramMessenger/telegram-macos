@@ -42,20 +42,7 @@ final class RichTextTests: XCTestCase {
     }
     """
 
-    func makeView() throws -> (LoomView, NSWindow) {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        view.updateNow()
-        return (view, window)
-    }
-
-    func text(_ view: LoomView, prefix: String) -> Element {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.kind == .text, $0.style.text.hasPrefix(prefix) { found = $0 } }
-        return found!
-    }
+    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
 
     func linkPoint(_ view: LoomView, _ e: Element) -> CGPoint {
         let box = e.textLayout as! TextBox
@@ -115,11 +102,11 @@ final class RichTextTests: XCTestCase {
         let box = try XCTUnwrap(footer.textLayout as? TextBox)
         let runs = CTLineGetGlyphRuns(box.lines[0]) as! [CTRun]
         var weights: Set<String> = []
-        var colours: Set<NSColor> = []
+        var colours: Set<CGColor> = []
         for run in runs {
             let attrs = CTRunGetAttributes(run) as NSDictionary
             if let font = attrs[kCTFontAttributeName] { weights.insert(CTFontCopyName(font as! CTFont, kCTFontStyleNameKey) as String? ?? "") }
-            if let c = attrs[NSAttributedString.Key.foregroundColor] as? NSColor { colours.insert(c) }
+            if let c = attrs[kCTForegroundColorAttributeName] { colours.insert(c as! CGColor) }
             XCTAssertNil(attrs[kCTForegroundColorFromContextAttributeName])
         }
         XCTAssertEqual(weights.count, 2)
@@ -141,14 +128,14 @@ final class RichTextTests: XCTestCase {
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = view
         view.updateNow()
-        func colours(_ prefix: String) throws -> [NSColor?] {
+        func colours(_ prefix: String) throws -> [CGColor?] {
             let box = try XCTUnwrap(text(view, prefix: prefix).textLayout as? TextBox)
-            return (CTLineGetGlyphRuns(box.lines[0]) as! [CTRun]).map { (CTRunGetAttributes($0) as NSDictionary)[NSAttributedString.Key.foregroundColor] as? NSColor }
+            return (CTLineGetGlyphRuns(box.lines[0]) as! [CTRun]).map { (CTRunGetAttributes($0) as NSDictionary)[kCTForegroundColorAttributeName].map { $0 as! CGColor } }
         }
         let coloured = try colours("**host")
         XCTAssertEqual(coloured.count, 2)
-        XCTAssertEqual(coloured[0], NSColor(cgColor: view.theme.color(.token("text"), default: "text")))
-        XCTAssertEqual(coloured[1], NSColor(cgColor: view.theme.color(.token("secondary"), default: "text")))
+        XCTAssertEqual(coloured[0], view.theme.color(.token("text"), default: "text"))
+        XCTAssertEqual(coloured[1], view.theme.color(.token("secondary"), default: "text"))
         XCTAssertEqual(Set(try colours("**plain").map { $0 == nil }), [true])
         _ = window
     }

@@ -1,5 +1,6 @@
 import Colors
-import AppKit
+import Foundation
+import PlatformServices
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -118,12 +119,12 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(PlatformColor.attribute(view.boxes[0].textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
     }
 
-    func testDeleteCommandEndsComposition() throws {
+    func testDeleteCommandEndsComposition() {
         let view = canvas("prefix")
         let window = hostInWindow(view)
         defer { window.orderOut(nil) }
         mark("˜", in: view)
-        let delete = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false, keyCode: 51))
+        let delete = keyEvent("\u{7f}", code: 51, in: window)
         view.view.keyDown(with: delete)
         XCTAssertEqual(text(view), "prefix")
         XCTAssertFalse(view.hasMarkedText())
@@ -149,7 +150,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         mark("n", in: view)
         mark("ni", in: view)
         XCTAssertEqual(text(view), "hnio world")
-        view.view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertTrue(view.performCommand("cancelOperation:"))
 
         XCTAssertEqual(view.currentModelBlocks(), originalBlocks)
         XCTAssertEqual(text(view), "hello world")

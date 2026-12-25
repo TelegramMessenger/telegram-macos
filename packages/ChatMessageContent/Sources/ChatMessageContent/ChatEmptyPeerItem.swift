@@ -17,11 +17,22 @@ import InlineStickerLayer
 
 // MARK: - Item
 
-public protocol ChatHistoryEmptyPeerRow: AnyObject {
-    var bottomObstruction: CGFloat { get set }
+public protocol ChatHistoryEmptyCard: AnyObject {
+    var kind: String { get }
+    var changed: (() -> Void)? { get set }
+    var images: LoomImageSource? { get }
+    func facts(width: CGFloat, view: LoomView) -> Value?
+    func layer(_ element: Element) -> LoomHostedLayer?
+    func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool
 }
 
-public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHistoryEmptyOverlayItem {
+extension ChatHistoryEmptyCard {
+    public var images: LoomImageSource? { nil }
+    public func layer(_ element: Element) -> LoomHostedLayer? { nil }
+    public func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool { false }
+}
+
+public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
 
     public enum Metrics {
         public static let textMeasureWidthDefault: CGFloat = 250
@@ -64,14 +75,19 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         ChatEmptyPeerPresentation.record("introPillLayout", ["lines": lines, "label": .record(["w": .double(width)])])
     }
 
-    public override var stableId: AnyHashable { 0 }
-    public override var animatable: Bool { false }
-    public override var index: Int { -1000 }
-    public override var height: CGFloat { chatHistory?.frame.height ?? initialSize.height }
-    public var bottomObstruction: CGFloat = 0
+    public let kind = "profile"
+    public var changed: (() -> Void)?
+    private lazy var overlay = ChatEmptyPeerOverlay(self)
+    public static let assetPrefix = "emptyPeerAsset:"
+    static let stickerPrefix = "emptyPeerSticker:"
+    public static func claims(_ element: Element) -> Bool { element.style.image.hasPrefix(stickerPrefix) }
+    public var images: LoomImageSource? { overlay.pipeline }
+    public func layer(_ element: Element) -> LoomHostedLayer? { overlay.layer(element) }
+    public func facts(width: CGFloat, view: LoomView) -> Value? { overlay.facts(width: width, view: view) }
+    public func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool { overlay.perform(name, arguments, over: view) }
     public static let obstructionGap: CGFloat = 16
 
-    public init(_ initialSize: NSSize, chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) {
+    public init(chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) {
         self.chatInteraction = chatInteraction
         self.presentation = theme
 
@@ -81,8 +97,6 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
 
         self.text = Self.label(ChatTextSpans(segments: initial.segments, color: theme.colors.text, font: .medium(.text)), alignment: .center,
                                alwaysStaticItems: true, centersOnlyFirstLine: initial.centersOnlyFirstLine)
-
-        super.init(initialSize)
 
         // Cloud-user refinement: bot info / managed bot / premium-required /
         // business intro. The signal layers cached data + peer + greeting
@@ -107,15 +121,6 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         peerViewDisposable.dispose()
     }
 
-    public func makeEmptyOverlay(frame: NSRect) -> ChatHistoryEmptyOverlay? {
-        ChatEmptyPeerOverlay(item: self, frame: frame)?.mount
-    }
-
-    public override var accessibilityLabel: String? {
-        let spoken = text.value.spoken
-        return spoken.isEmpty ? nil : spoken
-    }
-
     private struct Content {
         let segments: [ChatTextSpans.Segment]
         let centersOnlyFirstLine: Bool
@@ -125,10 +130,10 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
         let observe: Bool
     }
 
-    public static func compactText(chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme) -> LoomCoreTextBackend.Label? {
+    public static func compactText(chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme) -> ChatTextSpans? {
         let content = makeInitialContent(chatInteraction: chatInteraction, theme: presentation)
         guard content.compact, content.segments.contains(where: { !$0.text.isEmpty }) else { return nil }
-        return LoomCoreTextBackend.Label(spans: content.segments.map { .init($0.text, font: $0.font, color: $0.color?.cgColor) }, color: nil)
+        return ChatTextSpans(segments: content.segments, color: presentation.colors.text, font: .medium(.text))
     }
 
     public static func paidMessages(chatInteraction: ChatInteraction) -> (peer: Peer, stars: Int64)? {
@@ -239,7 +244,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
 
     private static func standImage(_ image: TelegramThemeImage, theme: TelegramPresentationTheme) -> LoomPixelImage {
         let tint = theme.colors.isDark ? theme.colors.text : theme.colors.accent
-        return TelegramThemeHooks.shared.image(image).precomposed(tint)
+        return TelegramThemeHooks.shared.image(image).precomposed(tint.cgColor)
     }
 
     private func subscribeToCloudUserData(theme: TelegramPresentationTheme) {
@@ -323,7 +328,7 @@ public class ChatEmptyPeerItem: HostedRowItem, ChatHistoryEmptyPeerRow, ChatHist
             let alignment: LoomTextAlignment = plan["left"]?.isTruthy == true ? .leading : .center
             self.text = Self.label(spans, alignment: alignment)
         }
-        chatHistory?.updateEmptyLayout(transition: .immediate)
+        changed?()
     }
 
     private func profileLinks(_ segments: [ChatTextSpans.Segment], theme: TelegramPresentationTheme) -> [ChatTextSpans.Segment] {

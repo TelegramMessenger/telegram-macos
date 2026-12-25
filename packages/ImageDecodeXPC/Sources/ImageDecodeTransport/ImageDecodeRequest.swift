@@ -25,24 +25,41 @@ public struct ImageDecodeRequest {
     }
 
     public init?(_ message: IsolatedMessage) {
-        guard let parts = ImageDecodeBulkMessage(message), Self.hasOnlyBytes(parts), (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
+        guard let parts = IsolatedBulkMessage(message), Self.hasOnlyBytes(parts), (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count),
               let source = Self.source(of: parts) else { return nil }
         self.init(parts, source: source)
     }
 
     init?(describing message: IsolatedMessage) {
-        guard let parts = ImageDecodeBulkMessage(message) else { return nil }
+        guard let parts = IsolatedBulkMessage(message) else { return nil }
         self.init(parts, source: Data())
     }
 
-    private init?(_ parts: ImageDecodeBulkMessage, source: Data) {
+    private init?(_ parts: IsolatedBulkMessage, source: Data) {
         guard let request = IsolatedReader.read(parts.head, { try ImageDecodeRequest(&$0, source: source) }) else { return nil }
         self = request
     }
 
     static func accepts(_ message: IsolatedMessage) -> Bool {
-        guard let parts = ImageDecodeBulkMessage(message), hasOnlyBytes(parts) else { return false }
+        guard let parts = IsolatedBulkMessage(message), hasOnlyBytes(parts) else { return false }
         return (1 ... ImageDecodeLimits.maximumInputBytes).contains(parts.count)
+    }
+
+    public var hasValidOptions: Bool {
+        let maximum = options.maxPixelSize, format = options.format, scale = options.scale
+        guard maximum > 0, maximum <= ImageDecodeLimits.maximumSide, (0 ..< ImageDecodeLimits.maximumFrames).contains(options.frameIndex) else { return false }
+        let width = Double(options.outputSize.width), height = Double(options.outputSize.height), side = Double(ImageDecodeLimits.maximumSide)
+        guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, scale > 0, scale <= 4, width * scale <= side, height * scale <= side else { return false }
+        if format != .automatic && format != .webP && format.pluginImageType == nil && !ImageDecodeLimits.validOutput(width: Int(ceil(width * scale)), height: Int(ceil(height * scale))) { return false }
+        guard options.svgSlots.count <= Self.maximumSlots, options.slotBytes <= 16 * 1024 * 1024, (1 ... 65536).contains(options.stickerSide ?? 512),
+              !options.preserveSourceColorSpace || profile == nil else { return false }
+        if format.pluginImageType != nil {
+            guard maximum <= ImageDecodeLimits.maximumPluginImageSide, options.frameIndex == 0, !options.incremental,
+                  !options.gifSession, !options.webPSession, !options.preserveSourceColorSpace, !options.preserveSourceBitDepth,
+                  profile == nil, options.svgSlots.isEmpty else { return false }
+        }
+        if options.gifSession && (format != .automatic || options.incremental) { return false }
+        return !options.webPSession || ((format == .automatic || format == .webP) && !options.incremental && !options.gifSession)
     }
 
     public var message: IsolatedMessage {
@@ -68,7 +85,7 @@ public struct ImageDecodeRequest {
             $0.put($1.pattern)
             $0.put($1.pixels)
         }
-        return Self.bulkMessage(head: head.data, bulk: source)
+        return IsolatedMessage(head: head.data, bulk: source)
     }
 
     private init(_ reader: inout IsolatedReader, source: Data) throws {

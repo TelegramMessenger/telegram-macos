@@ -114,7 +114,4 @@ extension CodeBlockBox: CanvasBlock {
          LeafTextRegion(layout: layout, globalStart: textStart, length: textLength,
                         ref: .code(id), canvasOrigin: textOrigin)]
     }
-    func contextualPaint() -> [LoomContextPaint] {
-        [languageLayout.textPaint(at: languageOrigin), layout.textPaint(at: textOrigin)]
-    }
 }

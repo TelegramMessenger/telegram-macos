@@ -2,6 +2,7 @@ import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramMediaResources
 import XCTest
 @testable import TelegramMedia
 
@@ -73,19 +74,25 @@ final class MediaFetchPolicyTests: XCTestCase {
         let savedScript = downloads.appendingPathComponent("run.sh")
         XCTAssertFalse(FileManager.default.fileExists(atPath: savedScript.path))
 
+        #if os(macOS)
         func isMarked(_ url: URL) throws -> Bool {
             try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil
         }
+        #endif
         UserDefaults.standard.set(false, forKey: keys[0])
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, saveAnyway: true)), savedScript.path)
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox)), savedScript.path)
+        #if os(macOS)
         XCTAssertEqual(removexattr(savedScript.path, "com.apple.quarantine", 0), 0)
+        #endif
         UserDefaults.standard.set(true, forKey: keys[0])
         let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(script, postbox: postbox))))
         XCTAssertNotEqual(copy.path, savedScript.path)
         XCTAssertEqual(try Data(contentsOf: copy), Data("photo".utf8))
+        #if os(macOS)
         XCTAssertTrue(try isMarked(copy))
         XCTAssertFalse(try isMarked(savedScript))
+        #endif
         XCTAssertEqual(try read(copyToDownloads(script, postbox: postbox, automatic: true)), savedScript.path)
         UserDefaults.standard.set("never", forKey: keys[1])
         XCTAssertNil(try read(copyToDownloads(script, postbox: postbox)))
@@ -102,7 +109,9 @@ final class MediaFetchPolicyTests: XCTestCase {
             for (file, path) in zip(files, [copies.0, copies.1]) {
                 let copy = URL(fileURLWithPath: try XCTUnwrap(path))
                 XCTAssertEqual(try Data(contentsOf: copy), Data(repeating: UInt8(file.fileId.id), count: 300_000))
+                #if os(macOS)
                 XCTAssertNotNil(try copy.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties)
+                #endif
             }
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: downloads.path).count, present + round * 2)
         }

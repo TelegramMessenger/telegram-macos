@@ -1,5 +1,4 @@
 import AppKit
-import CoreVideo
 import IOSurface
 import PlatformServices
 import PlatformMac
@@ -159,4 +158,10 @@ func testLiveMallocBytes() -> Int {
     var stats = malloc_statistics_t()
     malloc_zone_statistics(nil, &stats)
     return Int(stats.size_in_use)
+}
+
+extension RemoteWidgetRenderer {
+    convenience init(channels: IsolatedChannels, theme: String, width: CGFloat, selectsTextByDefault: Bool) {
+        self.init(channels: channels, host: Platform.current.makeRemoteWidgetHost(width: width)!, theme: theme, width: width, selectsTextByDefault: selectsTextByDefault)
+    }
 }

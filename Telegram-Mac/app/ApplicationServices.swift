@@ -118,52 +118,7 @@ final class ApplicationServices {
             System.updateScaleFactor(window.backingScaleFactor)
             backingProperties.set(System.backingScale)
         }
-        let delayedTick = Signal<Void, NoError>.single(()) |> delay(60, queue: .mainQueue())
-        let autoNightSignal = automaticThemeUpdates(preferences: autoNightSettings(accountManager: accountManager), appearanceChanges: appearance.get(), ticks: delayedTick |> restart)
-        subscriptions.add(autoNightSignal.start(next: { preference in
-            var isEnabled: Bool
-            var isDark: Bool = false
-            if let schedule = preference.schedule {
-                isEnabled = true
-                switch schedule {
-                case let .sunrise(latitude, longitude, _):
-                    let now = Date()
-                    let timeZone = TimeZone.current
-                    if let sun = SunTimes(date: now, timeZone: timeZone, latitude: latitude, longitude: longitude) {
-                        isDark = isSolarNight(at: now, sunrise: sun.sunrise, sunset: sun.sunset, timeZone: timeZone)
-                    } else {
-                        isDark = false
-                    }
-                case let .timeSensitive(from, to):
-                    var now = time_t(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-                    var timeinfoNow: tm = tm()
-                    localtime_r(&now, &timeinfoNow)
-                    let hour = timeinfoNow.tm_hour
-                    isDark = from <= to ? hour >= from && hour < to : hour >= from || hour < to
-                }
-            } else if preference.systemBased {
-                isEnabled = true
-                if #available(macOS 10.14, *) { isDark = Platform.current.application.effectiveAppearance == .dark }
-            } else {
-                isEnabled = false
-            }
-            _ = updateThemeInteractivetly(accountManager: accountManager, f: { settings -> ThemePaletteSettings in
-                var settings = settings
-                if isEnabled {
-                    settings = settings.withUpdatedToDefault(dark: isDark)
-                    if isDark && settings.skin?.selected != true {
-                        if let theme = preference.theme.cloud {
-                            settings = settings.withUpdatedCloudTheme(theme.cloud).withUpdatedPalette(theme.palette).updateWallpaper { current in
-                                return ThemeWallpaper(wallpaper: theme.wallpaper.wallpaper, associated: theme.wallpaper)
-                            }
-                        } else {
-                            settings = settings.withUpdatedPalette(preference.theme.local.palette).withUpdatedCloudTheme(nil).installDefaultWallpaper().installDefaultAccent()
-                        }
-                    }
-                }
-                return settings
-            }).start()
-        }))
+        subscriptions.add(followNightTheme(accountManager: accountManager, appearanceChanges: appearance.get(), systemIsDark: { Platform.current.application.effectiveAppearance == .dark }))
         let appliedLocalization = AppliedLocalization(localization)
         let storedLocalization = accountManager.sharedData(keys: [SharedDataKeys.localizationSettings]) |> map { view -> (PreferencesEntry, LocalizationEntryFingerprint)? in
             guard let entry = view.entries[SharedDataKeys.localizationSettings] else {

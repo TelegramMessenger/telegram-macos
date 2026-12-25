@@ -102,7 +102,7 @@ component Folder(r, selectedText) {
         .pressOpacity(1)
         .accessibility(rowLabel(r), role: "button")
         .accessibilityValue(folderSelected(r.id) ? selectedText : "")
-        .onTap { foldersSidebar.select(r.id) }
+        .onTap { foldersSidebar.select(r.id, folderSelected(r.id)) }
         .onMenu {
             var muted = false
             if r.plain { muted = await foldersSidebar.allMuted(r.id) }

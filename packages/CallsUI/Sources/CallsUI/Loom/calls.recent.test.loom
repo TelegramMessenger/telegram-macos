@@ -1692,6 +1692,13 @@ test "callWhen words today, yesterday and older calls" {
     expect(callWhen(1765527568, 1797495568, "en_US", "America/New_York") == "Dec 12, 2025 at 3:19 AM")
 }
 
+test "callWhen finds yesterday when the clocks change" {
+    expect(callWhen(1793473200, 1793593800, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+    expect(callWhen(1772996400, 1773030600, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+    expect(callWhen(1772913600, 1773030600, "en_US", "America/New_York") == "Mar 7 at 3:00 PM")
+    expect(callWhen(1798747200, 1798822800, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+}
+
 test "start call opens the participant picker with history" {
     tap("newCall")
     expectCall("calls.newConference", count: 1)
@@ -1702,4 +1709,15 @@ test "start call opens the participant picker without history" {
     expect(element("emptyTitle").visible)
     tap("emptyNewCall")
     expectCall("calls.newConference", count: 1)
+}
+
+test "near days keep their names across New Year" {
+    expect(messageListDate(1798736400, 1798822800, "en_US", "America/New_York") == "Thu")
+    expect(messageListDate(1798304400, 1798822800, "en_US", "America/New_York") == "Sat")
+    expect(messageListDate(1798218000, 1798822800, "en_US", "America/New_York") == "12/25/26")
+    expect(messageListDate(1861894800, 1861981200, "en_US", "America/New_York") == "Sun")
+    expect(messageListDate(1861462800, 1861981200, "en_US", "America/New_York") == "Tue")
+    expect(messageListDate(1861376400, 1861981200, "en_US", "America/New_York") == "12/25/28")
+    expect(messageListDate(1767200400, 1798822800, "en_US", "America/New_York") == "12/31/25")
+    expect(messageListDate(1798822800, 1798736400, "en_US", "America/New_York") == "1/1/27")
 }

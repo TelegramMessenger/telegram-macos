@@ -12,7 +12,7 @@ test "gradient edits keep the neighbours and at least one colour" {
 test "the messages segment edits up to four colours and the accent one" {
     set(colors: [])
     set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0], [0, 1, 0]]])
-    handle("change", args: ["data"])
+    handle("dataChanged")
     expect(state("colors") == [[0, 0, 1]] && state("hexText") == "#0000FF")
     handle("select", args: ["mode", 1])
     expect(state("selected") == 1 && count(state("colors")) == 2 && state("hexText") == "#FF0000")
@@ -36,4 +36,14 @@ test "the messages segment needs bubbles and transparent drawing" {
     set(data: ["ready": true, "bubbled": false, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
     handle("select", args: ["mode", 1])
     expect(state("selected") == 0)
+}
+
+test "a new theme moves the shown accent until a colour is picked" {
+    set(colors: [])
+    set(data: ["ready": true, "bubbled": false, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    set(data: ["ready": true, "bubbled": false, "supportsTransparentFontDrawing": true, "revision": 1, "backdrop": nil, "accent": [0, 1, 0], "outgoing": [[1, 0, 0]]])
+    expect(state("colors") == [[0, 1, 0]] && state("hexText") == "#00FF00")
+    handle("pick", args: ["#FF0000"])
+    set(data: ["ready": true, "bubbled": false, "supportsTransparentFontDrawing": true, "revision": 2, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    expect(state("colors") == [[1, 0, 0]] && state("hexText") == "#FF0000")
 }

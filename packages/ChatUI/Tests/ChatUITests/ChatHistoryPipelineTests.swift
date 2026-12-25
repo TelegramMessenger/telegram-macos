@@ -6,7 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 

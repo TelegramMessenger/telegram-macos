@@ -88,7 +88,7 @@ extension ChatListLoomRows {
             if id.hasPrefix(ShiftedTopicInlineMedia.prefix) {
                 let original = String(id.dropFirst(ShiftedTopicInlineMedia.prefix.count))
                 guard let media = avatars?.inlineMedia(original, size: size, tint: tint) else { return nil }
-                return ShiftedTopicInlineMedia(media, size: size)
+                return (media as? LoomHostedArtwork).map { ShiftedTopicInlineMedia($0, size: size) } ?? media
             }
             if let sticker = Self.inlineSticker(for: id, stickers: stickers) {
                 let textColor = id.hasPrefix(LoomStickerFiles.prefix) ? theme.colors.text : theme.colors.accent
@@ -137,7 +137,7 @@ extension ChatListLoomRows {
                 }
                 let box = NSMakeSize(size.width - inset, size.height - inset)
                 let type = EmptyAvatartType.icon(colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
-                DispatchQueue.main.async { update(renderEmptyPhoto(size, type: type, bubble: false), false) }
+                DispatchQueue.main.async { update(emptyAvatarImage(size, type: type, bubble: false), false) }
                 return LoomImageRequest(cancel: {})
             }
             guard name.hasPrefix(RowImages.avatarName) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
@@ -168,11 +168,10 @@ extension ChatListLoomRows {
         }
 
         static func place(_ image: LoomPixelImage, side: CGFloat, canvas: CGSize, scale: CGFloat) -> LoomPixelImage? {
-            let width = Int(ceil(canvas.width * scale)), height = Int(ceil(canvas.height * scale))
-            guard width > 0, height > 0, let ctx = LoomRasterSpace.context(width: width, height: height, space: deviceColorSpace) else { return nil }
-            ctx.scaleBy(x: scale, y: scale)
-            ctx.draw(image, in: CGRect(x: 0, y: canvas.height - 3 - side, width: side, height: side))
-            return ctx.makeImage()
+            guard canvas.width > 0, canvas.height > 0, scale > 0 else { return nil }
+            var drawing = LoomPictureDrawing(size: CGSize(width: ceil(canvas.width * scale) / scale, height: ceil(canvas.height * scale) / scale), scale: scale, space: deviceColorSpace)
+            drawing.draw(image, in: CGRect(x: 0, y: canvas.height - 3 - side, width: side, height: side))
+            return drawing.image()
         }
     }
 
@@ -180,9 +179,9 @@ extension ChatListLoomRows {
         static let prefix = "leading-topic:"
         static let imagePrefix = "emoji:" + prefix
 
-        private let media: LoomInlineMedia
+        private let media: LoomHostedArtwork
 
-        init(_ media: LoomInlineMedia, size: CGSize) {
+        init(_ media: LoomHostedArtwork, size: CGSize) {
             self.media = media
             super.init()
             media.layer.frame = CGRect(origin: CGPoint(x: -5, y: 0), size: size)
@@ -190,7 +189,7 @@ extension ChatListLoomRows {
         }
 
         override func playbackChanged() { media.setPlayable(isPlayable) }
-        override func hostChanged() { media.hosted(in: host) }
+        override func hostChanged() { media.attached(to: attachedHost) }
     }
 
     final class StickerInlineMedia: LoomHostedArtwork {
@@ -246,7 +245,7 @@ extension ChatListLoomRows {
 }
 
 extension ChatListRowItem {
-    public static func namedImages(icons: TelegramIconsTheme, upright: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
+    public static func namedImages(icons: TelegramIconsTheme) -> [String: () -> LoomPixelImage?] {
         let keys: [(String, TelegramIconsTheme.Key, Bool)] = [
             ("ScrollUp", .chatScrollDown, false), ("ScrollUpActive", .chatScrollDownActive, false),
             ("OpenApps", .chatlist_apps, true), ("PinnedActive", .pinnedImageSelected, true),
@@ -277,7 +276,7 @@ extension ChatListRowItem {
             "icon.chatListCommunityDropdown": { ChatListLoomRows.communityDropdownImage(palette: theme.colors) },
         ]
         for (name, key, flip) in keys {
-            images["icon.chatList" + name] = { flip ? upright(icons[key]) : icons[key] }
+            images["icon.chatList" + name] = { flip ? TelegramLoomImages.flipped(icons[key]) : icons[key] }
         }
         return images
     }

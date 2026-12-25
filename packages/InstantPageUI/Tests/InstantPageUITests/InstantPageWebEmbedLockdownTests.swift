@@ -8,12 +8,9 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 @testable import LockdownMode
+import InstantPageDocument
 import InstantPageRendering
 @testable import InstantPageUI
-
-extension Value {
-    var asRecord: LoomRecord? { if case let .record(record) = self { record } else { nil } }
-}
 
 final class InstantPageWebEmbedLockdownTests: XCTestCase {
     private let suite = "InstantPageWebEmbedLockdownTests-\(UUID().uuidString)"

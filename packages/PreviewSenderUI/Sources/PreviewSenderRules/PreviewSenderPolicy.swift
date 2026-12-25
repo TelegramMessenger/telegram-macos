@@ -12,6 +12,8 @@ public final class PreviewSenderPolicy {
         public let previewWidth: CGFloat
         public let maxHeight: CGFloat?
         public let showsRenderingPreview: Bool
+
+        public func row(of item: Int) -> Int? { parts.firstIndex { $0.contains(item) } }
     }
 
     private let runtime: LoomRuntime
@@ -37,8 +39,9 @@ public final class PreviewSenderPolicy {
         return result
     }
 
-    public func delivery(_ state: PreviewSenderSendingState, count: Int, firstInteractive: Int?) -> Value {
-        decide("delivery", .string(state.mode.rawValue), .bool(state.isCollage), .int(count), firstInteractive.map(Value.int) ?? .null, .bool(state.payAmount != nil), .bool(state.captionAbove))
+    public func delivery(_ state: PreviewSenderSendingState, count: Int, firstInteractive: Int?, spoilers: [Bool]) -> PreviewSenderDelivery? {
+        let plan = decide("delivery", .string(state.mode.rawValue), .bool(state.isCollage), .int(count), firstInteractive.map(Value.int) ?? .null, .bool(state.payAmount != nil), .bool(state.captionAbove))
+        return PreviewSenderDelivery(plan, count: count, isPaid: state.payAmount != nil, spoilers: spoilers)
     }
 
     public func rows(_ state: PreviewSenderSendingState, media: Int, urls: Int, windowHeight: CGFloat?, composerHeight: CGFloat, singlePreview: Bool) -> Rows? {

@@ -193,11 +193,14 @@ public struct IsolatedHelper {
     public let blamesCrashes: Bool
     public let completesInOrder: Bool
     public let messages: IsolatedMessageLimits?
+    public let files: [String]
     let operations: [IsolatedOperationID: IsolatedOperation]
 
     public init(name: String, operations: [IsolatedOperation], maximumConcurrentRequests: Int = 1, maximumWaitingRequests: Int = 0, limits: IsolatedLimits = IsolatedLimits(),
-                blamesCrashes: Bool = false, completesInOrder: Bool = false, messages: IsolatedMessageLimits? = nil) {
+                blamesCrashes: Bool = false, completesInOrder: Bool = false, messages: IsolatedMessageLimits? = nil, files: [String] = []) {
         precondition(operations.allSatisfy { $0.id.rawValue != 0 })
+        precondition(files.allSatisfy { !$0.isEmpty && $0 != ".." && !$0.contains { "/\\:".contains($0) } })
+        self.files = files
         self.name = name
         self.limits = limits
         self.blamesCrashes = blamesCrashes

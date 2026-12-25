@@ -251,6 +251,7 @@ final class VideoTrimTimelineTests: XCTestCase {
 
     #if os(macOS)
     override class func setUp() { MacPlatform.install() }
+    #endif
 
     private func image(_ side: Int = 2, height: Int? = nil) -> LoomPixelImage {
         let rows = height ?? side
@@ -315,7 +316,11 @@ final class VideoTrimTimelineTests: XCTestCase {
         }
         XCTAssertNotNil(request)
         XCTAssertEqual(delivered.count, 1)
+        #if os(macOS)
         XCTAssertTrue(delivered[0] === first)
+        #else
+        XCTAssertEqual(delivered[0]?.width, first.width)
+        #endif
         let stale = binding.loadImage("videoTrim:scrubber:\(generation - 1):0", size: CGSize(width: 40, height: 40), scale: 2) { image, _ in
             delivered.append(image)
         }
@@ -357,7 +362,6 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertEqual(delivered.count, 1)
         XCTAssertNil(delivered[0])
     }
-    #endif
 
     func testPlayingStatusStartsTheRunFromThePlayerTime() {
         let timeline = makeTimeline()

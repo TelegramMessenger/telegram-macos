@@ -43,6 +43,12 @@ final class MacSpeech: PlatformSpeech {
         }
     }
 
+    var transcribesFiles: Bool { MacFileTranscriber.isSupported }
+
+    func transcribe(url: URL, language: String, timeout: TimeInterval) -> String? {
+        MacFileTranscriber.transcribe(url: url, language: language, timeout: timeout)
+    }
+
     @available(macOS 10.15, *)
     private static func recognizer(locale: String, requiresOnDevice: Bool) -> SFSpeechRecognizer? {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)), recognizer.isAvailable,

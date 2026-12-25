@@ -3,7 +3,7 @@ import Foundation; import InputTextView
 import InputDataUI
 import LoomCore
 import Strings
-import LoomUI; import TelegramTheme
+import LoomNavigation; import LoomUI; import TelegramTheme
 import TelegramCore
 import ChatModeTypes
 
@@ -118,9 +118,9 @@ extension ChatController {
     }
 
     func installWindowHandlers() {
-        self.context.window.set(handler: { [weak self] event -> KeyHandlerResult in
+        self.context.window.set(.UpArrow, nil, with: self, priority: .low) { [weak self] event -> KeyHandlerResult in
             self?.editOrScrollHistory(command: event.modifiers.contains(.command)) ?? .rejected
-        }, with: self, for: .UpArrow, priority: .low)
+        }
 
         let historyKeys: [(key: KeyboardKey, command: Bool, action: (ChatController) -> KeyHandlerResult)] = [
             (.DownArrow, false, { $0.scrollHistory { $0.scrollDown() } }),
@@ -132,20 +132,20 @@ extension ChatController {
             (.ForwardDelete, false, { $0.deleteSelectionKeyAction(forward: true) }),
         ]
         for item in historyKeys {
-            self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            self.context.window.set(item.key, item.command ? [.command] : nil, with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
                 self.map(item.action) ?? .rejected
-            }, with: self, for: item.key, priority: .low, modifierFlags: item.command ? [.command] : nil)
+            }
         }
 
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        self.context.window.set(.Tab, nil, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
             guard let self else { return .rejected }
             let modal = LoomModals.has()
             let inputView = modal ? nil : self.genericView.inputView.textView.responder
-            let focused = inputView.map { self.context.window.firstResponder === $0 } ?? false
+            let focused = inputView.map { self.context.window.focusTarget === $0 } ?? false
             let choice = ChatWindowInputPresentation.choose(.tabFocus, modal, focused)
             if choice == .invoke, let inputView { _ = self.context.window.makeFirstResponder(inputView) }
             return choice.keyResult
-        }, with: self, for: .Tab, priority: .high)
+        }
 
         self.context.window.set(shortcut: "search_in_chat", with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
             guard let self else { return .rejected }
@@ -163,10 +163,10 @@ extension ChatController {
             }
         }
 
-        self.context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        self.context.window.set(.O, [.command], with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
             self?.chatInteraction.attachFile(true)
             return .invoked
-        }, with: self, for: .O, priority: .medium, modifierFlags: [.command])
+        }
 
         self.context.window.set(shortcut: "toggle_mute_chat", with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
             guard let self, self.chatInteraction.presentation.peer != nil else { return .rejected }
@@ -200,12 +200,12 @@ extension ChatController {
             }
         }
 
-        self.context.window.set(mouseHandler: { [weak self] _ in
+        self.context.window.set(.mouseMoved, with: self, priority: .low) { [weak self] _ in
             self?.readMetricsManager?.recordUserActivity()
             return .rejected
-        }, with: self, for: .mouseMoved, priority: .low)
+        }
 
-        genericView.history.view.onHorizontalSwipe(in: context.window) { [weak self] state, _ in
+        genericView.history.view.onHorizontalSwipe(in: context.window.native()) { [weak self] state, _ in
             guard let self else { return false }
             let window = self.page?.window
             let allowed = window != nil && self.chatInteraction.presentation.canReplyInRestrictedMode
@@ -213,9 +213,8 @@ extension ChatController {
                   let window, state.direction == .forward else { return false }
             switch state.phase {
             case .began:
-                let mouseInWindow = window.mouseLocationOutsideOfEventStream
-                let hit = window.contentView.flatMap { $0.hitTest($0.convert(mouseInWindow, from: nil)) }
-                let horizontal = LoomSwipeTracker.isConsumed(at: mouseInWindow, startingAt: hit, parent: \.superview)
+                let mouseInWindow = window.pointerLocation
+                let horizontal = window.host(at: mouseInWindow).map { sequence(first: $0, next: \.parentHost).contains { ($0 as? LoomHorizontalScrollConsumer)?.consumesHorizontalScroll(atWindowPoint: mouseInWindow) == true } } == true
                 guard ChatWindowInputPresentation.choose(.swipeProbe, horizontal) == .invoke else { return false }
                 let row = self.genericView.loomHistoryList.list.item(atWindowPoint: mouseInWindow) as? ChatHistoryMessageRow
                 let service = row is ChatHistoryServiceRow

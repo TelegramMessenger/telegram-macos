@@ -25,15 +25,30 @@ final class LinuxPowerTests: XCTestCase {
     private let queue = DispatchQueue(label: "upower")
     private var percents: [Int?] = []
     private var observation: PlatformObservation?
+    private var tick: (() -> Void)?
+    private var systemReads = 0
+    private var systemBattery: PlatformBattery?
+    private var time: TimeInterval = 0
     private let takenOut = UPowerDisplayDevice(isPresent: false, percentage: 0)
 
     override func setUp() { observe() }
 
-    private func observe() {
+    private func observe(readSystemBattery: LinuxPower.SystemBatteryRead? = nil, useBus: Bool = true) {
         observation = nil
+        tick = nil
         bus.replies = []
         percents = []
-        observation = LinuxPower(bus: bus).observeBattery(on: queue) { [unowned self] in
+        systemReads = 0
+        systemBattery = nil
+        time = 0
+        let power = LinuxPower(bus: useBus ? bus : nil, readSystemBattery: { [unowned self] reply in
+            self.systemReads += 1
+            if let readSystemBattery { readSystemBattery(reply) } else { reply(self.systemBattery) }
+        }, clock: { [unowned self] in self.time }, schedule: { [unowned self] action in
+            self.tick = action
+            return PlatformBlockObservation { [weak self] in self?.tick = nil }
+        })
+        observation = power.observeBattery(on: queue) { [unowned self] in
             dispatchPrecondition(condition: .onQueue(self.queue))
             self.percents.append($0.percent)
         }
@@ -126,10 +141,144 @@ final class LinuxPowerTests: XCTestCase {
         XCTAssertEqual(answer(charged(21.3)), [21, 20, 22])
     }
 
+    func testMissingUPowerUsesTheSystemBatteryAndPollsForChanges() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let supply = root.appendingPathComponent("BAT0")
+        try FileManager.default.createDirectory(at: supply, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func setCapacity(_ capacity: Int) throws {
+            let reading = "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CAPACITY=\(capacity)\n"
+            try Data(reading.utf8).write(to: supply.appendingPathComponent("uevent"))
+        }
+        try setCapacity(65)
+        observe(readSystemBattery: { $0(LinuxPower.battery(in: root)) })
+        XCTAssertEqual(answer(nil), [])
+        XCTAssertEqual(systemReads, 0)
+        time = 30
+        XCTAssertNotNil(tick)
+        tick?()
+        XCTAssertEqual(answer(nil), [65])
+        XCTAssertEqual(systemReads, 1)
+        try setCapacity(50)
+        time = 60
+        tick?()
+        XCTAssertEqual(answer(nil), [65, 50])
+        XCTAssertEqual(systemReads, 2)
+    }
+
+    func testUPowerTakesPrecedenceAndLossRestoresTheSystemBattery() {
+        systemBattery = PlatformBattery(percent: 65)
+        XCTAssertEqual(answer(nil), [])
+        time = 30
+        tick?()
+        XCTAssertEqual(answer(nil), [65])
+        bus.started?()
+        XCTAssertEqual(answer(charged(80)), [65, 80])
+        XCTAssertEqual(systemReads, 1)
+        time = 60
+        tick?()
+        XCTAssertEqual(answer(charged(80)), [65, 80])
+        XCTAssertEqual(systemReads, 1)
+        systemBattery = PlatformBattery(percent: 50)
+        bus.changed?()
+        XCTAssertEqual(answer(nil), [65, 80])
+        time = 90
+        tick?()
+        XCTAssertEqual(answer(nil), [65, 80, 50])
+        XCTAssertEqual(systemReads, 2)
+        systemBattery = nil
+        time = 120
+        tick?()
+        XCTAssertEqual(answer(nil), [65, 80, 50])
+        bus.started?()
+        XCTAssertEqual(answer(takenOut), [65, 80, 50, nil])
+        XCTAssertEqual(systemReads, 3)
+    }
+
+    func testTransientUPowerInvalidationDoesNotReportTheSystemBattery() {
+        systemBattery = PlatformBattery(percent: 10)
+        XCTAssertEqual(answer(charged(80)), [80])
+        bus.changed?()
+        XCTAssertEqual(answer(nil), [80])
+        time = 1
+        tick?()
+        XCTAssertEqual(answer(nil), [80])
+        XCTAssertEqual(systemReads, 0)
+        time = 2
+        bus.started?()
+        XCTAssertEqual(answer(charged(79)), [80, 79])
+        time = 31
+        tick?()
+        XCTAssertEqual(answer(charged(79)), [80, 79])
+        XCTAssertEqual(systemReads, 0)
+    }
+
+    func testAnOlderUnknownReplyCannotStartTheFallbackGrace() {
+        systemBattery = PlatformBattery(percent: 10)
+        bus.changed?()
+        XCTAssertEqual(bus.replies.count, 2)
+        guard bus.replies.count == 2 else { return }
+        bus.replies[1](charged(80))
+        bus.replies[0](nil)
+        bus.replies = []
+        XCTAssertEqual(reported(), [80])
+        time = 30
+        tick?()
+        XCTAssertEqual(answer(nil), [80])
+        XCTAssertEqual(systemReads, 0)
+        time = 60
+        tick?()
+        XCTAssertEqual(answer(nil), [80, 10])
+        XCTAssertEqual(systemReads, 1)
+    }
+
+    func testLateSystemReadingCannotReplaceARecoveredUPowerReading() {
+        var pending: ((PlatformBattery?) -> Void)?
+        observe(readSystemBattery: { pending = $0 })
+        XCTAssertEqual(answer(nil), [])
+        XCTAssertNil(pending)
+        time = 30
+        tick?()
+        XCTAssertEqual(answer(nil), [])
+        XCTAssertNotNil(pending)
+        bus.started?()
+        XCTAssertEqual(answer(charged(80)), [80])
+        pending?(PlatformBattery(percent: 65))
+        XCTAssertEqual(reported(), [80])
+    }
+
+    func testCancellingRejectsAnOutstandingSystemReading() {
+        var pending: ((PlatformBattery?) -> Void)?
+        observe(readSystemBattery: { pending = $0 })
+        XCTAssertEqual(answer(nil), [])
+        time = 30
+        tick?()
+        XCTAssertEqual(answer(nil), [])
+        XCTAssertNotNil(pending)
+        observation?.cancel()
+        pending?(PlatformBattery(percent: 65))
+        XCTAssertEqual(reported(), [])
+        XCTAssertNil(tick)
+        XCTAssertNil(bus.started)
+        XCTAssertNil(bus.changed)
+    }
+
+    func testTheSystemBatteryIsStillReadWithoutABus() {
+        observe(readSystemBattery: { $0(PlatformBattery(percent: 42)) }, useBus: false)
+        XCTAssertEqual(reported(), [42])
+        XCTAssertEqual(systemReads, 1)
+        tick?()
+        XCTAssertEqual(reported(), [42])
+        XCTAssertEqual(systemReads, 2)
+        observation?.cancel()
+        XCTAssertNil(tick)
+    }
+
     func testCancellingStopsListening() {
         observation?.cancel()
         XCTAssertNil(bus.changed)
         XCTAssertNil(bus.started)
+        XCTAssertNil(tick)
         XCTAssertEqual(answer(charged(15)), [])
     }
 

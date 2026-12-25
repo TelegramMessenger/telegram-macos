@@ -37,9 +37,14 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertTrue(preview.marks.isEmpty)
     }
 
+    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+
+    private func message(_ text: String = "", _ entities: [MessageTextEntity] = [], attributes: [MessageAttribute] = [], media: [Media] = [], from title: String = "Ada") -> Message {
+        let peer = TelegramUser(id: peerId, accessHash: nil, firstName: title, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    }
+
     func testAPollOrChecklistPreviewShowsTheEmojiOfTheQuotedLine() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let peer = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         func emoji(_ location: Int, _ id: Int64) -> [MessageTextEntity] { [.init(range: location..<location + 2, type: .CustomEmoji(stickerPack: nil, fileId: id))] }
         let option = Data([1])
         let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Lunch 😀?", textEntities: emoji(6, 1),
@@ -49,8 +54,7 @@ final class ChatListTextTests: XCTestCase {
         let todo = TelegramMediaTodo(flags: [], text: "Shop 😀", textEntities: emoji(5, 3), items: [.init(text: "a 🍎", entities: emoji(2, 4), id: 1), .init(text: "🍎 b", entities: emoji(0, 5), id: 2)],
                                      completions: [.init(id: 1, date: 1, completedBy: peerId)])
         func check(_ media: Media, _ subject: EngineMessageReplyInnerSubject?, folder: Bool = false, _ text: String, _ id: Int64, _ original: String, line: UInt = #line) {
-            let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: [media], peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-            let preview = chatListPreviewText(accountPeerId: peerId, for: message, folder: folder, isReplied: !folder, innerSubject: subject)
+            let preview = chatListPreviewText(accountPeerId: peerId, for: message(media: [media]), folder: folder, isReplied: !folder, innerSubject: subject)
             XCTAssertEqual(preview.text, text, line: line)
             let marks = preview.marks.filter { if case .emoji = $0.style { return true } else { return false } }
             XCTAssertEqual(marks, [.init(location: (text as NSString).range(of: ChatListPreviewText.clown).location, length: 2, style: .emoji(fileId: id, text: original, file: nil))], line: line)
@@ -70,8 +74,8 @@ final class ChatListTextTests: XCTestCase {
         preview.append(ChatListPreviewText(String(repeating: "👍🏽 ", count: count), style: .service))
         preview.embedEmoji((0..<count).map { .init(range: $0 * 5..<$0 * 5 + 4, type: .CustomEmoji(stickerPack: nil, fileId: Int64($0))) }, associatedMedia: [:], offset: 6)
         XCTAssertEqual(preview.text, "Draft " + String(repeating: "\(ChatListPreviewText.clown) ", count: count))
-        XCTAssertEqual(preview.marks, [.init(location: 0, length: 6, style: .draft), .init(location: 6, length: count * 3, style: .service)]
-            + (0..<count).reversed().map { .init(location: 6 + $0 * 3, length: 2, style: .emoji(fileId: Int64($0), text: "👍🏽", file: nil)) })
+        let emoji = (0..<count).reversed().map { (index: Int) -> ChatListPreviewText.Mark in .init(location: 6 + index * 3, length: 2, style: .emoji(fileId: Int64(index), text: "👍🏽", file: nil)) }
+        XCTAssertEqual(preview.marks, [.init(location: 0, length: 6, style: .draft), .init(location: 6, length: count * 3, style: .service)] + emoji)
     }
 
     private func styles(_ text: ChatListPreviewText, at index: Int) -> [ChatListPreviewText.Style] {
@@ -172,5 +176,56 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(text.text, "at 12:00 now")
         XCTAssertTrue((3..<8).allSatisfy { styles(text, at: $0).contains(.italic) })
         XCTAssertFalse(styles(text, at: 8).contains(.italic))
+    }
+
+    func testStylesAndDatesFollowCustomEmojiOfAnyLength() {
+        let clown = ChatListPreviewText.clown
+        for emoji in ["\u{2705}", "\u{1F525}", "1\u{FE0F}\u{20E3}", "\u{1F1FA}\u{1F1F8}"] {
+            let text = "\(emoji) Pay 100 at 18:00 \(emoji) sharp" as NSString
+            func entity(_ part: String, _ type: MessageTextEntityType, options: NSString.CompareOptions = []) -> MessageTextEntity {
+                .init(range: Range(text.range(of: part, options: options))!, type: type)
+            }
+            func preview(_ format: MessageTextEntityType.DateTimeFormat?) -> ChatListPreviewText {
+                chatListPreviewText(accountPeerId: peerId, for: message(text as String, [
+                    entity(emoji, .CustomEmoji(stickerPack: nil, fileId: 1)), entity(emoji, .CustomEmoji(stickerPack: nil, fileId: 2), options: .backwards),
+                    entity("100", .Strikethrough), entity("sharp", .Italic), entity("18:00", .FormattedDate(format: format, date: 1_700_000_000))
+                ]))
+            }
+            let absolute = preview(nil)
+            XCTAssertEqual(absolute.text, "\(clown) Pay 100 at 18:00 \(clown) sharp")
+            let marked = absolute.marks.filter { if case .emoji = $0.style { return false } else { return true } }
+            XCTAssertEqual(marked.map { (absolute.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }, ["100", "sharp", "18:00"], emoji)
+            let relative = preview(.relative)
+            XCTAssertTrue(relative.text.hasPrefix("\(clown) Pay 100 at ") && relative.text.hasSuffix(" \(clown) sharp"), relative.text)
+            XCTAssertFalse(relative.text.contains("18:00"))
+        }
+    }
+
+    func testEmojiAndDatesOfTheMessageLeaveTheChatTitleAndTheSongTitleAlone() {
+        let preview = chatListPreviewText(accountPeerId: peerId, for: message("\u{1F525}", [.init(range: 0..<2, type: .CustomEmoji(stickerPack: nil, fileId: 1))], from: "\u{1F525} Deals"), folder: true)
+        XCTAssertEqual(preview.text, "\u{1F525} Deals\r\(ChatListPreviewText.clown)")
+        let song = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 10,
+                                     attributes: [.Audio(isVoice: false, duration: 180, title: "now playing", performer: nil, waveform: nil)], alternativeRepresentations: [])
+        let caption = message("now", [.init(range: 0..<3, type: .FormattedDate(format: .relative, date: 1_700_000_000))], media: [song])
+        XCTAssertEqual(chatListPreviewText(accountPeerId: peerId, for: caption).text, "\u{1F3B5} now playing")
+    }
+
+    func testADateUnderASpoilerStaysHidden() {
+        for format in [nil, MessageTextEntityType.DateTimeFormat.relative] {
+            let preview = chatListPreviewText(accountPeerId: peerId, for: message("See you at 18:00", [.init(range: 8..<16, type: .Spoiler), .init(range: 11..<16, type: .FormattedDate(format: format, date: 1_700_000_000))]))
+            XCTAssertTrue(preview.marks.isEmpty)
+            XCTAssertEqual(preview.text, pullText(from: message("See you at 18:00", [.init(range: 8..<16, type: .Spoiler)])).string as String)
+        }
+    }
+
+    func testSpoilersOfARichMessageStayHiddenUntilTheTextIsCopied() {
+        let page = InstantPage(blocks: [.paragraph(.concat([.plain("Code "), .textSpoiler(text: .plain("1234"))]))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        let rich = message(attributes: [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
+        for text in [chatListPreviewText(accountPeerId: peerId, for: rich).text, chatListPreviewText(accountPeerId: peerId, for: rich, applyUserName: true, notifications: true).text, pullText(from: rich).string as String] {
+            XCTAssertTrue(text.hasPrefix("Code "))
+            XCTAssertEqual(text.utf16.count, 9)
+            XCTAssertFalse(text.contains("1234"))
+        }
+        XCTAssertEqual(pullText(from: rich, showsSpoilers: true).string as String, "Code 1234")
     }
 }

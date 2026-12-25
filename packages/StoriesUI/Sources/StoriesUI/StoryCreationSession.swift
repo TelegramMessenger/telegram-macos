@@ -10,6 +10,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramMediaResources
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
@@ -184,7 +185,6 @@ final class StoryDualInsetLayer: LoomHostedArtwork {
 
     init() {
         super.init(playsMedia: false)
-        layer.isGeometryFlipped = true
     }
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
@@ -247,7 +247,6 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
 
     init() {
         super.init(playsMedia: false)
-        layer.isGeometryFlipped = true
         layer.masksToBounds = true
 
         previewLayer.contentsGravity = .resizeAspect
@@ -265,7 +264,6 @@ private final class StoryCreationStageLayer: LoomHostedArtwork {
         (videoLayer?.appKitLayer).map(previewLayer.addSublayer)
         previewLayer.addSublayer(animatedPhotoLayer)
         layer.addSublayer(previewLayer)
-        overlay.layer.isGeometryFlipped = true
         overlay.layer.masksToBounds = true
         [collageOverlay, notePreview].forEach(overlay.layer.addSublayer)
     }
@@ -2446,7 +2444,7 @@ private final class StoryCreationSession {
 
     func showPremium() {
         guard let context, let window else { return }
-        AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil))
+        context.showPremium(in: window, theme: theme)
     }
 
     func cropMedia() {
@@ -2586,7 +2584,7 @@ private final class StoryCreationSession {
             if playback.playingVideo, !self.closing { self.resumePlayback(at: playback.position) }
         }
         let caption = clips.first?.adjustments.captionState.textInputState()
-        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(caption?.inputText ?? ""), "entities": LoomRichText.records(caption?.attributes ?? [])]
+        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(caption?.inputText ?? ""), "entities": ChatTextRecords.records(caption?.attributes ?? [])]
         let post = StoryPostMedia(context: context, presentation: TelegramThemeHooks.shared.darkAppearance(), reason: .create(submission))
         if LoomScreens.present("stories.privacy", context: context, state: state, native: ["post": post], window: window, onResult: { [weak self] result in
             guard result == .bool(true) else { return }

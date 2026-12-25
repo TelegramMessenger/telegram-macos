@@ -144,17 +144,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         )
         guard NewsFeedTrace.section("reader.make", { reader.attachScreen(context: context) }), let screen = reader.screen else { return false }
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.probe("reader.idle", owner: screen) { $0.loomView?.metrics.idleWork }
-            NewsFeedTrace.probe("reader.idle.realize", owner: screen) { $0.loomView?.metrics.idleRealize }
-            NewsFeedTrace.probe("reader.idle.layout", owner: screen) { $0.loomView?.metrics.idleLayout }
-            NewsFeedTrace.probe("reader.idle.render", owner: screen) { $0.loomView?.metrics.idleRender }
-            screen.onStateUpdate = { [weak screen] in
-                guard let m = screen?.loomView?.metrics else { return }
-                NewsFeedTrace.span("reader.update", ms: m.lastFlush + m.lastLayout + m.lastRender)
-                NewsFeedTrace.span("reader.update.flush", ms: m.lastFlush)
-                NewsFeedTrace.span("reader.update.layout", ms: m.lastLayout)
-                NewsFeedTrace.span("reader.update.render", ms: m.lastRender)
-            }
+            screen.onStateUpdate = { [weak screen] in screen.map { Self.traceUpdate("reader", $0, over: 4) } }
         }
         self.reader = reader; readerScreen = screen
         return true
@@ -387,11 +377,9 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             return self?.routeSearchWheel(event) ?? false
         }
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.probe("home.idle", owner: home) { $0.loomView?.metrics.idleWork }
             home.onStateUpdate = { [weak home] in
                 reading.homeUpdated()
                 guard let home else { return }
-                if let m = home.loomView?.metrics { NewsFeedTrace.span("home.update", ms: m.lastFlush + m.lastLayout + m.lastRender) }
                 Self.traceUpdate("home", home, over: 4)
             }
         } else {
@@ -409,8 +397,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         pane?.set("mounted", .bool(true))
         NewsFeedTrace.section("home.startTab") { model.resolveStartTab() }
         if let loomView = home.loomView {
-            loomView.nativesFollowAncestorScale = true
-            loomView.imageReleaseDelay = NewsRowImages.hiddenReleaseDelay
             NewsFeedTrace.section("home.attach") { feeds.attach(view: loomView) }
         }
     }
@@ -457,7 +443,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
               loomView.point(event.locationInWindow, fromHost: nil).y < searchTop,
               let scroll = loomView.scrollElement(id: "posts") else { return false }
         routingWheel = true
-        loomView.scrollWheel(with: event, scrolling: scroll)
+        loomView.scroll(event, in: scroll)
         routingWheel = false
         return true
     }
@@ -537,9 +523,9 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         model.isShown = true
         model.didAppear()
         reading.appeared()
-        context.window.set(handler: { [weak self] _ in self?.cancelSearchOnEscape() ?? .rejected }, with: self, for: .Escape, priority: .high)
-        context.window.set(handler: { [weak self] _ in self?.escape() ?? .invokeNext }, with: self, for: .Escape, priority: .low)
-        context.window.set(handler: { [weak self] _ in self?.paneKey("tab") ?? .rejected }, with: self, for: .Tab, priority: .high)
+        context.window.set(.Escape, nil, with: self, priority: .high) { [weak self] _ in self?.cancelSearchOnEscape() ?? .rejected }
+        context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.escape() ?? .invokeNext }
+        context.window.set(.Tab, nil, with: self, priority: .high) { [weak self] _ in self?.paneKey("tab") ?? .rejected }
     }
 
     private func hide() {

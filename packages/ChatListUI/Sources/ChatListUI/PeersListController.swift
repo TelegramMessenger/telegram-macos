@@ -78,10 +78,10 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 guard !self.attached else { return }
                 self.attached = true
                 self.attach()
-                self.actionsDisposable.add(appearanceSignal.start(next: { [weak self] value in
-                    self?.pane.updateLocalizationAndTheme(theme: value.presentation)
+                self.actionsDisposable.add(appearanceSignal.start(next: { [weak self] _ in
+                    self?.pane.appearanceChanged()
                 }))
-            case "resize": self.pane.updateLayout(page.bounds.size, transition: .immediate)
+            case "resize": self.pane.updateLayout(page.bounds.size)
             case "prepare": self.viewWillAppear(page.appearanceAnimated)
             case "activate": self.viewDidAppear(page.appearanceAnimated)
             case "hide": self.viewWillDisappear(page.appearanceAnimated)
@@ -448,7 +448,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             }
         }
         pane.openCurrentProfile = { peerId in
-            AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peerId))
+            context.openProfile(peerId)
         }
         pane.openStatus = { [weak self] view, anchor in
             guard let peer = stateValue.with({ $0.peer?.peer }) as? TelegramUser, self?.statusPopover?.isActive != true else { return }
@@ -492,7 +492,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     private func makeArguments(context: any AccountContextProtocol) -> PeerListActions {
         PeerListActions(context: context, openStory: { initialId, singlePeer, isHidden in
-            AppActions.perform(.chatShowStories, context, (isHidden, initialId, singlePeer))
+            context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer)
         }, getStoryInterfaceState: { [weak self] in
             self?.storyInterfaceState ?? .empty
         }, revealStoriesState: { [weak self] in
@@ -544,7 +544,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 switch ChatListRowMenu.action(id) {
                 case "forumAction":
                     if let peer = state?.forumPeer, let action = ChatListRowMenu.argument(id)?.asString {
-                        self?.forumAction.set(AppActions.perform(.chatListForumAction, context, (peer, action)))
+                        self?.forumAction.set(AppActions.perform(.featureForumAction, context, (peer.peer.id, peer.peerView, action)))
                     }
                 case "forumInfo":
                     if let peerId = state?.forumPeer?.peer.id { ForumUI.openInfo(peerId, context: context) }
@@ -618,7 +618,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             if state.splitState == .minimisize, pane.searchView.state == .Focus {
                 pane.searchView.change(state: .None, false)
             }
-            pane.updateLayout(frame.size, transition: .immediate)
+            pane.updateLayout(frame.size)
         }
 
         let animated = window != nil && state.splitState == previous?.splitState && !context.window.inLiveResize
@@ -733,7 +733,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         guard searchSection == nil else { return }
         let index = tags.firstIndex(of: state.selectedTag) ?? 0
         let searchSection = ScreenSections(items, selected: index, frame: rect)
-        searchSection.updateInsets(containerContentInsets, transition: .immediate)
+        searchSection.updateInsets(containerContentInsets)
         searchSection.send("mount")
         searchSection.onSelect = { [weak self, weak searchSection] index in
             guard let self, let pages = self.searchPages, pages.container === searchSection, pages.tags.indices.contains(index) else { return }
@@ -845,7 +845,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 } ?? false
                 if !focused {
                     let animated = context.layout == .single || (forceAnimated && !instantSelection)
-                    AppActions.perform(.chatListNavigateToChat, context, (navigation, .peer(peerId), .init(messageId: messageId), initialAction, addition, animated, animated ? .push : ViewControllerStyle.none, instantSelection))
+                    context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId), action: initialAction, additional: addition, animated: animated, style: animated ? .push : ViewControllerStyle.none, instant: instantSelection)
                 }
             }
             if navigationController?.controller !== page {
@@ -918,7 +918,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             return
         }
         pane.contentBottomInset = insets.bottom
-        searchSection?.updateInsets(insets, transition: transition)
+        searchSection?.updateInsets(insets)
         contactsList?.updateContainerContentInsets(insets, transition: transition)
     }
 
@@ -928,7 +928,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             context.globalPeerHandler.set(.single(nil))
         }
 
-        context.window.set(handler: { [weak self] event in
+        context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
                 if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
@@ -951,10 +951,10 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
             }
             return .rejected
-        }, with: self, for: .All, priority: .supreme)
+        }
 
-        context.window.set(handler: { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }, with: self, for: .Escape)
-        context.window.set(handler: { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }, with: self, for: .Return)
+        context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.escapeKeyAction() ?? .invokeNext }
+        context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
                                                               (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
             context.window.set(key, modifiers, with: self, priority: priority) { [weak self] _ in
@@ -1074,7 +1074,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     func relayoutStoryReveal() {
         guard let storyRevealBody, storyRevealBody.hasStorySpace else { return }
-        withoutLayerActions { self.pane.updateLayout(frame.size, transition: .immediate) }
+        withoutLayerActions { self.pane.updateLayout(frame.size) }
     }
 
     func setStoriesRevealed(_ revealed: Bool, animated: Bool) {
@@ -1103,7 +1103,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func toggleStoriesState() {
 
         if case let .forum(peerId, _, _) = self.mode {
-            AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peerId))
+            context.openProfile(peerId)
             return
         }
 

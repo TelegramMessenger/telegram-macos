@@ -1,3 +1,4 @@
+import BoundedMemory
 import Foundation
 import XCTest
 import MediaDecodeSession
@@ -5,6 +6,7 @@ import MediaDecodeValidation
 
 final class MediaDecodeSessionTests: XCTestCase {
     static let losslessVP9 = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAASjEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggR67AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAX14QDgibCBELqBEJqBAhJUw2fUc3PRY8CLY8WIAAAAAAAAAAFnyJxFo4dFTkNPREVSRIePTGF2YyBsaWJ2cHgtdnA5Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMS4wMDAwMDAwMDAAH0O2dUMP54EAo8yBAACAgkmDQgAA8AD2ADgkHBgAAAAgAAB55fH///7QqZIl65Z2481067X1hv////2fk/////5fkJRYMTkznHESREDW0t6yzLVTQHYAo8iBAGQAhgBAkvABAAAACAAAbP8////0DTJEvXLO3Hmun+SmV1xD/////sDh/////ybYefUVGFvktBhsfn+SmV1xn/oAi5MhgoCjyIEAyACGAECS8AEAAAAIAABs/z///+9pdrAeA4cKYGif6AIuTIN////+sFv////+OfDz6iowt8loMNj8/yUyuuM/9AEXJkMFAKPIgQEsAIYAQJLwAQAAAAgAAGz/P///5Xk40HinHUVGFv++kjF16f////08V/////xJIefUVGFvktBhsfn+SmV1xn/oAi5MhgoAo8aBAZAAhgBAkvABAAAACAAAVy0f///h38EH8MpZqe2wryHSadFfw9/7R18/VBS////0UVB////4McKJ/aOvn6vz7R18/VAAo8qBAfSAgkmDQgAA8AD2ADgkHBgAAAAgAAB55fH/6xsqs60R2rE5M6lL7Nv////zo9/////vj4SiwYnJnOOIkiIGtpb1lmWqmgOwAKPFgQJYAIYAQJLwAQAAAAgAAFctH//xoqrT1ojtWJyZzjiJoXrhg8fzLetWODD////mGqD////upAUT+0dfP1fn2jr5+qAAo8aBArwAhgBAkvABAAAACAAAVy0f///lhKq09aI7Vicmc44iaF64YPH8y3rVjgw////5P+g////7aQKJ/aOvn6vz7R18/VAAo8aBAyAAhgBAkvABAAAACAAAVy0f///0GVRO/B2+S0GLO3HmunRX8Pf+0dfP1QUv///8ePQf///9kCFE/tHXz9X59o6+fqgAo/OBA4QAhgBAkvABAAAACAAAbP8////v+qWgbiSnRX8Pf+0dfP1S/////idL/////Whh59RUYW+S0GGx+f5KZXXGf+gCLkyCgr///xpfoWXZTP2z/9sRfjIXI9LvQx///9A/9lM8Dl/GQv9AA/swfcpX2U0AHFO7a6S7j7OBALeK94EB8YIBZfCBA7uRs4IB9LeL94EB8YIBZfCCAXc="
+    private static let everySecondPictureUnreferenced = "GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAAEzRFNm3TAv4TXyItUTbuLU6uEFUmpZlOsgaFNu4tTq4QWVK5rU6yBzE27jFOrhBJUw2dTrIIBXk27jFOrhBxTu2tTrIIEsewBAAAAAAAAUwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hMaz2foq17GDD0JATYCETGF2ZldBhExhdmZEiYhAr0AAAAAAABZUrmtAjL+Ej/m5C64BAAAAAAAAfdeBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaPVl9NUEVHNC9JU08vQVZDg4EBI+ODhAX14QDgibCBELqBEJqBAlXugQDsAQAAAAAAAAIAAGOiqQFkAAr/4QAVZ2QACqzt7ARAAAADAEAAAAUDxIlOAQAFaM6yyLD9+PgAElTDZ9e/hOotzzFzc85jwItjxYgAAAAAAAAAAWfImUWjh0VOQ09ERVJEh4xMYXZjIGxpYngyNjRnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjA0LjAwMDAwMDAwMAAfQ7Z1QvG/hLz4wF3ngQCjkoEAAIAAAAAKZYiEBcmKAAIb+KOVgQDIAAAAAA1BmigEfxmKfFPinxT8o46BAGQAAAAABgGeRAM6gKOVgQGQAAAAAA1BmlAEfxmKfFPinxT8o46BASwAAAAABgGebAM6gKOVgQJYAAAAAA1BmngEfxmKfFPinxT8o46BAfQAAAAABgGelAM6gKOVgQMgAAAAAA1BmoAEfxmKfFPinxT8o46BArwAAAAABgGevAM6gKOVgQPoAAAAAA1BmqgEfxmKfFPinxT8o46BA4QAAAAABgGexAM6gKOVgQSwAAAAAA1BmtAEfxmKfFPinxT8o46BBEwAAAAABgGe7AM6gKOVgQV4AAAAAA1BmvgEfxmKfFPinxT8o46BBRQAAAAABgGfFAM6gKOVgQZAAAAAAA1BmwAEfxmKfFPinxT8o46BBdwAAAAABgGfPAM6gKOTgQcIAAAAAAtBmygEeb8PRQAD/6OOgQakAAAAAAYBn0QDOoCjk4EH0AAAAAALQZtQBHm/D0UAAz+jjoEHbAAAAAAGAZ9sAzqAo5OBCJgAAAAAC0GbeAR5vw9FAAJ/o46BCDQAAAAABgGflAM6gKOSgQlgAAAAAApBm4AEeb8PRQB+o46BCPwAAAAABgGfvAM6gKOSgQooAAAAAApBm6gEeb8PRR+Ao46BCcQAAAAABgGfxAM6gKOOgQrwAAAAAAZBm9AEeJ+jjoEKjAAAAAAGAZ/sAzqAo5GBC7gAAAAACUGb+AR5vw9FP6OOgQtUAAAAAAYBnhQDOoCjkoEMgAAAAAAKQZoABHm/D0UA/KOOgQwcAAAAAAYBnjwDOoCjk4ENSAAAAAALQZooBHm/D0UAAl+jjoEM5AAAAAAGAZ5EAzqAo5OBDhAAAAAAC0GaUAR5vw9FAAMfo46BDawAAAAABgGebAM6gKOTgQ7YAAAAAAtBmngEeb8PRQAD36OOgQ50AAAAAAYBnpQDOoCjjYEPPAAAAAAFQZqcBHUcU7trl7+EDQVfSruPs4EAt4r3gQHxggG68IEJ"
     private static let forbiddenVP8 = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAM5EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEMTbuMU6uEHFO7a1OsggMQ7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAX14QDgibCBELqBEJqBAhJUw2fQc3PNY8CLY8WIAAAAAAAAAAFnyJhFo4dFTkNPREVSRIeLTGF2YyBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QanngQCjy4EAAIAwAwCdASoQABAAAEcIhYWIhYSIAgICdaoD+AIM/JkvDDBcAP7//waC0A4umLUenb/z5/+ObfHNvjm3/HNv/ewX3YL7sF/rYKObgQBkAPEBAAEQMAAYDYxRtzG7kDLIAP7uZGgAo5yBAMgA0QEAARAwABgJ09G3MbuQAgD+7iK3764Ao5uBASwAsQEABRAwABgAMCgYL+iNEP76g8keMuCjm4EBkACxAQAFEDAAGAAwKC/0AAQA/u4it++uAKOZgQH0ANEBAAUQMAAYDYxRtzG7kAIA/u4gAKOcgQJYANEBAAUQMAAYCdPRtzG7kAIA/u4it++uAKOdgQK8ALEBAAUQEBRgAMCgv9AAEAD+9H1UrOWLtQCjmYEDIADRAQAFEDAAGA2MUbcxu5ACAP7uIACj74EDhIBQAwCdASoQABAAAQcIhYWIhYSIBgICdaoD+AIM/JkxNwC4bcD+/sWbNwsRMkIEfG2R9/j/4g/iP+J/59r/5x3/5NvOeLn/0uUTp+lnT/GO3/q0H//+bh1lXI/2Af/MEr8g3ah/8btxhvvQABxTu2uku4+zgQC3iveBAfGCAWHwgQO7kbOCA4S3i/eBAfGCAWHwggE4"
     private static let forbiddenIVF = "REtJRgAAIABWUDkwEAAQAAoAAAABAAAAAQAAAAAAAABIAAAAAAAAAAAAAACCSYNCAADwAPYAOCQcGAAAACAAAHnl8f///tCpkiXrlnbjzXTrtfWG/////Z+T/////l+QlFgxOTOccRJEQNbS3rLMtVNAdgA="
     private static let side = 16
@@ -35,17 +37,28 @@ final class MediaDecodeSessionTests: XCTestCase {
         return try XCTUnwrap(Data(base64Encoded: base64))
     }
 
-    private func withSession<T>(_ data: Data, video: Bool = true, _ body: (OpaquePointer?) throws -> T) throws -> T {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try data.write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { file.closeFile() }
-        var options = MDSessionOptions()
-        options.video = video
-        let session = MDSessionOpenFile(file.fileDescriptor, &options)
+    private final class Input {
+        let data: Data
+        init(_ data: Data) { self.data = data }
+    }
+    private static let inputs = CallbackContexts<Input>()
+
+    static func withSession<T>(_ data: Data, _ options: MDSessionOptions, _ body: (OpaquePointer?) throws -> T) throws -> T {
+        let token = inputs.register(Input(data))
+        defer { inputs.remove(token) }
+        var options = options
+        let session = MDSessionOpenInput(MDSessionContext(token), Int64(data.count), { context, offset, sink, count in
+            guard let bytes = (MediaDecodeSessionTests.inputs.value(MDSessionToken(context))?.data.dropFirst(Int(offset)).prefix(Int(count))).map(Array.init) else { return -1 }
+            return MDInputSinkWriteBytes(sink, bytes, Int64(bytes.count), 0, Int32(bytes.count))
+        }, &options)
         defer { MDSessionClose(session) }
         return try body(session)
+    }
+
+    private func withSession<T>(_ data: Data, video: Bool = true, _ body: (OpaquePointer?) throws -> T) throws -> T {
+        var options = MDSessionOptions()
+        options.video = video
+        return try Self.withSession(data, options, body)
     }
 
     private func readPicture(_ session: OpaquePointer) throws -> (status: Int, picture: Picture?) {
@@ -85,12 +98,24 @@ final class MediaDecodeSessionTests: XCTestCase {
         }
     }
 
-    func testSeekStartsAtTheKeyframeBeforeTheTime() throws {
+    func testSeekStartsAtThePictureShownAtTheTime() throws {
         try withSession(fixture(Self.losslessVP9)) { session in
             let session = try XCTUnwrap(session)
-            for (milliseconds, first) in [(700, 5), (500, 5), (499, 0), (0, 0)] {
+            for (milliseconds, first) in [(999, 9), (700, 7), (500, 5), (499, 4), (0, 0)] {
                 XCTAssertTrue(MDSessionSeek(session, Int64(milliseconds), 1000))
                 XCTAssertEqual(try readAll(session).pictures, Array(Self.pictures[first...]), "\(milliseconds) ms")
+            }
+        }
+    }
+
+    func testALongSeekReturnsAPictureAfterEverySixteenItSkips() throws {
+        try withSession(fixture(Self.everySecondPictureUnreferenced)) { session in
+            let session = try XCTUnwrap(session)
+            for (milliseconds, early) in [(0, []), (1700, []), (3900, [3200]), (4000, [3200])] as [(Int64, [Int64])] {
+                XCTAssertTrue(MDSessionSeek(session, milliseconds, 1000))
+                var frame = MDSessionFrame(), times: [Int64] = []
+                while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) { times.append(frame.pts) }
+                XCTAssertEqual(times, early + Array(stride(from: milliseconds, to: 4000, by: 100)), "\(milliseconds) ms")
             }
         }
     }
@@ -104,7 +129,7 @@ final class MediaDecodeSessionTests: XCTestCase {
             XCTAssertFalse(MDSessionSeek(session, Int64.max, 1))
             XCTAssertEqual(try readPicture(session).picture, Self.pictures[0])
             XCTAssertTrue(MDSessionSeek(session, 3600, 1))
-            XCTAssertEqual(try readAll(session).pictures, Array(Self.pictures[5...]))
+            XCTAssertEqual(try readAll(session).pictures, [])
         }
     }
 
@@ -130,6 +155,7 @@ final class MediaDecodeSessionTests: XCTestCase {
         XCTAssertTrue(MDDecoderLastOpenHadNoTrack())
     }
 
+    #if !os(Windows)
     func testOnlyReadableRegularFilesAreOpened() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fixture(Self.losslessVP9).write(to: url)
@@ -142,6 +168,7 @@ final class MediaDecodeSessionTests: XCTestCase {
         XCTAssertNil(MDSessionOpenFile(-1, &options))
         try withSession(Data()) { XCTAssertNil($0) }
     }
+    #endif
 
     func testPlaneCopiesCheckTheDestination() throws {
         try withSession(fixture(Self.losslessVP9)) { session in
@@ -162,37 +189,34 @@ final class MediaDecodeSessionTests: XCTestCase {
         }
     }
 
-    static func pcm() -> (Data, Data) {
+    static func pcm(rate: Int = 44100) -> (Data, Data) {
         func little(_ value: Int, _ bytes: Int) -> Data {
-            var data = Data()
-            var next = value
-            for _ in 0 ..< bytes {
-                data.append(UInt8(next & 255))
-                next >>= 8
-            }
-            return data
+            Data((0 ..< bytes).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) })
         }
-        var sampleBytes = [UInt8](repeating: 0, count: 40000)
-        for index in 0 ..< sampleBytes.count {
-            sampleBytes[index] = UInt8(truncatingIfNeeded: index * 7 + index / 256)
-        }
-        let samples = Data(sampleBytes)
-        var format = Data()
-        format.append(little(1, 2))
-        format.append(little(2, 2))
-        format.append(little(44100, 4))
-        format.append(little(176400, 4))
-        format.append(little(4, 2))
-        format.append(little(16, 2))
-        var wave = Data("RIFF".utf8)
-        wave.append(little(36 + samples.count, 4))
-        wave.append(Data("WAVEfmt ".utf8))
-        wave.append(little(16, 4))
-        wave.append(format)
-        wave.append(Data("data".utf8))
-        wave.append(little(samples.count, 4))
+        let samples = Data((0 ..< 40000).map { UInt8(truncatingIfNeeded: $0 * 7 + $0 / 256) })
+        var wave = Data("RIFF".utf8) + little(36 + samples.count, 4)
+        wave.append(Data("WAVEfmt ".utf8) + little(16, 4))
+        wave.append(little(1, 2) + little(2, 2) + little(rate, 4))
+        wave.append(little(rate * 4, 4) + little(4, 2) + little(16, 2))
+        wave.append(Data("data".utf8) + little(samples.count, 4))
         wave.append(samples)
         return (wave, samples)
+    }
+
+    func testResampledPCMDrainsOnceOnTheOutputClock() throws {
+        let (wave, samples) = Self.pcm(rate: 22050)
+        try withSession(wave, video: false) { session in
+            let session = try XCTUnwrap(session)
+            var frame = MDSessionFrame(), total: Int64 = 0
+            while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) {
+                XCTAssertEqual(frame.timescale, 44100)
+                XCTAssertEqual(frame.pts, total)
+                XCTAssertEqual(frame.duration, Int64(frame.sampleCount))
+                total += Int64(frame.sampleCount)
+            }
+            XCTAssertEqual(total, Int64(samples.count / 4) * 2)
+            XCTAssertEqual(MDSessionRead(session, &frame), Int32(MDDecodeEnd))
+        }
     }
 
     func testPCMAudioKeepsEverySample() throws {

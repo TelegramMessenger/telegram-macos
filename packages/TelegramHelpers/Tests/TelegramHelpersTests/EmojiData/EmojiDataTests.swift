@@ -1,4 +1,6 @@
+#if canImport(PlatformMac)
 import PlatformMac
+#endif
 import XCTest
 import ContentDigest
 @testable import TelegramHelpers
@@ -12,12 +14,19 @@ final class EmojiDataTests: XCTestCase {
     }
 
     private static let sharedInventory: (EmojiFontInventory, TimeInterval) = {
-        let start = CFAbsoluteTimeGetCurrent()
+        let start = Date()
         let inventory = EmojiPanelStore.enumerateFont(.bundled, panelOnly: false)
-        return (inventory, CFAbsoluteTimeGetCurrent() - start)
+        return (inventory, Date().timeIntervalSince(start))
     }()
 
-    func testGlyphCheckerKeepsFontAndSequenceBoundariesAcrossChecks() {
+    private func requireEmojiFont() throws {
+        #if !os(macOS)
+        try XCTSkipIf(GlyphChecker().font.glyphCount == 0, "needs the Apple Color Emoji font")
+        #endif
+    }
+
+    func testGlyphCheckerKeepsFontAndSequenceBoundariesAcrossChecks() throws {
+        try requireEmojiFont()
         let checker = GlyphChecker()
         for _ in 0 ..< 2 {
             XCTAssertTrue(checker.isSingleGlyph("😀"))
@@ -30,7 +39,8 @@ final class EmojiDataTests: XCTestCase {
         }
     }
 
-    func testSharedGlyphComponentsDoNotChangeSequenceAcceptance() {
+    func testSharedGlyphComponentsDoNotChangeSequenceAcceptance() throws {
+        try requireEmojiFont()
         let checker = GlyphChecker()
         let sequences = ["🫱🏻‍🫲🏿", "🫱🏻‍🫲🏽", "🫱🏽‍🫲🏿", "👩🏾‍🤝‍👨🏻", "🧑🏻‍🤝‍🧑🏿", "🫱🏻🫲🏿", "🫱🏻", "🫱🏻A", "😀😀", "😀"]
         let expected = sequences.map { GlyphChecker().isSingleGlyph($0) }
@@ -63,6 +73,7 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testFontInventoryCoversEmoji264() throws {
+        try requireEmojiFont()
         let (inventory, duration) = EmojiDataTests.sharedInventory
         let missing = try emoji264().joined().filter { inventory.sequences[EmojiOrdering.key($0)] == nil }
         print("font inventory: \(inventory.sequences.count) emoji in \(Int(duration * 1000)) ms; missing from emoji264: \(missing.joined(separator: " "))")
@@ -70,6 +81,7 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testFontInventoryCoversEveryOlderList() throws {
+        try requireEmojiFont()
         let inventory = EmojiDataTests.sharedInventory.0
         for name in ["emoji", "emoji1014", "emoji1016", "emoji14", "emoji144"] {
             let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).txt")
@@ -81,6 +93,7 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testPanelKeepsEmoji264OrderOnThisSystem() throws {
+        try requireEmojiFont()
         let panel = EmojiPanel.build(ordering: .bundled, inventory: EmojiDataTests.sharedInventory.0)
         let lists = try emoji264()
         for (index, list) in lists.enumerated() {
@@ -155,7 +168,8 @@ final class EmojiDataTests: XCTestCase {
         XCTAssertEqual(cached.panel(), expected)
     }
 
-    func testExplicitlyOrderedSkinTonesStayInThePanel() {
+    func testExplicitlyOrderedSkinTonesStayInThePanel() throws {
+        try requireEmojiFont()
         let order = EmojiOrdering(version: 1, categories: [["👍🏿", "👩🏽‍🚀"], [], [], [], [], [], [], []], excluded: ["👍"])
         let inventory = EmojiPanelStore.enumerateFont(order, panelOnly: false)
         let filtered = EmojiPanelStore.enumerateFont(order, panelOnly: true)
@@ -198,12 +212,12 @@ final class EmojiDataTests: XCTestCase {
         var warm: TimeInterval = 0
         DispatchQueue.global(qos: .utility).async {
             onMain = Thread.isMainThread
-            var start = CFAbsoluteTimeGetCurrent()
+            var start = Date()
             _ = store.panel()
-            cold = CFAbsoluteTimeGetCurrent() - start
-            start = CFAbsoluteTimeGetCurrent()
+            cold = Date().timeIntervalSince(start)
+            start = Date()
             _ = EmojiPanelStore(directory: directory).panel()
-            warm = CFAbsoluteTimeGetCurrent() - start
+            warm = Date().timeIntervalSince(start)
             done.fulfill()
         }
         wait(for: [done], timeout: 30)

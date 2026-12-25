@@ -16,13 +16,16 @@ public func confirmLockdownDestructiveAction(for window: PlatformWindow, scope: 
 }
 
 public func confirmLockdownDestructiveActionSignal(for window: PlatformWindow, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String) -> Signal<Bool, NoError> {
-    return Signal { subscriber in
+    lockdownAnswer { confirmLockdownDestructiveAction(for: window, scope: scope, title: title, information: information, action: action, completion: $0) }
+}
+
+func lockdownAnswer(_ ask: @escaping (@escaping (Bool) -> Void) -> Void) -> Signal<Bool, NoError> {
+    Signal { subscriber in
         let cancelled = Atomic(value: false)
-        confirmLockdownDestructiveAction(for: window, scope: scope, title: title, information: information, action: action) { confirmed in
-            if !cancelled.with({ $0 }) {
-                subscriber.putNext(confirmed)
-                subscriber.putCompletion()
-            }
+        ask { confirmed in
+            guard !cancelled.with({ $0 }) else { return }
+            subscriber.putNext(confirmed)
+            subscriber.putCompletion()
         }
         return ActionDisposable { _ = cancelled.swap(true) }
     } |> runOn(.mainQueue())

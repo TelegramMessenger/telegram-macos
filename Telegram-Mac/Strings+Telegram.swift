@@ -15,7 +15,6 @@ enum L {
         static var buttonOKUpdateApp: String { Localization.translate(key: "Alert.ButtonOK.UpdateApp", hash: 0x2731c5a995bf6428) }
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
         static var learnMore: String { Localization.translate(key: "Alert.LearnMore", hash: 0x65c4288f70c31604) }
-        static var ok: String { Localization.translate(key: "Alert.OK", hash: 0xf1b518821c25c9c1) }
         static var privateChannelAccessError: String { Localization.translate(key: "Alert.PrivateChannel.AccessError", hash: 0xbb4b9c5890ba0d33) }
         static var userDoesntExists: String { Localization.translate(key: "Alert.UserDoesntExists", hash: 0x75a594bfff672fec) }
         static var view: String { Localization.translate(key: "Alert.View", hash: 0xe773290e296b5270) }
@@ -83,10 +82,6 @@ enum L {
         static var contextClearHistory: String { Localization.translate(key: "Chat.Context.ClearHistory", hash: 0xf1f0f1ac3ce3a0fa) }
         static var inputDelete: String { Localization.translate(key: "Chat.Input.Delete", hash: 0xb92f052b8888f7a0) }
         static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
-        static var sensitiveContent: String { Localization.translate(key: "Chat.SensitiveContent", hash: 0xc57f895fe65595d8) }
-        static var sensitiveContentConfirm: String { Localization.translate(key: "Chat.SensitiveContent.Confirm", hash: 0x1164ed2be26bc52f) }
-        static var sensitiveContentConfirmOk: String { Localization.translate(key: "Chat.SensitiveContent.Confirm.Ok", hash: 0x1394715fc7b34a15) }
-        static var sensitiveContentConfirmThird: String { Localization.translate(key: "Chat.SensitiveContent.Confirm.Third", hash: 0xe7fbe748f5ebf373) }
     }
 
     enum chatLink {
@@ -99,7 +94,6 @@ enum L {
         static var contextClearHistory: String { Localization.translate(key: "ChatList.Context.ClearHistory", hash: 0xf943e17e1dbbab67) }
         static var contextDelete: String { Localization.translate(key: "ChatList.Context.Delete", hash: 0xfcb8261c09f653b4) }
         static var contextLeaveGroup: String { Localization.translate(key: "ChatList.Context.LeaveGroup", hash: 0x98ab713aa319f07e) }
-        static var popoverConfirm: String { Localization.translate(key: "ChatList.Popover.Confirm", hash: 0x4298295afd57db9e) }
     }
 
     enum chatListUI {
@@ -113,10 +107,6 @@ enum L {
         static var sponsoredReportLearnMore: String { Localization.translate(key: "ChatMessage.Sponsored.Report.LearnMore", hash: 0xb38d3cbc8efea94e) }
         static var sponsoredReportOptionTitle: String { Localization.translate(key: "ChatMessage.Sponsored.Report.OptionTitle", hash: 0x19dee36f9c3efd68) }
         static var sponsoredReportSuccess: String { Localization.translate(key: "ChatMessage.Sponsored.Report.Success", hash: 0x091980adc5e34806) }
-    }
-
-    enum chatReaction {
-        static var starsDisabled: String { Localization.translate(key: "ChatReaction.StarsDisabled", hash: 0x08d664cd9b305e27) }
     }
 
     enum chatService {
@@ -169,10 +159,6 @@ enum L {
         static var withdrawSetupTwoStepAuth: String { Localization.translate(key: "Gift.Withdraw.SetupTwoStepAuth", hash: 0x9b8d7547c0ea11b5) }
         static func withdrawText(_ p1: String) -> String { Localization.translate(key: "Gift.Withdraw.Text", hash: 0xf709ff7f356cb7df, [p1]) }
         static var withdrawTitle: String { Localization.translate(key: "Gift.Withdraw.Title", hash: 0xe77791cb2bcb966e) }
-    }
-
-    enum giveaway {
-        static var starChooseRandomly: String { Localization.translate(key: "Giveaway.Star.ChooseRandomly", hash: 0x2255df47c892802d) }
     }
 
     enum group {
@@ -332,7 +318,6 @@ enum L {
         static func blockText(_ p1: String) -> String { Localization.translate(key: "PeerInfo.Block.Text", hash: 0x6f87fff58bf21adf, [p1]) }
         static var blockUser: String { Localization.translate(key: "PeerInfo.BlockUser", hash: 0x14bed85752394735) }
         static func confirmAddMembers1(_ p1: Int) -> String { Localization.translate(key: "PeerInfo.Confirm.AddMembers1_other", pluralHashes: .init(zeroHolder: 0x999aea324aa3a044, zero: 0x4a9a101c27b8c5ba, one: 0x0ef2dc8644343cbd, two: 0xacf036c3dec63bd9, few: 0xce6e687164bce8dc, many: 0x6975e32caf26181e, other: 0xb2d64c1d94bdf7d6), [p1]) }
-        static var confirmClear: String { Localization.translate(key: "PeerInfo.Confirm.Clear", hash: 0xa31e99ee9dfc7abf) }
         static var report: String { Localization.translate(key: "PeerInfo.Report", hash: 0x20d26e8d29a66f67) }
     }
 
@@ -384,7 +369,6 @@ enum L {
 
     enum story {
         static var errorNotExist: String { Localization.translate(key: "Story.Error.NotExist", hash: 0x7db027312392f5b6) }
-        static var repostToMy: String { Localization.translate(key: "Story.RepostToMy", hash: 0x048b001091267251) }
     }
 
     enum text {
@@ -409,10 +393,6 @@ enum L {
 
     enum unscoped {
         static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
-    }
-
-    enum voiceOver {
-        static var commonStars: String { Localization.translate(key: "VoiceOver.Common.Stars", hash: 0xc152b814d0e17735) }
     }
 
     enum wallet {

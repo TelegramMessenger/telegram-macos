@@ -18,51 +18,6 @@ private func makePhoto(id: Int64) -> TelegramMediaImage {
 }
 
 extension ChatHistoryMediaModeTests {
-    func testComposerAccessoriesReuseMeasuredLinesAndRetireReplacedHosts() throws {
-        try cardContext { context, peer, _ in
-            let message = cardMessage(id: 350, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedText("مرحبا 😀 " + String(repeating: "message ", count: 8))
-            let url = "https://example.com/very-long-page-name"
-            let link = ChatInputAccessoryPreview(.link(TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Pending(0, url)), url), context: context)
-            let models: [ChatAccessoryModel] = [
-                ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message, forceClassic: true, usesHistoryText: true),
-                ChatInputAccessoryPreview(.edit(message), context: context),
-                ChatInputAccessoryPreview(.forward([message], false), context: context),
-                link,
-                ChatInputAccessoryPreview(.suggest(.init(amount: nil, date: nil, mode: .new)), context: context)
-            ]
-            let host = ChatInputAccessoryHostText()
-            var previous: [String] = []
-            for model in models {
-                for (width, palette) in [(CGFloat(128), LoomTheme.light.identity), (CGFloat(620), LoomTheme.dark.identity)] {
-                    model.measureSize(width)
-                    let header = try XCTUnwrap(model.measuredHistoryHeader), body = try XCTUnwrap(model.measuredHistoryMessage)
-                    host.begin()
-                    let content = ChatInputAccessoryLoomContent.make(model, scale: 2, hostText: host, palette: palette)
-                    host.publish()
-                    guard case let .record(record) = content.value else { return XCTFail() }
-                    XCTAssertTrue(previous.allSatisfy { LoomHostText.shared.entry($0) == nil })
-                    previous = []
-                    for (key, field) in [("header", header), ("message", body)] {
-                        guard case let .record(span)? = record[key]?.asList?.first else { return XCTFail() }
-                        if let id = span["host"]?.asString {
-                            let registered = try XCTUnwrap(LoomHostText.shared.entry(id))
-                            XCTAssertEqual(registered.layout.paletteIdentity, palette)
-                            XCTAssertTrue(registered.layout.lines.first === field.layout.lines.first?.line)
-                            XCTAssertEqual(registered.layout.size.width, CGFloat(try XCTUnwrap(record[key + "W"]?.asDouble)))
-                            previous.append(id)
-                        } else {
-                            XCTAssertEqual(key, "message")
-                        }
-                    }
-                    XCTAssertFalse(previous.isEmpty)
-                    if model === link { XCTAssertEqual(previous.count, 2); XCTAssertEqual(body.layout.isTruncated, width <= 128) }
-                }
-            }
-            host.begin(); host.publish()
-            XCTAssertTrue(previous.allSatisfy { LoomHostText.shared.entry($0) == nil })
-        }
-    }
-
     func testLoomReplyThumbnailsAndCachedMeasureMatchFreshAcrossWidthsAndScripts() throws {
         installChatDrawnRowsHooksIfNeeded()
         let context = try sharedCardAccount()

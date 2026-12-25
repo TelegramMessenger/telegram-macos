@@ -8,6 +8,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import WalletContext
+import WalletRules
 @testable import WalletUI
 
 final class WalletLoomScreensTests: WalletUITestCase {

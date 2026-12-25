@@ -1,37 +1,64 @@
+import motion
+
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta height = 50
 meta widthState = "width"
 meta heightState = "height"
+meta keepsTimers = true
 
 state width = 380
 state height = 50
 state embedded = false
 state fill = ""
 state ink = ""
+state shown = false
+state inside = false
+state run = 0
+
+on present(value, within, animated) {
+    shown = value
+    inside = within
+    run = animated ? run + 1 : 0
+    if !value {
+        let closing = run
+        if animated { after(0.2) { if run == closing && !shown { emit("hidden") } } } else { emit("hidden") }
+    }
+}
+
+func frames() = map(range(61), i => i / 60 * 0.4)
+func dropIn(t) = -10 * motion.springRemaining(0.5 * t / 0.4, sqrt(1000 / 3), 500 / (2 * sqrt(3000)))
+func shifts() = inside ? (shown ? map(frames(), t => dropIn(t)) : []) : (shown ? [-height, 0] : [0, -height])
+func fades() = !inside ? [] : (shown ? map(frames(), t => motion.ease(min(1, t / 0.2), "easeOut")) : [1, 0])
+func sampled() = inside && shown
 
 func cancelIcon() = "icon.modalClose"
 func cancelSize() = imageSize(cancelIcon()) ?? [15, 15]
 func fieldWidth() = max(0, width - 30 - cancelSize()[0])
 
-RoundedFill(color: fill != "" ? fill : "background", radius: embedded ? height / 2 : 0) {
-    ZStack(alignment: .topLeading) {
-        ZStack {}.frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
-        let size = cancelSize()
-        let x = fieldWidth() + 20
-        let y = round((height - size[1]) / 2)
-        if ink != "" {
-            IconButtonFrame(image: cancelIcon(), enabled: true, selected: false) {
-                TintedIcon(name: cancelIcon(), ink: ink)
-            }.frame(width: size[0], height: size[1]).margin(leading: x, top: y)
-                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("cancel") }.id("cancel")
-        } else {
-            ImageButton(image: cancelIcon(), width: size[0], height: size[1], hardImage: true, animated: false)
-                .margin(leading: x, top: y).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("cancel") }.id("cancel")
-        }
-        if !embedded {
-            VStack(spacing: 0) { Spacer(); Separator().id("separator") }.fillWidth().fillHeight()
-        }
+ZStack {
+    RoundedFill(color: fill != "" ? fill : "background", radius: embedded ? height / 2 : 0) {
+        ZStack(alignment: .topLeading) {
+            Media("search.field").frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
+            let size = cancelSize()
+            let x = fieldWidth() + 20
+            let y = round((height - size[1]) / 2)
+            if ink != "" {
+                IconButtonFrame(image: cancelIcon(), enabled: true, selected: false) {
+                    TintedIcon(name: cancelIcon(), ink: ink)
+                }.frame(width: size[0], height: size[1]).margin(leading: x, top: y)
+                    .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("cancel") }.id("cancel")
+            } else {
+                ImageButton(image: cancelIcon(), width: size[0], height: size[1], hardImage: true, animated: false)
+                    .margin(leading: x, top: y).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("cancel") }.id("cancel")
+            }
+            if !embedded {
+                VStack(spacing: 0) { Spacer(); Separator().id("separator") }.fillWidth().fillHeight()
+            }
+        }.fillWidth().fillHeight()
     }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()
+    .opacity(shown || !inside ? 1 : 0)
+    .offset(y: shown || inside ? 0 : -height)
+    .keyframes(y: run > 0 ? shifts() : [], opacity: run > 0 ? fades() : [], duration: sampled() ? 0.4 : 0.2, curve: sampled() ? "linear" : "easeOut", restart: run)

@@ -171,8 +171,7 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             if data.isIncoming {
                 ChatNavigationHooks.shared.openPhotoEditor(context, data.image)
             } else {
-                ChatCompactRowsHooks.shared.showChatGallery(context, message, nil, nil, .alone, interaction.mode, interaction.chatLocation, nil,
-                                interaction.presentation.cachedData, interaction.captureAnalyticsContext())
+                interaction.openGallery(message)
             }
         case let .setTheme(data):
             if data.gift.flags.contains(.isBurned) {

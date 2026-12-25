@@ -299,6 +299,24 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         return TelegramThemeHooks.shared.image(.iconPremiumLock)
     }
 
+    public func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+        guard let editor = view.editorMount.view as? LoomView else { return false }
+        func row(_ item: PlatformTextMenuItem) -> ContextMenuItem {
+            guard !item.isSeparator else { return ContextMenuItem.separator() }
+            let row = ContextMenuItem(item.title, handler: item.action.map { action in { [weak self] in self?.view.performEditorAction(action) } }, state: item.isChecked == true ? .on : nil)
+            row.templateImage = item.icon as? LoomImage
+            guard !item.children.isEmpty else { return row }
+            let menu = LoomMenuHost()
+            menu.items = item.children.map(row(_:))
+            row.documentSubmenu = menu
+            return row
+        }
+        let titles: [PlatformTextCommand.Kind: String] = [.cut: L.richTextEditor.menuCut, .copy: L.richTextEditor.menuCopy, .paste: L.richTextEditor.menuPaste, .selectAll: L.richTextEditor.menuSelectAll]
+        let edits = commands.map { command in ContextMenuItem(titles[command.kind] ?? "", handler: command.perform) }
+        editor.showMenu(edits + items.flatMap { [ContextMenuItem.separator(), row($0)] }, event: event)
+        return true
+    }
+
     public func inputTextTranslateSelected() {
         guard let context = self.context, let window = inputWindow else { return }
 
@@ -392,7 +410,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             }
 
             let existingDate = self.interactions.presentation.fragment(in: range).attributes.compactMap { attribute -> (Int, Int32)? in
-                if case let .date(range, date) = attribute { return (range.lowerBound, date) }
+                if case let .date(range, date, _) = attribute { return (range.lowerBound, date) }
                 return nil
             }.max { $0.0 < $1.0 }?.1
 
@@ -607,7 +625,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public func updateLayout(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(view: scrollView, frame: frame)
+        LoomViewSlot(scrollView).move(to: frame, curve: transition.curve)
         view.updateLayout(size: frame.size, textHeight: textHeight, transition: transition)
     }
     

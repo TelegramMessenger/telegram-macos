@@ -67,7 +67,7 @@ final class ThemeDissolveTests: XCTestCase {
         XCTAssertNotNil(ThemeDissolveRun.alignedSnapshot(image, for: window))
     }
 
-    func testTheOverlayHoldsTheSnapshotOverTheWindowUntilTheEffectShowsThenDissolvesAndLeaves() throws {
+    func testTheOverlayHoldsTheSnapshotOverTheWindowThroughAStallUntilTheEffectShowsThenDissolvesAndLeaves() throws {
         let (window, view) = try dissolveWindow(size: CGSize(width: 64, height: 48))
         defer { ThemeDissolve.cancel(in: window) }
         window.orderFront(nil)
@@ -81,6 +81,7 @@ final class ThemeDissolveTests: XCTestCase {
         XCTAssertNotNil(run.host.element(id: "effect"))
         XCTAssertNotNil(run.host.element(id: "still"))
         run.reveal()
+        Thread.sleep(forTimeInterval: ThemeDissolveRun.longestWait + 0.2)
         let shown = Date(timeIntervalSinceNow: ThemeDissolveRun.longestWait)
         while run.host.value(of: "covered") == .bool(true), Date() < shown { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
         XCTAssertEqual(run.host.value(of: "covered"), .bool(false))

@@ -26,7 +26,7 @@ final class RemoteWidgetDestructionTests: XCTestCase {
 
     func testDestroyReleasesShownSurfaceAndClearsContentWithoutAnimation() throws {
         let renderer = makeRenderer()
-        let view = try XCTUnwrap(renderer.view as? RemoteWidgetView)
+        let content = try XCTUnwrap(renderer.host.compositingSurface?.childSurfaces.first?.nativeLayer)
         weak var shown: IOSurface?
         autoreleasepool {
             let surface = makeSurface()
@@ -35,20 +35,20 @@ final class RemoteWidgetDestructionTests: XCTestCase {
             renderer.receiver.frame(1, slot: 0, width: 32, height: 32, top: 0, sizes: 0)
             drain(until: { renderer.framesShown == 1 })
             XCTAssertTrue(renderer.shownSurface === surface)
-            XCTAssertNotNil(view.content.contents)
+            XCTAssertNotNil(content.contents)
         }
         let action = CountingAction()
-        view.content.actions = ["contents": action]
+        content.actions = ["contents": action]
         renderer.destroy()
         XCTAssertNil(renderer.shownSurface)
-        XCTAssertNil(view.content.contents)
+        XCTAssertNil(content.contents)
         XCTAssertNil(renderer.snapshot())
         XCTAssertEqual(action.runs, 0)
         CATransaction.flush()
         drain(until: { shown == nil })
         XCTAssertNil(shown)
         renderer.destroy()
-        XCTAssertNil(view.content.contents)
+        XCTAssertNil(content.contents)
     }
 
     func testDestroyDropsPendingAndLateSurfaces() throws {
@@ -78,7 +78,7 @@ final class RemoteWidgetDestructionTests: XCTestCase {
         let renderer = makeRenderer()
         defer { renderer.destroy() }
         let surface = makeSurface()
-        let view = try XCTUnwrap(renderer.view as? RemoteWidgetView)
+        let content = try XCTUnwrap(renderer.host.compositingSurface?.childSurfaces.first?.nativeLayer)
         renderer.receiver.surface(0, surface: surface)
         renderer.receiver.frame(1, slot: 0, width: 32, height: 32, top: 0, sizes: 0)
         drain(until: { renderer.framesShown == 1 })
@@ -86,12 +86,18 @@ final class RemoteWidgetDestructionTests: XCTestCase {
         drain(until: { renderer.surfaceResets == 1 })
         XCTAssertEqual(renderer.heldSurfaces, 0)
         XCTAssertTrue(renderer.shownSurface === surface)
-        XCTAssertTrue((view.content.contents as? IOSurface) === surface)
+        XCTAssertTrue((content.contents as? IOSurface) === surface)
         renderer.setVisible(false)
         renderer.setVisible(true)
         XCTAssertTrue(renderer.shownSurface === surface)
-        XCTAssertTrue((view.content.contents as? IOSurface) === surface)
+        XCTAssertTrue((content.contents as? IOSurface) === surface)
         XCTAssertNotNil(renderer.snapshot())
+        var answers = 0
+        renderer.snapshot { image in
+            XCTAssertNotNil(image)
+            answers += 1
+        }
+        XCTAssertEqual(answers, 1)
     }
 
     func testCoalescingOrderProtectsSurfaceIdentityAndReleasesReplaced() throws {

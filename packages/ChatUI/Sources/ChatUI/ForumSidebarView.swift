@@ -5,7 +5,6 @@ import ChatHistoryModel
 import Foundation
 import InputDataUI
 import TelegramCore
-import TelegramTheme
 import TelegramContext
 import Postbox
 
@@ -84,10 +83,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
             case .attachment(nil): break
             }
         }
-        rows?.updateLocalizationAndTheme(theme: appAppearance.presentation)
     }
-
-    func pageThemeChanged(_ theme: PresentationTheme) { if page?.isLoaded() == true { rows?.updateLocalizationAndTheme(theme: theme) } }
 
     private var acceptsShortcut: Bool { !LoomModals.has(in: context.window) && !LoomMenuPresenter.isShown }
 
@@ -97,13 +93,13 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
 
     private func installShortcuts() {
         guard let page else { return }
-        context.window.set(handler: { [weak self] _ in self?.key("escape") ?? .rejected }, with: page, for: .Escape, priority: .supreme)
+        context.window.set(.Escape, nil, with: page, priority: .supreme) { [weak self] _ in self?.key("escape") ?? .rejected }
         context.window.set(shortcut: "quick_search", with: page, priority: .high) { [weak self] _ in
             guard let self, self.acceptsShortcut else { return .rejected }
             self.page?.handle("focusSearch")
             return .invoked
         }
-        context.window.set(handler: { [weak self] _ in self?.key("return") ?? .rejected }, with: page, for: .Return, priority: .modal, modifierFlags: [])
+        context.window.set(.Return, [], with: page, priority: .modal) { [weak self] _ in self?.key("return") ?? .rejected }
     }
 
     func update(owner: ChatController<Context>, items: [EngineChatList.Item], selected: Int64?, title: String, kind: ChatSidebarKind, parent: EngineRenderedPeer) {

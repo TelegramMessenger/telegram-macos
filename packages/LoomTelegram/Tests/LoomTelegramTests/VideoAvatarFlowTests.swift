@@ -69,7 +69,7 @@ final class VideoAvatarFlowTests: XCTestCase {
 
         try flow.pointer("timeline", "down", x: 5)
         try flow.pointer("timeline", "drag", x: 150.14)
-        XCTAssertEqual(flow.number("rangeStart"), 0)
+        XCTAssertEqual(flow.number("rangeStart"), 0.4, accuracy: 0.00001)
         try flow.pointer("timeline", "drag", x: 40.4)
         XCTAssertEqual(flow.number("rangeStart"), 0.1, accuracy: 0.00001)
         flow.assertPlayback(start: 0.1, end: 0.45, position: 0.1, playing: false)

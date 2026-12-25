@@ -44,62 +44,6 @@ class LintSwiftSizeTests(unittest.TestCase):
             self.assertEqual(report["total"], 1)
             self.assertEqual(report["units"], baseline["units"])
 
-    def test_locked_folder_only_shrinks_even_when_its_unit_is_allowed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root, folder = Path(directory), "tools/portable-client/Hosts/ClientApp"
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-            source, neighbour = root / folder / "Screen.swift", root / (folder + "Tests") / "ScreenTests.swift"
-            for path, lines in ((source, 3), (neighbour, 1)):
-                path.parent.mkdir(parents=True)
-                path.write_bytes(b"let a = 1\n" * lines)
-            allowed = {name: "Test" for name in ("tools/portable-client", folder)}
-            (root / "tools/lint-swift-size.allow.json").write_text(json.dumps(allowed))
-            baseline = root / "tools/lint-swift-size.baseline.json"
-            baseline.write_text(json.dumps({"locked": {folder: 3}}))
-
-            def run(*options):
-                return subprocess.run([sys.executable, "-B", str(TOOL), *options], cwd=root, capture_output=True, text=True)
-
-            def write(path, lines):
-                path.write_bytes(b"let a = 1\n" * lines)
-
-            def ceiling():
-                return json.loads(baseline.read_text())["locked"]
-
-            self.assertEqual(run("--update-baseline").returncode, 0)
-            self.assertEqual(ceiling(), {folder: 3})
-            self.assertEqual(run("--ci").returncode, 0)
-            write(source, 4)
-            write(neighbour, 0)
-            result = run("--ci")
-            self.assertEqual(result.returncode, 1)
-            self.assertIn(f"{folder} has 4 lines, its ceiling is 3", result.stderr)
-            self.assertIn("link the package and use its code, or move the shared logic into a package", result.stderr)
-            self.assertNotIn("the total grew", result.stderr)
-            run("--update-baseline")
-            self.assertEqual(ceiling(), {folder: 3})
-            write(source, 2)
-            run("--update-baseline")
-            self.assertEqual(ceiling(), {folder: 2})
-            write(neighbour, 9)
-            self.assertNotIn("Hosts", run("--ci").stderr)
-            write(neighbour, 0)
-            self.assertEqual(run("--ci").returncode, 0)
-            moved = root / "tools/portable-client/Hosts/ClientScreens/Screen.swift"
-            moved.parent.mkdir()
-            source.rename(moved)
-            run("--update-baseline")
-            result = run("--ci")
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("tools/portable-client/Hosts/ClientScreens is new", result.stderr)
-            moved.rename(source)
-            baseline.write_text(json.dumps({**json.loads(baseline.read_text()), "locked": {folder: 2}}))
-            self.assertEqual(run("--ci").returncode, 0)
-            unlocked = json.loads(baseline.read_text())
-            del unlocked["locked"]
-            baseline.write_text(json.dumps(unlocked))
-            self.assertEqual(run("--ci").returncode, 1)
-
     def test_non_ascii_checkout_root(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "Проект"

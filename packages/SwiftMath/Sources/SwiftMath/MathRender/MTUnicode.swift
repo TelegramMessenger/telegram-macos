@@ -56,7 +56,7 @@ struct UnicodeSymbol {
 
 extension Character {
     
-    var utf32Char: UInt32 { self.unicodeScalars.map { $0.value }.reduce(0, +) }
+    var utf32Char: UInt32 { self.unicodeScalars.dropFirst().isEmpty ? self.unicodeScalars[self.unicodeScalars.startIndex].value : 0 }
     var isLowerEnglish : Bool { self >= "a" && self <= "z" }
     var isUpperEnglish : Bool { self >= "A" && self <= "Z" }
     var isNumber : Bool { self >= "0" && self <= "9" }

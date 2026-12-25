@@ -1,7 +1,7 @@
 import TelegramCore; import ChatCore; import InputDataUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomAppKit
 import LoomUI
 import AppKit
 import FeatureScreensUI
@@ -11,6 +11,8 @@ import EntertainmentUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+
+extension AccountContext { var window: Window { hostWindow as! Window } }
 
 private func installAccountWindowContent(on window: Window) {
     guard let nativeContent = window.contentView else { return }

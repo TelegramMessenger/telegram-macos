@@ -1,6 +1,6 @@
 import AppAnalytics
 import Foundation
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import Colors
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -111,7 +111,10 @@ public extension LoomScreens {
     }
 
     private static func registeredController(_ id: String, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value], native: [String: Any], trust: LoomTrust, onResult: ((Value) -> Void)?, onClose: (() -> Void)?) -> LoomPresentable? {
-        guard let entry = LoomScreenRegistry.entry(id, trust: trust) else { return nil }
+        guard let entry = LoomScreenRegistry.entry(id, trust: trust) else {
+            LoomScreenConfiguration.missingScreen(id)
+            return nil
+        }
         if entry.isDownloaded, LoomDownloadedScreens.refusal(id, source: entry.source, libraries: { environment.context.libraries }) != nil { return nil }
         guard let config = entry.configuration(LoomScreenArguments(environment: environment, account: account, state: state, native: native)) else { return nil }
         let hosts = config.hosts, resultHandlers = [config.onResult, onResult].compactMap { $0 }, closeHandlers = [config.onClose, onClose].compactMap { $0 }
@@ -150,12 +153,12 @@ public extension LoomScreens {
     }
 
     @discardableResult
-    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: Window? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
+    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: PlatformWindow? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
         open(id, context: context, state: state, native: native, presentation: presentation, trust: trust, navigation: navigation, window: window, style: style, source: source, onClose: nil, onResult: onResult)
     }
 
     @discardableResult
-    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: Window? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onClose: (() -> Void)?, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
+    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: PlatformWindow? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onClose: (() -> Void)?, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
         guard let controller = controller(id, context: context, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose) else { return nil }
         if presentation == .automatic, navigation == nil || navigation?.chromePlacement != nil, !(controller is ModalPresentable), let host = controller as? LoomScreenHost,
            LoomSkinHost.present(id, controller: host, in: context.window) { return controller }

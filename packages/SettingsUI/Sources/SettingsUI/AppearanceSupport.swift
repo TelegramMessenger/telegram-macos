@@ -133,44 +133,6 @@ func sendThemeModeSystem() {
     Analytics.shared.send(AnalyticsEvents.settingsChange(.appearanceThemeMode(.system)))
 }
 
-extension ThemePaletteSettings {
-    func updatingDefaultTheme(_ defaultTheme: DefaultTheme, isDark: Bool) -> ThemePaletteSettings {
-        isDark ? withUpdatedDefaultDark(defaultTheme) : withUpdatedDefaultDay(defaultTheme)
-    }
-
-    func selectingLocalPalette(_ palette: ColorPalette) -> ThemePaletteSettings {
-        withUpdatedPalette(palette).withUpdatedCloudTheme(nil)
-            .updatingDefaultTheme(DefaultTheme(local: palette.parent, cloud: nil), isDark: palette.isDark)
-            .installDefaultWallpaper().installDefaultAccent()
-            .withUpdatedDefaultIsDark(palette.isDark).withSavedAssociatedTheme()
-    }
-
-    func selectingCloudTheme(_ cloud: TelegramTheme, palette: ColorPalette, wallpaper: AssociatedWallpaper, isDark: Bool? = nil) -> ThemePaletteSettings {
-        let dark = isDark ?? palette.isDark
-        let defaultTheme = DefaultTheme(local: palette.parent, cloud: DefaultCloudTheme(cloud: cloud, palette: palette, wallpaper: wallpaper))
-        return withUpdatedPalette(palette).withUpdatedCloudTheme(cloud)
-            .updatingDefaultTheme(defaultTheme, isDark: dark)
-            .withUpdatedDefaultIsDark(dark)
-    }
-
-    func restoringLocalPalette() -> ThemePaletteSettings {
-        let settings = withUpdatedCloudTheme(nil).withUpdatedToDefault(dark: defaultIsDark, onlyLocal: true)
-        return settings.updatingDefaultTheme(DefaultTheme(local: settings.palette.parent, cloud: nil), isDark: settings.defaultIsDark)
-            .withSavedAssociatedTheme()
-    }
-
-    func resettingToDefaults() -> ThemePaletteSettings {
-        let builtin: TelegramBuiltinTheme = defaultIsDark ? .nightAccent : .dayClassic
-        let accent = defaultIsDark ? nightAccentPalette.accent : dayClassicPalette.accent
-        let base = palette.parent.palette.isDark == palette.isDark ? palette.parent.palette : builtin.palette
-        return withUpdatedPalette(base, selecting: false)
-            .updatingDefaultTheme(DefaultTheme(local: builtin, cloud: nil), isDark: defaultIsDark)
-            .saveDefaultAccent(color: PaletteAccentColor(accent))
-            .installDefaultAccent().withUpdatedCloudTheme(nil)
-            .installDefaultWallpaper()
-    }
-}
-
 enum AccentTint {
     static func hex(_ color: PlatformColor) -> Value {
         .string(LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true))

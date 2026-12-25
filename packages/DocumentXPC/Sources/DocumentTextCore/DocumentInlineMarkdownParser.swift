@@ -150,7 +150,7 @@ public enum DocumentInlineMarkdownParser {
             i += 1
         }
 
-        let text = String(utf16CodeUnits: out, count: out.count)
+        let text = String(decoding: out, as: UTF16.self)
         let takenCount = entities.count
         let lastCloser = arriving ? out.lastIndex(of: 41) ?? -1 : -1
         for match in TextDetector.matches(in: text, links: true, phoneNumbers: false) {

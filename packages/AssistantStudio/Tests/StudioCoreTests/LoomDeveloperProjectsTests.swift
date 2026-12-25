@@ -64,6 +64,19 @@ final class LoomDeveloperProjectsTests: XCTestCase {
         XCTAssertThrowsError(try projects.restore(trashed: trashed, to: copy.folder))
     }
 
+    func testTheManifestThatWasReadLastStaysInMemory() throws {
+        let folders = try (0 ..< 200).map { index -> String in
+            let folder = projects.projectsFolder.appendingPathComponent("timer-\(index)", isDirectory: true).standardizedFileURL
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try manifest.write(to: folder.appendingPathComponent("plugin.json"))
+            return folder.path
+        }
+        for folder in folders { XCTAssertEqual(projects.project(folder)?.name, "Timer") }
+        let decoded = metadata.decoded
+        for _ in 0 ..< 3 { XCTAssertEqual(projects.project(folders[199])?.name, "Timer") }
+        XCTAssertEqual(metadata.decoded, decoded)
+    }
+
     func testFilesStayInsideTheProject() throws {
         let project = try projects.create(kind: "empty", name: "Files")
         for path in ["../escape.loom", "/etc/passwd", "documents/../plugin.json", "documents/.hidden.loom", "assets/tool.sh", "documents/main.loomb"] {
@@ -163,6 +176,13 @@ final class LoomDeveloperProjectsTests: XCTestCase {
         for folder in [try XCTUnwrap(root), projects.root, projects.projectsFolder, URL(fileURLWithPath: "/"), FileManager.default.homeDirectoryForCurrentUser, root.appendingPathComponent("missing")] {
             XCTAssertThrowsError(try projects.toolFolder(folder), folder.path)
         }
+        #if os(Windows)
+        let drive = String(root.path.prefix(3))
+        XCTAssertTrue(drive.hasSuffix(":/"), drive)
+        for path in [drive, projects.projectsFolder.path.uppercased(), FileManager.default.homeDirectoryForCurrentUser.path.uppercased()] {
+            XCTAssertThrowsError(try projects.toolFolder(URL(fileURLWithPath: path, isDirectory: true)), path)
+        }
+        #endif
         let project = try projects.create(kind: "empty", name: "Manual")
         let damaged = Data("unreadable".utf8)
         let settings = projects.root.appendingPathComponent("run-settings.json")

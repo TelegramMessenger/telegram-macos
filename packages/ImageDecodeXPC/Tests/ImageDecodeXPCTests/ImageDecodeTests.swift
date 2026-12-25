@@ -2,12 +2,11 @@ import XCTest
 import AppKit
 import ImageIO
 import IOSurface
-import libwebp
 import zlib
 import BoundedMemory
+import PlatformImageMac
 import PlatformRasterMac
 import ImageDecodeCore
-import ImageDecodeNative
 import ImageDecodeTransportNative
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
@@ -202,7 +201,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
     }
 
     func testImageIOAndWebPProbeIncrementalAndOrientedMatchLocalPixels() throws {
-        let inputs = [try encoded(), try encoded("public.jpeg"), try XCTUnwrap(convertToWebP(try makeBitmap(width: 512, overlay: true), 90))]
+        let inputs = [try encoded(), try encoded("public.jpeg"), try makeWebP(try makeBitmap(width: 512, overlay: true))]
         for data in inputs {
             let options = ImageDecodeOptions(maxPixelSize: 64)
             let local = try XCTUnwrap(ImageDecodeEngine.reply(data, options: options))

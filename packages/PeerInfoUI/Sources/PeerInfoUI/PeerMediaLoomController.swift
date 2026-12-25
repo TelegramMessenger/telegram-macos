@@ -15,7 +15,7 @@ public func savedMediaDirectory<Context: AccountContextProtocol>(context: Contex
     })
 }
 
-public func pushPeerMediaLoomMyStories<Context: AccountContextProtocol>(context: Context) {
+func pushPeerMediaLoomMyStories<Context: AccountContextProtocol>(context: Context) {
     PeerMediaPages<Context>.pushMyStories(context: context)
 }
 

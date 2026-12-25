@@ -258,6 +258,7 @@ public extension PlatformInputEvent {
 
 public protocol PlatformInput: AnyObject {
     var keyboardLanguages: [String] { get }
+    var typingLanguages: [String] { get }
     var keyboardLanguage: String? { get }
     var keyboardSelectionDidChange: Notification.Name { get }
     var idleTime: TimeInterval { get }
@@ -286,10 +287,11 @@ public extension PlatformInput {
 }
 
 public extension PlatformInput {
+    var typingLanguages: [String] { keyboardLanguages }
     var interactionIdleTime: TimeInterval { idleTime }
     var hardwareClickOrKeyIdleTime: TimeInterval { .infinity }
     var keyboardLocale: String {
-        keyboardLanguage.map { language in Locale.current.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
+        keyboardLanguage.map { language in SystemLanguage.formats.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
     }
 }
 

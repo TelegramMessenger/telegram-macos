@@ -2,6 +2,7 @@ import Foundation
 import AppAnalytics
 import ChatModeTypes
 import InAppSettings
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import PlatformServices; import Colors
@@ -206,11 +207,11 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
 
     private func openLink(_ target: String) -> Bool {
         guard target.hasPrefix("status:"), let offset = Int(target.dropFirst(7)),
-              let link = AppActions.perform(.messageEntityLink, context, (premiumConfiguration.statusEntities, premiumConfiguration.status, offset, { [weak self] peerId, _, _, action in
+              let link = context.link(in: premiumConfiguration.status, premiumConfiguration.statusEntities.filter { $0.range.lowerBound == offset }, at: offset, openPeer: { [weak self] peerId, _, _, action in
                   self?.openInfo(peerId, action)
-              })) ?? nil else { return false }
+              }) else { return false }
         openedChat = false
-        LinkHooks.shared.globalLinkExecutor().processURL(link)
+        LinkHooks.shared.openLink(link)
         return openedChat
     }
 
@@ -243,7 +244,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         guard let controller = pageController else { return }
         pageController = nil
         controller.viewWillDisappear(animated)
-        controller.window?.removeAllHandlers(for: controller)
+        (controller.hostWindow as? HandlerWindow)?.removeAllHandlers(for: controller)
     }
 
     private func option(for months: Int?) -> PremiumPromoConfiguration.PremiumProductOption? {

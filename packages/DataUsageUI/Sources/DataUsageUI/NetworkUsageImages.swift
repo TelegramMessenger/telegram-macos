@@ -1,3 +1,4 @@
+import InputDataUI
 import Foundation; import LoomCore
 import TelegramTheme
 import LoomUI
@@ -31,12 +32,12 @@ enum NetworkUsageCategory: String, CaseIterable {
 }
 
 public enum NetworkUsageLoomImages {
-    public static func named(_ presentation: TelegramPresentationTheme, flipRows: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
+    public static func named(_ presentation: TelegramPresentationTheme) -> [String: () -> LoomPixelImage?] {
         let colors = presentation.colors
         let icons = presentation.icons
         var images: [String: () -> LoomPixelImage?] = [:]
         for category in NetworkUsageCategory.allCases {
-            images["icon.networkUsage." + category.rawValue] = { flipRows(category.icon) }
+            images["icon.networkUsage." + category.rawValue] = { TelegramLoomImages.flipped(category.icon) }
             images["icon.networkUsage.particle." + category.rawValue] = { category.particle }
         }
         images["icon.networkUsage.sent"] = { TelegramVectorIcons.named("Icon_Bytes_Sent")?.cgImage(scale: System.backingScale) }

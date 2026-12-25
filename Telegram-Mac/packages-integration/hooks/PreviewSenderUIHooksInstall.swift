@@ -470,7 +470,7 @@ func installPreviewSenderChatHooks() {
         let aboveText = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, presentation: resolvedTheme, openPremium: openPremium)
 
         let rect = CGRect(x: 0, y: 0, width: w_width, height: 40 + 20 + aboveText.frame.height + 4)
-        let panel = popupPanel(rect)
+        let panel = Hosts.current.popupPanel(rect, holding: nil)
 
         let reveal: (StickerFrameSource) -> Void = { view in
             ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selectedItems.map { .init(source: $0.source, style: $0.type) }, react: { sticker, fromRect in

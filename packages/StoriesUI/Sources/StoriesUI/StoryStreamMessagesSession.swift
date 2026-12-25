@@ -1,5 +1,7 @@
+import FeatureNavigation
 import Foundation
 import Colors
+import PlatformServices
 import TelegramCore
 import Postbox
 import TelegramContext
@@ -39,7 +41,7 @@ final class StoryStreamSession {
         let runtime = screen.view.runtime
         let input: Value = .record([
             "messages": facts(state.messages, prefix: "ssm."), "pinned": facts(state.pinnedMessages, prefix: "ssf."),
-            "now": .int(Int(now)), "time": .double(ProcessInfo.processInfo.systemUptime), "animated": .bool(animated),
+            "now": .int(Int(now)), "time": .double(PlatformClock.now), "animated": .bool(animated),
             "minimum": call?.state?.messagesEnabled?.sendPaidMessagesStars.map { .int(Int($0)) } ?? .null,
             "me": .string(LoomPeerAvatars.name(call?.state?.myPeerId ?? arguments.context.peerId)),
             "top": .list((call?.messages?.topStars ?? []).map { .string($0.peerId.map(LoomPeerAvatars.name) ?? "") })
@@ -154,7 +156,7 @@ final class StoryStreamPreview: LoomScreenLibrary {
 
     func finish(_ result: Value) {
         guard case let .record(fields) = result, fields["topUp"]?.isTruthy == true, let amount = fields["amount"]?.asInt else { return }
-        StoriesHooks.shared.showStarsTopupPurchase(context, myPeer, Int64(amount), context.hostWindow)
+        context.showStars(.purchase(myPeer, Int64(amount)))
     }
 
     private func record(stars: Int64) -> Value {

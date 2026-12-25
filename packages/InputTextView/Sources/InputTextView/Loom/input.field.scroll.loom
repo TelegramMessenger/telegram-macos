@@ -1,0 +1,21 @@
+import scroll
+
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
+meta sensitive = true
+
+state contentHeight = 0
+state extent = nil
+
+on reveal(top, bottom) {
+    if extent {
+        let past = top < extent.y ? top - extent.y : max(0, bottom - extent.y - extent.height)
+        if past != 0 { scroll.toOffset("input-field-scroll", extent.y + past, false) }
+    }
+}
+
+ScrollView {
+    Media("input.field.editor").fillWidth().frame(height: contentHeight).pixelSnap(false).id("input-field-editor")
+}.geometry($extent).fillWidth().fillHeight().layoutDirection(.leftToRight).id("input-field-scroll")

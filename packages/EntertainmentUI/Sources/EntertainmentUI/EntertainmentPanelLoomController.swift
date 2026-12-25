@@ -11,7 +11,7 @@ class EntertainmentHostedPageControl: LoomHostProvider {
 
     init(hosting host: LoomHost, scroll: LoomView? = nil) {
         nativeHost = host
-        scroll?.onUnconsumedScrollWheel = { [weak self] in self?.swallows($0) == true }
+        scroll?.onUnconsumedScrollWheel = { [weak self] event in event.platformEvent.map { self?.swallows($0) == true } == true }
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}

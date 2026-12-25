@@ -173,7 +173,7 @@ enum ChatInputAttachMenu {
                     let picked = ChatInputRootPlanner.shared.resolve("attachmentChecklistPick", [.bool(context.isPremium)], document: nil)
                     switch picked["action"]?.asString {
                     case "premium":
-                        AppActions.perform(.featureShowPremiumBoardingPromptFromRegion, context, (context.window, .todo, true, nil, morphRegion))
+                        context.showPremium(.todo, features: true, from: .region(morphRegion))
                     case "checklist":
                         ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, morphRegion)
                     default: break
@@ -227,20 +227,15 @@ extension ChatInteraction {
 final class ChatInputAttachModel {
     let chatInteraction: ChatInteraction
     let icon, ai: ChatInputPartScreen
-    let width: CGFloat
     var onMorphHoldChange: ((Bool) -> Void)?
     private let glassDrag = ChatInputGlassDrag()
 
-    var isHidden = false
-
     init?(chatInteraction: ChatInteraction) {
-        let width: CGFloat = chatInteraction.mode.customChatLink != nil ? 20 : 40
-        let frame = NSMakeRect(0, 0, width, ChatInputAttachMenu.buttonSize)
+        let frame = NSMakeRect(0, 0, ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize)
         guard let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI,
               let icon = ChatInputPartScreen.iconButton(environment: environment, role: "attach", frame: frame),
               let ai = ChatInputPartScreen.iconButton(environment: environment, role: "ai", frame: frame) else { return nil }
         self.chatInteraction = chatInteraction
-        self.width = width
         self.icon = icon
         self.ai = ai
         icon.onEvent = { [weak self] name, args in
@@ -291,6 +286,6 @@ final class ChatInputAttachModel {
 
     func setGlassPress(_ press: @escaping ChatInputGlassPress) {
         glassDrag.press = press
-        glassDrag.size = { [weak self] in NSMakeSize(self?.width ?? ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize) }
+        glassDrag.size = { [weak self] in self?.icon.documentHost?.placement("attach")?.inputFrame("frame").size ?? NSMakeSize(ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize) }
     }
 }

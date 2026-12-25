@@ -1,10 +1,6 @@
 import Foundation
-import zlib
+import PlatformServices
 import WidgetRenderXPC
-
-enum HTMLWidgetTestMode {
-    static let usesPreviousBehavior = false
-}
 
 public enum HTMLWidgetPayload {
     public static let maximumHTMLSize = 4 * 1024 * 1024
@@ -13,13 +9,13 @@ public enum HTMLWidgetPayload {
         guard !bytes.isEmpty else {
             return 0
         }
-        var capacity = compressBound(uLong(bytes.count))
-        var output = [UInt8](repeating: 0, count: Int(capacity))
-        let status = compress2(&output, &capacity, bytes, uLong(bytes.count), Z_BEST_COMPRESSION)
-        return status == Z_OK ? Int(capacity) : bytes.count
+        var deflate = PlatformDeflate()
+        deflate.write(bytes)
+        deflate.finish()
+        return deflate.takeOutput().count
     }
 
     public static func decode(_ payload: Data, completion: @escaping (String?) -> Void) {
-        WidgetPayloadDecoder.shared.decode(payload, gzipOnly: HTMLWidgetTestMode.usesPreviousBehavior, completion: completion)
+        WidgetPayloadDecoder.shared.decode(payload, completion: completion)
     }
 }

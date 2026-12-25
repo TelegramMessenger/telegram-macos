@@ -67,7 +67,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
             if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
-            commentAssistant = ShareUIHooks.shared.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, LoomInputRichText.records(a)) })
+            commentAssistant = ShareUIHooks.shared.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
         }
     }
 
@@ -75,6 +75,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         guard let context = arguments.context else { return nil }
         let share: ShareObject
         if let object: ShareObject = arguments.native("share") { share = object }
+        else if let request: ShareRequest = arguments.native("request") { share = shareObject(request, context: context, origin: arguments.native("analyticsContext")) }
         else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
         else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: arguments.state["emptyOnClose"]?.isTruthy == true) }
         else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }
@@ -176,7 +177,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [PeerId(peerId)]), lifetime = actionOrigin.beginPresentation(), consumed = Atomic(value: false)
         analyticsShareJourney?.blocked(.premiumRequired); analyticsForwardJourney?.blocked(.premiumRequired)
         LoomAppUI.toast(text, button: button, for: context.window) { [weak self] _ in
-            withExtendedLifetime(lifetime) { if let self, !self.pickerClosed, !consumed.swap(true) { FeatureNavigationAppActions.showPremiumBoardingObserved(self.context, self.context.window, nil, false, nil, analyticsContext: actionOrigin) } }
+            withExtendedLifetime(lifetime) { if let self, !self.pickerClosed, !consumed.swap(true) { self.context.showPremium(analyticsContext: actionOrigin) } }
         }
     }
     func shareSendToAI(targetId: Int32, comment: String) -> Bool {
@@ -201,7 +202,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId) else { return }
         mentionCallback = picked; mentionAnchor = anchor
         let groups = peerIds.compactMap { avatars.peer(PeerId($0)) }.filter { $0.isGroup || $0.isSupergroup }
-        commentAssistant?.updateMentions(state: LoomInputRichText.state(text, entities), groupPeers: groups, in: view, anchor: anchor)
+        commentAssistant?.updateMentions(state: ChatTextRecords.state(text, entities), groupPeers: groups, in: view, anchor: anchor)
     }
 
     private func runRecipientAction<Outcome>(origin actionOrigin: AnalyticsContext, request: @escaping () -> Signal<Outcome, String>, onNext: @escaping (Outcome) -> Void, replyStatus: @escaping (String) -> Void) {
@@ -217,7 +218,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
     func shareSelectRecipient(peerId: Int64, threadId: Int64?, comment: String, entities: Value, activation: String, paidStars: [Int64: Int64], balance: Int64?, reply: @escaping (String) -> Void) {
         guard !pickerClosed else { reply("cancelled"); return }
         share.withoutSound = false; share.scheduleDate = nil; share.scheduleRepeatPeriod = nil
-        let pid = PeerId(peerId), state = LoomInputRichText.state(comment, entities), act = Self.activations[activation]
+        let pid = PeerId(peerId), state = ChatTextRecords.state(comment, entities), act = Self.activations[activation]
         let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [pid])
         runRecipientAction(origin: actionOrigin, request: { [weak self] () -> Signal<PerformOutcome, String> in
@@ -236,7 +237,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
 
     func shareSubmit(peerIds: [Int64], threadIds: [Int64: Int64], comment: String, entities: Value, mode: String, scheduleTimestamp: Int, activation: String, paidStars: [Int64: Int64], blocked: (failedIds: [String], target: String, targetId: String, waitSeconds: Int32?, blocker: String)?, restrictionPeerIds: [Int64], balance: Int64?, reply: @escaping (Value) -> Void) {
         guard !pickerClosed else { reply(.record(["status": .string("cancelled")])); return }
-        let ids = peerIds.map(PeerId.init), state = LoomInputRichText.state(comment, entities), act = Self.activations[activation]
+        let ids = peerIds.map(PeerId.init), state = ChatTextRecords.state(comment, entities), act = Self.activations[activation]
         for (k, v) in threadIds { share.threadIds[PeerId(k)] = v }
         share.withoutSound = (mode == "silent")
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
@@ -285,7 +286,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
                     guard confirmed else { return .single(cancelled) }
                     if let current = self.context.starsContext.currentState?.balance.value ?? balance, current < total {
                         self.analyticsShareJourney?.blocked(.insufficientBalance); self.analyticsShareJourney?.topUpOpened()
-                        AppActions.perform(.featureShowStarsPurchase, self.context, (self.context.window, .stars, nil, total, origin))
+                        self.context.showStars(.buy(amount: total), analyticsContext: origin)
                         return .single(cancelled)
                     }
                     return perform(prices)

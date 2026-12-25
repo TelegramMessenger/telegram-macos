@@ -101,20 +101,6 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
         view.disappear()
     }
 
-    func testStoryContentContextClaimMissingStoryKeysMarksKeysAsRequested() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(42))
-        let keyA = StoryKey(peerId: peerId, id: 1)
-        let keyB = StoryKey(peerId: peerId, id: 2)
-        var requested = Set<StoryKey>()
-
-        let first = StoryContentContextImpl.claimMissingStoryKeys([keyA, keyB], requested: &requested)
-        XCTAssertEqual(first, Set([keyA, keyB]))
-        XCTAssertEqual(requested, Set([keyA, keyB]))
-
-        let second = StoryContentContextImpl.claimMissingStoryKeys([keyA, keyB], requested: &requested)
-        XCTAssertTrue(second.isEmpty)
-    }
-
     func testRepeatedFetchingProgressReportsLoadingOnceUntilLocal() {
         let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
         var reports: [StoryLoading] = []

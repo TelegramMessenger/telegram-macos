@@ -14,13 +14,14 @@ import LockdownDialogs
 import LockdownMode
 import ChatHistoryModel
 import InAppSettings
-import InputDataUI; import FeatureNavigation
+import InputDataUI; import FeatureNavigation; import TelegramHelpers
 import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramContext
 import TelegramMediaImages
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
@@ -215,7 +216,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let botId = self.peerId
         let pendingWork = PeerInfoWork.current
 
-        _ = PeerInfoUIHooks.shared.selectVerifyAccount(context, L.peerInfo.verifyAccounts, botId, { peerIds in
+        _ = LoomPeerPicker.present(window: context.window, context: context, title: L.peerInfo.verifyAccounts, source: .chats(settings: [.bots, .channels, .groups, .remote], excludePeerIds: [botId]), limit: 1, confirmation: { peerIds in
             Signal { subscriber in
                 guard let peerId = peerIds.first else { return EmptyDisposable }
                 let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
@@ -237,7 +238,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     showModalAlert(for: context.window, data: data, completion: { _ in
                         let fields = PeerInfoModerationPolicy.record("verificationDraft", ["text": .string(draft.0), "entities": draft.1])
                         let description = fields["description"]?.asString
-                        let entities = LoomRichText.messageEntities(draft.0, fields["entities"])
+                        let entities = ChatTextRecords.messageEntities(draft.0, fields["entities"])
                         let update = removing ? UpdateCustomVerificationValue.disabled : .enabled(description: description, descriptionEntities: entities.isEmpty ? nil : entities)
                         subscriber.putNext(true)
                         subscriber.putCompletion()
@@ -418,7 +419,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         guard let modal = LoomScreens.modal("peerinfo.contact", context: context, state: [
             "peerId": .string(String(user.id.toInt64())), "phone": .string(user.phone ?? ""),
             "first": .string(user.firstName ?? ""), "last": .string(user.lastName ?? ""), "note": .string(cached?.note?.text ?? ""),
-            "entities": LoomRichText.records(cached?.note?.entities ?? []), "birthday": .bool(cached?.birthday != nil),
+            "entities": ChatTextRecords.records(cached?.note?.entities ?? []), "birthday": .bool(cached?.birthday != nil),
             "paid": .bool(user.sendPaidMessageStars != nil), "personalPhoto": .bool(user.photo.contains(where: \.isPersonal)), "profilePhoto": .bool(cached?.photo != nil)
         ]) else { return controller.update(with: .Edit) }
         modal.screen.libraries = contactLibraries
@@ -433,7 +434,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         libraries.bindAction("app.contactDelete") { [weak self] call in self?.confirmDeletion { call.send("deleted", []) } }
         libraries.bindAction("app.contactSave") { [weak self] (first: String?, last: String?, text: String?, entities: Value, call: LoomCall) in
             guard let self else { return }
-            let note = text.map { CachedUserData.Note(text: $0, entities: LoomRichText.messageEntities($0, entities)) }
+            let note = text.map { CachedUserData.Note(text: $0, entities: ChatTextRecords.messageEntities($0, entities)) }
             _ = (combineLatest(self.contactRequests(first, last, note)) |> deliverOnMainQueue).startStandalone(error: { _ in call.send("failed", []) }, completed: { call.send("saved", []) })
         }
         return libraries
@@ -488,7 +489,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func botAddToGroup() {
         let context = self.context
         let peerId = self.peerId
-        let result = PeerInfoUIHooks.shared.selectGroupOrChannel(context, L.selectPeers.titleSelectGroupOrChannel)
+        let result = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectGroupOrChannel, source: .chats(settings: [.groups, .channels]), limit: 1)
         |> mapToSignal { selection -> Signal<(dest: Peer, source: Peer), NoError> in
             guard let sourceId = selection.first else { return .complete() }
             return combineLatest(context.account.postbox.loadedPeerWithId(peerId), context.account.postbox.loadedPeerWithId(sourceId)) |> map {
@@ -630,7 +631,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 notice("floodWait", [])
             case let .premiumRequired(peer):
                 LoomAppUI.toast(L.chat.secretChatPremiumRequired(peer._asPeer().compactDisplayTitle), button: L.alert.learnMore, for: context.window, callback: { _ in
-                    PeerInfoUIHooks.shared.showPremiumBoarding(context, .settings, false, nil)
+                    context.showPremium()
                 })
             }
         }))
@@ -1148,7 +1149,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
                     LinkHooks.shared.openExternalLink("https://fragment.com", false)
                 }, itemImage: MenuAnimation.menu_show_info.rawValue, removeTail: false, overrideWidth: 200))
             }
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: value.label, copyMenuText: L.text.copyLabelPhoneNumber, text: AppActions.perform(.peerInfoFormatPhoneNumber, arguments.context, value.number) ?? value.number, context: arguments.context, viewType: viewType, profileStyle: true, canCopy: canCopy, _copyToClipboard: {
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: value.label, copyMenuText: L.text.copyLabelPhoneNumber, text: formatPhoneNumber(context: arguments.context, number: value.number), context: arguments.context, viewType: viewType, profileStyle: true, canCopy: canCopy, _copyToClipboard: {
                 if plan["fragment"] == .bool(true) {
                     arguments.openFragment(.phoneNumber(value.number))
                 } else if let number = plan["copy"]?.asString {
@@ -1217,7 +1218,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case .botInvite:
             return PeerInfoActionRowItem(initialSize, stableId: stableId.hashValue, name: L.userInfo.entriesInviteToBot, icon: TelegramVectorIcons.named("Icon_Community_AddTo")?.precomposed(theme.colors.accent, flipVertical: true), nameColor: theme.colors.accent, type: .none, viewType: viewType, action: {
                 if let bot = arguments.peer as? TelegramUser {
-                    PeerInfoUIHooks.shared.presentBotInvitePicker(arguments.context, arguments.context.window, bot)
+                    LoomPeerPicker.presentBotInvite(context: arguments.context, window: arguments.context.window, bot: bot)
                 }
             }, customTheme: actionCardTheme)
         case .botAddToGroup:

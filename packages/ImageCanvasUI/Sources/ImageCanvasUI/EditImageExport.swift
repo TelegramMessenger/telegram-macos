@@ -6,7 +6,7 @@ public enum EditedImageExportResult: Equatable {
 }
 
 func editImageExportToTemp(_ image: LoomPixelImage, directory: URL = URL(fileURLWithPath: NSTemporaryDirectory())) -> URL? {
-    let isFloat = image.bitmapInfo.contains(.floatComponents)
+    let isFloat = PlatformImage(image).storage.hasFloatingPointComponents
     let url = directory.appendingPathComponent("tg_image_\(UUID().uuidString).\(isFloat ? "tiff" : "jpeg")")
     guard let data = isFloat ? Platform.current.tiffData(image) : Platform.current.jpegData(image, quality: 0.83),
           (try? data.write(to: url, options: .atomic)) != nil else { return nil }

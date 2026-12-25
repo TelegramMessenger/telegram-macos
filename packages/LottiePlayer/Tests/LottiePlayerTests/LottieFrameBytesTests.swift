@@ -51,7 +51,11 @@ final class LottieFrameBytesTests: XCTestCase {
         XCTAssertEqual(image.width, 37)
         XCTAssertEqual(image.height, 23)
         XCTAssertEqual(image.bytesPerRow, 192)
+        #if canImport(CoreGraphics)
         XCTAssertEqual(image.dataProvider?.data as Data?, Data(pixels))
+        #else
+        XCTAssertEqual(image.pixels, pixels)
+        #endif
         XCTAssertNil(makeDirectFrameImage(source: Array(pixels.prefix(pixels.count - 1)), width: 37, height: 23, bytesPerRow: 192))
         XCTAssertNil(makeDirectFrameImage(source: pixels, width: 37, height: 23, bytesPerRow: 100))
         XCTAssertNil(makeDirectFrameImage(source: [], width: 0, height: 0, bytesPerRow: 0))

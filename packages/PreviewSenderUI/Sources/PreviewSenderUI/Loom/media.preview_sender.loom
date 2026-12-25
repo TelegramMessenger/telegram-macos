@@ -3,7 +3,7 @@ meta header = false
 meta aboveNativesInScrolls = true
 meta width = 320
 meta modalWidthState = "sendDialogWidth"
-meta measureOutsideScrollState = "includeDialogChrome"
+meta measureOutsideScrollState = "measuresControls"
 meta height = 300
 meta modalBackground = "card"
 meta background = "card"
@@ -25,6 +25,7 @@ import "./media.preview_toolbar.loom"
 state limits = nil from account.limits()
 state largePhotos = false from settings.get("media.send_large_photos")
 state includeDialogChrome = mediaSendDialog == 1
+state measuresControls = true
 state sendDialogWidth = mediaSendDialog == 1 ? 364 : nil
 state selectedEffect = ""
 state flyingEffect = ""

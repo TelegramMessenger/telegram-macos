@@ -17,7 +17,7 @@ component TransferDiamond(flight, target) {
         .keyframes(x: target == nil ? nil : map(times, t => transferFlightX(flight.x, target.x, t) - target.x),
             y: target == nil ? nil : map(times, t => transferFlightY(flight.y, target.y, t) - target.y),
             params: ["width": target == nil ? [flight.width, flight.width] : map(times, t => transferFlightWidth(flight.width, target.width, t)),
-                "speed": target == nil ? [transferDrift, transferDrift] : map(times, t => transferFlightSpeed(t)), "done": [0, 0]],
+                "speed": target == nil ? [transferDrift, transferDrift] : map(times, t => transferFlightSpeed(t)), "done": [0, 0], "canvas": [transferCanvas, transferCanvas]],
             events: [["at": 1, "name": "spin", "args": [7, 0.7]], ["at": 1, "name": "landed"]], times: target == nil ? [0, 1] : times, duration: transferFlightTime, since: flight.since)
         .id("diamond")
 }

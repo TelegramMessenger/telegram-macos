@@ -44,6 +44,7 @@ enum L {
 
     enum giveaway {
         static var channelsAddSelectChannel: String { Localization.translate(key: "Giveaway.Channels.Add.SelectChannel", hash: 0x3867b70dfc31bed0) }
+        static var starChooseRandomly: String { Localization.translate(key: "Giveaway.Star.ChooseRandomly", hash: 0x2255df47c892802d) }
         static var typeSpecificModalSelectUsers: String { Localization.translate(key: "Giveaway.Type.Specific.Modal.SelectUsers", hash: 0x409e316f2c3bab0a) }
     }
 
@@ -77,6 +78,10 @@ enum L {
 
     enum shareAITargets {
         static var aiAgents: String { Localization.translate(key: "ShareAITargets.AIAgents", hash: 0x794d13d84526dfd7) }
+    }
+
+    enum story {
+        static var repostToMy: String { Localization.translate(key: "Story.RepostToMy", hash: 0x048b001091267251) }
     }
 
     enum unscoped {

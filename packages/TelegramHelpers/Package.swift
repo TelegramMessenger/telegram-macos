@@ -2,6 +2,14 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
+let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]
+
 let package = Package(
     name: "TelegramHelpers",
     platforms: [.macOS(.v10_13)],
@@ -9,33 +17,32 @@ let package = Package(
         .library(name: "TelegramHelpers", targets: ["TelegramHelpers"]),
     ],
     dependencies: [
-        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "Strings", path: "../Strings"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "Zip", path: "../../submodules/Zip"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-    ],
+    ] + macPackages,
     targets: [
         .target(
             name: "TelegramHelpers",
             dependencies: [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "PhoneNumbers", package: "Strings"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
-                .product(name: "Zip", package: "Zip", condition: nil),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "ZipArchive", package: "BoundedInflate"),
             ],
             path: "Sources/TelegramHelpers"),
         .testTarget(
             name: "TelegramHelpersTests",
             dependencies: [
                 "TelegramHelpers",
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "ContentDigest", package: "BoundedInflate"),
-            ],
+                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"),
+            ] + macTests,
             path: "Tests/TelegramHelpersTests"),
     ]
 )

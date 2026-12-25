@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import PlatformServices
 
 public enum LoomArtwork {
     private struct Prepared {
@@ -49,18 +50,6 @@ public enum LoomArtwork {
         return value
     }
 
-    #if !canImport(QuartzCore)
-    public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, colors: [String: LoomColor] = [:]) -> LoomLayerHost {
-        let value = resolve(id, document)
-        lock.lock()
-        let dark = isDark
-        lock.unlock()
-        var theme = dark() ? value.night : value.day
-        theme.colors.merge(colors) { _, next in next }
-        return LoomLayerHost(document: value.document, context: LoomUIContext(theme: theme, localize: { $0 }), initialState: state, size: size, images: images, trust: value.trust,
-                             scale: scale, startsSources: false, rendersInitially: rendersInitially)
-    }
-    #else
     public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, colors: [String: LoomColor] = [:]) -> LoomLayerHost {
         let value = resolve(id, document)
         lock.lock()
@@ -71,9 +60,8 @@ public enum LoomArtwork {
         let context = LoomUIContext(theme: theme, localize: { $0 })
         return LoomLayerHost(document: value.document, context: context, initialState: state, size: size, images: images, trust: value.trust, scale: scale, startsSources: false, rendersInitially: rendersInitially, hostTextRegistry: hostTextRegistry)
     }
-    #endif
 
-    private static let documents = NSCache<NSString, DocumentBox>()
+    private static let documents = PlatformCache<NSString, DocumentBox>()
     private final class DocumentBox {
         let document: Document
         init(_ document: Document) { self.document = document }
@@ -88,19 +76,25 @@ public enum LoomArtwork {
         return document
     }
 
-    #if canImport(QuartzCore)
+    public static func image(of host: LoomLayerHost, space: LoomColorSpace) -> LoomPixelImage? {
+        #if canImport(QuartzCore)
+        return LoomLayerSnapshot.image(of: host, space: space)
+        #else
+        return host.view.snapshotImage(scale: host.scale)
+        #endif
+    }
+
     public static func image(_ id: String, bundle: Bundle, state: [String: Value], colors: [String: LoomColor] = [:], images: LoomImageSource? = nil, scale: CGFloat, space: LoomColorSpace) -> LoomPixelImage? {
         guard let document = document(id, bundle: bundle) else { return nil }
         let host = host(id, document: document, state: state, size: .zero, scale: scale, images: images, rendersInitially: false, colors: colors)
         func render(_ host: LoomLayerHost) -> LoomPixelImage? {
             host.sizesToFit = true
             host.updateNow()
-            return LoomLayerSnapshot.image(of: host, space: space)
+            return image(of: host, space: space)
         }
         if let output = render(host) { return output }
         var theme = LoomTheme.light
         theme.colors.merge(colors) { _, next in next }
         return render(LoomLayerHost(document: document, theme: theme, initialState: state, images: images, trust: .app, scale: scale, startsSources: false, rendersInitially: false))
     }
-    #endif
 }

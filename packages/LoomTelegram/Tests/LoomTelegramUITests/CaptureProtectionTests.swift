@@ -1,4 +1,3 @@
-import AVFoundation
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -15,10 +14,6 @@ final class CaptureProtectionTests: WindowTestCase {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200))
         return mountTestView(view, windows: &windows)
-    }
-
-    func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-        try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
     }
 
     func waitForMask(_ l: CALayer) throws -> LoomCaptureMask {

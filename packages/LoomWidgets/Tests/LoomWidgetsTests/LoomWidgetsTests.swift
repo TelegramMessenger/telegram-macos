@@ -1,11 +1,13 @@
+#if os(macOS)
+import Loom2D
+@_spi(LoomTools) import Loom3D
 import LoomAssetServer
+@_spi(LoomTools) import LoomUI
+#endif
 import LoomAssetWire
 import XCTest
 import LoomCompiler
-import Loom2D
-@_spi(LoomTools) import Loom3D
 import LoomCompilerServer
-@_spi(LoomTools) import LoomUI
 import LoomCompilerXPC
 import LoomCore
 import PlatformServices
@@ -51,6 +53,7 @@ final class LoomWidgetsTests: XCTestCase {
     }
     """
 
+    #if os(macOS)
     private func click(_ view: LoomView, _ id: String) throws {
         let element = try XCTUnwrap(view.findTappable(id))
         let window = view.window ?? {
@@ -66,6 +69,7 @@ final class LoomWidgetsTests: XCTestCase {
         view.mouseUp(with: up)
         view.updateNow()
     }
+    #endif
 
     func testBytecodeAndOversizedPayloadsAreRejected() throws {
         let bytecode = try LoomCompiler.compile("Text(\"Loom\")").encoded()
@@ -100,6 +104,7 @@ final class LoomWidgetsTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
+    #if os(macOS)
     func testWidgetMessageCompilesInTheServiceAndRenders() throws {
         let spec = try LoomWidgetPayload.parse(source: Self.weather, version: 1, stateJSON: #"{"city":"Berlin","unknown":1}"#) { input in
             let parsed = try LoomAssetJSONParser.parse(input, limits: .widgetState, requiresRecord: true)
@@ -187,6 +192,7 @@ final class LoomWidgetsTests: XCTestCase {
             }
         }
     }
+    #endif
 
     func testGameProfileAdmissionAndUnsafeAssets() {
         let cards = String(repeating: "Rect()\n", count: 300)
@@ -207,6 +213,7 @@ final class LoomWidgetsTests: XCTestCase {
         guard case .ready = compile("Physics { Circle().body(.dynamic)\nParticles(birthRate: 10, lifetime: 1) }") else { return XCTFail("procedural particles") }
     }
 
+    #if os(macOS)
     func testNestedGameObjectsRespectTheLiveElementCap() {
         let source = #"ScrollView { List { for i in range(100) key i { HStack { for j in range(100) key j { Circle() } } } } }"#
         guard case let .ready(document) = compile(source) else { return XCTFail("nested rows") }
@@ -247,6 +254,7 @@ final class LoomWidgetsTests: XCTestCase {
         XCTAssertEqual(requests, 0)
         XCTAssertEqual(view.runtime.value(of: LoomWidgetSession.responseErrorSlot), .string("notAllowed"))
     }
+    #endif
 
     static let pearlDrop: [String: String] = [
         "documents/main.loom": #"""
@@ -314,6 +322,7 @@ final class LoomWidgetsTests: XCTestCase {
         """#
     ]
 
+    #if os(macOS)
     func testMultiFilePackageCompilesInTheServiceAndRendersWithoutGrants() throws {
         let package = try XCTUnwrap(LoomWidgetPackage(entry: "documents/main.loom", files: Self.pearlDrop))
         XCTAssertFalse(package.isSingleFile)
@@ -333,6 +342,7 @@ final class LoomWidgetsTests: XCTestCase {
         session.handle("request", [.string("refresh")])
         XCTAssertEqual(view.runtime.value(of: LoomWidgetSession.responseErrorSlot), nil)
     }
+    #endif
 
     func testPackageModulesStayInsideTheSandbox() throws {
         let base = Self.pearlDrop
@@ -376,10 +386,13 @@ final class LoomWidgetsTests: XCTestCase {
             if case .ready = outcome { done.fulfill() }
         }
         wait(for: [done], timeout: 5)
+        #if os(macOS)
         let view = LoomWidgetSession(document: document, state: ["city": .string("Paris")], theme: .dark, locale: "en", canRequest: true, ask: { _ in }, request: { _, _ in }).makeView(width: 320)
         XCTAssertEqual(view.element(id: "city")?.style.text, "Paris")
+        #endif
     }
 
+    #if os(macOS)
     func testExampleGamesRenderAsBubbles() throws {
         guard let directory = ProcessInfo.processInfo.environment["BUBBLE_SHOTS"] else { throw XCTSkip("set BUBBLE_SHOTS to a folder to save the renders") }
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
@@ -410,4 +423,5 @@ final class LoomWidgetsTests: XCTestCase {
             }
         }
     }
+    #endif
 }

@@ -1,4 +1,4 @@
-import ChatCore
+import ChatCore; import FeatureNavigation
 import ImageDecodeXPC
 import AppAnalytics
 import Foundation
@@ -500,12 +500,10 @@ func buildChatMenuItems(
                 selectedMessages.allSatisfy { canForwardMessage($0, chatInteraction: chatInteraction) }
         }
         let ordered = selectedMessages.sorted { $0.index < $1.index }
-        let selectedText = canCopySelection() ? ordered
-            .map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n") : ""
         let photos = ChatPhotoSaveAction.items(from: selectedMessages, cachedData: data.cachedData)
         facts["selection"] = .record([
             "disabled": .bool(data.disableSelectAbility),
-            "copyText": .bool(!selectedText.isEmpty),
+            "copyText": .bool(canCopySelection() && ordered.contains { !$0.text.isEmpty && !$0.hidesCaption }),
             "forward": .bool(canForwardSelection()), "delete": .bool(canDeleteSelection()),
             "count": .int(selectedIds.count), "sendNow": .bool(loadedSelection && chatInteraction.presentation.canSendSelectionNow),
             "reschedule": .bool(loadedSelection && selectedMessages.allSatisfy { $0.pendingProcessingAttribute == nil }),
@@ -517,8 +515,9 @@ func buildChatMenuItems(
             data.chatInteraction.setupReplyMessage(data.message, .init(messageId: data.message.id, quote: nil, innerSubject: innerSubject))
         }
         actions["selectionCopy"] = {
-            guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection() else { return }
-            Platform.current.pasteboard.copy(selectedText)
+            guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection(),
+                  let text = ChatSelectionCopyLoom.transcript(ordered, for: chatInteraction) else { return }
+            Platform.current.pasteboard.copy(text)
             LoomAppUI.toast(L.context.alertCopied, for: context.window)
         }
         actions["selectionForward"] = { if canForwardSelection() { chatInteraction.forwardSelectedMessages() } }
@@ -596,7 +595,7 @@ func buildChatMenuItems(
                 chatInteraction.removeAd(opaqueId)
                 LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
             } else {
-                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .noAds, true, nil, nil))
+                context.showPremium(.no_ads, features: true)
             }
         }
     } else if mode.customChatContents?.kind != .welcomeMessages {
@@ -1011,9 +1010,9 @@ private func buildChatMenuGeneralFacts(
         })
         references += message.associatedMedia.compactMap { ($0.value as? TelegramMediaFile)?.emojiReference }
         references = references.uniqueElements
-        let sources: [ChatMediaStickerPackPreviewSource] = references.map { .emoji($0) }
+        let sources: [StickerPackPreviewSource] = references.map { .emoji($0) }
         facts["emojiPacks"] = .int(sources.count)
-        actions["packs"] = { ChatMediaUIHooks.shared.showStickerPack(context, peerId, sources) }
+        actions["packs"] = { context.showStickerPacks(sources, peerId: peerId) }
     }
 
     if let edited = message.editedAttribute {
@@ -1141,6 +1140,7 @@ private func buildChatMenuTranslationFacts(
                     facts["selectionInRange"] = .bool(true)
                     candidate("selected", text: state.inputText, entities: state.messageTextEntities(), source: .selectedText)
                     actions["copySelected"] = { [weak textLayout] in
+                        if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
                         if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                            let selectedText = textLayout.value.substring(range) {
                             let pb = Platform.current.pasteboard
@@ -1197,7 +1197,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
         if file.isSticker, let saved = data.isStickerSaved {
             media["sticker"] = .record(["set": .bool(file.stickerReference != nil), "saved": .bool(saved)])
             if let reference = file.stickerReference {
-                actions["stickerSet"] = { ChatMediaUIHooks.shared.showStickerPack(context, peerId, [.stickers(reference)]) }
+                actions["stickerSet"] = { context.showStickerPacks([.stickers(reference)], peerId: peerId) }
             }
             actions["faveSticker"] = { toggleFavorite(gif: false, removing: saved) }
         }

@@ -112,11 +112,9 @@ extension ChatInputPartScreen {
         inCATransaction { _ = handle("update", [kb, 0]) }
     }
 
-    func resizeKeyboard(width: CGFloat, transition: ContainedViewLayoutTransition) {
+    func resizeKeyboard(width: CGFloat, motion: Value) {
         guard case let .record(kb)? = value(of: "kb"), kb["width"] != loomD(width) else { return }
         let next = kb.merging(["width": loomD(width), "scale": loomD(hostWindow?.backingScaleFactor ?? System.backingScale)])
-        inCATransaction(animated: transition.isAnimated) {
-            _ = handle("update", [.record(next), ChatInputButtonsLoomMotion.value(transition)])
-        }
+        inCATransaction(animated: motion != .null) { _ = handle("update", [.record(next), motion]) }
     }
 }

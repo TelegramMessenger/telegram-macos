@@ -3,7 +3,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramCore
-import TelegramTheme
 
 public protocol LoomScreenLibrary: AnyObject {
     func bind(_ screen: inout LoomScreenConfiguration)
@@ -33,6 +32,8 @@ private extension Mirror {
 
 extension LoomScreenConfiguration {
     public static var layerSources: [String: LoomHostedLayerFactory] = [:]
+    public static var missingLibrary: (String) -> Void = { assertionFailure($0) }
+    public static var missingScreen: (String) -> Void = { _ in }
 
     public mutating func adopt(_ other: LoomScreenConfiguration) {
         let opened = self
@@ -52,7 +53,7 @@ extension LoomScreenConfiguration {
         opening.id = header.id
         for name in header.libraries.map({ LoomTelegramLibraries.binding($0) ?? $0 }) + [document.meta["host"]?.asString].compactMap({ $0 }) {
             guard let type = NSClassFromString(name) as? LoomBoundLibrary.Type else {
-                assertionFailure("\(header.id) is bound to \(name), which is not a LoomBoundLibrary")
+                Self.missingLibrary("\(header.id) is bound to \(name), which is not a LoomBoundLibrary")
                 return nil
             }
             guard !given.contains(where: { Swift.type(of: $0) == type }) else { continue }
@@ -86,7 +87,7 @@ enum LoomScreenIndex {
     static func load(in root: URL) -> [String: (bundle: URL, header: LoomScreenHeader)] {
         var out: [String: (bundle: URL, header: LoomScreenHeader)] = [:]
         let bundles = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        for bundle in bundles where bundle.pathExtension == "bundle" {
+        for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
             let manifest = ["Contents/Resources/Loom/", "Loom/"].lazy.compactMap { try? Data(contentsOf: bundle.appendingPathComponent($0 + LoomScreenHeader.manifestName)) }.first
             for header in manifest.flatMap({ try? LoomScreenHeader.headers(manifest: $0) }) ?? [] { out[header.id] = (bundle, header) }
         }

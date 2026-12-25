@@ -133,7 +133,7 @@ extension ChatController {
         }
 
         if value.recordingState != oldValue.recordingState {
-            genericView.syncScreenChrome(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+            genericView.syncScreenChrome(animated ? "panels" : .null)
             applyRecordingActivityChange(from: oldValue.recordingState, to: value.recordingState, threadId: value.chatLocation.threadId)
         }
 
@@ -186,7 +186,7 @@ extension ChatController {
             }
         }
         _ = window?.makeFirstResponder(value.selectionState != nil ? selectManager.focus : firstResponder())
-        genericView.loomHistoryList.photos.update()
+        genericView.loomHistoryList.pins.photos.update()
     }
 
     private func applySlowModeChange(_ slowMode: SlowMode?) {
@@ -326,7 +326,7 @@ extension ChatController {
             }
             cancel(.recording)
             if let state = state as? ChatRecordingVideoState, !state.isCancelled, let view = videoRecorderModal?.screen.loomView,
-               let element = view.element(id: "preview"), let previewView = view.nativeView(for: element), let window = previewView.window {
+               let element = view.element(id: "preview"), let previewView = view.nativeView(for: element), let window = previewView.hostWindow {
                 let snapshot = state.pipeline.thumbnail.flatMap { thumbnail -> LoomPixelImage? in
                     let side = min(thumbnail.width, thumbnail.height)
                     return thumbnail.cropping(to: CGRect(x: (thumbnail.width - side) / 2, y: (thumbnail.height - side) / 2, width: side, height: side))

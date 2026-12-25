@@ -407,9 +407,10 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
         resolver(context).comments(username: username, threadId: threadId, commentId: commentId)
     case let .topic(_, username, context, threadId, commentId):
         resolver(context).topic(username: username, threadId: threadId, commentId: commentId)
-    case let .followResolvedName(_, username, postId, forceProfile, context, action, callback):
+    case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
+        let referrer = affiliateReferrer(in: link, startPrefixes: context.appConfiguration.affiliateStartPrefixes)
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-        resolver(context).follow(username: username, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
+        resolver(context).follow(username: username, referrer: referrer, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
     case let .botInvite(_, username, context, callback):
         return resolver(context).botInvite(username: username, isExternal: isExternal, callback: callback, afterComplete: afterComplete)
     case let .inviteBotToGroup(_, username, context, action, rights, isChannel, callback):
@@ -423,7 +424,7 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
         }
     case let .wallpaper(_, context, preview): resolver(context).wallpaper(preview)
     case let .stickerPack(_, reference, context, peerId):
-        LoomScreens.present(stickerSetScreen(context: context, [reference], peerId: peerId), for: window ?? context.window)
+        context.showStickerPacks([reference], peerId: peerId, in: window)
     case let .socks(_, settings, _, applyProxy): applyProxy(settings)
     case .nothing, .instantView:
         break
@@ -467,7 +468,7 @@ extension LinkResolver {
 }
 
 private extension LinkResolver {
-    func follow(username: String, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
+    func follow(username: String, referrer: String?, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
         if isPrivate {
@@ -477,12 +478,10 @@ private extension LinkResolver {
             }
             lookup = channel
         } else {
-            var referrer: String?
-            if case let .start(parameter, _) = action {
-                let prefix = context.appConfiguration.getStringValue("starref_start_param_prefixes", orElse: "_tgref_")
-                if parameter.hasPrefix(prefix) { referrer = String(parameter.suffix(parameter.length - prefix.length)) }
+            lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<Peer?, NoError> in
+                guard peer == nil, referrer != nil else { return .single(peer?._asPeer()) }
+                return resolveUsernameOrPhoneSignal(username: username, referrer: nil, context: context) |> map { $0?._asPeer() }
             }
-            lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> map { $0?._asPeer() }
         }
         _ = origin.preserving(pending(lookup |> take(1))).start(next: { peer in
             if isPrivate, peer == nil || (peer as? TelegramChannel)?.participationStatus == .kicked {
@@ -623,7 +622,7 @@ private extension LinkResolver {
                     current.chatInteraction.openInfo(link.peer.id, true, nil, action)
                 }
             } else {
-                openChatWithLockdown(context, peerId: link.peer.id, navigation: navigation, initialAction: action)
+                context.pushChat(link.peer.id, in: navigation, action: action)
             }
         })
     }
@@ -778,7 +777,7 @@ private extension LinkResolver {
             } else if let modal = findPremiumBoarding(in: window) {
                 _ = modal.screen.handle("buy")
             } else {
-                prem(with: LoomScreens.controller("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.deeplink(ref)]), for: window)
+                context.showPremium(.deeplink(ref), in: window)
             }
         }
     }
@@ -789,10 +788,10 @@ private extension LinkResolver {
             guard let balance else { return }
             if balance.value >= amount {
                 LoomAppUI.toast(L.stars.youHaveEnough, for: window, callback: { _ in
-                    present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: purpose, amount: nil)]))
+                    context.showStars(.buy(suffix: purpose), in: window)
                 })
-            } else if let controller = LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: purpose, amount: amount)]) {
-                LoomScreens.present(controller, for: window)
+            } else {
+                context.showStars(.buy(suffix: purpose, amount: amount), in: window)
             }
         })
     }
@@ -868,7 +867,7 @@ private extension LinkResolver {
                         }
                         let completed = {
                             LoomModals.closeAll(in: window)
-                            openChatWithLockdown(context, peerId: user.id)
+                            context.pushChat(user.id)
                         }
                         LoomScreens.present("wallet.send", context: context, state: ["initialAmount": amount.map { .int(Int($0)) } ?? .null], native: ["wallet": walletContext, "peer": user, "completed": completed], window: window)
                     })
@@ -1184,7 +1183,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .joinCall(link, slug): return .action(link, context) { $0.joinCall(slug) }
     case let .starsInfo(link, isTon):
         return .action(link, context) {
-            LoomScreens.present("stars.list", context: $0.context, native: ["currency": isTon ? CurrencyAmount.Currency.ton : CurrencyAmount.Currency.stars, "source": Star_ListScreenSource.account], window: $0.window)
+            $0.context.showStars(currency: isTon ? .ton : .stars, in: $0.window)
         }
     case let .auction(link, slug): return .action(link, context) { $0.auction(slug: slug) }
     case let .oauth(link, token): return .oauth(link: link, token: token, context: context)

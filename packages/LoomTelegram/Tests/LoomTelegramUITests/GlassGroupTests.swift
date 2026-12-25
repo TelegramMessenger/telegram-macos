@@ -92,10 +92,6 @@ final class GlassGroupTests: XCTestCase {
         return view
     }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-        try XCTUnwrap(try XCTUnwrap(view.element(id: id), id).renderObject as? LoomLayer, id)
-    }
-
     private func glass(_ view: LoomView, _ id: String) throws -> LoomHostedGlassSlot {
         try XCTUnwrap(layer(view, id).surface?.hostedGlass, id)
     }
@@ -335,10 +331,12 @@ final class GlassGroupTests: XCTestCase {
         ZStack { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("blending") }.glassGroup(spacing: 5).id("group"); ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("pooled") }.glassGroup() }
         """)
         comp.renderer.composer = LoomTransformComposer(host: comp, transformers: [], hitters: [])
+        comp.renderer.pluginsMoveGlass = true
         comp.renderer.render(comp.runtime.root, removed: [], animation: 0)
         XCTAssertNil(try glass(comp, "blending").group)
         XCTAssertNotNil(try glass(comp, "pooled").group)
         comp.renderer.composer = nil
+        comp.renderer.pluginsMoveGlass = false
         comp.renderer.render(comp.runtime.root, removed: [], animation: 0)
         try assertOrder(["blending"], in: comp)
 
@@ -489,7 +487,7 @@ final class GlassGroupTests: XCTestCase {
         let ba = try XCTUnwrap(layer(bakedView, "a").surface?.baked), bc = try XCTUnwrap(layer(bakedView, "c").surface?.baked), bp = try XCTUnwrap(layer(bakedView, "pill").surface?.baked)
         XCTAssertTrue(ba.contents as CFTypeRef? === bc.contents as CFTypeRef?)
         XCTAssertFalse(ba.contents as CFTypeRef? === bp.contents as CFTypeRef?)
-        XCTAssertFalse(bakedView.subviews.contains { $0 is LoomGlassHostView })
+        XCTAssertTrue(bakedView.subviews.isEmpty)
         bakedView.runtime.set("on", .bool(false)); bakedView.updateNow()
         XCTAssertNil(try layer(bakedView, "a").surface?.baked)
         XCTAssertNotNil(try layer(bakedView, "a").surface?.hostedGlass)

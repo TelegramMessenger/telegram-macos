@@ -33,7 +33,7 @@ final class PopoverSurfaceTests: XCTestCase {
     }
 
     func testEachMotionAnimatesThePopoverAndRemovingItStopsTheMotion() throws {
-        let motions: [(PopoverSurface.Motion, Set<String>)] = [
+        let motions: [(PopoverMotion, Set<String>)] = [
             (.classic, ["popoverPosition", "popoverScale", "popoverOpacity"]),
             (.reveal, ["popoverPosition", "popoverBounds"]),
             (.bottomRight, ["popoverWidth", "popoverBounds", "popoverX", "popoverPosition", "popoverOpacity"]),

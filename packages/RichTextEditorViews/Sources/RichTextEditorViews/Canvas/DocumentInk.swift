@@ -40,18 +40,14 @@ struct DocumentMarkedText: DocumentFacts {
 }
 
 final class DocumentInk<Facts: DocumentFacts> {
-    private let ink = LoomContextInk(document: Facts.document)
+    let ink = LoomContextInk(document: Facts.document)
     private var prepared: (facts: Facts, size: CGSize, theme: Int)?
 
-    var paint: LoomContextPaint { .prepared(ink) }
-
-    @discardableResult
-    func prepare(_ facts: Facts, size: CGSize, theme: LoomTheme) -> LoomContextPaint {
+    func update(_ facts: Facts, size: CGSize, theme: LoomTheme) {
         if prepared?.facts != facts || prepared?.size != size || prepared?.theme != theme.identity {
             prepared = (facts, size, theme.identity)
             ink.prepare(state: ["facts": facts.loomValue], size: size, theme: theme)
         }
-        return paint
     }
 
     func frame(of id: String) -> CGRect? { ink.geometry(of: id)?.frame }

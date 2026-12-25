@@ -16,6 +16,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
     private let bus = FakeBus()
     private let queue = DispatchQueue(label: "linux-memory")
     private var files: [String: String] = [:]
+    private var reads: [String] = []
     private var now: TimeInterval = 0
     private var poll: (() -> Void)?
     private var levels: [PlatformMemoryPressureLevel] = []
@@ -32,7 +33,10 @@ final class LinuxMemoryPressureTests: XCTestCase {
             Self.system: stall(some: "0.00", full: "0.00"),
             Self.app: stall(some: "0.00", full: "0.00"),
         ]
-        observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, clock: { [unowned self] in self.now }) { [unowned self] action in
+        observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] path in
+            self.reads.append(path)
+            return self.files[path].map { Data($0.utf8) }
+        }, clock: { [unowned self] in self.now }) { [unowned self] action in
             self.poll = action
             return PlatformBlockObservation { self.poll = nil }
         }.observe(on: queue) { [unowned self] in self.levels.append($0) }
@@ -48,6 +52,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
 
     private func read(_ path: String, _ text: String?) -> [PlatformMemoryPressureLevel] {
         files[path] = text
+        reads = []
         now += 10
         poll?()
         return reported()
@@ -111,6 +116,56 @@ final class LinuxMemoryPressureTests: XCTestCase {
         for _ in 0 ..< 8 { XCTAssertEqual(read(parent, "high 3\noom 5\n"), [.warning, .critical]) }
     }
 
+    func testSharedLimitIsVisibleInEitherMountOrder() {
+        let leaf = "35 31 0:34 /user.slice/session/chat /run/chat ro - cgroup2 cgroup2 rw\n"
+        let parent = "36 31 0:34 /user.slice /run/groups ro - cgroup2 cgroup2 rw\n"
+        for mounts in [leaf + parent, parent + leaf] {
+            observe(withPortal: false)
+            files[Self.system] = nil
+            files["/proc/self/cgroup"] = "0::/user.slice/session/chat\n"
+            files["/proc/self/mountinfo"] = mounts
+            files["/run/chat/memory.events.local"] = "high 0\noom 0\n"
+            files["/run/groups/session/chat/memory.events.local"] = "high 0\noom 0\n"
+            let path = "/run/groups/session/memory.events.local"
+            XCTAssertEqual(read(path, "high 2\noom 5\n"), [], mounts)
+            XCTAssertEqual(read(path, "high 3\noom 5\n"), [.warning], mounts)
+            XCTAssertEqual(read(path, "high 3\noom 6\n"), [.warning, .critical], mounts)
+        }
+    }
+
+    func testAppStallsAndEventsCanUseDifferentMounts() {
+        files["/proc/self/cgroup"] = "0::/slice/chat\n"
+        files["/proc/self/mountinfo"] = """
+        35 31 0:34 / /run/groups ro - cgroup2 cgroup2 rw
+        36 31 0:34 /slice/cha /run/other ro - cgroup2 cgroup2 rw
+        37 31 0:34 /slice/chat /run/chat ro - cgroup2 cgroup2 rw
+        """
+        let app = "/run/groups/slice/chat/memory.pressure", events = "/run/chat/memory.events.local"
+        files["/run/groups/slice/memory.pressure"] = stall(some: "10", full: "10")
+        files[app] = stall(some: "0", full: "0")
+        XCTAssertEqual(read(events, "high 2\n"), [])
+        XCTAssertEqual(read(events, "high 3\n"), [.warning])
+        XCTAssertEqual(read(app, stall(some: "10", full: "10")), [.warning, .critical])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [
+            "/run/chat/memory.pressure", app, "/run/groups/memory.events.local",
+            "/run/groups/slice/memory.events.local", events,
+        ].sorted())
+    }
+
+    func testEqualMountRootsShareOneCounterHistory() {
+        let first = "35 31 0:34 /user.slice /run/a ro - cgroup2 cgroup2 rw\n"
+        let second = "36 31 0:34 /user.slice /run/b ro - cgroup2 cgroup2 rw\n"
+        let a = "/run/a/memory.events.local", b = "/run/b/memory.events.local"
+        files["/proc/self/mountinfo"] = first + first + second
+        XCTAssertEqual(read(b, "high 7\noom 1\n"), [])
+        XCTAssertEqual(reads.filter { $0 == a || $0 == b }, [a, b])
+        files["/proc/self/mountinfo"] = second + first
+        XCTAssertEqual(read(a, "high 8\noom 1\n"), [.warning])
+        XCTAssertEqual(reads.filter { $0 == a || $0 == b }, [a])
+        files[a] = nil
+        XCTAssertEqual(read(b, "high 8\noom 2\n"), [.warning, .critical])
+    }
+
     func testOnlyLocalEventsThroughTheVisibleMountRootCount() {
         files["/proc/self/mountinfo"] = "35 31 0:34 /user.slice /run/groups rw - cgroup2 cgroup2 rw\n"
         let root = "/run/groups/memory.events.local"
@@ -133,6 +188,57 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertEqual(read(base + "failcnt", "8\n"), [])
         XCTAssertEqual(read(base + "failcnt", "9\n"), [.warning])
         XCTAssertEqual(read(base + "oom_control", "under_oom 0\noom_kill 3\n"), [.warning, .critical])
+    }
+
+    private let leaf = "36 31 0:37 /user.slice/chat /run/chat ro - cgroup cgroup rw,memory\n"
+    private let root = "42 31 0:37 / /run/groups ro - cgroup cgroup rw,memory\n"
+    private let direct = "/run/chat/memory.", alias = "/run/groups/user.slice/chat/memory."
+
+    func testLegacyCountersFollowTheGroupAcrossMounts() {
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat\n"
+        for path in [direct, alias] {
+            files[path + "failcnt"] = "2\n"
+            files[path + "oom_control"] = "under_oom 0\noom_kill 4\n"
+        }
+        XCTAssertEqual(read("/proc/self/mountinfo", leaf + root), [])
+        for path in [direct, alias] { files[path + "failcnt"] = "3\n" }
+        XCTAssertEqual(read("/proc/self/mountinfo", root + leaf), [.warning])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [direct + "failcnt", direct + "oom_control"])
+        files["/proc/self/mountinfo"] = root
+        let peak = "under_oom 0\noom_kill 5\n"
+        for _ in 0 ..< 8 { XCTAssertEqual(read(alias + "oom_control", peak), [.warning, .critical]) }
+    }
+
+    func testLegacyFilesCanUseDifferentMounts() {
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat\n"
+        files["/proc/self/mountinfo"] = leaf + root
+        files[direct + "failcnt"] = "2\n"
+        XCTAssertEqual(read(alias + "oom_control", "under_oom 0\noom_kill 4\n"), [])
+        XCTAssertEqual(read(alias + "oom_control", "under_oom 0\noom_kill 5\n"), [.critical])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [direct + "failcnt", direct + "oom_control", alias + "oom_control"])
+    }
+
+    func testLegacyCountersSkipInvalidReadingsAndDuplicatePaths() {
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat\n"
+        files["/proc/self/mountinfo"] = leaf + leaf + root
+        files[direct + "failcnt"] = "-1\n"
+        files[direct + "oom_control"] = "oom_kill_disable 0\nunder_oom x\noom_kill -1\n"
+        files[alias + "oom_control"] = "under_oom 1\n"
+        XCTAssertEqual(read(alias + "failcnt", "2\n"), [.critical])
+        XCTAssertEqual(reads.filter { $0.hasPrefix("/run/") }.sorted(), [direct + "failcnt", direct + "oom_control", alias + "failcnt", alias + "oom_control"])
+        files[direct + "oom_control"] = "under_oom 0\noom_kill 4\n"
+        for _ in 0 ..< 7 { XCTAssertEqual(read(alias + "failcnt", "2\n"), [.critical]) }
+        XCTAssertEqual(read(alias + "failcnt", "3\n"), [.critical, .warning])
+        XCTAssertFalse(reads.contains(alias + "oom_control"))
+    }
+
+    func testLegacyGroupOrHierarchyChangeAtTheSameMountStartsNewCounters() {
+        for (hierarchy, group, count) in [(5, "/chat:1", "1"), (5, "/chat:2", "7"), (6, "/chat:2", "9")] {
+            files["/proc/self/cgroup"] = "\(hierarchy):cpu,memory:\(group)\n"
+            files["/proc/self/mountinfo"] = "36 31 0:37 \(group) /run/chat ro - cgroup cgroup rw,cpu,memory\n"
+            XCTAssertEqual(read(direct + "failcnt", count), [])
+        }
+        XCTAssertEqual(read(direct + "failcnt", "10"), [.warning])
     }
 
     func testUnifiedStallsWithUnchangedLegacyCounters() {

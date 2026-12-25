@@ -15,16 +15,19 @@ public final class MacDocumentReader {
     public enum Picture {
         case image(CGImage), buffer(CVPixelBuffer)
 
-        public static func makeImage(_ image: PlatformImage) -> Picture? {
-            image.cgImage.map(Self.image)
+        public init?(image: PlatformImage) {
+            guard let native = image.cgImage else { return nil }
+            self = .image(native)
         }
 
-        public static func makeSurfaceImage(_ surface: SurfaceBytes.Buffer) -> Picture? {
-            MacRaster.image(surface: surface).map(Self.image)
-        }
-
-        public static func makeSurfaceBuffer(_ surface: SurfaceBytes.Buffer) -> Picture? {
-            SurfaceBytes.recognitionPixelBuffer(surface).map(Self.buffer)
+        public init?(surface: PlatformFrameSurface) {
+            guard surface.pixelFormat == kCVPixelFormatType_32RGBA || surface.pixelFormat == kCVPixelFormatType_32BGRA,
+                  let buffer = (surface as? IOSurface).flatMap(SurfaceBytes.pixelBuffer),
+                  CVPixelBufferGetWidth(buffer) == surface.width, CVPixelBufferGetHeight(buffer) == surface.height,
+                  CVPixelBufferGetBytesPerRow(buffer) == surface.bytesPerRow, CVPixelBufferGetPixelFormatType(buffer) == surface.pixelFormat else { return nil }
+            CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpaceCreateDeviceRGB(), .shouldPropagate)
+            CVBufferSetAttachment(buffer, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_PremultipliedAlpha, .shouldPropagate)
+            self = .buffer(buffer)
         }
     }
 

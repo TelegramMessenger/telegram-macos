@@ -17,23 +17,26 @@ final class PortableImageExportTests: XCTestCase {
         return try XCTUnwrap(PlatformImage(width: width, height: height, scale: 2, pixels: pixels)).storage.identity
     }
 
-    private func checkJPEG(_ file: Data?, width: Int, height: Int, filePath: StaticString = #filePath, line: UInt = #line) throws {
+    private func checkJPEG(_ file: Data?, width: Int, height: Int, frameMarker: UInt8 = 192, filePath: StaticString = #filePath, line: UInt = #line) throws {
         let bytes = try XCTUnwrap(file, file: filePath, line: line)
         XCTAssertEqual(bytes.prefix(2), Data([255, 216]), file: filePath, line: line)
         XCTAssertEqual(bytes.suffix(2), Data([255, 217]), file: filePath, line: line)
-        let frame = Data([255, 192, 0, 17, 8, UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255), 3])
+        let frame = Data([255, frameMarker, 0, 17, 8, UInt8(height >> 8), UInt8(height & 255), UInt8(width >> 8), UInt8(width & 255), 3])
         XCTAssertNotNil(bytes.range(of: frame), file: filePath, line: line)
     }
 
     func testJPEGHandlesOddEdgesQualityAndThumbnailSizing() throws {
         let native = try image(301, 113)
         let full = try XCTUnwrap(platform.jpegData(native, quality: 1))
-        try checkJPEG(full, width: 301, height: 113)
+        try checkJPEG(full, width: 301, height: 113, frameMarker: 194)
         XCTAssertEqual(full, platform.jpegData(native, quality: 1))
         let compact = try XCTUnwrap(platform.jpegData(native, quality: 0))
         XCTAssertLessThan(compact.count, full.count)
         try checkJPEG(platform.jpegData(native, quality: 0.1, maximumPixelSize: 90), width: 90, height: 34)
         try checkJPEG(platform.jpegData(native, quality: 0.8, maximumPixelSize: 500), width: 301, height: 113)
+        let whole = platform.jpegData(native, quality: 0.8, maximumPixelSize: nil)
+        try checkJPEG(whole, width: 301, height: 113)
+        XCTAssertEqual(whole, platform.jpegData(native, quality: 0.8, maximumPixelSize: 301))
         try checkJPEG(platform.jpegData(try image(1, 19), quality: 0.8, maximumPixelSize: 1), width: 1, height: 1)
         try checkJPEG(platform.imageData(native, typeIdentifier: "public.jpeg"), width: 301, height: 113)
     }
@@ -74,9 +77,55 @@ final class PortableImageExportTests: XCTestCase {
         for (gray, scan) in cases {
             let pixels = PlatformPixels(premultipliedRGBA: Data([gray, gray, gray, 255]))
             let native = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels)).storage.identity
-            let file = try XCTUnwrap(platform.jpegData(native, quality: 1))
+            let file = try XCTUnwrap(platform.jpegData(native, quality: 1, preservingColorProfile: true))
             let start = try XCTUnwrap(file.range(of: Data([0xff, 0xda, 0, 12])))
             XCTAssertEqual(file.dropFirst(start.lowerBound + 14).dropLast(2), Data(scan))
+        }
+    }
+
+    func testJPEGKeepsItsExactBytes() throws {
+        func noise(_ place: Int) -> UInt8 {
+            let mixed = UInt32(place + 1) &* 2_654_435_761
+            return UInt8(truncatingIfNeeded: (mixed ^ mixed >> 15) &* 2_246_822_519 >> 21)
+        }
+        let cases: [(name: String, width: Int, height: Int, quality: Double, digest: UInt64, byte: (Int, Int) -> UInt8)] = [
+            ("colors", 17, 9, 0.1, 16_740_253_786_523_851_447, { $1 == 3 ? 255 : noise($0 * 4 + $1) }),
+            ("grey", 9, 10, 0.83, 10_653_656_300_542_098_324, { $1 == 3 ? 255 : noise($0) }),
+            ("half", 8, 8, 1, 16_059_551_930_203_562_604, { $1 == 3 ? 255 : $0 == 0 ? 132 : 128 }),
+            ("minus half", 8, 8, 1, 3_612_486_439_028_709_414, { $1 == 3 ? 255 : $0 == 0 ? 124 : 128 }),
+        ]
+        for item in cases {
+            let bytes = (0..<item.width * item.height).flatMap { pixel in (0..<4).map { item.byte(pixel, $0) } }
+            let file = try XCTUnwrap(PlatformJPEG.encode(width: item.width, height: item.height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)), quality: item.quality, tagged: false))
+            let digest = file.reduce(14_695_981_039_346_656_037 as UInt64) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+            XCTAssertEqual(digest, item.digest, item.name)
+        }
+    }
+
+    func testJPEGKeepsEveryByte() throws {
+        var seed: UInt64 = 1
+        func noise(_ limit: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int(seed >> 33) % limit
+        }
+        let kinds: [(name: String, digest: UInt64, color: (Int, Int) -> [Int])] = [
+            ("noise", 0xdacc_3c2a_40bf_104d, { _, _ in (0..<4).map { _ in noise(256) } }),
+            ("sharp", 0x4c74_cc12_2b51_0dae, { _, _ in (0..<3).map { _ in noise(2) * 255 } + [255] }),
+            ("one color", 0xee49_e846_3df8_f437, { _, _ in [31, 140, 219, 255] }),
+            ("tiles", 0x90ba_a785_d20e_a117, { x, y in (x / 24 + y / 16) % 2 == 0 ? [250, 250, 252, 255] : [x % 5 * 50, 90, 0, 255] }),
+            ("ramp", 0xf91a_c35d_1d47_74fe, { x, y in [x % 256, y % 256, (x + y) % 256, 255] }),
+            ("see-through", 0x3ac3_7eac_443d_df19, { x, y in [noise(y % 200 + 1), 0, noise(y % 200 + 1), y % 200] })
+        ]
+        for kind in kinds {
+            var digest: UInt64 = 0xcbf2_9ce4_8422_2325
+            for (width, height) in [(1, 1), (8, 8), (7, 9), (33, 17), (24, 41), (301, 113)] {
+                let pixels = (0..<height).flatMap { y in (0..<width).flatMap { x in kind.color(x, y).map { UInt8($0) } } }
+                let picture = PlatformPixels(premultipliedRGBA: Data(pixels))
+                for quality: Float in [0, 0.3, 0.5, 0.9, 1] {
+                    for byte in try XCTUnwrap(PlatformJPEG.encode(width: width, height: height, pixels: picture, quality: Double(quality), tagged: false)) { digest = (digest ^ UInt64(byte)) &* 0x100_0000_01b3 }
+                }
+            }
+            XCTAssertEqual(digest, kind.digest, kind.name)
         }
     }
 
@@ -100,6 +149,7 @@ final class PortableImageExportTests: XCTestCase {
         for quality in [-0.1, 1.1, .nan, .infinity, -.infinity] as [Double] {
             XCTAssertNil(platform.jpegData(native, quality: Float(quality)))
             XCTAssertNil(platform.jpegData(native, quality: quality, maximumPixelSize: 10))
+            XCTAssertNil(platform.jpegData(native, quality: quality, maximumPixelSize: nil))
         }
         for size in [0, -1, Int.min] {
             XCTAssertNil(platform.jpegData(native, quality: 0.8, maximumPixelSize: size))

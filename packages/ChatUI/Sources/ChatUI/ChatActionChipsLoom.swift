@@ -31,7 +31,7 @@ final class ChatActionChipsLoom {
         if let strip { strip.screen.handle("update", [strip.show(chips), .bool(false)]) }
         let sides = strip?.screen.value(of: "size")?.asList?.compactMap(\.asDouble) ?? []
         let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : .zero
-        let popup = popupPanel(NSRect(x: 0, y: 0, width: size.width + inset * 2, height: size.height + inset * 2), holding: strip)
+        let popup = Hosts.current.popupPanel(NSRect(x: 0, y: 0, width: size.width + inset * 2, height: size.height + inset * 2), holding: strip)
         if let strip, let view {
             strip.screen.updateStandaloneFrame(NSRect(origin: NSPoint(x: inset, y: inset), size: size))
             popup.contentHost?.attachSlot(view, below: nil)

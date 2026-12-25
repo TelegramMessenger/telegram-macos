@@ -3,8 +3,9 @@ import ChatCompactRows
 import ChatModeTypes
 import InlineStickerLayer
 import InputView
+import Colors
 import XCTest
-@testable import LoomAppKit
+@testable import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
 final class ChatCompactChromeAndMenuTests: XCTestCase {

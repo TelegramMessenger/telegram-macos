@@ -568,11 +568,19 @@ extension ChatLoomDrawnRichActions {
         if layout.isLoadingStory { return }
         if layout.hasInstantPage {
             layout.chatInteraction.reportFeedEvent?(layout.parent.id, .openInstantView)
-            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: extractAnchor(from: layout.parent.text, matching: layout.content.url)))
+            let links: [(range: Range<Int>, url: String?)] = layout.parent.textEntitiesAttribute?.entities.compactMap { entity in
+                switch entity.type {
+                case .Url: return (entity.range, nil)
+                case let .TextUrl(url): return (entity.range, url)
+                default: return nil
+                }
+            } ?? []
+            let anchor = extractAnchor(from: layout.parent.text, matching: layout.content.url, links: links)
+            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor))
             return
         }
         if layout.isGalleryAssemble {
-            showChatGallery(context: layout.context, message: layout.parent, layout.historyModel, type: .alone, chatMode: layout.chatInteraction.mode, chatLocation: layout.chatInteraction.chatLocation, cachedPeerData: layout.chatInteraction.presentation.cachedData, analyticsContext: layout.chatInteraction.captureAnalyticsContext())
+            layout.chatInteraction.openGallery(layout.parent, from: layout.historyModel)
         } else if layout.isStory {
             layout.openStory()
         } else if let wallpaper = layout.wallpaper {

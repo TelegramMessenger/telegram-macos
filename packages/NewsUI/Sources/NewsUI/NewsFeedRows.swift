@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import InputDataUI
 import TelegramUtils
@@ -77,13 +78,8 @@ final class NewsFeedRows {
     var defersOffscreenWidth = false
     var quietRows = Set<AnyHashable>()
     var eagerBudget: CFTimeInterval = recordBudget
-    var buildRange: Range<CGFloat>?
-    var keepRange: Range<CGFloat>?
-    var preparedRange: (range: Range<CGFloat>, until: CFTimeInterval)?
-    var headKeep: CGFloat = 0
+    var reach = NewsRowReach()
     var dropsAll = false
-    var viewportRange: Range<CGFloat>?
-    var leadsDown = true
     var republish: (() -> Void)?
     var galleryMoved: (() -> Void)?
     var avatarPlan: [AnyHashable: NewsStickyAvatars.RowAvatar] = [:]
@@ -309,10 +305,7 @@ final class NewsFeedRows {
         let state = source.state ?? deferredState(key: key, post: post)
         let value = post.record(key: key, width: source.rowWidth, times: source.times, avatar: LoomPeerAvatars.name(post.post.peer.id), state: state)
         recordsBuilt += 1
-        if post.height != heightBefore {
-            heightChanged = true
-            newsJumpNote("\(scrollId) record height \(post.post.identity) \(Int(heightBefore))->\(Int(post.height))")
-        }
+        if post.height != heightBefore { heightChanged = true }
         rowState[key, default: RowEphemeral()].postCache = PostCacheEntry(item: post, width: source.rowWidth, times: source.times, state: state, theme: currentTheme, value: value)
         stubbedKeys.remove(key)
         stubSources[key] = nil
@@ -326,20 +319,7 @@ final class NewsFeedRows {
     private func buildPayloadOnMain(_ post: NewsPostRowItem, width: CGFloat, reason: String) {
         let heightBefore = post.height
         post.buildPayload(width: width, reason: reason)
-        if post.height != heightBefore {
-            heightChanged = true
-            newsJumpNote("\(scrollId) payload main height \(post.post.identity) \(Int(heightBefore))->\(Int(post.height))")
-        }
-    }
-
-    private func isOutsideKeep(top: CGFloat, height: CGFloat) -> Bool {
-        guard let keep = keepRange, top >= headKeep else { return false }
-        if let prepared = preparedRange, ProcessInfo.processInfo.systemUptime < prepared.until, top + height > prepared.range.lowerBound, top < prepared.range.upperBound { return false }
-        return top + height < keep.lowerBound || top > keep.upperBound
-    }
-
-    private func isVisible(top: CGFloat, height: CGFloat) -> Bool {
-        viewportRange.map { top < $0.upperBound && top + height > $0.lowerBound } ?? false
+        if post.height != heightBefore { heightChanged = true }
     }
 
     func payloadJobs(_ candidates: [NewsRow]) -> [NewsPayloadPrefetcher.Job] {
@@ -421,7 +401,7 @@ final class NewsFeedRows {
         var nextRelease: Double?
         var refreshed = 0
         lock.lock()
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         for id in stableIds {
             guard let key = keys[id], !stubbedKeys.contains(key), let post = items[key] as? NewsPostRowItem, post.hasPayload,
                   let index = publishedIndex[key], index < published.count else { continue }
@@ -452,7 +432,7 @@ final class NewsFeedRows {
                 processed += 1
             } else if lazyKeys.remove(key) != nil, let post = items[key] as? NewsPostRowItem, let index = publishedIndex[key], index < published.count {
                 processed += 1
-                if rebuildIfChanged(key: key, post: post, index: index, now: ProcessInfo.processInfo.systemUptime, theme: currentTheme, nextRelease: &nextRelease) {
+                if rebuildIfChanged(key: key, post: post, index: index, now: PlatformClock.now, theme: currentTheme, nextRelease: &nextRelease) {
                     filled += 1
                 }
             }
@@ -493,7 +473,7 @@ final class NewsFeedRows {
         var live = Set<Int>()
         var order: [Int] = []
         var peers: [Peer] = []
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         var nextRelease: Double?
         var startedMorph = false
         let currentTheme = ObjectIdentifier(theme)
@@ -530,7 +510,7 @@ final class NewsFeedRows {
             if let feedback = item as? NewsPostFeedbackRowItem {
                 var times = rowState[key]?.feedbackTimes ?? NewsFeedbackTimes()
                 if let previous = items[key] as? NewsPostFeedbackRowItem, previous !== feedback {
-                    times.advance(from: previous, to: feedback, now: ProcessInfo.processInfo.systemUptime)
+                    times.advance(from: previous, to: feedback, now: PlatformClock.now)
                 }
                 rowState[key, default: RowEphemeral()].feedbackTimes = times
                 peers.append(feedback.post.peer)
@@ -538,7 +518,7 @@ final class NewsFeedRows {
             } else if let post = item as? NewsPostRowItem {
                 let previous = items[key] as? NewsPostRowItem
                 peers.append(post.post.peer)
-                if rowState[key]?.morphUntil == nil, dropsAll || isOutsideKeep(top: itemTop, height: item.height) {
+                if rowState[key]?.morphUntil == nil, dropsAll || reach.evicts(top: itemTop, height: item.height, at: now) {
                     evicted.insert(key)
                     if previous === post, !post.hasPayload, let kept = keptHeaderStub(key: key, post: post) {
                         ids.append(kept)
@@ -549,7 +529,7 @@ final class NewsFeedRows {
                     items[key] = item
                     continue
                 }
-                if previous === post, rowState[key]?.morphUntil == nil, let range = buildRange, itemTop + item.height < range.lowerBound || itemTop > range.upperBound,
+                if previous === post, rowState[key]?.morphUntil == nil, reach.isOutsideBuild(top: itemTop, height: item.height),
                    let cached = rowState[key]?.postCache, cached.item === post, cached.width == rowWidth, cached.theme == currentTheme {
                     ids.append(cached.value)
                     lazyKeys.insert(key)
@@ -571,17 +551,12 @@ final class NewsFeedRows {
                 var times = rowState[key]?.postTimes ?? NewsPostRowTimes()
                 if let previous, previous !== post { times.advance(from: previous, to: post, now: now) }
                 rowState[key, default: RowEphemeral()].postTimes = times
-                func deferPost(outside range: Range<CGFloat>? = nil, state: NewsPostRowState? = nil) {
-                    let distance: CGFloat = range.map { r in
-                        let below = itemTop > r.upperBound
-                        let gap = below ? itemTop - r.upperBound : r.lowerBound - (itemTop + item.height)
-                        return below == leadsDown ? gap : gap * 4
-                    } ?? 0
+                func deferPost(distance: CGFloat = 0, state: NewsPostRowState? = nil) {
                     deferredPosts.append((ids.count, key, StubSource(post: post, times: times, state: state, rowWidth: rowWidth), distance))
                     ids.append(Self.headerStub(key: key, post: post))
                 }
-                if let range = buildRange, itemTop + item.height < range.lowerBound || itemTop > range.upperBound, rowState[key]?.postCache?.item !== post {
-                    deferPost(outside: range)
+                if reach.isOutsideBuild(top: itemTop, height: item.height), rowState[key]?.postCache?.item !== post {
+                    deferPost(distance: reach.buildDistance(top: itemTop, height: item.height))
                     items[key] = item
                     continue
                 }
@@ -590,9 +565,9 @@ final class NewsFeedRows {
                     ids.append(cached.value)
                     stubbedKeys.remove(key)
                     stubSources[key] = nil
-                } else if let range = buildRange, itemTop + item.height < range.lowerBound || itemTop > range.upperBound {
-                    deferPost(outside: range, state: state)
-                } else if !post.hasPayload, !isVisible(top: itemTop, height: item.height) {
+                } else if reach.isOutsideBuild(top: itemTop, height: item.height) {
+                    deferPost(distance: reach.buildDistance(top: itemTop, height: item.height), state: state)
+                } else if !post.hasPayload, !reach.isVisible(top: itemTop, height: item.height) {
                     deferPost()
                 } else {
                     var builtState = state
@@ -607,7 +582,7 @@ final class NewsFeedRows {
                 if let previous = items[key] as? NewsInterestsRowItem, previous !== interests {
                     let tap = rowState[key]?.interestTap
                     rowState[key]?.interestTap = nil
-                    toggles.merge(interests.toggles(from: previous, now: ProcessInfo.processInfo.systemUptime, tap: tap)) { $1 }
+                    toggles.merge(interests.toggles(from: previous, now: PlatformClock.now, tap: tap)) { $1 }
                 }
                 rowState[key, default: RowEphemeral()].interestToggles = toggles
                 ids.append(interests.record(key: key, width: rowWidth, toggles: toggles, cascade: cascade?.value ?? .null))
@@ -624,7 +599,7 @@ final class NewsFeedRows {
         deferredPosts.sort { $0.distance < $1.distance }
         var builtDeferred = false
         for deferred in deferredPosts {
-            if deferred.source.post.hasPayload, !builtDeferred || ProcessInfo.processInfo.systemUptime - now < eagerBudget {
+            if deferred.source.post.hasPayload, !builtDeferred || PlatformClock.now - now < eagerBudget {
                 ids[deferred.index] = buildPostRecord(key: deferred.key, source: deferred.source, theme: currentTheme)
                 builtDeferred = true
             } else {
@@ -652,7 +627,7 @@ final class NewsFeedRows {
     }
 
     private func deferredState(key: Int, post: NewsPostRowItem) -> NewsPostRowState {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         var nextRelease: Double?
         let state = postState(key: key, post: post, now: now, firstTileVisible: true, nextRelease: &nextRelease)
         if let nextRelease { DispatchQueue.main.async { [weak self] in self?.scheduleRelease(at: nextRelease) } }
@@ -703,9 +678,9 @@ final class NewsFeedRows {
     }
 
     private func scheduleRelease(at time: Double) {
-        if let releaseAt, releaseAt <= time, releaseAt > ProcessInfo.processInfo.systemUptime { return }
+        if let releaseAt, releaseAt <= time, releaseAt > PlatformClock.now { return }
         releaseAt = time
-        releaseTimer.schedule(after: max(0, time - ProcessInfo.processInfo.systemUptime) + 0.02)
+        releaseTimer.schedule(after: max(0, time - PlatformClock.now) + 0.02)
     }
 
     private func postItem(_ key: Int) -> NewsPostRowItem? { row(forKey: key) as? NewsPostRowItem }
@@ -714,7 +689,7 @@ final class NewsFeedRows {
     func openTile(_ key: Int, _ index: Int) { postItem(key)?.openGallery(index) { [weak self] tile in self?.galleryProxy(key: key, index: tile) } }
     func menu(_ key: Int) -> Value {
         guard let item = postItem(key) else { return .list([]) }
-        guard let view, let event = view.menuEvent, event.window === view.window,
+        guard let view, let event = view.menuEvent, event.eventWindow === view.window,
               let hit = view.textLink(at: view.convert(event.locationInWindow, from: nil)),
               let info = item.expandedLayout?.body?.drawn?.linkInfo(hit.target) else { return item.menuData(key: key) }
         return .record(["key": .int(key), "linkTarget": .string(hit.target), "linkValue": .string(info.0),
@@ -754,7 +729,7 @@ final class NewsFeedRows {
     }
 
     private func burst(_ key: Int, _ kind: String) {
-        changeRow(key) { $0.burst = NewsPostBurst(kind: kind, at: ProcessInfo.processInfo.systemUptime) }
+        changeRow(key) { $0.burst = NewsPostBurst(kind: kind, at: PlatformClock.now) }
     }
 
     func showPostMenu(_ key: Int) {
@@ -811,7 +786,7 @@ final class NewsFeedRows {
         for (key, landing) in landings {
             guard now <= landing.deadline else { landings[key] = nil; continue }
             guard let item = postItem(key), item.expandedLayout?.reactions?.chips.contains(where: { $0.id == landing.chip && $0.chosen }) == true,
-                  let view, let window = view.window, let element = element(Self.reactionElementId(key, landing.chip)) else { continue }
+                  let view, let window = view.hostWindow, let element = element(Self.reactionElementId(key, landing.chip)) else { continue }
             let frame = view.rect(of: element)
             guard frame.width > 0 else { continue }
             landings[key] = nil
@@ -866,7 +841,7 @@ final class NewsFeedRows {
             guard let self else { return }
             if case .Local = current {
                 NewsFeedTrace.log("file \(id) open")
-                AppActions.perform(.newsQuickLook, context, (file.file, file.message))
+                context.openGallery(.file(file.file, file.message))
                 return
             }
             guard self.fileFetches[id] == nil else { return }
@@ -884,7 +859,7 @@ final class NewsFeedRows {
                     fetches.dispose()
                     self.showFileProgress(key, index, nil)
                     NewsFeedTrace.log("file \(id) downloaded, open")
-                    AppActions.perform(.newsQuickLook, context, (file.file, file.message))
+                    context.openGallery(.file(file.file, file.message))
                 case .Remote, .Paused: break
                 }
             }))
@@ -892,7 +867,7 @@ final class NewsFeedRows {
     }
 
     private func pulseReaction(_ key: Int, _ id: String) {
-        changeRow(key) { $0.reactionPulse = NewsReactionPulse(id: id, at: ProcessInfo.processInfo.systemUptime) }
+        changeRow(key) { $0.reactionPulse = NewsReactionPulse(id: id, at: PlatformClock.now) }
     }
 
     func menuPick(_ key: Int, _ action: String) {
@@ -985,13 +960,13 @@ final class NewsFeedRows {
     func isMorphing(_ stableId: AnyHashable) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > ProcessInfo.processInfo.systemUptime } ?? false
+        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > PlatformClock.now } ?? false
     }
 
     func stickyAvatarRecord(for item: NewsPostRowItem, owner: NewsPostRowItem, x: CGFloat, y: CGFloat) -> Value? {
         guard let itemKey = key(of: item), let ownerKey = key(of: owner) else { return nil }
         lock.lock()
-        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > ProcessInfo.processInfo.systemUptime } ?? false
+        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > PlatformClock.now } ?? false
         lock.unlock()
         var fields: [String: Value] = [:]
         fields["key"] = .int(itemKey)
@@ -1169,7 +1144,7 @@ final class NewsFeedRows {
     func allowsReveal() -> Bool {
         guard let view, let window = view.window else { return true }
         lock.lock()
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         if rowState.values.contains(where: { ($0.morphUntil ?? 0) > now }) {
             lock.unlock()
             return false

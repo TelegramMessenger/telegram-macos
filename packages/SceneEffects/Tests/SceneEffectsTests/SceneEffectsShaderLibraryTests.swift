@@ -1,6 +1,7 @@
 import Metal
 import LoomUI
 import XCTest
+@testable import InteractiveDiamond
 @testable import SceneEffects
 
 final class SceneEffectsShaderLibraryTests: XCTestCase {

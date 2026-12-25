@@ -27,7 +27,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
     private var crafting = false, closed = false
 
     init(_ context: any AccountContextProtocol, _ gift: StarGift.UniqueGift, _ profile: ProfileGiftsContext, _ pickFirst: Bool, _ demo: Bool, _ outcome: @escaping (StarGift.UniqueGift?) -> Void) {
-        LoomShaders.register(bundle: .module)
         (self.context, self.gift, self.profile, self.pickFirst, self.demo, self.outcome) = (context, gift, profile, pickFirst, demo, outcome)
         craft = CraftGiftsContext(account: context.account, giftId: gift.giftId)
         introCount = demo || pickFirst ? 3 : Int(FastSettings.craftAboutShownCountAndIncrement())
@@ -154,7 +153,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
             "introCount": .int(introCount),
             "pickFirst": .bool(pickFirst),
             "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970)),
-            "glass": .bool(System.liquidGlass),
+            "glass": .bool(Platform.current.glass.enabled),
             "defaultRibbon": ribbonColors(5924480),
         ])
     }

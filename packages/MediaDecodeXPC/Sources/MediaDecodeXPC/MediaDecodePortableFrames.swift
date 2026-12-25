@@ -4,7 +4,7 @@ import PlatformServices
 
 public typealias MediaDecodeSurface = MediaPlaneBuffer
 
-public final class MediaDecodeSampleBuffer {
+public final class MediaDecodeSampleBuffer: PlatformMediaSample {
     public enum Content {
         case video(MediaPlaneBuffer)
         case audio(Data, sampleCount: Int)
@@ -13,22 +13,9 @@ public final class MediaDecodeSampleBuffer {
     public let content: Content
     public let position: MediaTime
     public let duration: MediaTime
+    public var sampleTimes: (position: PlatformSampleTime, duration: PlatformSampleTime) { (position.sampleTime, duration.sampleTime) }
 
     public init(_ content: Content, position: MediaTime, duration: MediaTime) { (self.content, self.position, self.duration) = (content, position, duration) }
-}
-
-public struct MediaDecodeVideoSampleTiming {
-    public let position: MediaDecodeTimestamp?
-    public let duration: MediaDecodeTimestamp?
-    public let endSeconds: Double
-
-    public static func times(of sample: MediaDecodeSampleBuffer) -> (position: MediaTime, duration: MediaTime)? { (sample.position, sample.duration) }
-
-    public init(_ sample: MediaDecodeSampleBuffer) {
-        position = MediaDecodeTimestamp(sample.position)
-        duration = MediaDecodeTimestamp(sample.duration)
-        endSeconds = sample.position.seconds + sample.duration.seconds
-    }
 }
 
 extension MediaDecodeVideoFrame {
@@ -45,35 +32,58 @@ extension MediaDecodeAudioFrame {
     public func playbackSample() -> MediaDecodeSampleBuffer? { MediaDecodeSampleBuffer(.audio(data, sampleCount: sampleCount), position: pts, duration: duration) }
 }
 
-struct MediaDecodeFrames {
+public struct MediaDecodeFrames {
     let reply: MediaDecodeReply
-    let surface: MediaPlaneBuffer?
+    private let picture: Picture?
+    var surface: MediaPlaneBuffer? {
+        picture.flatMap { MediaPlaneBuffer(format: $0.format, width: $0.width, height: $0.height, bytes: [UInt8]($0.bytes)) }
+    }
+
+    private struct Picture {
+        static let headerBytes = 16
+        let format: MediaPlaneBuffer.Format
+        let width: Int
+        let height: Int
+        let bytes: Data
+
+        init(_ reader: inout IsolatedReader) throws {
+            guard let format = MediaPlaneBuffer.Format(rawValue: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
+            self.format = format
+            width = Int(try reader.integer(UInt32.self))
+            height = Int(try reader.integer(UInt32.self))
+            try reader.check(MediaDecodeLimits.validDimensions(width: width, height: height))
+            bytes = try reader.slice(maximum: IsolatedFrame.maximumPayloadBytes)
+            try reader.check(bytes.count == MediaPlaneBuffer.byteCount(format, width: width, height: height))
+        }
+    }
 
     init?(_ message: IsolatedMessage) {
         guard let parts = IsolatedInlineBulk(message), let reply = MediaDecodeReply(parts.head) else { return nil }
         self.reply = reply
         guard parts.count > 0 else {
-            surface = nil
+            picture = nil
             return
         }
-        guard let bytes = parts.copyBytes(), let surface = IsolatedReader.read(bytes, { reader -> MediaPlaneBuffer in
-            guard let format = MediaPlaneBuffer.Format(rawValue: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
-            let width = Int(try reader.integer(UInt32.self)), height = Int(try reader.integer(UInt32.self))
-            guard let buffer = MediaPlaneBuffer(format: format, width: width, height: height, bytes: [UInt8](try reader.slice(maximum: bytes.count))) else { throw IsolatedFailureCode.malformedInput }
-            return buffer
-        }) else { return nil }
-        self.surface = surface
+        guard let picture = IsolatedReader.read(parts.bytes, { try Picture(&$0) }) else { return nil }
+        self.picture = picture
     }
 
-    static func message(_ reply: MediaDecodeReply, _ surface: MediaPlaneBuffer? = nil) -> IsolatedMessage {
-        var writer = IsolatedWriter(capacity: (surface?.bytes.count ?? 0) + 16)
-        if let surface {
+    public static func message(_ reply: MediaDecodeReply, _ surface: MediaPlaneBuffer? = nil) -> IsolatedMessage {
+        IsolatedInlineBulk.message(head: reply.data, bulkCount: surface.map { Picture.headerBytes + $0.bytes.count } ?? 0) { writer in
+            guard let surface else { return }
             for value in [surface.format.rawValue, UInt32(surface.width), UInt32(surface.height)] { writer.put(value) }
-            writer.put(Data(surface.bytes))
+            writer.put(surface.bytes)
         }
-        return IsolatedInlineBulk.message(head: reply.data, bulk: writer.data)
     }
 
+    func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool {
+        if kind.takesFile, reply.status == .waiting || reply.status == .busy { return reply.answers(.open, surfaces: surfaces) }
+        if kind == .supply { return ([.supply, .timing, .metadata, .artwork] as [MediaDecodeCommand.Kind]).contains { reply.answers($0, surfaces: surfaces) } }
+        return reply.answers(kind, surfaces: surfaces)
+    }
+
+    static func accepts(_ kind: MediaDecodeCommand.Kind, _ request: Data) -> Bool { MediaDecodePortableCommand(kind, request) != nil }
+    static func requestAttachments(_: MediaDecodeCommand.Kind) -> IsolatedAttachmentCount { .none }
     static let maximumReplyBytes = IsolatedFrame.maximumPayloadBytes
     static func attachments(_: Int) -> IsolatedAttachmentCount { .none }
     static func count(in message: IsolatedMessage) -> Int { IsolatedInlineBulk(message).map { $0.count > 0 ? 1 : 0 } ?? 0 }
@@ -102,7 +112,7 @@ struct MediaDecodeFrames {
         let shown = info.displayMatrix.map { AffineTransform(m11: $0.a, m12: $0.b, m21: $0.c, m22: $0.d, tX: $0.tx, tY: $0.ty) } ?? AffineTransform(rotationByRadians: info.rotationRadians)
         var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(info.sampleAspectRatio), byY: 1)).transformed(by: shown)
         let extent = image.extent
-        guard extent.origin.x.isFinite, extent.origin.y.isFinite, extent.size.width.isFinite, extent.size.height.isFinite, extent.size.width > 0, extent.size.height > 0 else { return nil }
+        guard [extent.size.width, extent.size.height].allSatisfy({ $0 > 0 && $0 < .greatestFiniteMagnitude }) else { return nil }
         image = image.transformed(by: AffineTransform(translationByX: -extent.origin.x, byY: -extent.origin.y))
         let scale = min(allowUpscaling ? CGFloat.greatestFiniteMagnitude : 1, maximumSize.width / extent.size.width, maximumSize.height / extent.size.height)
         guard scale.isFinite, scale > 0 else { return nil }

@@ -205,7 +205,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 LoomScreens.present("folder.sharing", context: context, native: ["content": JoinCloudFolderMode.joinChats(updates: updates, content: updates.chatFolderLinkContents, filter: filter)])
             }
         }, openStory: { initialId, singlePeer, isHidden in
-            AppActions.perform(.chatShowStories, context, (isHidden, initialId, singlePeer))
+            context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer)
         })
     }
 
@@ -432,7 +432,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let board = Platform.current.pasteboard(named: pasteboard)
         if let tiff = board.data(forType: .tiff) {
             _ = (putToTemp(imageData: tiff) |> deliverOnMainQueue).start(next: { path in
-                AppActions.perform(.chatNavigateToChatWithFocus, context, (chatLocation, nil, .files(list: [path], behavior: .automatic)))
+                context.openChat(chatLocation, action: .files(list: [path], behavior: .automatic))
             })
         } else {
             let list = files.filter { path in
@@ -442,7 +442,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 return false
             }
             if !list.isEmpty {
-                AppActions.perform(.chatNavigateToChatWithFocus, context, (chatLocation, nil, .files(list: list, behavior: .automatic)))
+                context.openChat(chatLocation, action: .files(list: list, behavior: .automatic))
             }
         }
     }
@@ -668,9 +668,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }))
 
         if loomRows != nil {
-            context.window.set(mouseHandler: { [weak self] event in
+            context.window.set(.scroll, with: self, priority: .high) { [weak self] event in
                 self?.handleChatListWheel(event) == true ? .invoked : .rejected
-            }, with: self, for: .scroll, priority: .high)
+            }
         }
 
         if context.bindings.rootNavigation().stack.count == 1 {
@@ -687,7 +687,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let pager = pane.listOverlay?.view else { return false }
         let point = pager.convert(location, from: nil)
         guard let state, self.swipeableFolders(in: state) != nil, !context.window.inLiveSwiping,
-              context.window.sheets.isEmpty, !LoomModals.has(in: context.window), !LoomPopovers.has(in: context.window), !LoomMenuPresenter.isShown,
+              !context.window.hasSheet, !LoomModals.has(in: context.window), !LoomPopovers.has(in: context.window), !LoomMenuPresenter.isShown,
               pager.bounds.contains(point), folderSwipe.startsInCenter(x: point.x, bounds: pager.bounds),
               let hit = window?.host(at: location), hit === pager || hit.isWithin(pager) else { return false }
         return !sequence(first: hit, next: \.parentHost).contains { ($0 as? LoomHorizontalScrollConsumer)?.consumesHorizontalScroll(atWindowPoint: location) == true }
@@ -729,21 +729,21 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let self, let item = self.loomRows?.item(for: key, makeItem: makeLoomItem) else { return false }
                 return self.selectionWillChange(item: item, byClick: false)
             }
-            context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            context.window.set(.UpArrow, nil, with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
                 self?.loomRows?.moveHighlight(-1, canHighlight: canHighlight)
                 return .invoked
-            }, with: self, for: .UpArrow, priority: .low)
-            context.window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            }
+            context.window.set(.DownArrow, nil, with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
                 self?.loomRows?.moveHighlight(1, canHighlight: canHighlight)
                 return .invoked
-            }, with: self, for: .DownArrow, priority: .low)
+            }
         }
     }
 
     private func removeHighlightEvents() {
         loomRows?.highlight(nil)
-        context.window.remove(object: self, for: .DownArrow, forceCheckFlags: true)
-        context.window.remove(object: self, for: .UpArrow, forceCheckFlags: true)
+        context.window.remove(.DownArrow, nil, of: self)
+        context.window.remove(.UpArrow, nil, of: self)
     }
 
     private func openShortcut(_ index: Int) {
@@ -875,7 +875,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             open(with: item.entryId, openAsTopics: item.displayAsTopics)
             return false
         }
-        if let peerId = item.peerId, ChatListUIHooks.shared.externalContext(peerId, context.account.id) != nil {
+        if let peerId = item.peerId, (AppActions.perform(.featureExternalContext, context, peerId) ?? nil) != nil {
             open(with: item.entryId, openAsTopics: item.displayAsTopics)
             return false
         }

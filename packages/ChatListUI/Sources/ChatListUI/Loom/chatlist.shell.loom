@@ -201,7 +201,7 @@ on describe(kind, s) {
     caption = kind == "buyStars" ? balanceCaption(s.amount, s.names) :
         kind == "hiddenChatsAdd" ? ["title": l10n("HiddenChats.Widget.AddChats"), "info": l10n("HiddenChats.AddChats.Info")] :
         kind == "simLimited" ? ["title": l10n("SimBinding.Notice.LimitedTitle"), "info": l10n("SimBinding.Notice.LimitedPassiveText")] :
-        kind == "frozen" ? ["title": l10n("ChatList.FreezeAccount.Title"), "info": l10n("ChatList.FreezeAccount.Title")] : [:]
+        kind == "frozen" ? ["title": l10n("ChatList.FreezeAccount.Title"), "info": l10n("FreezeAccount.ClickDetails")] : [:]
 }
 
 state dockFrames = [:]

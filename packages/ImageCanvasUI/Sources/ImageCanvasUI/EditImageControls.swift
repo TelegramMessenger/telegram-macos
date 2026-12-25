@@ -96,8 +96,8 @@ public struct EditedImageData : Equatable {
     }
 
     private static func paintLayers(over image: LoomPixelImage?, size: CGSize, paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) -> [PlatformPicture]? {
-        let pictures = Platform.current.pictures, deep = image?.bitmapInfo.contains(.floatComponents) == true
-        let space = (deep ? nil : image?.colorSpace).flatMap { $0.model == .rgb ? $0 : nil } ?? LoomRasterSpace.sRGB
+        let pictures = Platform.current.pictures, deep = image.map { PlatformImage($0).storage.hasFloatingPointComponents } == true
+        let space = (deep ? nil : image?.rgbSpace) ?? LoomRasterSpace.sRGB
         let blurs = paintings.contains { $0.action == .blur || $0.action == .blurAll }, plain = pictures.color(PlatformColor(red: 0, green: 0, blue: 0, alpha: 1))
         let blur = !blurs ? nil : image.map(editImageCanvasBlurredImage) ?? pictures.renderer(managesColor: true).image(plain, in: CGRect(x: 0, y: 0, width: 1, height: 1))?.cgImage
         guard !blurs || blur != nil else { return nil }
@@ -114,14 +114,17 @@ public struct EditedImageData : Equatable {
             layers.append(ink)
         }
         if !entities.isEmpty {
-            guard let overlay = onDeepStack({ EditImageCanvasMedia().overlay(entities, size: size).flatMap { LoomLayerSnapshot.image(of: $0, space: space) } }) else { return nil }
+            guard let overlay = onDeepStack({ EditImageCanvasMedia().overlay(entities, size: size).flatMap { LoomArtwork.image(of: $0, space: space) } }) else { return nil }
             layers.append(pictures.picture(PlatformImage(overlay)))
         }
         return layers
     }
 
+    private static let exportQueue = Queue(name: "EditedPhotos", qos: .utility)
+
     private static func onDeepStack(_ render: @escaping () -> LoomPixelImage?) -> LoomPixelImage? {
         guard !Thread.isMainThread else { return render() }
+        #if os(macOS)
         var image: LoomPixelImage?
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
@@ -133,6 +136,9 @@ public struct EditedImageData : Equatable {
         thread.start()
         done.wait()
         return image
+        #else
+        return DispatchQueue.main.sync(execute: render)
+        #endif
     }
 
     private func videoPixels(_ size: CGSize) -> CGSize? {
@@ -317,9 +323,9 @@ public struct EditedImageData : Equatable {
             }
             subscriber.putCompletion()
             return EmptyDisposable
-        } |> runOn(resourcesQueue)
+        } |> runOn(exportQueue)
 
-        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers,
+        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
               PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
             return still
         }

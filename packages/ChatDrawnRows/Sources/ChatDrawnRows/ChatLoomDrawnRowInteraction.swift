@@ -1,6 +1,7 @@
 import LoomUI
 import LoomCore; import Foundation
 import PlatformServices
+import InputDataUI
 import InputView
 import SwiftSignalKit
 
@@ -138,7 +139,7 @@ public final class ChatLoomDrawnRowInteraction {
         }
         if let tooltip, tooltip.key == key, tooltip.tips == tips, tooltipHost === host { return }
         tooltip = nil
-        tooltip = (key, tips, host.tooltip(tips) { [weak self] in self?.tooltipText?(key) ?? "" })
+        tooltip = (key, tips, Hosts.current.tooltip(tips, in: host) { [weak self] in self?.tooltipText?(key) ?? "" })
         tooltipHost = host
     }
 

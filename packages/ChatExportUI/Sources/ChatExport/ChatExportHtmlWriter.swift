@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -112,7 +113,7 @@ final class ChatExportHtmlWriter {
     private var currentPageIndex: Int = 0
     private var messagesInCurrentPage: Int = 0
     private var pageIndexByMessageId: [Int32: Int] = [:]
-    private var handle: FileHandle?
+    var handle: FileHandle?
 
     private var lastAuthorId: PeerId?
     private var lastViaBot: String?
@@ -124,7 +125,7 @@ final class ChatExportHtmlWriter {
     private let timeFormatter: DateFormatter
     private let fullDateFormatter: DateFormatter
 
-    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil) {
+    init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = SystemLanguage.formats) {
         self.baseURL = baseURL
         self.chatName = chatName
         self.headerAvatarSrc = avatarSrc
@@ -139,14 +140,17 @@ final class ChatExportHtmlWriter {
         self.dayFormatter = day
 
         let divider = DateFormatter()
+        divider.locale = locale
         divider.dateFormat = "d MMMM yyyy"
         self.dividerFormatter = divider
 
         let time = DateFormatter()
+        time.locale = locale
         time.dateFormat = "HH:mm"
         self.timeFormatter = time
 
         let full = DateFormatter()
+        full.locale = locale
         full.dateFormat = "d MMMM yyyy, HH:mm:ss"
         self.fullDateFormatter = full
     }
@@ -178,7 +182,7 @@ final class ChatExportHtmlWriter {
         guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        handle = try FileHandle(forWritingTo: url)
+        handle = try FileHandle.openForWriting(to: url)
         let header = try ExportHTMLTemplate.chatHeader.render([
             "title": esc(chatName),
             "avatar": headerAvatarHtml(),
@@ -555,7 +559,7 @@ final class ChatExportHtmlWriter {
                 object["type"] = "mention_name"
                 object["user_id"] = chatExportPeerId(peerId)
             case .Hashtag:
-                object["type"] = "hashtag"
+                object["type"] = (text as NSString).character(at: max(0, entity.range.lowerBound)) == 0x24 ? "cashtag" : "hashtag"
             case .BotCommand:
                 object["type"] = "bot_command"
             case .BankCard:
@@ -999,8 +1003,9 @@ final class ChatExportHtmlWriter {
             case .TextMention:
                 wrap("<a onclick=\"return ShowMentionName()\" href=\"#\">", "</a>")
             case .Hashtag:
-                let tag = whole(entity, dropping: "#")
-                wrap("<a onclick=\"return ShowHashtag('\(escapeAttribute(escapeJavaScriptString(tag)))')\" href=\"#\">", "</a>")
+                let isCashtag = whole(entity).hasPrefix("$")
+                let tag = whole(entity, dropping: isCashtag ? "$" : "#")
+                wrap("<a onclick=\"return Show\(isCashtag ? "Cash" : "Hash")tag('\(escapeAttribute(escapeJavaScriptString(tag)))')\" href=\"#\">", "</a>")
             case .BotCommand:
                 let command = whole(entity, dropping: "/")
                 wrap("<a onclick=\"return ShowBotCommand('\(escapeAttribute(escapeJavaScriptString(command)))')\" href=\"#\">", "</a>")

@@ -3425,10 +3425,7 @@ component PinnedBotAdText(p, ns, panelBotAdTextY) {
 }
 component PinnedThumbnail(it, ns, pinnedPreviewLeftInset, partImage) {
     Group {
-        if it.glyphs == true && it.hasMedia {
-            Media("pinned:layer:thumb:" + it.key).value(it.glyphRevision ?? 0)
-                .frame(width: 30, height: 30).margin(leading: pinnedPreviewLeftInset, top: 4).id(ns + "pinned-thumbnail." + it.key)
-        } else if it.thumbImage != nil && it.thumbImage != "" {
+        if it.thumbImage != nil && it.thumbImage != "" {
             Picture(name: partImage).frame(width: 30, height: 30).cornerRadius(it.thumbRound ? 15 : 2).margin(leading: pinnedPreviewLeftInset, top: 4)
         }
     }

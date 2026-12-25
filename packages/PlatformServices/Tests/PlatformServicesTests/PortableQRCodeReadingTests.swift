@@ -204,9 +204,10 @@ final class PortableQRCodeReadingTests: XCTestCase {
                 for channel in 0 ..< 3 { pixels[((top + y) * width + left + x) * 4 + channel] = 0 }
             }
         }
-        let found = try reader.codes(in: XCTUnwrap(QRCodePainting.image(width, height, pixels)))
+        let image = try XCTUnwrap(QRCodePainting.image(width, height, pixels))
+        XCTAssertLessThan(QRCodePicture.levels(of: image).reduce(0) { $0 + $1.gray.count }, width * height / 16)
+        let found = reader.codes(in: image), corner = try XCTUnwrap(found.first).bottomRight
         XCTAssertEqual(found.map(\.text), [link])
-        let corner = try XCTUnwrap(found.first).bottomRight
         XCTAssertEqual(Double(corner.x) * Double(width), Double(left + drawing.size * module), accuracy: 3)
         XCTAssertEqual((1 - Double(corner.y)) * Double(height), Double(top + drawing.size * module), accuracy: 3)
     }

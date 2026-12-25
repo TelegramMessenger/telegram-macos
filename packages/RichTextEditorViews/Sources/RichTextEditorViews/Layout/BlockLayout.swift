@@ -206,13 +206,9 @@ final class BlockLayout {
         }, caretAt: caretRect(atOffset:))
     }
 
-    func textPaint(at origin: CGPoint) -> LoomContextPaint {
-        flow.paint(at: origin) as? LoomContextPaint ?? .group([])
-    }
-
     func replace(start: Int, end: Int, with string: NSAttributedString) {
         clearSpoilerRendering()
-        flow.text.replaceCharacters(in: NSRange(location: start, length: end - start), with: string)
+        flow.text.replaceExactly(in: NSRange(location: start, length: end - start), with: string)
         flow.invalidate()
     }
 

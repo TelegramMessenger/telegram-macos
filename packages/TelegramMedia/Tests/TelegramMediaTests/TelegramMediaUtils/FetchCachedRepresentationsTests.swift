@@ -1,4 +1,4 @@
-import CoreGraphics
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -8,9 +8,7 @@ import XCTest
 @testable import TelegramMedia
 
 final class FetchCachedRepresentationsTests: XCTestCase {
-    private func makeTestImage() -> CGImage {
-        makeSolidCGImage(width: 4, height: 4, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-    }
+    private func makeTestImage() -> LoomPixelImage { makeSolidImage(width: 4, height: 4) }
 
     func testDecodeStickerScaledDataAndLottieSizeGuard() throws {
         let frame = makeTestImage(); var webp = 0, isolated = 0, fallback = 0
@@ -44,22 +42,22 @@ final class FetchCachedRepresentationsTests: XCTestCase {
     func testWriteCachedImageAndVideoRenderUploadState() throws {
         let image = makeTestImage(), okURL = FileManager.default.temporaryDirectory.appendingPathComponent("write-ok-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: okURL) }
-        XCTAssertTrue(writeCachedImage(image, to: okURL, type: kUTTypePNG, quality: 0.4))
+        XCTAssertTrue(writeCachedImage(image, to: okURL, type: "public.png", quality: 0.4))
         XCTAssertTrue(FileManager.default.fileExists(atPath: okURL.path))
         let badURL = FileManager.default.temporaryDirectory.appendingPathComponent("missing-dir-\(UUID().uuidString)/out.png")
-        XCTAssertFalse(writeCachedImage(image, to: badURL, type: kUTTypePNG, quality: 0.4))
+        XCTAssertFalse(writeCachedImage(image, to: badURL, type: "public.png", quality: 0.4))
         XCTAssertFalse(FileManager.default.fileExists(atPath: badURL.path))
 
-        let path = try XCTUnwrap(writeCachedImageFile(image, type: kUTTypeJPEG, quality: 0.5))
+        let path = try XCTUnwrap(writeCachedImageFile(image, type: "public.jpeg", quality: 0.5))
         defer { try? FileManager.default.removeItem(atPath: path) }
         XCTAssertTrue(path.hasPrefix(NSTemporaryDirectory()) && FileManager.default.fileExists(atPath: path))
-        XCTAssertNil(writeCachedImageFile(image, directory: NSTemporaryDirectory() + "missing-\(UUID().uuidString)/", type: kUTTypePNG, quality: 0.4))
+        XCTAssertNil(writeCachedImageFile(image, directory: NSTemporaryDirectory() + "missing-\(UUID().uuidString)/", type: "public.png", quality: 0.4))
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("upload-\(UUID().uuidString).mp4"), totalSize = 1_500_000
         let bytes = Data((0 ..< totalSize).map { UInt8(($0 &* 31) & 0xff) })
         try bytes.write(to: url); defer { try? FileManager.default.removeItem(at: url) }
         var state = VideoRenderUploadState(minimumSize: 64 * 1024), assembled = Data(count: totalSize), header: Data?, completedSize: Int64?
-        try state.update(.progress(path: url.path, size: Int64(totalSize - 10_000), headerSize: 32 * 1024), finalPath: url.path) {
+        try state.update(.progress(path: url.path, size: Int64(totalSize - 10_000), headerSize: 32_768), finalPath: url.path) {
             if case let .data(offset, data) = $0 { assembled.replaceSubrange(Int(offset) ..< (Int(offset) + data.count), with: data) }
         }
         try state.update(.completed(true), finalPath: url.path) {

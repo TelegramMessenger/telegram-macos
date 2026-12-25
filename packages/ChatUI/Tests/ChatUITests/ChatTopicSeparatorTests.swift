@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import HostedRows
 import InAppSettings
 import InputDataUI
@@ -11,7 +11,7 @@ import LoomUI
 import ChatHistoryModel
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatUI
 
 final class ChatTopicSeparatorTests: XCTestCase {
@@ -52,7 +52,7 @@ extension ChatHistoryMediaModeTests {
     func testDrawnTopicKeepsOnePressTargetAndServiceRowsNeverMountViews() throws {
         UITestBootstrap.install()
         TelegramUtilsHooks.install(.init(isLite: { _ in false }, topicFile: { _, _, _ in
-            makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_300_002), resource: LocalBundleResource(name: NSImage.addTemplateName, ext: "", color: nil), mimeType: "bundle/jpeg", size: nil, attributes: [])
+            makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_300_002), resource: LocalBundleResource(name: "NSAddTemplate", ext: "", color: nil), mimeType: "bundle/jpeg", size: nil, attributes: [])
         }))
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))), context: context, mode: .history)
@@ -66,8 +66,8 @@ extension ChatHistoryMediaModeTests {
         let item = try topic("Design Review", 17)
         let service = try XCTUnwrap(ChatLoomHistoryServiceItem.make(frame.size, entry: cardEntry(cardMessage(id: 5, chat: user(context.peerId, name: "Alice"), media: [TelegramMediaAction(action: .historyScreenshot)])),
                                                                     interaction: interaction, presentation: theme, anyAction: true))
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = list.view; defer { window.close() }
+        let window = UITestBootstrap.window(size: frame.size, deferred: false)
+        window.mount(list.view); defer { window.close() }
         func publish(_ items: [HostedRowItem], width: CGFloat, settled: Bool) {
             list.set(newestFirst: items, animated: false, drawnWidth: .init(points: width, epoch: Int(width), isSettled: settled))
             list.view.updateNow()

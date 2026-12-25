@@ -1,0 +1,810 @@
+@testable import ChatCore
+import ChatHistoryModel
+import ChatModeTypes
+import InputView
+import NetworkPrimitives
+import Postbox
+import SwiftSignalKit
+@testable import TelegramCore
+import XCTest
+@testable import ChatUI
+
+private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
+private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
+private let longAgo: Int32 = 1_790_009_000
+
+private func channel(_ id: Int64, _ info: TelegramChannelInfo, _ flags: TelegramChannelFlags, linked: Int64? = nil) -> TelegramChannel {
+    func peerId(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
+    return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", info: info, flags: flags, adminRights: .init(rights: .all), linkedMonoforumId: linked.map(peerId))
+}
+
+private func message(_ id: Int32, in peerId: PeerId, thread: Int64? = nil, namespace: Int32 = Namespaces.Message.Cloud, flags: StoreMessageFlags = .Incoming) -> StoreMessage {
+    StoreMessage(id: MessageId(peerId: peerId, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: [],
+                 globalTags: [], localTags: [], forwardInfo: nil, authorId: anna.id, text: "message \(id)", attributes: [], media: [])
+}
+
+private func reply(to id: Int32) -> EngineMessageReplySubject {
+    EngineMessageReplySubject(messageId: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), quote: nil, innerSubject: nil)
+}
+
+private func draft(_ text: String, at date: Int32, reply: EngineMessageReplySubject? = nil, price: Int64? = nil, content: SynchronizeableChatInputState.Content? = nil) -> SynchronizeableChatInputState {
+    SynchronizeableChatInputState(replySubject: reply, content: content ?? .textEntities(text: text, entities: []), timestamp: date, textSelection: nil, messageEffectId: nil,
+                                  suggestedPost: price.map { .init(price: CurrencyAmount(amount: StarsAmount(value: $0, nanos: 0), currency: .stars), timestamp: nil) })
+}
+
+private var now: Int32 { Int32(Date().timeIntervalSince1970) }
+
+private extension OpenChat {
+    var field: String { state.interfaceState.inputState.inputText }
+
+    func pause(_ seconds: TimeInterval = 0.3) { reach(within: seconds) { false } }
+
+    func type(_ text: String, _ attributes: [ChatTextInputAttribute] = []) {
+        chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: text, selectionRange: text.utf16.count ..< text.utf16.count, attributes: attributes)) } }
+    }
+
+    func focus(_ isKey: Bool) { NotificationCenter.default.post(name: isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: window) }
+
+    func click() {
+        focus(true)
+        pause()
+    }
+
+    func leaveWindow() {
+        focus(false)
+        pause()
+    }
+
+    func expectField(_ text: String, line: UInt = #line) {
+        XCTAssertTrue(reach(within: 1) { field == text }, "field: \(field)", line: line)
+    }
+
+    func pick(_ topic: Int, of topics: [Int64]) {
+        chat.chatInteraction.updateChatLocationThread(topics[topic])
+        XCTAssertTrue(reach { !ids.isEmpty && ids.allSatisfy { Int($0 % 2) == topic } })
+        pause()
+    }
+
+    func waitForSending(_ count: Int) {
+        var sending: Int?
+        let watch = (context.account.pendingMessageManager.pendingMessageCount |> deliverOnMainQueue).start(next: { sending = $0[anna.id] ?? 0 })
+        XCTAssertTrue(reach { sending == count }, "sending: \(sending ?? -1)")
+        watch.dispose()
+        pause()
+    }
+
+    private func internalState(_ transaction: Transaction, _ peerId: PeerId, _ topic: Int64?) -> InternalChatInterfaceState? {
+        let stored = topic.map { transaction.getPeerChatThreadInterfaceState(peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(peerId)
+        return stored?.data.flatMap { try? AdaptedPostboxDecoder().decode(InternalChatInterfaceState.self, from: $0) }
+    }
+
+    func stored(in peerId: PeerId = anna.id, topic: Int64? = nil) -> SynchronizeableChatInputState? {
+        write { self.internalState($0, peerId, topic)?.synchronizeableInputState }
+    }
+
+    func storedScroll(in peerId: PeerId = anna.id) -> MessageIndex? { write { self.internalState($0, peerId, nil)?.historyScrollMessageIndex } }
+
+    func syncs(in peerId: PeerId = anna.id) -> Int32 {
+        write { $0.operationLogGetNextEntryLocalIndex(peerId: peerId, tag: OperationLogTags.SynchronizeChatInputStates) }
+    }
+
+    func phone(_ draft: SynchronizeableChatInputState?, in peerId: PeerId = anna.id, topic: Int64? = nil) {
+        let isAccepted = write { transaction -> Bool in
+            let date = draft?.timestamp ?? now
+            if let local = self.internalState(transaction, peerId, topic)?.localDraftTimestamp, date < local { return false }
+            _internal_updateChatInputState(transaction: transaction, peerId: peerId, threadId: topic, inputState: draft, clearedAt: draft == nil ? date : nil)
+            return true
+        }
+        XCTAssertTrue(isAccepted, "the engine drops a draft older than the stored one")
+        pause()
+        XCTAssertEqual(stored(in: peerId, topic: topic), draft)
+    }
+
+    func take(_ draft: SynchronizeableChatInputState) {
+        phone(draft)
+        click()
+        expectField(draft.text)
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    private func openAnna(_ stored: SynchronizeableChatInputState? = nil) throws -> OpenChat {
+        let chat = try makeChat()
+        chat.seed([anna], (1 ... 60).map { message($0, in: anna.id) })
+        if let stored { chat.phone(stored) }
+        chat.open(anna)
+        XCTAssertEqual(chat.field, stored?.text ?? "")
+        return chat
+    }
+
+    private func makeDirect() throws -> (chat: OpenChat, direct: TelegramChannel, topics: [Int64]) {
+        let news = channel(40, .broadcast(.init(flags: [])), .isCreator, linked: 41), direct = channel(41, .group(.init(flags: [])), .isMonoforum, linked: 40)
+        let topics = [anna.id.toInt64(), boris.id.toInt64()], chat = try makeChat()
+        chat.seed([anna, boris, news, direct], (1 ... 40).map { message($0, in: direct.id, thread: topics[Int($0 % 2)]) })
+        return (chat, direct, topics)
+    }
+
+    func testPhoneDraftSurvivesLeavingTheChatAndQuitting() throws {
+        let ways: [(String, (OpenChat) -> Void)] = [
+            ("window loses focus", { $0.leaveWindow() }),
+            ("chat closes", { $0.close() }),
+            ("app quits", { $0.chat.chatInteraction.saveState(until: .now() + 2) }),
+        ]
+        for (name, leave) in ways {
+            let chat = try openAnna()
+            chat.phone(draft("from the phone", at: now))
+            leave(chat)
+            chat.pause()
+            XCTAssertEqual(chat.stored()?.text, "from the phone", name)
+        }
+    }
+
+    func testPhoneDraftAppearsInTheUntouchedField() throws {
+        for old in [nil, draft("old", at: longAgo)] {
+            let chat = try openAnna(old), phone = draft("from the phone", at: now - 100), syncs = chat.syncs()
+            chat.phone(phone)
+            chat.click()
+            chat.expectField("from the phone")
+            XCTAssertEqual(chat.stored(), phone)
+            XCTAssertEqual(chat.syncs() - syncs, 0)
+        }
+    }
+
+    func testPhoneDraftSurvivesAnEditOpenHere() throws {
+        let chat = try openAnna(draft("old", at: longAgo))
+        chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
+        XCTAssertNotNil(chat.state.interfaceState.editState)
+        chat.phone(draft("from the phone", at: now))
+        chat.click()
+        XCTAssertEqual(chat.stored()?.text, "from the phone")
+        XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "message 60")
+        chat.chat.chatInteraction.cancelEditing()
+        XCTAssertNil(chat.state.interfaceState.editState)
+        chat.click()
+        chat.expectField("from the phone")
+    }
+
+    func testUntouchedDraftSentFromThePhoneDoesNotComeBack() throws {
+        let chat = try openAnna()
+        chat.take(draft("begun on the phone", at: longAgo))
+        chat.phone(nil)
+        chat.leaveWindow()
+        XCTAssertNil(chat.stored())
+        chat.click()
+        chat.expectField("")
+        XCTAssertNil(chat.stored())
+    }
+
+    func testStoredTextTypedHereSurvivesTheClearing() throws {
+        for old in [nil, "from the phone"] {
+            let chat = try openAnna(old.map { draft($0, at: longAgo) }), text = (old ?? "") + " typed on the Mac"
+            chat.type(text)
+            chat.leaveWindow()
+            XCTAssertEqual(chat.stored()?.text, text)
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, text)
+            chat.leaveWindow()
+            XCTAssertEqual(chat.stored()?.text, text)
+        }
+    }
+
+    func testTextSurvivesTheClearingAfterAReturnToTheChat() throws {
+        for isTyped in [true, false] {
+            let chat = try openAnna(), text = isTyped ? "typed on the Mac" : "from the phone"
+            chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
+            if isTyped { chat.type(text) } else { chat.take(draft(text, at: longAgo)) }
+            chat.close()
+            chat.open(boris)
+            chat.close()
+            chat.open(anna)
+            chat.expectField(text)
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, text)
+            chat.leaveWindow()
+            XCTAssertEqual(chat.stored()?.text, text)
+        }
+    }
+
+    func testTextTypedHereSurvivesTheClearingAfterAReturnToTheTopic() throws {
+        let (chat, direct, topics) = try makeDirect()
+        chat.open(direct)
+        chat.pick(0, of: topics)
+        chat.type("typed on the Mac")
+        chat.pick(1, of: topics)
+        chat.pick(0, of: topics)
+        XCTAssertEqual(chat.field, "typed on the Mac")
+        chat.phone(nil, in: direct.id, topic: topics[0])
+        chat.click()
+        XCTAssertEqual(chat.field, "typed on the Mac")
+        chat.leaveWindow()
+        XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["typed on the Mac", nil])
+    }
+
+    func testTextTypedHereSurvivesTheClearingBehindScheduledMessages() throws {
+        let chat = try openAnna(), below = chat.chat
+        chat.add([message(1, in: anna.id, namespace: Namespaces.Message.ScheduledCloud, flags: [])])
+        chat.type("typed on the Mac")
+        chat.leaveWindow()
+        chat.open(anna, mode: .scheduled)
+        chat.expectField("typed on the Mac")
+        chat.phone(nil)
+        chat.close()
+        chat.click()
+        XCTAssertEqual(below.chatInteraction.presentation.interfaceState.inputState.inputText, "typed on the Mac")
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+    }
+
+    func testTextTypedBehindScheduledMessagesSurvivesTheClearing() throws {
+        let chat = try openAnna(), below = chat.chat.chatInteraction
+        chat.add([message(1, in: anna.id, namespace: Namespaces.Message.ScheduledCloud, flags: [])])
+        chat.open(anna, mode: .scheduled)
+        chat.type("typed on the Mac")
+        chat.close()
+        chat.click()
+        XCTAssertEqual(below.presentation.interfaceState.inputState.inputText, "typed on the Mac")
+        chat.leaveWindow()
+        chat.phone(nil)
+        chat.click()
+        XCTAssertEqual(below.presentation.interfaceState.inputState.inputText, "typed on the Mac")
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+    }
+
+    private func openTypedAndCleared() throws -> OpenChat {
+        let chat = try openAnna()
+        chat.type("typed on the Mac")
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+        chat.phone(nil)
+        chat.click()
+        XCTAssertEqual(chat.field, "typed on the Mac")
+        return chat
+    }
+
+    func testStoredTextSurvivesTheClearingAClickAndQuittingInItsOwnWindow() throws {
+        let chat = try openTypedAndCleared()
+        if chat.chat.chatInteraction.hasUnsavedDraft { chat.chat.chatInteraction.saveState(until: .now() + 2) }
+        chat.pause()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+    }
+
+    func testStoredTextSurvivesTheClearingAClickAndAnAccountSwitch() throws {
+        let chat = try openTypedAndCleared()
+        if chat.chat.chatInteraction.hasUnsavedDraft { chat.chat.windowKeyChanged(false) }
+        chat.pause()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+    }
+
+    func testCaptionSurvivesTheClearingAfterAPhoneDraft() throws {
+        let chat = try openAnna(), interaction = chat.chat.chatInteraction
+        chat.take(draft("from the phone", at: longAgo))
+        chat.leaveWindow()
+        chat.phone(nil)
+        chat.click()
+        XCTAssertEqual(chat.field, "")
+        interaction.setSendWindowText { ChatTextInputState(inputText: "caption typed on the Mac") }
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.text, "caption typed on the Mac")
+        chat.phone(nil)
+        chat.click()
+        XCTAssertEqual(chat.stored()?.text, "caption typed on the Mac")
+        interaction.saveState(until: .now() + 2)
+        chat.pause()
+        XCTAssertEqual(chat.stored()?.text, "caption typed on the Mac")
+    }
+
+    func testPhoneDraftWaitsForAnOpenArticle() throws {
+        let chat = try openAnna(), interaction = chat.chat.chatInteraction
+        interaction.setRichTextDraft(InstantPage(blocks: [.paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil), persist: false)
+        addTeardownBlock { interaction.setRichTextDraft(nil, persist: false) }
+        chat.pause()
+        chat.phone(draft("from the phone", at: now))
+        chat.click()
+        XCTAssertEqual(chat.field, "")
+        XCTAssertEqual(chat.stored()?.text, "from the phone")
+        interaction.setRichTextDraft(nil, persist: false)
+        chat.click()
+        chat.expectField("from the phone")
+    }
+
+    func testMovedCursorAndPinsLeaveAPhoneDraftUntouched() throws {
+        let changes: [(String, (ChatInterfaceState) -> ChatInterfaceState)] = [
+            ("cursor", { $0.withUpdatedInputState($0.inputState.withUpdatedRange(0 ..< 3)) }),
+            ("pins", { $0.withAddedDismissedPinnedIds([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 3)]) }),
+            ("link place", { $0.withUpdatedLinkBelowMessage(false) }),
+            ("caption", { $0.withUpdatedHideCaption(true) }),
+        ]
+        for (name, change) in changes {
+            let chat = try openAnna()
+            chat.take(draft("from the phone", at: longAgo))
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState(change) }
+            chat.pause()
+            chat.leaveWindow()
+            chat.click()
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, "", name)
+            chat.leaveWindow()
+            XCTAssertNil(chat.stored(), name)
+        }
+    }
+
+    func testFormattedPhoneDraftFollowsItsClearing() throws {
+        func content(_ text: String, _ entities: [(Range<Int>, MessageTextEntityType)]) -> SynchronizeableChatInputState.Content {
+            .textEntities(text: text, entities: entities.map { MessageTextEntity(range: $0.0, type: $0.1) })
+        }
+        let drafts: [(String, SynchronizeableChatInputState.Content)] = [
+            ("bold", content("from the phone", [(0 ..< 4, .Bold)])),
+            ("bold and italic", content("from the phone", [(0 ..< 8, .Bold), (3 ..< 10, .Italic)])),
+            ("code", content("from the phone", [(5 ..< 8, .Code)])),
+            ("spoiler", content("from the phone", [(5 ..< 8, .Spoiler)])),
+            ("quote", content("from\nthe phone", [(0 ..< 4, .BlockQuote(isCollapsed: false))])),
+            ("link", content("see https://telegram.org now", [(4 ..< 24, .Url)])),
+            ("text link", content("from the phone", [(5 ..< 8, .TextUrl(url: "https://telegram.org"))])),
+            ("new lines", content("from the phone\n\n", [])),
+            ("spaces", content("  from the phone  ", [])),
+            ("emoji", content("from 😀 the :) phone -- ok", [])),
+        ]
+        for (name, content) in drafts {
+            let chat = try openAnna(), phone = draft("", at: longAgo, content: content)
+            chat.take(phone)
+            chat.leaveWindow()
+            chat.click()
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, "", name)
+        }
+    }
+
+    func testStoredTextIsWrittenOnceAfterTheClearing() throws {
+        let first = try openTypedAndCleared(), second = OpenChat(first.context)
+        addTeardownBlock {
+            second.close()
+            second.window.close()
+        }
+        second.open(anna)
+        let kept = first.stored(), syncs = first.syncs()
+        XCTAssertEqual(kept?.text, "typed on the Mac")
+        for _ in 1 ... 2 {
+            for chat in [first, second] {
+                chat.pause(1.1)
+                chat.click()
+                chat.leaveWindow()
+            }
+        }
+        XCTAssertEqual(first.stored(), kept)
+        XCTAssertEqual(first.syncs(), syncs)
+    }
+
+    func testStoredTextSurvivesTheClearingWhileTheFieldIsBusy() throws {
+        let ways: [(String, (OpenChat) -> Void)] = [
+            ("edit", { chat in chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) }) }),
+            ("forward", { chat in chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)]) } } }),
+        ]
+        for (name, begin) in ways {
+            let chat = try openAnna()
+            chat.type("typed on the Mac")
+            chat.leaveWindow()
+            begin(chat)
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.stored()?.text, "typed on the Mac", name)
+        }
+    }
+
+    func testTextWrittenAfterTheClearingKeepsThePlaceInTheHistory() throws {
+        let chat = try openAnna()
+        chat.resize(width: 600, height: 400)
+        chat.scroll(by: 1_000)
+        chat.settle()
+        chat.type("typed on the Mac")
+        chat.leaveWindow()
+        let place = chat.storedScroll()
+        XCTAssertNotNil(place)
+        chat.phone(nil)
+        chat.click()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+        XCTAssertEqual(chat.storedScroll(), place)
+    }
+
+    func testPhoneDraftChangedHereSurvivesTheClearing() throws {
+        for changes in [["from the phone and the Mac"], ["changed", "from the phone"]] {
+            let chat = try openAnna()
+            chat.take(draft("from the phone", at: longAgo))
+            for text in changes {
+                chat.type(text)
+                chat.leaveWindow()
+            }
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, changes.last)
+            chat.leaveWindow()
+            XCTAssertEqual(chat.stored()?.text, changes.last)
+        }
+    }
+
+    func testPhoneDraftTypedAgainHereSurvivesTheClearing() throws {
+        for first in ["", "from the phone and the Mac"] {
+            let chat = try openAnna()
+            chat.take(draft("from the phone", at: longAgo))
+            chat.type(first)
+            chat.type("from the phone")
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, "from the phone")
+            chat.leaveWindow()
+            XCTAssertEqual(chat.stored()?.text, "from the phone")
+        }
+    }
+
+    func testTextTypedHereSurvivesTheClearingOfTheSameTextFromThePhone() throws {
+        let chat = try openAnna()
+        chat.type("the same text")
+        chat.leaveWindow()
+        chat.phone(draft("the same text", at: now))
+        chat.click()
+        chat.phone(nil)
+        chat.click()
+        XCTAssertEqual(chat.field, "the same text")
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.text, "the same text")
+    }
+
+    func testStoredTextTypedHereSurvivesTheClearingAndLeavingTheChat() throws {
+        let ways: [(String, (OpenChat) -> Void)] = [
+            ("another chat", { chat in
+                chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
+                chat.open(boris)
+            }),
+            ("chat closes", { $0.close() }),
+            ("app quits", { $0.chat.chatInteraction.saveState(until: .now() + 2) }),
+        ]
+        for (name, leave) in ways {
+            let chat = try openAnna()
+            chat.type("typed on the Mac")
+            chat.leaveWindow()
+            chat.phone(nil)
+            leave(chat)
+            chat.pause()
+            XCTAssertEqual(chat.stored()?.text, "typed on the Mac", name)
+        }
+    }
+
+    func testStoredTextTypedHereSurvivesTheClearingAndASwitchToAnotherTopic() throws {
+        let (chat, direct, topics) = try makeDirect()
+        chat.open(direct)
+        chat.pick(0, of: topics)
+        chat.type("typed on the Mac")
+        chat.leaveWindow()
+        chat.phone(nil, in: direct.id, topic: topics[0])
+        chat.pick(1, of: topics)
+        XCTAssertEqual(chat.field, "")
+        chat.leaveWindow()
+        XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["typed on the Mac", nil])
+        chat.pick(0, of: topics)
+        XCTAssertEqual(chat.field, "typed on the Mac")
+    }
+
+    func testPhoneDraftReplacesStoredTextAndFollowsItsClearing() throws {
+        let chat = try openAnna()
+        chat.type("typed on the Mac")
+        chat.leaveWindow()
+        chat.phone(draft("from the phone", at: now))
+        chat.click()
+        chat.expectField("from the phone")
+        chat.phone(nil)
+        chat.click()
+        chat.expectField("")
+        chat.leaveWindow()
+        XCTAssertNil(chat.stored())
+    }
+
+    func testStoredTextSentFromHereDoesNotComeBackAfterTheClearing() throws {
+        for old in [nil, draft("sent", at: longAgo)] {
+            let chat = try openAnna(old)
+            if old == nil {
+                chat.type("sent")
+                chat.leaveWindow()
+            }
+            chat.type("")
+            chat.phone(nil)
+            chat.click()
+            XCTAssertEqual(chat.field, "")
+            chat.leaveWindow()
+            XCTAssertNil(chat.stored())
+        }
+    }
+
+    func testReplyChosenHereWithoutTextFollowsTheClearing() throws {
+        let chat = try openAnna()
+        chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(reply(to: 60)) } }
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.replySubject, reply(to: 60))
+        chat.phone(nil)
+        chat.click()
+        XCTAssertNil(chat.state.interfaceState.replyMessageId)
+        XCTAssertNil(chat.stored())
+    }
+
+    func testTextTypedWhileTheStoredDraftIsReadStays() throws {
+        let chat = try openAnna(draft("old", at: longAgo))
+        chat.phone(draft("from the phone", at: now))
+        chat.chat.chatInteraction.readStoredDraft {
+            chat.type("typed on the Mac")
+            return true
+        }
+        chat.pause()
+        XCTAssertEqual(chat.field, "typed on the Mac")
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+    }
+
+    func testFocusChangesLeaveAnUntouchedDraftAlone() throws {
+        let page = InstantPage(blocks: [.paragraph(.bold(.plain("a list")))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        for old in [draft("untouched", at: longAgo), draft("a post", at: longAgo, price: 50), draft("", at: longAgo, content: .instantPage(page))] {
+            let chat = try openAnna(old), syncs = chat.syncs()
+            var dates: [Int32?] = []
+            for isKey in [false, true, false] {
+                chat.focus(isKey)
+                chat.pause(1.1)
+                dates.append(chat.stored()?.timestamp)
+            }
+            XCTAssertEqual(dates, [longAgo, longAgo, longAgo], old.text)
+            XCTAssertEqual(chat.syncs() - syncs, 0, "syncs of \(old.text)")
+            XCTAssertEqual(chat.stored()?.content, old.content)
+            XCTAssertEqual(chat.stored()?.suggestedPost, old.suggestedPost)
+        }
+    }
+
+    func testSecondWindowDoesNotLoseItsText() throws {
+        let first = try openAnna(draft("old", at: longAgo)), second = OpenChat(first.context)
+        addTeardownBlock {
+            second.close()
+            second.window.close()
+        }
+        second.open(anna)
+        XCTAssertEqual(second.field, "old")
+        second.type("written in the second window")
+        second.leaveWindow()
+        first.click()
+        XCTAssertEqual(first.stored()?.text, "written in the second window")
+        first.expectField("written in the second window")
+    }
+
+    func testPhoneDraftOfATopicSurvivesAClick() throws {
+        let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), .isForum)
+        chat.seed([forum, anna], (1 ... 60).map { message($0, in: forum.id, thread: 7) })
+        chat.phone(draft("general", at: longAgo), in: forum.id)
+        chat.open(forum, topic: 7)
+        XCTAssertEqual(chat.field, "")
+        let phone = draft("from the phone", at: now - 100), syncs = chat.syncs(in: forum.id)
+        chat.phone(phone, in: forum.id, topic: 7)
+        chat.click()
+        chat.expectField("from the phone")
+        XCTAssertEqual(chat.stored(in: forum.id, topic: 7), phone)
+        XCTAssertEqual(chat.syncs(in: forum.id) - syncs, 0)
+        XCTAssertEqual(chat.stored(in: forum.id), draft("general", at: longAgo))
+    }
+
+    func testPhoneDraftSurvivesASwitchToAnotherTopic() throws {
+        let (chat, direct, topics) = try makeDirect()
+        chat.phone(draft("second", at: longAgo), in: direct.id, topic: topics[1])
+        chat.open(direct)
+        chat.pick(0, of: topics)
+        chat.phone(draft("from the phone", at: now), in: direct.id, topic: topics[0])
+        chat.pick(1, of: topics)
+        XCTAssertEqual(chat.field, "second")
+        XCTAssertEqual(chat.stored(in: direct.id, topic: topics[0])?.text, "from the phone")
+        chat.click()
+        XCTAssertEqual(chat.stored(in: direct.id, topic: topics[1])?.timestamp, longAgo)
+        chat.type("typed in the second")
+        chat.pick(0, of: topics)
+        XCTAssertEqual(chat.stored(in: direct.id, topic: topics[1])?.text, "typed in the second")
+    }
+
+    func testSameTextTypedInTwoTopicsIsStoredInBoth() throws {
+        let (chat, direct, topics) = try makeDirect()
+        chat.open(direct)
+        for topic in topics.indices {
+            chat.pick(topic, of: topics)
+            XCTAssertEqual(chat.field, "")
+            chat.type("ok")
+        }
+        chat.leaveWindow()
+        XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["ok", "ok"])
+    }
+
+    func testDraftOfTheLeftTopicStaysOutOfTheNextOne() throws {
+        let (chat, direct, topics) = try makeDirect()
+        for (topic, text) in zip(topics, ["first", "second"]) { chat.phone(draft(text, at: longAgo), in: direct.id, topic: topic) }
+        chat.open(direct)
+        chat.pick(0, of: topics)
+        chat.expectField("first")
+        chat.chat.chatInteraction.updateChatLocationThread(topics[1])
+        chat.focus(true)
+        XCTAssertTrue(chat.reach { chat.state.chatLocation.threadId == topics[1] })
+        chat.pause()
+        XCTAssertEqual(chat.field, "second")
+        XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["first", "second"])
+    }
+
+    func testTextTypedHereSurvivesThePhone() throws {
+        let cases: [(name: String, old: String?, phone: String?)] = [
+            ("over an empty field", nil, "from the phone"), ("over an old draft", "old", "from the phone"), ("after the phone sent it", "old", nil),
+        ]
+        for item in cases {
+            let chat = try openAnna(item.old.map { draft($0, at: longAgo) }), text = (item.old ?? "") + " typed on the Mac"
+            chat.type(text)
+            chat.phone(item.phone.map { draft($0, at: now) })
+            XCTAssertEqual(chat.field, text, item.name)
+            let syncs = chat.syncs()
+            chat.leaveWindow()
+            chat.click()
+            XCTAssertEqual(chat.field, text, item.name)
+            XCTAssertEqual(chat.stored()?.text, text, item.name)
+            XCTAssertGreaterThan(chat.syncs(), syncs, item.name)
+        }
+    }
+
+    func testEveryChangeMadeHereIsStoredOnAFocusChange() throws {
+        let changes: [(name: String, change: (OpenChat) -> Void, isStored: (SynchronizeableChatInputState?) -> Bool)] = [
+            ("erased", { $0.type("") }, { $0 == nil }),
+            ("bold", { $0.type("old", [.bold(0 ..< 3)]) }, { $0?.entities.map(\.type) == [.Bold] }),
+            ("reply", { chat in
+                chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(reply(to: 60)) } }
+            }, { $0?.replySubject?.messageId.id == 60 && $0?.text == "old" }),
+        ]
+        for item in changes {
+            let chat = try openAnna(draft("old", at: longAgo)), syncs = chat.syncs()
+            item.change(chat)
+            chat.leaveWindow()
+            XCTAssertTrue(item.isStored(chat.stored()), item.name)
+            XCTAssertGreaterThan(chat.syncs(), syncs, item.name)
+        }
+    }
+
+    func testFocusChangeStoresThePlaceInTheHistory() throws {
+        let chat = try openAnna(draft("old", at: longAgo))
+        chat.resize(width: 600, height: 400)
+        chat.scroll(by: 1_000)
+        chat.settle()
+        chat.leaveWindow()
+        XCTAssertNotNil(chat.storedScroll())
+        XCTAssertEqual(chat.stored()?.text, "old")
+    }
+
+    func testStoredTextSurvivesTheClearingOfAMessageSentFromHere() throws {
+        let id = MessageId(peerId: anna.id, namespace: Namespaces.Message.Local, id: 61)
+        for isTyped in [true, false] {
+            let chat = try openAnna()
+            if isTyped {
+                chat.type("next")
+                chat.leaveWindow()
+            } else {
+                chat.take(draft("next", at: longAgo))
+            }
+            chat.add([message(61, in: anna.id, namespace: Namespaces.Message.Local, flags: .Unsent)])
+            chat.waitForSending(1)
+            chat.phone(nil)
+            chat.write { $0.updateMessage(id, update: { _ in .update(message(61, in: anna.id, flags: [])) }) }
+            chat.waitForSending(0)
+            chat.click()
+            XCTAssertEqual(chat.field, "next")
+            XCTAssertEqual(chat.stored()?.text, "next")
+            chat.phone(nil)
+            chat.click()
+            chat.expectField(isTyped ? "next" : "")
+        }
+    }
+
+    func testTextChangedRightAfterAClickDoesNotComeBack() throws {
+        for text in ["", "new"] {
+            let chat = try openAnna(draft("old", at: longAgo))
+            chat.focus(true)
+            chat.type(text)
+            chat.leaveWindow()
+            XCTAssertEqual(chat.field, text)
+            XCTAssertEqual(chat.stored()?.text ?? "", text)
+        }
+    }
+
+    func testPhoneDraftWaitsForTheMessageBeingSent() throws {
+        let chat = try openAnna(draft("being sent", at: longAgo))
+        chat.phone(draft("from the phone", at: now))
+        chat.focus(true)
+        _ = chat.chat.nextTransaction.swap({})
+        chat.pause()
+        XCTAssertEqual(chat.field, "being sent")
+        XCTAssertEqual(chat.stored()?.text, "from the phone")
+        XCTAssertNotNil(chat.chat.nextTransaction.swap(nil))
+        chat.click()
+        chat.expectField("from the phone")
+    }
+
+    func testMovedCursorDoesNotCountAsTyping() throws {
+        let chat = try openAnna(draft("old", at: longAgo)), phone = draft("from the phone", at: now - 100), syncs = chat.syncs()
+        chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "old", selectionRange: 0 ..< 0, attributes: [])) } }
+        chat.phone(phone)
+        chat.click()
+        chat.expectField("from the phone")
+        XCTAssertEqual(chat.stored(), phone)
+        XCTAssertEqual(chat.syncs() - syncs, 0)
+    }
+
+    func testReplySentFromThePhoneLeavesTheField() throws {
+        for (text, isOpen) in [("old", true), ("", true), ("", false)] {
+            let old = draft(text, at: longAgo, reply: reply(to: 60)), chat = try openAnna(isOpen ? nil : old)
+            if isOpen { chat.take(old) }
+            XCTAssertEqual(chat.state.interfaceState.replyMessageId, reply(to: 60))
+            chat.phone(nil)
+            chat.click()
+            chat.expectField("")
+            XCTAssertNil(chat.state.interfaceState.replyMessageId, "after \"\(text)\"")
+            chat.phone(draft("from the phone", at: now))
+            chat.click()
+            chat.expectField("from the phone")
+            XCTAssertEqual(chat.stored()?.text, "from the phone")
+        }
+    }
+
+    func testPhoneDraftDoesNotJoinAForwardChosenHere() throws {
+        let chat = try openAnna(), phone = draft("from the phone", at: now - 100)
+        func forward(_ ids: [Int32]) {
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(ids.map { MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: $0) }) } }
+        }
+        forward([60])
+        chat.phone(phone)
+        chat.click()
+        XCTAssertEqual(chat.field, "")
+        chat.leaveWindow()
+        XCTAssertEqual(chat.stored(), phone)
+        XCTAssertEqual(chat.state.interfaceState.forwardMessageIds.map(\.id), [60])
+        forward([])
+        chat.click()
+        chat.expectField("from the phone")
+    }
+
+    func testPhoneDraftStaysOutOfAChatHiddenAfterAClick() throws {
+        let chat = try openAnna()
+        chat.phone(draft("from the phone", at: now))
+        chat.focus(true)
+        chat.chat.chatInteraction.hiddenChatsFloor = now
+        chat.pause()
+        XCTAssertEqual(chat.field, "")
+        chat.click()
+        XCTAssertEqual(chat.field, "")
+        chat.chat.chatInteraction.hiddenChatsFloor = nil
+        chat.click()
+        chat.expectField("from the phone")
+    }
+
+    func testShowingAPhoneDraftDoesNotTellThePeerWeAreTyping() throws {
+        let typings = Atomic<Int>(value: 0), chat = try makeChat(), group = channel(62, .group(.init(flags: [])), [])
+        OfflineRequests.received = { request in
+            if String(describing: request.metadata).contains("setTyping"), request.payload.range(of: Data([62, 0, 0, 0, 0, 0, 0, 0])) != nil { _ = typings.modify { $0 + 1 } }
+        }
+        addTeardownBlock { OfflineRequests.received = nil }
+        chat.seed([group, anna], (1 ... 60).map { message($0, in: group.id) })
+        chat.open(group)
+        chat.phone(draft("from the phone", at: now), in: group.id)
+        chat.click()
+        chat.expectField("from the phone")
+        chat.pause(1)
+        XCTAssertEqual(typings.with { $0 }, 0)
+        chat.type("typed on the Mac")
+        XCTAssertTrue(chat.reach(within: 2) { typings.with { $0 } > 0 })
+    }
+
+    func testPhoneDraftAppearsOnReturnFromAnotherPage() throws {
+        let chat = try openAnna(), below = chat.chat
+        chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
+        chat.open(boris)
+        chat.phone(draft("from the phone", at: now))
+        chat.close()
+        XCTAssertTrue(chat.reach(within: 2) { below.chatInteraction.presentation.interfaceState.inputState.inputText == "from the phone" })
+        XCTAssertEqual(chat.stored()?.text, "from the phone")
+    }
+}

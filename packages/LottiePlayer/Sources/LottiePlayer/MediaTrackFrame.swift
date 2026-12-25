@@ -21,8 +21,8 @@ public final class MediaTrackFrame {
         self.resetDecoder = resetDecoder
         self.decoded = decoded
         self.rotationAngle = rotationAngle
-        let timing = MediaDecodeVideoSampleTiming.times(of: sampleBuffer)
-        self.positionSeconds = timing?.position.seconds ?? 0
-        self.durationSeconds = timing?.duration.seconds ?? 0
+        let timing = MediaDecodeVideoSampleTiming(sampleBuffer)
+        self.positionSeconds = timing.position?.seconds ?? .nan
+        self.durationSeconds = timing.duration?.seconds ?? .nan
     }
 }

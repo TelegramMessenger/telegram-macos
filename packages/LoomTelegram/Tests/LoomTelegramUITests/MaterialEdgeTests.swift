@@ -33,10 +33,6 @@ final class MaterialEdgeTests: XCTestCase {
         return view
     }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> LoomLayer {
-        try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
-    }
-
     private func circle() -> CGImage {
         let ctx = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
         ctx.fillEllipse(in: CGRect(x: 0, y: 0, width: 8, height: 8))

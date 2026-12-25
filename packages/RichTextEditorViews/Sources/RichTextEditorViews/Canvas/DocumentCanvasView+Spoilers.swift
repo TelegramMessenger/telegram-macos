@@ -58,11 +58,6 @@ extension DocumentCanvasSession {
         }
     }
 
-    func recomputeDocumentHasSpoilers() {
-        spoilerSelection = nil
-        documentHasSpoilers = root.containsTextLayout(where: { $0.hasSpoilers })
-    }
-
     enum SpoilerSelection {
         case caret(ClosedRange<Int>)
         case range
@@ -127,6 +122,7 @@ extension DocumentCanvasSession {
             else {
                 let effect = spoilerEffectProvider?(bounding.size) ?? DefaultSpoilerEffect(frame: CGRect(origin: .zero, size: bounding.size))
                 let h = HostedSpoilerDust(effect: effect)
+                effect.surface.allowsHitTest = { _ in false }
                 spoilerDustViews[run.key] = h; spoilerOverlay.addSubview(effect.surface); hosted = h
             }
             let localLine = run.canvasLineRects.map { $0.offsetBy(dx: -bounding.minX, dy: -bounding.minY) }
@@ -141,7 +137,7 @@ extension DocumentCanvasSession {
             }
         }
         for (key, hosted) in spoilerDustViews where !present.contains(key) {
-            hosted.effect.dissolve(explodingAt: nil) {}; spoilerDustViews[key] = nil
+            hosted.effect.dissolve(); spoilerDustViews[key] = nil
         }
     }
 }

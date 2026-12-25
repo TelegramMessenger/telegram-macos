@@ -32,12 +32,6 @@ final class MacCompositor: PlatformCompositor {
         return true
     }
 
-    func attach(_ overlay: AnyObject, to host: PlatformHost) -> Bool {
-        guard let overlay = overlay as? CALayer, let host = host as? MacSnapshotHost else { return false }
-        host.attachSnapshotLayer(overlay)
-        return true
-    }
-
     func setPaused(_ paused: Bool, for host: PlatformHost) {
         guard let layer = host.compositingSurface as? CALayer else { return }
         if paused {
@@ -52,6 +46,20 @@ final class MacCompositor: PlatformCompositor {
             layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - pausedAt
         }
     }
+
+    func attach(_ surface: PlatformSurface, to parent: PlatformSurface) {
+        guard let layer = surface.nativeLayer else { return }
+        layer.zPosition = 0
+        parent.nativeLayer?.addSublayer(layer)
+    }
+
+    func position(_ surface: PlatformSurface, frame: CGRect, scale: CGFloat) {
+        guard let layer = surface.nativeLayer else { return }
+        if layer.frame != frame { layer.frame = frame }
+        layer.contentsScale = scale
+    }
+
+    func detach(_ surface: PlatformSurface) { surface.nativeLayer?.removeFromSuperlayer() }
 }
 
 extension CALayer: @retroactive PlatformSurface {
@@ -81,46 +89,6 @@ public enum MacStillLayer {
         let layer = CALayer()
         layer.actions = ["contents", "bounds", "position", "frame", "sublayers"].reduce(into: [:]) { $0[$1] = NSNull() }
         return layer
-    }
-}
-
-@_spi(WidgetRenderXPC)
-public final class MacHostedLayers {
-    fileprivate var make: ((String) -> CALayer?)?
-
-    public init() {}
-
-    public func attach(_ token: String, to parent: CALayer) -> PlatformSurface? {
-        guard let layer = make?(token) else { return nil }
-        layer.zPosition = 0
-        parent.addSublayer(layer)
-        return layer
-    }
-
-    public func position(_ surface: PlatformSurface, frame: CGRect, scale: CGFloat) {
-        guard let layer = surface.nativeLayer else { return }
-        if layer.frame != frame { layer.frame = frame }
-        layer.contentsScale = scale
-    }
-
-    public func detach(_ surface: PlatformSurface) {
-        surface.nativeLayer?.removeFromSuperlayer()
-    }
-}
-
-@_spi(WidgetRenderXPC)
-public protocol MacLayerHosting: AnyObject {
-    var hostedLayers: MacHostedLayers { get }
-    func layerHostingChanged(_ enabled: Bool)
-}
-
-public extension MacLayerHosting {
-    var surfaceLayer: ((String) -> CALayer?)? {
-        get { hostedLayers.make }
-        set {
-            hostedLayers.make = newValue
-            layerHostingChanged(newValue != nil)
-        }
     }
 }
 

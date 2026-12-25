@@ -3,6 +3,12 @@ import PlatformWindows
 import XCTest
 
 final class WindowsUserVerificationTests: XCTestCase {
+    private final class Prompt: PlatformObservation {
+        let onCancel: () -> Void
+        init(_ onCancel: @escaping () -> Void) { self.onCancel = onCancel }
+        func cancel() { onCancel() }
+    }
+
     private final class FakeHost: WindowsHelloHost {
         var state = WindowsHelloState(availability: 0, present: .fingerprint, enrolled: .fingerprint)
         var holdsState = false
@@ -11,6 +17,8 @@ final class WindowsUserVerificationTests: XCTestCase {
         var replies: [(Int32) -> Void] = []
         var closed: [Int] = []
         var immediateResult: Int32?
+        var onRequest: (() -> Void)?
+        var onCancel: (() -> Void)?
 
         func readState(reply: @escaping (WindowsHelloState) -> Void) {
             if holdsState { stateReplies.append(reply) } else { reply(state) }
@@ -20,8 +28,12 @@ final class WindowsUserVerificationTests: XCTestCase {
             let id = messages.count
             messages.append(message)
             replies.append(reply)
+            onRequest?()
             if let result = immediateResult { reply(result) }
-            return PlatformBlockObservation { [weak self] in self?.closed.append(id) }
+            return Prompt { [weak self] in
+                self?.onCancel?()
+                self?.closed.append(id)
+            }
         }
     }
 
@@ -122,8 +134,11 @@ final class WindowsUserVerificationTests: XCTestCase {
         XCTAssertNotNil(request)
         request = nil
         XCTAssertEqual(host.closed, [0])
+        let next = verify(.deviceOwner, "next")
+        XCTAssertEqual(host.messages, ["a", "next"])
         host.replies[0](0)
         XCTAssertTrue(outcomes.isEmpty)
+        next.cancel()
     }
 
     func testCancellingBeforeTheStateArrivesShowsNoPrompt() {
@@ -131,27 +146,67 @@ final class WindowsUserVerificationTests: XCTestCase {
         host.holdsState = true
         let request = verify(.biometrics)
         request.cancel()
-        host.stateReplies.removeFirst()(host.state)
         XCTAssertTrue(host.messages.isEmpty)
         let next = verify(.deviceOwner, "next")
+        XCTAssertEqual(host.messages, ["next"])
+        host.stateReplies.removeFirst()(host.state)
         XCTAssertEqual(host.messages, ["next"])
         next.cancel()
     }
 
-    func testANewRequestWaitsForThePreviousPrompt() {
+    func testANewRequestWaitsForThePreviousPrompt() throws {
         let first = verify(.deviceOwner, "first")
         let second = verify(.deviceOwner, "second")
         let third = verify(.deviceOwner, "third")
-        first.cancel()
         second.cancel()
         XCTAssertEqual(host.messages, ["first"])
-        host.replies[0](0)
+        first.cancel()
+        XCTAssertEqual(host.closed, [0])
         XCTAssertEqual(host.messages, ["first", "third"])
         host.replies[0](0)
+        host.replies[0](0)
         XCTAssertTrue(outcomes.isEmpty)
-        host.replies[1](0)
+        try XCTUnwrap(host.replies.dropFirst().first)(0)
         XCTAssertEqual(outcomes, ["third": [.success]])
         third.cancel()
+        XCTAssertEqual(host.closed, [0, 1])
+    }
+
+    func testCancellingDuringTheHostCallWaitsForTheReturnedPrompt() throws {
+        _ = verification.biometry
+        host.holdsState = true
+        let first = verify(.biometrics, "first")
+        let next = verify(.deviceOwner, "next")
+        host.onRequest = {
+            self.host.onRequest = nil
+            first.cancel()
+            XCTAssertEqual(self.host.messages, ["first"])
+        }
+        host.onCancel = {
+            self.host.onCancel = nil
+            self.host.replies[0](0)
+            XCTAssertEqual(self.host.messages, ["first"])
+        }
+        host.stateReplies.removeFirst()(host.state)
+        XCTAssertEqual(host.closed, [0])
+        XCTAssertEqual(host.messages, ["first", "next"])
+        XCTAssertTrue(outcomes.isEmpty)
+        try XCTUnwrap(host.replies.dropFirst().first)(4)
+        XCTAssertEqual(outcomes, ["next": [.failure(.unavailable)]])
+        next.cancel()
+        XCTAssertEqual(host.closed, [0, 1])
+    }
+
+    func testCancellingBeforeTheMainQueueRunsSkipsThePrompt() {
+        var pending: [() -> Void] = []
+        let service = WindowsUserVerification(host: host, onMain: { pending.append($0) })
+        let first = service.verify(.deviceOwner, reason: "first") { _ in XCTFail() }
+        let next = service.verify(.deviceOwner, reason: "next") { _ in XCTFail() }
+        first.cancel()
+        while !pending.isEmpty { pending.removeFirst()() }
+        XCTAssertEqual(host.messages, ["next"])
+        next.cancel()
+        XCTAssertEqual(host.closed, [0])
     }
 
     func testAnAnswerBeforeTheCallReturnsClosesThePrompt() {

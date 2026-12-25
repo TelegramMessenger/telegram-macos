@@ -87,6 +87,12 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertTrue(history.frame == historyFrame && history.view.frame == historyFrame && floating.frame == root.bounds)
         XCTAssertTrue(input.frame == inputFrame && header.frame == headerFrame && popup.frame == popupFrame)
         XCTAssertTrue(slots.covers(NSPoint(x: 150, y: 40)) && !slots.covers(NSPoint(x: 30, y: 30)) && !slots.covers(NSPoint(x: 380, y: 220)))
+        let photo = LoomView(document: tapDoc, frame: NSMakeRect(340, 140, 36, 36)), onPhoto = NSPoint(x: 350, y: 150)
+        root.addSubview(photo); photo.updateNow()
+        XCTAssertTrue(slots.covers(onPhoto))
+        Hosts.current.sink(photo)
+        XCTAssertTrue(!slots.covers(onPhoto) && root.hitTest(onPhoto) === photo)
+        photo.removeFromSuperview()
         XCTAssertTrue(root.hitTest(NSPoint(x: 300, y: 5)) == nil && root.hitTest(NSPoint(x: 30, y: 30)) === avatar)
         XCTAssertTrue(root.hitTest(NSPoint(x: 380, y: 220)) === history.view)
         XCTAssertTrue(root.hitTest(NSPoint(x: 150, y: 40)) === header && root.hitTest(NSPoint(x: 250, y: 100)) === popup && root.hitTest(NSPoint(x: 50, y: 300)) === upper)
@@ -107,7 +113,7 @@ final class ChatScreenLoomTests: XCTestCase {
         let layout = try XCTUnwrap(ChatScreenLoomLayout(view: root)), document = try LoomCompiler.compile("Rect().fillWidth().fillHeight()")
         var facts = screenFacts; facts.w = 600
         func place(_ duration: Double = 0) throws {
-            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), .double(duration), "easeOut"])); root.updateNow()
+            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]])); root.updateNow()
         }
         func column() -> NSRect? { root.element(id: "screen.topics").map { root.rect(of: $0) } }
         let selector = LoomViewSlot(LoomView(document: document, frame: .zero))

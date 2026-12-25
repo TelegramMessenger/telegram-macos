@@ -124,6 +124,9 @@ package-deps:
               - 'tools/lint_deps*.py'
               - 'tools/tests/test_lint_deps.py'
               - 'tools/tests/test_app_data_hooks.py'
+              - 'tools/tests/test_update_delta_rules.py'
+              - 'buildbox/swift-optimization.xcconfig'
+              - 'buildbox/archive-release.sh'
               - 'Telegram-Mac/**/*.swift'
               - 'Telegram-Mac/Assets.xcassets/**/*'
               - 'TelegramShare/**/*.swift'
@@ -136,6 +139,7 @@ package-deps:
               - 'tools/tests/test_lint_native_ui.py'
               - 'tools/lint-platform*'
               - 'tools/tests/test_lint_platform.py'
+              - 'tools/tests/test_lint_platform_gates.py'
               - 'tools/lint-portable*'
               - 'tools/lint-screen-registrations*'
               - 'tools/tests/test_lint_screen_registrations.py'
@@ -155,6 +159,7 @@ package-deps:
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_deps*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-deps --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_app_data_hooks*.py'
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_update_delta_rules*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-modal-progress --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_native_ui*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-native-ui --ci
@@ -162,6 +167,7 @@ package-deps:
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-swift-size --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_platform*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-platform --ci
+        - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-platform-gates --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_portable*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-portable --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_screen_registrations*.py'

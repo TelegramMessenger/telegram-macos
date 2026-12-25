@@ -1,6 +1,5 @@
 import Foundation
 import ChatModeTypes
-import LocalAgent
 import LoomAssetClient
 
 enum AIAssistantBuiltInCard {

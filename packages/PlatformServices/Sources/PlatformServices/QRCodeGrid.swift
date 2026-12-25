@@ -137,14 +137,14 @@ struct QRCodeGrid {
     }
 
     func message() -> (QRCodeMessage, isMirrored: Bool)? {
-        let samples = self.samples()
-        for values in [samples, sharpened(samples)] {
+        func decode(_ values: [UInt8]) -> (QRCodeMessage, Bool)? {
             let thresholds = QRCodePicture.thresholds(values, width: size), columns = (size + 3) >> 2
             let isDark = values.indices.map { (values[$0] < thresholds[($0 / size) >> 2 * columns + ($0 % size) >> 2]) != isLight }
             if let message = version.message(in: isDark) { return (message, false) }
-            if let message = version.message(in: isDark.indices.map { isDark[$0 % size * size + $0 / size] }) { return (message, true) }
+            return version.message(in: isDark.indices.map { isDark[$0 % size * size + $0 / size] }).map { ($0, true) }
         }
-        return nil
+        let values = samples()
+        return decode(values) ?? decode(sharpened(values))
     }
 
     private func samples() -> [UInt8] {
@@ -155,7 +155,7 @@ struct QRCodeGrid {
     }
 
     private func sharpened(_ samples: [UInt8]) -> [UInt8] {
-        let seen = samples.map { Int($0) << 4 }, low = seen.min() ?? 0, high = seen.max() ?? 0
+        let seen = samples.map { Int64($0) << 4 }, low = seen.min() ?? 0, high = seen.max() ?? 0
         var result = seen
         for _ in 0 ..< 8 {
             let blurred = QRCodePicture.spread(result, width: size, center: 2)

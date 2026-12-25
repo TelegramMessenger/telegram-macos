@@ -65,9 +65,17 @@ test "a permitted supergroup pin offers notifications, while an older pin defaul
     expect(state("output").unchecked.silent)
 }
 
-test "basic groups and private chats preserve their different checkbox meanings" {
+test "a basic group pin notifies only when the box is checked, while an older pin stays silent" {
     handle("format", args: [["sent": true, "samePeer": true, "groupCanPin": true]])
-    expect(state("output").spec.checked && state("output").checked.silent && !state("output").unchecked.silent)
+    expect(state("output").spec.option != nil)
+    expect(state("output").spec.checked)
+    expect(!state("output").checked.silent && state("output").unchecked.silent)
+    handle("format", args: [["sent": true, "samePeer": true, "groupCanPin": true, "older": true]])
+    expect(state("output").spec.option == nil)
+    expect(state("output").unchecked.silent)
+}
+
+test "the checkbox of a private chat pins for the other person as well" {
     handle("format", args: [["sent": true, "samePeer": true, "dialogCanPin": true, "hasDialogPeer": true, "peerTitle": "Nora"]])
     expect(!state("output").spec.checked && state("output").unchecked.peerOnly && !state("output").checked.peerOnly)
     expect(contains(state("output").spec.option, "Nora"))

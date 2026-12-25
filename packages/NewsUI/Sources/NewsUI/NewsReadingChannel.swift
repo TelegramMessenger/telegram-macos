@@ -6,119 +6,32 @@ import SwiftSignalKit
 import NewsRules
 
 final class NewsReadingChannel {
-    private struct Reading {
-        let identity: String
-        let fraction: Double
-        let record: LoomRecord
-    }
-
-    private struct Placement {
-        let top: CGFloat
-        let ordinal: Int
-        let follow: CGFloat
-    }
-
-    private struct Run {
-        let first: Int
-        let last: Int
-        let top: CGFloat
-        let key: String
-    }
-
-    private final class Geometry {
-        let version: Int
-        let runs: [Run]
-        let ordinals: [String: Int]
-        let postCount: Int
-
-        init?(_ runtime: LoomRuntime, version: Int) {
-            guard case let .list(items)? = runtime.value(of: "channelList"), case let .list(itemY)? = runtime.value(of: "itemY"),
-                  case let .list(identities)? = runtime.value(of: "postIdentities"), let postCount = runtime.value(of: "postCount")?.asInt, postCount > 0,
-                  items.count == itemY.count else { return nil }
-            let runs: [Run] = zip(items, itemY).compactMap { item, y in
-                guard case let .record(fields) = item, fields["kind"]?.asString == "channel",
-                      let first = fields["first"]?.asInt, let last = fields["last"]?.asInt, let top = y.asDouble else { return nil }
-                return Run(first: first, last: last, top: NewsReadingChannel.pillInset + CGFloat(top), key: fields["key"]?.asString ?? "")
-            }
-            guard !runs.isEmpty else { return nil }
-            self.version = version
-            self.runs = runs
-            var ordinals: [String: Int] = [:]
-            ordinals.reserveCapacity(identities.count)
-            for (index, identity) in identities.enumerated() {
-                if let text = identity.asString, ordinals[text] == nil { ordinals[text] = index }
-            }
-            self.ordinals = ordinals
-            self.postCount = postCount
-        }
-
-        func run(of ordinal: Int) -> Int? {
-            let index = newsPartitionIndex(count: runs.count) { runs[$0].first <= ordinal } - 1
-            return index >= 0 && ordinal <= runs[index].last ? index : nil
-        }
-
-        func runIndex(identity: String) -> Int? { ordinals[identity].flatMap(run(of:)) }
-
-        func placement(_ reading: Reading) -> Placement? {
-            guard let ordinal = ordinals[reading.identity], let run = run(of: ordinal) else { return nil }
-            let clamped = CGFloat(min(1, max(0, reading.fraction)))
-            let position = CGFloat(ordinal) + clamped
-            let first = CGFloat(runs[run].first)
-            let next = run + 1 < runs.count ? CGFloat(runs[run + 1].first) : CGFloat(postCount)
-            let t = next > first ? min(1, max(0, (position - first) / (next - first))) : 0
-            let top = runs[run].top
-            let nextTop = run + 1 < runs.count ? runs[run + 1].top : top + NewsRowMeasurement.channelHeight
-            return Placement(top: top, ordinal: ordinal, follow: top + t * (nextTop - top))
-        }
-    }
-
-    private enum Motion {
-        case ease(from: CGFloat, to: CGFloat, start: TimeInterval, duration: Double)
-        case track(to: CGFloat)
-    }
-
     private static let channelsScrollId = "channelsScroll"
-    private static let jumpDuration: Double = 0.25
     private static let revealDuration: Double = 0.3
     private static let settleDelay: Double = 0.12
-    private static let pillInset: CGFloat = 4
-    private static let pillHeight: CGFloat = 46
-    private static let followAnchor: CGFloat = 0.4
-    private static let followTime: Double = 0.07
-    private static let directionStep: CGFloat = 2
-    private static let userMoveThreshold: CGFloat = 1
     private static let userInputWindow: Double = 0.35
 
     private let value = ValuePromise<Value>(.null, ignoreRepeated: true)
     private let edgeValue = ValuePromise<Value>(.null, ignoreRepeated: true)
     private weak var observedView: LoomView?
     private weak var view: LoomView?
-    private var sent: Reading?
+    private var relay = NewsReadingRelay()
     private var latest: Value = .null
-    private var hostUntil: TimeInterval = 0
     private lazy var settleTimer = NewsDeadlineTimer { [weak self] in
         guard let self else { return }
-        self.send(self.placementPending ? Self.snapped(self.latest) : self.latest)
+        self.send(self.tabs.isPending ? Self.snapped(self.latest) : self.latest)
     }
-    private var placementPending = true
-    private var pendingTab: Int?
+    private var tabs = NewsReadingTabs()
     private var attached = true
     private var movingList = false
-    private var placedOffset: CGFloat?
-    private var motion: Motion?
-    private var motionTime: TimeInterval = 0
-    private var followDirection: CGFloat = 0
-    private var directionAnchor: CGFloat?
+    private var motion = NewsReadingMotion()
     private let motionFrames = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var userInputUntil: TimeInterval = 0
-    private var geometry: Geometry?
+    private var runs: NewsReadingRuns?
     private var updatingHome = false
-    private var followedGeometry: Geometry?
+    private var followedRuns: NewsReadingRuns?
     private var homeUpdatesHeld = 0
     private var held: (key: String, shown: CGFloat, from: CGFloat)?
-    private var tabOffsets: [Int: CGFloat] = [:]
-    private var shownTab: Int?
-    private var placedFallback = false
 
     var tracker: NewsViewedTracker? {
         didSet {
@@ -145,11 +58,11 @@ final class NewsReadingChannel {
         view.scrollElement(id: Self.channelsScrollId)
     }
 
-    private var latestReading: Reading? { Self.parsed(latest) }
+    private var latestReading: NewsReading? { Self.parsed(latest) }
 
-    private static func parsed(_ reading: Value) -> Reading? {
+    private static func parsed(_ reading: Value) -> NewsReading? {
         guard case let .record(record) = reading, let identity = record["identity"]?.asString else { return nil }
-        return Reading(identity: identity, fraction: record["fraction"]?.asDouble ?? 0, record: record)
+        return NewsReading(identity: identity, fraction: record["fraction"]?.asDouble ?? 0, page: record["page"]?.asInt, jumps: record["jump"]?.isTruthy == true, snaps: record["snap"]?.isTruthy == true)
     }
 
     func observeReading(call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -163,14 +76,13 @@ final class NewsReadingChannel {
     }
 
     func noteUserScroll() { userInputUntil = ProcessInfo.processInfo.systemUptime + Self.userInputWindow }
-    func expectPlacement() { placementPending = true }
+    func expectPlacement() { tabs.expect() }
     func appeared() { placeIfPending() }
     func shown(_ identities: [String]) { tracker?.shown(identities) }
 
     func forgetReading() {
         latest = .null
-        placementPending = true
-        pendingTab = nil
+        tabs.forget()
     }
 
     private func isUserMoving(_ view: LoomView, scroll: Element) -> Bool {
@@ -190,32 +102,25 @@ final class NewsReadingChannel {
         guard !updatingHome else { return }
         updatingHome = true
         defer { updatingHome = false }
-        if placementPending { placeIfPending() } else { followListChange() }
+        if tabs.isPending { placeIfPending() } else { followListChange() }
     }
 
     private func applyListShift(_ view: LoomView, scroll: Element, shift: CGFloat, residual: CGFloat) {
-        if case let .ease(from, to, start, duration)? = motion {
-            motion = .ease(from: from + shift, to: to + shift, start: start, duration: duration)
-        }
-        guard abs(residual) > 0.5 else {
-            placedOffset = scroll.scrollOffset.y
-            return
-        }
-        setList(view, scroll: scroll, to: scroll.scrollOffset.y + residual)
+        if let target = motion.listMoved(by: shift, residual: residual, at: scroll.scrollOffset.y) { setList(view, scroll: scroll, to: target) }
     }
 
     private func followListChange() {
         guard let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
-        guard let geometry = currentGeometry(view) else {
+        guard let runs = currentRuns(view) else {
             if held != nil {
                 held = nil
                 view.setScrollPosition(nil, in: scroll, updateImmediately: false)
             }
             return
         }
-        guard geometry.version != followedGeometry?.version else { return }
-        let previous = followedGeometry
-        followedGeometry = geometry
+        guard runs.version != followedRuns?.version else { return }
+        let previous = followedRuns
+        followedRuns = runs
         defer { updateEdge() }
         if let held {
             self.held = nil
@@ -223,35 +128,35 @@ final class NewsReadingChannel {
             let kept = scroll.scrollOffset.y - held.from
             let residual = Self.shownTop(view, scroll: scroll, key: held.key).map { $0 - held.shown } ?? 0
             if NewsFeedTrace.enabled {
-                NewsFeedTrace.log(String(format: "reading sidebar list version %d: Loom kept %.1f, laid-out residual %.1f", geometry.version, kept, residual))
+                NewsFeedTrace.log(String(format: "reading sidebar list version %d: Loom kept %.1f, laid-out residual %.1f", runs.version, kept, residual))
             }
             applyListShift(view, scroll: scroll, shift: kept, residual: residual)
             return
         }
         guard attached, let previous, let current = latestReading,
-              let before = previous.placement(current), let after = geometry.placement(current) else { return }
+              let before = previous.placement(current), let after = runs.placement(current) else { return }
         let moved = after.top - before.top
-        let preserved = scroll.scrollOffset.y - (placedOffset ?? scroll.scrollOffset.y)
-        let residual = moved - preserved
+        let kept = motion.kept(at: scroll.scrollOffset.y)
+        let residual = moved - kept
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log(String(format: "reading sidebar list version %d: run moved %.1f, Loom kept %.1f, residual %.1f", geometry.version, moved, preserved, residual))
+            NewsFeedTrace.log(String(format: "reading sidebar list version %d: run moved %.1f, Loom kept %.1f, residual %.1f", runs.version, moved, kept, residual))
         }
         applyListShift(view, scroll: scroll, shift: moved, residual: residual)
     }
 
     func channelsReplaced() {
-        guard attached, !placementPending, let view, view.window != nil, let scroll = channelsScroll(in: view),
-              let previous = followedGeometry, let current = latestReading else { return }
+        guard attached, !tabs.isPending, let view, view.window != nil, let scroll = channelsScroll(in: view),
+              let previous = followedRuns, let current = latestReading else { return }
         let version = view.runtime.value(of: "channelsVersion")?.asInt ?? -1
-        guard version != previous.version, let next = Geometry(view.runtime, version: version),
-              let before = previous.runIndex(identity: current.identity), let after = next.runIndex(identity: current.identity),
-              let shown = Self.shownTop(view, scroll: scroll, key: previous.runs[before].key) else { return }
-        geometry = next
-        held = (key: next.runs[after].key, shown: shown, from: scroll.scrollOffset.y)
-        placedOffset = scroll.scrollOffset.y
-        view.setScrollPosition(LoomView.LoomScrollPosition(key: .string(next.runs[after].key), offset: shown), in: scroll, updateImmediately: false)
+        guard version != previous.version, let next = Self.readRuns(view.runtime, version: version),
+              let before = previous.run(identity: current.identity), let after = next.run(identity: current.identity),
+              let shown = Self.shownTop(view, scroll: scroll, key: before.key) else { return }
+        runs = next
+        held = (key: after.key, shown: shown, from: scroll.scrollOffset.y)
+        motion.placed = scroll.scrollOffset.y
+        view.setScrollPosition(LoomView.LoomScrollPosition(key: .string(after.key), offset: shown), in: scroll, updateImmediately: false)
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log(String(format: "reading sidebar list version %d held %@ at %.1f", version, next.runs[after].key, shown))
+            NewsFeedTrace.log(String(format: "reading sidebar list version %d held %@ at %.1f", version, after.key, shown))
         }
     }
 
@@ -265,19 +170,14 @@ final class NewsReadingChannel {
     }
 
     func willSwitchTab(to tab: Int) {
-        if !placementPending, let shownTab, shownTab != tab, let view, let scroll = channelsScroll(in: view) {
-            tabOffsets[shownTab] = scroll.scrollOffset.y
-        }
-        if pendingTab != tab { placedFallback = false }
-        pendingTab = tab
-        placementPending = true
+        tabs.willSwitch(to: tab, offset: view.flatMap(channelsScroll)?.scrollOffset.y)
     }
 
     func publish(_ reading: Value) {
         latest = reading
         tracker?.reading(latestReading?.identity)
-        if placementPending {
-            if latestReading?.identity != sent?.identity || sent?.record["snap"]?.isTruthy != true { send(Self.snapped(reading)) }
+        if tabs.isPending {
+            if relay.snaps(latestReading) { send(Self.snapped(reading)) }
             placeIfPending()
             settleTimer.push(delay: Self.settleDelay)
             return
@@ -286,20 +186,12 @@ final class NewsReadingChannel {
             send(reading)
             return
         }
-        let jump = current.record["jump"]?.isTruthy == true
-        let now = ProcessInfo.processInfo.systemUptime
-        if jump || current.identity != sent?.identity || (now >= hostUntil && current.fraction != sent?.fraction) {
-            send(reading, coalesced: !jump)
-            if jump {
-                hostUntil = now + Self.jumpDuration
-                setAttached(true, "jump")
-                follow(view, current, animated: true)
-                updateEdge()
-                return
-            }
-            updateEdge()
-        }
-        guard now >= hostUntil else { return }
+        let (sends, following) = relay.take(current, at: ProcessInfo.processInfo.systemUptime)
+        if sends { send(reading, coalesced: !current.jumps) }
+        if current.jumps { setAttached(true, "jump") }
+        if following == .jump { follow(view, current, animated: true) }
+        if sends { updateEdge() }
+        guard following == .glide else { return }
         follow(view, current, animated: false, smoothed: true)
         settleTimer.push(delay: Self.settleDelay)
     }
@@ -311,24 +203,19 @@ final class NewsReadingChannel {
     }
 
     private func placeIfPending() {
-        guard placementPending, let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
+        guard tabs.isPending, let view, view.window != nil, let scroll = channelsScroll(in: view) else { return }
         let tab = view.runtime.value(of: "page")?.asInt ?? 0
-        if let pendingTab, pendingTab != tab { return }
-        guard scroll.frame.height > 0, let current = latestReading, (current.record["page"]?.asInt ?? tab) == tab,
-              let placement = placement(view, current) else {
-            if pendingTab != nil, !placedFallback, scroll.frame.height > 0 {
-                placedFallback = true
-                let saved = tabOffsets[tab] ?? 0
-                if abs(scroll.scrollOffset.y - saved) > 0.25 { moveChannels(view, scroll: scroll, to: saved, duration: 0) }
+        guard !tabs.waits(on: tab) else { return }
+        guard scroll.frame.height > 0, let current = latestReading, (current.page ?? tab) == tab,
+              let placement = currentRuns(view)?.placement(current) else {
+            if scroll.frame.height > 0, let saved = tabs.savedOffset(on: tab), abs(scroll.scrollOffset.y - saved) > 0.25 {
+                moveChannels(view, scroll: scroll, to: saved, duration: 0)
             }
             return
         }
         setAttached(true, "placement")
-        followedGeometry = currentGeometry(view)
-        placementPending = false
-        placedFallback = false
-        pendingTab = nil
-        shownTab = tab
+        followedRuns = currentRuns(view)
+        tabs.placed(on: tab)
         follow(view, current, animated: false)
         settleTimer.push(delay: Self.settleDelay)
         updateEdge()
@@ -338,7 +225,7 @@ final class NewsReadingChannel {
     }
 
     private func send(_ reading: Value, coalesced: Bool = false) {
-        sent = Self.parsed(reading)
+        relay.sent = Self.parsed(reading)
         value.set(reading)
         guard homeUpdatesHeld == 0, let view, view.window != nil else { return }
         if coalesced {
@@ -354,91 +241,71 @@ final class NewsReadingChannel {
         return body()
     }
 
-    private func currentGeometry(_ view: LoomView) -> Geometry? {
+    private static func readRuns(_ runtime: LoomRuntime, version: Int) -> NewsReadingRuns? {
+        guard case let .list(items)? = runtime.value(of: "channelList"), case let .list(itemY)? = runtime.value(of: "itemY"),
+              case let .list(identities)? = runtime.value(of: "postIdentities"), let postCount = runtime.value(of: "postCount")?.asInt,
+              items.count == itemY.count else { return nil }
+        let runs: [NewsReadingRuns.Run] = zip(items, itemY).compactMap { item, y in
+            guard case let .record(fields) = item, fields["kind"]?.asString == "channel",
+                  let first = fields["first"]?.asInt, let last = fields["last"]?.asInt, let top = y.asDouble else { return nil }
+            return NewsReadingRuns.Run(first: first, last: last, top: NewsReadingViewport.pillInset + CGFloat(top), key: fields["key"]?.asString ?? "")
+        }
+        return NewsReadingRuns(version: version, runs: runs, identities: identities.map(\.asString), postCount: postCount, rowHeight: NewsRowMeasurement.channelHeight)
+    }
+
+    private func currentRuns(_ view: LoomView) -> NewsReadingRuns? {
         let version = view.runtime.value(of: "channelsVersion")?.asInt ?? -1
-        if let geometry, geometry.version == version { return geometry }
-        geometry = Geometry(view.runtime, version: version)
-        return geometry
+        if runs?.version != version { runs = Self.readRuns(view.runtime, version: version) }
+        return runs
     }
 
-    private func placement(_ view: LoomView, _ reading: Reading) -> Placement? {
-        currentGeometry(view)?.placement(reading)
+    private func viewport(_ view: LoomView, scroll: Element) -> NewsReadingViewport? {
+        NewsReadingViewport(offset: scroll.scrollOffset.y, height: scroll.frame.height, topInset: scroll.contentInsetTop,
+                            bottomInset: CGFloat(view.runtime.value(of: "bottomInset")?.asDouble ?? 0), contentHeight: scroll.contentSize.height)
     }
 
-    private func visibleRange(_ view: LoomView, scroll: Element) -> ClosedRange<CGFloat>? {
-        let bottomInset = CGFloat(view.runtime.value(of: "bottomInset")?.asDouble ?? 0)
-        let height = scroll.frame.height - scroll.contentInsetTop - bottomInset
-        guard height > 0 else { return nil }
-        return scroll.scrollOffset.y ... scroll.scrollOffset.y + height
+    private func followOffset(_ view: LoomView, scroll: Element, _ reading: NewsReading) -> CGFloat? {
+        guard let placement = currentRuns(view)?.placement(reading) else { return nil }
+        return viewport(view, scroll: scroll)?.followOffset(placement)
     }
 
-    private func followOffset(_ view: LoomView, scroll: Element, _ reading: Reading) -> CGFloat? {
-        guard let placement = placement(view, reading), let visible = visibleRange(view, scroll: scroll) else { return nil }
-        let wanted = placement.follow + Self.pillHeight / 2 - (visible.upperBound - visible.lowerBound) * Self.followAnchor
-        return min(max(0, wanted), max(0, scroll.contentSize.height - scroll.frame.height))
-    }
-
-    private func follow(_ view: LoomView, _ reading: Reading, animated: Bool, smoothed: Bool = false) {
+    private func follow(_ view: LoomView, _ reading: NewsReading, animated: Bool, smoothed: Bool = false) {
         guard attached, held == nil, let scroll = channelsScroll(in: view), let target = followOffset(view, scroll: scroll, reading) else { return }
         if smoothed { trackChannels(view, scroll: scroll, to: target) }
-        else { moveChannels(view, scroll: scroll, to: target, duration: animated ? Self.jumpDuration : 0) }
+        else { moveChannels(view, scroll: scroll, to: target, duration: animated ? NewsReadingRelay.jumpDuration : 0) }
     }
 
     private func moveChannels(_ view: LoomView, scroll: Element, to target: CGFloat, duration: Double) {
-        followDirection = 0
-        directionAnchor = nil
-        guard duration > 0, !NewsMorphMotion.reducesMotion, abs(target - scroll.scrollOffset.y) > 0.25 else {
-            stopMotion()
-            setList(view, scroll: scroll, to: target)
-            return
-        }
-        let current = scroll.scrollOffset.y
-        let reach = scroll.frame.height
-        let from = abs(target - current) > reach ? (target > current ? target - reach : target + reach) : current
-        placedOffset = current
-        motion = .ease(from: from, to: target, start: ProcessInfo.processInfo.systemUptime, duration: duration)
-        startMotion(view)
+        apply(motion.move(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, duration: NewsMorphMotion.reducesMotion ? 0 : duration, at: ProcessInfo.processInfo.systemUptime), view, scroll: scroll)
     }
 
     private func trackChannels(_ view: LoomView, scroll: Element, to target: CGFloat) {
         if NewsFeedTrace.enabled, abs(target - scroll.scrollOffset.y) > scroll.frame.height / 2 {
-            NewsFeedTrace.log(String(format: "reading sidebar follow far: target %.1f offset %.1f version %d", target, scroll.scrollOffset.y, geometry?.version ?? -1))
+            NewsFeedTrace.log(String(format: "reading sidebar follow far: target %.1f offset %.1f version %d", target, scroll.scrollOffset.y, runs?.version ?? -1))
         }
-        if let anchor = directionAnchor {
-            if abs(target - anchor) >= Self.directionStep {
-                followDirection = target > anchor ? 1 : -1
-                directionAnchor = target
-            }
-        } else {
-            directionAnchor = target
-        }
-        if case let .ease(from, _, start, duration)? = motion, ProcessInfo.processInfo.systemUptime < start + duration {
-            motion = .ease(from: from, to: target, start: start, duration: duration)
-            return
-        }
-        guard abs(target - scroll.scrollOffset.y) > 0.25 else {
-            if case .track? = motion { stopMotion() }
-            return
-        }
-        guard abs(target - scroll.scrollOffset.y) < scroll.frame.height, !NewsMorphMotion.reducesMotion else {
-            stopMotion()
+        apply(motion.track(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, animated: !NewsMorphMotion.reducesMotion, at: ProcessInfo.processInfo.systemUptime), view, scroll: scroll)
+    }
+
+    private func apply(_ step: NewsReadingMotion.Step, _ view: LoomView, scroll: Element) {
+        switch step {
+        case .hold: break
+        case .stop: motionFrames.stop()
+        case .run: startMotion(view)
+        case let .place(target):
+            motionFrames.stop()
             setList(view, scroll: scroll, to: target)
-            return
         }
-        if motion == nil { placedOffset = scroll.scrollOffset.y }
-        motion = .track(to: target)
-        startMotion(view)
     }
 
     private func setList(_ view: LoomView, scroll: Element, to target: CGFloat) {
         movingList = true
         if abs(target - scroll.scrollOffset.y) > 0.01 { view.scroll(scroll, toOffset: target, animated: false) }
-        placedOffset = scroll.scrollOffset.y
+        motion.placed = scroll.scrollOffset.y
         movingList = false
     }
 
     private func startMotion(_ view: LoomView) {
-        if !motionFrames.isRunning { motionTime = ProcessInfo.processInfo.systemUptime }
+        if !motionFrames.isRunning { motion.begin(at: ProcessInfo.processInfo.systemUptime) }
         motionFrames.start(on: view) { [weak self, weak view] time in
             guard let self, let view else { return false }
             return self.stepMotion(view, at: time)
@@ -446,46 +313,20 @@ final class NewsReadingChannel {
     }
 
     private func stopMotion() {
-        motion = nil
+        motion.stop()
         motionFrames.stop()
     }
 
     private func stepMotion(_ view: LoomView, at time: TimeInterval) -> Bool {
-        guard let motion, view.window != nil, let scroll = channelsScroll(in: view) else {
-            self.motion = nil
+        guard view.window != nil, let scroll = channelsScroll(in: view) else {
+            motion.stop()
             return false
         }
-        let elapsed = min(0.05, max(0, time - motionTime))
-        motionTime = time
-        if held != nil { return true }
-        let shifted = placedOffset.map { scroll.scrollOffset.y - $0 } ?? 0
-        switch motion {
-        case var .ease(from, to, start, duration):
-            if abs(shifted) > 0.5 {
-                from += shifted
-                to += shifted
-                self.motion = .ease(from: from, to: to, start: start, duration: duration)
-            }
-            let progress = CGFloat(min(1, max(0, (time - start) / duration)))
-            let eased = progress * progress * (3 - 2 * progress)
-            setList(view, scroll: scroll, to: from + (to - from) * eased)
-            if progress >= 1 { self.motion = nil; return false }
-            return true
-        case var .track(to):
-            guard attached else { self.motion = nil; return false }
-            if let current = latestReading, let target = followOffset(view, scroll: scroll, current) {
-                to = target
-            } else if abs(shifted) > 0.5 {
-                to += shifted
-            }
-            self.motion = .track(to: to)
-            let current = scroll.scrollOffset.y
-            var next = abs(to - current) <= 0.25 ? to : current + (to - current) * CGFloat(1 - exp(-elapsed / Self.followTime))
-            if followDirection != 0, (next - current) * followDirection < 0, abs(to - current) < Self.directionStep * 2 { next = current }
-            setList(view, scroll: scroll, to: next)
-            if next == to || next == current { self.motion = nil; return false }
-            return true
+        let (offset, runs) = motion.step(at: time, offset: scroll.scrollOffset.y, isHeld: held != nil, isAttached: attached) {
+            latestReading.flatMap { followOffset(view, scroll: scroll, $0) }
         }
+        if let offset { setList(view, scroll: scroll, to: offset) }
+        return runs
     }
 
     private func observeList(_ view: LoomView) {
@@ -493,8 +334,8 @@ final class NewsReadingChannel {
         observedView = view
         view.addScrollObserver { [weak self, weak view] element in
             guard let self, let view, element === self.channelsScroll(in: view) else { return }
-            if !self.movingList, !self.placementPending, self.attached, abs(element.scrollOffset.y - (self.placedOffset ?? -.greatestFiniteMagnitude)) > Self.userMoveThreshold, self.isUserMoving(view, scroll: element) {
-                self.setAttached(false, String(format: "user scroll to %.1f, placed %.1f", element.scrollOffset.y, self.placedOffset ?? -1))
+            if !self.movingList, !self.tabs.isPending, self.attached, self.motion.isMoved(to: element.scrollOffset.y), self.isUserMoving(view, scroll: element) {
+                self.setAttached(false, String(format: "user scroll to %.1f, placed %.1f", element.scrollOffset.y, self.motion.placed ?? -1))
             }
             self.updateEdge()
         }
@@ -502,13 +343,12 @@ final class NewsReadingChannel {
 
     private func updateEdge() {
         guard !attached, let view, view.window != nil, let scroll = channelsScroll(in: view),
-              let visible = visibleRange(view, scroll: scroll),
-              let current = latestReading, let top = placement(view, current)?.top else {
+              let viewport = viewport(view, scroll: scroll), let current = latestReading,
+              let edge = currentRuns(view)?.placement(current).flatMap(viewport.edge) else {
             edgeValue.set(.null)
             return
         }
-        let middle = top + Self.pillHeight / 2
-        edgeValue.set(middle < visible.lowerBound ? .string("above") : (middle > visible.upperBound ? .string("below") : .null))
+        edgeValue.set(.string(edge.rawValue))
     }
 
     func scrollChannelsToTop() -> Bool {

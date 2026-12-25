@@ -3,12 +3,19 @@ import Foundation
 struct SvgPath: Equatable {
     private(set) var points: [Float]
     let isClosed: Bool
+    var joints: [Int32] = []
 
     mutating func move(by offset: (x: Float, y: Float), scale: (x: Float, y: Float)) {
         for index in stride(from: 0, to: points.count, by: 2) {
             points[index] = (points[index] + offset.x) * scale.x
             points[index + 1] = (points[index + 1] + offset.y) * scale.y
         }
+    }
+
+    func mapped(_ move: (Float, Float) -> (Float, Float)) -> SvgPath {
+        var result = self
+        for index in stride(from: 0, to: points.count, by: 2) { (result.points[index], result.points[index + 1]) = move(points[index], points[index + 1]) }
+        return result
     }
 }
 
@@ -20,7 +27,7 @@ struct SvgBounds {
         self = shapes.dropFirst().reduce(first) { $0.union(Self(paths: $1.paths)) }
     }
 
-    private init(paths: [SvgPath]) {
+    init(paths: [SvgPath]) {
         guard let first = paths.first.map({ Self(points: $0.points) }) else { return }
         self = paths.dropFirst().reduce(first) { $0.union(Self(points: $1.points)) }
     }
@@ -64,7 +71,7 @@ struct SvgBounds {
         return (low, high)
     }
 
-    private func union(_ other: SvgBounds) -> SvgBounds {
+    func union(_ other: SvgBounds) -> SvgBounds {
         var result = self
         result.left = left < other.left ? left : other.left
         result.top = top < other.top ? top : other.top
@@ -131,7 +138,7 @@ struct SvgDocument {
 
     private typealias Attribute = (name: String, value: SvgText)
 
-    private static let depth = 127, attributes = 127, references = 64, resolution: Float = 96, kappa: Float = 0.5522847493
+    private static let depth = 127, attributes = 127, references = 64, kappa: Float = 0.5522847493
 
     private(set) var width: Float = 0, height: Float = 0
     private(set) var shapes: [SvgShape] = []
@@ -140,8 +147,8 @@ struct SvgDocument {
     private var styles = [Style()]
     private var gradients: [Gradient] = []
     private var gradientIndex: [SvgText: Int] = [:]
-    private var isInDefinitions = false
-    private var points: [Float] = [], capacity = 0
+    private var isInDefinitions = false, isStrict = false
+    private var points: [Float] = [], capacity = 0, joints: [Int32] = []
     private var paths: [SvgPath] = []
     private var view = (x: Float(0), y: Float(0), width: Float(0), height: Float(0))
     private var align = (x: 0, y: 0, isUniform: false, fills: false)
@@ -158,6 +165,15 @@ struct SvgDocument {
             isTag.toggle()
         }
         fitToView()
+    }
+
+    static func paths(of name: String, _ attributes: [(name: String, value: SvgText)], view: SIMD2<Float>, fontSize: Float, limit: Int) -> [SvgPath]? {
+        var document = SvgDocument([], limit: limit)
+        document.view = (0, 0, view.x, view.y)
+        document.style.fontSize = fontSize
+        document.isStrict = true
+        document.open(name, attributes)
+        return document.memory.isExceeded ? nil : document.shapes.last?.paths ?? []
     }
 
     private var style: Style {
@@ -238,20 +254,10 @@ struct SvgDocument {
 
 extension SvgDocument {
     private func pixels(_ text: SvgText, from origin: Float = 0, of length: Float = 0) -> Float {
-        var index = text.startIndex
-        let value = Float(text.nextNumber(&index).number)
-        switch (text.byte(index), text.byte(index + 1)) {
-        case (UInt8(ascii: "p"), UInt8(ascii: "t")): return value / 72 * Self.resolution
-        case (UInt8(ascii: "p"), UInt8(ascii: "c")): return value / 6 * Self.resolution
-        case (UInt8(ascii: "m"), UInt8(ascii: "m")): return value / 25.4 * Self.resolution
-        case (UInt8(ascii: "c"), UInt8(ascii: "m")): return value / 2.54 * Self.resolution
-        case (UInt8(ascii: "i"), UInt8(ascii: "n")): return value * Self.resolution
-        case (UInt8(ascii: "%"), _): return origin + value / 100 * length
-        case (UInt8(ascii: "e"), UInt8(ascii: "m")): return value * style.fontSize
-        case (UInt8(ascii: "e"), UInt8(ascii: "x")): return value * style.fontSize * 0.52
-        default: return value
-        }
+        text.pixels(fontSize: style.fontSize, from: origin, of: length)
     }
+
+    private func radius(_ text: SvgText, of length: Float) -> Float { isStrict ? pixels(text, of: length) : abs(pixels(text, of: length)) }
 
     private var diagonal: Float { (view.width * view.width + view.height * view.height).squareRoot() / Float(2).squareRoot() }
 
@@ -354,7 +360,7 @@ extension SvgDocument {
         let matrix = style.matrix
         var placed = points
         for index in stride(from: 0, to: placed.count, by: 2) { (placed[index], placed[index + 1]) = matrix.point(points[index], points[index + 1]) }
-        paths.append(SvgPath(points: placed, isClosed: isClosed))
+        paths.append(SvgPath(points: placed, isClosed: isClosed, joints: joints))
     }
 
     private mutating func add(_ x: Float, _ y: Float) {
@@ -385,16 +391,24 @@ extension SvgDocument {
         add(x, y)
     }
 
-    private mutating func reset() { points.removeAll(keepingCapacity: true) }
+    private mutating func reset() {
+        points.removeAll(keepingCapacity: true)
+        joints.removeAll(keepingCapacity: true)
+    }
 
     private mutating func path(_ attributes: [Attribute]) {
         for attribute in attributes where attribute.name != "d" { apply(attribute) }
         if let data = attributes.last(where: { $0.name == "d" })?.value {
-            var pen = SvgPen(), isClosed = false
+            var pen = SvgPen(isStrict: isStrict), isClosed = false
             reset()
             var index = data.startIndex
             while index < data.endIndex, !memory.isExceeded {
                 data.skippingSpaces(&index, and: UInt8(ascii: ","))
+                if pen.expectsFlag, svgIsDigit(data.byte(index)) {
+                    draw(pen.take(data[index] == UInt8(ascii: "0") ? 0 : 1))
+                    index += 1
+                    continue
+                }
                 if data.startsNumber(at: index) {
                     draw(pen.take(Float(data.nextValue(&index))))
                     continue
@@ -429,6 +443,7 @@ extension SvgDocument {
         case let .line(x, y): line(to: x, y)
         case let .curves(values): for i in stride(from: 0, to: values.count, by: 6) { curve(values[i], values[i + 1], values[i + 2], values[i + 3], values[i + 4], values[i + 5]) }
         }
+        if isStrict, points.count > 2 { joints.append(Int32(points.count / 2 - 1)) }
     }
 
     private mutating func rect(_ attributes: [Attribute]) {
@@ -440,8 +455,8 @@ extension SvgDocument {
             case "y": y = pixels(attribute.value, from: view.y, of: view.height)
             case "width": w = pixels(attribute.value, of: view.width)
             case "height": h = pixels(attribute.value, of: view.height)
-            case "rx": rx = abs(pixels(attribute.value, of: view.width))
-            case "ry": ry = abs(pixels(attribute.value, of: view.height))
+            case "rx": rx = radius(attribute.value, of: view.width)
+            case "ry": ry = radius(attribute.value, of: view.height)
             default: break
             }
         }
@@ -451,7 +466,7 @@ extension SvgDocument {
         if ry < 0 { ry = 0 }
         if rx > w / 2 { rx = w / 2 }
         if ry > h / 2 { ry = h / 2 }
-        guard w != 0, h != 0 else { return }
+        guard w != 0, h != 0, !isStrict || w > 0 && h > 0 else { return }
         reset()
         if rx < 0.00001 || ry < 0.0001 {
             move(x, y)
@@ -481,7 +496,7 @@ extension SvgDocument {
             switch attribute.name {
             case "cx": x = pixels(attribute.value, from: view.x, of: view.width)
             case "cy": y = pixels(attribute.value, from: view.y, of: view.height)
-            case "r": r = abs(pixels(attribute.value, of: diagonal))
+            case "r": r = radius(attribute.value, of: diagonal)
             default: break
             }
         }
@@ -489,17 +504,19 @@ extension SvgDocument {
     }
 
     private mutating func ellipse(_ attributes: [Attribute]) {
-        var x: Float = 0, y: Float = 0, rx: Float = 0, ry: Float = 0
+        var x: Float = 0, y: Float = 0, rx: Float = -1, ry: Float = -1
         for attribute in attributes {
             apply(attribute)
             switch attribute.name {
             case "cx": x = pixels(attribute.value, from: view.x, of: view.width)
             case "cy": y = pixels(attribute.value, from: view.y, of: view.height)
-            case "rx": rx = abs(pixels(attribute.value, of: view.width))
-            case "ry": ry = abs(pixels(attribute.value, of: view.height))
+            case "rx": rx = radius(attribute.value, of: view.width)
+            case "ry": ry = radius(attribute.value, of: view.height)
             default: break
             }
         }
+        if isStrict, rx < 0 { rx = ry }
+        if isStrict, ry < 0 { ry = rx }
         if rx > 0, ry > 0 { oval(x, y, rx, ry) }
     }
 

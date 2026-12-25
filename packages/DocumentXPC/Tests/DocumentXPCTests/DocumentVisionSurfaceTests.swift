@@ -7,7 +7,6 @@ import CoreImage
 import Vision
 @testable import DocumentXPC
 @testable import DocumentServer
-import BoundedMemory
 
 final class DocumentVisionSurfaceTests: XCTestCase {
     @available(macOS 10.15, *)
@@ -39,7 +38,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         for y in 0 ..< height {
             for x in width * 4 ..< staged.bytesPerRow { XCTAssertEqual(bytes[y * staged.bytesPerRow + x], 0) }
         }
-        XCTAssertEqual(SurfaceBytes.copy(surface, offset: staged.bytesPerRow * height, count: surface.allocationSize - staged.bytesPerRow * height), Data(count: surface.allocationSize - staged.bytesPerRow * height))
+        XCTAssertEqual(surface.copyBytes(offset: staged.bytesPerRow * height, count: surface.allocationSize - staged.bytesPerRow * height), Data(count: surface.allocationSize - staged.bytesPerRow * height))
     }
 
     @available(macOS 10.15, *)
@@ -49,7 +48,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         XCTAssertEqual(image.width, surface.width)
         XCTAssertEqual(image.height, surface.height)
         XCTAssertEqual(image.bytesPerRow, surface.bytesPerRow)
-        XCTAssertTrue(SurfaceBytes.write(Data([123]), to: surface, at: 0))
+        XCTAssertTrue(surface.writeBytes(Data([123]), range: 0 ..< 1, at: 0))
         XCTAssertEqual((image.dataProvider?.data as Data?)?.first, 123)
     }
 
@@ -84,8 +83,7 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         XCTAssertFalse(expectedQR.isEmpty)
         let staged = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
         staged.setBlendMode(.copy); staged.draw(original, in: CGRect(x: 0, y: 0, width: original.width, height: original.height))
-        let shared = try XCTUnwrap(DocumentSurfaceImage.make(pixels: try XCTUnwrap(staged.makeImage()?.dataProvider?.data) as NSData, width: width, height: height, bytesPerRow: staged.bytesPerRow, bgra: true))
-        let actual = try XCTUnwrap(DocumentParser.recognize(image: shared, mode: .textAndQR))
+        let actual = try XCTUnwrap(DocumentParser.recognize(image: XCTUnwrap(staged.makeImage()), mode: .textAndQR))
         XCTAssertEqual(actual.map(\.text), expectedText.map { $0.topCandidates(1).first!.string } + expectedQR.map { $0.payloadStringValue! })
         XCTAssertEqual(actual.map(\.kind), Array(repeating: .text, count: expectedText.count) + Array(repeating: .qr, count: expectedQR.count))
         let expected: [VNRectangleObservation] = expectedText + expectedQR
@@ -117,9 +115,8 @@ final class DocumentVisionSurfaceTests: XCTestCase {
         catch { throw XCTSkip("Unchanged Vision path is unavailable: \(error)") }
         let expected = (request.results ?? []).compactMap { $0.topCandidates(1).first }.filter { $0.confidence > 0.25 }.map(\.string)
         XCTAssertFalse(expected.isEmpty)
-        XCTAssertEqual(CVPixelBufferLockBaseAddress(buffer, .readOnly), kCVReturnSuccess)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        let actual = try XCTUnwrap(DocumentParser.recognize(image: XCTUnwrap(DocumentSurfaceImage.make(pixels: NSData(bytesNoCopy: XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)), length: CVPixelBufferGetBytesPerRow(buffer) * height) { _, _ in withExtendedLifetime(buffer) {} }, width: width, height: height, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), bgra: true)), mode: .text))
+        let surface = try XCTUnwrap(DocumentClient.surface(PlatformImage(image), space: .deviceRGB))
+        let actual = try XCTUnwrap(DocumentParser.recognize(surface: surface, mode: .text, progress: nil, register: nil))
         XCTAssertEqual(actual.map(\.text), expected)
         XCTAssertEqual(actual.map(\.boundingBox), request.results?.filter { ($0.topCandidates(1).first?.confidence ?? 0) > 0.25 }.map(\.boundingBox))
     }

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -139,7 +140,7 @@ public final class LoomShareArtwork {
             emojiFileIds: style.emoji.map { if case let .custom(id) = $0 { return id }; return 0 },
             giftId: style.giftId, codeRemoveFee: style.removeFee, codeExpires: style.expires, themeId: style.themeId,
             backdropId: style.backdropId, gift: selected?.0, giftReference: selected?.1)
-        if let data = try? JSONEncoder().encode(record) { UserDefaults.standard.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(record) { UserDefaults.settings.set(data, forKey: key) }
     }
 
     func save(_ engine: TelegramEngine) {
@@ -198,7 +199,7 @@ public final class LoomShareArtwork {
         let renderer = host?.assets.id == id ? host : nil
         let owner = engine.account.peerId
         let key = owner == id ? "qrStudioLook_\(id.toInt64())" : "qrStudioLook_\(owner.toInt64())_\(id.toInt64())"
-        let saved = renderer?.assets.editable == true ? UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } : nil
+        let saved = renderer?.assets.editable == true ? UserDefaults.settings.data(forKey: key).flatMap { try? JSONDecoder().decode(Preferences.self, from: $0) } : nil
         renderer?.key = key
         if let item = saved?.gift, item.id == saved?.giftId { renderer?.local = (item, saved?.giftReference) }
         let jobs = DisposableSet(), resolve = MetaDisposable()

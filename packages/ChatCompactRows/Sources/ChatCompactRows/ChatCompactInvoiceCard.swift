@@ -74,7 +74,7 @@ public struct ChatCompactInvoiceCard {
         let linked = ChatTextSpans.linking(segments, links: ChatHistoryLink.linkValues(in: segments.map(\.text).joined(), type: [.Url], context: interaction.interactionContext),
                                            color: linkColor)
         let text = ChatTextSpans(segments: linked, color: textColor, font: .normal(.text))
-        let interactions = LinkHooks.shared.globalLinkExecutor()
+        let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
         return Source(message: message, media: media, text: text, interactions: interactions,
                       photoSize: media.photo.flatMap(photoSize))
     }

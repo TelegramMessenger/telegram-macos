@@ -274,10 +274,12 @@ public final class ChatLoomBubbleImages {
             self.tint = tint
             super.init(playsMedia: false)
             layer.masksToBounds = true
+            #if canImport(CoreText)
             let label = LoomCoreTextBackend.LabelLayout(.init(text, font: LoomFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1)), color: .black))
             layer.contents = LoomRaster.image(in: size.bounds, scale: System.backingScale) {
                 label.drawFirstLine(in: $0, at: CGPoint(x: (size.width - label.size.width) / 2, y: (size.height - label.size.height) / 2))
             }
+            #endif
         }
 
         func show(_ image: LoomPixelImage) {
@@ -1338,15 +1340,13 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
         }
     }
 
-    private static var hostedLayersBaseKey = 0
-
     public func installHostedLayers(on view: LoomView) {
         let base: HostedLayersBase
-        if let existing = objc_getAssociatedObject(view, &Self.hostedLayersBaseKey) as? HostedLayersBase {
+        if let existing = view.companions[ObjectIdentifier(HostedLayersBase.self)] as? HostedLayersBase {
             base = existing
         } else {
             base = HostedLayersBase(filter: view.hostedLayerFilter, layers: view.hostedLayers)
-            objc_setAssociatedObject(view, &Self.hostedLayersBaseKey, base, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            view.companions[ObjectIdentifier(HostedLayersBase.self)] = base
         }
         let previousFilter = base.filter
         let previousLayers = base.layers

@@ -3,7 +3,6 @@ struct Curve25519Field: Equatable {
     static let one = Curve25519Field(1)
 
     private static let limbMask: UInt64 = 1 << 51 - 1
-    private static let inversionExponent: [UInt64] = [.max - 20, .max, .max, .max >> 1]
 
     private let limb0, limb1, limb2, limb3, limb4: UInt64
 
@@ -18,6 +17,15 @@ struct Curve25519Field: Equatable {
                   (words[1] >> 38 | words[2] << 26) & mask,
                   (words[2] >> 25 | words[3] << 39) & mask,
                   words[3] >> 12 & mask)
+    }
+
+    private init(_ first: UInt64, _ second: UInt64, _ third: UInt64, _ fourth: UInt64, _ fifth: UInt64) {
+        (limb0, limb1, limb2, limb3, limb4) = (first, second, third, fourth, fifth)
+    }
+
+    private init(folding carry: UInt64, _ first: UInt64, _ second: UInt64, _ third: UInt64, _ fourth: UInt64, _ fifth: UInt64) {
+        let first = first &+ carry &* 19
+        self.init(first & Self.limbMask, second &+ first &>> 51, third, fourth, fifth)
     }
 
     private init(carrying first: UInt64, _ second: UInt64, _ third: UInt64, _ fourth: UInt64, _ fifth: UInt64) {
@@ -50,10 +58,37 @@ struct Curve25519Field: Equatable {
     }
 
     var isOdd: Bool { words[0] & 1 == 1 }
-    var inverse: Curve25519Field { raised(to: Self.inversionExponent) }
+    var inverse: Curve25519Field { let (long, short) = powers; return long.squared(5) * short }
+    var fourthRoot: Curve25519Field { powers.long.squared(2) * self }
 
-    func raised(to exponent: [UInt64]) -> Curve25519Field {
-        exponent.bitsFromTop.reduce(.one) { $1 ? $0 * $0 * self : $0 * $0 }
+    private var powers: (long: Curve25519Field, short: Curve25519Field) {
+        let two = squared, nine = two.squared(2) * self, eleven = nine * two
+        let ones5 = eleven.squared * nine, ones10 = ones5.squared(5) * ones5, ones20 = ones10.squared(10) * ones10
+        let ones40 = ones20.squared(20) * ones20
+        let ones50 = ones40.squared(10) * ones10
+        let ones100 = ones50.squared(50) * ones50, ones200 = ones100.squared(100) * ones100
+        return (ones200.squared(50) * ones50, eleven)
+    }
+
+    func squared(_ count: Int) -> Curve25519Field {
+        var result = self
+        for _ in 0..<count { result = result.squared }
+        return result
+    }
+
+    var squared: Curve25519Field {
+        let double0 = limb0 &* 2, double1 = limb1 &* 2, double2 = limb2 &* 2, wrapped3 = limb3 &* 19, wrapped4 = limb4 &* 19
+        var first = WideSum(low: 0), second = first, third = first, fourth = first, fifth = first
+        first.add(limb0, times: limb0); first.add(double1, times: wrapped4); first.add(double2, times: wrapped3)
+        second.low = first.carry
+        second.add(double0, times: limb1); second.add(double2, times: wrapped4); second.add(limb3, times: wrapped3)
+        third.low = second.carry
+        third.add(double0, times: limb2); third.add(limb1, times: limb1); third.add(limb3 &* 2, times: wrapped4)
+        fourth.low = third.carry
+        fourth.add(double0, times: limb3); fourth.add(double1, times: limb2); fourth.add(limb4, times: wrapped4)
+        fifth.low = fourth.carry
+        fifth.add(double0, times: limb4); fifth.add(double1, times: limb3); fifth.add(limb2, times: limb2)
+        return Curve25519Field(folding: fifth.carry, first.limb, second.limb, third.limb, fourth.limb, fifth.limb)
     }
 
     func replaced(by other: Curve25519Field, where mask: UInt64) -> Curve25519Field {
@@ -78,6 +113,16 @@ struct Curve25519Field: Equatable {
                                left.limb4 &+ double &- right.limb4)
     }
 
+    func plus(_ other: Curve25519Field) -> Curve25519Field {
+        Curve25519Field(limb0 &+ other.limb0, limb1 &+ other.limb1, limb2 &+ other.limb2, limb3 &+ other.limb3, limb4 &+ other.limb4)
+    }
+
+    func minus(_ other: Curve25519Field) -> Curve25519Field {
+        let double = Self.limbMask * 2
+        return Curve25519Field(limb0 &+ (double - 36) &- other.limb0, limb1 &+ double &- other.limb1, limb2 &+ double &- other.limb2,
+                               limb3 &+ double &- other.limb3, limb4 &+ double &- other.limb4)
+    }
+
     static func * (left: Curve25519Field, right: Curve25519Field) -> Curve25519Field {
         let wrapped1 = right.limb1 &* 19, wrapped2 = right.limb2 &* 19
         let wrapped3 = right.limb3 &* 19, wrapped4 = right.limb4 &* 19
@@ -86,7 +131,7 @@ struct Curve25519Field: Equatable {
         let third = left.column(right.limb2, right.limb1, right.limb0, wrapped4, wrapped3, carry: second.carry)
         let fourth = left.column(right.limb3, right.limb2, right.limb1, right.limb0, wrapped4, carry: third.carry)
         let fifth = left.column(right.limb4, right.limb3, right.limb2, right.limb1, right.limb0, carry: fourth.carry)
-        return Curve25519Field(carrying: first.limb &+ fifth.carry &* 19, second.limb, third.limb, fourth.limb, fifth.limb)
+        return Curve25519Field(folding: fifth.carry, first.limb, second.limb, third.limb, fourth.limb, fifth.limb)
     }
 
     private func column(_ a: UInt64, _ b: UInt64, _ c: UInt64, _ d: UInt64, _ e: UInt64,
@@ -97,12 +142,14 @@ struct Curve25519Field: Equatable {
         sum.add(limb2, times: c)
         sum.add(limb3, times: d)
         sum.add(limb4, times: e)
-        return (sum.low & Self.limbMask, sum.high << 13 | sum.low >> 51)
+        return (sum.limb, sum.carry)
     }
 
     private struct WideSum {
         var high: UInt64 = 0
         var low: UInt64
+        var limb: UInt64 { low & Curve25519Field.limbMask }
+        var carry: UInt64 { high &<< 13 | low &>> 51 }
 
         mutating func add(_ left: UInt64, times right: UInt64) {
             let product = left.multipliedFullWidth(by: right)

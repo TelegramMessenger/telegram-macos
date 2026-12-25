@@ -1,6 +1,13 @@
+#if os(Windows)
+import IsolatedServiceChecks
+import WinSDK
+#elseif canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 @testable import LoomAppsBridge
-import LoomAppsCore
+@testable import LoomAppsCore
 import LoomCompilerServer
 import LoomCompilerXPC
 import LoomCore
@@ -8,9 +15,6 @@ import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import XCTest
-#if compiler(>=6.2)
-import Testing
-#endif
 
 final class LoomAppsSmokeTests: XCTestCase {
     private final class Recorder {
@@ -31,10 +35,45 @@ final class LoomAppsSmokeTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    #if os(Windows)
+    private static let showsIcon = false
+    private static let killed = "exited (9)"
+    private static let folder: URL = {
+        let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        let names = try! FileManager.default.contentsOfDirectory(atPath: build.path)
+        let resources = names.filter { $0.hasPrefix("Loom") && $0.hasSuffix(".resources") }.map { build.appendingPathComponent($0) }
+        return try! IsolatedHelperFolder.make(["loom-app-host": "loom-app-host"], files: resources)
+    }()
+
+    override class func tearDown() { IsolatedHelperFolder.remove(folder) }
+
+    private var helper: URL { Self.folder.appendingPathComponent("loom-app-host.exe") }
+
+    private func kill(_ pid: Int32) {
+        let process = OpenProcess(DWORD(PROCESS_TERMINATE), false, DWORD(pid))
+        XCTAssertTrue(TerminateProcess(process, 9))
+        CloseHandle(process)
+    }
+    #elseif os(Linux)
+    private static let showsIcon = false
+    private static let killed = "crashed (signal 9)"
+
+    private func kill(_ pid: Int32) { Glibc.kill(pid, SIGKILL) }
+
+    private var helper: URL {
+        URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("loom-app-host")
+    }
+    #else
+    private static let showsIcon = true
+    private static let killed = "crashed (signal 9)"
+
+    private func kill(_ pid: Int32) { Darwin.kill(pid, SIGKILL) }
+
     private var helper: URL {
         if let bundled = ProcessInfo.processInfo.environment["LOOMAPPS_TEST_HELPER"] { return URL(fileURLWithPath: bundled) }
         return Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("loom-app-host")
     }
+    #endif
 
     static let compiler: LoomCompilerClient = {
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
@@ -53,7 +92,7 @@ final class LoomAppsSmokeTests: XCTestCase {
     }
 
     private func makeManager(_ recorder: Recorder, consent: Bool = true, engine: TelegramMockEngine? = nil,
-                             confirmer: TelegramMockConfirmer? = nil) -> LoomAppsManager {
+                             confirmer: TelegramMockConfirmer? = nil, helper: URL? = nil) -> LoomAppsManager {
         let backend = TelegramReadMockBackend(mode: .populated)
         let hooks = LoomAppsHooks(readBackend: { engine ?? backend }, writeBackend: { engine },
                                   confirmer: { _ in confirmer }, isPeerVisible: { _ in true },
@@ -66,7 +105,7 @@ final class LoomAppsSmokeTests: XCTestCase {
                                       done(consent)
                                   },
                                   compile: Self.compile)
-        let manager = LoomAppsManager(store: LoomAppStore(root: root), hooks: hooks, helper: helper)
+        let manager = LoomAppsManager(store: LoomAppStore(root: root), hooks: hooks, helper: helper ?? self.helper)
         manager.extraArguments = ["--headless"]
         return manager
     }
@@ -95,6 +134,15 @@ final class LoomAppsSmokeTests: XCTestCase {
         }
     }
 
+    #if os(Windows)
+    private func width(of id: String, _ session: LoomAppSession) -> Int {
+        for case let .record(row) in probe(session)["elements"]?.asList ?? [] where row["id"]?.asString == id {
+            return row["frame"]?.asList?[2].asInt ?? 0
+        }
+        return 0
+    }
+    #endif
+
     private func start(_ manager: LoomAppsManager, _ id: String) throws -> LoomAppSession {
         var outcome: Result<LoomAppSession, LoomAppStoreError>?
         manager.run(id) { outcome = $0 }
@@ -104,6 +152,7 @@ final class LoomAppsSmokeTests: XCTestCase {
         return session
     }
 
+    #if os(macOS)
     private func launchHost(_ redirections: String, input: Pipe = Pipe(), output: Pipe = Pipe()) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -144,6 +193,115 @@ final class LoomAppsSmokeTests: XCTestCase {
         }
     }
 
+    #else
+    func testHostRefusesToStartOutsideItsProtectedProcess() throws {
+        let process = Process()
+        process.executableURL = helper
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 70)
+    }
+    #endif
+
+    #if os(Windows)
+    private func shownWindow(of pid: Int32) -> HWND? {
+        var next = FindWindowExW(nil, nil, nil, nil)
+        while let window = next {
+            var owner: DWORD = 0
+            GetWindowThreadProcessId(window, &owner)
+            if owner == DWORD(pid), IsWindowVisible(window), GetWindowTextLengthW(window) > 0 { return window }
+            next = FindWindowExW(nil, window, nil, nil)
+        }
+        return nil
+    }
+
+    func testAppHasAWindowThatFollowsClicksAndEndsTheAppWhenItCloses() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent("loom_gpui.dll").path), "Build Loom/Devkit/gpui first")
+        let manager = makeManager(Recorder())
+        manager.extraArguments = []
+        let manifest = try LoomAppManifest(id: "window", title: "Window test", width: 480, height: 360)
+        try manager.store.save(manifest, source: """
+        state taps = 0
+        VStack {
+            Text(str(taps)).id("taps")
+        }.fillWidth().fillHeight().background("#3366cc").onTap { taps = taps + 1 }.id("area")
+        """)
+        let session = try start(manager, "window")
+        var found: HWND?
+        XCTAssertTrue(waitFor(20) {
+            found = shownWindow(of: session.processIdentifier)
+            return found != nil
+        }, "log: \(session.log)")
+        let window = try XCTUnwrap(found)
+        var text = [WCHAR](repeating: 0, count: 64)
+        GetWindowTextW(window, &text, 64)
+        XCTAssertEqual(String(decodingCString: text, as: UTF16.self), "Window test")
+        XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "taps" && $0.text == "0" } })
+        XCTAssertEqual(probe(session)["sandboxed"], .bool(true))
+        let point = LPARAM(200 << 16 | 200)
+        PostMessageW(window, UINT(WM_MOUSEMOVE), 0, point)
+        PostMessageW(window, UINT(WM_LBUTTONDOWN), WPARAM(MK_LBUTTON), point)
+        PostMessageW(window, UINT(WM_LBUTTONUP), 0, point)
+        XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "taps" && $0.text == "1" } }, "\(probe(session))")
+        let width = { self.width(of: "area", session) }
+        let narrow = width()
+        XCTAssertGreaterThan(narrow, 0)
+        var place = RECT()
+        GetWindowRect(window, &place)
+        SetWindowPos(window, nil, 0, 0, place.right - place.left + 200, place.bottom - place.top, UINT(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+        XCTAssertTrue(waitFor(10) { width() > narrow }, "\(probe(session))")
+        PostMessageW(window, UINT(WM_CLOSE), 0, 0)
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+        XCTAssertEqual(session.phase, .ended("exited (0)"))
+    }
+
+    #endif
+
+    #if !os(macOS)
+    func testThemeChangeReachesTheRunningApp() throws {
+        let manager = makeManager(Recorder())
+        try manager.store.save(LoomAppManifest(id: "theme", title: "Theme"), source: "Text(\"Same\").id(\"label\").foreground(\"text\")\n")
+        let session = try start(manager, "theme")
+        XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "label" } })
+        let light = probe(session)["elements"]
+        manager.setDark(true)
+        let dark = probe(session)
+        XCTAssertTrue(elements(dark).contains { $0.id == "label" && $0.text == "Same" })
+        XCTAssertNotEqual(light, dark["elements"])
+        manager.stopAll()
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+    }
+    #endif
+
+    #if os(Linux)
+    func testAProgramThatDoesNotProtectItselfGetsNoApp() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let frame = root.appendingPathComponent("frame"), program = root.appendingPathComponent("program")
+        try XCTUnwrap(LoomAppWire.encode(LoomAppFrame(.ready))).write(to: frame)
+        try Data("#!/bin/sh\ncat '\(frame.path)' >&3\nexec sleep 30\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+        let manager = makeManager(Recorder(), helper: program)
+        try manager.store.save(LoomAppManifest(id: "open", title: "Open"), source: "Text(\"Open\")\n")
+        var session: LoomAppSession?
+        manager.run("open") { session = try? $0.get() }
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+        XCTAssertEqual(session?.phase, .ended("crashed (signal 9)"))
+        XCTAssertEqual(session?.documentsSent, 0)
+        XCTAssertEqual(session?.log.contains("the app is not in a protected process"), true, "\(session?.log ?? [])")
+    }
+
+    func testAnAppThatNeedsAWindowIsRefused() throws {
+        let manager = makeManager(Recorder())
+        manager.extraArguments = []
+        try manager.store.save(LoomAppManifest(id: "window", title: "Window"), source: "Text(\"Window\")\n")
+        var outcome: Result<LoomAppSession, LoomAppStoreError>?
+        manager.run("window") { outcome = $0 }
+        guard case let .failure(error)? = outcome else { return XCTFail("expected a refusal") }
+        XCTAssertEqual(error.code, "unavailable")
+        XCTAssertTrue(manager.running.isEmpty)
+    }
+    #endif
+
     func testDemoAppReadsTheChatListThroughTelegramAndOpensAChat() throws {
         let leaked = (0..<24).compactMap { _ in FileHandle(forReadingAtPath: "/etc/hosts") }
         let recorder = Recorder()
@@ -163,11 +321,11 @@ final class LoomAppsSmokeTests: XCTestCase {
             XCTAssertTrue(texts.contains(title), "\(title) missing from \(texts)")
         }
         XCTAssertFalse(texts.contains("Loom Helper Bot"))
-        XCTAssertEqual(fields["icon"], .bool(true))
+        XCTAssertEqual(fields["icon"], .bool(Self.showsIcon))
         XCTAssertEqual(fields["subscriptions"], .int(2))
         XCTAssertNotNil(fields["inheritedFiles"]?.asInt)
         print("LoomAppsSmoke inheritedFiles=\(fields["inheritedFiles"]?.asInt ?? -1) of \(leaked.count) opened, sandboxed=\(fields["sandboxed"] == .bool(true)), helper=\(helper.path)")
-        if ProcessInfo.processInfo.environment["LOOMAPPS_TEST_HELPER"] != nil { XCTAssertEqual(fields["sandboxed"], .bool(true)) }
+        if !Self.showsIcon || ProcessInfo.processInfo.environment["LOOMAPPS_TEST_HELPER"] != nil { XCTAssertEqual(fields["sandboxed"], .bool(true)) }
 
         session.tap("chat-peer:2:42")
         XCTAssertTrue(waitFor(10) { recorder.opened == ["peer:2:42"] }, "log: \(session.log)")
@@ -235,7 +393,7 @@ final class LoomAppsSmokeTests: XCTestCase {
             inspected = tool(manager, "loom_inspect_app", ["app": "glance"])
             return texts(inspected).contains("First version") && texts(inspected).contains("14")
         }, "\(inspected)")
-        XCTAssertEqual(inspected["icon"] as? Bool, true)
+        XCTAssertEqual(inspected["icon"] as? Bool, Self.showsIcon)
 
         let edited = tool(manager, "loom_write_app", ["app": "glance", "source": source.replacingOccurrences(of: "First version", with: "Second version")])
         XCTAssertEqual(edited["running"] as? Bool, true)
@@ -361,50 +519,12 @@ final class LoomAppsSmokeTests: XCTestCase {
 
         let pid = session.processIdentifier
         XCTAssertGreaterThan(pid, 0)
-        kill(pid, SIGKILL)
+        kill(pid)
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
-        XCTAssertEqual(session.phase, .ended("crashed (signal 9)"))
+        XCTAssertEqual(session.phase, .ended(Self.killed))
         let again = try start(manager, "snoop")
         XCTAssertNotEqual(again.processIdentifier, pid)
         manager.stopAll()
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
     }
 }
-
-#if compiler(>=6.2)
-@Test func standardIOReservesTheOriginalOutputForTheChannel() async {
-    await #expect(processExitsWith: .success) {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        let file = open(path, O_RDWR | O_CREAT | O_EXCL, 0o600)
-        guard file >= 3, unlink(path) == 0, dup2(file, STDIN_FILENO) >= 0, dup2(file, STDOUT_FILENO) >= 0 else { exit(1) }
-        let directory = open(".", O_RDONLY | O_DIRECTORY)
-        let pipe = Pipe()
-        signal(SIGPIPE, SIG_DFL)
-        let (saved, closed) = Platform.makeStandardIOChannel(orExitWith: 70) { input, output -> Int32? in
-            guard input == STDIN_FILENO else { return nil }
-            FileHandle(fileDescriptor: output).write(Data("channel".utf8))
-            return output
-        }
-        guard directory >= 3, closed == 2,
-              fcntl(file, F_GETFD) == -1, fcntl(directory, F_GETFD) == -1, fcntl(saved, F_GETFD) == -1,
-              fcntl(pipe.fileHandleForWriting.fileDescriptor, F_GETFD) >= 0, fcntl(STDERR_FILENO, F_GETFD) >= 0 else { exit(1) }
-        raise(SIGPIPE)
-        FileHandle.standardOutput.write(Data("ordinary".utf8))
-        FileHandle.standardInput.seek(toFileOffset: 0)
-        guard FileHandle.standardInput.readDataToEndOfFile() == Data("channel".utf8) else { exit(1) }
-    }
-}
-
-@Test func standardIOExitsWhenChannelCreationFails() async throws {
-    let result = try await #require(processExitsWith: .exitCode(70), observing: [\.standardErrorContent]) {
-        let null = open("/dev/null", O_RDWR)
-        guard null >= 0, dup2(null, STDIN_FILENO) >= 0, dup2(null, STDOUT_FILENO) >= 0 else { exit(1) }
-        if null > STDERR_FILENO { close(null) }
-        _ = Platform.makeStandardIOChannel(orExitWith: 70) { _, _ -> Void? in
-            FileHandle.standardError.write(Data("factory".utf8))
-            return nil
-        }
-    }
-    #expect(result.standardErrorContent == Array("factory".utf8))
-}
-#endif

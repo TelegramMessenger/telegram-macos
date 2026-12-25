@@ -84,7 +84,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         chatInteraction.update { state in
             state.isSelecting ? state.withoutSelectionState().withUpdatedRepotMode(nil) : state.withSelectionState()
         }
-        context.window.applyResponderIfNeeded()
+        context.window.refocus()
     }
 
     public var swipeBackUsesDistanceThreshold: Bool {
@@ -201,8 +201,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         alwaysUseAIPreviewDraft = nil
         guard isLoaded() else { return }
         let inputView = genericView.inputView
-        inputView.sendButton.setAIRewriteInProgress(false)
-        guard let animation = alwaysUseAIAnimation else { return }
+        guard let animation = alwaysUseAIAnimation else {
+            inputView.sendButton.rewrite("end")
+            return
+        }
         animation.stop()
         alwaysUseAIAnimation = nil
         if inputView.aiRewriteHeightFloor > 0 {
@@ -250,7 +252,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }()
     lazy var messageManagers = ChatMessageNeed.managers { [weak self] in self?.process($0, $1) }
     var readMetricsManager: MessageReadMetricsManager?
-    public var newsRecommendationVisit: NewsRecommendationVisit?
+    var newsRecommendationVisit: NewsRecommendationVisit?
     public var isAdditionalChat = false
     var feedEventSurface: EngineFeedSurface {
         if self.chatInteraction.peerId == self.context.account.peerId {
@@ -343,7 +345,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         Platform.current.compositor.beforeCommit { [weak self] in
             guard let self else { return }
             self.dropsAppearAnimations = false
-            self.genericView.view.dropAppearAnimations()
+            Hosts.current.dropAppearAnimations(self.genericView.view)
         }
     }
 
@@ -352,22 +354,19 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             peer.isGroup || peer.isChannel || peer.isSupergroup || peer.id == context.peerId || peer.id == repliesPeerId || peer.id == verifyCodePeerId || mode.isSavedMessagesThread
                 || peer is TelegramUser && ChatHistoryMetrics.current.wideAvatarsInPrivateChats
         }
-        genericView.loomHistoryList.photos.isEnabled = theme.bubbled && showsAuthors ?? false
+        genericView.loomHistoryList.pins.photos.isEnabled = theme.bubbled && showsAuthors ?? false
     }
 
     func updateHistoryEmptyItem() {
         genericView.updateEmptyHistory(historyView?.theme ?? theme)
     }
 
-    public func pageResized(_ size: NSSize) {
-        chatView?.loomHistoryList.photos.layout()
-    }
+    public func pageResized(_ size: NSSize) {}
 
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
         Platform.current.glass.beginRecording()
         let surface = ChatControllerView(frame: page.bounds, chatInteraction: chatInteraction, page: page)
-        surface.view.autoresizingMask = [.width, .height]
         chatView = surface
         page.view.assistantContextProvider = nil
         page.loomView?.assistantContextProvider = nil
@@ -397,9 +396,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         var speedToastUntil = 0.0
         show(context.account.network.networkSpeedLimitedEvents) { chat, event in
-            guard CFAbsoluteTimeGetCurrent() > speedToastUntil, chat.interactiveReadEnabled, chat.page?.isOnScreen == true,
+            guard Date.timeIntervalSinceReferenceDate > speedToastUntil, chat.interactiveReadEnabled, chat.page?.isOnScreen == true,
                   chat.navigationController?.controller === chat.page, chat.genericView.view.window === context.window,
-                  Platform.current.application.isActive, context.window.isKeyWindow, context.window.occlusionState.contains(.visible),
+                  Platform.current.application.isActive, context.window.isKeyWindow, context.window.isExposed,
                   !LoomModals.has(in: context.window), !LoomPopovers.has(in: context.window) else { return }
             let direction: String
             let factor: Int32
@@ -415,9 +414,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             guard case let .record(toast)? = ChatControllerToasts.output(["kind": .string("speedLimit"), "event": .string(direction), "factor": .int(Int(factor))]),
                   let title = toast["title"]?.asString, let text = toast["text"]?.asString,
                   let seconds = toast["seconds"]?.asDouble, context.account.network.claimNetworkSpeedLimitToast(for: event) else { return }
-            speedToastUntil = CFAbsoluteTimeGetCurrent() + seconds
+            speedToastUntil = Date.timeIntervalSinceReferenceDate + seconds
             _ = LoomToast.present(ToastRequest(text: text, title: title, seconds: seconds, callback: { _ in
-                AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .uploadLimit, true, nil, nil))
+                context.showPremium(.upload_limit, features: true)
             }), for: context.window)
         }
 
@@ -622,10 +621,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition) {
         if let chat = chatView?.view, let previous, transition.isAnimated, previous.size != frame.size {
             chat.frame = previous
-            transition.updateFrame(view: chat, frame: NSRect(origin: .zero, size: frame.size))
+            LoomViewSlot(chat).move(to: NSRect(origin: .zero, size: frame.size), curve: transition.curve)
         }
         genericView.currentHeaderInset = inset
-        genericView.updateLayout(transition: transition)
+        genericView.updateLayout(transition.motion)
     }
 
     func openScheduledChat() {
@@ -636,7 +635,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public func windowKeyChanged(_ active: Bool) {
         if !active { chatInteraction.voiceTranscription?.stopForNavigation() }
         updateInteractiveReading()
-        chatInteraction.saveState(scrollState: immediateScrollState())
+        if active, !chatInteraction.hasUnsavedDraft { readDraft() } else { chatInteraction.saveState(scrollState: immediateScrollState()) }
         if active {
             genericView.history.notifyScrollHandlers()
             readMetricsManager?.resume()
@@ -888,11 +887,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installWindowHandlers()
 
         startAppearanceSubscriptions()
-
+        readDraft()
     }
 
     var isTextFocusOutsideInput: Bool {
-        context.window.hasEditableTextResponder && context.window.firstResponder !== genericView.inputView.textView.responder
+        context.window.hasEditableTextResponder && context.window.focusTarget !== genericView.inputView.textView.responder
     }
 
     public func firstResponder() -> LoomFocusTarget? {
@@ -998,7 +997,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if mode == .scheduled { page.set("removeOnExit", .bool(true)) }
         page.hostedAgentScreen = { [weak self] in self?.chatAgentScreen }
         page.hostedHeaderOverflow = { [weak self] overflow, transition in
-            self?.chatView?.updateNavigationOverflow(overflow, transition: transition)
+            self?.chatView?.updateNavigationOverflow(overflow, transition.motion)
         }
         page.hostedEscape = { [weak self] in self?.chatEscapeKeyAction() ?? .rejected }
         page.hostedReturn = { [weak self] in self?.handleChatReturn() ?? .rejected }
@@ -1153,7 +1152,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var tempImportersContext: PeerInvitationImportersContext? = nil
 
     func relayoutForSelectionColumn(animated: Bool) {
-        genericView.syncScreenChrome(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
+        genericView.syncScreenChrome(animated ? "panels" : .null)
     }
 
     func playUnseenReactions(_ messageIds: Set<MessageId>, checkUnseen: Bool = false) {
@@ -1172,12 +1171,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     func moveSwipeReveal(_ view: ChatSwipeReveal, delta: CGFloat) {
         view.moveReveal(delta: delta)
-        genericView.loomHistoryList.photos.reveal()
+        genericView.loomHistoryList.pins.photos.reveal()
     }
 
     func endSwipeReveal(_ view: ChatSwipeReveal) {
         view.completeReveal()
-        genericView.loomHistoryList.photos.reveal(released: true)
+        genericView.loomHistoryList.pins.photos.reveal(released: true)
     }
 
     public func focusExistingMessage(_ message: Message) -> Void {
@@ -1187,8 +1186,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public var pageTheme: PresentationTheme? { chatView?.chatTheme }
 
-    public func pageThemeChanged(_ theme: PresentationTheme) {
-        chatView?.updateLocalizationAndTheme(theme: theme)
+    public func pageThemeChanged() {
+        chatView?.applyChatTheme()
         page?.navigationBarContentDidChange()
     }
 

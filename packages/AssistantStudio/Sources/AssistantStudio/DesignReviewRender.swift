@@ -3,6 +3,7 @@ import LoomCore
 import LoomTelegram
 import LoomTools
 @_spi(LoomTools) import LoomUI
+import PlatformServices
 
 extension LoomDesignReview {
     public static func offlineLibraries() -> LoomLibraries {
@@ -43,23 +44,14 @@ extension LoomDesignReview {
 
     public static func isBlank(_ png: Data) -> Bool {
         guard let image = LoomImage(data: png)?.cgImage,
-              image.bitsPerPixel >= 8, image.bitsPerPixel % 8 == 0,
-              let pixels = image.dataProvider?.data as Data? else { return false }
-        let bytesPerPixel = image.bitsPerPixel / 8
-        let pad = image.bitsPerComponent % 8 == 0 ? image.bitsPerComponent / 8 : 0
-        let compareRange: Range<Int>
-        switch image.alphaInfo {
-        case .noneSkipLast: compareRange = 0..<max(1, bytesPerPixel - pad)
-        case .noneSkipFirst: compareRange = min(pad, bytesPerPixel - 1)..<bytesPerPixel
-        default: compareRange = 0..<bytesPerPixel
-        }
+              let pixels = Platform.current.image(image)?.pixels(width: image.width, height: image.height) else { return false }
         return DesignReviewBlankGrid.isBlank(
             width: image.width,
             height: image.height,
-            bytesPerRow: image.bytesPerRow,
-            bytesPerPixel: bytesPerPixel,
-            compareRange: compareRange,
-            pixels: pixels
+            bytesPerRow: image.width * 4,
+            bytesPerPixel: 4,
+            compareRange: 0..<4,
+            pixels: pixels.premultipliedRGBA
         )
     }
 

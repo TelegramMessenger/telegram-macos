@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import AVFoundation
 @testable import LoomAudio
 import LoomAudioPayload
 import LoomCompiler

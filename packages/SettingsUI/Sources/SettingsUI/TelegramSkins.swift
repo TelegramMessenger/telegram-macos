@@ -33,7 +33,7 @@ final class SkinProject {
 
     func commit() throws {
         let manager = FileManager.default
-        if manager.fileExists(atPath: destination.path) { _ = try manager.replaceItemAt(destination, withItemAt: staging) }
+        if manager.fileExists(atPath: destination.path) { try Platform.current.regularFiles.replaceItem(at: destination, with: staging) }
         else { try manager.moveItem(at: staging, to: destination) }
         try? manager.removeItem(at: destination.deletingPathExtension().appendingPathExtension("tgskin"))
     }
@@ -304,20 +304,14 @@ public final class TelegramSkins {
     }
 
     #if DEBUG
-    private var checkoutMonitor: DispatchSourceFileSystemObject?
+    private var checkoutMonitor: PlatformObservation?
     private var checkoutRevision = 0
     private var checkoutBytes: Data?
     private var checkoutStart = Date()
 
     public func observeCheckout(_ directory: URL) {
         checkoutMonitor?.cancel()
-        let descriptor = open(directory.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
-        let monitor = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
-        monitor.setCancelHandler { close(descriptor) }
-        monitor.setEventHandler { [weak self] in self?.previewCheckout(directory) }
-        checkoutMonitor = monitor
-        monitor.resume()
+        checkoutMonitor = Platform.current.regularFiles.observeDirectory(directory.path, queue: .main) { [weak self] _ in self?.previewCheckout(directory) }
     }
 
     private func previewCheckout(_ directory: URL) {

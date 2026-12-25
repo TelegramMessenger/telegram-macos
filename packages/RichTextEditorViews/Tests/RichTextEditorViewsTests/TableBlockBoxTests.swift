@@ -1,5 +1,8 @@
 import XCTest
-import AppKit
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -41,12 +44,12 @@ final class TableBlockBoxTests: AppKitTestCase {
 
         let vh = makeCanvas([.table(table2x2(isHeader: true))], width: 320, height: 400)
         let ht = vh.boxes.first as! TableBlockBox
-        func font(_ r: Int, _ c: Int) -> NSFont { (ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont }
-        func align(_ r: Int, _ c: Int) -> NSTextAlignment { ((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment ?? .natural }
-        XCTAssertTrue(font(0, 0).fontDescriptor.symbolicTraits.contains(.bold))
-        XCTAssertTrue(font(0, 1).fontDescriptor.symbolicTraits.contains(.bold))
-        XCTAssertFalse(font(1, 0).fontDescriptor.symbolicTraits.contains(.bold))
-        XCTAssertFalse(font(1, 1).fontDescriptor.symbolicTraits.contains(.bold))
+        func font(_ r: Int, _ c: Int) -> LoomFont { LoomFont.attribute((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))! }
+        func align(_ r: Int, _ c: Int) -> PlatformTextAlignment? { shownParagraph(of: ht.cells[r][c].boxes[0] as! BlockBox)?.alignment }
+        XCTAssertTrue(font(0, 0).isBold)
+        XCTAssertTrue(font(0, 1).isBold)
+        XCTAssertFalse(font(1, 0).isBold)
+        XCTAssertFalse(font(1, 1).isBold)
         XCTAssertEqual(align(1, 1), .center); XCTAssertEqual(align(1, 0), .left)
         guard case .table(let hout) = vh.currentBlocks()[0],
               case .paragraph(let hp) = hout.rows[0].cells[0].blocks[0],
@@ -68,7 +71,7 @@ final class TableBlockBoxTests: AppKitTestCase {
         ])
         let quote = BlockQuote(id: BlockID.generate(), children: [para("qb", "Quoted body text")], collapsed: false)
         let v = DocumentCanvasSession()
-        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(CALayer()) }
+        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
         v.setBlocks([para("lead", "Lead"), .table(table), .blockQuote(quote)], width: 320)
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
 

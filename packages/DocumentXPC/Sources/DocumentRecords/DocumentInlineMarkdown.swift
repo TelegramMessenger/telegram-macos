@@ -29,9 +29,9 @@ public struct DocumentInlineMarkdown: Codable {
     }
 
     public var isValid: Bool {
-        guard text.utf8.count <= DocumentTextPolicy.maximumInputBytes, text.utf16.count <= DocumentTextPolicy.maximumTextUnits,
-              entities.count <= DocumentTextPolicy.maximumRuns, !text.utf16.contains(0xfffc) else { return false }
+        guard text.utf8.count <= DocumentTextPolicy.maximumInputBytes, entities.count <= DocumentTextPolicy.maximumRuns else { return false }
         let units = Array(text.utf16)
+        guard units.count <= DocumentTextPolicy.maximumTextUnits, !units.contains(0xfffc) else { return false }
         var end = 0
         func boundary(_ index: Int) -> Bool {
             index == 0 || index == units.count || !(0xdc00...0xdfff).contains(units[index]) || !(0xd800...0xdbff).contains(units[index - 1])

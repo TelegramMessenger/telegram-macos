@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import ColorPalette
-import LoomAppKit; import FoundationUtils; import Colors
+import Colors
 import Strings
 import TelegramTheme
 import LoomCore
@@ -29,17 +29,17 @@ final class LoomSearchBand {
     var height: CGFloat { screen.document.meta["height"]?.asDouble ?? 0 }
     var onCancel: (() -> Void)?
     var onQuery: ((String) -> Void)?
+    var onHidden: (() -> Void)?
     init?(environment: LoomUIEnvironment) {
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero),
-              let document = try? LoomScreenSource.bundled(id: Self.editorID, bundle: .module).bundledDocument() else { return nil }
-        (self.screen, self.environment, editorDocument) = (screen, environment, document)
+        guard let document = try? LoomScreenSource.bundled(id: Self.editorID, bundle: .module).bundledDocument() else { return nil }
         field = LoomSearchField(frame: .zero, style: .init(presentation.search), editorOnly: true)
         field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
         editor = field.makeLoomPresentation(document: document)
-        screen.view.addSubview(editor)
-        screen.view.onHostLayout = { [weak self] in self?.layoutEditor() }
-        screen.view.onFrameSizeChange = { [weak self] _, _ in self?.view.needsLayout = true }
-        screen.onEvent = { [weak self] event, _ in if event == "cancel" { self?.onCancel?() } }
+        let slot = LoomHostedControl(editor, opacity: true, motion: true)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero, media: { element, _ in element.style.image == "search.field" ? slot : nil }) else { return nil }
+        (self.screen, self.environment, editorDocument) = (screen, environment, document)
+        screen.view.clipsContent(false)
+        screen.onEvent = { [weak self] event, _ in if event == "cancel" { self?.onCancel?() } else { self?.onHidden?() } }
         field.onState = { [weak self] _, request, _ in self?.onQuery?(request ?? "") }
         field.onText = { [weak self] text in
             guard let self else { return }
@@ -65,17 +65,15 @@ final class LoomSearchBand {
         view.runtime.set("fill", .string(style?.background.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
         view.runtime.set("ink", .string(style?.ink.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
         view.updateNow()
-        layoutEditor()
     }
     func focus() {
-        layoutEditor()
+        view.updateNow()
         field.change(state: .focus, animated: false)
         _ = view.window?.makeFirstResponder(field.textInput)
     }
-    private func layoutEditor() { editor.frame = view.element(id: "field").map { view.rect(of: $0) } ?? .zero }
 }
 final class LoomPasteHandlerNode {
-    static let top = NSMapTable<Window, LoomPasteHandlerNode>.weakToWeakObjects()
+    static let top = NSMapTable<AnyObject, LoomPasteHandlerNode>.weakToWeakObjects()
     weak var controller: LoomScreenController?
     var isActive = true
     let previous: (() -> Bool)?
@@ -83,7 +81,7 @@ final class LoomPasteHandlerNode {
     init(controller: LoomScreenController, previous: (() -> Bool)?, previousNode: LoomPasteHandlerNode?) {
         (self.controller, self.previous, self.previousNode) = (controller, previous, previousNode)
     }
-    static func unwindIfTop(_ node: LoomPasteHandlerNode, on window: Window?) {
+    static func unwindIfTop(_ node: LoomPasteHandlerNode, on window: HandlerWindow?) {
         guard let window, top.object(forKey: window) === node else { return }
         var cursor: LoomPasteHandlerNode? = node
         while let current = cursor, !current.isActive {
@@ -126,30 +124,13 @@ extension LoomScreenController {
         let shown = view.runtime.value(of: slot)?.isTruthy ?? false
         guard shown != searchShown, let search = searchBand ?? makeSearchBand() else { return }
         searchShown = shown
-        searchAnimationGeneration += 1
-        let generation = searchAnimationGeneration, band = search.view, target = searchBandFrame(shown: shown), inContent = contentSectionsBar?.contentHeight != nil
         insetSectionsForSearch(shown, animated: animated)
-        band.layer?.removeAnimation(forKey: "opacity")
-        band.layer?.removeAnimation(forKey: "position")
-        band.layer?.stopLoomMotion()
+        if shown { search.view.isHidden = false }
+        layoutSearchBand()
+        search.view.handle("present", [.bool(shown), .bool(contentSectionsBar != nil), .bool(animated)])
         if shown {
-            if inContent { band.frame = target }
-            band.isHidden = false
-            if inContent {
-                band.layer?.opacity = 1
-                if animated { LoomHostMotion.host.play("searchShow", [], [.play("search.band", on: band.layer, flippedParent: band.superview?.isFlipped ?? true)]) }
-            } else {
-                band._change(pos: target.origin, animated: animated)
-            }
             search.focus()
         } else {
-            let finish = { [weak self, weak band] (_: Bool) in
-                guard self?.searchAnimationGeneration == generation, self?.searchShown == false else { return }
-                band?.isHidden = true
-                if inContent { band?.layer?.opacity = 1 }
-            }
-            if inContent { band._change(opacity: 0, animated: animated, completion: finish) }
-            else { band._change(pos: target.origin, animated: animated, completion: finish) }
             search.field.change(state: .none, animated: animated)
             reportQuery("")
         }
@@ -157,7 +138,7 @@ extension LoomScreenController {
     private func makeSearchBand() -> LoomSearchBand? {
         guard let band = LoomSearchBand(environment: environment) else { return nil }
         searchBand = band
-        band.view.frame = searchBandFrame(shown: false)
+        layoutSearchBand()
         band.applyTheme(contentSectionsBar?.searchBandStyle)
         band.field.isLoading = searchIsLoading
         band.view.isHidden = true
@@ -167,13 +148,12 @@ extension LoomScreenController {
             self.set(slot, .bool(false))
             self.reportQuery("", force: true)
         }
+        band.onHidden = { [weak self, weak band] in if self?.searchShown == false { band?.view.isHidden = true } }
         view.addSubview(band.view, positioned: .above, relativeTo: contentSectionsBar?.view ?? sections?.pager.view ?? loomView)
         return band
     }
-    func layoutSearchBand() { searchBand?.view.frame = searchBandFrame(shown: searchShown) }
-    private func searchBandFrame(shown: Bool) -> NSRect {
-        let frame = sectionsSearchBandFrame(view.bounds.size) ?? NSRect(x: 0, y: contentTopInset, width: view.bounds.width, height: searchBand?.height ?? 0)
-        return shown ? frame : frame.offsetBy(dx: 0, dy: -frame.height)
+    func layoutSearchBand() {
+        searchBand?.view.frame = sectionsSearchBandFrame(view.bounds.size) ?? NSRect(x: 0, y: contentTopInset, width: view.bounds.width, height: searchBand?.height ?? 0)
     }
     public func refreshSearchBandStyle() { searchBand?.applyTheme(contentSectionsBar?.searchBandStyle) }
     private func reportQuery(_ query: String, force: Bool = false) {
@@ -183,9 +163,7 @@ extension LoomScreenController {
     }
     func handleAnchoredAtClickedControl(_ name: String) {
         guard let event = Platform.current.input.currentEvent, let window = loomView?.window, event.hostWindow === window, let content = window.contentView else { handleAnchored(name, to: nil); return }
-        var anchor = content.hitTest(content.convert(event.locationInWindow, from: nil))
-        while let view = anchor, !(view is LoomAttributedText) { anchor = view.superview }
-        handleAnchored(name, to: anchor)
+        handleAnchored(name, to: Hosts.current.linkText(at: content.hitTest(content.convert(event.locationInWindow, from: nil))))
     }
     func handleAnchored(_ name: String, _ arguments: [Value] = [], to view: PlatformHost?) {
         guard let view, let event = Platform.current.input.currentEvent else { handle(name, arguments); return }
@@ -202,18 +180,18 @@ extension LoomScreenController {
     }
     func installSwipeHandler() {
         guard takesSwipes, let window else { return }
-        if let previous = swipeHandlerWindow, previous !== window { previous.remove(object: self, for: .swipe) }
+        if let previous = swipeHandlerWindow, previous !== window { previous.remove(.swipe, of: self) }
         swipeHandlerWindow = window
-        window.set(mouseHandler: { [weak self] event in
+        window.set(.swipe, with: self, priority: .modal) { [weak self] event in
             guard let self, let direction = Self.swipeDirection(deltaX: event.deltaX), let view = self.loomView else { return .rejected }
             return view.handleTaking("swipe", [.int(direction)]) ? .invoked : .rejected
-        }, with: self, for: .swipe, priority: .modal)
+        }
     }
     static func swipeDirection(deltaX: CGFloat) -> Int? { deltaX > 0 ? -1 : deltaX < 0 ? 1 : nil }
     func removeSwipeHandler() {
         guard takesSwipes, let window = swipeHandlerWindow ?? window else { return }
         swipeHandlerWindow = nil
-        window.remove(object: self, for: .swipe)
+        window.remove(.swipe, of: self)
     }
     func installPasteHandler() {
         guard takesPaste, pasteWindow == nil, let window else { return }
@@ -238,17 +216,17 @@ extension LoomScreenController {
         keyHandlerWindow = window
         if !takesKeys, document.hasKeyFields {
             for key in Self.keyFieldKeys {
-                window.set(handler: { [weak self] _ in self?.passToKeyField(key) ?? .rejected }, with: self, for: key, priority: .modal, modifierFlags: nil)
+                window.set(key, nil, with: self, priority: .modal) { [weak self] _ in self?.passToKeyField(key) ?? .rejected }
             }
         }
         guard takesKeys else { return }
-        window.set(handler: { [weak self] _ in self?.runKey("delete") == true ? .invoked : .rejected }, with: self, for: .Delete, priority: .medium, modifierFlags: nil)
+        window.set(.Delete, nil, with: self, priority: .medium) { [weak self] _ in self?.runKey("delete") == true ? .invoked : .rejected }
         window.set(shortcut: "search_in_chat", with: self, priority: .medium) { [weak self] _ in self?.runKey("search") == true ? .invoked : .rejected }
         for (key, name) in Self.navigationKeys {
-            window.set(handler: { [weak self] _ in guard let self else { return .rejected }; return self.runKey(name) ? .invoked : self.passToKeyField(key) }, with: self, for: key, priority: .modal, modifierFlags: nil)
+            window.set(key, nil, with: self, priority: .modal) { [weak self] _ in guard let self else { return .rejected }; return self.runKey(name) ? .invoked : self.passToKeyField(key) }
         }
         for (key, name) in Self.commandKeys {
-            window.set(handler: { [weak self] _ in self?.runKey(name) == true ? .invoked : .rejected }, with: self, for: key, priority: .modal, modifierFlags: [.command])
+            window.set(key, [.command], with: self, priority: .modal) { [weak self] _ in self?.runKey(name) == true ? .invoked : .rejected }
         }
     }
     func removeKeyHandlers() {
@@ -256,15 +234,15 @@ extension LoomScreenController {
         keyHandlerWindow = nil
         removeKeyHandlers(from: window)
     }
-    private func removeKeyHandlers(from window: Window) {
+    private func removeKeyHandlers(from window: HandlerWindow) {
         if !takesKeys, document.hasKeyFields {
-            for key in Self.keyFieldKeys { window.remove(object: self, for: key) }
+            for key in Self.keyFieldKeys { window.remove(key, nil, of: self) }
         }
         guard takesKeys else { return }
-        window.remove(object: self, for: .Delete)
+        window.remove(.Delete, nil, of: self)
         window.remove(shortcut: "search_in_chat", object: self)
-        for (key, _) in Self.navigationKeys { window.remove(object: self, for: key) }
-        for (key, _) in Self.commandKeys { window.remove(object: self, for: key, modifierFlags: [.command], forceCheckFlags: true) }
+        for (key, _) in Self.navigationKeys { window.remove(key, nil, of: self) }
+        for (key, _) in Self.commandKeys { window.remove(key, [.command], of: self) }
     }
     private func passToKeyField(_ key: KeyboardKey) -> KeyHandlerResult { loomView?.keyFieldTakes(key.rawValue) == true ? .invokeNext : .rejected }
     private static let keyFieldKeys: [KeyboardKey] = LoomView.keyFieldKeyCodes.compactMap(KeyboardKey.init(rawValue:))

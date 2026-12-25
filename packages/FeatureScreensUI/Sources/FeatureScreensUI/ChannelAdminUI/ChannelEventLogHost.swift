@@ -3,6 +3,7 @@ import ChatHistoryModel
 import Foundation
 import InAppSettings
 import InputDataUI
+import InputView
 import LoomCore; import LoomTelegram; import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -88,7 +89,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     func menu(_ rows: Value, _ call: LoomCall) {
         let items = LoomMenuHost.items(rows, custom: { [self] fields in
             if let text = fields["translate"]?.asString {
-                return LinkHooks.shared.globalLinkExecutor().translate?(text, context.window).map { [$0] } ?? []
+                return (LinkHooks.executor as? TextViewInteractions)?.translate?(text, context.window).map { [$0] } ?? []
             }
             guard let channel = peer._asPeer() as? TelegramChannel, channel.hasPermission(.banMembers), !channel.isChannel,
                   let event = fields["event"]?.asString.flatMap({ entries[$0] }), let id = fields["peer"]?.asString else { return [] }
@@ -99,7 +100,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
             default: member = event.peers[event.event.peerId]; participant = nil
             }
             guard let member, String(member.id.toInt64()) == id else { return [] }
-            return AppActions.perform(.channelAdminParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
+            return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
         }) { call.send("menuPicked", [$0]) }
         call.ownerScreen?.loomView?.showMenu(items)
     }
@@ -110,7 +111,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     }
     func openPeer(_ id: PeerId, _ call: LoomCall) {
         guard let navigation = call.ownerScreen?.navigationController else { return }
-        AppActions.perform(.channelAdminPushPeerInfo, context, (navigation, id))
+        context.openProfile(id, in: navigation)
     }
     func focusMessage(_ id: Int, _ call: LoomCall) {
         guard let focus = focusTargets.removeValue(forKey: id), let navigation = call.ownerScreen?.navigationController else { return }

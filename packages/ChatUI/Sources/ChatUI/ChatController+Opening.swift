@@ -1,0 +1,136 @@
+import AppAnalytics
+import ChatModeTypes
+import FeatureNavigation
+import InputDataUI
+import LockdownDialogs
+import LoomUI
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramUtils
+
+extension ChatController {
+    static func open(_ chat: ChatOpening, in context: Context) {
+        guard !reuse(chat) else { return }
+        func show<C: AccountContextProtocol>(_ context: C) { ChatController<C>.navigate(chat, in: context) }
+        let owner: any AccountContextProtocol = (AppActions.perform(.featureExternalContext, context, chat.location.peerId) ?? nil) ?? context
+        show(owner)
+    }
+
+    static func push(_ chat: ChatOpening, in context: Context, beforePush: (() -> Void)?) {
+        guard !reuse(chat) else { return }
+        let peerId = chat.location.peerId
+        confirmLockdownChatNavigation(context: context, peerId: peerId) {
+            beforePush?()
+            let presentation = chat.analyticsContext?.beginPresentation()
+            defer { presentation?.end() }
+            let page = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(chat.additional)], native: ["focus": chat.focus as Any, "action": chat.action as Any]) as! LoomScreenController
+            if let analyticsContext = chat.analyticsContext { binding(page)?.inheritAnalyticsContext(analyticsContext) }
+            (chat.navigation ?? context.bindings.rootNavigation()).push(page)
+        }
+    }
+
+    private static func reuse(_ chat: ChatOpening) -> Bool {
+        switch chat.reuse {
+        case let .focus(scroll):
+            guard let current = binding(chat.navigation?.controller), current.chatInteraction.peerId == chat.location.peerId else { return false }
+            if let focus = chat.focus { current.chatInteraction.focusMessageId(nil, focus, scroll) }
+        case .back:
+            guard let current = binding(chat.navigation?.stack.first { binding($0) != nil }), current.chatInteraction.peerId == chat.location.peerId else { return false }
+            if let analyticsContext = chat.analyticsContext { current.inheritAnalyticsContext(analyticsContext) }
+            chat.navigation?.back()
+            if let action = chat.action { current.chatInteraction.invokeInitialAction(action: action) }
+        case nil:
+            return false
+        }
+        return true
+    }
+
+    private static func navigate(_ chat: ChatOpening, in context: Context) {
+        let location = chat.location
+        let analyticsContext = chat.analyticsContext.map { Analytics.shared.captureContext(engine: context.engine, peerId: location.peerId, inherited: $0) }
+        let presentation = analyticsContext?.beginPresentation()
+        defer { presentation?.end() }
+        let navigation = context.isExternal ? context.bindings.rootNavigation() : chat.navigation
+        context.window.makeKeyAndOrderFront(nil)
+        let visit = NewsRecommendationVisit(attribution: chat.news.recommendation, translation: chat.news.translation)
+        let open = { [weak navigation] in
+            let delivery = analyticsContext?.beginPresentation()
+            defer { delivery?.end() }
+            guard let navigation, chat.canPresent?() != false else { return }
+            let current = binding(navigation.controller)
+            if visit == nil, current?.newsRecommendationVisit == nil, current?.chatLocation == location, chat.additional, current?.mode == .history || current?.mode.threadMode != nil {
+                if let analyticsContext { current?.inheritAnalyticsContext(analyticsContext) }
+                current?.scrollup(force: true)
+                current?.chatInteraction.invokeInitialAction(action: chat.action)
+                return
+            }
+            let page = child(analyticsContext) {
+                LoomScreens.controller("chat.screen", context: context, state: ["additional": .bool(chat.additional)], native: ["location": location, "mode": chat.mode, "focus": chat.focus as Any, "action": chat.action as Any, "holder": chat.holder as Any]) as! LoomScreenController
+            }
+            guard let controller = binding(page) else { return }
+            controller.newsRecommendationVisit = visit
+            if let present = chat.present {
+                present(navigation, page)
+            } else if let canPresent = chat.canPresent {
+                navigation.push(page, chat.animated, style: chat.style, while: canPresent)
+            } else {
+                navigation.push(page, chat.animated, style: chat.style)
+            }
+            chat.opened(page)
+        }
+        var peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: location.peerId)) |> take(1) |> deliverOnMainQueue
+        if let analyticsContext { peer = analyticsContext.preservingPresentation(peer) }
+        _ = peer.start(next: { peer in
+            guard chat.canPresent?() != false, let peer = peer?._asPeer() else { return }
+            if peer.isCommunity {
+                guard let page = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost else { return }
+                AppActions.perform(.chatListMainEffectiveNavigation, context, ())?.push(child(analyticsContext) { page }, !chat.instant)
+                return
+            }
+            let openIfAllowed = {
+                if binding(navigation?.controller)?.chatLocation.peerId == location.peerId {
+                    open()
+                } else {
+                    confirmLockdownChat(context: context, peerId: location.peerId, open: open)
+                }
+            }
+            guard peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings), !context.contentConfig.sensitiveContentEnabled else { return openIfAllowed() }
+            let adjustable = context.contentConfig.canAdjustSensitiveContent
+            if adjustable, context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false) {
+                guard let modal = LoomScreens.modal("account.verifyage", context: context, state: ["country": .string(context.appConfiguration.getStringValue("verify_age_country", orElse: ""))]) else { return }
+                LoomScreens.present(child(analyticsContext) { modal }, for: context.window)
+                return
+            }
+            let consent = analyticsContext?.beginPresentation()
+            LoomAppUI.ask(L.chat.sensitiveContentConfirm, title: L.chat.sensitiveContent, ok: L.chat.sensitiveContentConfirmOk, option: adjustable ? L.chat.sensitiveContentConfirmThird : nil, for: context.window) { answer in
+                defer { DispatchQueue.main.async { consent?.end() } }
+                guard answer.ok else { return }
+                if answer.checked {
+                    _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
+                }
+                openIfAllowed()
+            }
+        })
+    }
+
+    private static func child<T: LoomPresentable>(_ analyticsContext: AnalyticsContext?, create: () -> T) -> T {
+        let presentation = analyticsContext?.beginPresentation()
+        let page = create()
+        guard let analyticsContext else { return page }
+        if let chat = binding(page as? LoomScreenHost) {
+            chat.inheritAnalyticsContext(analyticsContext)
+            presentation?.end()
+        } else {
+            page.analyticsContext = analyticsContext
+            (page as? LoomScreenModal)?.screen.analyticsContext = analyticsContext
+            let onDeinit = page.onDeinit
+            page.onDeinit = {
+                onDeinit?()
+                presentation?.end()
+            }
+        }
+        return page
+    }
+}

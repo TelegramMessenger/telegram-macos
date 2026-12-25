@@ -347,7 +347,7 @@ public enum TelegramReadSource: String, CaseIterable {
         }
     }
 
-    private var resultType: String {
+    public var resultType: String {
         switch self {
         case .analyticsMessageStats: return "MessageAnalytics"
         case .botsAttachMenu: return "[AttachMenuBot]"
@@ -516,6 +516,23 @@ public enum TelegramReadSource: String, CaseIterable {
         case .once: frequency = "One result."
         case .sync: frequency = "One local result."
         }
-        return "\(frequency) \(resultType). Permission \(permission.rawValue)."
+        return "\(frequency) \(resultType). Permission \(permission.rawValue)." + (Self.descriptions[self].map { " " + $0 } ?? "")
     }
+
+    public static let descriptions: [Self: String] = [
+        .chatsFiltered: "The chat list filtered to unread, muted, groups, channels, bots, contacts or a folder.",
+        .chatsLastMessages: "The latest messages of one chat, updated as they arrive or change.",
+        .chatsList: "The main or archived chat list with unread counts, by pages.",
+        .chatsPeerUnread: "Unread count of one chat, with its marked-unread and mute state.",
+        .chatsUnreadPeerIds: "Ids of the chats with unread messages in a folder.",
+        .chatsUnreadSummary: "Unread count of messages and chats across the account, with and without muted chats.",
+        .messagesHistory: "The message history of one chat, from the newest back, by pages.",
+        .messagesPinned: "Pinned messages of one chat, by pages.",
+        .messagesUnread: "Unread incoming messages of all chats, newest first, by pages.",
+        .messagesUnseenCounters: "Counts of the unseen mentions, reactions and poll votes in one chat.",
+        .messagesUnseenMentions: "Unread mentions of you in one chat, newest first, by pages.",
+        .messagesUnseenReactions: "Messages of one chat with reactions you have not seen, by pages.",
+        .searchChats: "Finds chats by name.",
+        .searchMessages: "Searches messages in one chat or everywhere by text, media, sender and date.",
+    ]
 }

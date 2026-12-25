@@ -21,11 +21,6 @@ extension PlatformColor {
 
 extension LoomFont {
     static let editorDefault = LoomFont.systemFont(ofSize: 16)
-    var hasColorGlyphs: Bool { Platform.current.textStyles.isColorGlyphFont(self) }
-
-    func styled(bold: Bool? = nil, italic: Bool? = nil, weight: LoomFontWeight? = nil) -> LoomFont {
-        .attribute(Platform.current.textStyles.font(self, bold: bold, italic: italic, weight: weight?.rawValue)) ?? self
-    }
 }
 
 @available(macOS 12, *)

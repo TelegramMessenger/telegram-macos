@@ -69,7 +69,7 @@ final class AboveNativesTests: XCTestCase {
         let raised = try XCTUnwrap(view.raisedView), video = try XCTUnwrap(boxes["video"]?.view)
         XCTAssertTrue(video.superview === view && view.subviews.last === raised)
         let chip = try layer(view, "chip")
-        XCTAssertTrue(isDescendant(chip, of: raised.content) && !isDescendant(chip, of: view.content))
+        XCTAssertTrue(try isDescendant(chip, of: XCTUnwrap(raised.layer)) && !isDescendant(chip, of: view.content))
         XCTAssertTrue(hit(view, CGPoint(x: 30, y: 180)) === view)
         XCTAssertTrue(hit(view, CGPoint(x: 200, y: 180)) === video)
         XCTAssertTrue(hit(view, CGPoint(x: 30, y: 40)) === video)
@@ -108,7 +108,7 @@ final class AboveNativesTests: XCTestCase {
         scrollView.updateNow()
         let scroll = try XCTUnwrap(scrollView.firstScroll())
         let scrollRaised = try XCTUnwrap(scrollView.scrollRaisedViews[ObjectIdentifier(scroll)])
-        XCTAssertTrue(isDescendant(try layer(scrollView, "chip"), of: scrollRaised.content))
+        XCTAssertTrue(try isDescendant(layer(scrollView, "chip"), of: XCTUnwrap(scrollRaised.layer)))
     }
 
     func testRemovalToggleFadeSnapshotAndRelease() throws {
@@ -126,21 +126,21 @@ final class AboveNativesTests: XCTestCase {
         let fade = try makeView("state up = true\nZStack(alignment: .bottom) { Media(\"video\").fillWidth().fillHeight(); if up { Rect().frame(height: 40).fillWidth().background(.accent).id(\"chip\").transition(.fade).animation(duration: 0.3, curve: \"easeOut\").aboveNatives() } }")
         let fChip = try layer(fade, "chip")
         fade.runtime.set("up", .bool(false)); fade.updateNow()
-        XCTAssertTrue(isDescendant(fChip, of: try XCTUnwrap(fade.raisedView).content))
+        XCTAssertTrue(try isDescendant(fChip, of: XCTUnwrap(fade.raisedView?.layer)))
         waitRaisedGone(fade)
 
         let toggle = try makeView("state up = true\nZStack { Media(\"video\").fillWidth().fillHeight(); Rect().frame(width: 40, height: 40).background(.accent).id(\"chip\").aboveNatives(up) }")
         toggle.runtime.set("up", .bool(false)); toggle.updateNow()
         XCTAssertTrue(isDescendant(try layer(toggle, "chip"), of: toggle.content) && toggle.raisedView == nil)
         toggle.runtime.set("up", .bool(true)); toggle.updateNow()
-        XCTAssertTrue(isDescendant(try layer(toggle, "chip"), of: try XCTUnwrap(toggle.raisedView).content))
+        XCTAssertTrue(try isDescendant(layer(toggle, "chip"), of: XCTUnwrap(toggle.raisedView?.layer)))
 
         let snap = try makeView("ZStack { Rect().fillWidth().fillHeight().background(.background); Rect().frame(width: 300, height: 200).background(\"#ff0000\").aboveNatives() }")
         let rep = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(snap.snapshotPNG(scale: 1))))
         let c = try XCTUnwrap(rep.colorAt(x: 150, y: 100)?.usingColorSpace(.sRGB))
         XCTAssertTrue(c.redComponent > 0.9 && c.greenComponent < 0.3 && c.blueComponent < 0.3)
 
-        weak var raised: LoomRaisedView?
+        weak var raised: AnyObject?
         weak var loom: LoomView?
         try autoreleasepool {
             let v = try makeView(Self.panel)

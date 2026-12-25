@@ -27,6 +27,7 @@ public final class AuthStepsHost {
     let qrImages = AuthQrImages()
 
     private var countries: (list: [Country], locale: String, value: Value) = ([], "", .list([]))
+    private lazy var bundledCountries: [Country] = loadCountryCodes().reversed()
     private var steps: [String: LoomEmbeddedScreen] = [:]
     private weak var stepView: PlatformHost?
     private weak var fallbackWindow: PlatformWindow?
@@ -75,8 +76,8 @@ public final class AuthStepsHost {
         return LoomScreens.controller("auth.root", environment: environment, native: ["backend": backend, "media": media]) as? LoomScreenController
     }
 
-    public func countryValues(_ list: [Country]) -> Value {
-        let locale = appAppearance.locale
+    public func countryValues(_ provided: [Country]) -> Value {
+        let locale = appAppearance.locale, list = provided.isEmpty ? bundledCountries : provided
         if countries.list != list || countries.locale != locale.identifier {
             countries = (list, locale.identifier, .list(list.map { Self.countryValue($0, locale: locale) }))
         }
@@ -113,7 +114,7 @@ public final class AuthStepsHost {
     }
 
     public func bindSecret(key: String, call: LoomCall, onSubmit: @escaping (String) -> Void, onAttach: @escaping () -> Void) -> (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)? {
-        guard let secret = (call.origin as? any LoomSecretFieldHost)?.secretField(key) else { return nil }
+        guard let secret = (call.origin as? LoomView)?.secretField(key) else { return nil }
         secret.onSubmit = onSubmit
         secret.onAttach = onAttach
         return (

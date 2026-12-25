@@ -10,6 +10,7 @@ import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -51,7 +52,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
         let folders = chatListFilterPreferences(engine: context.engine)
             |> map { Value.record(["sidebar": .bool($0.sidebar), "hasFilters": .bool(!$0.isEmpty)]) } |> distinctUntilChanged
         let visibility = HiddenChatsContext.context(for: context.account).visibility
-        return combineLatest(data, visibility, selection, layout, folders, context.engine.chatListActivities())
+        return combineLatest(data, visibility, selection, layout, folders, context.engine.communityActivities(id))
         |> deliverOnMainQueue
         |> map { [weak self] snapshot, hidden, selected, layout, folders, activities in
             self?.snapshot = snapshot
@@ -113,7 +114,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
     public func pick(_ title: String, _ call: LoomCall) {
         guard canAdd else { return }
         let excluded = snapshot?.cachedData?.linkedPeers.map(\.peerId) ?? []
-        let pick = AppActions.perform(.communitySelectChatToAdd, context, (title, excluded)) ?? .single([])
+        let pick = LoomPeerPicker.present(window: context.window, context: context, title: title, source: .communityChats(excludePeerIds: excluded), limit: 1)
         requests.add((pick |> take(1) |> deliverOnMainQueue).start(next: { ids in
             if let peer = ids.first { call.send("communityViewChatPicked", [.string(String(peer.toInt64()))]) }
         }))
@@ -129,7 +130,6 @@ public final class CommunityDialogs: LoomBoundLibrary {
     }
 
     public func open(_ peer: PeerId, message: MessageId?, thread: Int64?) {
-        let navigation = context.bindings.rootNavigation()
         if let message, filter == "publicPosts" || filter == "myMessages",
            let match = searchMessages?.result.messages.first(where: { $0.id == message }),
            AppActions.perform(.chatFocusHashtagSearchMessage, context, (hashtag, filter == "myMessages", match)) == true { return }
@@ -139,7 +139,7 @@ public final class CommunityDialogs: LoomBoundLibrary {
         }
         if let message, AppActions.perform(.chatFocusMessage, context, (peer, .init(messageId: message, string: nil), true, false)) == true { return }
         let animated = context.layout == .single
-        AppActions.perform(.chatListNavigateToChat, context, (navigation, .peer(peer), .init(messageId: message), nil, false, animated, animated ? .push : ViewControllerStyle.none, false))
+        context.openChat(.peer(peer), focus: .init(messageId: message), animated: animated, style: animated ? .push : ViewControllerStyle.none)
     }
 
     private var hashtag: String { query.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression) }

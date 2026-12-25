@@ -6,7 +6,6 @@ import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
-import InAppSettings
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
@@ -29,12 +28,10 @@ public struct ChatCompactRowsHooks {
     public static var shared = ChatCompactRowsHooks()
 
     public var chatMenuItems: (Message, ChatHistoryEntry?, (ChatDrawnSelectableText?, LinkType?)?, ChatInteraction) -> Signal<[ContextMenuItem], NoError> = { _, _, _, _ in .complete() }
-    public var showChatGallery: (any AccountContextProtocol, Message, ChatLoomHistoryModel?, ChatMediaLayoutParameters?, ChatGalleryAppearType, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>?, CachedPeerData?, AnalyticsContext?) -> Void = { _, _, _, _, _, _, _, _, _, _ in }
     public var openLocationPreview: (any AccountContextProtocol, TelegramMediaMap, Peer?, MessageId) -> Void = { _, _, _, _ in }
     public var contentSize: (Media, CGFloat) -> NSSize = { _, _ in .zero }
     public var audioMediaKind: (TelegramMediaFile) -> ChatLoomDrawnAudio.Kind? = { _ in nil }
     public var activateSticker: (ChatCompactStickerItem) -> Bool = { _ in false }
-    public var bigEmojiMessage: (BaseApplicationSettings, Message) -> Bool = { _, _ in false }
     public var restrictCopyingWhen: (TextViewInteractions, Message, ChatInteraction, @escaping () -> Bool) -> Void = { _, _, _, _ in }
     public var isRichShowMoreExpanded: (MessageId) -> Bool = { _ in false }
     public var historyListItem: (AnyObject, Int) -> HostedRowItem? = { _, _ in nil }

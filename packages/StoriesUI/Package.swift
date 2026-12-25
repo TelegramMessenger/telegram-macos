@@ -20,7 +20,19 @@ let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .pa
 
 let package: Package
 if portableOnly {
-package = Package(name: "StoriesUI", dependencies: shared, targets: rules)
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let engineModules: [Target.Dependency] = ["Postbox", "RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+package = Package(
+    name: "StoriesUI",
+    dependencies: shared + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings")]),
+    targets: rules + (engine.isEmpty ? [] : [
+        .target(name: "StoryContent", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "Strings", package: "Strings")] + engineModules),
+        .testTarget(name: "StoryContentTests", dependencies: [
+            "StoryContent", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+            .product(name: "EncryptionProvider", package: "TelegramEngine"), .product(name: "NetworkPrimitives", package: "TelegramEngine"),
+        ] + engineModules),
+    ])
+)
 } else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -40,7 +52,6 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("TelegramCallsCore", "../TelegramCallsCore"),
-    ("TelegramMediaPlayer", "../../submodules/telegram-ios/submodules/MediaPlayer"),
 ]
 
 package = Package(
@@ -49,13 +60,18 @@ package = Package(
     products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
     dependencies: shared + [
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rules + [
+        .target(name: "StoryContent", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "StoryContentTests", dependencies: [
+            "StoryContent", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"),
+        ]),
         .target(
             name: "StoriesUI",
             dependencies: [
-                "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+                "StoryContent", "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -66,11 +82,10 @@ package = Package(
             name: "StoriesUITests",
             dependencies: [
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
-                "StoriesUI",
+                "StoriesUI", "StoryContent",
                 .product(name: "ChatCore", package: "ChatCore"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),

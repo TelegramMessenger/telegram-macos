@@ -2,28 +2,33 @@ import BoundedMemory
 import CoreVideo
 import Foundation
 import IOSurface
+import IsolatedBulk
 import MacPixels
 import MacVideoNative
+import PlatformRasterMac
 import PlatformServices
 
 public final class MacVideoPixels: PlatformVideoPixels {
-    public typealias Surface = IOSurface
-    public typealias FrameBuffer = CVPixelBuffer
     public static let packedFormat = kCVPixelFormatType_32BGRA
+    public static let videoRangeFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
     public static let alphaPlanarFormat: OSType = 0x76306138
-    public static let planarFormats: Set<OSType> = [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, alphaPlanarFormat, 0x78343230, 0x78663230]
+    public static let planarFormats: Set<OSType> = [videoRangeFormat, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, alphaPlanarFormat, 0x78343230, 0x78663230]
     static let maximumBytes = 128 * 1024 * 1024
     private static let maximumPixels = 4096 * 4096
 
     public let buffer: CVPixelBuffer
     public var width: Int { CVPixelBufferGetWidth(buffer) }
     public var height: Int { CVPixelBufferGetHeight(buffer) }
+    public var pixelFormat: OSType { CVPixelBufferGetPixelFormatType(buffer) }
+    public var surface: (frame: PlatformFrameSurface, identifier: UInt32)? {
+        CVPixelBufferGetIOSurface(buffer).map { ($0.takeUnretainedValue() as IOSurface, IOSurfaceGetID($0.takeUnretainedValue())) }
+    }
 
     public init(_ buffer: CVPixelBuffer) { self.buffer = buffer }
 
-    public init?(surface: IOSurface) {
-        IOSurfaceRemoveAllValues(surface)
-        guard let buffer = BMPixelBufferCreateWithSurface(surface, nil) else { return nil }
+    public init?(surface: PlatformFrameSurface) {
+        surface.removeAllAttachments()
+        guard let surface = surface as? IOSurface, let buffer = SurfaceBytes.pixelBuffer(surface) else { return nil }
         self.buffer = buffer
     }
 
@@ -67,7 +72,7 @@ public final class MacVideoPixels: PlatformVideoPixels {
     private static let warmed: Void = {
         var buffer: CVPixelBuffer?
         guard CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer) == kCVReturnSuccess,
-              let buffer, let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(), let mapped = MacVideoPixels(surface: surface) else { return }
+              let buffer, let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(), let mapped = MacVideoPixels(surface: surface as IOSurface) else { return }
         _ = mapped.bgra(width: 16, height: 16, bytesPerRow: 64, unpremultiply: true)
     }()
 

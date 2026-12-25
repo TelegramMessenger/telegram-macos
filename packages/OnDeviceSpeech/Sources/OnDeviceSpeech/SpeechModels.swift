@@ -1,4 +1,5 @@
 import Foundation
+@_exported import SpeechRoutingCore
 import ApiCredentials
 import PlatformServices
 import Postbox
@@ -6,9 +7,7 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import Localization
-#if canImport(libphonenumber)
-import libphonenumber
-#endif
+import PhoneNumbers
 import SpeechNative
 
 public enum SpeechModelState: Equatable {
@@ -399,7 +398,7 @@ public final class SpeechModels: @unchecked Sendable {
             }
             let remembered = preferRemembered ? preferences.remembered.map { [$0] } ?? [] : []
             return routing.starting(
-                candidates: remembered + hints + [appCurrentLanguage.primaryLanguage.languageCode] + keyboards + Locale.preferredLanguages + phoneLanguages,
+                candidates: remembered + hints + [appCurrentLanguage.primaryLanguage.languageCode] + keyboards + SystemLanguage.preferredLanguages + phoneLanguages,
                 fallback: true
             )
         }
@@ -408,7 +407,7 @@ public final class SpeechModels: @unchecked Sendable {
     @available(macOS 10.15, *)
     @MainActor func startingCaptions() -> SpeechRoute? {
         let keyboards = queue.sync { keyboardLanguages }()
-        let languages = keyboards + [appCurrentLanguage.primaryLanguage.languageCode] + Locale.preferredLanguages
+        let languages = keyboards + [appCurrentLanguage.primaryLanguage.languageCode] + SystemLanguage.preferredLanguages
         return queue.sync {
             guard available else { return nil }
             guard preferences.detectsAutomatically else { return routing.starting(candidates: preferences.languages, fallback: false) }
@@ -504,7 +503,7 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     private var available: Bool {
-        return account != nil && entries[SpeechModelKeys.vad] != nil && entries.values.contains { Self.isRecognizer($0.key) }
+        return libraryVersion > 0 && account != nil && entries[SpeechModelKeys.vad] != nil && entries.values.contains { Self.isRecognizer($0.key) }
     }
 
     private var routing: SpeechRouting {
@@ -639,7 +638,7 @@ public final class SpeechModels: @unchecked Sendable {
         if preferences.detectsAutomatically || preferences.storesOnDeviceTranscription {
             enqueue(SpeechModelKeys.lid, explicit: false)
         }
-        let candidates = [appCurrentLanguage.primaryLanguage.languageCode] + Locale.preferredLanguages
+        let candidates = [appCurrentLanguage.primaryLanguage.languageCode] + SystemLanguage.preferredLanguages
         let groups: [String]
         if preferences.detectsAutomatically {
             groups = routing.starting(candidates: candidates, fallback: true).map { [$0.key] } ?? []
@@ -742,7 +741,7 @@ public final class SpeechModels: @unchecked Sendable {
         files.async {
             let key = job.entry.key
             let source = resource.lease(fileName: "speech.model")
-            let unpacked = source.map { telegram_speech_unpack($0.path, stage.path, 256 * 1024 * 1024) } ?? false
+            let unpacked = source.map { SpeechModelFiles.unpack(URL(fileURLWithPath: $0.path), to: stage) } ?? false
             source?.release()
             let asset: SpeechAsset?
             if !unpacked {
@@ -1070,18 +1069,11 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     private static func phoneLanguages(_ phone: String?) -> [String] {
-        #if canImport(libphonenumber)
-        guard let phone = phone, !phone.isEmpty else { return [] }
-        let util = NBPhoneNumberUtil()
-        guard let number = try? util.parse("+" + phone, defaultRegion: nil),
-              let country = util.getRegionCode(for: number) else { return [] }
+        guard let phone = phone, let country = PhoneNumber(phone)?.regionCode else { return [] }
         return Locale.availableIdentifiers.compactMap { identifier in
             let locale = Locale(identifier: identifier)
             return locale.regionCode == country ? locale.languageCode : nil
         }
-        #else
-        return []
-        #endif
     }
 
     @available(macOS 10.15, *)

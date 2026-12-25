@@ -1,4 +1,4 @@
-enum SHA512Digest {
+public enum SHA512Digest {
     private static let blockBytes = 128
     private static let initialState: [UInt64] = [
         0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
@@ -27,54 +27,101 @@ enum SHA512Digest {
         0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
     ]
 
-    static func hash(_ message: [UInt8]) -> [UInt8] {
-        let zeros = (blockBytes * 2 - 17 - message.count % blockBytes) % blockBytes + 8
-        let bitLength = UInt64(message.count) &* 8
-        let padded = message + [0x80] + [UInt8](repeating: 0, count: zeros) + bigEndianBytes(bitLength)
+    public static func hash(_ message: [UInt8]) -> [UInt8] {
+        let whole = message.count / blockBytes * blockBytes, rest = message.count - whole
+        var tail = [UInt8](repeating: 0, count: rest < blockBytes - 16 ? blockBytes : blockBytes * 2)
+        for index in 0..<rest { tail[index] = message[whole + index] }
+        tail[rest] = 0x80
+        for index in 0..<8 { tail[tail.count - 1 - index] = UInt8(truncatingIfNeeded: (UInt64(message.count) &* 8) >> UInt64(index * 8)) }
         var state = initialState
-        var schedule = [UInt64](repeating: 0, count: 80)
-        for start in stride(from: 0, to: padded.count, by: blockBytes) {
-            compress(padded, from: start, into: &state, schedule: &schedule)
-        }
-        return state.flatMap(bigEndianBytes)
+        compress(message, blocks: whole / blockBytes, into: &state)
+        compress(tail, blocks: tail.count / blockBytes, into: &state)
+        return state.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> (56 - $0 * 8)) } }
     }
 
-    private static func bigEndianBytes(_ word: UInt64) -> [UInt8] {
-        stride(from: UInt64(56), through: 0, by: -8).map { UInt8(truncatingIfNeeded: word >> $0) }
+    @inline(__always)
+    private static func rotateRight(_ value: UInt64, _ count: UInt64) -> UInt64 { value &>> count | value &<< (64 &- count) }
+
+    @inline(__always)
+    private static func word(_ bytes: [UInt8], _ place: Int) -> UInt64 {
+        let high = UInt64(bytes[place]) &<< 24 | UInt64(bytes[place &+ 1]) &<< 16 | UInt64(bytes[place &+ 2]) &<< 8 | UInt64(bytes[place &+ 3])
+        let low = UInt64(bytes[place &+ 4]) &<< 24 | UInt64(bytes[place &+ 5]) &<< 16 | UInt64(bytes[place &+ 6]) &<< 8 | UInt64(bytes[place &+ 7])
+        return high &<< 32 | low
     }
 
-    private static func rotateRight(_ value: UInt64, _ count: UInt64) -> UInt64 {
-        value &>> count | value &<< (64 &- count)
+    @inline(__always)
+    private static func mixed(_ word: UInt64, _ early: UInt64, _ middle: UInt64, _ late: UInt64) -> UInt64 {
+        let first = rotateRight(early, 1) ^ rotateRight(early, 8) ^ early &>> 7
+        return word &+ first &+ middle &+ (rotateRight(late, 19) ^ rotateRight(late, 61) ^ late &>> 6)
     }
 
-    private static func compress(_ bytes: [UInt8], from start: Int, into state: inout [UInt64], schedule: inout [UInt64]) {
+    @inline(__always)
+    private static func round(_ a: UInt64, _ b: UInt64, _ c: UInt64, _ d: inout UInt64, _ e: UInt64, _ f: UInt64, _ g: UInt64, _ h: inout UInt64, _ word: UInt64) {
+        let first = h &+ (rotateRight(e, 14) ^ rotateRight(e, 18) ^ rotateRight(e, 41)) &+ ((f ^ g) & e ^ g) &+ word
+        d = d &+ first
+        h = first &+ (rotateRight(a, 28) ^ rotateRight(a, 34) ^ rotateRight(a, 39)) &+ (a & b | c & (a | b))
+    }
+
+    private static func compress(_ bytes: [UInt8], blocks: Int, into state: inout [UInt64]) {
         let constants = roundConstants
-        for index in 0..<16 {
-            var word: UInt64 = 0
-            for position in start + index * 8..<start + index * 8 + 8 {
-                word = word << 8 | UInt64(bytes[position])
+        var a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7]
+        for block in 0..<blocks {
+            let start = block &* blockBytes, before = (a, b, c, d, e, f, g, h)
+            var w0 = word(bytes, start &+ 0)
+            var w1 = word(bytes, start &+ 8)
+            var w2 = word(bytes, start &+ 16)
+            var w3 = word(bytes, start &+ 24)
+            var w4 = word(bytes, start &+ 32)
+            var w5 = word(bytes, start &+ 40)
+            var w6 = word(bytes, start &+ 48)
+            var w7 = word(bytes, start &+ 56)
+            var w8 = word(bytes, start &+ 64)
+            var w9 = word(bytes, start &+ 72)
+            var w10 = word(bytes, start &+ 80)
+            var w11 = word(bytes, start &+ 88)
+            var w12 = word(bytes, start &+ 96)
+            var w13 = word(bytes, start &+ 104)
+            var w14 = word(bytes, start &+ 112)
+            var w15 = word(bytes, start &+ 120)
+            for first in stride(from: 0, to: 80, by: 16) {
+                if first > 0 {
+                    w0 = Self.mixed(w0, w1, w9, w14)
+                    w1 = Self.mixed(w1, w2, w10, w15)
+                    w2 = Self.mixed(w2, w3, w11, w0)
+                    w3 = Self.mixed(w3, w4, w12, w1)
+                    w4 = Self.mixed(w4, w5, w13, w2)
+                    w5 = Self.mixed(w5, w6, w14, w3)
+                    w6 = Self.mixed(w6, w7, w15, w4)
+                    w7 = Self.mixed(w7, w8, w0, w5)
+                    w8 = Self.mixed(w8, w9, w1, w6)
+                    w9 = Self.mixed(w9, w10, w2, w7)
+                    w10 = Self.mixed(w10, w11, w3, w8)
+                    w11 = Self.mixed(w11, w12, w4, w9)
+                    w12 = Self.mixed(w12, w13, w5, w10)
+                    w13 = Self.mixed(w13, w14, w6, w11)
+                    w14 = Self.mixed(w14, w15, w7, w12)
+                    w15 = Self.mixed(w15, w0, w8, w13)
+                }
+                Self.round(a, b, c, &d, e, f, g, &h, w0 &+ constants[first])
+                Self.round(h, a, b, &c, d, e, f, &g, w1 &+ constants[first &+ 1])
+                Self.round(g, h, a, &b, c, d, e, &f, w2 &+ constants[first &+ 2])
+                Self.round(f, g, h, &a, b, c, d, &e, w3 &+ constants[first &+ 3])
+                Self.round(e, f, g, &h, a, b, c, &d, w4 &+ constants[first &+ 4])
+                Self.round(d, e, f, &g, h, a, b, &c, w5 &+ constants[first &+ 5])
+                Self.round(c, d, e, &f, g, h, a, &b, w6 &+ constants[first &+ 6])
+                Self.round(b, c, d, &e, f, g, h, &a, w7 &+ constants[first &+ 7])
+                Self.round(a, b, c, &d, e, f, g, &h, w8 &+ constants[first &+ 8])
+                Self.round(h, a, b, &c, d, e, f, &g, w9 &+ constants[first &+ 9])
+                Self.round(g, h, a, &b, c, d, e, &f, w10 &+ constants[first &+ 10])
+                Self.round(f, g, h, &a, b, c, d, &e, w11 &+ constants[first &+ 11])
+                Self.round(e, f, g, &h, a, b, c, &d, w12 &+ constants[first &+ 12])
+                Self.round(d, e, f, &g, h, a, b, &c, w13 &+ constants[first &+ 13])
+                Self.round(c, d, e, &f, g, h, a, &b, w14 &+ constants[first &+ 14])
+                Self.round(b, c, d, &e, f, g, h, &a, w15 &+ constants[first &+ 15])
             }
-            schedule[index] = word
+            (a, b, c, d) = (a &+ before.0, b &+ before.1, c &+ before.2, d &+ before.3)
+            (e, f, g, h) = (e &+ before.4, f &+ before.5, g &+ before.6, h &+ before.7)
         }
-        for index in 16..<80 {
-            let early = schedule[index - 15]
-            let late = schedule[index - 2]
-            let first = rotateRight(early, 1) ^ rotateRight(early, 8) ^ early >> 7
-            let second = rotateRight(late, 19) ^ rotateRight(late, 61) ^ late >> 6
-            schedule[index] = schedule[index - 16] &+ first &+ schedule[index - 7] &+ second
-        }
-        var a = state[0], b = state[1], c = state[2], d = state[3]
-        var e = state[4], f = state[5], g = state[6], h = state[7]
-        for index in 0..<80 {
-            let mixedE = rotateRight(e, 14) ^ rotateRight(e, 18) ^ rotateRight(e, 41)
-            let choice = (e & f) ^ (~e & g)
-            let first = h &+ mixedE &+ choice &+ constants[index] &+ schedule[index]
-            let mixedA = rotateRight(a, 28) ^ rotateRight(a, 34) ^ rotateRight(a, 39)
-            let majority = (a & b) ^ (a & c) ^ (b & c)
-            (h, g, f, e, d, c, b, a) = (g, f, e, d &+ first, c, b, a, first &+ mixedA &+ majority)
-        }
-        for (index, word) in [a, b, c, d, e, f, g, h].enumerated() {
-            state[index] &+= word
-        }
+        state = [a, b, c, d, e, f, g, h]
     }
 }

@@ -1,6 +1,6 @@
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
+import Postbox; import ChatModeTypes
 import SwiftSignalKit
 import ChatHistoryModel
 import TelegramContext
@@ -119,7 +119,7 @@ extension ChatController {
         }
 
         chatInteraction.toggleUnderMouseMessage = { [weak self] in
-            if let event = Platform.current.input.nativeEvent, let `self` = self {
+            if let event = Platform.current.input.currentEvent, let `self` = self {
                 let row = self.genericView.history.row(atWindowPoint: event.locationInWindow)
                 if row != -1 {
                     let item = self.genericView.history.item(at: row)
@@ -147,7 +147,7 @@ extension ChatController {
                     })
                 }
                 if let message = message?._asMessage() {
-                    ChatUIHooks.shared.showReplyForward(context, message, subject, resetCurrent)
+                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.reply(message, subject, reset: resetCurrent)])
                 }
             })
         }

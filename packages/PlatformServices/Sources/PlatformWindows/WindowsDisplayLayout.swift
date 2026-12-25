@@ -7,7 +7,7 @@ public struct WindowsDisplayLayout: Equatable {
     private let monitors: [WindowsMonitor]
 
     public init(_ monitors: [WindowsMonitor]) {
-        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty })
+        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty }, by: \.self)
         let origins = Self.origins(monitors)
         let ids = Self.displayIDs(monitors)
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
@@ -34,6 +34,12 @@ public struct WindowsDisplayLayout: Equatable {
         }
     }
 
+    public func location(x: Int, y: Int) -> CGPoint? {
+        let pixels = monitors.map { $0.bounds.nearestPixel(x: x, y: y) }
+        let nearest = pixels.min { hypot(Double($0.x - x), Double($0.y - y)) < hypot(Double($1.x - x), Double($1.y - y)) }
+        return nearest.flatMap { frame(of: WindowsRect(left: $0.x, top: $0.y, right: $0.x, bottom: $0.y))?.origin }
+    }
+
     private func index(for window: WindowsRect) -> Int? {
         guard !window.isEmpty else { return monitors.firstIndex { $0.bounds.contains(x: window.left, y: window.top) } }
         var best: Int?
@@ -49,9 +55,12 @@ public struct WindowsDisplayLayout: Equatable {
         return best
     }
 
-    private static func ordered(_ monitors: [WindowsMonitor]) -> [WindowsMonitor] {
-        let sorted = monitors.sorted { ($0.bounds.left, $0.bounds.top, $0.devicePath) < ($1.bounds.left, $1.bounds.top, $1.devicePath) }
-        guard let primary = sorted.firstIndex(where: \.isPrimary) ?? sorted.firstIndex(where: { $0.bounds.contains(x: 0, y: 0) }) else { return sorted }
+    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> WindowsMonitor) -> [Display] {
+        let sorted = displays.sorted {
+            let (a, b) = (monitor($0), monitor($1))
+            return (a.bounds.left, a.bounds.top, a.devicePath) < (b.bounds.left, b.bounds.top, b.devicePath)
+        }
+        guard let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).bounds.contains(x: 0, y: 0) }) else { return sorted }
         return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
     }
 
@@ -74,16 +83,32 @@ public struct WindowsDisplayLayout: Equatable {
     /// Top-left corners in logical pixels with y down. Each monitor keeps touching the neighbor it was reached from.
     private static func origins(_ monitors: [WindowsMonitor]) -> [CGPoint] {
         guard let primary = monitors.first else { return [] }
-        var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
-        origins[0] = CGPoint()
+        let main = primary.bounds
+        func distance(_ index: Int) -> CGFloat {
+            let rect = monitors[index].bounds
+            return hypot(CGFloat(max(0, main.left - rect.right, rect.left - main.right)),
+                         CGFloat(max(0, main.top - rect.bottom, rect.top - main.bottom)))
+        }
+        var origins = Array(repeating: CGPoint(), count: monitors.count)
+        var pending = IndexSet(integersIn: 1..<monitors.count)
         var reached = [0]
         var deferredCorners: [(index: Int, origin: CGPoint)] = []
         var next = 0
-        while next < reached.count {
+        while next < monitors.count {
+            if next == reached.count, let seed = pending.min(by: { distance($0) < distance($1) }) {
+                let monitor = monitors[seed], rect = monitor.bounds
+                func anchor(_ start: Int, _ end: Int, _ base: Int) -> CGFloat {
+                    if end <= base { return CGFloat(end - base) / primary.scale - CGFloat(end - start) / monitor.scale }
+                    return CGFloat(start - base) / primary.scale
+                }
+                origins[seed] = CGPoint(x: anchor(rect.left, rect.right, main.left), y: anchor(rect.top, rect.bottom, main.top))
+                pending.remove(seed)
+                reached.append(seed)
+            }
             let parent = reached[next]
             next += 1
-            guard let origin = origins[parent] else { continue }
-            for child in monitors.indices where origins[child] == nil {
+            let origin = origins[parent]
+            for child in pending {
                 guard let offset = offset(of: monitors[child], from: monitors[parent]) else { continue }
                 let position = CGPoint(x: origin.x + offset.x, y: origin.y + offset.y)
                 let contact = monitors[parent].bounds.intersection(monitors[child].bounds)
@@ -92,18 +117,16 @@ public struct WindowsDisplayLayout: Equatable {
                     continue
                 }
                 origins[child] = position
+                pending.remove(child)
                 reached.append(child)
             }
-            if next == reached.count, let corner = deferredCorners.first(where: { origins[$0.index] == nil }) {
+            if next == reached.count, let corner = deferredCorners.first(where: { pending.contains($0.index) }) {
                 origins[corner.index] = corner.origin
+                pending.remove(corner.index)
                 reached.append(corner.index)
             }
         }
-        return monitors.indices.map { index in
-            let bounds = monitors[index].bounds
-            return origins[index] ?? CGPoint(x: CGFloat(bounds.left - primary.bounds.left) / primary.scale,
-                                             y: CGFloat(bounds.top - primary.bounds.top) / primary.scale)
-        }
+        return origins
     }
 
     private static func offset(of child: WindowsMonitor, from parent: WindowsMonitor) -> CGPoint? {

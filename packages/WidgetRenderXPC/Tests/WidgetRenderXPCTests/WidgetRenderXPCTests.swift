@@ -3,7 +3,6 @@ import LoomAssetWire
 import PlatformServices
 import PlatformMac
 import XCTest
-import BoundedMemory
 import WidgetSandbox
 import WidgetSandboxNova
 @testable import WidgetRenderXPC
@@ -629,17 +628,7 @@ final class WidgetRenderXPCTests: XCTestCase {
     }
 
     func testAWidgetPreparedOutOfAWindowHasItsFirstFrameReady() throws {
-        var made: RemoteWidgetRenderer?
-        var options = WidgetHost.Options()
-        options.maximumHeight = 600
-        options.visible = false
-        let host = try WidgetHost(html: counter, theme: WidgetTheme(), width: 320, options: options, rendererFactory: { _, theme, width in
-            let renderer = RemoteWidgetRenderer(theme: theme, width: width)!
-            made = renderer
-            return renderer
-        })
-        host.view.frame = NSRect(x: 0, y: 0, width: 320, height: 300)
-        let renderer = try XCTUnwrap(made)
+        let (host, renderer) = try makeRemoteHost(counter, visible: false)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.opaquePixels(renderer.snapshot()) > 100 }, timeout: 8), "a widget outside a window got no drawn first frame: frames \(renderer.framesShown), opaque \(self.opaquePixels(renderer.snapshot())), height \(host.diagnostics.height), rendered \(host.diagnostics.rendered), loaded \(host.diagnostics.loaded), nodes \(host.diagnostics.nodes), death \(renderer.deathReason ?? "none")")
         let resets = renderer.surfaceResets
         XCTAssertTrue(spin(until: { renderer.surfaceResets > resets }, timeout: 3), "a prepared widget kept drawing and holding surfaces after its first frame")
@@ -786,11 +775,9 @@ final class WidgetRenderXPCTests: XCTestCase {
         guard row >= 0, row < surface.height else {
             return nil
         }
-        surface.lock(options: .readOnly, seed: nil)
-        defer { surface.unlock(options: .readOnly, seed: nil) }
         guard surface.width > 40, WidgetSurfaceAllocation.acceptable(surface) else { return nil }
         let offset = row * surface.bytesPerRow + 40 * 4
-        guard let bytes = SurfaceBytes.copy(surface, offset: offset, count: 4).map(Array.init) else { return nil }
+        guard let bytes = surface.copyBytes(offset: offset, count: 4).map(Array.init) else { return nil }
         return (bytes[2], bytes[1], bytes[0], bytes[3])
     }
 
@@ -798,15 +785,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         let colors: [(red: UInt8, green: UInt8, blue: UInt8)] = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255)]
         let bands = colors.map { "<div style=\"height: 500px; background: rgb(\($0.red), \($0.green), \($0.blue))\"></div>" }.joined()
         let html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>body { margin: 0; }</style></head><body>\(bands)</body></html>"
-        var made: RemoteWidgetRenderer?
-        var options = WidgetHost.Options()
-        options.maximumHeight = 16384
-        let host = try WidgetHost(html: html, theme: WidgetTheme(), width: 320, options: options, rendererFactory: { _, theme, width in
-            let renderer = RemoteWidgetRenderer(theme: theme, width: width)!
-            made = renderer
-            return renderer
-        })
-        let renderer = try XCTUnwrap(made)
+        let (host, renderer) = try makeRemoteHost(html, height: 3000, maxHeight: 16384)
         let scroll = NSScrollView(frame: try XCTUnwrap(window.contentView).bounds)
         let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 3000))
         scroll.documentView = document
@@ -871,15 +850,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         <script>document.getElementById('tap').addEventListener('click', function () { document.getElementById('tap').textContent = 'Tapped'; });</script>
         </body></html>
         """
-        var made: RemoteWidgetRenderer?
-        var options = WidgetHost.Options()
-        options.maximumHeight = 16384
-        let host = try WidgetHost(html: html, theme: WidgetTheme(), width: 320, options: options, rendererFactory: { _, theme, width in
-            let renderer = RemoteWidgetRenderer(theme: theme, width: width)!
-            made = renderer
-            return renderer
-        })
-        let renderer = try XCTUnwrap(made)
+        let (host, renderer) = try makeRemoteHost(html, height: 3000, maxHeight: 16384)
         let scroll = NSScrollView(frame: try XCTUnwrap(window.contentView).bounds)
         let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 3000))
         scroll.documentView = document
@@ -922,8 +893,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         let renderer = RemoteWidgetRenderer(channels: stub.rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
         let window = try XCTUnwrap(self.window)
-        let view = try XCTUnwrap(renderer.view as? RemoteWidgetView)
-        window.contentView?.addSubview(view)
+        let surfaces = try XCTUnwrap(renderer.host.surfaces.nativeLayer)
+        window.contentView?.addSubview(renderer.view)
         var requests: [String] = []
         var layouts: [CGSize] = []
         var active: [Bool] = []
@@ -952,7 +923,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         autoreleasepool {
             send([item, item, WidgetRemoteSurface(token: "2", rect: item.rect, active: true)])
             XCTAssertEqual(renderer.hostedSurfaces, [item])
-            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertTrue(hosted?.superlayer === surfaces)
             XCTAssertEqual(hosted?.zPosition, 0)
             XCTAssertEqual(hosted?.contentsScale, window.backingScaleFactor)
             item.x = 6
@@ -963,7 +934,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             XCTAssertEqual(active, [true, true, false, true])
             renderer.receiver.reset()
             XCTAssertTrue(spinMain(until: { renderer.surfaceResets == 1 }, timeout: 1))
-            XCTAssertTrue(hosted?.superlayer === view.surfaces)
+            XCTAssertTrue(hosted?.superlayer === surfaces)
             XCTAssertEqual(requests, ["1", "2"])
             send([])
             XCTAssertNil(hosted?.superlayer)
@@ -978,7 +949,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         renderer.surfaceLayer = nil
         XCTAssertEqual(layouts.last, .zero)
         XCTAssertTrue(renderer.hostedSurfaces.isEmpty)
-        XCTAssertTrue(view.surfaces.sublayers?.isEmpty ?? true)
+        XCTAssertTrue(surfaces.sublayers?.isEmpty ?? true)
         renderer.surfaceLayer = factory
         send([item])
         let count = layouts.count
@@ -1007,7 +978,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             return token == "5" ? made : nil
         }
         XCTAssertTrue(spin(until: { renderer.hostedSurfaces.first?.rect == CGRect(x: 30, y: 40, width: 200, height: 100) }), "the service never reported the surface: \(renderer.hostedSurfaces)")
-        XCTAssertTrue(made.superlayer === (renderer.view as? RemoteWidgetView)?.surfaces, "the app's own layer hosts the surface")
+        XCTAssertTrue(made.superlayer === renderer.host.surfaces.nativeLayer, "the app's own layer hosts the surface")
         XCTAssertEqual(made.frame, CGRect(x: 30, y: 40, width: 200, height: 100))
         XCTAssertTrue(layouts.contains { $0.token == "5" && $0.size == CGSize(width: 200, height: 100) && $0.active })
 

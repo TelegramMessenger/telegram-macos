@@ -21,6 +21,7 @@ public struct PlatformParagraph: Hashable {
 }
 
 public struct PlatformTextShadow: Hashable {
+    public static let key = NSAttributedString.Key("NSShadow")
     public let color: PlatformColor
     public let offset: CGSize
     public let blur: CGFloat
@@ -66,20 +67,23 @@ final class HeadlessTextStyles: PlatformTextStyles {
         func hash(into hasher: inout Hasher) { hasher.combine(value) }
     }
 
-    func ink(_ color: PlatformColor) -> AnyObject { Style(color) }
-    func shadow(_ shadow: PlatformTextShadow) -> AnyObject { Style(shadow) }
-    func color(of ink: Any?) -> PlatformColor? { (ink as? Style<PlatformColor>)?.value }
-    func paragraph(_ style: PlatformParagraph) -> AnyObject { Style(style) }
+    private static func stored(_ value: AnyObject) -> AnyObject { [value] as NSArray }
+    private static func value(in stored: Any?) -> Any? { (stored as? NSArray)?.firstObject }
+
+    func ink(_ color: PlatformColor) -> AnyObject { Self.stored(Style(color)) }
+    func shadow(_ shadow: PlatformTextShadow) -> AnyObject { Self.stored(Style(shadow)) }
+    func color(of ink: Any?) -> PlatformColor? { (Self.value(in: ink) as? Style<PlatformColor>)?.value }
+    func paragraph(_ style: PlatformParagraph) -> AnyObject { Self.stored(Style(style)) }
     func font(_ font: AnyObject, bold _: Bool?, italic _: Bool?, weight _: CGFloat?) -> AnyObject { font }
     func isColorGlyphFont(_: AnyObject) -> Bool { false }
     func metrics(of _: NSAttributedString) -> TextLineMetrics { TextLineMetrics(width: 0, ascent: 0, descent: 0, leading: 0) }
     func spacer(width _: CGFloat, ascent _: CGFloat, descent _: CGFloat) -> AnyObject? { nil }
-    func attachment(_ content: PlatformTextAttachment) -> AnyObject { content }
-    func attachment(in value: Any?) -> PlatformTextAttachment? { value as? PlatformTextAttachment }
+    func attachment(_ content: PlatformTextAttachment) -> AnyObject { Self.stored(content) }
+    func attachment(in value: Any?) -> PlatformTextAttachment? { Self.value(in: value) as? PlatformTextAttachment }
 }
 
 public extension PlatformServicing {
-    var textStyles: PlatformTextStyles { HeadlessTextStyles() }
+    var textStyles: PlatformTextStyles { Platform.hostTextStyles ?? HeadlessTextStyles() }
 }
 
 public protocol PlatformTextLineRules: AnyObject {
@@ -156,6 +160,15 @@ public protocol PlatformTextEditingHost: AnyObject {
     func editorHistoryApplied()
 }
 
+public struct PlatformTextCommand {
+    public enum Kind: CaseIterable { case cut, copy, paste, selectAll }
+
+    public let kind: Kind
+    public let perform: () -> Void
+
+    public init(_ kind: Kind, perform: @escaping () -> Void) { (self.kind, self.perform) = (kind, perform) }
+}
+
 public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLineRules {
     var acceptsPastedImages: Bool { get }
     var allowsInputContextChanges: Bool { get }
@@ -170,6 +183,7 @@ public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLin
     func readEditorSelection(from pasteboard: PlatformPasteboard) -> Bool?
     func editorMenu(_ items: [PlatformTextMenuItem]) -> PlatformTextMenu?
     func performEditorAction(_ action: String)
+    func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool
     func editorDidProcessEditing(_ range: NSRange)
     func editorLayoutInvalidated()
     func editorLayoutCompleted()
@@ -199,6 +213,7 @@ public extension PlatformTextEditorHost {
     func readEditorSelection(from pasteboard: PlatformPasteboard) -> Bool? { nil }
     func editorMenu(_ items: [PlatformTextMenuItem]) -> PlatformTextMenu? { PlatformTextMenu() }
     func performEditorAction(_ action: String) {}
+    func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
     func editorDidProcessEditing(_ range: NSRange) {}
     func editorLayoutInvalidated() {}
     func editorLayoutCompleted() {}
@@ -267,12 +282,12 @@ public protocol PlatformTextEditors: AnyObject {
     func makeEditor(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) -> PlatformTextEditor
     func makeLayout(size: CGSize, rules: PlatformTextLineRules) -> PlatformTextLayout
     func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow?
-    func makeScroller() -> PlatformTextScroller
 }
 
 public extension Platform {
     static let textDidChange = Notification.Name("NSTextDidChangeNotification")
     static let textSelectionDidChange = Notification.Name("NSTextViewDidChangeSelectionNotification")
+    static var hostTextStyles: PlatformTextStyles?
     static var textEditors: PlatformTextEditors? = {
         #if canImport(ObjectiveC)
         return (NSClassFromString("TGPlatformTextEditors") as? PlatformTextEditors.Type)?.init()

@@ -82,7 +82,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
 
     override func accessibilityPerformPress() -> Bool {
         guard let onlyLink else { return super.accessibilityPerformPress() }
-        LinkHooks.shared.globalLinkExecutor().processURL(onlyLink)
+        LinkHooks.shared.openLink(onlyLink)
         return true
     }
 

@@ -11,6 +11,7 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -173,7 +174,7 @@ public final class StoryPostMedia: LoomScreenLibrary {
         if value["emoji"]?.isTruthy == true, let view = screen.loomView { return showEmoji(view: view) }
         guard let title = value["title"]?.asString, let ids = value["ids"]?.asList else { return }
         let peers = Set(ids.compactMap { Int64($0.text).map { PeerId($0) } })
-        let pick = StoriesHooks.shared.selectStoryPrivacyPeers(bestWindow(context, screen), context, title, presentation, peers)
+        let pick = LoomPeerPicker.present(window: bestWindow(context, screen), context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: peers, presentation: presentation)
         var replied = false
         request.set((pick |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] ids in
             replied = true
@@ -192,13 +193,13 @@ public final class StoryPostMedia: LoomScreenLibrary {
     }
 
     private func rewrite(_ target: Stories.PendingTarget, _ text: String, _ entities: Value, _ send: @escaping (String, [MessageTextEntity]) -> Void) {
-        let caption = LoomRichText.state(text, entities)
+        let caption = ChatTextRecords.state(text, entities)
         storyAgentCaption(context: context, target: target, textState: caption) { send($0, caption.messageTextEntities()) }
     }
 
     private func prepare(_ text: String, _ entities: Value) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> {
         guard case let .create(submission) = reason else { return .single(nil) }
-        let caption = LoomRichText.state(text, entities)
+        let caption = ChatTextRecords.state(text, entities)
         let account = context.account
         return submission.render() |> mapToSignal { media -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> in
             guard let media, media.count == submission.captions.count, !media.isEmpty else { return .single(nil) }

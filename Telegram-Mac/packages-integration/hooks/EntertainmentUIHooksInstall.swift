@@ -1,4 +1,5 @@
 import Foundation
+import FeatureNavigation
 import LoomUI
 import PlatformServices
 import ImageDecodeXPC
@@ -16,7 +17,6 @@ import ImageCanvasUI
 import InputDataUI
 import OnDeviceSpeech
 import FeatureScreensUI
-import PreviewSenderUI
 
 private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStickerImage?, NoError> {
     return Signal { subscriber in
@@ -37,7 +37,7 @@ private func makeWholeStickerImage(_ image: CGImage) -> Signal<EntertainmentStic
 
 func presentStickerImageEditor(context: any AccountContextProtocol, window: HandlerWindow, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, doneMenu: ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, completion: @escaping (EntertainmentStickerImage) -> Void) {
     let presentation = analyticsContext.beginPresentation()
-    filePanel(with: photoExts + ["webp"], allowMultiple: false, for: window, presentation: filePanelPresentation(analyticsContext), cancelled: { journey?.cancel() }, completion: { paths in
+    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + ["webp"], allowMultiple: false, for: window, analyticsContext: analyticsContext, cancelled: { journey?.cancel() }, completion: { paths in
         defer { withExtendedLifetime(presentation) {} }
         guard let paths else {
             journey?.discard()

@@ -15,13 +15,13 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         var attempts = 0
         let size = CGSize(width: width, height: height)
         let rgb = try makePixelBuffer(width: width, height: height)
-        XCTAssertNotNil(MediaDecodeImages.firstFrameImage(rgb, transform: .identity, aspect: 1, maximumSize: size) {
+        XCTAssertNotNil(MediaDecodeImages.firstFrameImage(MacVideoPixels(rgb), transform: .identity, aspect: 1, maximumSize: size) {
             XCTFail("BGRA must not open a transfer session")
             return nil
         })
         let source = try frame(format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
-        XCTAssertNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size) { nil })
-        XCTAssertNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size) {
+        XCTAssertNil(MediaDecodeImages.firstFrameImage(MacVideoPixels(source), transform: .identity, aspect: 1, maximumSize: size) { nil })
+        XCTAssertNil(MediaDecodeImages.firstFrameImage(MacVideoPixels(source), transform: .identity, aspect: 1, maximumSize: size) {
             let session = Owner()
             owner = session
             return { _, _ in
@@ -32,7 +32,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         })
         XCTAssertEqual(attempts, 1)
         XCTAssertNil(owner)
-        XCTAssertNotNil(MediaDecodeImages.firstFrameImage(source, transform: .identity, aspect: 1, maximumSize: size))
+        XCTAssertNotNil(MediaDecodeImages.firstFrameImage(MacVideoPixels(source), transform: .identity, aspect: 1, maximumSize: size))
         XCTAssertNil(MediaDecodeImages.firstFrameGeometry(size: size, transform: .identity, aspect: .infinity, maximumSize: size))
         XCTAssertNil(MediaDecodeImages.firstFrameGeometry(size: size, transform: CGAffineTransform(translationX: .nan, y: 1), aspect: 1, maximumSize: size))
     }
@@ -165,7 +165,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         XCTAssertEqual(Double(CGColor(colorSpace: display, components: [0.099, 0.099, 0.099, 1])!.converted(to: sRGB, intent: .defaultIntent, options: nil)!.components![0]), 0.099, accuracy: 0.5 / 255)
 
         let producer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
-        let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(producer)?.takeUnretainedValue())
+        let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(producer).map { $0.takeUnretainedValue() as IOSurface })
         let system = CVBufferGetAttachments(producer, .shouldPropagate) as? [String: Any] ?? [:], hostile = Data(repeating: 0x7f, count: 8192) as CFData
         IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile); IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
         IOSurfaceSetValue(surface, "IOSurfaceTransferFunction" as CFString, kCVImageBufferTransferFunction_ITU_R_709_2)
@@ -181,7 +181,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         let buffer = try makePixelBuffer(width: width, height: height, format: kCVPixelFormatType_4444AYpCbCr8)
         appleDecoderAttachments(buffer)
         raw.render(patchImage(patchSize: patch, bottomAlpha: 0.5), to: buffer, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
-        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
+        let image = try XCTUnwrap(MediaDecodeImages.firstFrameImage(MacVideoPixels(buffer), transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
         XCTAssertEqual(image.colorSpace.flatMap { MacVideoImages.videoColorSpaceIndex($0)?.transfer }, MacVideoColor.displayTransferIndex)
         let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
         XCTAssertEqual(bytes[3], 255)
@@ -193,14 +193,14 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         for format in [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange] {
             let buffer = try frame(format: format, matrix: kCVImageBufferYCbCrMatrix_ITU_R_709_2)
             appleDecoderAttachments(buffer)
-            let still = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
+            let still = try XCTUnwrap(MediaDecodeImages.firstFrameImage(MacVideoPixels(buffer), transform: .identity, aspect: 1, maximumSize: CGSize(width: width, height: height))?.cgImage)
             XCTAssertNotNil(still.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
             assertGrays(renderPixels(CIImage(cgImage: still)), "first frame \(format)")
-            let downscaled = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: width / 2, height: height / 2))?.cgImage)
+            let downscaled = try XCTUnwrap(MediaDecodeImages.firstFrameImage(MacVideoPixels(buffer), transform: .identity, aspect: 1, maximumSize: CGSize(width: width / 2, height: height / 2))?.cgImage)
             XCTAssertEqual(downscaled.width, width / 2); XCTAssertEqual(downscaled.height, height / 2)
             XCTAssertNotNil(downscaled.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
             assertGrays(renderPixels(CIImage(cgImage: downscaled).transformed(by: CGAffineTransform(scaleX: 2, y: 2))), tolerance: 2, "downscaled \(format)")
-            let rotated = try XCTUnwrap(MediaDecodeImages.firstFrameImage(buffer, transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), aspect: 1, maximumSize: CGSize(width: height, height: width))?.cgImage)
+            let rotated = try XCTUnwrap(MediaDecodeImages.firstFrameImage(MacVideoPixels(buffer), transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0), aspect: 1, maximumSize: CGSize(width: height, height: width))?.cgImage)
             XCTAssertEqual(rotated.width, height); XCTAssertEqual(rotated.height, width)
             XCTAssertNotNil(rotated.colorSpace.flatMap { MacVideoImages.thumbnailColorSpaceID($0) })
         }
@@ -241,7 +241,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         var frame = MDDecodedFrame()
         XCTAssertTrue(MDDecoderRead(decoder, &frame) == MDDecodeFrame)
         defer { MDDecodedFrameRelease(&frame) }
-        let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(try XCTUnwrap(frame.pixelBuffer?.takeUnretainedValue()))?.takeUnretainedValue())
+        let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(try XCTUnwrap(frame.pixelBuffer?.takeUnretainedValue())).map { $0.takeUnretainedValue() as IOSurface })
         let delivered = try XCTUnwrap(MediaDecodeLimits.pixels(surface)?.buffer)
         XCTAssertTrue(MacVideoColor.attach(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction), chromaLeft: frame.hardwareAccelerated, to: delivered))
         return (delivered, frame)

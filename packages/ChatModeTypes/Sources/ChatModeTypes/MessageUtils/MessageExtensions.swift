@@ -6,6 +6,12 @@ import TelegramMediaImages
 import TelegramUtils
 
 public extension Message {
+    var isOnlyEmoji: Bool {
+        media.isEmpty && replyMarkup == nil && adAttribute == nil
+            && entities.allSatisfy { if case .CustomEmoji = $0.type { return true } else { return false } }
+            && text.unicodeScalars.lazy.filter { $0 != " " && $0 != "\n" }.isOnlyEmoji
+    }
+
     var replyMarkup:ReplyMarkupMessageAttribute? {
         for attr in attributes {
             if let attr = attr as? ReplyMarkupMessageAttribute {
@@ -53,23 +59,8 @@ public extension Message {
         return false
     }
     
-    var consumableContent: ConsumableContentMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ConsumableContentMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    var consumableMention: ConsumablePersonalMentionMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ConsumablePersonalMentionMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
+    var consumableContent: ConsumableContentMessageAttribute? { attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first }
+
     var entities:[MessageTextEntity] {
         return self.textEntities?.entities ?? []
     }

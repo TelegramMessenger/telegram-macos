@@ -13,9 +13,6 @@ private let installChatCompactRowsHooksOnce: Void = {
     hooks.chatMenuItems = { message, entry, textLayout, interaction in
         chatMenuItems(for: message, entry: entry, textLayout: textLayout, chatInteraction: interaction)
     }
-    hooks.showChatGallery = { context, message, delegate, parameters, type, chatMode, chatLocation, contextHolder, cachedPeerData, analyticsContext in
-        showChatGallery(context: context, message: message, delegate, parameters, type: type, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder ?? Atomic(value: nil), cachedPeerData: cachedPeerData, analyticsContext: analyticsContext)
-    }
     hooks.openLocationPreview = openLocationPreview(context:map:peer:messageId:)
     hooks.contentSize = { ChatLayoutUtils.contentSize(for: $0, with: $1) }
     hooks.audioMediaKind = { file in
@@ -26,7 +23,6 @@ private let installChatCompactRowsHooksOnce: Void = {
         }
     }
     hooks.activateSticker = { ChatLoomDrawnStickerActions.activate($0) }
-    hooks.bigEmojiMessage = bigEmojiMessage(_:message:)
     hooks.restrictCopyingWhen = restrictCopying(_:message:chatInteraction:isBlocked:)
     hooks.isRichShowMoreExpanded = ChatLoomRichShowMore.isExpanded
     hooks.historyListItem = { ($0 as? ChatLoomHistoryList)?.item(for: $1) }
@@ -51,7 +47,7 @@ private let installChatCompactRowsHooksOnce: Void = {
     hooks.scrambleSymbols = ChatDictationTextEffect.symbols
     hooks.scrambleAllSymbols = ChatDictationTextEffect.allSymbols
     hooks.scrambleDuration = ChatDictationTextEffect.scrambleDuration
-    LoomView.focusedEventRoute = ChatCompactLoomWidgetItem.focusedEventRoute
+    Hosts.current.routeFocusedEvents(ChatCompactLoomWidgetItem.focusedEventRoute)
     ChatCompactRowsHooks.shared = hooks
 }()
 

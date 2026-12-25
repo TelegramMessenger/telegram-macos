@@ -1,5 +1,8 @@
 import importlib.machinery
 import importlib.util
+import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,6 +88,23 @@ class ClosureTests(unittest.TestCase):
         self.assertIn('let portableTargets: Set<String> = ["Client", "Contract"]', text)
         self.assertIn('let portablePackages: Set<String> = ["Loom"]', text)
         self.assertTrue(text.endswith("package.products = offeredProducts\n"))
+
+    @unittest.skipUnless(shutil.which("swift"), "needs swift")
+    def test_manifest_keeps_the_programs_of_its_targets(self):
+        source = """// swift-tools-version:5.6
+import PackageDescription
+let package = Package(name: "Demo", products: [
+    .library(name: "Client", targets: ["Client"]),
+    .executable(name: "Service", targets: ["ServiceRunner"]),
+    .executable(name: "Other", targets: ["OtherRunner"]),
+    .executable(name: "Both", targets: ["ServiceRunner", "OtherRunner"]),
+], targets: [.target(name: "Client"), .executableTarget(name: "ServiceRunner"), .executableTarget(name: "OtherRunner")])
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "Package.swift").write_text(tool.portable_manifest(source, ["Client", "ServiceRunner"], [], []), encoding="utf-8")
+            manifest = json.loads(subprocess.check_output(["swift", "package", "--package-path", folder, "dump-package"]))
+        self.assertEqual([(product["name"], product["targets"]) for product in manifest["products"]], [("Service", ["ServiceRunner"])])
+        self.assertEqual({target["name"] for target in manifest["targets"]}, {"Client", "ServiceRunner"})
 
     def test_manifest_can_read_dependency_kinds(self):
         for version, expected in [("5.5", "5.6"), ("5.6", "5.6"), ("5.9", "5.9"), ("5.10", "5.10")]:

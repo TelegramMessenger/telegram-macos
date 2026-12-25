@@ -75,6 +75,22 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.data(forType: .string), Data("ÿþ\né".utf8))
     }
 
+    func testUTF16ByteOrderMarkGivesTextAndHTMLTheSameUTF8Bytes() throws {
+        let value = "<b>Я👋A</b>"
+        for (marker, encoding) in [(Data([0xFF, 0xFE]), String.Encoding.utf16LittleEndian), (Data([0xFE, 0xFF]), .utf16BigEndian)] {
+            let bytes = marker + (try XCTUnwrap((value + "\0\0").data(using: encoding)))
+            clipboard.copyElsewhere(["text/plain": bytes, "text/html": bytes, "image/png": bytes])
+            for type in [PlatformPasteboardType.string, .html] {
+                XCTAssertEqual(pasteboard.string(forType: type), value)
+                XCTAssertEqual(pasteboard.data(forType: type), Data(value.utf8))
+            }
+            XCTAssertEqual(pasteboard.data(forType: .png), bytes)
+            clipboard.copyElsewhere(["text/html": marker + Data([65]), "text/html;charset=utf-8": Data(value.utf8)])
+            XCTAssertEqual(pasteboard.data(forType: .html), Data(value.utf8))
+            XCTAssertEqual(pasteboard.string(forType: .html), value)
+        }
+    }
+
     func testClipboardPrefersUTF8AndSkipsIncompleteUTF16() {
         clipboard.copyElsewhere(["text/plain;charset=utf-16le": Data([65, 0]), "UTF8_STRING": Data("B".utf8)])
         XCTAssertEqual(pasteboard.string(forType: .string), "B")
@@ -153,13 +169,36 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testFilesFromAFileManager() {
-        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
-        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])
-        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф"])
+        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\nfile:/home/u/c%23d.txt\r\n".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
         XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///home/u/a%20b.txt")
         XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
         XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
         XCTAssertEqual(clipboard.reads, ["text/uri-list"])
+    }
+
+    func testFilesStayWithTheOriginalClipboardDuringPaste() {
+        let uri = "text/uri-list"
+        clipboard.copyElsewhere([uri: Data("file:///home/u/first.txt\r\n".utf8), "text/plain": Data("first".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data("file:///home/u/second.txt\r\n".utf8)]) }
+        let initial = pasteboard.pasteboardItems
+        XCTAssertTrue(initial.isEmpty, "\(initial)")
+        XCTAssertEqual(clipboard.reads, [uri])
+        let next = pasteboard.pasteboardItems
+        XCTAssertEqual(next.map(\.fileURL?.lastPathComponent), ["second.txt"])
+        XCTAssertEqual(next.first?.types, [.fileURL, .fileNames])
+    }
+
+    func testFileFallbackStopsWhenAnotherCopyOffersTheSameFormats() {
+        let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+        clipboard.unavailable = uri
+        clipboard.copyElsewhere([uri: Data(), gnome: Data("copy\nfile:///tmp/first".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere([uri: Data(), gnome: Data("copy\nfile:///tmp/second".utf8)]) }
+        XCTAssertTrue(pasteboard.pasteboardItems.isEmpty)
+        XCTAssertEqual(clipboard.reads, [uri])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/tmp/second"])
+        XCTAssertEqual(clipboard.reads, [uri, uri, gnome])
     }
 
     func testGnomeFilesAreReadWithoutAURIList() {
@@ -167,8 +206,24 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.filePaths, ["/tmp/one", "/tmp/two"])
     }
 
+    func testUnusableURIListFallsBackWithinTheSameCopy() throws {
+        let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+        clipboard.copyElsewhere([uri: Data("file:///tmp/".utf8) + [0xff], gnome: Data("copy\nfile:///tmp/a".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/a"])
+        XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
+        XCTAssertEqual(clipboard.reads, [uri, gnome])
+        clipboard.copyElsewhere([uri: Data(), "text/x-moz-url": try XCTUnwrap("https://telegram.org/\nTitle".data(using: .utf16LittleEndian))])
+        XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/")
+    }
+
+    func testBadFileBytesDoNotRenameOrHideOtherFiles() {
+        let data = Data("file:///tmp/a".utf8) + [0xff] + Data("\r\nfile:///tmp/b\n".utf8)
+        clipboard.copyElsewhere(["text/uri-list": data])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/b"])
+    }
+
     func testUnsafeFileAddressesAreIgnored() {
-        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "javascript:alert(1)", "/etc/passwd", "http://"]
+        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "file:localhost/a", "file:/bad%00", "javascript:alert(1)", "/etc/passwd", "http://"]
         clipboard.copyElsewhere(["text/uri-list": Data(list.joined(separator: "\r\n").utf8)])
         XCTAssertNil(pasteboard.filePaths)
         XCTAssertNil(pasteboard.string(forType: .fileURL))
@@ -408,8 +463,7 @@ private final class FakeClipboard: DesktopClipboardBus {
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
-        if format == unavailable { return nil }
-        let data = contents[format].flatMap { $0.count <= limit ? $0 : nil }
+        let data = format == unavailable ? nil : contents[format].flatMap { $0.count <= limit ? $0 : nil }
         let hook = duringRead
         duringRead = nil
         hook?()

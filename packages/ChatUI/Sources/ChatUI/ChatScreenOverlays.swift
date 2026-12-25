@@ -19,7 +19,7 @@ extension ChatControllerView {
 
     func setThemeSelector(_ slot: LoomViewSlot?) {
         screenHost.slots.show(slot, slot: .overlay, as: .selector)
-        updateLayout(transition: panelTransition(animated: true))
+        movePanels(animated: true)
         syncHistoryInset(inputView.height(for: frame.width))
     }
 

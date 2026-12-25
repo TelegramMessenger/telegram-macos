@@ -61,7 +61,7 @@ final class RecommendationPage: LoomBoundLibrary {
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
                 Analytics.shared.send(AnalyticsEvents.peerInfoRecommendationSelect(kind: kind, selection: .premium), scope: origin.scope)
-                PeerInfoUIHooks.shared.showPremiumBoarding(context, .recommendedChannels, false, origin)
+                context.showPremium(.recommended_channels, analyticsContext: origin)
             } else if let target = PeerId(loomArgument: value) {
                 let selected = Analytics.shared.captureContext(engine: context.engine, peerId: target, inherited: origin)
                 let presentation = selected.beginPresentation()

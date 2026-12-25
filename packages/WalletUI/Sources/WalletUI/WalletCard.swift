@@ -5,13 +5,12 @@ import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
-import PlatformServices
 import FoundationUtils; import Colors
 import InlineStickerLayer
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import SceneEffects
+import InteractiveDiamond
 import WalletContext
 
 @available(macOS 10.15, *)
@@ -20,13 +19,6 @@ enum WalletCardAssets {
     private static let patternLimit = 4
     private static var patterns: [(name: String, image: LoomPixelImage)] = []
     private static var patternCount = 0
-
-    static let shadersRegistered: Bool = {
-        guard LoomShaders.isAvailable,
-              Platform.current.shaderLibraryContains("walletCardTexture", in: .module) else { return false }
-        LoomShaders.register(bundle: .module)
-        return true
-    }()
 
     private static let images: [String: LoomPixelImage] = {
         var images: [String: LoomPixelImage] = [:]
@@ -227,7 +219,7 @@ final class WalletCardSession {
     }
 
     func childDocument() -> LoomChildDocument? {
-        guard WalletCardAssets.shadersRegistered, let document = try? LoomScreenSource.bundled(id: Self.documentName, bundle: .module).bundledDocument() else { return nil }
+        guard LoomShaders.isAvailable, let document = try? LoomScreenSource.bundled(id: Self.documentName, bundle: .module).bundledDocument() else { return nil }
         var context = LoomUIContext(theme: .light, localize: _NSLocalizedString)
         context.libraries = Self.libraries
         let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(WalletCardDiamond.isSupported)], configure: { [weak self] view in

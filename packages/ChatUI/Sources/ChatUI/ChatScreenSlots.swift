@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import InputDataUI
 import LoomCore
 import LoomUI
 
@@ -51,10 +52,6 @@ final class ChatScreenSlots {
         }
     }
 
-    func mountHistoryAccessory(_ control: LoomSplitSlot, above anchor: ObjectIdentifier) {
-        insert(control, slot: .history, silent: true, relativeTo: anchor)
-    }
-
     func silence(_ control: LoomNativeControl, _ silent: Bool) {
         for (slot, list) in members {
             for index in list.indices where list[index].control.view === control.view { members[slot]?[index].silent = silent }
@@ -63,9 +60,8 @@ final class ChatScreenSlots {
     }
 
     func covers(_ point: CGPoint) -> Bool {
-        let sunk = Set((members[.history] ?? []).map { ObjectIdentifier($0.control.view) })
-        return rootView?.subviews.contains { view in
-            (view is LoomView || contains(ObjectIdentifier(view))) && !sunk.contains(ObjectIdentifier(view)) && view.hitTest(point) != nil
+        rootView?.subviews.contains { view in
+            (view is LoomView || contains(ObjectIdentifier(view))) && (view.layer?.zPosition ?? 0) >= 0 && view.hitTest(point) != nil
         } == true
     }
 
@@ -99,8 +95,7 @@ final class ChatScreenSlots {
         forget(control)
         mounted += 1
         if slot == .history {
-            control.view.wantsLayer = true
-            control.view.layer?.zPosition = -1
+            Hosts.current.sink(control.view)
         }
         let member = Member(id: "\(slot.media):\(mounted)", control: control, order: mounted, placement: placement, silent: silent)
         var list = members[slot] ?? []

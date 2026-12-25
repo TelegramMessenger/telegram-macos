@@ -5,7 +5,7 @@ import InAppSettings
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import SwiftSignalKit
 import TelegramTheme
 public final class LoomUIEnvironment {
@@ -110,8 +110,8 @@ public enum LoomScreenSource {
         }
     }
     private final class CachedDocument<Key> { let document: Document; let version: Key; init(_ document: Document, version: Key) { self.document = document; self.version = version } }
-    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> NSCache<NSString, CachedDocument<Key>> {
-        let cache = NSCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
+    private static func documentCache<Key>(_ version: Key.Type, limit: Int) -> PlatformCache<NSString, CachedDocument<Key>> {
+        let cache = PlatformCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
     private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
@@ -167,7 +167,7 @@ public enum LoomScreenSource {
         if origin.isUserChange, resolver.refusesSensitive, !origin.isOfficialSkin { context.libraries = context.libraries.refusingSensitive() }
         return context
     }
-    private static func cache<Key>(_ document: Document, version: Key, in cache: NSCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
+    private static func cache<Key>(_ document: Document, version: Key, in cache: PlatformCache<NSString, CachedDocument<Key>>, key: NSString, bytes: Int, overhead: Int = 0) {
         let cost = bytes * 8 + overhead
         guard cost <= cache.totalCostLimit else { return }
         cache.setObject(CachedDocument(document, version: version), forKey: key, cost: cost)
@@ -447,8 +447,8 @@ public enum LoomScreenCatalog {
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
         guard let root, let bundles = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
         var out: [(String, URL)] = []
-        for bundle in bundles where bundle.pathExtension == "bundle" {
-            let dir = bundle.appendingPathComponent("Contents/Resources/Loom")
+        for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
+            let dir = bundle.appendingPathComponent(bundle.pathExtension == "bundle" ? "Contents/Resources/Loom" : "Loom")
             for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "loomb" {
                 let source = file.deletingPathExtension().appendingPathExtension("loom")
                 out.append((file.deletingPathExtension().lastPathComponent, FileManager.default.fileExists(atPath: source.path) ? source : file))
@@ -459,12 +459,12 @@ public enum LoomScreenCatalog {
 }
 public protocol LoomPageContent: AnyObject {
     func pageLoaded()
-    func pageThemeChanged(_ theme: PresentationTheme)
 }
 public protocol LoomPageSession: LoomPageContent, LoomPageFocusing {
     var swipeBackUsesDistanceThreshold: Bool { get }
     var backTitle: String? { get }
     var pageTheme: PresentationTheme? { get }
+    func pageThemeChanged()
     func pageResized(_ size: NSSize)
     func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition)
     func windowKeyChanged(_ active: Bool)
@@ -693,7 +693,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var searchBand: LoomSearchBand?
     public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.field.isLoading = searchIsLoading } } }
     var searchShown = false
-    var searchAnimationGeneration = 0
     var reportedQuery = ""
     var barButtons: [LoomBarButtonSpec]?
     public var barButtonMenu: ((String) -> Bool)?
@@ -706,7 +705,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var trailingBarFactory: ((LoomScreenController) -> LoomNativeControl?)?
     public var centerBarFactory: ((LoomScreenController) -> LoomEmbeddedScreen?)?
     var sectionsBar: LoomSectionsBar?
-    weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: Window?
+    weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public func finish(_ result: Value) {
         onResult?(result)
@@ -726,7 +725,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if boundState("backKeyPassThroughState")?.isTruthy == true || meta["backKeyPassThrough"]?.isTruthy == true || Self.editsText(in: window) { return .invokeNext }
         return super.backKeyAction()
     }
-    static func editsText(in window: Window?) -> Bool { window?.hasEditableTextResponder == true }
+    static func editsText(in window: HandlerWindow?) -> Bool { window?.hasEditableTextResponder == true }
     open override func escapeKeyAction() -> KeyHandlerResult {
         if popover != nil || (!isModalScreen && hostModal == nil), runKey("escape") { return .invoked }
         if let result = hostedEscape?(), result != .rejected { return result }
@@ -847,11 +846,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override func loadBarSlots() -> NavigationBarSlots {
         loadBarButtons()
         if let sections = makeSectionsBar() {
-            return NavigationBarSlots(center: LoomDocumentModalView.HostedControl(view: sections), trailing: trailingBarFactory?(self))
+            return NavigationBarSlots(center: LoomHostedControl(sections), trailing: trailingBarFactory?(self))
         }
         guard let center = centerBarFactory?(self) else { return NavigationBarSlots(trailing: trailingBarFactory?(self)) }
         center.view.passesThroughUnpainted = true
-        var slots = NavigationBarSlots(center: LoomDocumentModalView.HostedControl(view: center.view), trailing: trailingBarFactory?(self))
+        var slots = NavigationBarSlots(center: LoomHostedControl(center.view), trailing: trailingBarFactory?(self))
         slots.updateCenter = { center.view.runtime.set("navigation", $0) }
         return slots
     }
@@ -861,7 +860,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
         let view = LoomView(document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, layers: viewLayers, trust: trust, startsSources: false, rendersInitially: false, hostTextRegistry: hostTextRegistry)
-        view.adoptBacking(of: hostModal?.modal?.window ?? navigationController?.window)
+        view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
         view.hostedLayerFilter = viewLayerFilter
         if let mediaMeasure { view.mediaMeasure = mediaMeasure }
         if let sounds { view.sounds = sounds }
@@ -876,7 +875,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, !self.isModalScreen, self.hostModal == nil, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
-            self.updateLocalizationAndTheme(theme: appearance.presentation)
+            self.applyAppearance(appearance.presentation)
         }))
         view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
         view.onUpdate = { [weak self] metrics in
@@ -903,8 +902,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         syncScrollElasticity()
         view.scrollElasticity = scrollElasticity
         view.shouldScroll = { [weak self, weak view] event in
-            if (view?.window as? Window)?.inLiveSwiping == true { return false }
-            return self?.pageExternalScroll?(event) != true
+            if (view?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
+            return event.platformEvent.flatMap { self?.pageExternalScroll?($0) } != true
         }
         view.hostedViewsFollowScroll = true
         view.nativesFollowPaintOrder = meta["nativesFollowPaintOrder"]?.isTruthy == true
@@ -1164,7 +1163,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var pageExternalScroll: ((PlatformInputEvent) -> Bool)?
     public var pageClip: LoomPageClip? { didSet { if pageClip != oldValue { applyPageClip() } } }
-    var pageMask: SimpleLayer?
     private var pageWheeling = false
     private var pageScrollObservers: [Int: () -> Void] = [:]
     private var nextPageScrollObserver = 0
@@ -1187,7 +1185,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var isEmbeddedPage = false { didSet { if isEmbeddedPage { barHeight = 0 } } }
     open override func updateContainerContentInsets(_ insets: NSEdgeInsets, transition: ContainedViewLayoutTransition) {
         super.updateContainerContentInsets(insets, transition: transition)
-        sections?.updateInsets(sectionsContainerInsets, transition: transition)
+        sections?.updateInsets(sectionsContainerInsets)
         if contentSectionsBar != nil, isLoaded() {
             sections?.pager.view.frame = sectionsFrame(view.bounds.size)
             layoutContentSectionsBar(view.bounds.size)
@@ -1299,17 +1297,17 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override func firstResponder() -> LoomFocusTarget? {
         if let navigationSession { return navigationSession.firstResponder() }
         if searchShown, let input = searchBand?.field.textInput {
-            if window?.firstResponder === input { return input }
-            if !(ownsResponder(window?.firstResponder) && Self.editsText(in: window)), !Self.isVerticalArrowEvent { return input }
+            if window?.focusTarget === input { return input }
+            if !(ownsResponder(window?.focusTarget) && Self.editsText(in: window)), !Self.isVerticalArrowEvent { return input }
         }
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
         guard let loomView, let first = loomView.firstTextInputResponder() else { return super.firstResponder() }
-        if let current = window?.firstResponder, current !== loomView, window?.hasFocus(in: loomView) == true { return current }
+        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true { return current }
         return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
         guard let id = document.meta["typeFocus"]?.asString, let loomView, let target = loomView.textInputResponder(id: id) else { return nil }
-        let current = window?.firstResponder
+        let current = window?.focusTarget
         return ownsResponder(current) && (Self.editsText(in: window) || Self.isVerticalArrowEvent) ? current : target
     }
     private func ownsResponder(_ responder: LoomFocusTarget?) -> Bool {
@@ -1360,7 +1358,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {
         guard let theme = (theme as? PresentationTheme).map({ navigationSession?.pageTheme ?? $0 }) else { return }
-        defer { pageSession?.pageThemeChanged(theme) }
+        defer { navigationSession?.pageThemeChanged() }
         let language = appAppearance.language
         if appliedTheme === theme, appliedLanguage === language, loomView != nil { return }
         let languageChanged = appliedLanguage !== language
@@ -1394,7 +1392,7 @@ extension LoomScreenController {
     public func pageScrollWheel(with event: PlatformInputEvent) {
         guard !pageWheeling else { return }
         pageWheeling = true
-        if let view = loomView, let scroll = pageScrollElement { view.scrollWheel(with: event, scrolling: scroll) }
+        if let view = loomView, let scroll = pageScrollElement { view.scroll(event, in: scroll) }
         else { loomView?.deliver(event) }
         pageWheeling = false
     }

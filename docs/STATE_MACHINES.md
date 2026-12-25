@@ -312,7 +312,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/TelegramCallsCore/CallState.swift). It needs only TelegramCore, so the portable client uses the same rules. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the rules are the same on every system. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -335,7 +335,7 @@ Several side flags and objects also encode lifecycle:
 |---|---|---|---|
 | init, outgoing | – | presentation `.waiting`; subscribe to `callSessionManager.callState` | `PCallSession.swift:549-551, 631-644` |
 | init, incoming 1:1 | – | `.ringing`; subscribe to session state | `:549-551, 631-644` |
-| init, incoming conference invite | – | `conferenceInvitationStates` follows the invite message: `.ringing`, `.terminated` when it is taken back, and missed after 90 s. The portable client rings with the same signal through `ConferenceInvitation` | `:585-629` |
+| init, incoming conference invite | – | `conferenceInvitationStates` follows the invite message: `.ringing`, `.terminated` when it is taken back, and missed after 90 s. | `:585-629` |
 | init (any) | – | Register the new session synchronously on main. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift) |
 | `acceptCallSession` + mic granted, 1:1 | ringing | `callSessionManager.accept` → `accepting` → presentation `.connecting(nil)` | `:668-689, 691-708, 855-857` |
 | `acceptCallSession` + mic granted, conference invite | ringing | dispose the message subscription, set `isAcceptingIncomingConference = true`, **republish `.ringing`**, start the conference join | `:671-684, 909-913, 924-1046` |
@@ -357,7 +357,7 @@ Several side flags and objects also encode lifecycle:
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
 - `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
-- Tests: `packages/TelegramCallsCore/Tests/TelegramCallsCoreTests/CallToneTests.swift`.
+- Tests: `packages/TelegramCallsCore/Tests/CallRulesTests/CallToneTests.swift`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
 
 #### CALL-M2. App call registry and screen ownership
@@ -394,7 +394,7 @@ Files:
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
 #### CALL-M3. `GroupCallSession`: join lifecycle
-File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCall.swift`
+File: `packages/TelegramCallsCore/Sources/CallSessions/PresentationGroupCall.swift`
 
 **States.**
 - `InternalState` is `requesting`, `active(GroupCallInfo)` (scheduled or not) or `established(info, connectionMode, …, localSsrc)` (`:570-585`).
@@ -519,7 +519,7 @@ Evidence:
 
 Also clear `upgradedConferenceCall` once the conference is `.ready`.
 
-**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `TelegramCallsCoreTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
+**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `CallRulesTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
 
 
 #### CALL-B2. Push-to-talk on Space keeps the mic open if Space is released outside the call window
@@ -554,7 +554,7 @@ The same thing happens for the global custom key when Input Monitoring permissio
 #### CALL-B3. PTT release during a network reconnect is dropped, so the mic stays open after reconnect
 **Impact: Medium–High.** Hot mic, triggered by a network flap. **Status: FIXED.**
 
-**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `TelegramCallsCore/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
+**Fix.** The push-to-talk reducer is now `pushToTalkTransition` in `CallRules/PushToTalkTransition.swift`. A key release re-mutes and clears the active flag in any network state; a press and a toggle still act only while connected. `GroupCallController` applies its result. Regression test: `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic`.
 
 Evidence:
 1. The PTT reducer is rebuilt on every `(state, isMuted, canBeRemoved)` emission and captures `state.networkState` (`GroupCallController.swift:2136, 2160`).
@@ -771,7 +771,7 @@ A listener of a large call gets one-second parts: Ogg Opus with a map of speaker
 
 Live streams (`GroupCallStreamPlayer`) still hand their MP4 slices to the FFmpeg player of telegram-ios in the app; only the part header is read in Swift.
 
-Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`.
+Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadcast cases of `GroupCallTests`. On Linux `CallPartsProcessTests` sends parts to the real helper process; build [our FFmpeg](../core-xprojects/calls/README.md#only-ffmpeg) first, then run `swift test --package-path packages/CallsMediaIsolation`.
 
 ## Media playback and recording
 
@@ -843,7 +843,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
 
 #### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativeEnvironment.swift`, `HLSNativePartStore.swift`, `HLSNativePlayerSource.swift`, `HLSNativePlaylistLoader.swift`, and `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift`.
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
 
 **States**
 - **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
@@ -861,7 +861,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 #### Decoder range reads shared by Gallery and Stories
 
-[Gallery video](../packages/GalleryUI/Sources/GalleryUI/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
+[Gallery video](../packages/GalleryUI/Sources/GalleryPlayer/NativeMediaPlayer.swift) and [prerecorded Stories](../packages/StoriesUI/Sources/StoriesUI/StoryLayoutView.swift) use `MediaPlayer`. When the resource size is known, `IsolatedMediaFrameSource` opens a range-reader stream in the decoder service. Stories use this path for the selected rendition. The [RTMP group-call player](../packages/TelegramCallsCore/Sources/TelegramCallsCore/GroupCallStreamPlayer.swift) also reaches the callback through its chunk reader. RTC renders frames from the call engine.
 
 | From state | Event | Guard | To state | Effect |
 | --- | --- | --- | --- | --- |
@@ -884,7 +884,7 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 **Files:**
 - `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`.
-- Gallery wrappers: `packages/GalleryUI/Sources/GalleryUI/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryUI/ChunkedNativeMediaPlayer.swift`.
+- Gallery wrappers: `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift` and `packages/GalleryUI/Sources/GalleryPlayer/ChunkedNativeMediaPlayer.swift`.
 - UI mirror: `packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`.
 
 **States**
@@ -1272,7 +1272,7 @@ Scope: `packages/ChatMessageContent/Sources/EmojiAnimations`, the clipped-avatar
 | Active request | Subscriber disposes or catalog changes | Dispose previous resource observations and fetches |
 | Any | `cleanup()` or deinit | Serialize on the resource queue, stop subscriptions and requests, clear bytes and timers, and suppress teardown payload emissions |
 
-Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/portable-client/README.md#engine-for-the-repositorys-packages)). Without it only the three caches are built and tested.
+Tests: `swift test --package-path packages/ChatMessageContent --filter EmojiAnimationsTests`. On Linux, `TELEGRAM_ENGINE` adds the configuration and sticker pack tests ([README](../tools/engine/README.md#stage)). Without it only the three caches are built and tested.
 
 ### Clipped-avatar cache retention
 
@@ -1366,7 +1366,9 @@ Chat open (`EntertainmentViewController.prepareForPresentation`) prepares only t
 | Rebuilding | Timer fires before the first transition | Hidden | Release again; work queued for after the rebuild is dropped |
 | Any | Deinit | — | Invalidate the lifecycle, dispose subscriptions |
 
-Tests: `python3 tools/tests/entertainment-panel-release/run.py --scratch <directory>` (the real `EmojiesDataLifecycle.swift` and `PanelDataRelease.swift`, and source guards on the three controllers: release after 5 minutes hidden, none while shown or while the host is on screen, scroll and pack restore, the unread dot across a release, GIF restore waiting for content and cancelled by a user scroll, no sticker activity offscreen or from transition scrolls). In the app: the emoji panel lab's `release` scenario, with `-PerfLabPanel stickers` or `gifs` for the other panels (`docs/perflab/README.md`).
+Code: `packages/EntertainmentUI/Sources/PickerLifecycle` needs only LoomCore and builds on Linux and Windows. It holds `EmojiesDataLifecycle`, the callbacks of the panel's tabs during a swipe (`EntertainmentSectionsLifecycle`), the loading plan of the emoji catalog (`PanelCatalogLoading`), and where a pack tab scrolls and when a scroll sends the activity (`StickerViewport`). The documents `entertainment.picker.data-lifecycle`, `entertainment.pager.lifecycle`, `entertainment.picker.loading` and `entertainment.stickers.viewport` decide; `PickerLifecycleHost.swift` hands them over on the Mac.
+
+Tests: `LOOM_PORTABLE=1 swift test --package-path packages/EntertainmentUI --filter PickerLifecycleTests` on a Mac, `tools/test-linux-parsers PickerLifecycleTests` on Linux and Windows. They run these four documents: release after 5 minutes hidden, none while the panel or its host is on screen, callbacks after the first transition of a rebuild, no activity offscreen or from transition scrolls, and the tab callbacks of finished, interrupted and hidden swipes.
 
 ### Story viewer image cache
 
@@ -1431,7 +1433,7 @@ Invariants that the code relies on:
   `!forwardMessages.isEmpty && !forwardMessageIds.isEmpty` (`ChatInputAccessoryLoom.swift:503`), but `slowModeMultipleLocked`
   (`CPIS:974-996`) and the paid-stars count (`ChatInputView.swift:2265`) read the stale array until the loader re-emits.
 - I5 All composer fields are scoped to `chatLocation` (peer + thread): they are persisted per `(peerId, threadId)`
-  (`CI:1632-1666`) and loaded once per controller (`CC:8974-8993`, `take(1)`). **Violated by CHAT-B2.**
+  (`CI:1632-1666`), loaded when the chat opens (`CC:8974-8993`, `take(1)`) and read again as in the draft table below. **Violated by CHAT-B2.**
 - I6 `state == .editing` ⇒ the send path edits instead of sending, except when I2's suggest mode is set (`CC:5136-5151`).
 
 Transition table:
@@ -1447,11 +1449,24 @@ Transition table:
 | Dismiss suggest panel | SuggestX | Normal, `editState` cleared too | `ChatInputAccessoryLoom.swift:474-478` |
 | Forward into chat | any | +forward (`hideSendersName` kept if ids non-empty) | `CI:1258-1263`, `CI:1868-1871`, `CIS:588-589` |
 | Dismiss forward panel / "forward to another chat" | +forward | ids `[]`, hide flags and `forwardMessages` kept | `ChatInputAccessoryLoom.swift:464-466`, `:652-654`, `CIS:598-600` |
-| Send succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
+| Send of the field's text or the forward succeeded (next history transaction) | Normal/Editing | Normal, clears input/reply/forward/effect/suggest/edit | `CC:4761-4801` |
+| Send without the field's text (voice, file, poll, location, bot command, inline result) | Normal/Editing | text, forward and an edit with text kept, and a new offer with the text unless the send took it (photos, polls, location); reply/effect, an empty edit and a suggested edit cleared; a stored step is not replaced | `ChatController+SendingActions.swift` |
 | Edit submitted (immediate path) | Editing | Normal | `CC:4914-4936` |
 | Start recording | Normal | Recording (after async permission + 0.1 s) | `CC:4547-4747` |
 | Enter selection | Normal | Selecting | `CC:13254-13256` |
 | Location change (topic switch) | any | **same composer state under new location** | `CC:8577-8636`, `CPIS:1767` |
+
+The stored draft can also change on another device. `DraftSaves` answers one question for writing and reading: does the field (text,
+formatting, reply, new suggested post) differ from the draft that was last loaded, stored or taken. It also remembers that the field
+holds a draft taken from another device while the chat is open (`isTaken`), unless this Mac stored
+the same text last; loading a draft or any change of the field resets that.
+
+| Event | Field equals the last draft | Field differs, or a message left this chat after the last save |
+|---|---|---|
+| Window becomes active, page returns on screen | Read the stored draft and show it, write nothing | Active window: store the field. Page: keep the field |
+| Window loses focus, chat closes, topic switch, quit | Store the local part (scroll, pins, forward), keep the stored draft | Store the field |
+| Stored draft was cleared on another device | `isTaken`, or a reply without text: empty the field. Any other text, also in an open send window: keep it and store it again on that activation | As in the rows above |
+| Stored draft arrives during an edit, forward, send, open send window or in another topic | Not taken, read again on the next activation | Not taken |
 
 #### CHAT-M2. Send gate and post-send cleanup (implicit lock)
 
@@ -1467,6 +1482,9 @@ bumped whenever any send-relevant field changes (`CI:396-398`, `chatHasSameDefer
 
 Transitions: send → `nextTransaction.set(afterSentTransition)` (`CC:5193`, or immediately for scheduled `CC:5191`) →
 next history transaction executes it (`CC:10663`) or `emptyHandler` does (`CC:5165`) → Idle.
+A bot command first clears a typed `/` command, and an inline result clears its query. A shared contact and the auto-delete
+timer store no step. A sticker runs a stored step first. Sent now, it also sends a waiting forward and the text, unless an edit
+is open: then it goes alone and the forward stays. Scheduled, it runs its step at once and sends neither.
 
 No reachable defect found here beyond notes: `TransactionHandler.execute()` runs the handler while holding a non-reentrant
 `OSSpinLock`, so any synchronous `set(handler:)` from inside `afterSentTransition`'s observers would deadlock (not
@@ -2069,9 +2087,9 @@ Invariants:
   4. A delta is applied without touching the installed app or the downloaded path:
      - the downloaded bytes (at most 256 MB) are read once into memory. An EdDSA host verifies that buffer directly with its old key, and a legacy DSA host uses Sparkle's check through a private pipe (`/dev/fd/<n>`). Its SHA-256 is taken from the same buffer, and the helper gets the same buffer through another pipe. The old-macOS Ed25519 verifier uses an unlinked temporary descriptor; normal delta selection already requires macOS 10.15 or later;
      - the installed app is cloned into the private folder (`clonefile`/`copyfile` without following links), and the clone must have the delta's base code-directory hash, the bundle structure and a strict signature with the designated requirement;
-     - `Contents/Helpers/TelegramUpdateDelta` applies it. It is a separate C executable with no entitlements, never the app binary, and it takes no paths: `posix_spawn` hands it the delta on descriptor 3, the folder holding the clone on 4 and an empty output folder on 5 (`POSIX_SPAWN_CLOEXEC_DEFAULT`, empty environment), with the SHA-256 and the app's name as arguments;
+     - `Contents/Helpers/TelegramUpdateDelta` applies it. It is a separate executable with no entitlements (parsing in Swift, sandbox and file calls in C), never the app binary, and it takes no paths: `posix_spawn` hands it the delta on descriptor 3, the folder holding the clone on 4 and an empty output folder on 5 (`POSIX_SPAWN_CLOEXEC_DEFAULT`, empty environment), with the SHA-256 and the app's name as arguments;
      - the helper sets its own limits (300 s CPU, 1 GB per file, no core files), enters a deny-default sandbox (reads only the two folders, writes only the output folder; no network, exec, sysctl or Mach lookups such as securityd), and watches its memory footprint (1.5 GB) and the output's size (2 GB over the source). A folder it can't measure stops it;
-     - it reads the whole delta into memory and checks the SHA-256 before parsing anything, then parses only that copy: the xar header and table of contents itself (zlib and libxml2, no document types), each entry's data straight from the in-memory heap (bzip2, zlib or stored) against the archived and extracted checksums, and bsdiff patches in memory. libxar isn't used, and no file is read twice;
+     - it reads the whole delta into memory and checks the SHA-256 before parsing anything, then parses only that copy with the portable `UpdateDelta` module (`packages/BoundedInflate`): the xar header and table of contents (a strict XML reader, no document types), each entry's data straight from the in-memory heap (bzip2, zlib or stored) against the archived and extracted checksums, and bsdiff patches, written to a temporary file in parts of 1 MB. libxar isn't used, and no file is read twice;
      - entry paths must be relative without `.`/`..` and never pass through a link or file; entries must be files, folders or symlinks, unique, and never under a link (except the delete-only children of a folder that became a link, which are skipped), without xattrs, ACLs or BSD flags; base64 names are decoded before these checks; extracted files are 0755 or 0644, folders 0755, and `mod-permissions` may only set 0755 or 0644 (0755 on folders), so nothing can hide part of the tree; the helper writes every file, folder and link itself, relative to parent folders it opened by walking each path with `O_NOFOLLOW` from the app folders it holds, so a link swapped into the path is refused rather than followed; the source and result must match the delta's tree hashes;
      - the updater kills a helper still running after 600 s (SIGTERM, SIGKILL 2 s later), reaps it before cleanup and keeps at most 64 KB of its output;
      - the result is moved into the empty update folder and gets checks 4–6 of U6.
@@ -2877,7 +2895,7 @@ Each instance reads the device key at most once per operation (an unavailable re
 | Older unprotected v3 copied back over a newer protected one | Same device key | Opens without the passcode; closed by step 2, which rotates the database key on every passcode set or change, so an old envelope then holds only the previous key |
 | `finishRotation` (owner, verified credentials, previous present) | | Reseal the current 48 bytes only, keeping the flags: `beginRotation` already cleared rotation requested, so it is set afterwards only if a passcode change requested a rotation during this one |
 
-`decrypt` returns the optional `previousKey`/`previousSalt`. `status` is evaluated afresh on every call and distinguishes ok (the held credentials open the envelope, or no passcode protects it and no journal is undecided), wrongPasscode, recoveryPending (undecided journal, neither candidate opened), deviceKeyUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged and damaged (unreadable or missing envelope, invalid journal, candidates with different keys, an unprotected envelope that fails its MAC). The cold-start screen and the share extension show terminal initial statuses before the passcode field and, after a failed attempt, shake only for wrongPasscode/recoveryPending. A deviceKeyUnavailable status enters the quiet recovery window described below. An initial ok, or ok after a failed attempt, runs the same path as Try Again: apply the default credentials, then launch if `status` is ok, `hasPasscode` is NO and `decrypt` succeeds (the share extension also requires the legacy account passcode when one is set); otherwise the passcode field is shown. Unavailable offers automatic recovery and a delayed calm waiting panel with Try Again; damaged offers Try Again immediately; missing (which also suggests restoring the previous login keychain), mismatch and a damaged key item explain and leave the existing Log out. The in-app lock screen checks `status` off the main thread before verifying a code and shows the same panel. Credentials an instance already verified (the KEK cached for the exact envelope bytes) keep opening the envelope while the device key is unavailable, so a running app needs no new passcode; the running lock screen retains the pending check while its recovery panel is visible and resumes that check after automatic recovery or Try Again. The cold-start flow resets to default credentials on retry, so a protected profile asks for the passcode again. `accountsMetadataEncryptionWithPath:` returns HMAC-SHA256(device key, `telegram.accounts-metadata.v1`) and the first 16 bytes of HMAC-SHA256(device key, `telegram.accounts-metadata.salt.v1`) without creating the key; the app opens AccountManager with it (see below).
+`decrypt` returns the optional `previousKey`/`previousSalt`. `status` is evaluated afresh on every call and distinguishes ok (the held credentials open the envelope, or no passcode protects it and no journal is undecided), wrongPasscode, recoveryPending (undecided journal, neither candidate opened), deviceKeyUnavailable, deviceKeyMissing, deviceKeyMismatch, deviceKeyDamaged and damaged (unreadable or missing envelope, invalid journal, candidates with different keys, an unprotected envelope that fails its MAC). The cold-start screen and the share extension show terminal initial statuses before the passcode field and, after a failed attempt, shake only for wrongPasscode/recoveryPending. A deviceKeyUnavailable status enters the quiet recovery window described below. An initial ok, or ok after a failed attempt, runs the same path as Try Again: apply the default credentials, then launch if `status` is ok, `hasPasscode` is NO and `decrypt` succeeds (the share extension also requires the legacy account passcode when one is set); otherwise the passcode field is shown. Unavailable offers automatic recovery and a delayed calm waiting panel with Try Again; damaged offers Try Again immediately; missing (which also suggests restoring the previous login keychain), mismatch and a damaged key item explain and leave the existing Log out. The in-app lock screen checks `status` off the main thread before verifying a code and shows the same panel. Credentials an instance already verified (the KEK cached for the exact envelope bytes) keep opening the envelope while the device key is unavailable, so a running app needs no new passcode; the running lock screen retains the pending check while its recovery panel is visible and resumes that check after automatic recovery or Try Again. The cold-start flow resets to default credentials on retry, so a protected profile asks for the passcode again. `accountsMetadataEncryption(withPath:status:)` returns HMAC-SHA256(device key, `telegram.accounts-metadata.v1`) and the first 16 bytes of HMAC-SHA256(device key, `telegram.accounts-metadata.salt.v1`) without creating the key; the app opens AccountManager with it (see below).
 
 The public default key is never a user passcode: every unlock surface rejects it before verification. Its derived key is public, so the process caches it per exact envelope bytes; a protected envelope (header byte 12) never runs the default-key derivation, which keeps `AppEncryptionParameters(path:)`, `hasPasscode()` and the AccountManager access-challenge resolver free of PBKDF2. A verified unlock hands its instance to the app (`adoptCredentials(from:)`) instead of deriving again, and the in-app lock screen verifies off the main thread. A first database key may be generated beside an `accounts-metadata` directory (it holds no data encrypted with this key), never beside `account-*` data.
 
@@ -2904,7 +2922,7 @@ Nonempty legacy passcode metadata is preserved until the wrapper is protected an
 
 The Keychain marker binds the pending envelope digest. The original and pending files never store passcodes. The runtime encryption object retains derived credentials bound to exact envelope bytes and a verified migration candidate when needed, rather than the user’s passphrase. Legacy SHA-512 material is retained only while needed to finish migration of a legacy encrypted key; modern profiles retain none. Wrong credentials invalidate prior authorization; every access rereads and authenticates the authoritative envelope. An unavailable transaction marker defers recovery: either verified candidate opens the database read-only, another change is refused, and `hasPasscode` stays true; committed and aborted candidates invalidate the corresponding stale credentials once the marker is readable. AccountManager reconciles its lock metadata from the recovered envelope after a restart. File staging is flushed with `F_FULLFSYNC` (falling back to `fsync`) before rename, and the directory after rename. This is a crash-recovery protocol, not a guarantee against storage hardware failure. Downgrading to an app that only understands the legacy envelope is unsupported after migration. The directory guard makes the known old startup code refuse access instead of replacing the database key; the separate v2 file remains intact. The regression runner compiles that old implementation and checks the behavior.
 
-Regression tests: `submodules/BuildConfig/Tests/AppEncryptionParametersTests.swift` (every case runs without a provider and again, in `DeviceBoundAppEncryptionParametersTests`, with an in-memory device key) and `python3 tools/tests/passcode-database-transaction/run.py`. `python3 tools/tests/database-security/run.py` also kills real fixture processes before/after credential commit and races independent writers, with v2 and with v3 envelopes. `python3 tools/tests/passcode-integration/run.py` runs the hooks against v3 through the app's `readDatabaseDeviceKey` with an in-memory keychain and checks its query attributes, the login-keychain fallback and its access list, and the status mapping. `python3 tools/tests/database-security/keychain-acl-probe.py --write-login-keychain` is an opt-in probe (not run by any suite) that creates one throwaway login-keychain item through the real provider from an ad-hoc signed app bundle, reads it from its sibling `TelegramShare.appex` and deletes it; run it only while at the Mac, since a wrong access list shows a prompt. Tests use synthetic profiles and an in-memory credential store, never an existing user's keys.
+Regression tests: `submodules/BuildConfig/Tests/AppEncryptionParametersTests.swift` (every case runs without a provider and again, in `DeviceBoundAppEncryptionParametersTests`, with an in-memory device key), `DatabaseKeyCompatibilityTests.swift` beside it (also outside the Mac: files written by the earlier Objective-C module still open, and damaged ones are refused) and `python3 tools/tests/passcode-database-transaction/run.py`. `python3 tools/tests/database-security/run.py` also kills real fixture processes before/after credential commit and races independent writers, with v2 and with v3 envelopes. `python3 tools/tests/passcode-integration/run.py` runs the hooks against v3 through the app's `readDatabaseDeviceKey` with an in-memory keychain and checks its query attributes, the login-keychain fallback and its access list, and the status mapping. `python3 tools/tests/database-security/keychain-acl-probe.py --write-login-keychain` is an opt-in probe (not run by any suite) that creates one throwaway login-keychain item through the real provider from an ad-hoc signed app bundle, reads it from its sibling `TelegramShare.appex` and deletes it; run it only while at the Mac, since a wrong access list shows a prompt. Tests use synthetic profiles and an in-memory credential store, never an existing user's keys.
 
 ### Device-key retry recovery
 
@@ -2947,7 +2965,7 @@ Regressions: `DeviceKeyRecoveryTests` uses a controlled clock to verify the exac
 
 `Telegram-Mac/account/DatabaseKeyRotation.swift` (Telegram and TelegramShare; the launch check, migration and finisher are not compiled into the Share extension), the decisions and the cold-start flow in `AccountManagerSetup.swift` (`accountsMetadataAccess`, `databaseEnvelopeVerifiesDeviceKey`, `databaseKeyAfterUnlock`, `ColdStartLaunchFlow`), and `AppDelegate.launchInterface`/`launchAfterUnlock`. Every `ValueBoxEncryptionParameters` built from the envelope goes through `databaseEncryptionParameters`, which carries the envelope's previous key and salt as `previous` (launch, Share extension, `SharedAccountContext`, `DeveloperAppResetBackupStore`, Developer > Reset App), and the assistant storage is configured with the previous key while one exists. An owner `SqliteValueBox` handed keys that do not open its database recreates it, so no path hands Postbox a key that has not been shown to open the database or does not come with the right `previous`.
 
-Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the device-derived key (`accountsMetadataEncryptionWithPath:`, never creating the device key). Before AccountManager exists, both databases are probed (`SqliteValueBox.probeDatabaseKeyState`; without the key the probe uses a random key, so an encrypted database shows as unreadable):
+Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the device-derived key (`accountsMetadataEncryption(withPath:status:)`, never creating the device key). Before AccountManager exists, both databases are probed (`SqliteValueBox.probeDatabaseKeyState`; without the key the probe uses a random key, so an encrypted database shows as unreadable):
 
 | Device key | Probes (both databases) | Access |
 |---|---|---|
@@ -2959,7 +2977,7 @@ Accounts metadata (`accounts-metadata/db` and `guard_db`) is encrypted with the 
 | unavailable / missing / damaged | every state missing or plaintext | Open without a key |
 | unavailable / missing / damaged | anything else | Blocked: deviceKeyUnavailable (Try Again) / deviceKeyMissing (Log out) / deviceKeyDamaged (Log out) |
 
-`AppEncryptionStatusDatabaseUnavailable` is never returned by BuildConfig; the app uses it for these launch blocks. While blocked, the main app constructs no AccountManager and shows the cold-start screen with that status and the default theme; Try Again re-probes, and once access is allowed it opens AccountManager and continues as an ordinary cold start (passcode field, or launch). A blocked metadata step never reads the envelope. The Share extension opens AccountManager with `AccountManager.openReadOnly` and the same key (it never writes or deletes, `removeDatabaseOnError: false`); while blocked, or when `openReadOnly` returns nil, it shows the status (databaseUnavailable for nil) with Try Again or Cancel. A profile whose device key is created later in a launch (first v3 migration) opens metadata in plaintext for that launch and encrypts it at the next one. Downgrading to a build from before this encryption makes that build's owner AccountManager find an encrypted database it cannot read and recreate it: settings stored in accounts metadata are lost, the account records survive in `atomic-state`.
+`AppEncryptionStatus.databaseUnavailable` is never returned by BuildConfig; the app uses it for these launch blocks. While blocked, the main app constructs no AccountManager and shows the cold-start screen with that status and the default theme; Try Again re-probes, and once access is allowed it opens AccountManager and continues as an ordinary cold start (passcode field, or launch). A blocked metadata step never reads the envelope. The Share extension opens AccountManager with `AccountManager.openReadOnly` and the same key (it never writes or deletes, `removeDatabaseOnError: false`); while blocked, or when `openReadOnly` returns nil, it shows the status (databaseUnavailable for nil) with Try Again or Cancel. A profile whose device key is created later in a launch (first v3 migration) opens metadata in plaintext for that launch and encrypts it at the next one. Downgrading to a build from before this encryption makes that build's owner AccountManager find an encrypted database it cannot read and recreate it: settings stored in accounts metadata are lost, the account records survive in `atomic-state`.
 
 `SqliteValueBox.probeDatabaseKeyCodes` never writes and reads without waiting for the owner. Plaintext is a read of the main file alone (`immutable=1`); a key is first checked by page 1's HMAC on a one-page copy (`cipher_integrity_check`), then by a read of the main file alone. When one of these fails while a non-empty `db_sqlite-wal` sits beside the file, a read-only connection that sees the WAL confirms it: page 1 failing its HMAC (torn by a crash) with that key, the main file failing after page 1 passed (a crash mid-checkpoint wrote page 1 and not the pages after it) with that key, and, only once every candidate is unreadable, without a key (a plaintext database left so). A wrong key fails every page's HMAC wherever the page is read from, so none of these lets it through; a transient result of the confirmation is reported as unavailable.
 
@@ -3114,7 +3132,7 @@ The canvas is the AppKit text-input client. It owns the marked range and selecti
 | Composing | Insert committed text or unmark | Input client completes the run | Editing | Finish with the resulting text and release the original snapshot. |
 | Composing | Undo or document replacement | A different model is installed | Editing | End marked state and load the replacement model. |
 
-[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
+[Canvas text-input callbacks](../packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentEditor%2BTextInput.swift) · [Modal key handling](../packages/ChatUI/Sources/ChatUI/RichTextEditorWindowController.swift)
 
 ### Quote selection and reply
 
@@ -3192,7 +3210,7 @@ The row owns local attachment URLs, media layout and parameters. The controller 
 | Any | Request already cached | Answer from the bounded cache, off main |
 | Any | Request already waiting | Add the completion to it; the helper gets it once |
 | Any | Input poisoned, or its language or key in backoff | Answer nil without asking the helper |
-| Helper starting | First connection, before `resume()` | `CodeHighlightService.run()` has checked its sandbox and loaded `grammars.dat`. `code_highlight_bootstrap_drop()` frees every reference to the bootstrap port and logs `CodeHighlightService: bootstrap dropped=1`; later mach-service lookups fail. Each process serves one connection and exits with it, so a relaunched helper drops it again |
+| Helper starting | First connection, before `resume()` | `CodeHighlightService.run()` has checked its sandbox and loaded `grammars.dat`. `helper_bootstrap_drop()` frees every reference to the bootstrap port and logs `CodeHighlightService: bootstrap dropped=1`; later mach-service lookups fail. Each process serves one connection and exits with it, so a relaunched helper drops it again |
 | Waiting | Valid spans | Cache them, clear the key's backoff, answer every waiting completion |
 | Waiting | `timeLimitExceeded` (0.75 s) | Poison the key at once: persisted hash, never tried again for this build |
 | Waiting | `connectionLost` | Back off; a second loss on the same key within 300 s poisons it |
@@ -3244,6 +3262,23 @@ Invariants: at most 2 frames in flight on at most 3 slots; a slot is copied on t
 | Saving | Another save | Saving; the answer of the older one is `ignored` |
 | Any open state | Another choice | Same state; answers of older choices are no longer current |
 | Any open state | Close | Closed; only the first close reports back, and later answers are `ignored` |
+
+### Steps of the drawing canvas
+
+`CanvasEditing` in the same target owns what is drawn, the chosen tool, the selection and the history. `EditImageCanvasSession` keeps one and publishes it after each change. A step stores the canvas as it was before the change, without the text that is being typed. At most 100 steps are kept, and a new step drops the redone ones.
+
+| State | Event | Transition |
+|---|---|---|
+| Idle | Stroke, or an element is added, changed, moved to the front or deleted, or everything is cleared | Idle, one step |
+| Idle | Color or size of the selected element, not final | Continuous change, one step |
+| Continuous change | Color or size | Same step; the final value returns to Idle |
+| Continuous change | The color picker opens or closes, or the eyedropper opens | Idle; the next value is a new step |
+| Idle | Color without a selected element that has one, or size without a selected element | The setting of the tool changes, no step |
+| Idle | Undo or redo | The stored canvas; the selection stays while its element exists |
+| Idle | A text is added or opened | Typing; undo, redo and Delete are refused |
+| Typing | Text, color, size or style | Typing, no step |
+| Typing | Commit | Idle; one step if the text changed, and an empty text is removed |
+| Typing | Cancel | Idle; the text returns to what it was, a new one is removed |
 
 ## Isolated image wallpaper preparation
 
@@ -3496,22 +3531,6 @@ The focused regressions reproduced the original failures. The final checks passe
 
 Call-state observation can still start after TelegramCore has removed a short-lived call context. The late-observer path in `CallSessionManagerContext.callState` waits for a future context by ID. The terminal-before-subscribe interleaving has not been replayed in the running app. Group-call creation and live receipt assignment were also outside this pass.
 
-## Portable media playback
-
-[PlaybackSession](../tools/portable-client/Hosts/MediaPlayback/PlaybackSession.swift) owns one decoder ID. A lease keeps its helper alive. The transport can carry a queued `open` into a new process after revoking its lease, so `releaseDecoder` closes the ID even when the lease is gone.
-
-| State | Event | Transition and effects |
-|---|---|---|
-| Idle or ready | Open | Close any previous ID. Take a fresh ID and lease and start opening. |
-| Opening | Another open, frames or sound request | Join the same open. On success, deliver metadata and resume waiting requests. On failure, release the decoder and return nil. |
-| Opening or decoding | Missing range | Wait for the source. Consume each read once. Only the matching ID and live lease may receive bytes. |
-| Opening | Successful reply or range callback after lease loss | Retire the old ID and retry the open once with a fresh lease. A rejected open or a second loss ends the request. |
-| Decoding | Failure, replacement or lease loss | Join an open in progress, use the replacement or start one. Retry the original frames or sound request once, discarding any obsolete bytes. |
-| Any | Close or deinit | Enter closed before callbacks. Release the ID and finish all open waiters and pending source reads with nil. |
-| Closed | Late reply, source callback or new request | Send no more work. Ignore consumed callbacks and fail outstanding transport requests as their replies arrive. |
-
-Each request completes at most once. A recovery open shares the request's single retry. [PlaybackSessionTests](../tools/portable-client/Hosts/ClientAppTests/PlaybackSessionTests.swift) exercise these transitions on the isolated transport.
-
 ## Isolated media
 
 Rounds 2–3 migrate the main MediaPlayer source, chunk readers, direct resource playback, scrub previews, WebM renderer, software GIF frame manager, and downloaded-media thumbnail callers.
@@ -3587,14 +3606,16 @@ Since [#760](https://github.com/TelegramMessenger/telegram-macos/issues/760), `M
 | Step parked | `supply` with the same offset and no more bytes than asked | Continue where the decoder stopped. Another offset or a longer reply is refused; missing bytes are a failed read. |
 | Step parked | `close` | Wake the thread with a failed read, wait for it, and return the decoder's memory and place. |
 | Stream (helper) | 16 frames not released | Answer `busy`. Releases travel with the next read or seek, or alone after 50 ms without one. |
+| Film (FFmpeg helper) | The next picture needs more memory than is free | Close the decoder, give back everything it reserved, keep the picture's time and place in the file, and answer `busy`. The next read reserves the full amount in one step, opens the decoder at the key picture before that place and goes on with that picture; one read skips at most 16 large pictures. A film whose place a seek can't find again keeps its decoder and its memory while it waits: an MPEG transport stream, an MP4 of several pieces out of order, a film that begins before zero. |
+| Film (FFmpeg helper) | A film whose pictures were converted to 4:2:0 ends | Close the decoder and give back everything it reserved. A seek and a read open it again. Any other film and a transport stream keep their memory until they are closed. |
 | Stream (client) | A step is running | No second one starts. Closing waits for its answer, then sends `close`; the stream's place is free once that is acknowledged. |
 | Stream (client) | A read was delivered | Decode one answer ahead, for video and for sound files up to 64 KiB. A seek or a lost helper discards it. |
 | Stream (client) | Its request crashed the helper or exceeded the time limit | Fail as poisoned, record the file and stop every other stream of the same file from reopening. |
-| Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. |
+| Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. An open that is answered `busy` is asked again after 100 ms and is no attempt. |
 | Client | The active helper is lost and the standby is warm | Swap them, move the streams over and warm the other one. |
 | Client | A reply has a wrong shape, an unknown status, an invalid surface or values out of range | Fail that stream as an invalid reply and close its decoder. |
 
-Tests: MediaDecodeClientTests (scripted and hostile helpers), MediaDecodeHelperTests (the real decoder over the transport), MediaDecodeMessagesTests, and the signed harness in `packages/PlatformMac/Harness/IsolatedXPC`, which kills both helpers while a video plays.
+Tests: MediaDecodeClientTests (scripted and hostile helpers), MediaDecodeHelperTests (the real decoder over the transport), MediaDecodeFilmsTogetherTests (films that share the helper's memory), MediaDecodeMessagesTests, and the signed harness in `packages/PlatformMac/Harness/IsolatedXPC`, which kills both helpers while a video plays.
 
 
 ### Media-c round 2 review follow-up
@@ -3973,7 +3994,7 @@ These are lab-only transitions shared by the unchanged beta and isolated inputs.
 | Owner reserves output surfaces | Pool allocation or frame lease | Draw on the owner's headroom first; the owner is charged max(headroom, surfaces in use). Only surfaces beyond the headroom compete for the shared budget, so every admitted stream can always hold six frames. Unused headroom counts as pending for the resident-memory check. Releasing working memory releases the headroom. |
 | Stream admission | Client prepare or service open | Both the client admissions and the service stream budget keep 4 of the 64 slots for audio; video and thumbnails stop at 60. |
 | Client read | Service or reader reports `busy` | Prefetch, read-ahead, frame-source tracks and chunk readers retry with jittered exponential backoff (1–2 ms doubling to 32 ms), resetting on the next non-busy result. Generation, close and failure checks are unchanged. |
-| `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens with jittered backoff from 10 ms to 200 ms for at most 10 s. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
+| `IsolatedVideoSource.open` | Open requested | Build the file input (identity included) once on a worker, then retry `busy` opens and a `busy` first read with jittered backoff from 10 ms to 200 ms for at most 10 s together. The owner's cancellation check (GIF generation, frame manager deinit, released WebM renderer) runs before every attempt and after open and first read; a cancelled open closes its stream and completes once with nil. |
 | File input identity | Same file opened again | Reuse the content SHA-256 identity from a 64-entry LRU keyed by device, inode, size, mtime and ctime. The identity is stored only when the file's stat signature is unchanged after hashing; any change misses the cache and rehashes. |
 
 Measurements with the review harnesses (Apple Silicon, H.264 fixtures, six streams holding six frames): hardware working reservation per stream 720p 32.0 → 5.8 MiB, 1080p 65.8 → 10.0 MiB, against measured helper footprints of 5.6 and 10.3 MiB including output frames; software reservations are unchanged. A refused open costs 0.06–0.07 ms CPU and 2 input reads instead of 0.8–3.4 ms and 3 reads (480p–1080p). The budget simulation now admits 27 hardware 720p streams and grants 135 of 135 output surfaces, instead of 13 streams with 1 of 65 surfaces. Regressions: `MediaDecodeResourcesTests` (headroom, shrink/growth refusal, audio slots) and `MediaDecodeAdmissionTests` (backoff bounds, starved prefetch and read-ahead retry counts, pre-probe refusal and hardware shrink on the H.264 fixture). Hardware-to-software runtime fallback growth has no fixture; it is covered only by the budget refusal test.

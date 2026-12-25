@@ -500,7 +500,7 @@ videoEditorThumbnailTimes uses CMTime to spread samples across a clip and avoid 
 
 AvatarVideoFrameSequence selects input frames and output timestamps for a trimmed video. Tests should be able to exercise that schedule without an AV writer.
 
-**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoExport.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarVideoExport.swift)
+**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/FrameSequence/AvatarVideoExport.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/FrameSequence/AvatarVideoExport.swift)
 
 **Acceptance criteria**
 
@@ -514,7 +514,7 @@ AvatarVideoFrameSequence selects input frames and output timestamps for a trimme
 
 VideoSourceOutput exposes Metal textures for bi-planar and BGRA frames. Consumers that only need layout, mirroring and frame dimensions should not require a GPU.
 
-**Files** [`packages/CallVideoLayer/Sources/VideoSource.swift`](../packages/CallVideoLayer/Sources/VideoSource.swift), [`packages/CallVideoLayer/Sources/MetalVideoRenderView.swift`](../packages/CallVideoLayer/Sources/MetalVideoRenderView.swift)
+**Files** [`packages/CallVideoLayer/Sources/CallVideoStream.swift`](../packages/CallVideoLayer/Sources/CallVideoStream.swift), [`packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift`](../packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift)
 
 **Acceptance criteria**
 

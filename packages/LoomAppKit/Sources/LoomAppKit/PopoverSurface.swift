@@ -1,8 +1,6 @@
 import AppKit
 
 public final class PopoverSurface {
-    public enum Motion { case classic, reveal, bottomRight }
-
     private static let keys = ["popoverOpacity", "popoverPosition", "popoverScale", "popoverBounds", "popoverX", "popoverWidth"]
     private let host: LoomHost
     private let shadow = LoomMenuShadowLayer(radius: 4, opacity: 0.3)
@@ -45,7 +43,7 @@ public final class PopoverSurface {
         if tinted { layer?.backgroundColor = background }
     }
 
-    public func appear(_ motion: Motion, from source: CGRect, of owner: LoomHost, completion: @escaping (Bool) -> Void) {
+    public func appear(_ motion: PopoverMotion, from source: CGRect, of owner: LoomHost, completion: @escaping (Bool) -> Void) {
         guard let view = host.appKitView, let owner = owner.appKitView, let layer, let parent = view.superview else { return completion(true) }
         let (frame, size) = (view.frame, view.frame.size)
         if motion == .bottomRight {

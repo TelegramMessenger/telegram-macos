@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import XCTest
 @testable import QrStudioUI
 
@@ -6,8 +7,8 @@ final class QrStudioGiftGradientTests: XCTestCase {
     private let inner = QrStudioColor(rgb: 0x8fb4ff)
     private let outer = QrStudioColor(rgb: 0x1b2a55)
 
-    private func pixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-        let data = try XCTUnwrap(image.dataProvider?.data) as Data
+    private func pixel(_ image: LoomPixelImage, _ x: Int, _ y: Int) throws -> [Int] {
+        let data = try XCTUnwrap(image.qrStudioTestBytes)
         let row = x * 4 + y * image.bytesPerRow
         return [Int(data[row + 2]), Int(data[row + 1]), Int(data[row])]
     }

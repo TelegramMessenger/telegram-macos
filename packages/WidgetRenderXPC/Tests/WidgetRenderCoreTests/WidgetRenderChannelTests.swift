@@ -3,11 +3,9 @@ import WidgetRenderContract
 import XCTest
 
 final class WidgetRenderChannelTests: XCTestCase {
-    private final class Surface {}
-
     private final class Client: WidgetRenderClientXPC {
-        var received: [(Int, Surface)] = []
-        func surface(_ slot: Int, surface: Surface) { received.append((slot, surface)) }
+        var received: [(Int, PlatformFrameSurface)] = []
+        func surface(_ slot: Int, surface: PlatformFrameSurface) { received.append((slot, surface)) }
         func menu(_ data: Data, reply: @escaping (Int) -> Void) { reply(data.first.map(Int.init) ?? -1) }
         func preparedMessage(_ payload: Data, sourceBytes: Int) { XCTFail() }
         func diag(_ kind: String, detail: String) { XCTFail() }
@@ -18,7 +16,7 @@ final class WidgetRenderChannelTests: XCTestCase {
     }
 
     func testOnlyACompleteSlotWithOneMatchingSurfaceIsDelivered() {
-        let helpers = HeadlessIsolatedHelpers(), surface = Surface(), client = Client()
+        let helpers = HeadlessIsolatedHelpers(), surface = StageTestFrame(1, 1), client = Client()
         let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
         let channels = WidgetServiceHelper.channels { service }
         let done = expectation(description: "menu reply")
@@ -27,8 +25,8 @@ final class WidgetRenderChannelTests: XCTestCase {
                 guard role == .renderer else { return nil }
                 return IsolatedChannel.Handlers(onMessage: { message in
                     XCTAssertEqual(message.kind, 3)
-                    let remote = WidgetRenderClientChannel<Surface>(channel)
-                    WidgetRenderClientChannel<NSObject>(channel).surface(1, surface: NSObject())
+                    let remote = WidgetRenderClientChannel(channel)
+                    channel.send(4, Data([1, 0, 0, 0]), attachments: IsolatedAttachments(surfaces: [NSObject()]))
                     channel.send(4, Data(repeating: 0, count: 4))
                     channel.send(4, Data(repeating: 0, count: 5), attachments: IsolatedAttachments(surfaces: [surface]))
                     remote.surface(2, surface: surface)

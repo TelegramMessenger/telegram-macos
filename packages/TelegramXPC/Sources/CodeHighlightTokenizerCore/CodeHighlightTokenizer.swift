@@ -22,6 +22,11 @@ public final class CodeHighlightTokenizer {
         let result = try? tokenizer.tokenize(bytes, language: language)
         lock.unlock()
         guard let result, let spans = HighlightSpans(result.tokens, result.list, bytes), CodeHighlightLimits.validate(words: spans.words, count: spans.words.count / 3, code: code) else { return nil }
-        return Data(spans.words.flatMap { word in (0 ..< 4).map { UInt8(truncatingIfNeeded: word >> UInt32($0 * 8)) } })
+        var reply: [UInt8] = []
+        reply.reserveCapacity(spans.words.count * 4)
+        for word in spans.words {
+            for shift: UInt32 in [0, 8, 16, 24] { reply.append(UInt8(truncatingIfNeeded: word >> shift)) }
+        }
+        return Data(reply)
     }
 }

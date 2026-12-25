@@ -14,7 +14,7 @@ final class ImageDecodePDFPageMatchTests: XCTestCase {
     }
 
     private struct Tree: ImageDecodePDFReader {
-        typealias Value = ImageDecodePDFValue<Node, [Value0], Body>
+        typealias Value = ImageDecodePDFValue<Node, [Value0], Body, Data>
         struct Value0 { let value: () -> Value? }
 
         func identity(_ dictionary: Node) -> UInt { UInt(bitPattern: ObjectIdentifier(dictionary).hashValue) }
@@ -24,8 +24,11 @@ final class ImageDecodePDFPageMatchTests: XCTestCase {
         func forEach(_ dictionary: Node, _ body: (String, Value?) -> Void) { dictionary.entries.forEach { body($0.0, $0.1) } }
         func value(_ dictionary: Node, _ key: String) -> Value? { dictionary.entries.first { $0.0 == key }?.1 }
         func value(_ list: [Value0], _ index: Int) -> Value? { list[index].value() }
+        func bytes(_ text: Data) -> Data? { text }
         func dictionary(_ stream: Body) -> Node? { stream.dictionary }
         func rawContent(_ stream: Body) -> (content: Data, count: Int)? { stream.bytes.map { ($0, $0.count) } }
+        func imageContent(_ stream: Body) -> Data? { nil }
+        func measure(_ content: Data, offset: Int, limit: Int) -> (length: Int, consumed: Int, complete: Bool) { (0, 0, false) }
         func integer(_ dictionary: Node, _ key: String) -> Int? {
             guard case let .integer(value)? = value(dictionary, key) else { return nil }
             return value

@@ -1,0 +1,337 @@
+import Foundation
+import XCTest
+@testable import PlatformServices
+
+final class PortableMovieWriterTests: XCTestCase {
+    private final class Shot: PlatformVideoBuffer {
+        let frame: PlatformVideoFrame
+        let time: PlatformVideoTime
+        var presentationTime: Double { time.seconds }
+
+        init(_ frame: PlatformVideoFrame, _ time: PlatformVideoTime) { (self.frame, self.time) = (frame, time) }
+    }
+
+    private final class Encoder: PlatformH264Encoder {
+        let configuration: PlatformH264EncoderConfiguration
+        var frames: [PlatformVideoFrame] = []
+        var isInvalidated = false
+        var holds = 0
+        var holdsAfter = 0
+        var profile: UInt8 = 0x64
+        var isStuck = false
+        var failsAt = Int.max
+        var drops: Set<Int> = []
+        private var held: [(index: Int, time: Int64, completion: (PlatformH264Output) -> Void)] = []
+
+        init(_ configuration: PlatformH264EncoderConfiguration) { self.configuration = configuration }
+
+        func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformVideoBuffer? { sampleBuffer as? Shot }
+
+        func encode(_ buffer: PlatformVideoBuffer, completion: @escaping (PlatformH264Output) -> Void) -> Bool {
+            guard let shot = buffer as? Shot, let time = shot.time.ticks(in: configuration.timescale) else { return false }
+            held.append((frames.count, time, completion))
+            frames.append(shot.frame)
+            if !isStuck, held.count > (frames.count > holdsAfter ? holds : 0) { release() }
+            return true
+        }
+
+        func finish() { if !isStuck { release() } }
+        func invalidate() { isInvalidated = true }
+
+        func release(_ count: Int = .max) {
+            let first = Array(held.prefix(count)), group = first.count > 2 ? [first[0], first[first.count - 1]] + first[1 ..< first.count - 1] : first
+            held.removeFirst(first.count)
+            var configuration = PortableMovieWriterTests.configuration
+            configuration[1] = profile
+            for frame in group {
+                if frame.index >= failsAt { frame.completion(.failed); continue }
+                if drops.contains(frame.index) { frame.completion(.dropped); continue }
+                frame.completion(.frame(PlatformH264Frame(data: Data([0, 0, 0, 1, UInt8(truncatingIfNeeded: frame.index)] + [UInt8](repeating: 7, count: frame.index % 2)), decoderConfiguration: configuration,
+                                                          presentationTime: frame.time, duration: nil, isKeyFrame: frame.index == 0)))
+            }
+        }
+    }
+
+    private final class Sounds: PlatformAACEncoder {
+        let primingFrames: Int64 = 1024
+        private let rate: Double
+        private var frames = 0.0
+        private var packets: Int64 = 0
+
+        init(_ configuration: PlatformAACEncoderConfiguration) { rate = Double(configuration.outputSampleRate) }
+
+        func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformAudioBuffer? { PlatformAudioSampleBuffer(sampleBuffer) }
+
+        func encode(_ buffer: PlatformAudioBuffer) -> [Data]? {
+            frames += Double(buffer.frameCount) * rate / buffer.sampleRate
+            return take(Int64(frames / 1024))
+        }
+
+        func finish() -> [Data]? { frames > 0 ? take(Int64((frames / 1024).rounded(.up)) + 1) : [] }
+
+        private func take(_ count: Int64) -> [Data] {
+            defer { packets = max(packets, count) }
+            return (packets ..< max(packets, count)).map { Data(repeating: 0x21, count: 2 + Int($0 % 3)) }
+        }
+    }
+
+    private static let configuration = Data([1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 1, 0xac, 0xb2, 1, 0, 4, 0x68, 0xeb, 0xec, 0xb2])
+    private var url = URL(fileURLWithPath: "")
+    private var encoder: Encoder?
+    private var asked: PlatformAACEncoderConfiguration?
+    private var prepare: (Encoder) -> Void = { _ in }
+
+    override func setUp() { url = FileManager.default.temporaryDirectory.appendingPathComponent("movie-\(UUID().uuidString).mp4") }
+    override func tearDown() { try? FileManager.default.removeItem(at: url) }
+
+    private func writer(_ format: PlatformMovieFormat) -> PortableMovieWriter? {
+        PortableMovieWriter(url, format, PlatformMovieEncoders(
+            picture: { configuration in
+                let encoder = Encoder(configuration)
+                self.prepare(encoder)
+                self.encoder = encoder
+                return encoder
+            },
+            sound: {
+                self.asked = $0
+                return Sounds($0)
+            },
+            sample: { Shot($0, $1) }))
+    }
+
+    private func frame(_ width: Int = 64, _ height: Int = 48, turn: PlatformVideoFrame.Turn = .none) throws -> PlatformVideoFrame {
+        var planes = [UInt8](repeating: 16, count: PlatformVideoFrame.bytes(width: width, height: height))
+        planes[0] = 235
+        return try XCTUnwrap(PlatformVideoFrame(width: width, height: height, look: .init(turn: turn), planes: planes))
+    }
+
+    private func time(_ ticks: Int64, _ scale: Int32 = 600) throws -> PlatformVideoTime { try XCTUnwrap(PlatformVideoTime(ticks: ticks, timescale: scale)) }
+
+    private func finish(_ writer: PortableMovieWriter, at end: PlatformVideoTime) -> Bool {
+        let done = expectation(description: "finished")
+        var result = false
+        writer.finish(at: end) {
+            result = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+        return result
+    }
+
+    private func append(_ body: () -> PlatformMovieAnswer) -> PlatformMovieAnswer {
+        for _ in 0 ..< 2000 {
+            let answer = body()
+            guard case .skipped = answer else { return answer }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+        return .skipped
+    }
+
+    private func tone(_ frames: Int, channels: Int) -> [UInt8] {
+        (0 ..< frames).flatMap { index in (0 ..< channels).flatMap { channel -> [UInt8] in
+            let sample = UInt16(bitPattern: Int16(sin(Double(index) * (channel == 0 ? 0.06 : 0.12)) * 9000))
+            return [UInt8(truncatingIfNeeded: sample), UInt8(sample >> 8)]
+        } }
+    }
+
+    private func movie() throws -> Boxes { Boxes([UInt8](try Data(contentsOf: url))) }
+
+    private func length(_ track: Boxes) -> Int { track.table("elst", width: 3).reduce(0) { $0 + $1[0] } }
+
+    func testUnevenFramesKeepTheirTimesAndTheLastOneLastsUntilTheEnd() throws {
+        let format = PlatformMovieFormat(width: 64, height: 48, look: .init(), videoKilobits: 700), times: [Int64] = [0, 20, 25, 300, 310]
+        prepare = { $0.profile = 66 }
+        let writer = try XCTUnwrap(self.writer(format))
+        for ticks in times { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(ticks)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(900)))
+        let track = try XCTUnwrap(try movie().tracks.first)
+        XCTAssertEqual(try movie().tracks.count, 1)
+        XCTAssertEqual(try track.samples().map { $0.decoded + $0.delay }, times.map { $0 * 150 })
+        XCTAssertEqual(length(track), 1500)
+        XCTAssertEqual(encoder?.configuration.bitRate, 700_000)
+    }
+
+    func testReorderedFramesAreShownInOrder() throws {
+        prepare = { $0.holds = 4 }
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for index in 0 ..< 43 { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(860)))
+        let file = try movie(), samples = try XCTUnwrap(file.tracks.first).samples()
+        XCTAssertEqual(samples.count, 43)
+        XCTAssertTrue(samples.contains { $0.delay > 0 })
+        let shown = samples.sorted { $0.decoded + $0.delay < $1.decoded + $1.delay }
+        XCTAssertEqual(shown.map { file.bytes[$0.position + 4] }, (0 ..< 43).map(UInt8.init))
+        let first = try XCTUnwrap(shown.first)
+        XCTAssertEqual(shown.map { $0.decoded + $0.delay - first.decoded - first.delay }, (0 ..< 43).map { $0 * 3000 })
+        XCTAssertEqual(length(try XCTUnwrap(file.tracks.first)), 1434, accuracy: 1)
+    }
+
+    func testAnEncoderThatStartsToReorderLateIsWritten() throws {
+        prepare = { ($0.holds, $0.holdsAfter) = (4, 20) }
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for index in 0 ..< 40 { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(800)))
+        let file = try movie(), shown = try XCTUnwrap(file.tracks.first).samples().sorted { $0.decoded + $0.delay < $1.decoded + $1.delay }
+        XCTAssertEqual(shown.map { file.bytes[$0.position + 4] }, (0 ..< 40).map(UInt8.init))
+        XCTAssertEqual(length(try XCTUnwrap(file.tracks.first)), 1334, accuracy: 1)
+    }
+
+    func testAFrameAtTheTimeOfTheLastOneIsLeftOut() throws {
+        prepare = { $0.profile = 66 }
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for ticks: Int64 in [0, 235, 23_520_000, 23_520_100, 47_040_000] { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(ticks, 705_600_000)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(60)))
+        XCTAssertEqual(encoder?.frames.count, 3)
+        XCTAssertEqual(try XCTUnwrap(try movie().tracks.first).samples().map { $0.decoded + $0.delay }, [0, 3000, 6000])
+    }
+
+    func testStereoSoundKeepsItsChannelsBitRateAndLength() throws {
+        let format = PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 44_100, audioKilobits: 128, soundChannels: 2, expectedSeconds: 2)
+        let writer = try XCTUnwrap(self.writer(format))
+        for index in 0 ..< 60 {
+            XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written)
+            XCTAssertEqual(append { writer.append(sound: tone(1470, channels: 2)) }, .written)
+        }
+        XCTAssertTrue(finish(writer, at: try time(1200)))
+        XCTAssertEqual(asked, PlatformAACEncoderConfiguration(outputSampleRate: 44_100, outputChannels: 2, bitRate: 128_000))
+        let file = try movie()
+        XCTAssertEqual(file.tracks.count, 2)
+        XCTAssertEqual(file.names, ["ftyp", "moov", "free", "free", "mdat"])
+        for track in file.tracks { XCTAssertEqual(length(track), 2000) }
+        XCTAssertEqual(try file.tracks[1].samples().count, 88)
+    }
+
+    func testARateWithoutAnEncoderIsConverted() throws {
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 16_000)))
+        XCTAssertEqual(append { writer.append(try! frame(), at: try! time(0)) }, .written)
+        for _ in 0 ..< 10 { XCTAssertEqual(append { writer.append(sound: tone(1600, channels: 1)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(600)))
+        XCTAssertEqual(asked?.outputSampleRate, 48_000)
+        for track in try movie().tracks { XCTAssertEqual(length(track), 1000) }
+    }
+
+    func testSoundThatIsLongerThanThePicturesEndsWithThem() throws {
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 48_000)))
+        XCTAssertEqual(append { writer.append(try! frame(), at: try! time(0)) }, .written)
+        for _ in 0 ..< 10 { XCTAssertEqual(append { writer.append(sound: tone(9600, channels: 1)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(300)))
+        for track in try movie().tracks { XCTAssertEqual(length(track), 500) }
+    }
+
+    func testAFilmWithoutSoundInASoundFormatHasOneTrack() throws {
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 48_000)))
+        XCTAssertEqual(append { writer.append(try! frame(), at: try! time(0)) }, .written)
+        XCTAssertTrue(finish(writer, at: try time(300)))
+        XCTAssertEqual(try movie().tracks.count, 1)
+    }
+
+    func testALongRecordingPutsItsHeaderAtTheEnd() throws {
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init()))), shown = try frame()
+        for index in 0 ..< 9000 {
+            let ticks = Int64(index) * 20 + Int64(index % 2)
+            XCTAssertEqual(append { writer.append(shown, at: try! time(ticks)) }, .written)
+        }
+        XCTAssertTrue(finish(writer, at: try time(180_000)))
+        let file = try movie()
+        XCTAssertEqual(file.names.last, "moov")
+        XCTAssertEqual(try XCTUnwrap(file.tracks.first).samples().count, 9000)
+        XCTAssertEqual(length(try XCTUnwrap(file.tracks.first)), 300_000)
+    }
+
+    func testTurnedCameraFramesAreStoredUpright() throws {
+        for (turn, size, corner) in [(PlatformVideoFrame.Turn.quarter, (48, 64), 47), (.half, (64, 48), 64 * 48 - 1), (.threeQuarters, (48, 64), 48 * 63)] {
+            let source = try frame(turn: turn), writer = try XCTUnwrap(self.writer(PlatformMovieFormat(source)))
+            XCTAssertEqual(append { writer.append(source, at: try! time(0)) }, .written)
+            let stored = try XCTUnwrap(encoder?.frames.first)
+            XCTAssertEqual([stored.width, stored.height, stored.planes.firstIndex(of: 235)], [size.0, size.1, corner])
+            XCTAssertEqual(stored.look, PlatformVideoFrame.Look())
+            writer.cancel()
+        }
+    }
+
+    func testDroppedFramesLeaveTheOthersInPlace() throws {
+        prepare = { ($0.drops, $0.profile) = ([2, 3], 66) }
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for index in 0 ..< 6 { XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written) }
+        XCTAssertTrue(finish(writer, at: try time(120)))
+        XCTAssertEqual(try XCTUnwrap(try movie().tracks.first).samples().map { $0.decoded + $0.delay }, [0, 1, 4, 5].map { $0 * 3000 })
+    }
+
+    func testABusyEncoderIsNotFloodedAndASlowStartIsWaitedFor() throws {
+        prepare = { $0.isStuck = true }
+        let stuck = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init()))), shown = try frame()
+        for index in 0 ..< 4 { XCTAssertEqual(stuck.append(shown, at: try time(Int64(index))), .written) }
+        XCTAssertEqual(stuck.append(shown, at: try time(4)), .skipped)
+        encoder?.release(1)
+        XCTAssertEqual(stuck.append(shown, at: try time(4)), .written)
+        for _ in 0 ..< 100 {
+            XCTAssertEqual(stuck.append(shown, at: try time(5)), .skipped)
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+        stuck.cancel()
+        prepare = { $0.holds = 20 }
+        let slow = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for index in 0 ..< 30 { XCTAssertEqual(append { slow.append(shown, at: try! time(Int64(index) * 20)) }, .written) }
+        XCTAssertTrue(finish(slow, at: try time(600)))
+        XCTAssertEqual(try XCTUnwrap(try movie().tracks.first).samples().count, 30)
+    }
+
+    func testAFailedOrCancelledFilmLeavesNoFile() throws {
+        prepare = { $0.failsAt = 30 }
+        let shown = try frame(), failing = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for index in 0 ..< 31 { _ = append { failing.append(shown, at: try! time(Int64(index) * 20)) } }
+        XCTAssertEqual(append { failing.append(shown, at: try! time(620)) }, .failed)
+        XCTAssertFalse(finish(failing, at: try time(700)))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        prepare = { _ in }
+        let cancelled = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        for index in 0 ..< 40 { XCTAssertEqual(append { cancelled.append(shown, at: try! time(Int64(index) * 20)) }, .written) }
+        cancelled.cancel()
+        XCTAssertEqual(encoder?.isInvalidated, true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(cancelled.append(shown, at: try time(900)), .failed)
+        XCTAssertFalse(finish(cancelled, at: try time(900)))
+        var forgotten = self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init()))
+        for index in 0 ..< 40 { XCTAssertEqual(append { forgotten!.append(shown, at: try! time(Int64(index) * 20)) }, .written) }
+        forgotten = nil
+        for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: url.path) { Thread.sleep(forTimeInterval: 0.01) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testACancelledFilmDoesNotRemoveAFileThatItNeverOpened() throws {
+        try Data([1, 2, 3]).write(to: url)
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        writer.cancel()
+        XCTAssertEqual(try Data(contentsOf: url), Data([1, 2, 3]))
+    }
+
+    func testFormatsThatNoEncoderTakesAreRefused() throws {
+        XCTAssertNil(writer(PlatformMovieFormat(width: 63, height: 48, look: .init())))
+        XCTAssertNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 48_000, soundChannels: 3)))
+        XCTAssertNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 0)))
+        XCTAssertNil(PortableMovieWriter(url, PlatformMovieFormat(width: 64, height: 48, look: .init()), PlatformMovieEncoders(picture: { _ in nil }, sound: { _ in nil }, sample: { Shot($0, $1) })))
+        XCTAssertNotNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), videoKilobits: .max)))
+        XCTAssertEqual(encoder?.configuration.bitRate, 50_000_000)
+        let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init())))
+        XCTAssertEqual(writer.append(try frame(128, 48), at: try time(0)), .failed)
+        XCTAssertFalse(finish(writer, at: try time(20)))
+    }
+
+    func testAnEditedFilmIsExportedToAFile() throws {
+        let movies = FixtureMovies(), done = expectation(description: "exported")
+        let encoders = PlatformMovieEncoders(picture: { Encoder($0) }, sound: { Sounds($0) }, sample: { Shot($0, $1) })
+        let editing = PortableMediaEditing.fixture(movies) { PortableMovieWriter($0, $1, encoders) }
+        movies.movies["clip"] = FixtureMovies.Movie(frames: 10, size: (64, 48), sounds: [(48_000, 2, 1, { index, channel in Float(sin(Double(index) * 0.05)) * (channel == 0 ? 0.5 : 0.25) })])
+        let clip = try XCTUnwrap(editing.trimmedVideo(url: FixtureMovies.url("clip"), start: 0.2, end: 0.7, includeAudio: true))
+        var written = false
+        let export = editing.transcode(clip, to: url, videoBitRate: 500_000, audio: PlatformAACEncoderConfiguration(outputSampleRate: 44_100, outputChannels: 2, bitRate: 128_000)) {
+            written = $0
+            done.fulfill()
+        }
+        withExtendedLifetime(export) { wait(for: [done], timeout: 20) }
+        XCTAssertTrue(written)
+        let tracks = try movie().tracks
+        XCTAssertEqual(tracks.count, 2)
+        for track in tracks { XCTAssertEqual(length(track), 500, accuracy: 1) }
+    }
+}

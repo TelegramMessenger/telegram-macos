@@ -1,8 +1,9 @@
-import AppKit
+import Foundation
 import XCTest
+import LoomCore
 import LoomUI
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import LoomSignalBridge; import PlatformServices; import Colors
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -14,11 +15,11 @@ final class ChatLoomBubbleImagesTests: XCTestCase {
 
     private let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16))
 
-    private func image(_ gray: CGFloat = 1, size: CGSize = CGSize(width: 16, height: 16)) throws -> CGImage {
+    private func image(_ gray: CGFloat = 1, size: CGSize = CGSize(width: 16, height: 16)) throws -> LoomPixelImage {
         try makeChatTestImage(size, gray: gray)
     }
 
-    private func resource(cached: CGImage? = nil, full: Bool = true, fetches: Counter? = nil) -> ChatLoomImageResource {
+    private func resource(cached: LoomPixelImage? = nil, full: Bool = true, fetches: Counter? = nil) -> ChatLoomImageResource {
         let fetch: (() -> Disposable)? = fetches.map { counter in
             {
                 counter.started += 1
@@ -90,32 +91,5 @@ final class ChatLoomBubbleImagesTests: XCTestCase {
         XCTAssertFalse(LoomImageNames.isWatched("chatreplythumb:4"))
         XCTAssertTrue(tight.request(name: "chatreplythumb:5", resource: resource(cached: cached)))
         tight.release("chatreplythumb:5")
-    }
-
-    func testImageMapUniquePrefixesLookupAndKeep() throws {
-        let first = ChatLoomImageMap(prefix: "slotTest", unique: true)
-        let second = ChatLoomImageMap(prefix: "slotTest", unique: true)
-        let iconA = try image(size: CGSize(width: 4, height: 4))
-        let iconB = try image(size: CGSize(width: 6, height: 6))
-
-        XCTAssertEqual(first.name("icon", nil), "")
-        let keyA = first.name("icon", iconA)
-        let keyB = first.name("badge", iconB)
-        let keyOther = second.name("icon", iconA)
-        XCTAssertTrue(first.handles(keyA) && first.handles(keyB) && !first.handles(keyOther) && second.handles(keyOther))
-        XCTAssertNotEqual(keyA, keyOther)
-
-        var loaded: CGImage?
-        var animated = true
-        XCTAssertNil(first.loadImage(keyA, size: CGSize(width: 4, height: 4), scale: 1) { loaded = $0; animated = $1 })
-        XCTAssertTrue(loaded === iconA && !animated)
-
-        first.keep([keyB])
-        var pruned: CGImage? = iconA
-        _ = first.loadImage(keyA, size: .zero, scale: 1) { image, _ in pruned = image }
-        XCTAssertNil(pruned)
-        var retained: CGImage?
-        _ = first.loadImage(keyB, size: .zero, scale: 1) { image, _ in retained = image }
-        XCTAssertTrue(retained === iconB)
     }
 }

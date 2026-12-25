@@ -25,8 +25,8 @@ package enum ChatDictationPunctuation {
     private static let key = "kChatDictationAutomaticPunctuation"
 
     package static var automatic: Bool {
-        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+        get { UserDefaults.settings.object(forKey: key) as? Bool ?? true }
+        set { UserDefaults.settings.set(newValue, forKey: key) }
     }
 }
 
@@ -291,7 +291,7 @@ package enum ChatDictationEngineFactory {
         return ChatInputDictationText.resolveLanguage([selection], preferred: systemPreferences, supported: supportedIdentifiers)
     }
 
-    package static var systemPreferences: [String] { Locale.preferredLanguages + [Locale.current.identifier] }
+    package static var systemPreferences: [String] { SystemLanguage.preferredLanguages + [SystemLanguage.formats.identifier] }
 
     package static func automaticPreferences(chatLanguage: String?, suggestedLanguages: [String] = []) -> [String] {
         return suggestedLanguages + ChatInputDictationText.preferences(chatLanguage: chatLanguage, system: systemPreferences)

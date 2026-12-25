@@ -11,11 +11,13 @@ public protocol PlatformServicing: AnyObject {
     var audio: PlatformAudio { get }
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer?
     var speech: PlatformSpeech { get }
+    var callSound: PlatformCallSound { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView?
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage?
-    func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap?
+    func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost?
+    func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
@@ -27,9 +29,10 @@ public protocol PlatformServicing: AnyObject {
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
-    var mediaFiles: PlatformMediaFiles { get }
+    var mediaFiles: PlatformMediaFiles? { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
+    var screenSharing: PlatformScreenSharing? { get }
     var captureDevices: PlatformCaptureDevices { get }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession?
     var location: PlatformLocation { get }
@@ -48,19 +51,18 @@ public protocol PlatformServicing: AnyObject {
     var formulaFonts: PlatformFormulaFonts { get }
     var textStyles: PlatformTextStyles { get }
     var compositor: PlatformCompositor { get }
-    func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool
     var pictures: PlatformPictures { get }
     func tiffData(_ nativeImage: AnyObject) -> Data?
     func image(_ nativeImage: AnyObject) -> PlatformImage?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data?
-    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data?
+    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int?) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data?
     func nativeImage(_ image: PlatformImage) -> AnyObject?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
-    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
+    func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage?
     func distanceString(meters: Double) -> String
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
     func makeVideoTransfer() -> PlatformVideoTransfer?
@@ -70,13 +72,13 @@ public protocol PlatformServicing: AnyObject {
     var sampleBuffers: (any PlatformSampleBuffers)? { get }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
-    @discardableResult func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
     var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
+    var systemProxy: PlatformSystemProxy { get }
     var power: PlatformPower { get }
     var memoryPressure: PlatformMemoryPressure { get }
     var searchIndex: PlatformSearchIndex { get }
@@ -90,24 +92,16 @@ public protocol PlatformServicing: AnyObject {
     var processUsage: PlatformProcessUsage { get }
     var modelPreview: PlatformModelPreview? { get }
     var codeSigning: PlatformCodeSigning { get }
+    var blockCipher: PlatformBlockCipher? { get }
 }
 
 public extension PlatformServicing {
-    func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool { false }
+    var systemProxy: PlatformSystemProxy { NoopSystemProxy() }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
-    func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
-    func image(_ nativeImage: AnyObject) -> PlatformImage? { nil }
-    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
-    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
-        preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
-    }
-    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? { nil }
-    func pngData(_ nativeImage: AnyObject) -> Data? { nil }
-    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }
     func nativeImage(_ image: PlatformImage) -> AnyObject? { nil }
     func nativeImage<Native: AnyObject>(_ image: PlatformImage, as type: Native.Type) -> Native? { nativeImage(image) as? Native }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
-    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
+    func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage? { webViews.flatMap { WebViewEmbedPage(embed, $0) } }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
@@ -115,19 +109,19 @@ public extension PlatformServicing {
     func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
     var sampleBuffers: (any PlatformSampleBuffers)? { nil }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
-    func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
-    func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
-    var mediaFiles: PlatformMediaFiles { UnavailableMediaFiles() }
+    var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
     var audio: PlatformAudio { UnavailableAudio() }
+    var callSound: PlatformCallSound { UnavailableCallSound() }
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
-    func makePreviewMap(showsPitchControl: Bool) -> PlatformPreviewMap? { nil }
+    func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost? { nil }
+    func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }
     var videoMedia: PlatformVideoMedia? { nil }
@@ -142,10 +136,12 @@ public extension PlatformServicing {
     var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
+    var screenSharing: PlatformScreenSharing? { nil }
     var webViews: PlatformWebViews? { nil }
 
     var codeSigning: PlatformCodeSigning { UnsignedCode() }
-    func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
+    var blockCipher: PlatformBlockCipher? { nil }
+    func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
     func distanceString(meters: Double) -> String {
@@ -153,6 +149,8 @@ public extension PlatformServicing {
         let formatter = MeasurementFormatter()
         (formatter.unitStyle, formatter.unitOptions, formatter.numberFormatter.maximumSignificantDigits) = (.long, .naturalScale, 2)
         return formatter.string(from: Measurement(value: meters, unit: UnitLength.meters))
+        #elseif os(Linux) || os(Windows)
+        return PlatformDistance(meters: meters, locale: SystemLanguage.formats)?.formatted ?? ""
         #else
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif
@@ -192,6 +190,8 @@ public enum Platform {
         }
     }
 
+    public static var isHeadless: Bool { current is HeadlessPlatform }
+
     static var linkedProvider: PlatformServicesProvider.Type? {
         #if canImport(ObjectiveC)
         return providerClassNames.lazy.compactMap { NSClassFromString($0) as? PlatformServicesProvider.Type }.first
@@ -206,17 +206,28 @@ public enum Platform {
                                 webViews: PlatformWebViews? = nil,
                                 workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
                                 notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil,
-                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil,
+                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil,
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
                                 cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil,
-                                audio: PlatformAudio? = nil) -> PlatformServicing {
+                                audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
+                                videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
+                                geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+                                captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
-                         notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network,
-                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio)
+                         notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
+                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
+                         mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
+                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning)
     }
 
     public static func install(_ services: PlatformServicing) {
         lock.withLock { installed = services }
+    }
+
+    public static func installAudio(_ audio: PlatformAudio) -> Bool {
+        guard let platform = current as? HeadlessPlatform else { return false }
+        platform.audio = audio
+        return true
     }
 }
 

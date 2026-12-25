@@ -1,4 +1,5 @@
 import Foundation; import Colors
+import PlatformServices
 import Strings
 
 import Postbox
@@ -254,7 +255,12 @@ struct ExternalMusicAlbumArtResourceId {
     let isThumbnail: Bool
     
     var uniqueId: String {
-        return "ext-album-art-\(isThumbnail ? "thump" : "full")-\(self.title.replacingOccurrences(of: "/", with: "_"))-\(self.performer.replacingOccurrences(of: "/", with: "_"))"
+        let id = "ext-album-art-\(isThumbnail ? "thump" : "full")-\(self.title.replacingOccurrences(of: "/", with: "_"))-\(self.performer.replacingOccurrences(of: "/", with: "_"))"
+        #if os(Windows)
+        return PlatformDownloadName.windowsComponent(id) ?? id
+        #else
+        return id
+        #endif
     }
 }
 

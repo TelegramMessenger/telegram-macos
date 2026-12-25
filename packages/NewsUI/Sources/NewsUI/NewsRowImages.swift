@@ -8,6 +8,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils
+import PlatformServices
 
 final class NewsRowImages: LoomImageSource {
     static let prefix = "newsmedia:"
@@ -118,7 +119,7 @@ final class NewsRowImages: LoomImageSource {
     }
 
     private let blurLock = NSLock()
-    private let blurCache = NSCache<NSString, LoomPixelImage>()
+    private let blurCache = PlatformCache<NSString, LoomPixelImage>()
     private var sharpBlurs = Set<String>()
     private var mediaNames: [String: Int] = [:]
     private var blurWaiters: [String: [BlurWaiter]] = [:]
@@ -199,8 +200,6 @@ final class NewsRowImages: LoomImageSource {
         blurLock.unlock()
         blurCache.removeObject(forKey: key as NSString)
     }
-
-    static let hiddenReleaseDelay: TimeInterval = 5
 
     func thumbnailImage(_ name: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         guard name.hasPrefix(Self.prefix) else {

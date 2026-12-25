@@ -120,7 +120,7 @@ public struct AttributedStringMapper {
     }
 
     public func attributedString(for block: ParagraphBlock) -> NSAttributedString {
-        let result = NSMutableAttributedString()
+        let result = NSMutableAttributedString(string: "")
         let paragraphStyle = styleSheet.paragraphStyle(for: block.style, attributes: block.paragraph,
                                                        list: block.list)
         for run in block.runs {
@@ -160,11 +160,11 @@ public struct AttributedStringMapper {
                     let base = runFont.ascender - runFont.descender
                     let side = isPlainLink ? base + emojiRenderBoost(forFont: runFont) : base
                     span.spacer = .init(width: side, ascent: runFont.ascender, descent: -runFont.descender)
-                    span.attachment = native(EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale).attribute)
+                    span.attach(EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale).attribute)
                 } else if let latex = attributes.formula {
                     let sourceFont = styleSheet.font(for: .body, attributes: attributes)
-                    span.attachment = native(FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
-                                                            color: attributes.foreground?.platformColor ?? appearance.defaultForeground)?.attribute)
+                    span.attach(FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
+                                                      color: attributes.foreground?.platformColor ?? appearance.defaultForeground)?.attribute)
                 } else {
                     span.background = attributes.inlineCode ? appearance.inlineCodeBackground.cgColor : attributes.highlight?.platformColor.cgColor
                     span.underline = attributes.underline
@@ -173,7 +173,7 @@ public struct AttributedStringMapper {
                     span.baseline = attributes.baselineOffset
                 }
             }
-            if !isBlockPill && !isPlainLink && span.attachment == nil {
+            if !isBlockPill && !isPlainLink && !span.hasAttachment {
                 let smaller = runFont.resized(runFont.pointSize * 0.75)
                 var start = run.text.startIndex
                 for index in run.text.indices where richTextStringIsSingleEmoji(String(run.text[index])) {
@@ -188,7 +188,7 @@ public struct AttributedStringMapper {
         }
         let label = LoomCoreTextBackend.Label(spans: spans, color: colors.label.cgColor)
         let (effective, truncated) = maxWidth.map { label.fitting(width: max(0, $0 - hPad * 2.0)) } ?? (label, false)
-        let ink = Platform.current.textStyles.metrics(of: effective.bridged)
+        let ink = effective.inkMetrics
         var (ascent, descent) = (ink.ascent, ink.descent)
         if effective.string.isEmpty {
             let emptyFont = isPlainLink ? styleSheet.font(for: .body, attributes: CharacterAttributes()) : font
@@ -200,8 +200,6 @@ public struct AttributedStringMapper {
                                     descent: descent + vPad,
                                     horizontalPadding: hPad, isTruncated: truncated, colors: colors)
     }
-
-    private func native<Value>(_ value: AnyObject?) -> Value? { value as? Value }
 
     public func runs(from attr: NSAttributedString) -> [TextRun] {
         var runs: [TextRun] = []

@@ -1,23 +1,26 @@
 import Foundation
 
-public enum ImageDecodePDFValue<Dictionary, List, Stream> {
+public enum ImageDecodePDFValue<Dictionary, List, Stream, Text> {
     case dictionary(Dictionary)
     case array(List)
     case stream(Stream)
-    case name(Data)
-    case string(Data)
+    case name(Text)
+    case string(Text)
     case integer(Int)
     case real(Double)
     case boolean(Bool)
     case null
+    case missing
+    case unreadable
 }
 
 public protocol ImageDecodePDFReader {
     associatedtype Dictionary
     associatedtype List
     associatedtype Stream
+    associatedtype Text
     associatedtype Content
-    typealias Value = ImageDecodePDFValue<Dictionary, List, Stream>
+    typealias Value = ImageDecodePDFValue<Dictionary, List, Stream, Text>
 
     func identity(_ dictionary: Dictionary) -> UInt
     func identity(_ stream: Stream) -> UInt
@@ -27,8 +30,11 @@ public protocol ImageDecodePDFReader {
     func value(_ dictionary: Dictionary, _ key: String) -> Value?
     func value(_ list: List, _ index: Int) -> Value?
     func integer(_ dictionary: Dictionary, _ key: String) -> Int?
+    func bytes(_ text: Text) -> Data?
     func dictionary(_ stream: Stream) -> Dictionary?
     func rawContent(_ stream: Stream) -> (content: Content, count: Int)?
+    func imageContent(_ stream: Stream) -> Data?
+    func measure(_ content: Content, offset: Int, limit: Int) -> (length: Int, consumed: Int, complete: Bool)
 }
 
 public final class ImageDecodePDFPageMatch<Reader: ImageDecodePDFReader> {
@@ -106,8 +112,9 @@ public final class ImageDecodePDFPageMatch<Reader: ImageDecodePDFReader> {
             return (0 ..< count).allSatisfy { pair(reader.value(list, $0), reader.value(otherList, $0), depth: depth + 1) }
         case let (.stream(stream), .stream(otherStream)):
             return pair(stream, otherStream, depth: depth)
-        case let (.name(bytes), .name(otherBytes)), let (.string(bytes), .string(otherBytes)):
-            return bytes == otherBytes
+        case let (.name(text), .name(otherText)), let (.string(text), .string(otherText)):
+            guard let bytes = reader.bytes(text) else { return false }
+            return bytes == reader.bytes(otherText)
         case let (.integer(number), .integer(otherNumber)):
             return number == otherNumber
         case let (.real(number), .real(otherNumber)):

@@ -1,5 +1,5 @@
 import Foundation
-import SceneSimulation
+import SceneEffectsCore; import SceneSimulation
 import Metal
 import MetalEngine
 import FoundationUtils; import TelegramTheme

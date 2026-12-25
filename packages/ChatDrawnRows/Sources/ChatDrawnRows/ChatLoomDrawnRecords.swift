@@ -78,12 +78,12 @@ public enum ChatLoomDrawnRecord {
 
     @inline(__always)
     public static func validRect(_ rect: CGRect) -> Bool {
-        rect.minX.isFinite && rect.minY.isFinite && rect.maxX.isFinite && rect.maxY.isFinite && rect.width > 0 && rect.height > 0
+        BubbleTextGeometry.validRect(rect)
     }
 
     @inline(__always)
     public static func validNonNegativeRect(_ rect: CGRect) -> Bool {
-        rect.minX.isFinite && rect.minY.isFinite && rect.maxX.isFinite && rect.maxY.isFinite && rect.width >= 0 && rect.height >= 0
+        BubbleTextGeometry.validNonNegativeRect(rect)
     }
 
     @inline(__always)

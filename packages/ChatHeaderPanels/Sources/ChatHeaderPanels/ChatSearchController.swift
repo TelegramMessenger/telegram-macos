@@ -286,7 +286,6 @@ final class ChatSearchController {
         from.image = theme.icons[.chat_search_from]
         let transparent = theme.colors.grayBackground.withAlphaComponent(0.5)
         searchView.searchTheme = SearchTheme(transparent, theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
-        rowLoom?.updateLocalizationAndTheme(theme: theme)
         updateSearchState(refreshCounter: true)
     }
 
@@ -301,14 +300,16 @@ final class ChatSearchController {
         pushRow(refreshCounter: refreshCounter)
     }
 
-    func updateLayout(width: CGFloat, transition: ContainedViewLayoutTransition, animateCounter: Bool = false) {
+    func updateLayout(width: CGFloat, animated: Bool) {
         self.width = width
-        let plan = planRow(animated: animateCounter)
-        let fieldSize = NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30)
-        let field = searchView.presentationView
-        transition.updateFrame(view: field, frame: NSRect(origin: field.frame.origin, size: fieldSize))
+        placeRow(animated: animated)
+        if let document { inputContextHelper.updateLayout(in: document) }
+    }
+
+    private func placeRow(animated: Bool, counts: Bool = false) {
+        let plan = planRow(animated: counts)
+        searchView.field.setSize(NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30), animated: animated)
         pushRow(layout: plan)
-        inputContextHelper.updateLayout(transition)
     }
 
     func remove() {
@@ -339,7 +340,7 @@ final class ChatSearchController {
     }
 
     private func closeCalendarPopover() {
-        if !calendar.hidden, let window = searchView.field.window {
+        if !calendar.hidden, let window = searchView.presentationView.hostWindow {
             LoomPopovers.closeAll(in: window)
         }
     }
@@ -376,8 +377,7 @@ final class ChatSearchController {
     private func updateCount(current: Int, total: Int, animated: Bool) {
         guard countState.current != current || countState.total != total else { return }
         countState = (current, total)
-        updateLayout(width: width, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate,
-                     animateCounter: animated)
+        placeRow(animated: animated, counts: animated)
     }
 
     private func planRow(animated: Bool = false, refresh: Bool = false) -> LoomRecord? {

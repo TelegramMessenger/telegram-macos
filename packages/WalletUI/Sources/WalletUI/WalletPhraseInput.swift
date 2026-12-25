@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import WalletContext
+import WalletRules
 import PasscodeCore
 import AppAnalytics
 import InputDataUI
@@ -14,49 +15,14 @@ import LoomUI
 
 private let walletWordSeparators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ","))
 
-struct WalletWordSuggestions: Equatable {
-    var index: Int
-    var words: [String]
-}
-
-struct WalletImportState: Equatable {
-    var words: [String]
-    var suggestions: WalletWordSuggestions? = nil
-    var isImporting: Bool = false
-    var isPending: Bool = false
-    var authorizationPromptShown: Bool = false
-    var mismatchedIndices: Set<Int> = []
-    var hasPasteboardText: Bool = false
-}
-
-func walletNormalizeWord(_ word: String) -> String {
-    return word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-}
-
-func walletIsPhraseValid(_ state: WalletImportState, verification: Bool, isMnemonicWord: (String) -> Bool) -> Bool {
-    if verification {
-        return !state.words.isEmpty && state.words.allSatisfy { !walletNormalizeWord($0).isEmpty }
-    }
-    if state.isImporting {
-        return false
-    }
-    return !state.words.isEmpty && state.words.allSatisfy(isMnemonicWord)
-}
-
 @available(macOS 10.15, *)
 func walletCanSubmitImport(_ state: WalletImportState, walletState: WalletContext.State, isMnemonicWord: (String) -> Bool) -> Bool {
-    guard walletIsPhraseValid(state, verification: false, isMnemonicWord: isMnemonicWord) else {
-        return false
-    }
-    guard walletState.activeOperation == nil else {
-        return false
-    }
+    let isSettled: Bool
     switch walletState.phase {
-    case .empty, .wallet, .failed:
-        return true
-    case .restoring, .creating:
-        return false
+    case .empty, .wallet, .failed: isSettled = true
+    case .restoring, .creating: isSettled = false
     }
+    return walletCanSubmitImport(state, isSettled: isSettled, isBusy: walletState.activeOperation != nil, isMnemonicWord: isMnemonicWord)
 }
 
 @available(macOS 10.15, *)
@@ -262,18 +228,7 @@ public final class WalletPhraseInput: LoomProtectedWords, LoomBoundLibrary {
     }
 
     private func suggestions(for word: String, at index: Int) -> WalletWordSuggestions? {
-        let prefix = walletNormalizeWord(word)
-        guard prefix.count >= 1 else {
-            return nil
-        }
-        let matches = walletContext.mnemonicWordSuggestions(for: prefix, limit: 3)
-        if matches.isEmpty {
-            return walletContext.isMnemonicWord(prefix) ? nil : WalletWordSuggestions(index: index, words: [])
-        }
-        if matches.count == 1 && matches[0] == prefix {
-            return nil
-        }
-        return WalletWordSuggestions(index: index, words: matches)
+        walletWordSuggestions(for: word, at: index, matches: { walletContext.mnemonicWordSuggestions(for: $0, limit: 3) }, isMnemonicWord: walletContext.isMnemonicWord)
     }
 
     public func refreshSuggestions(at index: Int) {
@@ -292,15 +247,7 @@ public final class WalletPhraseInput: LoomProtectedWords, LoomBoundLibrary {
             return
         }
         updateState { current in
-            var words = current.words
-            if count < words.count {
-                words = Array(words.prefix(count))
-            } else {
-                words.append(contentsOf: Array(repeating: "", count: count - words.count))
-            }
-            current.words = words
-            current.suggestions = nil
-            current.mismatchedIndices = current.mismatchedIndices.filter { $0 < count }
+            current.resize(to: count)
         }
         syncFields()
         call.send("wordsResized", [])
@@ -315,12 +262,7 @@ public final class WalletPhraseInput: LoomProtectedWords, LoomBoundLibrary {
 
     private func applySuggestion(at index: Int, word: String, call: LoomCall) {
         updateState { current in
-            guard current.words.indices.contains(index) else {
-                return
-            }
-            current.words[index] = word
-            current.suggestions = nil
-            current.mismatchedIndices.remove(index)
+            current.fill(word, at: index)
         }
         syncFields()
         call.send("wordFilled", [.int(index)])
@@ -550,19 +492,8 @@ public final class WalletPhraseInput: LoomProtectedWords, LoomBoundLibrary {
             guard walletIsPhraseValid(state, verification: true, isMnemonicWord: walletContext.isMnemonicWord), !didCompleteVerification.with({ $0 }) else {
                 return
             }
-            var mismatchedIndices: [Int] = []
-            for fieldIndex in state.words.indices {
-                guard verificationIndices.indices.contains(fieldIndex) else {
-                    mismatchedIndices.append(fieldIndex)
-                    continue
-                }
-                let phraseIndex = verificationIndices[fieldIndex]
-                guard phraseWords.indices.contains(phraseIndex), walletNormalizeWord(state.words[fieldIndex]) == walletNormalizeWord(phraseWords[phraseIndex]) else {
-                    mismatchedIndices.append(fieldIndex)
-                    continue
-                }
-            }
-            updateState { $0.mismatchedIndices = Set(mismatchedIndices) }
+            let mismatchedIndices = walletMismatchedWords(state.words, phrase: phraseWords, asked: verificationIndices)
+            updateState { $0.mismatchedIndices = mismatchedIndices }
             if !mismatchedIndices.isEmpty {
                 call.send("verificationFailed", [])
             } else {

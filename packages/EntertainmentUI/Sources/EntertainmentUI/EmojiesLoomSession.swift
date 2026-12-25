@@ -221,7 +221,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         screen.state["width"] = popupMaterial.isEmpty ? 350 : 320
         screen.state["popoverBackground"] = glassSurface ? "clear" : ""
         let libraries = LoomLibraries([LoomTelegramLibraries.emojiPanel])
-        LoomEmojiCommand.install(libraries, time: { ProcessInfo.processInfo.systemUptime }, controlClick: {
+        LoomEmojiCommand.install(libraries, time: { PlatformClock.now }, controlClick: {
             Platform.current.input.currentEvent?.modifiers.contains(.control) == true
         }, selection: subscribeSelection, perform: apply)
         screen.libraries = libraries
@@ -454,7 +454,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
 
     func viewSet(packId: String) {
         guard let section = pack(packId) else { return }
-        LoomScreens.present(stickerSetScreen(context: context, [.emoji(.name(section.info.shortName))]), for: context.window)
+        context.showStickerPacks([.emoji(.name(section.info.shortName))])
     }
 
     private func prepareInstall(_ key: String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)? {
@@ -574,7 +574,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                   case let .item(item, _)? = mediaSpec(for: media.style.image)?.kind,
                   let (source, start) = sources[item.fileId],
                   viewport.contains(view.rect(of: media)),
-                  let slot = media.appKitLayer,
+                  let slot = view.layer(of: media),
                   let hosted = hostedPool[hostedKey(for: media)], hosted.layer.superlayer === slot,
                   let carry = hosted.carry(source, from: slot.convert(start, from: root), into: slot) else { return }
             sources[item.fileId] = nil
@@ -649,7 +649,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private var liveAncestors = Set<ObjectIdentifier>()
     private var liveAncestorsResetScheduled = false
 
-    private func isLive(_ hosted: LoomLayerProvider) -> Bool {
+    private func isLive(_ hosted: EmojiesHostedLayer) -> Bool {
+        #if os(macOS)
         guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
         let root = view?.layer
         var visited: [ObjectIdentifier] = []
@@ -667,6 +668,9 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
             }
             current = next
         }
+        #else
+        return hosted.isAttached
+        #endif
     }
 
     private func rememberLiveAncestors(_ ids: [ObjectIdentifier]) {
@@ -1021,6 +1025,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
     private let spec: EmojiesMediaSpec
     let playback: EmojiesPlayback
     private weak var view: PlatformHost?
+    var isAttached: Bool { view != nil }
     private var sticker: InlineStickerItemLayer?
     private var stars: StarsEffectLayer?
     private var lastSize: CGSize = .zero
@@ -1066,7 +1071,7 @@ private final class EmojiesHostedLayer: LoomLayerProvider {
         guard let sticker, stars == nil, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
               source.layer.superlayer != nil,
               !source.layer.bounds.isEmpty, !slot.bounds.isEmpty else { return nil }
-        let carried = source.layer.mountFilling(slot)
+        let carried = Hosts.current.mountFilling(source.layer, in: slot)
         let carry = ReactionCarry(layer: carried, start: start, end: carried.frame)
         sticker.isPlayable = false
         if let inline = source.layer as? InlineStickerItemLayer {

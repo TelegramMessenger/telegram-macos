@@ -10,8 +10,6 @@ let headerTargets: [Target] = [
     .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
     .target(name: "CaptureExclusion", dependencies: ["CaptureRegions", .product(name: "LoomGeometry", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "CaptureExclusionTests", dependencies: ["CaptureExclusion", .product(name: "PlatformServices", package: "PlatformServices")]),
-    .target(name: "PinnedPreviewReuse"),
-    .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
 ]
 
 #if os(macOS)
@@ -21,7 +19,7 @@ let portableOnly = true
 #endif
 
 let package: Package
-if !portableOnly {
+if !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatCore", "../ChatCore"),
@@ -55,7 +53,6 @@ package = Package(
             name: "ChatHeaderPanels",
             dependencies: [
                 "CaptureExclusion",
-                "PinnedPreviewReuse",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -70,6 +67,7 @@ package = Package(
             dependencies: [
                 "ChatHeaderPanels",
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),

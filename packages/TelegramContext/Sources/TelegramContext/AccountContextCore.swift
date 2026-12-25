@@ -1,0 +1,357 @@
+import ColorPalette
+import Foundation
+import InAppSettings
+import LoomUI
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+public struct AccountContextInitialData {
+    public let isPremium: Bool
+    public let appConfiguration: LaunchAppConfiguration
+
+    public init(isPremium: Bool, appConfiguration: LaunchAppConfiguration) {
+        self.isPremium = isPremium
+        self.appConfiguration = appConfiguration
+    }
+
+    public static func read(_ transaction: Transaction, peerId: PeerId) -> AccountContextInitialData {
+        let isPremium = (transaction.getPeer(peerId) as? TelegramUser)?.flags.contains(.isPremium) ?? false
+        return AccountContextInitialData(isPremium: isPremium, appConfiguration: LaunchAppConfiguration(entry: transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)))
+    }
+}
+
+#if !SHARE
+private final class AccountMainQueueContexts {
+    private let account: Account
+    private let engine: TelegramEngine
+    lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
+    lazy var storiesBlockedPeersContext = BlockedPeersContext(account: account, subject: .stories)
+    lazy var activeSessionsContext: ActiveSessionsContext = engine.privacy.activeSessions()
+    lazy var webSessions: WebSessionsContext = engine.privacy.webSessions()
+
+    init(account: Account, engine: TelegramEngine) {
+        self.account = account
+        self.engine = engine
+    }
+}
+
+private final class AccountMainQueueContextsOwner {
+    private var contexts: AccountMainQueueContexts?
+    var value: AccountMainQueueContexts { contexts! }
+
+    init(_ contexts: AccountMainQueueContexts) { self.contexts = contexts }
+
+    func releaseOnMainQueue() {
+        Queue.mainQueue().async { self.contexts = nil }
+    }
+}
+#endif
+
+open class AccountContextCore<Shared: SharedAccountContextProtocol> {
+    public let sharedContext: Shared
+    public let account: Account
+    public let hostWindow: PlatformWindow
+    public let engine: TelegramEngine
+    public let isSupport: Bool
+    public let isExternal: Bool
+    public let subscriptions = DisposableSet()
+    public var bindings = AccountContextBindings()
+
+    public private(set) var timeDifference: TimeInterval = 0
+    public private(set) var isPremium = false
+    public private(set) var myPeer: Peer?
+    public private(set) var autologinToken: String?
+    public private(set) var audioTranscriptionTrial: AudioTranscription.TrialState = .defaultValue
+    public var peerId: PeerId { account.peerId }
+
+    private let limitConfigurationValue = Atomic(value: LimitsConfiguration.defaultValue)
+    private let appConfigurationValue = Atomic(value: AppConfiguration.defaultValue)
+    private let contentSettingsValue = Atomic(value: ContentSettings.default)
+    private let autoplayMediaValue = Atomic(value: AutoplayMediaPreferences.defaultSettings)
+    private let stickerSettingsValue = Atomic(value: StickerSettings.defaultSettings)
+    public var limitConfiguration: LimitsConfiguration { limitConfigurationValue.with { $0 } }
+    public var appConfiguration: AppConfiguration { appConfigurationValue.with { $0 } }
+    public var contentSettings: ContentSettings { contentSettingsValue.with { $0 } }
+    public var autoplayMedia: AutoplayMediaPreferences { autoplayMediaValue.with { $0 } }
+    public var stickerSettings: StickerSettings { stickerSettingsValue.with { $0 } }
+
+    public let cancelGlobalSearch: ValuePromise<Bool> = ValuePromise(ignoreRepeated: false)
+    public let globalPeerHandler: Promise<ChatLocation?> = Promise()
+    public let globalForumId: ValuePromise<PeerId?> = ValuePromise(nil, ignoreRepeated: true)
+    private let globalLocation = Atomic<ChatLocation?>(value: nil)
+    public var globalLocationId: ChatLocation? { globalLocation.with { $0 } }
+    public var isInGlobalSearch = false
+
+    public var layout: SplitViewState = .none {
+        didSet { layoutHandler.set(layout) }
+    }
+    private let layoutHandler: ValuePromise<SplitViewState> = ValuePromise(ignoreRepeated: true)
+    public var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
+
+    private let isKeyWindowValue: ValuePromise<Bool> = ValuePromise(ignoreRepeated: true)
+    public var isKeyWindow: Signal<Bool, NoError> { isKeyWindowValue.get() |> deliverOnMainQueue }
+    private var keyWindowObservers: [NSObjectProtocol] = []
+
+    public private(set) var recentlyPeerUsed: [PeerId] = [] {
+        didSet { recentPeers.set(recentlyPeerUsed) }
+    }
+    private let recentPeers = ValuePromise<[PeerId]>([])
+    open var recentlyUserPeerIds: Signal<[PeerId], NoError> { recentPeers.get() }
+
+    private var peerNameColorsValue: PeerNameColors?
+    public var peerNameColors: PeerNameColors {
+        peerNameColorsValue ?? PeerNameColors(colors: [:], darkColors: [:], displayOrder: [], profileColors: [:], profileDarkColors: [:], profilePaletteColors: [:], profilePaletteDarkColors: [:], profileStoryColors: [:], profileStoryDarkColors: [:], profileDisplayOrder: [], nameColorsChannelMinRequiredBoostLevel: [:], nameColorsGroupMinRequiredBoostLevel: [:])
+    }
+
+    #if !SHARE
+    public let starsContext: StarsContext
+    public let tonContext: StarsContext
+    public let starsSubscriptionsContext: StarsSubscriptionsContext
+    public let peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager
+    public private(set) lazy var giftAuctionsManager = GiftAuctionsManager(account: account)
+    public private(set) var reactionSettings: ReactionSettings = .default
+    public private(set) var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) = ([], (0, 0))
+    private let mainQueueContexts: AccountMainQueueContextsOwner
+
+    public let mediaContentSettings = ValuePromise<ContentSettingsConfiguration>(.default)
+    public var contentConfig: ContentSettingsConfiguration = .default {
+        didSet { mediaContentSettings.set(contentConfig) }
+    }
+
+    private let emojiGameInfoValue: Atomic<EmojiGameInfo> = Atomic(value: .unavailable)
+    public var emojiGameInfo: EmojiGameInfo { emojiGameInfoValue.with { $0 } }
+
+    public var blockedPeersContext: BlockedPeersContext { mainQueueContexts.value.blockedPeersContext }
+    public var storiesBlockedPeersContext: BlockedPeersContext { mainQueueContexts.value.storiesBlockedPeersContext }
+    public var activeSessionsContext: ActiveSessionsContext { mainQueueContexts.value.activeSessionsContext }
+    public var webSessions: WebSessionsContext { mainQueueContexts.value.webSessions }
+
+    private let cloudThemes = AccountCloudThemes()
+    public var cloudThemeList: Signal<[TelegramTheme], NoError> { cloudThemes.get() }
+
+    public var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
+    public var premiumOrder: PremiumPromoOrder { PremiumPromoOrder(appConfiguration: appConfiguration) }
+    public var premiumIsBlocked: Bool { PremiumLimitConfig.isPurchaseBlocked(in: appConfiguration) }
+
+    public func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext {
+        switch currency {
+        case .stars: return starsContext
+        case .ton: return tonContext
+        }
+    }
+    #endif
+
+    public var isFrozen: Bool { appConfiguration.getGeneralValue("freeze_since_date", orElse: 0) != 0 }
+    public var meUrlPrefix: String { appConfiguration.getStringValue("me_url_prefix", orElse: "https://t.me/") }
+    public var meUrlDisplayPrefix: String {
+        let prefix = meUrlPrefix
+        return prefix.range(of: "://").map { String(prefix[$0.upperBound...]) } ?? prefix
+    }
+    public var meUrlHost: String {
+        let prefix = meUrlDisplayPrefix
+        return prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
+    }
+
+    public var timestamp: Int32 {
+        let time = Date().timeIntervalSince1970 + timeDifference
+        guard time.isFinite, time > Double(Int32.min), time < Double(Int32.max) else { return Int32(clamping: Int64(Date().timeIntervalSince1970)) }
+        return Int32(time)
+    }
+
+    public init(engine: TelegramEngine, sharedContext: Shared, window: PlatformWindow, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil,
+                walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {
+        let account = engine.account
+        self.sharedContext = sharedContext
+        self.account = account
+        self.engine = engine
+        self.isSupport = isSupport
+        self.isExternal = isExternal
+        hostWindow = window
+        engine.feed.resumeEventReporting()
+        #if !SHARE
+        mainQueueContexts = AccountMainQueueContextsOwner(AccountMainQueueContexts(account: account, engine: engine))
+        peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
+        starsContext = engine.payments.peerStarsContext()
+        tonContext = engine.payments.peerTonContext()
+        starsSubscriptionsContext = engine.payments.peerStarsSubscriptionsContext(starsContext: starsContext)
+        #endif
+
+        if let initialData {
+            isPremium = initialData.isPremium
+            if let configuration = initialData.appConfiguration.value { _ = appConfigurationValue.swap(configuration) }
+        }
+        observeConfiguration(initialData?.appConfiguration, walletAvailability, configurationChanged)
+        observePeer()
+        observePreferences()
+        observeTime()
+        observeWindow()
+
+        globalPeerHandler.set(.single(nil))
+        subscriptions.add(globalPeerHandler.get().start(next: { [globalLocation] in _ = globalLocation.swap($0) }))
+    }
+
+    deinit {
+        cleanupCore()
+        #if !SHARE
+        mainQueueContexts.releaseOnMainQueue()
+        #endif
+    }
+
+    open func cleanup() { cleanupCore() }
+
+    private func cleanupCore() {
+        subscriptions.dispose()
+        keyWindowObservers.forEach(NotificationCenter.default.removeObserver)
+        keyWindowObservers = []
+        #if !SHARE
+        cloudThemes.clear()
+        #endif
+    }
+
+    private func observeConfiguration(_ initial: LaunchAppConfiguration?, _ walletAvailability: ValuePromise<Bool>?, _ changed: @escaping (AppConfiguration) -> Void) {
+        subscriptions.add(account.postbox.preferencesView(keys: [PreferencesKeys.limitsConfiguration]).start(next: { [limitConfigurationValue] view in
+            _ = limitConfigurationValue.swap(view.values[PreferencesKeys.limitsConfiguration]?.get(LimitsConfiguration.self) ?? .defaultValue)
+        }))
+        let entries = account.postbox.preferencesView(keys: [PreferencesKeys.appConfiguration]) |> map { $0.values[PreferencesKeys.appConfiguration] }
+        subscriptions.add(LaunchAppConfiguration.observe(entries, initial: initial, walletAvailability: walletAvailability, updateConfiguration: { [appConfigurationValue] configuration in
+            _ = appConfigurationValue.swap(configuration)
+            changed(configuration)
+        }, updateContentSettings: { [contentSettingsValue] in _ = contentSettingsValue.swap($0) }))
+        #if !SHARE
+        subscriptions.add(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.EmojiGame()).start(next: { [emojiGameInfoValue] in _ = emojiGameInfoValue.swap($0) }))
+        #endif
+        subscriptions.add((engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.Links()) |> deliverOnMainQueue).start(next: { [weak self] links in
+            self?.autologinToken = links.autologinToken
+        }))
+    }
+
+    private func observePeer() {
+        subscriptions.add(observeAccountPeer(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)), trial: { [engine] in
+            engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.AudioTranscriptionTrial())
+        }, updatePeer: { [weak self] peer, premium in
+            self?.myPeer = peer
+            self?.isPremium = premium
+        }, updateTrial: { [weak self] in self?.audioTranscriptionTrial = $0 }))
+        subscriptions.add(combineLatest(queue: .mainQueue(), engine.accountData.observeAvailableColorOptions(scope: .profile), engine.accountData.observeAvailableColorOptions(scope: .replies)).start(next: { [weak self] profile, replies in
+            self?.peerNameColorsValue = .with(availableReplyColors: replies, availableProfileColors: profile)
+        }))
+    }
+
+    private func observePreferences() {
+        let postbox = account.postbox
+        #if !SHARE
+        cloudThemes.observe(engine.themes.themes(accountManager: sharedContext.accountManager))
+        subscriptions.add((postbox.preferencesView(keys: [PreferencesKeys.reactionSettings]) |> deliverOnMainQueue).start(next: { [weak self] view in
+            self?.reactionSettings = view.values[PreferencesKeys.reactionSettings]?.get(ReactionSettings.self) ?? .default
+        }))
+        #endif
+        subscriptions.add(postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.autoplayMedia]).start(next: { [autoplayMediaValue] view in
+            _ = autoplayMediaValue.swap(view.values[ApplicationSpecificPreferencesKeys.autoplayMedia]?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)
+        }))
+        subscriptions.add(InAppSettings.stickerSettings(postbox: postbox).start(next: { [stickerSettingsValue] in _ = stickerSettingsValue.swap($0) }))
+
+        var previousCount: Int?
+        subscriptions.add(engine.peers.updatedChatListFilters().start(next: { filters in
+            defer { previousCount = filters.count }
+            guard let previousCount, filters.count > previousCount, filters.count > 3 else { return }
+            _ = updateChatListFolderSettings(postbox, { $0.interacted ? $0 : $0.withUpdatedSidebar(true) }).start()
+        }))
+    }
+
+    private func observeTime() {
+        let ticks = Signal<Void, NoError>.single(()) |> delay(5, queue: .mainQueue()) |> restart
+        subscriptions.add((Signal<Void, NoError>.single(()) |> then(ticks)).start(next: { [weak self, weak account] in
+            guard let time = account?.network.globalTime, time > 0 else { return }
+            self?.timeDifference = floor(time - Date().timeIntervalSince1970)
+        }))
+    }
+
+    private func observeWindow() {
+        keyWindowObservers = [PlatformApplicationEvent.windowDidBecomeKey, .windowDidResignKey].map { event in
+            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(event), object: hostWindow, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                isKeyWindowValue.set(hostWindow.isKeyWindow)
+            }
+        }
+    }
+
+    #if !SHARE
+    public func observePremiumProducts(_ products: Signal<[InAppPurchaseProduct], NoError>) {
+        subscriptions.add((combineLatest(engine.payments.premiumGiftCodeOptions(peerId: nil), products) |> map { options, products in
+            let gifts = options.map { option in PremiumGiftProduct(giftOption: option, storeProduct: products.first { $0.id == option.storeProductId }) }
+            if let product = products.first(where: { $0.id == "org.telegram.telegramPremium.monthly" }) {
+                return (gifts, (product.priceCurrencyAndAmount.amount, product.priceValue))
+            } else if let option = options.first(where: { $0.storeProductId == "org.telegram.telegramPremium.threeMonths.code_x1" }) {
+                return (gifts, (option.amount / Int64(option.months), NSDecimalNumber(value: 1)))
+            }
+            return (gifts, (1, NSDecimalNumber(value: 1)))
+        } |> deliverOnMainQueue).start(next: { [weak self] in self?.premiumProductsAndPrice = $0 }))
+    }
+    #endif
+
+    public func isLite(_ key: LiteModeKey = .any) -> Bool {
+        #if !SHARE
+        return sharedContext.isLite(key)
+        #else
+        return false
+        #endif
+    }
+
+    public func updateGlobalPeer() {
+        _ = (globalPeerHandler.get() |> take(1)).start(next: { [weak self] in self?.globalPeerHandler.set(.single($0)) })
+    }
+
+    public func addRecentlyUsedPeer(peerId: PeerId) {
+        recentlyPeerUsed = [peerId] + recentlyPeerUsed.filter { $0 != peerId }
+    }
+
+    public func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput {
+        switch location {
+        case let .peer(peerId): return .peer(peerId: peerId, threadId: nil)
+        case let .thread(data):
+            if data.isForumPost || data.peerId.namespace != Namespaces.Peer.CloudChannel || data.isMonoforumPost {
+                return .peer(peerId: data.peerId, threadId: data.threadId)
+            }
+            return .thread(peerId: data.peerId, threadId: data.threadId, data: thread(contextHolder, data).state)
+        }
+    }
+
+    public func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> {
+        guard case let .thread(data) = location else { return .single(nil) }
+        if data.isForumPost {
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: data.peerId, threadId: data.threadId))
+                |> map { info in info.map { MessageId(peerId: data.peerId, namespace: Namespaces.Message.Cloud, id: $0.maxOutgoingReadId) } }
+        }
+        guard data.peerId.namespace == Namespaces.Peer.CloudChannel else { return .single(nil) }
+        return thread(contextHolder, data).maxReadOutgoingMessageId
+    }
+
+    public func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> {
+        switch location {
+        case let .peer(peerId): return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: peerId, handleThreads: false))
+        case let .thread(data):
+            if data.isForumPost {
+                return engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: data.peerId, threadId: data.threadId)) |> map { Int($0?.incomingUnreadCount ?? 0) }
+            }
+            guard data.peerId.namespace == Namespaces.Peer.CloudChannel else { return .single(0) }
+            return thread(contextHolder, data).unreadCount
+        }
+    }
+
+    open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+        switch location {
+        case .peer: _ = engine.messages.applyMaxReadIndexInteractively(index: messageIndex).start()
+        case let .thread(data): thread(contextHolder, data).applyMaxReadIndex(messageIndex: messageIndex)
+        }
+    }
+
+    private func thread(_ holder: Atomic<ChatLocationContextHolder?>, _ data: ChatReplyThreadMessage) -> ReplyThreadHistoryContext {
+        holder.modify { [account] current in
+            current as? ReplyThreadHistoryContext ?? ReplyThreadHistoryContext(account: account, peerId: data.peerId, data: data)
+        } as! ReplyThreadHistoryContext
+    }
+}
+
+extension ReplyThreadHistoryContext: ChatLocationContextHolder {}

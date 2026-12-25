@@ -189,8 +189,26 @@ test "month titles omit the year within three months of a year boundary" {
 test "month titles follow the Telegram language" {
     set(appLocale: ["language": "en"])
     expect(monthTitle(1760529600, 1760529600) == "October")
+    expect(monthTitle(1757937600, 1768478400) == "September 2025")
     set(appLocale: ["language": "de"])
     expect(monthTitle(1760529600, 1760529600) == "Oktober")
+}
+
+test "months and days are written in the order of the Telegram language" {
+    set(appLocale: ["language": "en"], data: ["ready": true, "items": [
+        ["id": "a", "image": true, "timestamp": 1794744000, "month": 1795996800],
+        ["id": "b", "image": true, "timestamp": 1790942400, "month": 1792065600]
+    ]])
+    expect(dayTitle(1757937600, 1757937600) == "September 15" && dayTitle(1757937600, 1768478400) == "September 15, 2025")
+    expect(profileMonths() || element("date.1792065600").text == "OCTOBER 2026")
+    set(appLocale: ["language": "ja"])
+    expect(monthTitle(1757937600, 1768478400) == "2025年9月")
+    expect(dayTitle(1757937600, 1757937600) == "9月15日" && dayTitle(1757937600, 1768478400) == "2025年9月15日")
+    expect(profileMonths() || element("date.1792065600").text == "2026年10月")
+    set(appLocale: ["language": "ru"])
+    expect(startsWith(monthTitle(1757937600, 1768478400), "Сентябрь 2025"))
+    expect(dayTitle(1757937600, 1757937600) == "15 сентября")
+    expect(profileMonths() || startsWith(element("date.1792065600").text, "ОКТЯБРЬ 2026"))
 }
 
 test "the scroll date follows the first picture across partial rows and month breaks" {
@@ -213,6 +231,132 @@ test "the scroll date follows the first picture across partial rows and month br
     expect(!dateShown)
     handle("liveScroll", args: ["changed", 40, nil, 3])
     handle("liveScroll", args: ["changed", 0, nil, 4])
+    expect(!dateShown)
+}
+
+test "the scroll date names the top photo of every month while scrolling down and back" {
+    set(width: 200, data: ["ready": true, "items": [
+        ["id": "p1", "image": true, "timestamp": 1797800000, "month": 1797336000],
+        ["id": "p2", "image": true, "timestamp": 1797700000, "month": 1797336000],
+        ["id": "p3", "image": true, "timestamp": 1797600000, "month": 1797336000],
+        ["id": "p4", "image": true, "timestamp": 1795262400, "month": 1794744000],
+        ["id": "p5", "image": true, "timestamp": 1795176000, "month": 1794744000],
+        ["id": "p6", "image": true, "timestamp": 1795089600, "month": 1794744000],
+        ["id": "p7", "image": true, "timestamp": 1795003200, "month": 1794744000],
+        ["id": "p8", "image": true, "timestamp": 1790942400, "month": 1792065600]
+    ]])
+    handle("liveScroll", args: ["changed", 137, nil, 1])
+    expect(scrollStamp == (profileMonths() ? 1797800000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 138, nil, 2])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 235, nil, 3])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 236, nil, 4])
+    expect(scrollStamp == (profileMonths() ? 1795262400 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 367, nil, 5])
+    expect(scrollStamp == (profileMonths() ? 1795089600 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 465, nil, 6])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 907, nil, 7])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 307, nil, 8])
+    expect(scrollStamp == (profileMonths() ? 1795262400 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 8, nil, 9])
+    expect(scrollStamp == (profileMonths() ? 1797800000 : nil) && dateShown == profileMonths())
+}
+
+test "the scroll date knows the photos of a new page at either end" {
+    set(width: 200, data: ["ready": true, "items": [
+        ["id": "p1", "image": true, "timestamp": 1797800000, "month": 1797336000],
+        ["id": "p2", "image": true, "timestamp": 1797700000, "month": 1797336000],
+        ["id": "p3", "image": true, "timestamp": 1797600000, "month": 1797336000],
+        ["id": "p4", "image": true, "timestamp": 1795262400, "month": 1794744000],
+        ["id": "p5", "image": true, "timestamp": 1795176000, "month": 1794744000],
+        ["id": "p6", "image": true, "timestamp": 1795089600, "month": 1794744000],
+        ["id": "p7", "image": true, "timestamp": 1795003200, "month": 1794744000],
+        ["id": "p8", "image": true, "timestamp": 1790942400, "month": 1792065600]
+    ]])
+    handle("liveScroll", args: ["changed", 465, nil, 1])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 907, nil, 2])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    set(data: [...data, "items": data.items + [["id": "p9", "image": true, "timestamp": 1790856000, "month": 1792065600], ["id": "p10", "image": true, "timestamp": 1790769600, "month": 1792065600]]])
+    handle("liveScroll", args: ["changed", 907, nil, 3])
+    expect(scrollStamp == (profileMonths() ? 1790769600 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 465, nil, 4])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    set(data: [...data, "items": [["id": "p0", "image": true, "timestamp": 1797810000, "month": 1797336000], ["id": "p00", "image": true, "timestamp": 1797805000, "month": 1797336000]] + data.items])
+    handle("liveScroll", args: ["changed", 137, nil, 5])
+    expect(scrollStamp == (profileMonths() ? 1797810000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 138, nil, 6])
+    expect(scrollStamp == (profileMonths() ? 1797800000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 236, nil, 7])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 465, nil, 8])
+    expect(scrollStamp == (profileMonths() ? 1795089600 : nil) && dateShown == profileMonths())
+}
+
+test "the scroll date follows a new width with and without another number of columns" {
+    set(width: 200, data: ["ready": true, "items": [
+        ["id": "p1", "image": true, "timestamp": 1797800000, "month": 1797336000],
+        ["id": "p2", "image": true, "timestamp": 1797700000, "month": 1797336000],
+        ["id": "p3", "image": true, "timestamp": 1797600000, "month": 1797336000],
+        ["id": "p4", "image": true, "timestamp": 1795262400, "month": 1794744000],
+        ["id": "p5", "image": true, "timestamp": 1795176000, "month": 1794744000],
+        ["id": "p6", "image": true, "timestamp": 1795089600, "month": 1794744000],
+        ["id": "p7", "image": true, "timestamp": 1795003200, "month": 1794744000],
+        ["id": "p8", "image": true, "timestamp": 1790942400, "month": 1792065600]
+    ]])
+    handle("liveScroll", args: ["changed", 138, nil, 1])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 236, nil, 2])
+    expect(scrollStamp == (profileMonths() ? 1795262400 : nil) && dateShown == profileMonths())
+    set(width: 300)
+    handle("liveScroll", args: ["changed", 138, nil, 3])
+    expect(scrollStamp == (profileMonths() ? 1795262400 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 367, nil, 4])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    set(width: 220)
+    handle("liveScroll", args: ["changed", 138, nil, 5])
+    expect(scrollStamp == (profileMonths() ? 1797800000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 148, nil, 6])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 255, nil, 7])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 256, nil, 8])
+    expect(scrollStamp == (profileMonths() ? 1795262400 : nil) && dateShown == profileMonths())
+    set(width: 200)
+    handle("liveScroll", args: ["changed", 138, nil, 9])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 367, nil, 10])
+    expect(scrollStamp == (profileMonths() ? 1795089600 : nil) && dateShown == profileMonths())
+}
+
+test "the scroll date follows a shorter list and other photos in the same places" {
+    set(width: 200, data: ["ready": true, "items": [
+        ["id": "p1", "image": true, "timestamp": 1797800000, "month": 1797336000],
+        ["id": "p2", "image": true, "timestamp": 1797700000, "month": 1797336000],
+        ["id": "p3", "image": true, "timestamp": 1797600000, "month": 1797336000],
+        ["id": "p4", "image": true, "timestamp": 1795262400, "month": 1794744000],
+        ["id": "p5", "image": true, "timestamp": 1795176000, "month": 1794744000],
+        ["id": "p6", "image": true, "timestamp": 1795089600, "month": 1794744000],
+        ["id": "p7", "image": true, "timestamp": 1795003200, "month": 1794744000],
+        ["id": "p8", "image": true, "timestamp": 1790942400, "month": 1792065600]
+    ]])
+    handle("liveScroll", args: ["changed", 465, nil, 1])
+    expect(scrollStamp == (profileMonths() ? 1790942400 : nil) && dateShown == profileMonths())
+    set(data: [...data, "items": slice(data.items, 0, 3)])
+    handle("liveScroll", args: ["changed", 465, nil, 2])
+    expect(scrollStamp == (profileMonths() ? 1797600000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 137, nil, 3])
+    expect(scrollStamp == (profileMonths() ? 1797800000 : nil) && dateShown == profileMonths())
+    set(data: [...data, "items": [["id": "x1", "image": true, "timestamp": 1795262000, "month": 1794744000], ["id": "x2", "image": true, "timestamp": 1795261000, "month": 1794744000], ["id": "x3", "image": true, "timestamp": 1790942000, "month": 1792065600]]])
+    handle("liveScroll", args: ["changed", 137, nil, 4])
+    expect(scrollStamp == (profileMonths() ? 1795262000 : nil) && dateShown == profileMonths())
+    handle("liveScroll", args: ["changed", 138, nil, 5])
+    expect(scrollStamp == (profileMonths() ? 1790942000 : nil) && dateShown == profileMonths())
+    set(data: [...data, "items": []])
+    handle("liveScroll", args: ["changed", 138, nil, 9])
     expect(!dateShown)
 }
 

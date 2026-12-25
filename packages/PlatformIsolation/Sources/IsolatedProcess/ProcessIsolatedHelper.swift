@@ -9,10 +9,11 @@ public enum ProcessIsolatedHelper {
         let channel = isolated_process_enter()
         guard channel.failure == 0 else { isolated_process_exit(1) }
         let writer = NSLock()
-        let host = IsolatedHelperHost(helper: helper, sendMessage: { message in
-            let isSent = writer.withLock { channel.write(message.data) }
+        func send(_ head: [UInt8], _ payload: Data) {
+            let isSent = writer.withLock { channel.write(head: head, payload) }
             if !isSent { isolated_process_exit(0) }
-        }, exit: { isolated_process_exit(1) }, channels: channels, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
+        }
+        let host = IsolatedHelperHost(helper: helper, sendMessage: { send([], $0.data) }, sendReply: send, exit: { isolated_process_exit(1) }, channels: channels, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
         var buffer = [UInt8](repeating: 0, count: isolated_process.transferBytes)
         while true {
             let count = Int(isolated_process_read(channel, &buffer, Int64(buffer.count)))

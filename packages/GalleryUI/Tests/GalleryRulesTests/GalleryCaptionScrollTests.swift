@@ -43,10 +43,4 @@ final class GalleryCaptionScrollTests: XCTestCase {
         let rect = GalleryCaptionScroll.contentRect(content: CGSize(width: 100, height: 40), offset: 0, top: 12)
         XCTAssertEqual(rect, CGRect(x: 5, y: 17, width: 100, height: 40))
     }
-
-    func testStaleCaptionFadeCompletionDoesNotRemoveCaptionAfterTransition() {
-        XCTAssertTrue(shouldRemoveGalleryCaptionAfterFade(completed: true, fadeGeneration: 2, currentGeneration: 2))
-        XCTAssertFalse(shouldRemoveGalleryCaptionAfterFade(completed: true, fadeGeneration: 2, currentGeneration: 3))
-        XCTAssertFalse(shouldRemoveGalleryCaptionAfterFade(completed: false, fadeGeneration: 2, currentGeneration: 2))
-    }
 }

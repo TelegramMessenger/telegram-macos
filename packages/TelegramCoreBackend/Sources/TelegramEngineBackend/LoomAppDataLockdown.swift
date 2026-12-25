@@ -1,15 +1,16 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
 struct LockdownPreviousPrivacy: Codable {
     var callsEveryone: Bool, invitesEveryone: Bool, nonContactChats: GlobalPrivacySettings.NonContactChatsPrivacy
     private static func key(_ account: EnginePeer.Id) -> String { "lockdown_previous_privacy.\(account.toInt64())" }
-    static func load(account: EnginePeer.Id) -> Self? { UserDefaults.standard.data(forKey: key(account)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
-    func save(account: EnginePeer.Id) { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key(account)) }
-    static func clear(account: EnginePeer.Id) { UserDefaults.standard.removeObject(forKey: key(account)) }
+    static func load(account: EnginePeer.Id) -> Self? { UserDefaults.settings.data(forKey: key(account)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
+    func save(account: EnginePeer.Id) { UserDefaults.settings.set(try? JSONEncoder().encode(self), forKey: Self.key(account)) }
+    static func clear(account: EnginePeer.Id) { UserDefaults.settings.removeObject(forKey: key(account)) }
 }
 
 final class LoomAppDataLockdownPrivacy {

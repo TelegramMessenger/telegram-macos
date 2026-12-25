@@ -43,7 +43,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
     private func namesEditing(_ get: @escaping () -> UserInfoEditingState, _ set: @escaping (UserInfoEditingState) -> Void) -> PeerInfoEditEditing {
         PeerInfoEditEditing(draft: { PeerInfoEditEditing.namesDraft(get()) }, input: { id, text, entities in
             var d = get()
-            if id == .firstName { d.editingFirstName = text } else if id == .lastName { d.editingLastName = text } else if id == .note { d.editingNotes = .init(text: text, entities: LoomInputRichText.messageEntities(text, entities)) }
+            if id == .firstName { d.editingFirstName = text } else if id == .lastName { d.editingLastName = text } else if id == .note { d.editingNotes = .init(text: text, entities: ChatTextRecords.messageEntities(text, entities)) }
             set(d)
         })
     }

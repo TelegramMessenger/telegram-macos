@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import InputDataUI
+import LockdownMode
 import LoomCore
 import LoomSignalBridge
 import LoomUI
@@ -13,6 +14,10 @@ public func presentLockdownActionConfirmation(for window: PlatformWindow, title:
           let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(LoomAsk.plainBounded(information, limit: LoomAsk.plainTextLimit)), "action": .string(action)],
                                              native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }
     LoomScreens.present(controller, for: window, style: .alert)
+}
+
+public func disableLockdownMode(for window: PlatformWindow, title: String, information: String, action: String) {
+    presentLockdownActionConfirmation(for: window, title: title, information: information, action: action) { if $0 { LockdownMode.isEnabled = false } }
 }
 
 final class LockdownConfirmationSession: LoomScreenLibrary {
@@ -35,7 +40,7 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
     func focus() {
         guard let view = screen?.loomView else { return }
         if let window = view.window, window.firstResponder !== view { window.makeFirstResponder(view) }
-        _ = view.handle("sliderRing", [.bool(Platform.current.input.nativeEvent?.type == .keyDown)])
+        _ = view.handle("sliderRing", [.bool(Platform.current.input.currentEvent?.kind == .keyDown)])
     }
 
     func dissolve(_ done: @escaping () -> Void) {
@@ -90,14 +95,14 @@ final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
     var hostView: () -> LoomView? = { nil }
     private lazy var particleField = ConfirmationParticleField()
-    private lazy var particleSurface = spriteSurface(particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
+    private lazy var particleSurface = Hosts.current.spriteSurface(particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
         self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var ashSurface = spriteSurface(particleField.pipeline, framebufferOnly: true) { [weak self] _ in
+    private lazy var ashSurface = Hosts.current.spriteSurface(particleField.pipeline, framebufferOnly: true, hasBackdrop: false) { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var lockSurface = imageSurface { [weak self] _ in
+    private lazy var lockSurface = ImageSurface { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
     private let ticker = DisplayTicker()

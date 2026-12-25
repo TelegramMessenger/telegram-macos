@@ -1,18 +1,17 @@
-import AppKit
+import FoundationUtils
 @testable import struct InputDataUI.InputDataUIHooks
 import enum InputDataUI.LoomScreenSource
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
 import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
-func installCanvasHooks(_ image: CGImage) {
+func installCanvasHooks(_ image: LoomPixelImage) {
     if !(presentation is TelegramPresentationTheme) {
-        let icon = NSImage(cgImage: image, size: .zero)
-        TelegramThemeHooks.install(.init(image: { _ in LoomImage(icon) }, icons: generateIcons, setDefaultTheme: setDefaultTheme,
+        let icon = LoomImage(image, size: image.pixelSize)
+        TelegramThemeHooks.install(.init(image: { _ in icon }, icons: generateIcons, setDefaultTheme: setDefaultTheme,
             liteMode: { .standart }, darkAppearance: { theme }))
     }
     if InputDataUIHooks.current == nil {
@@ -21,13 +20,8 @@ func installCanvasHooks(_ image: CGImage) {
 }
 
 final class CanvasNativeCompactionTests: XCTestCase {
-    private func bitmap(_ width: Int, _ height: Int) throws -> CGContext {
-        try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    }
-
     func testCanvasMouseSequenceCommitsAStrokeAndAStationaryFill() throws {
-        let image = try XCTUnwrap(bitmap(80, 60).makeImage())
+        let image = try canvasBitmap(80, 60)
         let session = canvasFixture(image, [])
         let canvas = session.canvas
         canvas.press(at: CGPoint(x: 120, y: 180))
@@ -53,7 +47,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testBubbleContextMenuOrderAndActions() throws {
-        let image = try XCTUnwrap(bitmap(80, 60).makeImage())
+        let image = try canvasBitmap(80, 60)
         let tail = CGPoint(x: 0.16, y: 4)
         let bubble = EditImageCanvasEntity(id: 1, content: .bubble(.init(drawType: .stroke, color: .white, lineWidth: 0.1,
             size: CGSize(width: 25, height: 20), tailPosition: tail)), position: CGPoint(x: 35, y: 28), referenceSize: CGSize(width: 80, height: 60))
@@ -79,8 +73,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let canvas = session.canvas
         session.attach(view)
         let point = canvas.toCanvas(bubble.position)
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
-            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = try canvasEvent(.rightMouseDown, at: point)
 
         func item(_ key: String, _ action: String, destructive: Bool = false) -> LoomMenuItem {
             LoomMenuItem(title: localized(key), reply: .list([.string(String(bubble.id)), .string(action)]), destructive: destructive)
@@ -111,14 +104,14 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testCancellingOrConfirmingUnchangedTextPreservesRedo() throws {
-        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let image = try canvasBitmap(800, 600)
         let session = canvasFixture(image, [])
         session.addText()
         session.updateEditorText("First")
         session.finishTextEditing(commit: true)
         let id = try XCTUnwrap(session.state.selectedEntityId)
         session.deleteSelected()
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
 
         session.addText()
         session.updateEditorText("Draft")
@@ -129,12 +122,12 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.finishTextEditing(commit: true)
         XCTAssertEqual(session.state.entities.map(\.id), [id])
         XCTAssertTrue(session.state.canRedo)
-        session.restoreHistory(from: \.redo, to: \.undo)
+        session.restoreHistory(.redo)
         XCTAssertTrue(session.state.entities.isEmpty)
     }
 
     func testClearingExistingTextIsOneUndoableDeletion() throws {
-        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let image = try canvasBitmap(800, 600)
         let session = canvasFixture(image, [])
         session.addText()
         session.updateEditorText("First")
@@ -144,15 +137,15 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.updateEditorText("")
         session.finishTextEditing(commit: true)
         XCTAssertTrue(session.state.entities.isEmpty)
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertEqual(session.state.entity(id)?.text?.string, "First")
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertTrue(session.state.entities.isEmpty)
         XCTAssertFalse(session.state.canUndo)
     }
 
     func testTextHistoryKeepsIndependentCanvasEdits() throws {
-        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let image = try canvasBitmap(800, 600)
         let session = canvasFixture(image, [])
         session.addSticker(image)
         let sticker = try XCTUnwrap(session.state.selectedEntityId)
@@ -167,7 +160,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.finishTextEditing(commit: false)
         XCTAssertNil(session.state.entity(sticker))
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertNotNil(session.state.entity(sticker))
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
 
@@ -175,12 +168,12 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.updateEditorText("Second")
         session.finishTextEditing(commit: true)
         XCTAssertFalse(session.state.canRedo)
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
     }
 
     func testAChangeAfterTheColorPickerClosesHasItsOwnUndoStep() throws {
-        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let image = try canvasBitmap(800, 600)
         let shape = EditImageCanvasEntity(id: 3, content: .shape(.init(type: .rectangle, drawType: .fill, color: .white, lineWidth: 0.1, size: CGSize(width: 100, height: 100))),
             position: CGPoint(x: 400, y: 300), referenceSize: CGSize(width: 800, height: 600))
         let session = canvasFixture(image, [shape])
@@ -193,14 +186,14 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(session.state.undo.count, 1)
         session.selectColor(EditImageCanvasColor(red: 0, green: 1, blue: 0, alpha: 1), final: true)
         XCTAssertEqual(session.state.undo.count, 2)
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertEqual(session.state.entity(shape.id)?.color, red)
-        session.restoreHistory(from: \.undo, to: \.redo)
+        session.restoreHistory(.undo)
         XCTAssertEqual(session.state.entity(shape.id)?.color, .white)
     }
 
     func testCanvasGesturesKeepTheirThresholdsAndUndoSteps() throws {
-        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let image = try canvasBitmap(800, 600)
         let reference = CGSize(width: 800, height: 600)
         let shape = EditImageCanvasEntity(id: 3, content: .shape(.init(type: .rectangle, drawType: .fill, color: .white, lineWidth: 0.1, size: CGSize(width: 100, height: 100))),
             position: CGPoint(x: 400, y: 300), referenceSize: reference)
@@ -274,7 +267,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testCanvasPublishesSelectionGeometryAndGuidesForTheDocument() throws {
-        let image = try XCTUnwrap(bitmap(800, 600).makeImage())
+        let image = try canvasBitmap(800, 600)
         let reference = CGSize(width: 800, height: 600)
         let bubble = EditImageCanvasEntity(id: 1, content: .bubble(.init(drawType: .stroke, color: .white, lineWidth: 0.1,
             size: CGSize(width: 200, height: 100), tailPosition: CGPoint(x: 0.25, y: 40))), position: CGPoint(x: 200, y: 150), rotation: 0.3, referenceSize: reference)
@@ -314,7 +307,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     private func hostedEditor() throws -> (session: EditImageCanvasSession, view: LoomView) {
-        let image = try XCTUnwrap(bitmap(80, 60).makeImage())
+        let image = try canvasBitmap(80, 60)
         installCanvasHooks(image)
         let size = CGSize(width: 720, height: 600)
         let screen = canvasFixture(image, [])
@@ -330,6 +323,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         return (screen, view)
     }
 
+    #if os(macOS)
     func testCanvasTextIsTypedInALoomEditorThatOwnsReturnAndTheShortcuts() throws {
         let (session, view) = try hostedEditor()
         let window = Window(contentRect: view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
@@ -350,10 +344,11 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(text(), "a\n\"")
         XCTAssertEqual(editor.input.string, text())
 
-        session.updateSelectedText { $0.alignment = .right }
+        session.updateSelectedText { ($0.alignment, $0.style) = (.right, .regular) }
         XCTAssertEqual(editor.input.selectedRange(), NSRange(location: 3, length: 0))
         let style = editor.input.attributedString().attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         XCTAssertEqual(style?.alignment, .right)
+        XCTAssertNotNil(editor.input.attributedString().attribute(.shadow, at: 0, effectiveRange: nil) as? NSShadow)
         XCTAssertFalse(editor.input.layout.lineFragments.isEmpty)
 
         try key(36, "\r", .command)
@@ -370,6 +365,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.finishTextEditing(commit: false)
         XCTAssertTrue(view.subviews.isEmpty)
     }
+    #endif
 
     func testEditorViewTakesClicksOverItsChromeAndLeavesTheRestToTheCanvas() throws {
         let (session, view) = try hostedEditor()
@@ -401,11 +397,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
             var label: Element?
             button.forEachDescendant { if $0.kind == .text, label == nil { label = $0 } }
             let width = view.rect(of: try XCTUnwrap(label, font.title)).width
-            func lineWidth(_ face: LoomFont) -> CGFloat {
-                CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: font.title, attributes: [.font: face])), nil, nil, nil))
-            }
-            let legacy = lineWidth(font.font(size: 15))
-            let system = lineWidth(.systemFont(ofSize: 15, weight: .semibold))
+            let legacy = canvasTextWidth(font.title, font.font(size: 15))
+            let system = canvasTextWidth(font.title, .systemFont(ofSize: 15, weight: .semibold))
             XCTAssertEqual(width, ceil(legacy), font.title)
             if ceil(legacy) != ceil(system) {
                 XCTAssertNotEqual(width, ceil(system), font.title)
@@ -414,10 +407,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testEyedropperPublishesThePointerPixelForTheLoupe() throws {
-        let context = try bitmap(80, 60)
-        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 80, height: 60))
-        let image = try XCTUnwrap(context.makeImage())
+        try skipWithoutCanvasPainter()
+        let image = try canvasBitmap(80, 60, [([1, 0, 0], CGRect(x: 0, y: 0, width: 80, height: 60))])
         let session = canvasFixture(image, [])
         session.openEyedropperFromPicker()
         XCTAssertEqual(record(session.stateValue())?["eyedropper"], .null)
@@ -444,10 +435,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testEyedropperPicksThePixelUnderThePointer() throws {
-        let context = try bitmap(80, 60)
-        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 80, height: 60))
-        let image = try XCTUnwrap(context.makeImage())
+        try skipWithoutCanvasPainter()
+        let image = try canvasBitmap(80, 60, [([0, 0, 1], CGRect(x: 0, y: 0, width: 80, height: 60))])
         let session = canvasFixture(image, [])
         let frame = session.canvas.contentFrame
         session.openEyedropperFromPicker()

@@ -12,6 +12,7 @@ import BuildConfig
 import Localization
 import FoundationUtils
 import PasscodeCore
+import LottiePlayer
 import LottieRenderXPC
 import LoomCompilerXPC
 
@@ -57,6 +58,9 @@ class ShareViewController: NSViewController {
             LottieRenderPool.install(log: { text in
                 Logger.shared.log("LottieRender", text)
             }).prewarm()
+        }
+        makeLottieRenderer = { data, color, fitz in
+            LottieRenderPool.shared?.makeRenderer(data: data, options: LottieRenderOptions(fitzModifier: fitz, color: color.map { [Double($0.sRGB.redComponent), Double($0.sRGB.greenComponent), Double($0.sRGB.blueComponent)] }))
         }
         LoomCompilerClient.install()
         LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
@@ -304,13 +308,11 @@ class ShareViewController: NSViewController {
                     
                     readyDisposable.set((context.rootController.ready.get() |> take(1)).start(next: { [weak context] _ in
                         guard let context = context else { return }
-                        if let previous = self.contextValue?.rootController.view {
-                            performSubviewRemoval(previous, animated: false)
-                        }
+                        self.contextValue?.rootController.view?.removeFromSuperview()
                         let hasPrevious = self.contextValue != nil
                         self.contextValue = context
                         if let passlock = self.passlock {
-                            performSubviewRemoval(passlock.view, animated: true)
+                            passlock.screen.leave()
                             self.passlock = nil
                         }
                         if let rootView = context.rootController.view {

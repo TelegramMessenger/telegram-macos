@@ -7,58 +7,88 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let hasCore = !portableOnly || !engine.isEmpty
+let core: Target.Dependency = .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor")
+let colors: Target.Dependency = portableOnly ? .product(name: "Colors", package: "Strings") : .product(name: "SharedCore", package: "SharedCore")
+let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
+let portablePackages: [Package.Dependency] = [
+    .package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "SharedCore", path: "../SharedCore"),
+]
+let nativePackages: [Package.Dependency] = [
+    .package(name: "LoomAppKit", path: "../LoomAppKit"),
+    .package(name: "PlatformMac", path: "../PlatformMac"),
+    .package(name: "SharedCore", path: "../SharedCore"),
+    .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
+    .package(name: "SwiftMath", path: "../SwiftMath"),
+]
+let macOnlyTests = [
+    "Support/AppKitTestSupport.swift", "CanvasAppKitTests.swift", "CanvasCaretPresentationTests.swift", "DocumentInkTests.swift", "DocumentReplayTests.swift",
+]
+let portableOnlyTests = ["Support/PortableTestSupport.swift", "PortableEditorTests.swift"]
+let nativeTests: [Target.Dependency] = [
+    .product(name: "LoomAppKit", package: "LoomAppKit"),
+    .product(name: "PlatformFormulaMac", package: "PlatformMac"),
+    .product(name: "SwiftMath", package: "SwiftMath"),
+]
+
+let products: [Product] = !hasCore ? [] : [
+    .library(name: "RichTextEditorViews", targets: ["RichTextEditorViews"]),
+]
+
+let dependencies: [Package.Dependency] = !hasCore ? [] : (portableOnly ? portablePackages : nativePackages) + [
+    .package(name: "PlatformServices", path: "../PlatformServices"),
+    .package(name: "TelegramTheme", path: "../TelegramTheme"),
+    .package(name: "Loom", path: "../Loom"),
+    .package(name: "LoomTelegram", path: "../LoomTelegram"),
+]
+
+let portableTargets: [Target] = [
+    .target(name: "EditorButtonLayout"),
+    .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
+    .target(name: "EditorButtonColors"),
+    .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
+    .target(name: "EditorTextGeometry"),
+    .testTarget(name: "EditorTextGeometryTests", dependencies: ["EditorTextGeometry"]),
+]
+
+let viewsTarget: Target = .target(
+    name: "RichTextEditorViews",
+    dependencies: [
+        "EditorButtonLayout",
+        "EditorButtonColors",
+        "EditorTextGeometry",
+        colors,
+        .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "ThemeInk", package: "TelegramTheme"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomUI", package: "Loom"),
+        .product(name: "LoomTelegram", package: "LoomTelegram"),
+        core,
+    ] + bridge,
+    exclude: ["Loom"],
+    plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+
+let testDependencies: [Target.Dependency] = [
+    "RichTextEditorViews",
+    colors,
+    .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "LoomUI", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
+    core,
+] + (portableOnly ? [] : nativeTests)
+
+let viewsTestTarget: Target = .testTarget(
+    name: "RichTextEditorViewsTests",
+    dependencies: testDependencies,
+    exclude: portableOnly ? macOnlyTests : portableOnlyTests)
+
+let viewsTargets: [Target] = !hasCore ? [] : [viewsTarget, viewsTestTarget]
+
 let package = Package(
     name: "RichTextEditorViews",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [] : [
-        .library(name: "RichTextEditorViews", targets: ["RichTextEditorViews"]),
-    ],
-    dependencies: portableOnly ? [] : [
-        .package(name: "LoomAppKit", path: "../LoomAppKit"),
-        .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
-        .package(name: "SwiftMath", path: "../SwiftMath"),
-    ],
-    targets: [
-        .target(name: "EditorButtonLayout"),
-        .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
-        .target(name: "EditorButtonColors"),
-        .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
-        .target(name: "EditorTextGeometry"),
-        .testTarget(name: "EditorTextGeometryTests", dependencies: ["EditorTextGeometry"]),
-    ] + (portableOnly ? [] : [
-        .target(
-            name: "RichTextEditorViews",
-            dependencies: [
-                "EditorButtonLayout",
-                "EditorButtonColors",
-                "EditorTextGeometry",
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "ThemeInk", package: "TelegramTheme"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-            ],
-            exclude: ["Loom"],
-            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(
-            name: "RichTextEditorViewsTests",
-            dependencies: [
-                "RichTextEditorViews",
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LoomAppKit", package: "LoomAppKit"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-                .product(name: "PlatformFormulaMac", package: "PlatformMac"),
-                .product(name: "SwiftMath", package: "SwiftMath"),
-            ]),
-    ])
+    products: products,
+    dependencies: dependencies,
+    targets: portableTargets + viewsTargets
 )

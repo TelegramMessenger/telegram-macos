@@ -13,6 +13,7 @@ import Foundation; import FoundationUtils
 import TelegramContext
 import TelegramCore
 import TelegramLinks
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -631,9 +632,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
                 }
             }
             syncProfilePresentation(screen)
-            if let profile = profileNavigationOwner, navigationProvider()?.controller === profile {
-                profile.showNavigationBar(of: nil)
-            }
+            profileNavigationOwner?.showNavigationBar(of: nil)
             profileNavigationOwner = nil
         }
     }
@@ -831,7 +830,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             guard let self, let screen else { return }
             switch name {
             case "searchTab":
-                if let event = Platform.current.input.nativeEvent, event.type == .keyDown { LoomSearchField.type(event, in: screen.firstResponder()) }
+                if let event = Platform.current.input.currentEvent, event.kind == .keyDown { Hosts.current.type(event, in: screen.firstResponder()) }
             case "subtitle":
                 self.applySubtitle(args.first)
             case "myStoriesEscape":
@@ -926,7 +925,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         guard isCaptureProtected, captureToken == nil else { return }
         let screen = screenProvider()
         let view = isProfileIntended ? profileScreen?.view : screen?.view
-        let window = isProfileIntended ? view?.window : screen?.window
+        let window = isProfileIntended ? view?.window as? HandlerWindow : screen?.window
         guard let view, let window else { return }
         captureToken = PeerInfoUIHooks.shared.addCaptureExclusion(context, window, view)
         captureWindow = window
@@ -943,8 +942,9 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private func searchMembers() {
         let context = self.context
         let peerId = self.peerId
-        _ = (PeerInfoUIHooks.shared.selectSearchMember(context, peerId, L.selectPeers.titleSearchMembers) |> deliverOnMainQueue |> map { $0.first }).start(next: { peerId in
-            if let peerId {
+        let source: PeerPickerSource = peerId.namespace == Namespaces.Peer.CloudGroup ? .groupMembers(peerId: peerId) : .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [])
+        _ = (LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1) |> deliverOnMainQueue).start(next: {
+            if let peerId = $0.first {
                 PeerInfoSession<Context>.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId)
             }
         })
@@ -994,10 +994,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let context = self.context
         let peerId = self.peerId
         let profileTheme = profileRowTheme.get()
-        let mediaColors: Signal<PeerInfoMediaColors?, NoError> = profileTheme |> map { theme in
-            theme.map { PeerInfoMediaColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground, grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) }
-        }
-        let native: [String: Any] = ["peerId": peerId, "embedded": isProfileIntended, "colors": mediaColors,
+        let native: [String: Any] = ["peerId": peerId, "embedded": isProfileIntended, "colors": profileTheme,
             "analytics": origin, "interaction": interactions, "thread": threadInfo as Any]
         switch mode {
         case .photoOrVideo, .gifs:

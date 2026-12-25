@@ -663,7 +663,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                             }.margin(leading: 70, bottom: 7)
                         }.fillWidth().fillHeight().opacity(fade)
                     }
-                    if !active && !lit && !edge && !selectedRow && chat.id != revealing { ZStack(alignment: .bottomLeading) { Separator() }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
+                    if !active && !lit && !edge && !selectedRow && chat.id != revealing { Separator().margin(leading: chat.inset, top: rowHeight - 1, trailing: 1).opacity(fade).transition("none") }
                 }
             }
         }

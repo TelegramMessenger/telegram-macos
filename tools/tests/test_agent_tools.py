@@ -53,6 +53,17 @@ class SilentReport(tgprecommit.Report):
         self.rows.append((name, status, list(details)))
 
 
+
+class AffectedTestsTests(unittest.TestCase):
+    def test_targets_that_this_system_does_not_build_are_left_out(self):
+        found = [("packages/A", "ATests", "A", "run A"), ("packages/A", "ALinuxTests", "A", "run A on Linux"), ("packages/B", "BTests", "B", "run B"), (None, "CTests", "C", "run C")]
+        with mock.patch.object(tgprecommit, "manifest_tests", {"packages/A": {"ATests"}, "packages/B": None}.get):
+            self.assertEqual(tgprecommit.without_foreign_tests(found), [("A", "run A"), ("B", "run B"), ("C", "run C")])
+
+    def test_a_package_without_a_manifest_hides_nothing(self):
+        self.assertIsNone(tgprecommit.manifest_tests("packages/NoSuchPackage"))
+
+
 class PrecommitTests(unittest.TestCase):
     def test_invalid_precommit_options_stop_before_change_selection(self):
         with mock.patch.object(tgprecommit, "Change") as change, contextlib.redirect_stdout(io.StringIO()):
@@ -299,11 +310,32 @@ class PrecommitTests(unittest.TestCase):
         cases = [(["skins/desktop/theme.json", screen], [], 1800), ([screen, preview], ["--changed", screen, preview], 900)]
         for paths, args, timeout in cases:
             with self.subTest(paths=paths), mock.patch.object(tgprecommit, "WINDOWS", False), \
+                    mock.patch.object(tgprecommit, "MACOS", True), \
                     mock.patch.object(tgprecommit, "run_tool") as run:
                 tgprecommit.check_skins(FakeChange([{"path": path, "status": "M"} for path in paths]), SilentReport())
                 run.assert_called_once()
                 self.assertEqual(run.call_args.args[1], verify + args)
                 self.assertEqual(run.call_args.kwargs["timeout"], timeout)
+
+    def test_skin_gates_select_builtin_on_linux_without_loom_bin(self):
+        screen = "packages/EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.emoji.catalog.loom"
+        verify = [sys.executable, "-B", os.path.join(tgprecommit.ROOT, "tools", "skins", "verify")]
+        clean_env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
+        with mock.patch.object(tgprecommit, "WINDOWS", False), \
+                mock.patch.object(tgprecommit, "MACOS", False), \
+                mock.patch.dict(os.environ, clean_env, clear=True), \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[1], verify + ["builtin", "--base", "HEAD", "--changed", screen])
+            self.assertEqual(run.call_args.kwargs["timeout"], 900)
+        with mock.patch.object(tgprecommit, "WINDOWS", False), \
+                mock.patch.object(tgprecommit, "MACOS", False), \
+                mock.patch.dict(os.environ, {**clean_env, "LOOM_BIN": "/tmp/loomc"}, clear=True), \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[1], verify + ["--base", "HEAD", "--changed", screen])
 
     def test_deletions_trigger_the_relevant_generator_checks(self):
         l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]
@@ -641,6 +673,20 @@ class TgcheckTests(unittest.TestCase):
             self.skipTest(result.stdout.decode().strip())
         self.assertEqual(result.returncode, 0, result.stdout.decode())
         self.assertIn("FeatureScreensUI: ok", result.stdout.decode())
+
+    def test_skins_verify_reports_unavailable_desktop_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, LOOM_DESKTOP_BIN=os.path.join(directory, "missing-LoomDesktop"))
+            result = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "tools/skins/verify"), "builtin"],
+                cwd=str(ROOT),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LoomDesktop runner is unavailable", result.stdout)
 
 
 if __name__ == "__main__":

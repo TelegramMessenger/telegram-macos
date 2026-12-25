@@ -1,4 +1,7 @@
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 @testable import ExportArchive
 
 final class ExportArchiveTests: XCTestCase {
@@ -47,6 +50,31 @@ final class ExportArchiveTests: XCTestCase {
         }
         #endif
         return true
+    }
+
+    private func createDirectoryLink(at link: URL, to target: URL) throws {
+        do {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        } catch {
+            #if os(Windows)
+            guard ExportFiles.windowsCode(error) == DWORD(ERROR_PRIVILEGE_NOT_HELD) else {
+                throw error
+            }
+            let root = ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "SYSTEMROOT" }?.value ?? "C:\\Windows"
+            let result = try run(root + "\\System32\\cmd.exe", ["/d", "/c", "mklink", "/J", link.path.replacingOccurrences(of: "/", with: "\\"), target.path.replacingOccurrences(of: "/", with: "\\")])
+            XCTAssertEqual(result.status, 0, String(decoding: result.errors, as: UTF8.self))
+            #else
+            throw error
+            #endif
+        }
+    }
+
+    private func removeDirectoryLink(_ link: URL) {
+        #if os(Windows)
+        _ = RemoveDirectoryW(ExportFiles.extendedPath(link.path))
+        #else
+        try? FileManager.default.removeItem(at: link)
+        #endif
     }
 
     private func directory(_ name: String) throws -> URL {
@@ -817,7 +845,10 @@ final class ExportArchiveTests: XCTestCase {
         let link = destination.appendingPathComponent(".Telegram Export.\(UUID().uuidString).partial")
         let target = try directory("precious")
         try Data("keep".utf8).write(to: target.appendingPathComponent("keep.txt"))
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        try createDirectoryLink(at: link, to: target)
+        defer {
+            removeDirectoryLink(link)
+        }
         let lookalikes = [".Telegram Export.\(UUID().uuidString.lowercased()).partial", ".Telegram Export.123.\(UUID().uuidString).partial", ".Other.\(UUID().uuidString).partial", "Telegram Export.\(UUID().uuidString).partial", ".Telegram Export.not-a-uuid.partial"]
         for name in lookalikes {
             try FileManager.default.createDirectory(at: destination.appendingPathComponent(name).appendingPathComponent("data"), withIntermediateDirectories: true)
@@ -956,8 +987,12 @@ final class ExportArchiveTests: XCTestCase {
         var source = try directory("staging")
         for _ in 0 ..< 6 {
             source = source.appendingPathComponent(String(repeating: "long folder ", count: 5) + "x", isDirectory: true)
+            XCTAssertEqual(ExportFiles.makeDirectory(source.path, isPrivate: false), 0)
         }
-        let expected = try makeTree(source)
+        source = source.appendingPathComponent("export", isDirectory: true)
+        let prepared = try directory("prepared"), expected = try makeTree(prepared)
+        XCTAssertEqual(ExportFiles.exclusiveRename(prepared.path, source.path), 0)
+        defer { XCTAssertEqual(ExportFiles.exclusiveRename(source.path, prepared.path), 0) }
         XCTAssertGreaterThan(source.path.utf16.count, 260)
         let password = try ExportPassword.generate()
         let url = try export(source, into: try directory("out"), password: password, removesSourceFiles: true)
@@ -982,6 +1017,28 @@ final class ExportArchiveTests: XCTestCase {
         }
         XCTAssertFalse(ExportFiles.isValidName("a:b"))
         XCTAssertTrue(ExportFiles.isValidName("Telegram Export 2026-11-14 03.50"))
+    }
+
+    func testFoundationFileErrorsMapToPOSIXCodes() throws {
+        let missing = workspace.appendingPathComponent("missing-folder")
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: missing.path)
+            XCTFail("expected missing folder error")
+        } catch {
+            XCTAssertEqual(ExportFiles.code(error), ENOENT)
+        }
+        let readOnly = try directory("Unlistable")
+        let denied = try run(try tool("icacls"), [readOnly.path.replacingOccurrences(of: "/", with: "\\"), "/deny", "*S-1-1-0:(RD)"])
+        XCTAssertEqual(denied.status, 0, String(decoding: denied.errors, as: UTF8.self))
+        defer {
+            _ = try? run(try tool("icacls"), [readOnly.path.replacingOccurrences(of: "/", with: "\\"), "/remove:d", "*S-1-1-0"])
+        }
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: readOnly.path)
+            XCTFail("expected permission denied error")
+        } catch {
+            XCTAssertEqual(ExportFiles.code(error), EACCES)
+        }
     }
     #endif
 

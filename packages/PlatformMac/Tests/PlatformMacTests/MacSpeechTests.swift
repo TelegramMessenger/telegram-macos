@@ -1,11 +1,20 @@
 import AVFoundation
 import PlatformServices
+import Speech
 import XCTest
 @testable import PlatformMac
 
 final class MacSpeechTests: XCTestCase {
     func testThePlatformOffersTheSystemRecognizer() {
         XCTAssertTrue((MacPlatform() as PlatformServicing).speech is MacSpeech)
+    }
+
+    func testFilesAreTranscribedOnlyWhereTheSystemHasATranscriber() {
+        guard #available(macOS 26.0, *) else {
+            XCTAssertFalse(MacSpeech.shared.transcribesFiles)
+            return XCTAssertNil(MacSpeech.shared.transcribe(url: URL(fileURLWithPath: "/missing.wav"), language: "en", timeout: 1))
+        }
+        XCTAssertEqual(MacSpeech.shared.transcribesFiles, SpeechTranscriber.isAvailable)
     }
 
     func testRecognitionErrorsTellSilenceAndCancellationFromFailure() {

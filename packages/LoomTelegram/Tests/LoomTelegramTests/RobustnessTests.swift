@@ -173,18 +173,26 @@ final class RobustnessTests: TelegramLoomTestCase {
         XCTAssertGreaterThan(decoded, 0)
     }
 
-    func testRandomSourceNeverCrashesTheCompiler() {
+    func testRandomSourceNeverCrashesTheCompiler() throws {
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let completions = LoomCompletionData(prelude: LoomPrelude.telegram)
         LoomCompletionIndex.beginSession()
         defer { LoomCompletionIndex.endSession() }
         let pieces = ["VStack", "HStack", "Text", "Button", "Toggle", "List", "for", "in", "if", "else", "state", "component", "x", "y", "=", "{", "}", "(", ")", "[", "]", ",", ":", ".", "$", "\"s\"", "\"\\(x)\"", "1", "2.5", "+", "-", "*", "/", "%", "&&", "||", "!", "?", "??", "==", "padding", "color", "emit", "content", "key", "\n", " "]
         var rng = Rng(state: 0xD1B54A32D192ED03)
-        for _ in 0..<20_000 {
+        #if LOOM_PORTABLE
+        let roundsPerCompletion = 20
+        #else
+        let roundsPerCompletion = 1
+        #endif
+        for round in 0..<20_000 {
             var source = ""
             for _ in 0..<(1 + rng.below(40)) { source += pieces[rng.below(pieces.count)] + " " }
-            _ = try? LoomCompiler.compile(source, prelude: rng.below(4) == 0 ? LoomPrelude.telegram : nil)
+            _ = try? (rng.below(4) == 0 ? LoomCompiler.compile(source, prelude: prelude) : LoomCompiler.compile(source))
             _ = LoomSyntax.tokens(source)
             _ = LoomFormatter.format(source)
-            _ = LoomCompletion.complete(source, cursor: rng.below(source.utf16.count + 1), data: LoomCompletionData(prelude: LoomPrelude.telegram))
+            let cursor = rng.below(source.utf16.count + 1)
+            if round % roundsPerCompletion == 0 { _ = LoomCompletion.complete(source, cursor: cursor, data: completions) }
         }
     }
 

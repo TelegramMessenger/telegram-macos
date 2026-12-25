@@ -1,10 +1,10 @@
 import AppKit
 import AVFoundation
-import ImageDecodeXPC
 import ImageIO
 import PlatformMac
 import PlatformServices
 import XCTest
+@testable import ImageDecodeXPC
 @testable import TelegramMedia
 
 final class TGGifConverterTests: XCTestCase {
@@ -88,6 +88,18 @@ final class TGGifConverterTests: XCTestCase {
             cancelled = false; ses.close(); XCTAssertNil(ses.frame(at: 1))
             done()
         }
+    }
+
+    func testFileIsHashedOnceForAllFrames() {
+        var hashes = 0
+        xpc.client.payloadKeyForData = { hashes += 1; return ImageDecodeSessionState.key($0) }
+        let data = animatedGif()
+        runOffMain { done in
+            let source = IsolatedGifFrameSource(data, client: self.xpc.client)
+            for index in 0 ..< 3 { XCTAssertNotNil(source?.frame(at: index)) }
+            done()
+        }
+        XCTAssertEqual(hashes, 1)
     }
 
     func testAnimatedGifStreamsThroughXPCWithFrameTiming() throws {

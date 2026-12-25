@@ -29,7 +29,8 @@ enum PasskeyAuthorization {
 
     private static func request(_ params: RegistrationOptions) -> PlatformPasskeyRegistrationRequest? {
         guard let challenge = decodeBase64URL(params.publicKey.challenge), let userID = decodeBase64URL(params.publicKey.user.id) else { return nil }
-        return PlatformPasskeyRegistrationRequest(relyingParty: params.publicKey.rp.id, challenge: challenge, userName: params.publicKey.user.name, userID: userID)
+        return PlatformPasskeyRegistrationRequest(relyingParty: params.publicKey.rp.id, challenge: challenge, userName: params.publicKey.user.name, userID: userID,
+                                                  algorithms: params.publicKey.pubKeyCredParams?.compactMap(\.alg) ?? [])
     }
 
     static func outcome(_ result: Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> LoomPasskeyAuthorization {
@@ -62,9 +63,14 @@ enum PasskeyAuthorization {
                 let name: String
             }
 
+            struct CredentialParameters: Decodable {
+                let alg: Int?
+            }
+
             let rp: RelyingParty
             let challenge: String
             let user: User
+            let pubKeyCredParams: [CredentialParameters]?
         }
 
         let publicKey: PublicKey

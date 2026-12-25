@@ -17,17 +17,6 @@ import TelegramMediaImages
 import InAppSettings
 
 
-private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> UniversalVideoContentView {
-    let account = engine.account
-    if isHLSVideo(file: reference.media), let hlsPlayer = HLSVideoNativeContentView(engine: engine, userLocation: reference.userLocation, fileReference: reference, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, initialQuality: FastSettings.videoQuality) {
-        return hlsPlayer
-    }
-    if shouldUseChunkedVideoPlayer(file: reference.media) {
-        return ChunkedNativeMediaPlayer(postbox: account.postbox, reference: reference, preventsCapture: isProtected)
-    }
-    return NativeMediaPlayer(postbox: account.postbox, reference: reference)
-}
-
 private final class ReleasedVideoContentView: UniversalVideoContentView {
     let view = MediaPlayerView()
     let duration: Double
@@ -65,7 +54,7 @@ public final class SVideoController {
     }
 
     private func initializer() -> SVideoView {
-        mediaPlayer = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        mediaPlayer = makeGalleryPlayer(engine: context.engine, reference: reference, isProtected: isProtected)
         return SVideoView(frame: .zero, mediaPlayer: mediaPlayer, context: context)
     }
 
@@ -213,7 +202,7 @@ public final class SVideoController {
     public func restorePlayer(resumeAt timestamp: Double) {
         guard isPlayerReleased else { return }
         isPlayerReleased = false
-        let player = makePlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        let player = makeGalleryPlayer(engine: context.engine, reference: reference, isProtected: isProtected)
         swapPlayer(player)
         if timestamp > 0 { player.seek(timestamp, play: false) }
     }
@@ -389,16 +378,14 @@ public final class SVideoController {
                 }
                 LoomAppUI.toast(L.chat.disableAdTooltip, for: window)
             } else {
-                AppActions.perform(.featureShowPremiumBoarding, context, (window, .noAds, true, nil, nil))
+                context.showPremium(.no_ads, features: true, in: window)
             }
         }, maybeNext: { advance?($0) }, markAsSeen: { [weak self] current in
             if let adAttribute = current.adAttribute { self?.adContext?.markAsSeen(opaqueId: adAttribute.opaqueId) }
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
                 self?.adContext?.markAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
-                AppActions.perform(.galleryOpenAdUrl, context, (adAttribute.url, { peerId, toChat, messageId, initialAction in
-                    getGalleryViewer()?.openInfo(peerId, toChat, messageId, initialAction)
-                }))
+                context.openLink(adAttribute.url) { getGalleryViewer()?.openInfo($0, $1, $2, $3) }
             }
         })
         advance = { [weak self, weak arguments] current in
@@ -423,7 +410,7 @@ public final class SVideoController {
         let account = self.account
         bind(player: mediaPlayer)
 
-        if !(mediaPlayer is HLSVideoNativeContentView), !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
+        if !mediaPlayer.isAdaptive, !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) {
             partDisposable.set(preloadVideoPrefix(postbox: account.postbox, userLocation: .other, userContentType: .init(file: reference.media), resourceReference: reference.resourceReference(reference.media.resource), duration: 3.0).start())
         }
 
@@ -590,7 +577,7 @@ public final class SVideoController {
             let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
             mediaPlayer.view.setVideoGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
-            let fsWindow = playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
+            let fsWindow = Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
             fullScreenWindow = fsWindow
             setHandlersOn(window: fsWindow)
             fsWindow.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in

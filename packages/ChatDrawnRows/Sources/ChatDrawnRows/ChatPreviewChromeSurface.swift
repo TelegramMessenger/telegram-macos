@@ -21,7 +21,7 @@ public final class ChatPreviewChromeSurface {
             guard view.runtime.value(of: "previewRowRoot")?.isTruthy == true else { return nil }
             let pointer = AuthorPointer()
             authorPointers.setObject(pointer, forKey: view)
-            return pointerPlugin(pointer)
+            return Hosts.current.pointerPlugin(pointer)
         }
     }()
 
@@ -145,9 +145,7 @@ private final class AuthorPointer: PointerHandler {
     private typealias Link = (Any, LinkType, NSRange, NSRect)
 
     private(set) var text: TelegramTextLayout?
-    private var generation = 0
     private var lastPoint: CGPoint?
-    private var hoveredRange: NSRange?
     private var hasLinks = false
     private var capturesPrimary = false
     private var press = Value.null
@@ -158,14 +156,10 @@ private final class AuthorPointer: PointerHandler {
 
     func bind(_ text: TelegramTextLayout?, in view: LoomView) -> Bool {
         guard self.text !== text else { return true }
-        generation &+= 1
-        let binding = generation
-        let previous = self.text
         self.text = text
         press = .null
         tracksMotion = false
-        leave(previous)
-        guard generation == binding else { return false }
+        hover.cancel()
         element = nil
         hasLinks = false
         hasLinks = text?.value.linkRuns.isEmpty == false
@@ -191,20 +185,10 @@ private final class AuthorPointer: PointerHandler {
         lastPoint = point
         guard let text else { return }
         guard let point, exposesAuthor(at: point, in: view) else {
-            leave(text)
+            hover.cancel()
             return
         }
         let link = hits(at: point, in: view) ? self.link(text, at: point, in: view) : nil
-        if hoveredRange != link?.2 {
-            if hoveredRange != nil {
-                hoveredRange = nil
-                text.interactions.hoverOnLink(.exited)
-                guard self.text === text, hoveredRange == nil else { return }
-            }
-            hoveredRange = link?.2
-            if let link { text.interactions.hoverOnLink(.entered(link.0)) }
-            guard self.text === text, hoveredRange == link?.2 else { return }
-        }
         if let link {
             hover.begin(link: link.0, range: link.2, in: text, over: view, isCurrent: { [weak self, weak view, weak text] in
                 guard let self, let view, let text, let lastPoint = self.lastPoint else { return false }
@@ -220,13 +204,6 @@ private final class AuthorPointer: PointerHandler {
     private func exposesAuthor(at point: CGPoint, in view: LoomView) -> Bool {
         view.bounds.contains(point) && chatLayerPointerIsExposed(view, at: point) &&
             view.hitTest(view.convert(point, to: view.superview)) === view
-    }
-
-    private func leave(_ text: TelegramTextLayout?) {
-        hover.cancel()
-        guard hoveredRange != nil else { return }
-        hoveredRange = nil
-        text?.interactions.hoverOnLink(.exited)
     }
 
     func cancel(in view: LoomView) {

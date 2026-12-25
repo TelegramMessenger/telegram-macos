@@ -41,7 +41,7 @@ final class ChatListLoomFolders {
                 let tab = item.tabs[index]
                 if event == "openFolder" { item.action?(tab) }
                 if event == "showFolderMenu" {
-                    let pointer = self.screen?.loomView?.menuEvent ?? Platform.current.input.currentEvent
+                    let pointer = self.screen?.loomView?.menuInput ?? Platform.current.input.currentEvent
                     let unread = tab == .allChats ? nil : item.counters.count(for: tab)?.count
                     self.menuDisposable.set(item.menuItems(for: tab, unreadCount: unread).start(next: { [weak self] in
                         self?.showMenu($0, tab: tab, event: pointer)
@@ -76,12 +76,12 @@ final class ChatListLoomFolders {
             guard let self, let view, let item = self.item else { return [] }
             return ChatListFolderDropTarget.stripTargets(item.tabs, in: view)
         })
-        (folderDrop, folderDropHost) = (drop, view.acceptDrops(drop))
+        (folderDrop, folderDropHost) = (drop, Hosts.current.acceptDrops(drop, on: view))
         view.shouldScroll = { [weak self] event in
-            self?.handleStripScroll(event) != true
+            event.platformEvent.flatMap { self?.handleStripScroll($0) } != true
         }
         view.onHostScrollWheel = { [weak self] event in
-            self?.forwardStoryScrollIfTracking(event) == true
+            event.platformEvent.flatMap { self?.forwardStoryScrollIfTracking($0) } == true
         }
         view.horizontalScrollClaim = { [weak view] point in
             guard let view else { return false }

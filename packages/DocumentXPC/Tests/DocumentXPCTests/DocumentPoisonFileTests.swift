@@ -32,8 +32,12 @@ final class DocumentPoisonFileTests: XCTestCase {
         try Data(repeating: 9, count: 77).write(to: file)
         let store = DocumentPoisonFile(file: file, build: "1")
         XCTAssertEqual(store.recentKeys()?.keys, [])
-        for value in 0 ... DocumentFailurePolicy.maximumEntries { XCTAssertTrue(store.record(key(value))) }
-        let kept = try reopened(file, build: "1")
+        XCTAssertTrue(store.record(key(0)))
+        let full = try makeTempPoisonFile(prefix: "poison-full")
+        try (1 ..< DocumentFailurePolicy.maximumEntries).reduce(Data(contentsOf: file)) { $0 + key($1) }.write(to: full)
+        XCTAssertEqual(try reopened(full, build: "1").contains(key(0)), true)
+        XCTAssertTrue(DocumentPoisonFile(file: full, build: "1").record(key(DocumentFailurePolicy.maximumEntries)))
+        let kept = try reopened(full, build: "1")
         XCTAssertEqual(kept.recentKeys()?.keys.count, DocumentFailurePolicy.maximumEntries)
         XCTAssertEqual(kept.contains(key(0)), false)
         XCTAssertEqual(kept.contains(key(DocumentFailurePolicy.maximumEntries)), true)
@@ -43,5 +47,14 @@ final class DocumentPoisonFileTests: XCTestCase {
         let file = try makeTempPoisonFile(prefix: "poison-blocked")
         try Data([1]).write(to: file)
         XCTAssertFalse(DocumentPoisonFile(file: file.appendingPathComponent("inside"), build: "1").record(key(1)))
+    }
+}
+
+extension XCTestCase {
+    func makeTempPoisonFile(prefix: String = "document-test") throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory.appendingPathComponent("poison.bin")
     }
 }

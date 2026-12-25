@@ -8,7 +8,7 @@ Loom3D renders rigged, animated 3D models (glTF 2.0 `.glb`/`.gltf`, `USDZ`, `USD
 untrusted .glb/.gltf/.usdz/.obj
        │
        ▼ (XPC boundary: ModelPreviewService, App Sandbox, read-only)
-ModelPreviewImport: LoomGLTF for glTF · SceneKit SCNSkinner/SCNAnimation + ModelIO MDLSkeleton/MDLPackedJointAnimation for USD/OBJ
+ModelPreviewImport: LoomGLTF for glTF · ModelPreviewReaders for USD, OBJ, STL and PLY
        │
        ▼ bounded encode + validate (ModelPreviewLimits)
 LoomModelPayload binary (v1 static / v2 skinned + animated)
@@ -19,7 +19,7 @@ Model3DAsset (shared in ModelLibrary) ──▶ AnimationPlayer3D (per node) ─
 
 ## Security Boundary
 
-- **XPC-only parsing.** `Loom3D` and `LoomPlugins` depend only on the zero-dependency `LoomModelPayload` module. Neither links `SceneKit`, `ModelIO`, `LoomGLTF`, or `ModelPreviewImport`. Untrusted files cannot reach Apple's USD/SceneKit/ModelIO parsers in the main process.
+- **XPC-only parsing.** `Loom3D` and `LoomPlugins` depend only on the zero-dependency `LoomModelPayload` module. Neither links `LoomGLTF`, `ModelPreviewReaders`, or `ModelPreviewImport`, so untrusted model files are never parsed in the main process. The service reads them without `SceneKit` and `ModelIO`.
 - **Two-sided validation.** `ModelPreviewImportService` validates the extracted payload and caps reply bytes before sending over XPC. The receiving side (`ModelLibrary` in `Loom3D` and `LoomPluginPackage` in `LoomPlugins`) re-decodes and validates every count, index, float, weight, quaternion, joint parent chain, and byte budget under trust-scoped `ModelPreviewLimits`.
 - **No executable content.** Payloads contain only flat numeric geometry buffers, RGBA8 pixel arrays, joint matrices, TRS keyframe arrays, and UTF-8 names. Plugin packages reject executable/bytecode signatures and disallowed extensions before invoking XPC.
 
@@ -69,9 +69,10 @@ Every decode rejects:
 
 ## Extraction (`ModelPreviewImport`)
 
-`ModelPreviewExtractor` extracts static and animated rigs inside `ModelPreviewService`:
-- **SceneKit path (`.usdz` / `.usd`):** walks `SCNScene` nodes, resolves `SCNSkinner` bone nodes, parent hierarchy, `baseGeometryBindTransform` and `boneInverseBindTransforms`, reads `boneIndices` and `boneWeights` (clamping to the top 4 weights per vertex and normalizing), and samples `SCNAnimationPlayer` / `CAAnimation` (`CAKeyframeAnimation`, `CABasicAnimation`, `CAAnimationGroup`) keyframe channels into per-joint TRS tracks.
-- **ModelIO fallback:** extracts `MDLSkeleton` (`jointPaths`, `jointBindTransforms`, `jointRestTransforms`), `MDLAnimationBindComponent` (`geometryBindTransform`, `jointAnimation`), `MDLPackedJointAnimation` (`translations`, `rotations`, `scales`), vertex attributes `MDLVertexAttributeJointIndices` / `MDLVertexAttributeJointWeights`, and `MDLMaterial` base color, roughness, metalness, and textures.
+`ModelPreviewReaders` is a portable target that reads static and animated models inside `ModelPreviewService` and has its tests on Linux:
+- **USD (`.usdz`, `.usd`, `.usda`, `.usdc`):** `USDZArchive` opens the stored archive, `USDAParser` and `USDCReader` read text and crate layers, and `USDStage` composes sublayers, inherits, variants, references and payloads from the archive or the folder of the model. `USDScene` walks the prims and reads meshes, basic shapes, `UsdPreviewSurface` materials, `Skeleton` prims, skin weights with `geomBindTransform` (the top 4 weights per vertex, normalized) and `SkelAnimation` translations, rotations and scales as per-joint TRS tracks.
+- **OBJ, STL and PLY:** `OBJReader` with MTL colors and textures, `STLReader` and `PLYReader` for text and binary files.
+- **Limits:** every reader counts vertices, triangles, meshes, joints, keyframes and nesting against `ModelPreviewLimits` while it reads, and ends in a `ModelReaderError`. `ModelPreviewImporter` gives them the files next to the model and a texture decoder (ImageIO).
 - **Texture downscaling:** textures exceeding `limits.maxTextureDimension` are downscaled to bounded RGBA8 bitmaps inside the XPC process before encoding.
 
 ## glTF 2.0 (`LoomGLTF`)

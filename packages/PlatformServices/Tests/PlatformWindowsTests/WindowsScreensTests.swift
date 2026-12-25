@@ -116,8 +116,10 @@ final class WindowsScreensTests: XCTestCase {
         }
     }
 
-    func testNotifiesOnlyWhenLayoutChangesAndRespectsCancellation() {
-        let side = monitor("side", 1920, 0, 1920, 1080)
+    func testTaskbarAndHotPlugChangesRespectScaleAndCancellation() throws {
+        func side(_ dpi: Int, taskbar: Int = 0) -> WindowsMonitor {
+            monitor("side", -3840, 0, 3840, 2160, dpi: dpi, taskbar: taskbar)
+        }
         let source = DisplaySource([primary])
         let screens = WindowsScreens(source: source)
         var calls = [0, 0]
@@ -129,14 +131,21 @@ final class WindowsScreensTests: XCTestCase {
             XCTAssertEqual(calls, expected, line: line)
         }
         check(nil, [0, 0])
-        check([primary, side], [1, 1])
+        check([primary, side(144)], [1, 1])
         XCTAssertEqual(screens.all.count, 2)
-        check(nil, [1, 1])
+        let id = try XCTUnwrap(screens.all.last?.displayID)
+        XCTAssertEqual(screens.all.last?.visibleFrame, CGRect(x: -2560, y: -360, width: 2560, height: 1440))
+        check([primary, side(144, taskbar: 72)], [2, 2])
+        XCTAssertEqual(screens.all.last?.visibleFrame, CGRect(x: -2560, y: -312, width: 2560, height: 1392))
+        check(nil, [2, 2])
         firstObs.cancel()
-        check([primary], [1, 2])
+        check([primary], [2, 3])
         XCTAssertEqual(screens.all.count, 1)
+        check([side(192, taskbar: 72), primary], [2, 4])
+        XCTAssertEqual(screens.all.last?.displayID, id)
+        XCTAssertEqual(screens.all.last?.visibleFrame, CGRect(x: -1920, y: 36, width: 1920, height: 1044))
         secondObs.cancel()
-        check([], [1, 2])
+        check([], [2, 4])
         XCTAssertNil(screens.main)
         XCTAssertEqual(screens.all, [])
     }

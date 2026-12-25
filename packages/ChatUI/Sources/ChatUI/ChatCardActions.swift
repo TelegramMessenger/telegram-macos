@@ -1,3 +1,4 @@
+import FeatureNavigation
 import ChatCore
 import Foundation
 import SceneEffects
@@ -31,7 +32,7 @@ enum ChatTodoActions {
             return
         } else if !context.isPremium {
             LoomAppUI.toast(L.chat.messageTodoCompletePremium, for: context.window, callback: { _ in
-                AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .todo, true, nil, nil))
+                context.showPremium(.todo, features: true)
             })
             return
         }
@@ -202,7 +203,7 @@ enum ChatGiveawayActions {
                     if let slug = output["slug"]?.asString {
                         ChatHistoryLink.execute(inapp: ChatHistoryLink.gift(link: "", slug: slug, context: context))
                     } else {
-                        ChatNavigationHooks.shared.showStarsAccount(context)
+                        context.showStars()
                     }
                 }
             } else {

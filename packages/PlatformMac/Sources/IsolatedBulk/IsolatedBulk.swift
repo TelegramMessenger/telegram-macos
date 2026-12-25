@@ -1,4 +1,5 @@
 import BoundedMemory
+import CoreGraphics
 import Foundation
 import IOSurface
 import PlatformServices
@@ -62,6 +63,49 @@ public final class XPCFrameSurface: IsolatedFrameSurface {
     }
 }
 
+private let sRGBProfile = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
+
+extension IOSurface: @retroactive PlatformFrameSurface {
+    public func tagSRGB() {
+        if let sRGBProfile { setAttachment(sRGBProfile, forKey: kIOSurfaceColorSpace as String) }
+    }
+
+    public func copyBytes(offset: Int, count: Int) -> Data? { locked(.readOnly) { SurfaceBytes.copy(self, offset: offset, count: count) } }
+    public func readOnlyBytes(count: Int) -> Data? { BMSurfaceCreateReadOnlyBytes(self, count) as Data? }
+    public func zeroBytes(offset: Int, count: Int) -> Bool { written { SurfaceBytes.zero(self, offset: offset, count: count) } }
+    public func writeBytes(_ data: Data, range: Range<Int>, at offset: Int) -> Bool { written { SurfaceBytes.write(data, range: range, to: self, at: offset) } }
+    public func writeRows(_ data: Data, from sourceOffset: Int, sourceRow: Int, rowBytes: Int, rows: Int, at offset: Int, targetRow: Int) -> Bool {
+        written { SurfaceBytes.writeRows(data, from: sourceOffset, sourceRow: sourceRow, rowBytes: rowBytes, rows: rows, to: self, at: offset, targetRow: targetRow) }
+    }
+
+    public func planes<Plane>(_ make: (_ width: Int, _ height: Int, _ bytesPerRow: Int, _ bytesPerElement: Int, _ offset: Int) -> Plane) -> [Plane]? {
+        guard planeCount > 0 else { return elementWidth == 1 && elementHeight == 1 ? [make(width, height, bytesPerRow, bytesPerElement, 0)] : nil }
+        let planes = (0 ..< planeCount).compactMap { index -> Plane? in
+            guard elementWidthOfPlane(at: index) == 1, elementHeightOfPlane(at: index) == 1, case let offset = BMSurfacePlaneOffset(self, index), offset >= 0 else { return nil }
+            return make(widthOfPlane(at: index), heightOfPlane(at: index), bytesPerRowOfPlane(at: index), bytesPerElementOfPlane(at: index), offset)
+        }
+        return planes.count == planeCount ? planes : nil
+    }
+
+    private func written(_ body: () -> Bool) -> Bool { locked([]) { body() ? true : nil } == true }
+
+    private func locked<Result>(_ options: IOSurfaceLockOptions, _ body: () -> Result?) -> Result? {
+        guard lock(options: options, seed: nil) == kIOReturnSuccess else { return nil }
+        let result = body()
+        return unlock(options: options, seed: nil) == kIOReturnSuccess ? result : nil
+    }
+}
+
+public extension XPCFrameSurface {
+    static func alignedRow(bytes: Int) -> Int { IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, bytes) }
+
+    static func make(width: Int, height: Int, bytesPerElement: Int = 4, bytesPerRow: Int? = nil, pixelFormat: UInt32) -> PlatformFrameSurface? {
+        var properties: [IOSurfacePropertyKey: Any] = [.width: width, .height: height, .bytesPerElement: bytesPerElement, .pixelFormat: pixelFormat]
+        properties[.bytesPerRow] = bytesPerRow
+        return IOSurface(properties: properties)
+    }
+}
+
 public extension IsolatedAttachments {
     init(files: [FileHandle] = [], ioSurfaces: [IOSurface]) { self.init(files: files, surfaces: ioSurfaces) }
 
@@ -83,13 +127,13 @@ public extension IsolatedMessage {
         self.init(header.data, attachments: IsolatedAttachments(ioSurfaces: [surface]))
     }
 
-    init(head: Data, bulk: Data, surface extra: IOSurface? = nil) {
+    init(head: Data, bulk: Data, surface extra: PlatformFrameSurface? = nil) {
         let surface = bulk.count > Self.maximumInlineBytes && bulk.count <= Int(UInt32.max) ? Self.surface(holding: bulk) : nil
         var writer = IsolatedWriter(capacity: head.count + 9 + (surface == nil ? bulk.count : 0))
         writer.put(head)
         writer.put(surface == nil)
         if surface == nil { writer.put(bulk) } else { writer.put(UInt32(bulk.count)) }
-        self.init(writer.data, attachments: IsolatedAttachments(ioSurfaces: [surface, extra].compactMap { $0 }))
+        self.init(writer.data, attachments: IsolatedAttachments(surfaces: [surface, extra].compactMap { $0 }))
     }
 
     private static func surface(holding bytes: Data) -> IOSurface? {
@@ -117,7 +161,7 @@ public extension IsolatedMessage {
 public struct IsolatedBulkMessage {
     public let head: Data
     public let count: Int
-    public let surface: IOSurface?
+    public let surface: PlatformFrameSurface?
     private let source: Source
 
     private enum Source {
@@ -146,9 +190,9 @@ public struct IsolatedBulkMessage {
         }
     }
 
-    public var carrier: IOSurface? {
-        guard case let .surface(surface) = source else { return nil }
-        return surface
+    public func readOnlyBytes() -> Data? {
+        guard case let .surface(surface) = source else { return copyBytes() }
+        return surface.readOnlyBytes(count: count)
     }
 
     public func copyBytes() -> Data? {
@@ -156,23 +200,5 @@ public struct IsolatedBulkMessage {
         case let .inline(bytes): return bytes.subdata(in: bytes.startIndex ..< bytes.endIndex)
         case let .surface(surface): return SurfaceBytes.copy(surface, offset: 0, count: count)
         }
-    }
-}
-
-public extension SurfaceBytes {
-    static func alignedRow(_ bytes: Int) -> Int {
-        IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, bytes)
-    }
-
-    static func removeAllValues(_ surface: Buffer) {
-        IOSurfaceRemoveAllValues(surface)
-    }
-
-    static func readOnlyBytes(_ surface: Buffer, count: Int) -> Data? {
-        BMSurfaceCreateReadOnlyBytes(surface, count) as Data?
-    }
-
-    static func metrics(of surface: Buffer) -> (width: Int, height: Int, pixelFormat: UInt32, bytesPerElement: Int, planeCount: Int, bytesPerRow: Int, allocationSize: Int) {
-        (surface.width, surface.height, surface.pixelFormat, surface.bytesPerElement, surface.planeCount, surface.bytesPerRow, surface.allocationSize)
     }
 }

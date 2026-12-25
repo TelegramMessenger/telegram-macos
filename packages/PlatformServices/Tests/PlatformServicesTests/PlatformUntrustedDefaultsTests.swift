@@ -17,6 +17,10 @@ final class PlatformUntrustedDefaultsTests: XCTestCase {
         }
     }
 
+    func testAPlatformWithoutABlockCipherOffersNone() {
+        XCTAssertNil(Platform.headless().blockCipher)
+    }
+
     func testAPlatformWithoutASessionOffersNone() {
         XCTAssertNil(Platform.headless().network.session(.ephemeral, handlers: PlatformSessionHandlers()))
     }

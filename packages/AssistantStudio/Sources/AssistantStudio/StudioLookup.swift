@@ -322,10 +322,10 @@ enum StudioLookup {
         if let sample = TelegramAPICatalog.sampleResult(source) { collectKeys(sample, depth: 0, into: &weak) }
         let choices = source.parameters.flatMap { $0.kind.choices }
         let delivery = source.isEventStream ? "event stream" : source.delivery.rawValue
-        let parameterNames = source.parameters.map(\.name).joined(separator: " ")
-        var entry = Entry(.data, id: source.rawValue, kind: "read", strong: name, normal: returnType + " " + parameterNames, choices: choices, weak: weak, source: source) {
-            ["kind": "read", "name": signature(source.rawValue, source.parameters), "permission": source.permission.rawValue,
-             "delivery": delivery, "use": readUse(source)]
+        let description = TelegramReadSource.descriptions[source] ?? ""
+        var entry = Entry(.data, id: source.rawValue, kind: "read", strong: name, normal: returnType + " " + source.parameters.map(\.name).joined(separator: " ") + " " + description, choices: choices, weak: weak, source: source) {
+            (["kind": "read", "name": signature(source.rawValue, source.parameters), "permission": source.permission.rawValue,
+              "delivery": delivery, "use": readUse(source)] as [String: Any]).merging(description.isEmpty ? [:] : ["summary": description]) { $1 }
         }
         entry.needs = neededIds(source.parameters)
         if source.isLive { entry.prior = 1.05 }

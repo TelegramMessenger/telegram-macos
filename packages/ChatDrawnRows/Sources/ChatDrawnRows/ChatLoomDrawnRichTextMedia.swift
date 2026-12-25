@@ -1,4 +1,4 @@
-import ChatCore
+import ChatCore; import FeatureNavigation
 import PlatformServices
 import InstantPageRendering
 import Postbox
@@ -141,7 +141,7 @@ extension ChatLoomDrawnRichText {
 
     static func openStickerPack(_ file: TelegramMediaFile, in item: any ChatDrawnRichDocumentRow) -> Bool {
         guard let reference = file.stickerReference, let message = item.message else { return false }
-        return ChatMediaUIHooks.shared.showStickerPack(item.context, message.id.peerId, [.stickers(reference)])
+        return item.context.showStickerPacks([.stickers(reference)], peerId: message.id.peerId)
     }
 
     public static func activateMedia(_ index: Int, action: String, in item: any ChatDrawnRichDocumentRow) -> Bool {

@@ -15,17 +15,18 @@ let package: Package
 if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
 package = Package(
     name: "InputView",
-    products: [.library(name: "ChatInputText", targets: ["ChatInputText"])],
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")],
+    products: ["ChatInputText", "InputView"].map { .library(name: $0, targets: [$0]) },
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"), .package(name: "Strings", path: "../Strings")],
     targets: [
-        .target(name: "ChatInputText", dependencies: loom + [sharedCore]),
-        .testTarget(name: "ChatInputTextTests", dependencies: ["ChatInputText", sharedCore] + loom, path: "Tests/InputViewTests",
-                    sources: ["ComposerDraftEqualityTests.swift", "ComposerRandomEditsTests.swift", "JoinedTextTests.swift"]),
+        .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore")]),
+        .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "InputViewTests", dependencies: ["InputView", "ChatInputText"] + loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")], path: "Tests/InputViewTests",
+                    sources: ["ChatTextRecordsTests.swift", "ComposerAttributeRefreshTests.swift", "ComposerCodeBlockTests.swift", "ComposerDraftEqualityTests.swift", "ComposerInsertionTests.swift", "ComposerMeasurementTests.swift", "ComposerRandomEditsTests.swift", "DatesInMessagesTests.swift", "EditableClipboardRoutingTests.swift", "InputMarkedPredictionReplaceTests.swift", "InputReentrantEditTests.swift", "InputTextTokensTests.swift", "InputUndoLimitTests.swift", "JoinedTextTests.swift", "PastedTokenClipboardTests.swift", "TestEditor.swift", "TextInputAttributeIdentityTests.swift", "TextLinkDetectionTests.swift"]),
     ])
 } else if portableOnly {
-package = Package(name: "InputView", targets: [
-    .target(name: "InputView", path: "Sources/ChatInputText/Portable"),
-    .testTarget(name: "InputViewTests", dependencies: ["InputView"], path: "Tests/InputViewTests/Portable"),
+package = Package(name: "InputView", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: [
+    .target(name: "InputView", dependencies: ["PlatformServices"], path: "Sources/ChatInputText/Portable"),
+    .testTarget(name: "InputViewTests", dependencies: ["InputView", "PlatformServices"], path: "Tests/InputViewTests/Portable"),
 ])
 } else {
 package = Package(
@@ -54,7 +55,8 @@ package = Package(
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView", "ChatInputText", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
+            dependencies: ["InputView", "ChatInputText", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")],
+            exclude: ["Portable/DateWithTimeTests.swift"]),
     ]
 )
 }

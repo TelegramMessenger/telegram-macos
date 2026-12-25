@@ -126,8 +126,15 @@ func gramDiamondRelease(m, now, velocityX, cancelled) {
     return !m.dragging ? m : !cancelled && abs(velocityX) > 600 ? gramDiamondBurst(flung, false) : released
 }
 
-func gramDiamondBusy(m) = m.dragging || m.tap != nil || m.spin != 0 || m.release < 0.75 || abs(m.yawVelocity) > 0.0001
-    || abs(m.yawSpring) > 0.0001 || abs(m.pitchSpring) > 0.0001 || abs(m.pitch - gramDiamondPitch) > 0.0001 || abs(m.targetYaw - m.yaw) > 0.0001
+func gramDiamondSwayPitch(m, t) = gramDiamondPitch + m.sway * (0.1698107 * sin(1.1855148 * t + 1.2091917) + 0.0999606 * sin(0.7059730 * t + 4.0459460))
+
+func gramDiamondSwayRate(m, t) = m.sway * (0.2013131 * cos(1.1855148 * t + 1.2091917) + 0.0705695 * cos(0.7059730 * t + 4.0459460))
+
+func gramDiamondLifting(m) = (m.sway ?? 0) == 0 ? abs(m.pitchSpring) > 0.0001 || abs(m.pitch - gramDiamondPitch) > 0.0001
+    : abs(m.pitchSpring - gramDiamondSwayRate(m, m.time)) > 0.03 || abs(m.pitch - gramDiamondSwayPitch(m, m.time)) > 0.004
+
+func gramDiamondBusy(m) = m.dragging || m.tap != nil || abs(m.spin) > 1 || m.release < 0.75 || abs(m.yawVelocity) > 0.0001
+    || abs(m.yawSpring) > 0.0001 || gramDiamondLifting(m) || abs(m.targetYaw - m.yaw) > 0.0001
     || (!m.interrupted && m.time < 1.5)
 
 func gramDiamondAdvance(m, span) = reduce(range(max(0, ceil(span * 20 - 0.000001))), m, (acc, i) => gramDiamondStep(acc, min(0.05, span - i * 0.05)))
@@ -141,11 +148,36 @@ func gramDiamondShown(now, ahead, ease) {
 }
 
 func gramDiamondCoast(m, span) {
-    let moved = m.yaw + gramDiamondTravel(m, m.time, m.time + span, m.speed ?? gramDiamondSpeed)
+    let fade = m.spin == 0 ? 0 : gramDiamondExp(-span / m.spinDecay)
+    let faded = m.spin * fade
+    let sways = (m.sway ?? 0) != 0
+    let moved = m.yaw + gramDiamondTravel(m, m.time, m.time + span, m.speed ?? gramDiamondSpeed) + (m.spin - faded) * m.spinDecay
     let turns = moved / gramDiamondTurn
     let whole = turns < 0 ? ceil(turns) : floor(turns)
     return [...m, "yaw": moved - whole * gramDiamondTurn, "targetYaw": moved - whole * gramDiamondTurn, "turns": m.turns + whole,
-        "time": m.time + span, "release": m.release + span, "bursts": filter(m.bursts, b => m.time + span - b.at < 6.4)]
+        "pitch": sways ? gramDiamondSwayPitch(m, m.time + span) : m.pitch, "pitchSpring": sways ? gramDiamondSwayRate(m, m.time + span) : m.pitchSpring,
+        "spin": abs(faded) < 0.002 ? 0 : faded, "time": m.time + span, "release": m.release + span, "bursts": filter(m.bursts, b => m.time + span - b.at < 6.4)]
+}
+
+let gramDiamondEighth = 0.7853981633974483
+
+func gramDiamondFast(m) = abs(m.speed ?? 0) > 1.5
+
+func gramDiamondLegStart(m, legEnd, now) = now >= legEnd && now - legEnd < 0.1 ? legEnd : now
+
+func gramDiamondLegTime(m, start) {
+    let speed = abs(m.speed ?? 0)
+    let from = gramDiamondCoast(m, start - m.time).yaw * (m.speed ?? 0) / max(speed, 0.0001)
+    let left = (floor(from / gramDiamondEighth + 1.25) * gramDiamondEighth - from) / max(speed, 0.0001)
+    return gramDiamondFast(m) ? left : 0.12
+}
+
+func gramDiamondTickFps(m, legEnd) = gramDiamondBusy(m) ? 0 : (gramDiamondFast(m) ? 1 / clamp(legEnd - m.time, 0.004, 0.2) : 10)
+
+func gramDiamondAhead(m, start) {
+    let leg = gramDiamondLegTime(m, start)
+    let late = gramDiamondFast(m) ? start + leg - m.time : leg
+    return [...gramDiamondShown(m, gramDiamondCoast(m, start + leg - m.time), leg), "turnEase": late, "turnCurve": gramDiamondFast(m) ? "easeInOut" : "linear"]
 }
 
 let gramDiamondWidths = [0.9976412, 0.997593, 0.9974522, 0.9972483, 0.9969482, 0.996552, 0.9961778, 0.9970306, 0.9977937, 0.9984671, 0.9990506, 0.9995444, 0.9999485, 1.000263, 1.000487, 1.001301, 1.002674, 1.003962, 1.005167, 1.006287, 1.007344, 1.008326, 1.009222, 1.010035, 1.011475, 1.013374, 1.015195, 1.01694, 1.018651, 1.020282, 1.021833, 1.023305, 1.024696, 1.026407, 1.028796, 1.03111, 1.033349, 1.035513, 1.03762, 1.039661, 1.041627, 1.043532, 1.045397, 1.047186, 1.048899, 1.050537, 1.052098, 1.053584, 1.054994, 1.056328, 1.057586, 1.058768, 1.059874, 1.060904, 1.061882, 1.062806, 1.063654, 1.064425, 1.06512, 1.065738, 1.06628, 1.066745, 1.067158, 1.067495, 1.067757, 1.067941, 1.068081, 1.068178, 1.068199, 1.068315, 1.069909, 1.071431, 1.072868, 1.074271, 1.075589, 1.076822, 1.077969, 1.079031, 1.080007, 1.080898, 1.081703, 1.082422, 1.083055, 1.083603, 1.084101, 1.084574, 1.084961, 1.085261, 1.085476, 1.085605, 1.085648]
@@ -203,9 +235,9 @@ component GramDiamondView(m, shown, width, height, origin = 0, appearance = 0, r
                 Mesh(geometry: gramDiamondGeometry).rotation([0, shown.yaw * 57.29577951308232, 0]).animation(duration: shown.ease, curve: "linear")
                     .material(.shader("gramDiamond", args: [[origin, 0.72, 1, 0], [appearance, 0, 0, 0], [0, 0, 0, 0], [entrance ? 1 : 0, reference ? 1 : 0, reduced ? 1 : 0, 0],
                         lens == nil ? [0, 0, 0, 0] : lens.rect, lens == nil ? [0, 0, 0, 0] : [lens.strength, shown.yaw, lens.radius, lens.light ? 1 : 0],
-                        lens == nil ? [0, 0, 0, 0] : [lens.center[0], lens.center[1], 0, 0]], textures: lens == nil ? [] : [["element": "gramDiamondLens"]]))
+                        lens == nil ? [0, 0, 0, 0] : [lens.center[0], lens.center[1], 1, 0]], textures: lens == nil ? [] : [["element": "gramDiamondLens"]]))
             }.rotation([shown.pitch * 57.29577951308232, 0, 0]).animation(duration: shown.ease, curve: "linear")
-        }.scale([shown.stretch, 1, 1]).animation(duration: shown.ease, curve: "linear")
+        }.scale([shown.stretch, 1, 1]).animation(duration: shown.turnEase ?? shown.ease, curve: shown.turnCurve ?? "linear")
         if !reduced {
             Sprites3D("gramDiamondSparkles", [shown.yaw, shown.pitch, entrance ? shown.highlight : shown.time, 1], [halfHeight, shown.stretch, 0, shown.speed], [reference ? 1 : 0, shown.time, 0, 0], [appearance, 0, 0, 0], [0, 0, 0, 0], instances: reference ? 23 : 8, place: "gramDiamondSparklesPlace", depth: .front)
                 .animation(duration: shown.ease, curve: "linear")

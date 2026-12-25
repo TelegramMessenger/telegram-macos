@@ -15,6 +15,7 @@ import "./peer.info.header-geometry.loom"
 
 meta background = "clear"
 meta structuralAnimation = 0
+meta lazyMargin = 0.5
 meta accessibilityLinkFrames = true
 meta scrollState = "pageScroll"
 meta tokensState = "fieldTokens"
@@ -96,7 +97,6 @@ state headerPhotoMoveJob = nil
 state cardCornerRun = 0
 state cardCornerFrom = 0
 state cardCornerTo = 0
-state cardCornerDuration = 0
 state navigationBackdrop = nil
 state navigationEdge = nil
 state navigationBackground = nil
@@ -752,10 +752,9 @@ on headerPhotoClose(at) {
     startHeaderPhotoMove()
 }
 
-on cardCorner(from, to, duration) {
+on cardCorner(from, to) {
     cardCornerFrom = from
     cardCornerTo = to
-    cardCornerDuration = duration
     cardCornerRun += 1
 }
 
@@ -905,7 +904,7 @@ func pageHoursCard(card) = card.hoursIndex == nil ? card
 component InfoCard(row, colored) {
     let card = pageHoursCard(row.card)
     let rows = infoRows(card)
-    let height = row.card.hoursIndex == nil ? reduce(rows, 0, (sum, r) => sum + r.height) : infoCardHeight(row.card)
+    let height = row.card.hoursIndex == nil ? sum(rows, r => r.height) : infoCardHeight(row.card)
     let part = all(row.card.rows, r => r.kind == "footer") ? "footer" : "section"
     ZStack(alignment: .topLeading) {
         ProfileSectionSurface(part: part, height: height, colored: colored)
@@ -999,7 +998,7 @@ ZStack(alignment: .topLeading) {
                 } else {
                     AccessibleInfoCard(row: row, ax: row.ax.warning ?? row.ax.personalChannel ?? row.ax, colored: colored)
                 }
-            }
+            }.rowHeight(row.height)
             if memberKey != "" && count(sidebarMembers) > 0 && header.editing != true {
                 ProfileSectionSurface(part: "break", height: 9)
                 ZStack {
@@ -1022,19 +1021,21 @@ ZStack(alignment: .topLeading) {
             }
         }.fillWidth().loadMore(token: count(memberFacts.rows))
     }.fillHeight().elastic(headerBounce ? "both" : "none")
-    if navigationBackdrop != nil && header.management != true {
-        ProfileNavigationBackdrop(d: navigationBackdrop, colored: profileBackdrop != nil || topicBackdrop != nil, edge: navigationFade())
-    }
-    let hasPinned = hasPinnedHeader ?? (pinnedHeaderIdentity != nil)
-    if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
-        let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
-        HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
-                       visible: hasPinned || headerOverlays).aboveNatives()
-    }
+    ZStack(alignment: .topLeading) {
+        if navigationBackdrop != nil && header.management != true {
+            ProfileNavigationBackdrop(d: navigationBackdrop, colored: profileBackdrop != nil || topicBackdrop != nil, edge: navigationFade())
+        }
+        let hasPinned = hasPinnedHeader ?? (pinnedHeaderIdentity != nil)
+        if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
+            let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
+            HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
+                           visible: hasPinned || headerOverlays)
+        }
+    }.fillWidth().fillHeight().aboveNatives()
     if giftOrbit && header != nil {
         ProfileCornerFrame(topRadius: cardRadius, bottomRadius: cardRadius, curve: "continuous") {
             GiftOrbitPlane(plane: "front").fillWidth().fillHeight()
-        }.fillWidth().fillHeight().aboveNatives()
+        }.fillWidth().fillHeight().aboveNatives().hitThrough()
     }
     ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")
         .onChange(of: [pageScroll, headerAvatar.expanded == true, avatarToggling]) { headerScrollRules() }
@@ -1053,5 +1054,5 @@ ZStack(alignment: .topLeading) {
                 .onChange(of: [headerAvatar != nil, avatarPullEnabled]) { headerAllowBounce(true, pageScroll) }
         }
     }
-    ZStack {}.frame(width: 0, height: 0).keyframes(cornerRadius: cardCornerRun > 0 ? [cardCornerFrom, cardCornerTo] : [], duration: cardCornerDuration, curve: "easeInOut", restart: cardCornerRun).accessibility(role: "none").id("page.card-corner")
+    ZStack {}.frame(width: 0, height: 0).keyframes(cornerRadius: cardCornerRun > 0 ? [cardCornerFrom, cardCornerTo] : [], duration: 0.25, curve: "easeInOut", restart: cardCornerRun).accessibility(role: "none").id("page.card-corner")
 }.fillWidth().fillHeight()

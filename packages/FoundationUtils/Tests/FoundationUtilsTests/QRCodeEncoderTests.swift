@@ -63,8 +63,9 @@ final class QRCodeEncoderTests: XCTestCase {
     private var samples: [String] {
         let link = "https://t.me/proxy?server=1.2.3.4&port=443&secret=ee00112233445566778899"
         return ["a", "https://t.me/telegram", link, "ton://transfer/UQAREREREREREREREREREREREREREREREREREREREREREbvW", "tg://login?token=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"]
-            + stride(from: 5, to: 600, by: 45).flatMap { length in
-                [String(repeating: "0123456789", count: length / 10 + 1), String(repeating: "HTTPS://T.ME/", count: length / 13 + 1), String((link + "/AbC123456789xyz").flatMap { [$0, $0] }.prefix(length))]
+            + stride(from: 5, to: 600, by: 45).flatMap { (length: Int) -> [String] in
+                let doubled: [Character] = (link + "/AbC123456789xyz").flatMap { (letter: Character) -> [Character] in [letter, letter] }
+                return [String(repeating: "0123456789", count: length / 10 + 1), String(repeating: "HTTPS://T.ME/", count: length / 13 + 1), String(doubled.prefix(length))]
             }
     }
 

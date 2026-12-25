@@ -1008,7 +1008,7 @@ component LiveLocationPreview(source) {
         .frame(height: 330).fillWidth().cornerRadius(20)
 }
 component LocationPreviewPage() {
-    Screen { content }.background(.card)
+    FillScreen(bottom: 0, surface: "card") { content }
 }
 component FadingMediaCaption(width, height, fadeFrom, id) {
     ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).mask {

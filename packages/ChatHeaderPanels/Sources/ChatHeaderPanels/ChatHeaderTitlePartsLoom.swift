@@ -15,8 +15,10 @@ import LoomUI
 
 final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.title" }
-    private let left = HeaderMediaSlot(), right = HeaderMediaSlot(), topic = HeaderMediaSlot()
+    private let left = HeaderMediaSlot(), right = HeaderMediaSlot()
+    private var topic: LoomAnimatedEmoji?
     private var topicId: Int64?
+    private var topicFades = 0
     private var ringShown: Bool?
     private(set) var drawsAvatar = false
     private(set) var statusPeer: Peer?
@@ -52,7 +54,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         switch element.style.image {
         case "title:left": return left
         case "title:right": return right
-        case "title:topic": return topic
+        case let name where name.hasPrefix("title:topic:"): return topic
         default: return nil
         }
     }
@@ -65,21 +67,21 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
                                          left: slot === left, isSelected: false, cached: slot.content as? PremiumStatusLayer, animated: animated)
             }
             badge?.visibilityView = document?.view
-            slot.replace(badge, animated: animated)
+            slot.replace(badge)
         }
         statusPeer = right.content == nil ? nil : peer
     }
 
     func updateTopicIcon(_ id: Int64?, animated: Bool) {
         guard topicId != id else { return }
+        topicFades += animated && topicId != nil && id != nil ? 1 : 0
         topicId = id
         let context = chatInteraction.interactionContext
-        let emoji = id.map {
+        topic?.setPlayable(false)
+        topic = id.map {
             LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                 emoji: .init(fileId: $0, file: nil, emoji: ""), size: NSMakeSize(30, 30), playPolicy: .playCount(2)), respectsLiteMode: false)
         }
-        emoji?.hosted(in: document?.view)
-        topic.replace(emoji, animated: animated)
     }
 }
 
@@ -228,8 +230,8 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
 
     static func avatarSignal(_ spec: ChatHeaderTitleAvatarSpec, account: Account, size: CGSize, scale: CGFloat) -> Signal<(LoomPixelImage?, Bool), NoError> {
         if spec.deleted {
-            let icon = theme.icons[.deletedAccount]
-            return .single((renderEmptyPhoto(size, type: .icon(theme.colors.peerColors(Int(spec.peer.id.id._internalGetInt64Value() % 7)), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(min(50, size.width - 20), min(size.height - 20, 50))), cornerRadius: nil), bubble: spec.peer.isMonoForum), false))
+            let icon = theme.icons[.deletedAccount], colors = theme.colors.peerColors(Int(spec.peer.id.id._internalGetInt64Value() % 7))
+            return .single((emptyAvatarImage(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(min(50, size.width - 20), min(size.height - 20, 50))), cornerRadius: nil), bubble: spec.peer.isMonoForum), false))
         }
         let photo: PeerPhoto = .peer(spec.peer, spec.representation, spec.nameColor, spec.letters, nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(12), synchronousLoad: false, disableForum: spec.disableForum)
@@ -250,13 +252,14 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
             icon = theme.icons[.searchSaved]
             inset = 12
         }
-        return .single(renderEmptyPhoto(size, type: .icon(theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
+        let colors = theme.colors.peerColors(5)
+        return .single(emptyAvatarImage(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
     }
 
     static func topicImage(_ file: TelegramMediaFile, side: CGFloat, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let resource = file.resource as? LocalBundleResource {
             guard let image = TelegramVectorIcons.named(resource.name) else { return nil }
-            update(image.precomposed(resource.color, flipVertical: true, scale: scale), false)
+            update(image.precomposed(resource.color?.cgColor, flipVertical: true, scale: scale), false)
             return nil
         }
         let size = NSMakeSize(side, side)
@@ -392,11 +395,10 @@ extension ChatHeaderTitleLoomView {
         } else {
             state["mark"] = ChatHeaderTitleParts.emptyMark
         }
-        if let file = input.topicFile {
-            state["topicIcon"] = .record(["on": .bool(true), "image": .string(parts.topic(file))])
-        } else {
-            state["topicIcon"] = ChatHeaderTitleParts.emptyTopic
-        }
+        state["topicIcon"] = .record([
+            "on": .bool(input.topicFile != nil), "image": .string(input.topicFile.map(parts.topic) ?? ""),
+            "emoji": .string(topicId.map(String.init) ?? ""), "fades": .int(topicFades),
+        ])
         state["av"] = avatarValue(input, parts: parts)
     }
 

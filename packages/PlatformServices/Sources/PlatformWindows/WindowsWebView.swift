@@ -12,6 +12,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     private struct Visit {
         let load: WindowsWebLoad
         let isRequested: Bool
+        var referrer: String?
         var id: UInt64
         var isStarted = false
         var isCommitted = false
@@ -22,6 +23,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     private struct Request {
         let load: WindowsWebLoad
         let url: URL
+        let referrer: String?
     }
 
     private struct Approval {
@@ -30,7 +32,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     }
 
     var page: WindowsWebPage?
-    private let setup: PlatformWebViewSetup
+    private let loaders: DesktopWebLoaders
     private let later: (TimeInterval, @escaping () -> Void) -> Void
     private var handler: ((PlatformWebEvent) -> Void)?
     private(set) var url: URL?
@@ -43,12 +45,10 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
     private var canGoBack = false
     private var title = ""
     private var entries: (list: [WindowsWebHistoryItem], current: Int) = ([], 0)
-    private var resources: [Int: PlatformObservation?] = [:]
-    private var resourceCount = 0
 
     init(_ setup: PlatformWebViewSetup, later: @escaping (TimeInterval, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) },
          _ handler: @escaping (PlatformWebEvent) -> Void) {
-        (self.setup, self.later, self.handler) = (setup, later, handler)
+        (loaders, self.later, self.handler) = (DesktopWebLoaders(setup), later, handler)
     }
 
     deinit { page?.close() }
@@ -63,10 +63,10 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         return (Array(entries.list[..<entries.current]), Array(entries.list[(entries.current + 1)...]))
     }
 
-    func load(_ request: PlatformWebRequest) -> PlatformWebLoad? { open(request.url) }
+    func load(_ request: PlatformWebRequest) -> PlatformWebLoad? { open(request.url, referrer: request.referrer) }
     func loadFile(_ url: URL) { _ = open(url) }
 
-    private func open(_ url: URL) -> PlatformWebLoad? {
+    private func open(_ url: URL, referrer: String? = nil) -> PlatformWebLoad? {
         guard isOpen else { return nil }
         let load = WindowsWebLoad()
         guard let page else {
@@ -77,11 +77,20 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
             later(0) { [weak self] in self?.send(.failed(.other, isCommitted: false)) }
             return load
         }
-        request = Request(load: load, url: url)
+        request = Request(load: load, url: url, referrer: referrer)
         move(to: url)
         dropQuestion()
-        if isOpen { page.navigate(to: url.absoluteString) }
+        if isOpen { navigate(to: url.absoluteString, referrer: referrer) }
         return load
+    }
+
+    private func navigate(to address: String, referrer: String?) {
+        guard let referrer else { page?.navigate(to: address); return }
+        let asked = question
+        call("Page.navigate", ["url": address, "referrer": referrer]) { [weak self] answer in
+            guard let self, answer == nil, asked == question else { return }
+            page?.navigate(to: address)
+        }
     }
 
     func reload() {
@@ -116,9 +125,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         guard isOpen else { return }
         handler = nil
         (url, shown, visit, request, approval) = (nil, nil, nil, nil, nil)
-        let loads = resources.values
-        resources = [:]
-        for case let load? in loads { load.cancel() }
+        loaders.cancel()
         page?.close()
         page = nil
     }
@@ -201,7 +208,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         endPrevious(.cancelled)
         let requested = request.flatMap { matches($0.url, navigation.url) ? $0 : nil }
         request = nil
-        return ask(navigation, Visit(load: requested?.load ?? WindowsWebLoad(), isRequested: requested != nil, id: navigation.id))
+        return ask(navigation, Visit(load: requested?.load ?? WindowsWebLoad(), isRequested: requested != nil, referrer: requested?.referrer, id: navigation.id))
     }
 
     private func endPrevious(_ error: PlatformWebLoadError) {
@@ -239,7 +246,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         guard isOpen, asked == question else { return }
         guard isAllowed, !navigation.hasBody else { return refuse(next) }
         approval = Approval(url: navigation.url, visit: next)
-        page?.navigate(to: navigation.url)
+        navigate(to: navigation.url, referrer: next.referrer)
     }
 
     private func refuse(_ next: Visit) {
@@ -291,7 +298,7 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         case let .newWindow(address, isUserInitiated): openWindow(address, isUserInitiated)
         case let .dialog(kind, text, answer): ask(kind, text, answer)
         case let .permission(kind, answer): ask(kind, answer)
-        case let .resource(address, answer): serve(address, answer)
+        case let .resource(address, answer): loaders.serve(address, answer)
         case let .window(window): send(.window(window))
         case .resized: send(.resized)
         case .closed: send(.closed)
@@ -410,18 +417,5 @@ final class WindowsWebView: PlatformWebView, WindowsWebPageClient {
         case .microphone: send(.capture(.microphone, PlatformReply(fallback: .ask, answer)))
         case .other: answer(.deny)
         }
-    }
-
-    private func serve(_ address: String, _ answer: @escaping (PlatformWebResponse?) -> Void) {
-        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
-              let loader = setup.loaders.first(where: { $0.key.lowercased() == scheme })?.value else { return answer(nil) }
-        resourceCount += 1
-        let id = resourceCount
-        resources[id] = .some(nil)
-        let observation = loader(url, PlatformReply(fallback: .failure(PlatformWebLoadError.cancelled)) { [weak self] result in
-            self?.resources.removeValue(forKey: id)
-            answer(try? result.get())
-        })
-        if resources[id] != nil { resources[id] = observation }
     }
 }

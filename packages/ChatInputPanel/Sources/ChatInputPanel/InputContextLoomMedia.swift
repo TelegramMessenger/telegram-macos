@@ -1,4 +1,4 @@
-import ChatCore
+import ChatCore; import FeatureNavigation
 import InputDataUI
 import InputView
 import LoomTelegramAPI
@@ -84,7 +84,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     func mediaArtwork(_ key: String) -> (view: LoomView, rect: CGRect, element: Element)? {
         guard let view, let artwork = view.element(id: key + ".artwork") ?? view.element(id: key),
-              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, artwork.isMounted else { return nil }
+              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, LoomElementBacking(artwork, in: view).isAttached else { return nil }
         let rect = view.rect(of: artwork)
         guard !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
         return (view, rect, artwork)
@@ -185,7 +185,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     func viewStickerSet(_ id: String) {
         guard let chatInteraction, let (_, entry, index) = entryAndCell(id), let index, case let .sticker(row) = entry,
               row.results.indices.contains(index), let set = row.results[index].file.stickerReference else { return }
-        ChatMediaUIHooks.shared.showStickerPack(chatInteraction.context, chatInteraction.peerId, [.stickers(set)])
+        chatInteraction.context.showStickerPacks([.stickers(set)], peerId: chatInteraction.peerId)
     }
 
     func choose(_ id: String, completing: Bool, replacement: String) -> Bool {

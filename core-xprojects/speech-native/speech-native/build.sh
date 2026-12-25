@@ -60,9 +60,13 @@ if [ -x "$RUSTUP_BIN" ] && ! "$RUSTUP_BIN" run "$TOOLCHAIN" rustc --version >/de
     "$RUSTUP_BIN" toolchain install "$TOOLCHAIN" --profile minimal
 fi
 
-. "$REPOSITORY_ROOT/buildbox/cache-paths.sh"
-telegram_configure_caches "$REPOSITORY_ROOT" "$BUILD_DIR"
-ENGINE_CARGO_DIR="$TELEGRAM_CARGO_CACHE_PATH/speech-native"
+if [ "$(uname -s)" = Darwin ]; then
+    . "$REPOSITORY_ROOT/buildbox/cache-paths.sh"
+    telegram_configure_caches "$REPOSITORY_ROOT" "$BUILD_DIR"
+    ENGINE_CARGO_DIR="$TELEGRAM_CARGO_CACHE_PATH/speech-native"
+else
+    ENGINE_CARGO_DIR="${TELEGRAM_CARGO_CACHE_PATH:-$BUILD_DIR/cargo}/speech-native"
+fi
 mkdir -p "$ENGINE_CARGO_DIR/upstream" "$ENGINE_CARGO_DIR/src"
 
 cp "$SOURCE_DIR/Cargo.toml" "$ENGINE_CARGO_DIR/"
@@ -77,8 +81,9 @@ fetch_source() {
     local stage
     stage="$(mktemp -d "$ENGINE_CARGO_DIR/upstream/$name.XXXXXX")"
     git -C "$stage" init -q
+    git -C "$stage" config core.autocrlf false
     git -C "$stage" remote add origin "https://github.com/dkaraush/$name.git"
-    git -C "$stage" sparse-checkout set --no-cone /Cargo.toml /include/ /src/
+    MSYS2_ARG_CONV_EXCL="/Cargo.toml;/include/;/src/" git -C "$stage" sparse-checkout set --no-cone /Cargo.toml /include/ /src/
     git -C "$stage" fetch --depth=1 --filter=blob:none origin "$revision"
     git -C "$stage" checkout --quiet --detach FETCH_HEAD
     [ "$(git -C "$stage" rev-parse HEAD)" = "$revision" ]
@@ -95,6 +100,27 @@ cp -R "$ENGINE_CARGO_DIR/upstream/tinyasr/Cargo.toml" "$ENGINE_CARGO_DIR/upstrea
 for patch_file in "$TINYASR_PATCHES"/[0-9][0-9][0-9][0-9]-*.patch; do
     patch -p1 -s -F0 -d "$ENGINE_CARGO_DIR/patched/tinyasr" < "$patch_file"
 done
+
+if [ "$(uname -s)" != Darwin ]; then
+    RUST_TARGET="$(RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: *//p' | tr -d '\r')"
+    case "$RUST_TARGET" in
+        *-windows-msvc) LIBRARY=telegram_speech.lib ;;
+        *) LIBRARY=libtelegram_speech.a ;;
+    esac
+    RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" build \
+        --release \
+        --offline \
+        --manifest-path "$ENGINE_CARGO_DIR/Cargo.toml" \
+        --target-dir "$ENGINE_CARGO_DIR/target" \
+        --target "$RUST_TARGET"
+    if [ "$LIBRARY" = telegram_speech.lib ]; then
+        LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_sp/g' "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
+    else
+        cp "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+    fi
+    echo "speech-native artifacts updated in $BUILD_DIR"
+    exit 0
+fi
 
 for RUST_TARGET in aarch64-apple-darwin x86_64-apple-darwin; do
     if [ -x "$RUSTUP_BIN" ]; then

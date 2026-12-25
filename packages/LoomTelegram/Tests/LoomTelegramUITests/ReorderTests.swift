@@ -73,7 +73,7 @@ final class ReorderTests: WindowTestCase {
     private func forEach(_ view: LoomView) throws -> Element { var f: Element?; view.runtime.root.forEachDescendant { if f == nil, $0.kind == .forEach { f = $0 } }; return try XCTUnwrap(f) }
     private func keys(_ view: LoomView) throws -> [String] { try forEach(view).children.map { $0.key.text } }
     private func lift(_ view: LoomView) -> LoomLift? {
-        XCTAssertTrue(view.reorder?.lift?.host === view.subviews.first { $0 is LoomRaisedView && $0 !== view.raisedView })
+        XCTAssertTrue(view.reorder?.lift?.host === view.subviews.first { "\(type(of: $0))" == "LoomRaisedView" && $0 !== view.raisedView })
         return view.reorder?.lift
     }
     private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) {
@@ -227,7 +227,7 @@ final class ReorderTests: WindowTestCase {
 
         let vo = try makeView()
         let down = try XCTUnwrap(vo.moveActions(for: try row(vo, "b")).last)
-        XCTAssertTrue(down.handler?() ?? false)
+        XCTAssertTrue(down.handler())
         XCTAssertEqual(events, ["move:1,2"])
         XCTAssertEqual(try keys(vo), ["a", "c", "b", "d"])
 

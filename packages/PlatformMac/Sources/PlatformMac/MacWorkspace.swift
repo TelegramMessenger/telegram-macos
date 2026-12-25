@@ -10,6 +10,7 @@ final class MacRunningApplication: PlatformRunningApplication {
 
     var localizedName: String? { application.localizedName }
     var bundleIdentifier: String? { application.bundleIdentifier }
+    var bundleURL: URL? { application.bundleURL }
     var canActivate: Bool { application.activationPolicy != .prohibited }
 
     var isTerminated: Bool { application.isTerminated }
@@ -21,6 +22,8 @@ final class MacRunningApplication: PlatformRunningApplication {
             application.activate(options: [])
         }
     }
+
+    func terminate() -> Bool { application.terminate() }
 }
 
 final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
@@ -29,9 +32,34 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     }
 
     var frontmostApplication: PlatformRunningApplication? { workspace.frontmostApplication.map(MacRunningApplication.init) }
+    func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).map(MacRunningApplication.init)
+    }
+
+    func observeRunningApplications(withBundleIdentifier bundleIdentifier: String, _ handler: @escaping () -> Void) -> PlatformObservation {
+        let center = workspace.notificationCenter
+        let observers = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { notification in
+                let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                if app?.bundleIdentifier == bundleIdentifier { handler() }
+            }
+        }
+        return PlatformBlockObservation { observers.forEach { center.removeObserver($0) } }
+    }
+
     private var workspace: NSWorkspace { NSWorkspace.shared }
     lazy var distributed: NotificationCenter = DistributedNotificationCenter.default()
     func open(_ url: URL) -> Bool { workspace.open(url) }
+    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
+        let pane: String
+        switch device {
+        case .audio: pane = "Privacy_Microphone"
+        case .video: pane = "Privacy_Camera"
+        }
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return false }
+        return workspace.open(url)
+    }
+
     func open(_ urls: [URL], withApplicationAt application: URL) {
         if #available(macOS 10.15, *) {
             workspace.open(urls, withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
@@ -47,6 +75,13 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     func activateFileViewerSelecting(_ urls: [URL]) { workspace.activateFileViewerSelecting(urls) }
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { workspace.urlForApplication(withBundleIdentifier: bundleIdentifier) }
+    func urlsForApplications(withBundleIdentifier bundleIdentifier: String) -> [URL] {
+        if #available(macOS 12.0, *) {
+            return workspace.urlsForApplications(withBundleIdentifier: bundleIdentifier)
+        } else {
+            return urlForApplication(withBundleIdentifier: bundleIdentifier).map { [$0] } ?? []
+        }
+    }
 
     func urlForApplication(toOpen url: URL) -> URL? { workspace.urlForApplication(toOpen: url) }
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
@@ -67,6 +102,12 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {
         workspace.recycle(urls, completionHandler: { moved, error in completion?(moved, error) })
+    }
+
+    func trash(_ item: URL) throws -> URL? {
+        var trashed: NSURL?
+        try FileManager.default.trashItem(at: item, resultingItemURL: &trashed)
+        return trashed as URL?
     }
 
     func markDownloaded(_ file: URL) {
@@ -105,6 +146,13 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
         guard let bundleIdentifier = Bundle.main.bundleIdentifier else { return }
         LSSetDefaultHandlerForURLScheme(scheme as CFString, bundleIdentifier as CFString)
+    }
+
+    var isScreenLocked: Bool? { MacWorkspace.isScreenLocked(session: CGSessionCopyCurrentDictionary() as? [String: Any]) }
+
+    static func isScreenLocked(session: [String: Any]?) -> Bool {
+        guard let session else { return true }
+        return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true
     }
 
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {

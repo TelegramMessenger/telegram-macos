@@ -27,6 +27,9 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
 
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
         guard let program = program(helper) else { throw IsolatedServiceError.unavailable }
+        #if os(Windows)
+        for file in helper.files { isolated_process_share_file(directory.appendingPathComponent(file).path) }
+        #endif
         let link = ProcessIsolatedLink(cpuSeconds: cpuSeconds ?? Int32(helper.maximumTimeLimit.rounded(.up)) * Int32(helper.maximumConcurrentRequests) * 2 + 5, events: events)
         DispatchQueue(label: "org.telegram.IsolatedProcess.\(helper.name)", qos: .userInitiated).async { link.run(program) }
         return link
@@ -36,11 +39,16 @@ public final class ProcessIsolatedBackend: IsolatedBackend {
 extension isolated_process {
     static let transferBytes = 256 << 10
 
-    func write(_ frame: Data) -> Bool {
-        stride(from: 0, to: frame.count, by: Self.transferBytes).allSatisfy { start in
-            let part = Array(frame.dropFirst(start).prefix(Self.transferBytes))
-            return isolated_process_write(self, part, Int64(part.count)) == 0
+    func write(head: [UInt8] = [], _ frame: Data) -> Bool {
+        var part = head, rest = frame[...]
+        while !part.isEmpty || !rest.isEmpty {
+            let next = rest.prefix(Self.transferBytes - part.count)
+            part.append(contentsOf: next)
+            rest = rest.dropFirst(next.count)
+            guard isolated_process_write(self, part, Int64(part.count)) == 0 else { return false }
+            part.removeAll(keepingCapacity: true)
         }
+        return true
     }
 }
 

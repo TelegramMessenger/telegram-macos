@@ -1,5 +1,5 @@
 import Foundation
-#if os(macOS)
+#if !LOOM_PORTABLE
 import LoomTools
 import LoomUI
 #endif
@@ -285,7 +285,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
             do {
                 let file = url.standardizedFileURL.resolvingSymlinksInPath()
                 let directory = file.deletingLastPathComponent()
-                #if os(macOS)
+                #if !LOOM_PORTABLE
                 let modules = LoomModules.fileResolver(root: directory)
                 #else
                 let modules = LoomScreenBuild.moduleFiles(root: directory)
@@ -298,32 +298,27 @@ final class BundledScreensTests: TelegramLoomTestCase {
                 continue
             }
             let shaders = LoomShaderCode.shaders(in: compiled.meta)
-            #if os(Linux) || os(Windows)
-            if !shaders.isEmpty {
-                XCTAssertThrowsError(try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries)) { error in
-                    XCTAssertEqual((error as? LoomScreenBuild.Failure)?.description, metalToolchainError(for: url))
-                }
-                let bundled = try Document(data: compiled.encoded(), limits: .bundled)
-                XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
-                continue
-            }
-            #elseif os(macOS)
+            #if os(macOS)
             try LoomShaderBuild.embedLibrary(&compiled, file: url.path)
             #endif
             let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
             if !shaders.isEmpty {
                 let bundled = try Document(data: binary, limits: .bundled)
+                #if os(macOS)
                 let library = try XCTUnwrap(bundled.meta["shaderLibrary"]?.text)
                 XCTAssertFalse(try XCTUnwrap(Data(base64Encoded: library)).isEmpty)
+                #else
+                XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
+                #endif
             }
-            XCTAssertEqual(binary, compiled.encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
+            XCTAssertEqual(binary, compiled.withoutUnusedExpressions().encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
             checked += 1
         }
         XCTAssertGreaterThanOrEqual(checked, 2)
         XCTAssertEqual(Set(strict).sorted(), [], "loops over records without an id that move or animate need an explicit key")
     }
 
-    #if os(macOS)
+    #if !LOOM_PORTABLE
     func testBundledScreenFixtures() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
@@ -496,7 +491,7 @@ final class EmbeddedDocsTests: TelegramLoomTestCase {
         let properties = PropKey.allCases.filter { !$0.isInternal }.map { String(describing: $0) }
         let undocumentedProperties = properties.filter { p in !["`\(p)`", "`\(p)(", "`\(p) {", ".\(p)(", "\(p):"].contains { doc.contains($0) } }
         XCTAssertEqual(undocumentedProperties, [], "document these properties in the Docs pages")
-        let undocumentedFunctions = Builtin.allCases.map { String(describing: $0) }.filter { !doc.contains("`\($0)") }
+        let undocumentedFunctions = Builtin.allCases.filter { !$0.isInternal }.map { String(describing: $0) }.filter { !doc.contains("`\($0)") }
         XCTAssertEqual(undocumentedFunctions, [], "document these functions in the Docs pages")
     }
 

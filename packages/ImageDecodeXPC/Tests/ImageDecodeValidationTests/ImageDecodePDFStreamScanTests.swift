@@ -138,4 +138,73 @@ final class ImageDecodePDFStreamScanTests: XCTestCase {
         XCTAssertEqual(scan.hidden.range(of: Data("/FilteX".utf8)) != nil, true)
         XCTAssertTrue(scan.structures.isEmpty)
     }
+
+    private func hidden(_ text: String) -> Data { Data(text.replacingOccurrences(of: "/Filter", with: "/FilteX").utf8) }
+
+    func testStreamKeywordIsFoundAtEveryDistance() throws {
+        for before in 0 ..< 13 {
+            for after in 0 ..< 13 {
+                let first = "1 0 obj\n<< /Filter /Fl >>" + String(repeating: " ", count: before) + "stream\n" + String(repeating: "x", count: after)
+                let text = first + "\nendstream\nendobj\n2 0 obj\n<< /Filter /DCTDecode >>\nstream\nabc\nendstream\nendobj\n"
+                let scan = try XCTUnwrap(ImageDecodePDFStreamScan(Data(text.utf8)), text)
+                XCTAssertEqual(scan.hidden, hidden(text), text)
+            }
+        }
+    }
+
+    func testPartsOfTheKeywordBeforeItDoNotHideIt() throws {
+        for part in ["s", "st", "str", "stre", "strea", "stream", "tream", "eam", "am", "m", "sst", "strstr", "streastrea", "ssssss", "mmmmmm", "Stream", "stxeam", "strexm", "xtream", "\u{e9}m"] {
+            for space in 0 ..< 6 {
+                let text = "1 0 obj\n<< /Filter /Fl >> %" + String(repeating: " ", count: space) + part + "\nstream\n\(part)\nendstream\nendobj\n"
+                let scan = try XCTUnwrap(ImageDecodePDFStreamScan(Data(text.utf8)), text)
+                XCTAssertEqual(scan.hidden, hidden(text), text)
+            }
+        }
+    }
+
+    func testWordsLikeTheKeywordDoNotStartStreams() throws {
+        for word in ["xtream", "sxream", "stxeam", "strxam", "strexm", "streax", "Stream", "system", "stream"] {
+            for space in 0 ..< 6 {
+                let text = String(repeating: " ", count: space) + "1 0 obj\n<< /Filter /Fl >>\n\(word)\nabc\nendstream\nendobj\n"
+                let scan = try XCTUnwrap(ImageDecodePDFStreamScan(Data(text.utf8)), text)
+                XCTAssertEqual(scan.hidden, word == "stream" ? hidden(text) : Data(text.utf8), text)
+            }
+        }
+    }
+
+    func testEveryStreamOfADocumentIsRead() throws {
+        var text = "%PDF-1.5\n", starts: [Int] = []
+        for index in 1 ... 40 {
+            let structure = index % 3 == 0
+            text += "\(index) 0 obj\n<< " + (structure ? "/Type /ObjStm /Length \(index)" : "/Length \(index)") + " /Filter /FlateDecode >>\r\nstream\r\n"
+            if structure { starts.append(text.utf8.count) }
+            text += String(repeating: "stream ", count: index % 5) + "\r\nendstream\r\nendobj\r\n"
+        }
+        let scan = try XCTUnwrap(ImageDecodePDFStreamScan(Data(text.utf8)))
+        XCTAssertEqual(scan.structures.map(\.start), starts)
+        XCTAssertEqual(scan.structures.map(\.length), stride(from: 3, through: 39, by: 3).map { $0 })
+        XCTAssertEqual(scan.structures.map(\.filter), starts.map { _ in .flate })
+        XCTAssertEqual(scan.hidden.filter { $0 == UInt8(ascii: "X") }.count, 27)
+        XCTAssertEqual(scan.hidden.count, text.utf8.count)
+    }
+
+    func testSliceOfALargerFileIsReadFromItsOwnStart() throws {
+        let data = streamObject("/Type /ObjStm /Length 3 /Filter /Fl") + streamObject("/Filter /Fl")
+        for extra in 1 ... 7 {
+            let slice = (Data(repeating: UInt8(ascii: "s"), count: extra) + data + Data("tream".utf8)).dropFirst(extra).dropLast(5)
+            XCTAssertEqual(slice.startIndex, extra)
+            let scan = try XCTUnwrap(ImageDecodePDFStreamScan(slice)), whole = try XCTUnwrap(ImageDecodePDFStreamScan(data))
+            XCTAssertEqual(scan.hidden, whole.hidden)
+            XCTAssertEqual(scan.hidden.startIndex, 0)
+            XCTAssertEqual(scan.structures, whole.structures)
+        }
+    }
+
+    func testDataShorterThanTheKeywordHasNoStreams() throws {
+        for text in ["", "m", "strea", "tream", "stream", "xstream"] {
+            let scan = try XCTUnwrap(ImageDecodePDFStreamScan(Data(text.utf8)), text)
+            XCTAssertEqual(scan.hidden, Data(text.utf8))
+            XCTAssertTrue(scan.structures.isEmpty)
+        }
+    }
 }

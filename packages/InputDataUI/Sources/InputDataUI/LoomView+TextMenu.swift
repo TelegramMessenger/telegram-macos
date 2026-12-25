@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
-import LoomAppKit; import Colors
-import InputView
+import PlatformServices; import Colors
 import TelegramUtils
 import LoomUI
 
@@ -30,15 +29,16 @@ public extension TextViewFormattedDateData {
 
 public extension LoomView {
     func showTextMenu(_ request: LoomTextMenu, nativeLink: (Any) -> Any = { $0 }) {
+        guard let event = request.event.platformEvent else { return }
         let executor = LinkHooks.executor
         let (text, attributed, copyAttributed) = (request.text, request.attributedText, copyAttributedText)
         let link = request.linkValue.map(nativeLink)
-        let resolved = link.flatMap { executor.resolveLink($0) ?? ($0 as? String) ?? ($0 as? LoomMarkdownLink)?.target }
-        let title = link.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
-        let translate = !request.selectionOnly && resolved == nil ? (window as? Window).flatMap { executor.translation?(text, $0) } : nil
+        let resolved = link.flatMap { executor?.resolveLink($0) ?? ($0 as? String) ?? ($0 as? LoomMarkdownLink)?.target }
+        let title = link.map { executor?.copyTitle(of: $0, text: request.linkText ?? "") ?? localizedString("Text.Copy") }
+        let translate = !request.selectionOnly && resolved == nil ? (window as? HandlerWindow).flatMap { executor?.translation?(text, $0) } : nil
         let facts: [String: Value] = ["kind": .string("copy"), "linkTitle": title.map(Value.string) ?? .null, "resolved": .bool(resolved != nil),
                                       "selectionOnly": .bool(request.selectionOnly), "translate": .bool(translate != nil)]
-        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: .module, data: facts, event: request.event, for: self) { id in
+        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: .module, data: facts, event: event, for: self) { id in
             if id == "translate" { translate?() }
             guard id == "copy", !request.selectionOnly || request.selectionRange != nil else { return }
             if let resolved { LoomView.copyPlainText(resolved) }
@@ -49,7 +49,7 @@ public extension LoomView {
 
     @discardableResult
     static func copyTextToPasteboard(_ text: String) -> Bool {
-        if !LinkHooks.executor.copyAttributedString(NSAttributedString(string: text)) { copyPlainText(text) }
+        if LinkHooks.executor?.copyAttributedString(NSAttributedString(string: text)) != true { copyPlainText(text) }
         return true
     }
 

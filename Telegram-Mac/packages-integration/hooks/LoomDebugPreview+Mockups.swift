@@ -1,7 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftSignalKit
-import LoomAppKit; import TelegramTheme
+import PlatformServices; import TelegramTheme
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -133,7 +133,7 @@ enum Mockups {
 
     private static func libraries(_ name: String, state: [String: Value], holder: Holder) -> LoomLibraries {
         return LoomMockupLibrary.make(state: state, toast: { [weak holder] text in
-            guard let window = holder?.screen?.view.window as? Window else { return }
+            guard let window: PlatformWindow = holder?.screen?.view.window else { return }
             LoomAppUI.toast(text, for: window)
         }, log: { text in
             NSLog("Mockup %@: %@", name, text)

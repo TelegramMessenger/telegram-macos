@@ -13,17 +13,11 @@ extension WebmExportReader {
             self.init(fps: fallbackFps)
             return
         }
-        var metadata = stat()
-        if lstat(path, &metadata) != 0, errno == ENOENT {
+        do { _ = try FileManager.default.attributesOfItem(atPath: path) } catch CocoaError.fileReadNoSuchFile {
             self.init(fps: fallbackFps) { .end }
             return
-        }
-        let cancellation = MediaDecodeOpenCancellation()
-        let source: IsolatedVideoSource? = Self.open { cancelled, completion in
-            IsolatedVideoSource.open(path: path, hardware: false, capacity: 1, cancellation: cancellation, isCancelled: cancelled, completion: completion)
-        }
-        guard let source else {
-            cancellation.cancel()
+        } catch {}
+        guard let source = IsolatedVideoSource.openAndWait(path: path) else {
             self.init(fps: fallbackFps)
             return
         }
@@ -114,7 +108,14 @@ public final class IsolatedVideoSource {
         open(path: path, hardware: hardware, capacity: capacity, cancellation: nil, isCancelled: isCancelled, completion: completion)
     }
 
-    fileprivate static func open(path: String, hardware: Bool, capacity: Int, cancellation: MediaDecodeOpenCancellation?, isCancelled: @escaping () -> Bool, completion: @escaping (IsolatedVideoSource?) -> Void) {
+    public static func openAndWait(path: String) -> IsolatedVideoSource? {
+        let cancellation = MediaDecodeOpenCancellation()
+        let source: IsolatedVideoSource? = WebmExportReader.open { open(path: path, hardware: false, capacity: 1, cancellation: cancellation, isCancelled: $0, completion: $1) }
+        if source == nil { cancellation.cancel() }
+        return source
+    }
+
+    private static func open(path: String, hardware: Bool, capacity: Int, cancellation: MediaDecodeOpenCancellation?, isCancelled: @escaping () -> Bool, completion: @escaping (IsolatedVideoSource?) -> Void) {
         let queue = DispatchQueue.global(qos: .userInitiated)
         queue.async {
             guard !isCancelled(), let input = IsolatedMediaFileInput(path: path, cancellation: cancellation) else { completion(nil); return }
@@ -136,10 +137,17 @@ public final class IsolatedVideoSource {
                     }
                     guard case let .success(stream) = result else { completion(nil); return }
                     guard !isCancelled() else { stream.close(); completion(nil); return }
-                    stream.read { result in
-                        guard !isCancelled(), case let .success(.video(first)) = result else { stream.close(); completion(nil); return }
-                        completion(IsolatedVideoSource(stream: stream, first: first, capacity: capacity))
+                    func readFirst() {
+                        stream.read { result in
+                            if case .failure(.busy) = result, !isCancelled(), DispatchTime.now() < deadline {
+                                queue.asyncAfter(deadline: .now() + busy.next()) { readFirst() }
+                                return
+                            }
+                            guard !isCancelled(), case let .success(.video(first)) = result else { stream.close(); completion(nil); return }
+                            completion(IsolatedVideoSource(stream: stream, first: first, capacity: capacity))
+                        }
                     }
+                    readFirst()
                 }
             }
             attempt()

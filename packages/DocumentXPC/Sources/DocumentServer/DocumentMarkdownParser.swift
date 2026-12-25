@@ -1,6 +1,10 @@
-import Foundation
 import DocumentTextCore
 import DocumentXPC
+import Foundation
+import MacPixels
+import PlatformFormulaMac
+import PlatformServices
+import SwiftMath
 
 extension DocumentParser {
     @available(macOS 12.0, *)
@@ -44,41 +48,24 @@ extension DocumentParser {
             runs.append(.init(location: range.location, length: range.length, components: components, inline: inline, link: link, image: sanitized ? nil : url(NSAttributedString.Key("NSImageURL")), alternate: attributes[NSAttributedString.Key("NSAlternateDescription")] as? String))
         }
         guard valid else { return nil }
-        let result = withoutRawHTML(text: string.string, runs: runs)
+        let result = DocumentMarkdownText.withoutRawHTML(text: string.string, runs: runs)
         return result.isValid && (!sanitized || result.isSanitized) ? result : nil
     }
 
-    static let blockHTMLIntent: UInt = 0x200
-
     @available(macOS 12.0, *)
-    static func withoutRawHTML(text: String, runs: [DocumentMarkdownText.Run]) -> DocumentMarkdownText {
-        guard runs.contains(where: { $0.inline & blockHTMLIntent != 0 }) else {
-            return DocumentMarkdownText(text: text, runs: runs)
+    static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
+        guard let prepared = markdownPreparedSource(data: data), let markdown = importMarkdown(data: Data(prepared.text.utf8), sanitized: true) else { return nil }
+        let formulas = prepared.formulasByPlaceholder.values.map {
+            DocumentPreparedMarkdown.Formula(placeholder: $0.placeholder, latex: $0.latex, block: $0.mode == .block, raster: renderMarkdownFormula($0.latex, block: $0.mode == .block))
         }
-        let source = text as NSString
-        let kept = NSMutableString()
-        var keptRuns: [DocumentMarkdownText.Run] = []
-        let identities = Set(runs.flatMap { $0.components.map(\.identity) })
-        var identity = identities.max() ?? 0
-        var available = 10_000 - identities.count
-        for run in runs {
-            let range = NSRange(location: run.location, length: run.length)
-            guard range.location >= 0, NSMaxRange(range) <= source.length else { continue }
-            guard run.inline & blockHTMLIntent != 0 else {
-                keptRuns.append(.init(location: kept.length, length: run.length, components: run.components, inline: run.inline, link: run.link, image: run.image, alternate: run.alternate))
-                kept.append(source.substring(with: range))
-                continue
-            }
-            guard run.components.count < 128 else { continue }
-            for block in DocumentMarkdownHTML.blocks(source.substring(with: range)) {
-                guard available > 0, identity < 100_000, keptRuns.count < 20_000 else { break }
-                identity += 1
-                available -= 1
-                let leaf = DocumentMarkdownText.Component(identity: identity, kind: block.code ? 5 : 0)
-                keptRuns.append(.init(location: kept.length, length: (block.text as NSString).length, components: [leaf] + run.components, inline: 0, link: nil, image: nil, alternate: nil))
-                kept.append(block.text)
-            }
-        }
-        return DocumentMarkdownText(text: kept as String, runs: keptRuns)
+        let value = DocumentPreparedMarkdown(markdown: markdown, formulas: formulas)
+        return value.isValid ? value : nil
+    }
+
+    private static func renderMarkdownFormula(_ latex: String, block: Bool) -> DocumentFormulaRaster? {
+        guard let formula = MTMathRenderer.render(latex: latex, fontSize: 20, mode: block ? .display : .text, fonts: MacFormulaFonts.shared),
+              formula.size.width <= 2048, formula.size.height <= 1024,
+              let image = formula.drawing.bitmap(scale: 2, color: .black).flatMap({ DocumentImagePreview(image: PlatformImage($0), size: formula.size) }) else { return nil }
+        return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
     }
 }

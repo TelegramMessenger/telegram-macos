@@ -1,8 +1,10 @@
 import InstantPageRendering
 import Foundation
 import ChatCore
+import ChatModeTypes
 import TelegramMedia
 import DocumentXPC
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -167,9 +169,9 @@ public enum ChatLoomDrawnRichActions {
     static func open(_ media: TelegramMediaFile, parent: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol,
                      delegate: ChatLoomHistoryModel?, markdown: MetaDisposable) {
         report(media, parent: parent, parameters: parameters)
-        func preview() { ChatMediaUIHooks.shared.showQuickLookPreview(context, media, parent.chatStableId, delegate) }
+        func preview() { context.openGallery(.file(media, parent), from: delegate) }
         guard lockdownFileRule(media) == .allow else { return preview() }
-        let ext = ((media.fileName ?? "") as NSString).pathExtension.lowercased()
+        let ext = (media.fileName ?? "").pathWithSingleSlashes.pathExtension.lowercased()
         let documentFormat = DocumentFilePreview.format(extension: ext, mimeType: media.mimeType)
         let isMarkdown = documentFormat == "md" || documentFormat == "markdown"
         if documentFormat == nil && (media.isGraphicFile || media.isVideoFile) {

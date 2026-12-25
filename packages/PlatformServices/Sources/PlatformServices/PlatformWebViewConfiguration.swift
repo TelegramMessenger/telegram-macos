@@ -45,6 +45,10 @@ public struct PlatformWebNavigation {
     }
 }
 
+public protocol PlatformWebEmbedPage: AnyObject {
+    var host: PlatformHost { get }
+}
+
 public struct PlatformWebEmbed {
     public let url: String?
     public let html: String?

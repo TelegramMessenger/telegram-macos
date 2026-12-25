@@ -1,7 +1,6 @@
 import PlatformServices
 import Foundation
 import SwiftSignalKit
-import TelegramContext
 import WalletContext
 import WalletUI
 import WebAppUI

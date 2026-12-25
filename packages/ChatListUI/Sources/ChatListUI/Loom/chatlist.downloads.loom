@@ -69,7 +69,7 @@ func fileSizeText(size, separator) {
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
 }
 
-func fileDate(timestamp) = formatDatePattern(timestamp, "MMM d, yyyy", nil, nil, "current") ?? ""
+func fileDate(timestamp) = formatDate(timestamp, "medium", locale?.language) ?? ""
 
 func fileMetadata(f) = fileSizeText(f.size, locale?.decimalSeparator ?? ".") + " • " + fileDate(f.timestamp)
 

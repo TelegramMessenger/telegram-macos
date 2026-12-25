@@ -1,0 +1,204 @@
+import Foundation
+import ImageDecodeCore
+import ImageDecodeTIFF
+import ImageDecodeTransport
+import PlatformServices
+import Svg
+
+extension ImageDecodeTransport.ImageDecodeOptions: ImageDecodeCore.ImageDecodeSessionOptions {}
+
+enum PortableImageDecodeService {
+    private static let pool = ImageDecodeSessionPool(memory: ImageDecodeWorkingSet.sharedBudget, maximumBytes: 384 * 1024 * 1024, expiryQueue: DispatchQueue(label: "ImageDecode.session-expiry", qos: .utility))
+    private static let sessions = ImageDecodeSourceSessions { ImageDecodeSourceSession<AnimatedPicture, ImageDecodeOptions>(pool: pool, clock: { ProcessInfo.processInfo.systemUptime }) { data, _ in try AnimatedPicture(data) } }
+
+    static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        if ImageDecodeOperation(request.operation) == .warmUp { return .success(Data()) }
+        let workingSet = ImageDecodeWorkingSet()
+        do {
+            try workingSet.reserve(request.payload.count)
+            guard let decode = ImageDecodeRequest(request.message), decode.hasValidOptions else { return .failure(.malformedInput) }
+            sessions.end(decode.endedSessions)
+            let colorSpace = decode.profile.flatMap { ImageDecodeColorSpace(iccData: $0) }
+            guard decode.profile == nil || colorSpace != nil else { return .failure(.malformedInput) }
+            var reply = try reply(to: decode, workingSet: workingSet, isCancelled: isCancelled)
+            if let colorSpace { reply = try reply.flatMap { try converted($0, to: colorSpace, workingSet: workingSet) } }
+            return withExtendedLifetime(workingSet) { reply.map { .success($0.message.data) } ?? .failure(.unsupportedInput) }
+        } catch ImageDecodeWorkingSet.Failure.busy {
+            return .failure(.resourceLimit)
+        } catch {
+            return .failure(.unsupportedInput)
+        }
+    }
+
+    private static func reply(to request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        if request.restrictsFormats { ImageDecodeImageIOPolicy.restrictFormats() }
+        switch request.options.format {
+        case .automatic, .webP, .pluginPNG, .pluginJPEG:
+            if request.source.starts(with: [0x42, 0x4d]) {
+                let options = request.options
+                guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
+                      !options.gifSession, !options.webPSession else { return nil }
+                try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: WindowsBitmap.type))
+                guard let bitmap = WindowsBitmap(request.source) else { return nil }
+                var reply = ImageDecodeReply(width: bitmap.width, height: bitmap.height)
+                reply.type = WindowsBitmap.type
+                reply.properties = ["PixelWidth": bitmap.width, "PixelHeight": bitmap.height, "Orientation": 1]
+                if options.probeOnly { return reply }
+                guard let image = try bitmap.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+                return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
+            }
+            if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
+            return try picture(request, workingSet: workingSet)
+        case .stickerThumbnail: return try outline(request, workingSet: workingSet)
+        case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
+        case .svg, .svgPrepared, .svgSlots: return nil
+        }
+    }
+
+    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard let header = ImageDecodeFileHeader(request.source) else { return nil }
+        if header.isAnimated { return try animation(request, header: header, workingSet: workingSet) }
+        guard options.frameIndex == 0, !options.gifSession,
+              header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: header.width, height: header.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(header.kind.rawValue, width: header.width, height: header.height, orientation: header.orientation)
+        if header.kind == .webP { reply.properties["duration"] = NSNumber(value: 0) }
+        if options.probeOnly { return reply }
+        let ratio = min(1, Double(maximum) / Double(max(header.width, header.height)))
+        let outputBytes = (Int(Double(header.width) * ratio) + 16) * (Int(Double(header.height) * ratio) + 16) * 4
+        let pixelCount = min(header.width * header.height, PictureDecoder.maximumPixels)
+        let decoderBytes = max(pixelCount * 20, header.kind == .webP ? min(request.source.count * 200, PictureDecoder.maximumPixels * 20) : 0)
+        try workingSet.reserve(decoderBytes + request.source.count * 2 + outputBytes)
+        let isThumbnail = options.thumbnail || max(header.width, header.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: header.width, height: header.height)
+        var source = [UInt8](request.source)
+        header.hideBlocks(in: &source, exceptFirstEXIF: isThumbnail && options.transform && header.orientation != 1)
+        guard let picture = PictureDecoder.decode(source, pixelCount: pixelCount, maximumSide: maximum) else { return nil }
+        return raster(picture, reply: reply, opaque: !header.hasAlpha, options: options)
+    }
+
+    private static func animation(_ request: ImageDecodeRequest, header: ImageDecodeFileHeader, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options, animation: AnimatedPicture
+        guard ImageDecodeLimits.validOutput(width: header.width, height: header.height), header.kind == .webP || options.format != .webP,
+              header.kind == .webP ? !options.gifSession : !options.webPSession else { return nil }
+        if request.session != 0, options.gifSession || options.webPSession {
+            switch sessions.session(request.session).source(data: request.source, options: options) {
+            case let .ready(value): animation = value
+            case .busy: throw ImageDecodeWorkingSet.Failure.busy
+            case .invalid: return nil
+            }
+        } else {
+            guard let value = try AnimatedPicture(request.source), let shape = value.shape(isWebP: header.kind == .webP, inputBytes: request.source.count) else { return nil }
+            try workingSet.reserve(shape.retainedBytes)
+            animation = value
+        }
+        guard animation.lock.try() || animation.lock.lock(before: Date(timeIntervalSinceNow: 0.25)) else { throw ImageDecodeWorkingSet.Failure.busy }
+        defer {
+            animation.opening = nil
+            animation.lock.unlock()
+        }
+        guard request.profile == nil || options.probeOnly || animation.canConvert(inputBytes: request.source.count, maximumSide: options.maxPixelSize) else { return nil }
+        do {
+            try workingSet.reserve(animation.neededBytes(inputBytes: request.source.count, probeOnly: options.probeOnly))
+        } catch {
+            if animation.isNew { sessions.end([request.session]) }
+            throw error
+        }
+        guard ImageDecodeLimits.validFrame(options.frameIndex, count: animation.durations.count) else { return nil }
+        var reply = described(header.kind.rawValue, width: header.width, height: header.height, orientation: header.orientation)
+        reply.properties["Orientation"] = nil
+        reply.count = animation.durations.count
+        let duration = NSNumber(value: animation.durations[options.frameIndex])
+        if header.kind == .webP { reply.properties["duration"] = duration } else { reply.properties["{GIF}"] = ["UnclampedDelayTime": duration] }
+        if options.probeOnly { return reply }
+        guard let picture = animation.frame(options.frameIndex, of: request.source, maximumSide: options.maxPixelSize) else { return nil }
+        return raster(picture, reply: reply, opaque: false, options: options)
+    }
+
+    private static func raster(_ picture: PlatformImage, reply: ImageDecodeReply, opaque: Bool, options: ImageDecodeOptions) -> ImageDecodeReply? {
+        guard let rgba = picture.pixels?.premultipliedRGBA else { return nil }
+        var reply = reply
+        var pixels = [UInt8](rgba)
+        for index in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(index, index + 2) }
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (picture.width, picture.height, picture.width * 4)
+        reply.pixels = Data(pixels)
+        reply.opaque = opaque
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    private static func described(_ type: String, width: Int, height: Int, orientation: Int) -> ImageDecodeReply {
+        var reply = ImageDecodeReply(width: width, height: height)
+        reply.type = type
+        reply.orientation = orientation
+        reply.properties = ["PixelWidth": NSNumber(value: width), "PixelHeight": NSNumber(value: height), "Orientation": NSNumber(value: orientation)]
+        return reply
+    }
+
+    private static func tiff(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options
+        try workingSet.reserve(request.source.count)
+        guard let picture = TIFFPicture([UInt8](request.source), page: options.frameIndex),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described("public.tiff", width: picture.width, height: picture.height, orientation: picture.orientation)
+        reply.count = picture.pageCount
+        if options.probeOnly { return reply }
+        let ratio = min(1, Double(maximum) / Double(max(picture.width, picture.height)))
+        var width = max(1, Int(Double(picture.width) * ratio)), height = max(1, Int(Double(picture.height) * ratio))
+        let isThumbnail = options.thumbnail || max(picture.width, picture.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: picture.width, height: picture.height)
+        let isTurned = isThumbnail && options.transform && picture.orientation > 1
+        if isThumbnail, options.transform, let size = picture.correctedSize {
+            (width, height) = (max(1, Int((size.width * ratio).rounded())), max(1, Int((size.height * ratio).rounded())))
+            guard ImageDecodeLimits.validOutput(width: width, height: height) else { return nil }
+        }
+        try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, jpeg: PictureDecoder.packedJPEG) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
+        reply.rowBytes = reply.pixelWidth * 4
+        reply.pixels = Data(pixels)
+        reply.opaque = !picture.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    private static func outline(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options, size = options.outputSize
+        guard let svg = ImageDecodeStickerOutline.svg(request.source, size: size, side: options.stickerSide ?? 512) else { return nil }
+        let parserBytes = ImageDecodeWorkingSet.svgParserBytes(inputBytes: svg.count)
+        try workingSet.reserve(parserBytes * 2 + Int(ceil(Double(size.width) * options.scale)) * Int(ceil(Double(size.height) * options.scale)) * 16)
+        SvgSetWorkingMemoryLimit(UInt(parserBytes))
+        defer { SvgSetWorkingMemoryLimit(0) }
+        guard let image = createSvgImage(svg, size, color(options.backgroundRGBA), color(options.foregroundRGBA), CGFloat(options.scale), options.opaque),
+              !SvgWorkingMemoryLimitExceeded(), max(image.width, image.height) <= options.maxPixelSize else { return nil }
+        var reply = ImageDecodeReply(width: image.width, height: image.height)
+        reply.type = "public.svg-image"
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (image.width, image.height, image.bytesPerRow)
+        reply.pixels = Data(image.pixels)
+        return reply
+    }
+
+    private static func converted(_ reply: ImageDecodeReply, to colorSpace: ImageDecodeColorSpace, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        guard let pixels = reply.pixels else { return reply }
+        guard reply.rowBytes == reply.pixelWidth * 4 else { return nil }
+        try workingSet.reserve(pixels.count * 4)
+        let source = PlatformPixels(premultipliedRGBA: redAndBlueSwapped(pixels), colorSpace: .sRGB)
+        guard let target = source.converted(to: colorSpace.space) else { return nil }
+        var reply = reply
+        reply.pixels = redAndBlueSwapped(target.premultipliedRGBA)
+        reply.colorSpace = colorSpace.profile
+        return reply
+    }
+
+    private static func redAndBlueSwapped(_ pixels: Data) -> Data {
+        var bytes = [UInt8](pixels)
+        for index in stride(from: 0, to: bytes.count, by: 4) { bytes.swapAt(index, index + 2) }
+        return Data(bytes)
+    }
+
+    private static func color(_ values: [Double]?) -> SvgColor? {
+        guard let values, values.count == 4, values.allSatisfy({ (0 ... 1).contains($0) }) else { return nil }
+        return SvgColor(red: CGFloat(values[0]), green: CGFloat(values[1]), blue: CGFloat(values[2]), alpha: CGFloat(values[3]))
+    }
+}

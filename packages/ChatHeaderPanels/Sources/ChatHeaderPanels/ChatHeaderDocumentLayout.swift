@@ -8,29 +8,6 @@ enum ChatHeaderDocumentLayout {
         return (String(id[..<bar]), String(id[id.index(after: bar)...]))
     }
 }
-final class ChatHeaderDocumentAnchors {
-    private var anchors: [String: (view: LoomPresentationHost, id: String)] = [:]
-    func anchor(for id: String, slot: String, in screen: LoomView) -> LoomPresentationHost? {
-        guard let element = screen.element(id: id) else { return nil }
-        let view: LoomPresentationHost
-        if let existing = anchors[slot]?.view {
-            view = existing
-        } else {
-            view = LoomPresentationHost(frame: .zero)
-            screen.addSubview(view)
-        }
-        anchors[slot] = (view, id)
-        view.frame = screen.absoluteFrame(element)
-        return view
-    }
-    func remove(slot: String) { anchors.removeValue(forKey: slot)?.view.removeFromSuperview() }
-    func refresh(in screen: LoomView) {
-        for (_, anchor) in anchors {
-            guard let element = screen.element(id: anchor.id) else { continue }
-            anchor.view.frame = screen.absoluteFrame(element)
-        }
-    }
-}
 final class ChatHeaderDocumentParts {
     private struct WeakPart { weak var value: ChatHeaderLoomPanelView? }
     private var parts: [String: WeakPart] = [:]

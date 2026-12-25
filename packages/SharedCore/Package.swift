@@ -9,7 +9,7 @@ let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 if portableOnly && engine.isEmpty {
-    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/portable-client/stage.py --engine <folder> and set it to the absolute path of that folder\n".utf8))
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
 let mac: TargetDependencyCondition? = .when(platforms: [.macOS])
@@ -37,13 +37,10 @@ let package = Package(
         .package(name: "LeanRuntime", path: "../../submodules/telegram-ios/third-party/lean-runtime"),
         .package(name: "LeanSyncCore", path: "../../submodules/telegram-ios/submodules/TelegramCore/SyncCore"),
         .package(name: "LegacyReachability", path: "../../submodules/telegram-ios/submodules/Reachability/LegacyReachability"),
-        .package(name: "libphonenumber", path: "../../submodules/telegram-ios/submodules/libphonenumber"),
-        .package(name: "libwebp", path: "../../submodules/libwebp"),
         .package(name: "Localization", path: "../Localization"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "ManagedFile", path: "../../submodules/telegram-ios/submodules/ManagedFile"),
         .package(name: "MediaPreuploadRegistry", path: "../../submodules/telegram-ios/submodules/MediaPreuploadRegistry"),
-        .package(name: "Mozjpeg", path: "../../submodules/Mozjpeg"),
         .package(name: "NetworkPrimitives", path: "../../submodules/telegram-ios/submodules/MTProtoRustEngine/Primitives"),
         .package(name: "MurMurHash32", path: "../../submodules/telegram-ios/submodules/MurMurHash32"),
         .package(name: "NetworkLogging", path: "../../submodules/telegram-ios/submodules/NetworkLogging"),
@@ -67,7 +64,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
-        .target(name: "LoomSignalBridge", dependencies: [.product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")]),
+        .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")], exclude: ["Portable"]),
         .target(
             name: "SharedCoreExports",
             path: "Sources/SharedCoreExports",
@@ -76,7 +73,7 @@ let package = Package(
         .target(
             name: "SharedCore",
             dependencies: [
-                .product(name: "BuildConfig", package: "BuildConfig", condition: mac),
+                .product(name: "BuildConfig", package: "BuildConfig"),
                 .product(name: "ColorPalette", package: "ColorPalette"),
                 .product(name: "Crc32", package: "Crc32"),
                 .product(name: "CryptoUtils", package: "CryptoUtils"),
@@ -93,19 +90,16 @@ let package = Package(
                 .product(name: "LeanRuntime", package: "LeanRuntime", condition: mac),
                 .product(name: "LeanSyncCoreC", package: "LeanSyncCore"),
                 .product(name: "LegacyReachability", package: "LegacyReachability", condition: mac),
-                .product(name: "libphonenumber", package: "libphonenumber", condition: mac),
-                .product(name: "libwebp", package: "libwebp", condition: mac),
                 .product(name: "Localization", package: "Localization"),
                 .product(name: "ManagedFile", package: "ManagedFile"),
                 .product(name: "MediaPreuploadRegistry", package: "MediaPreuploadRegistry"),
-                .product(name: "Mozjpeg", package: "Mozjpeg", condition: mac),
                 .product(name: "NetworkPrimitives", package: "NetworkPrimitives"),
                 .product(name: "MurMurHash32", package: "MurMurHash32"),
                 .product(name: "NetworkLogging", package: "NetworkLogging"),
                 .product(name: "NumberPluralization", package: "NumberPluralization"),
                 .product(name: "ObjcUtils", package: "FoundationUtils", condition: mac),
                 .product(name: "OpenSSLEncryption", package: "OpenSSLEncryption", condition: mac),
-                .product(name: "PasscodeCore", package: "PasscodeCore", condition: mac),
+                .product(name: "PasscodeCore", package: "PasscodeCore"),
                 .product(name: "Postbox", package: "Postbox"),
                 .product(name: "RangeSet", package: "RangeSet"),
                 .product(name: "Reachability", package: "Reachability"),
@@ -148,21 +142,26 @@ let package = Package(
 
 let engineModules = [
     "Crc32", "CryptoUtils", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "LeanRuntime", "LeanSyncCoreC",
-    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "Postbox", "RangeSet", "Reachability",
+    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "PasscodeCore", "Postbox", "RangeSet", "Reachability",
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [
-    "ColorPalette", "CurrencyFormat", "FoundationUtils", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
+    "ColorPalette", "CurrencyFormat", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
     "TelegramMediaResources", "ThemeSettings",
 ]
 if portableOnly {
-    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"])]
-    package.dependencies = [.package(name: "TelegramEngine", path: engine)] + portableModules.map { .package(name: $0, path: "../" + $0) }
+    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
+    package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")] + portableModules.map { .package(name: $0, path: "../" + $0) }
     package.targets = [
         .target(name: "TGUIKit"),
         .target(
+            name: "LoomSignalBridge",
+            dependencies: ["LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + ["Colors", "IdentifiedEquatable", "Strings"].map { .product(name: $0, package: "Strings") }
+                + [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SwiftSignalKit", package: "TelegramEngine")]),
+        .testTarget(name: "LoomSignalBridgeTests", dependencies: ["LoomSignalBridge"] + ["LoomCompiler", "LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } + [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(
             name: "SharedCore",
             dependencies: engineModules.map { .product(name: $0, package: "TelegramEngine") } + portableModules.map { .product(name: $0, package: $0) }
-                + [.product(name: "Colors", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings")]),
+                + [.product(name: "BuildConfig", package: "BuildConfig"), .product(name: "Colors", package: "Strings"), .product(name: "FastBlur", package: "FoundationUtils"), .product(name: "IdentifiedEquatable", package: "Strings")]),
     ]
 }

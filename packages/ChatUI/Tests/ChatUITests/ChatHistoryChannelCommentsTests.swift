@@ -15,6 +15,32 @@ import TelegramUtils
 import LoomAppKit; import FoundationUtils; import Colors
 @testable import ChatUI
 
+final class WheelReplay {
+    private let view: LoomView, scroll: Element
+    private var time = CACurrentMediaTime()
+
+    init(_ view: LoomView, _ scroll: Element) {
+        (self.view, self.scroll) = (view, scroll)
+        view.setGlideReplayClock { [unowned self] in time }
+    }
+
+    func end() { view.setGlideReplayClock(nil) }
+
+    func step() {
+        time += 1.0 / 120
+        view.stepGlideReplay(1.0 / 120)
+    }
+
+    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
+        step()
+    }
+}
+
 private let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
 private let discussionId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
 
@@ -125,21 +151,12 @@ extension ChatHistoryMediaModeTests {
         let scroll = try XCTUnwrap(host.list.scrollElement)
         XCTAssertEqual(scroll.scrollOffset.y, scroll.maxScrollOffset, accuracy: 0.5)
 
-        var time = CACurrentMediaTime()
-        view.setGlideReplayClock { time }
-        defer { view.setGlideReplayClock(nil) }
-        func step() { time += 1.0 / 120; view.stepGlideReplay(1.0 / 120) }
-        func scrollWheel(_ delta: Int32, phase: CGScrollPhase) throws {
-            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
-            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
-            view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
-            step()
-        }
-        try scrollWheel(0, phase: .began)
-        for _ in 0 ..< 8 { try scrollWheel(-62, phase: .changed) }
-        try scrollWheel(0, phase: .ended)
-        for _ in 0 ..< 7 { step() }
+        let replay = WheelReplay(view, scroll)
+        defer { replay.end() }
+        try replay.wheel(0, phase: 1)
+        for _ in 0 ..< 8 { try replay.wheel(-62, phase: 2) }
+        try replay.wheel(0, phase: 4)
+        for _ in 0 ..< 7 { replay.step() }
         let stretch = view.overscroll(of: scroll)
         XCTAssertGreaterThan(stretch, 15)
         XCTAssertTrue(model.liveScrolling)
@@ -149,7 +166,7 @@ extension ChatHistoryMediaModeTests {
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, updated)]))
         XCTAssertTrue(model.item(at: 0) === updated)
         XCTAssertEqual(view.overscroll(of: scroll), stretch, accuracy: 0.5)
-        for _ in 0 ..< 120 { step() }
+        for _ in 0 ..< 120 { replay.step() }
         XCTAssertEqual(view.overscroll(of: scroll), 0, accuracy: 0.5)
         XCTAssertFalse(model.liveScrolling)
         XCTAssertTrue(model.positionBridge.isPinned)
@@ -198,7 +215,8 @@ extension ChatHistoryMediaModeTests {
         let model = ChatLoomHistoryModel(frame: frame)
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
         window.contentView?.addSubview(model.container)
-        host.photos.isEnabled = true
+        let view = try host.pinsInScene()
+        host.pins.photos.isEnabled = true
 
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
         func makeRow(_ id: Int32, itemType: ChatItemType) throws -> ChatCompactTextItem {
@@ -214,7 +232,7 @@ extension ChatHistoryMediaModeTests {
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: initial.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
         host.list.view.updateNow()
         func photos() throws -> [LoomRecord] {
-            try XCTUnwrap(host.photos.screen?.view.runtime.value(of: "photos")?.asList).compactMap { if case let .record(photo) = $0 { photo } else { nil } }
+            try XCTUnwrap(view.runtime.value(of: "senderPhotos")?.asList).compactMap { if case let .record(photo) = $0 { photo } else { nil } }
         }
         let whole = try XCTUnwrap(photos().first)
         XCTAssertEqual(try photos().count, 1)
@@ -228,7 +246,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(split.count, 2)
         XCTAssertEqual(split.last?["id"], whole["id"])
         XCTAssertNotEqual(split.first?["id"], whole["id"])
-        let view = try XCTUnwrap(host.photos.screen?.view), id = try XCTUnwrap(whole["id"]?.asString)
+        let id = try XCTUnwrap(whole["id"]?.asString)
         XCTAssertNotNil(view.element(id: "photo:" + id))
     }
 

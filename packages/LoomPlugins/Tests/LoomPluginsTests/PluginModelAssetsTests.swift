@@ -202,9 +202,11 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
     }
 
     func testSignedRepositoryModelResolvesOnlyWhileGrantedAndReimportsOnReload() throws {
+        #if canImport(AppKit)
         Loom3D.install()
         Loom3D.headless = true
         defer { Loom3D.headless = false }
+        #endif
 
         let dir = try pluginTestDirectory(prefix: "loom-plugin-3d-")
         let usdz = fakeUsdzBytes(), payloadData = validSkinnedPayloadData()
@@ -233,15 +235,20 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
         runtime.setAvailable(true)
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 320, height: 260)))
+        XCTAssertNil(view.models?.modelPayloadData(named: "hero.usdz"))
+        #if canImport(AppKit)
         let plugin = try XCTUnwrap(view.plugin(LoomScenePlugin.self))
         let hero = try XCTUnwrap(plugin.scene.node("hero"))
         XCTAssertNil(hero.modelAsset)
-        XCTAssertNil(view.models?.modelPayloadData(named: "hero.usdz"))
+        #endif
         try runtime.grantFromSettings("assets.3d", record: XCTUnwrap(registry.record(pkg.manifest.id)))
+        XCTAssertNotNil(view.models?.modelPayloadData(named: "hero.usdz"))
+        #if canImport(AppKit)
         XCTAssertNotNil(hero.modelAsset)
         XCTAssertEqual(hero.animPlayer?.clipName, "walk")
         for _ in 0 ..< 4 { plugin.tick(0.08) }
         XCTAssertEqual(view.runtime.value(of: "events")?.asInt, 1)
+        #endif
         try registry.revoke("assets.3d", plugin: pkg.manifest.id)
         XCTAssertFalse(session.active)
         XCTAssertNil(view.models?.modelPayloadData(named: "hero.usdz"))

@@ -37,6 +37,19 @@ final class ChatExportHtmlEntityLinkTests: XCTestCase {
         XCTAssertEqual(Set(hrefs(html)), ["telegram", "start", "mailto:me@example.com", "tel:+15550100", "#"])
     }
 
+    func testACashtagIsNotAHashtagEvenWhenFormattingSplitsIt() {
+        let entities = [
+            MessageTextEntity(range: 0 ..< 4, type: .Hashtag),
+            MessageTextEntity(range: 5 ..< 8, type: .Hashtag),
+            MessageTextEntity(range: 2 ..< 4, type: .Bold),
+        ]
+        let html = ChatExportHtmlWriter.renderEntities(text: "$TON #ad", entities: entities)
+        XCTAssertEqual(html.components(separatedBy: "ShowCashtag('TON')").count, 3)
+        XCTAssertEqual(html.components(separatedBy: "ShowHashtag('ad')").count, 2)
+        let runs = ChatExportHtmlWriter.textEntitiesJSON(text: "$TON #ad", entities: [entities[2], entities[0], entities[1]])
+        XCTAssertEqual(runs.map { $0["type"] as? String }, ["cashtag", "cashtag", "plain", "hashtag"])
+    }
+
     func testAnAddressWithoutASchemeIsAbsoluteEvenIfItCarriesAnother() {
         let addresses = [
             ("example.com/?u=https://telegram.org", "http://example.com/?u=https://telegram.org"),

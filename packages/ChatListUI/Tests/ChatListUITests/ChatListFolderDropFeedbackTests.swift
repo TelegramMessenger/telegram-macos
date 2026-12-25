@@ -48,9 +48,9 @@ final class DragFeedbackTests: XCTestCase {
         XCTAssertEqual(replicas.filter { field($0, "hover")?.asString?.isEmpty == false }.count, 2)
         XCTAssertNil(overlay.runtime.value(of: "plates")?.asList?.first)
         let layers = try ["icon", "badge", "title"].map { id in try XCTUnwrap(view.element(id: id)?.renderObject as? CALayer) }
-        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("chatFolderDragHidden.") }) == true })
+        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) == true })
         feedback.remove()
-        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("chatFolderDragHidden.") }) != true })
+        XCTAssertTrue(layers.allSatisfy { $0.animationKeys()?.contains(where: { $0.hasPrefix("loom.elementBacking.") }) != true })
         XCTAssertEqual(overlay.runtime.value(of: "replicas")?.asList?.count ?? 0, 0)
         highlight.remove()
         overlay.detach()

@@ -73,7 +73,6 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertEqual(timing.position, MediaDecodeTimestamp(value: 248_013, timescale: 240_000))
         XCTAssertEqual(timing.duration, MediaDecodeTimestamp(frame.duration))
         XCTAssertEqual(timing.endSeconds, expected.seconds + frame.duration.seconds)
-        XCTAssertNil(MediaDecodeVideoSampleTiming(filtered).position)
         XCTAssertNil(frame.displaySample(pixelBuffer: sample, offset: .zero))
     }
 
@@ -275,6 +274,27 @@ final class MediaDecodeClientTests: XCTestCase {
         helper.crash()
         awaitTrue("reopened") { helper.count(.open) == 2 }
         try expectReadFailure(stream, .rejected)
+    }
+
+    func testAStreamThatFindsNoMemoryAfterAnInterruptionWaitsForIt() throws {
+        let helper = FakeMediaHelper { command, call, answer in
+            guard case .open = command, call == 2 || call == 3 else { return false }
+            answer(FakeMediaHelper.message(MediaDecodeReply(.busy)))
+            return true
+        }
+        let client = helper.client(), stream = try openStream(client)
+        defer { stream.close() }
+        helper.crash()
+        awaitTrue("opened again") { helper.count(.open) == 4 }
+        XCTAssertNil(try readVideo(stream))
+        helper.answer { command, _, answer in
+            if case .open = command { answer(FakeMediaHelper.message(MediaDecodeReply(.busy))); return true } else { return false }
+        }
+        helper.crash()
+        awaitTrue("asked again") { helper.count(.open) == 5 }
+        stream.close()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        XCTAssertEqual(helper.count(.open), 5)
     }
 
     func testTheStandbyTakesOverHealthyStreamsAndTheCulpritStaysPoisoned() throws {

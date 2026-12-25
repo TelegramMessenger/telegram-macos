@@ -64,7 +64,12 @@ public enum NativeBoundedInflate {
         return BoundedInflate.decompress(data, format: boundedFormat, maximumOutputSize: maximumOutputSize)
         #else
         let input = [UInt8](data)
-        var output = [UInt8](repeating: 0, count: maximumOutputSize + 1)
+        var capacity = maximumOutputSize
+        if format == .gzip {
+            capacity = input.suffix(4).reversed().reduce(0) { $0 << 8 | Int($1) }
+            guard capacity <= maximumOutputSize else { return nil }
+        }
+        var output = [UInt8](repeating: 0, count: capacity + 1)
         var written = 0
         guard telegram_zlib_inflate(input, input.count, &output, output.count, window, &written) == 1, written <= maximumOutputSize else { return nil }
         return Data(output.prefix(written))

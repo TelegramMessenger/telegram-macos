@@ -1,3 +1,4 @@
+import PlatformRasterMac
 import XCTest
 import AppKit
 @testable import DocumentServer
@@ -22,12 +23,9 @@ final class DocumentIngressPerformanceTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(DocumentNaturalWire.decode(data)?.image.dataProvider?.data) as Data, packed)
         XCTAssertNil(DocumentNaturalWire.encode(metadata: metadata, image: image(Data(count: 4 * 3 * 16), width: 4, height: 3, bytesPerRow: 16)))
         XCTAssertNil(DocumentNaturalWire.encode(metadata: metadata, image: image(Data(count: 5 * 4 * 20), width: 5, height: 4, bytesPerRow: 20)))
-        var rows = Data()
-        XCTAssertTrue(DocumentPixelBytes.appendRows(of: image(padded, width: 5, height: 3, bytesPerRow: 32), rowBytes: 20, to: &rows))
-        XCTAssertEqual(rows, packed)
-        XCTAssertFalse(DocumentPixelBytes.appendRows(of: image(padded, width: 5, height: 3, bytesPerRow: 32), rowBytes: 33, to: &rows))
-        XCTAssertFalse(DocumentPixelBytes.appendRows(of: image(padded, width: 5, height: 3, bytesPerRow: 32), rowBytes: 0, to: &rows))
-        XCTAssertEqual(rows, packed)
+        let raster = image(padded, width: 5, height: 3, bytesPerRow: 32)
+        XCTAssertEqual(raster.rows(rowBytes: 20, prefix: Data()), packed)
+        for rowBytes in [33, 0] { XCTAssertNil(raster.rows(rowBytes: rowBytes, prefix: Data())) }
     }
 
     private func image(_ pixels: Data, width: Int, height: Int, bytesPerRow: Int) -> CGImage {

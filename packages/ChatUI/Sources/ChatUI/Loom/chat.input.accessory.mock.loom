@@ -32,8 +32,8 @@ scenario "stripe" {
     height(42)
     state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": true, "thumb": "", "content": [
         "title": "Maya", "text": "See you at seven", "width": 370, "left": 9, "media": 0, "scale": 2, "cutout": 0,
-        "header": [["text": "Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerW": 65, "headerH": 16,
-        "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageW": 210, "messageH": 16,
+        "header": [["text": "Maya", "size": 13, "weight": "medium", "color": "accent"]], "headerH": 16,
+        "message": [["text": "See you at seven", "size": 13, "color": "text"]], "messageH": 16,
         "line": "", "lineY": 3, "lineH": 36, "main": "accent", "second": "#e08540", "third": "#a175eb", "secondaryAlpha": 1,
         "poll": "", "pollW": 0, "pollH": 0, "quote": "", "quoteW": 0, "quoteH": 0
     ]])

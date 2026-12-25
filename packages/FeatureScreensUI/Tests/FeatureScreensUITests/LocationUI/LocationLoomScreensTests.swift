@@ -1,4 +1,8 @@
+import InputDataUI
+import LoomAppKit
 import LoomCore
+import LoomTelegram
+import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import XCTest
@@ -46,6 +50,35 @@ final class LocationLoomScreensTests: XCTestCase {
         let answer = request()
         XCTAssertEqual(answer.location, fix)
         XCTAssertNil(answer.error)
+    }
+
+    func testTheVenueMapFillsItsModalUnderItsButtonsAndTheModalFitsTheWindow() throws {
+        FeatureScreensTestTheme.install()
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+            return context
+        }
+        for (window, expected) in [(CGSize(width: 900, height: 900), CGSize(width: 420, height: 560)), (CGSize(width: 400, height: 550), CGSize(width: 400, height: 420))] {
+            let map = NSView(), media: LoomNativeControlFactory = { _, _ in LoomViewSlot(map) }
+            let host = Window(contentRect: CGRect(origin: .zero, size: window), styleMask: .borderless, backing: .buffered, defer: true)
+            host.isReleasedWhenClosed = false
+            let controller = try XCTUnwrap(LoomScreens.modal("location.preview", environment: environment, account: FeatureTestAccountContext(), state: ["venue": ["latitude": 51.5, "longitude": -0.12, "title": "Square", "address": "London"]], native: ["media": media]))
+            let modal = LoomDocumentModal(controller: controller, for: host, animated: false, isOverlay: false, animationType: .bottomToCenter)
+            modal.show()
+            XCTAssertEqual(modal.size, expected)
+            let view = try XCTUnwrap(controller.screen.loomView)
+            view.updateNow()
+            XCTAssertEqual(view.element(id: "map")?.frame, CGRect(origin: .zero, size: expected))
+            XCTAssertEqual(view.element(id: "open-maps")?.frame.maxY, expected.height - 44)
+            func hit(_ point: CGPoint) -> NSView? { view.hitTest(view.convert(point, to: view.superview)) }
+            for id in ["close", "map_data", "locate", "open-maps"] {
+                let frame = view.rect(of: try XCTUnwrap(view.element(id: id)))
+                XCTAssertTrue(hit(CGPoint(x: frame.midX, y: frame.midY)) === view, id)
+            }
+            XCTAssertTrue(hit(CGPoint(x: expected.width / 2, y: expected.height / 2)) === map)
+            modal.dismiss(.noneDelayed(duration: 0))
+        }
     }
 
     func testPickerHelpersAndPlacemark() throws {

@@ -1,12 +1,30 @@
 // swift-tools-version:5.9
 
+import Foundation
 import PackageDescription
+
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+if portableOnly && engine.isEmpty {
+    FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
+    exit(1)
+}
+
+let screenModules = ["InputDataUI", "LoomTelegram", "LoomTelegramAPI", "PlatformServices", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
+let screenDependencies: [Target.Dependency] = ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+    + screenModules.map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "TelegramCoreBackend",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "TelegramCoreBackend", targets: ["TelegramCoreBackend"]),
+        .library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"]),
+        .library(name: "TelegramScreenBackend", targets: ["TelegramScreenBackend"]),
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -35,10 +53,12 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),
+        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
         .target(
             name: "TelegramCoreBackend",
             dependencies: [
                 "TelegramEngineBackend",
+                "TelegramScreenBackend",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
@@ -55,13 +75,51 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "TelegramCoreBackendTests",
+            name: "TelegramEngineBackendTests",
             dependencies: [
-                "TelegramCoreBackend", "TelegramEngineBackend",
+                "TelegramEngineBackend",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),
     ]
 )
+
+let engineModules = ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"]
+let portableModules = ["FoundationUtils", "InAppSettings", "PlatformServices", "Strings", "TelegramMediaResources", "ThemeSettings"]
+let portableDependencies: [Target.Dependency] = engineModules.map { .product(name: $0, package: "TelegramEngine") }
+    + portableModules.map { .product(name: $0, package: $0) }
+    + [
+        .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
+        .product(name: "Colors", package: "Strings"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+        .product(name: "TextDetection", package: "LoomTelegramAPI"),
+    ]
+#if os(Linux)
+let securityKeys: [Target.Dependency] = ["PlatformLinux", "SecurityKeyFixtures"].map { .product(name: $0, package: "PlatformServices") }
+#else
+let securityKeys: [Target.Dependency] = []
+#endif
+let screenPackages = screenModules.filter { !portableModules.contains($0) && $0 != "LoomTelegramAPI" }
+let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
+    + (portableModules + screenPackages + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
+if portableOnly {
+    package.products = ["TelegramEngineBackend", "TelegramScreenBackend"].map { .library(name: $0, targets: [$0]) }
+    package.dependencies = linuxPackages
+    package.targets = [
+        .target(name: "TelegramEngineBackend", dependencies: portableDependencies),
+        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
+        .testTarget(name: "TelegramEngineBackendTests", dependencies: [
+            "TelegramEngineBackend",
+            .product(name: "EncryptionProvider", package: "TelegramEngine"),
+            .product(name: "LoomUI", package: "Loom"),
+        ] + securityKeys + portableDependencies),
+        .testTarget(name: "TelegramScreenBackendTests", dependencies: ["TelegramScreenBackend"] + screenDependencies
+            + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+            + ["InAppSettings", "Strings", "ThemeSettings"].map { .product(name: $0, package: $0) }),
+    ]
+}

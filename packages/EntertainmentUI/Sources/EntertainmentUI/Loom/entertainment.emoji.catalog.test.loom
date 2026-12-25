@@ -90,19 +90,29 @@ test "Unicode catalog sorts groups and keeps one stable key per glyph" {
     expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[3].id == "seg_block_1_0")
     expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[4].id == "seg_6")
     expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[5].id == "seg_block_6_0")
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[1].items[0] == ["id": "s0_0_👍🏻", "emoji": "👍🏻", "unmodified": "👍", "source": "👍🏻"])
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[3].items[0] == ["id": "s1_0_👍🏾", "emoji": "👍🏾", "unmodified": "👍", "source": "👍"])
+    expect(unicodeCells(unicodeSections([], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[1], 0, 8)[0] == ["id": "s0_0_👍🏻", "emoji": "👍🏻", "unmodified": "👍", "source": "👍🏻"])
+    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👍"]]], [], [["base": "👍", "modifier": "🏾"]], true)[1], 0, 8)[0] == ["id": "s1_0_👍🏾", "emoji": "👍🏾", "unmodified": "👍", "source": "👍"])
     expect(count(unicodeSections([], ["👍🏻"], nil, false)) == 1)
     expect(unicodeSections([], ["👍🏻"], nil, false)[0].kind == "unicodeBlock")
     expect(unicodeSections([], [], nil, true) == [])
 }
 
+test "Unicode cell IDs keep the segment index across blocks and partial rows" {
+    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": split(padStart("👍", 2 * 72 + 1, "😀 "), " ")]], [], nil, false)[2], 8, 16) == [
+        ["id": "s1_72_👍", "emoji": "👍", "unmodified": "👍", "source": "👍"]
+    ])
+}
+
 test "Unicode dyes use the first stored modifier for a base, including an empty one" {
-    expect(count(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items) == 4)
-    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[0].emoji == "👍🏿")
-    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[1].emoji == "🧑‍💻")
-    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[2].emoji == "✌️")
-    expect(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [ ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"], ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"] ], false)[1].items[3].emoji == "❤️")
+    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [
+        ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"],
+        ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"]
+    ], false)[1], 0, 8) == [
+        ["id": "s1_0_👍🏿", "emoji": "👍🏿", "unmodified": "👍", "source": "👍"],
+        ["id": "s1_1_🧑‍💻", "emoji": "🧑‍💻", "unmodified": "🧑‍💻", "source": "🧑‍💻"],
+        ["id": "s1_2_✌️", "emoji": "✌️", "unmodified": "✌", "source": "✌"],
+        ["id": "s1_3_❤️", "emoji": "❤️", "unmodified": "❤", "source": "❤"]
+    ])
 }
 
 test "browse keeps the group pack, then installed packs, then featured packs that are not installed" {

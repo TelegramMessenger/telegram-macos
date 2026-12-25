@@ -29,7 +29,7 @@ final class DocumentConcurrentRecognitionTests: XCTestCase {
         awaitCallback("background recognition", timeout: 3) { done in
             DispatchQueue.global().async {
                 BoardCrashMarker.install(culprit: 2)
-                if let board = DocumentLimits.makeSurface(width: 16, height: 1), let word = BoardWord(board, offset: 0) {
+                if let board = DocumentLimits.makeSurface(width: 16, height: 1) as? SurfaceBytes.Buffer, let word = BoardWord(board, offset: 0) {
                     word.withCrashMarker {
                         let reader = MarkedReader(), readers = DocumentRecognitionCache(make: { reader }) { _, _ in }
                         XCTAssertEqual(try? DocumentParser.recognizer.recognize((), mode: .textAndQR, readers: readers)?.count, 0)

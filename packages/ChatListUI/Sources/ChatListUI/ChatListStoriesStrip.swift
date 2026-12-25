@@ -46,14 +46,12 @@ final class ChatListStoriesStrip {
 
     init?(frame: NSRect, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        LoomShaders.register(bundle: .module)
         self.context = context
         self.images = StoryStripImages(context: context)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.stories-strip", bundle: .module), environment: environment, account: context, frame: frame.size.bounds, images: images) else { return nil }
         self.screen = screen
         screen.view.runtime.set("composeShader", .bool(LoomShaders.isAvailable))
         scrollView.frame = frame
-        scrollView.hasVerticalScroller = false
         scrollView.verticalScrollElasticity = .none
         scrollView.background = .clear
         scrollView.clips = false
@@ -73,7 +71,7 @@ final class ChatListStoriesStrip {
                 if event == "menu" { self.menu(entry) }
             }
         }
-        scrollView.applyExternalScroll = { [weak self] event in self?.route(event) ?? false }
+        scrollView.applyExternalScroll = { [weak self] event in event.platformEvent.flatMap { self?.route($0) } ?? false }
         screen.view.horizontalScrollClaim = { [weak self] point in
             guard let self, self.progress > 0 else { return false }
             return self.scrollView.bounds.contains(self.scrollView.convert(point, from: nil))
@@ -311,7 +309,7 @@ final class ChatListStoriesStrip {
         menuAction = { action in
             StoryListChatListRowItem.performStoryMenuAction(action, peer: entry.story.peer, context: context)
         }
-        let event = view.menuEvent ?? Platform.current.input.currentEvent
+        let event = view.menuInput ?? Platform.current.input.currentEvent
         var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: "story-card-" + entry.id))
         options.onClose = { [weak self] in
             DispatchQueue.main.async { [weak self] in

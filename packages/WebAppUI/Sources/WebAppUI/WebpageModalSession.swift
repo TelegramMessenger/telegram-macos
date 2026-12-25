@@ -14,6 +14,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
@@ -250,12 +251,14 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private weak var controller: LoomScreenHost?
     private var downloadedFile: URL?
     private weak var observedWindow: PageWindow?
-    private lazy var scale = PlatformWindowWatch([.scale]) { [weak self] _ in if self?.isBackButton == true { self?.publishViewState() } }
+    private lazy var windowWatch = PlatformWindowWatch([.scale, .minimization]) { [weak self] event in
+        if event == .minimization { self?.updateVisibility() } else if self?.isBackButton == true { self?.publishViewState() }
+    }
+    private var visibility = MiniAppVisibility()
     private var updateLoomState: ((Value) -> Void)?
     let backCaption = WebpageBackCaption()
     private var webView: PlatformWebView?
     private var slot: WebPageSlot?
-    private var lastOpacity: CGFloat?
     private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }
     var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
 
@@ -291,7 +294,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private var window: PageWindow? { browser?.window ?? controller?.window ?? observedWindow }
+    private var window: PageWindow? { browser?.window ?? controller?.window as? PageWindow ?? observedWindow }
     private var analyticsContext: AnalyticsContext? { controller?.analyticsContext }
 
     private let services: BrowserPageData
@@ -363,16 +366,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         setup.isTransparent = true
         let view = webViews.makeView(setup) { [weak self] in self?.receive($0) }
         webView = view
-        slot = WebPageSlot(view) { [weak self] in self?.updateSlot($0, theme: $1, animated: $2) }
-    }
-
-    private func updateSlot(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let view = slot?.view else { return }
-        if lastOpacity != element.style.opacity {
-            lastOpacity = element.style.opacity
-            view._change(opacity: element.style.opacity, animated: animated)
+        slot = WebPageSlot(view) { [weak self] element, theme, _ in
+            self?.slot?.view.layer?.backgroundColor = theme.colorOrNil(element.style.background) ?? .clear
         }
-        view.layer?.backgroundColor = theme.colorOrNil(element.style.background) ?? .clear
     }
 
     private func receive(_ event: PlatformWebEvent) {
@@ -389,7 +385,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case let .progress(progress):
             estimatedProgress = CGFloat(progress)
             publishViewState()
-        case let .window(window): handleWindowChange(previous: observedWindow, current: window as? PageWindow)
+        case let .window(window):
+            handleWindowChange(previous: observedWindow, current: window as? PageWindow)
+            updateVisibility()
         case .resized: updateSafeInsets()
         case let .newWindow(url):
             if bot != nil, url.absoluteString == "tg://resolve" { return }
@@ -477,7 +475,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             }
         }
         observedWindow = current
-        scale.watch(current)
+        windowWatch.watch(current)
         guard let current else { return }
         acceptsLocationRequests = true
 
@@ -695,7 +693,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_request_viewport": updateSize()
         case "web_app_expand": break
         case "web_app_close": closeAnyway()
-        case "web_app_open_scan_qr_popup": notice("qrUnsupported")
+        case "web_app_open_scan_qr_popup":
+            notice("qrUnsupported")
+            answerUnsupported(eventName)
         case "web_app_setup_closing_behavior": updateState { $0.needConfirmation = json?["need_confirmation"] as? Bool ?? false }
         case "web_app_open_popup": if let json { showPopup(json, in: window) }
         case "web_app_open_link":
@@ -836,8 +836,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 let origin = analyticsContext ?? Analytics.shared.unresolvedContext()
                 preparedShareAction.open(context: context, bot: bot, id: id, window: window, analyticsContext: origin, canPresent: { [weak self] in
                     self?.window === window
-                }, completion: { [weak self] success in
-                    self?.sendEvent(name: success ? "prepared_message_sent" : "prepared_message_failed", data: nil)
+                }, completion: { [weak self] failure in
+                    if let failure { self?.sendEvent(name: "prepared_message_failed", payload: ["error": failure.rawValue]) }
+                    else { self?.sendEvent(name: "prepared_message_sent", data: nil) }
                 })
             }
         case "web_app_request_fullscreen":
@@ -887,9 +888,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 _ = (services.button(botPeerId, requestId) |> deliverOnMainQueue).start(next: { [weak self] button in
                     guard let self else { return }
                     if case let .requestPeer(peerType, buttonId, maxQuantity) = button.action {
-                        AppActions.perform(.browserSelectPeerForWebView, context, (peerType, botPeerId, requestId, buttonId, maxQuantity, self.window ?? context.hostWindow, { [weak self] success in
+                        LoomPeerPicker.selectSpecificPeerForWebView(context: context, peerType: peerType, botPeerId: botPeerId, requestId: requestId, buttonId: buttonId, maxQuantity: maxQuantity, window: self.window ?? context.hostWindow, completion: { [weak self] success in
                             self?.sendEvent(name: success ? "requested_chat_sent" : "requested_chat_failed", payload: ["req_id": requestId])
-                        }))
+                        })
                     } else {
                         self.sendEvent(name: "requested_chat_failed", payload: ["req_id": requestId])
                     }
@@ -897,7 +898,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     self?.sendEvent(name: "requested_chat_failed", payload: ["req_id": requestId])
                 })
             }
-        default: break
+        default: answerUnsupported(eventName)
         }
     }
 
@@ -1067,7 +1068,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     private func openLocationSettings() {
         guard acceptsLocationRequests, let botId = bot?.id, hasRecentUserTouch else { return }
         lastTouchTimestamp = nil
-        AppActions.perform(.browserOpenPeerInfo, context, botId)
+        context.openProfile(botId)
         (context.hostWindow as? PageWindow)?.makeKeyAndOrderFront(nil)
     }
 
@@ -1146,9 +1147,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     return
                 }
                 try? data.write(to: fileURL, options: .atomic)
-                BrowserHooks.shared.saveFilePanel(tempFile.path, fileName, window, { [weak window] path in
+                FeatureFilePanelsHooks.savePanel(file: tempFile.path, named: fileName, for: window, completion: { [weak window] path in
                     guard let window else { return }
-                    AppActions.perform(.browserShowSavedToDownloads, context, (window, downloadKind, {
+                    AppActions.perform(.featureShowSavedToDownloads, context, (window, downloadKind, {
                         Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                     }))
                 })
@@ -1287,6 +1288,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             guard let jsonData = try? JSONSerialization.data(withJSONObject: ["req_id": requestId, "result": parsed]),
                   let jsonString = String(data: jsonData, encoding: .utf8) else { return }
             self.sendEvent(name: "custom_method_invoked", data: jsonString)
+        }, error: { [weak self] _ in
+            self?.sendEvent(name: "custom_method_invoked", payload: ["req_id": requestId, "error": "UNKNOWN_ERROR"])
         })
     }
 
@@ -1302,6 +1305,16 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func updateSize() { sendEvent(name: "viewport_changed", data: nil) }
+
+    private func updateVisibility() {
+        guard let event = visibility.update(hasWindow: observedWindow != nil, isMinimized: windowWatch.state.isMinimized) else { return }
+        sendEvent(name: event.name, data: event.data)
+    }
+
+    private func answerUnsupported(_ request: String) {
+        guard let event = MiniAppAnswer.unsupported(request) else { return }
+        sendEvent(name: event.name, data: event.data)
+    }
 
     private func showPopup(_ json: [String: Any], in window: PageWindow) {
         var entries: [Value] = []
@@ -1362,7 +1375,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func inviteToBot() {
         guard let bot = bot as? TelegramUser, canInviteUsersToBot(bot), let window else { return }
-        BrowserHooks.shared.presentBotInvitePicker(context, window, bot)
+        LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
     }
 
     func add(_ tab: BrowserTabData.Data) -> Bool { false }

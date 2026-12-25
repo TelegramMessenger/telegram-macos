@@ -1,4 +1,5 @@
 import AppKit
+import AssistantStudioEditor
 import CryptoKit
 import LoomAssetServer
 import LoomCompiler

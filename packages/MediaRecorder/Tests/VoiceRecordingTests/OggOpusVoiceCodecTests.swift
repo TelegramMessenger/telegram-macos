@@ -1,33 +1,8 @@
 import Foundation
 import PlatformServices
+import VoiceFixtures
 @testable import VoiceRecording
 import XCTest
-
-private struct PlainPackets: OpusPacketCodec {
-    let version = "libopus 1.6.1"
-
-    func makeEncoder() -> OpusPacketEncoder? { PlainPacketEncoder([Int16](repeating: 0, count: 312)) }
-    func makeDecoder() -> OpusPacketDecoder? { PlainPacketDecoder() }
-}
-
-private final class PlainPacketEncoder: OpusPacketEncoder {
-    let lookahead = 312
-    private var held: [Int16]
-
-    init(_ held: [Int16]) { self.held = held }
-
-    func encode(_ samples: [Int16]) -> [UInt8]? {
-        let all = held + samples
-        held = Array(all.suffix(lookahead))
-        return [UInt8](recorderPCM16Data(Array(all.prefix(samples.count))))
-    }
-
-    func copy() -> OpusPacketEncoder? { PlainPacketEncoder(held) }
-}
-
-private final class PlainPacketDecoder: OpusPacketDecoder {
-    func decode(_ packet: [UInt8]) -> [Int16]? { packet.count == voiceFrameSamples * 2 ? pcm16Samples(packet) : nil }
-}
 
 final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
     private let ogg = OggOpusVoiceCodec(packets: PlainPackets(), serial: { 1 })
@@ -177,6 +152,27 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         XCTAssertEqual(try XCTUnwrap(voice.takeData()).path, path("resumed"))
         XCTAssertEqual(contents("resumed"), voice.compressedSnapshot())
         XCTAssertEqual(samples(contents("resumed")), Array(ramp(4800)[480 ..< 1440]) + ramp(60000) + [-5])
+    }
+
+    func testTheStoredPartEndsWithItsLastWholePage() throws {
+        let file = VoiceFile(path: path("part")), encoder = try XCTUnwrap(ogg.encoder(into: file))
+        for _ in 0 ..< 150 { XCTAssertTrue(encoder.write(bytes(ramp(960)))) }
+        XCTAssertTrue(encoder.finish())
+        XCTAssertEqual(file.storedDuration, 3, accuracy: 1e-9)
+        let whole = [UInt8](file.data), pages = whole.indices.filter { whole[$0...].starts(with: Array("OggS".utf8)) } + [whole.count]
+        XCTAssertGreaterThan(pages.count, 4)
+        var packets = -2, durations: [Double] = []
+        for (start, end) in zip(pages, pages.dropFirst()) {
+            for size in [start, start + 20, end - 1] {
+                try Data(whole[..<size]).write(to: URL(fileURLWithPath: file.path))
+                XCTAssertEqual(file.storedDuration, Double(max(0, packets * voiceFrameSamples - 312)) / Double(voiceSampleRate), "\(size)")
+            }
+            durations.append(file.storedDuration)
+            packets += whole[start + 27 ..< start + 27 + Int(whole[start + 26])].filter { $0 < 255 }.count
+        }
+        XCTAssertGreaterThan(durations.last ?? 0, 2)
+        try FileManager.default.removeItem(atPath: file.path)
+        XCTAssertEqual(file.storedDuration, 0)
     }
 
     func testATrimmedRecordingThatCannotBeFinishedIsNotStored() throws {

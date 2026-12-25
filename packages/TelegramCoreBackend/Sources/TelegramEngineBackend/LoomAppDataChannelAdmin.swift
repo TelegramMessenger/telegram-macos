@@ -205,22 +205,22 @@ extension LoomAppDataAccountBackend {
 
     func performChannelAdminAction(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         func send(_ event: String, _ code: String) { if !event.isEmpty { call.send(event, [.string(code)]) } }
-        let host = hooks.channelAdminHost(), store = channelAdminStore
+        let host = hooks.channelAdminHost, store = channelAdminStore
         switch requestAction.fields {
         case .channelAdminsSetSignatures(let inputPeerId, let inputSign, let inputShow):
             guard let id = LoomAppDataRecords.peerId(inputPeerId) else { return }
             _ = engine.peers.toggleShouldChannelMessagesSignatures(peerId: id, signaturesEnabled: inputSign, profilesEnabled: inputShow).startStandalone()
         case .channelAdminsEventLog(let inputPeerId):
             guard let id = LoomAppDataRecords.peerId(inputPeerId) else { return }
-            _ = (engine.data.get(EngineItem.Peer.Peer(id: id)) |> deliverOnMainQueue).startStandalone(next: { if let peer = $0 { host?.openEventLog(peer, call) } })
+            _ = (engine.data.get(EngineItem.Peer.Peer(id: id)) |> deliverOnMainQueue).startStandalone(next: { if let peer = $0 { host()?.openEventLog(peer, call) } })
         case .channelAdminsOpen(let inputPeerId, let inputId):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputId),
                   let p = store.participants[id]?[adminId] else { return }
-            host?.openAdmin(id, adminId, p.participant, call)
+            host()?.openAdmin(id, adminId, p.participant, call)
         case .channelAdminsAdd(let inputPeerId):
             guard let id = LoomAppDataRecords.peerId(inputPeerId) else { return }
-            host?.pickCandidate(id, call) { adminId, participant in
-                host?.openAdmin(id, adminId, participant, call)
+            host()?.pickCandidate(id, call) { adminId, participant in
+                host()?.openAdmin(id, adminId, participant, call)
             }
         case .channelAdminsRemove(let inputPeerId, let event, let inputId):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputId) else { return }
@@ -236,7 +236,7 @@ extension LoomAppDataAccountBackend {
             let rank = inputRank, guardBotId: PeerId? = inputGuardBot ? adminId : nil
             let request = hooks.context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: adminId, adminRights: rights, rank: rank, guardBotId: guardBotId) ?? .fail(.generic)
             store.requests.set((request |> deliverOnMainQueue).start(error: { send(event, Self.detailedAdminError($0)) }, completed: {
-                host?.notifyUpdated(rights, call)
+                host()?.notifyUpdated(rights, call)
                 send(event, "")
             }), forKey: "edit:\(id.toInt64()):\(adminId.toInt64())")
         case .channelAdminAddMember(let inputPeerId, let inputAdminId, let event):
@@ -245,9 +245,9 @@ extension LoomAppDataAccountBackend {
             store.requests.set((request |> deliverOnMainQueue).start(next: { _ in send(event, "") }, error: { error in
                 switch error {
                 case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked:
-                    host?.openPrivacyLimited(id, adminId, nil)
+                    host()?.openPrivacyLimited(id, adminId, nil)
                 case let .restricted(peer):
-                    host?.openPrivacyLimited(id, adminId, peer)
+                    host()?.openPrivacyLimited(id, adminId, peer)
                 default: break
                 }
                 send(event, "failed")
@@ -262,7 +262,7 @@ extension LoomAppDataAccountBackend {
         case .channelAdminRemoveGroupAdmin(let inputPeerId, let inputAdminId, let event):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputAdminId) else { return }
             store.requests.set((engine.peers.removeGroupAdmin(peerId: id, adminId: adminId) |> deliverOnMainQueue).start(error: { _ in send(event, "failed") }, completed: {
-                host?.notifyUpdated(nil, call)
+                host()?.notifyUpdated(nil, call)
                 send(event, "")
             }), forKey: "edit:\(id.toInt64()):\(adminId.toInt64())")
         case .channelAdminUpgrade(let inputPeerId, let inputAdminId, let inputEvent, let inputRights, let inputRank, let inputGuardBot):
@@ -277,13 +277,13 @@ extension LoomAppDataAccountBackend {
                     return members(upgraded, .admins, 100) |> filter { !$0.loading } |> take(1) |> map { _ in upgraded } |> castError(String.self)
                 } |> deliverOnMainQueue
             store.requests.set(signal.start(next: { upgraded in
-                host?.notifyUpgraded(upgraded, call) {}
+                host()?.notifyUpgraded(upgraded, call) {}
                 send(event, "")
             }, error: { send(event, $0) }), forKey: "edit:\(id.toInt64()):\(adminId.toInt64())")
         case .channelAdminUpgradeForTransfer(let inputPeerId, let event):
             guard let id = LoomAppDataRecords.peerId(inputPeerId) else { return }
             store.requests.set((engine.peers.convertGroupToSupergroup(peerId: id) |> deliverOnMainQueue).start(next: { upgraded in
-                host?.notifyUpgraded(upgraded, call) {
+                host()?.notifyUpgraded(upgraded, call) {
                     if !event.isEmpty { call.send(event, ["", .peerKey(upgraded)]) }
                 }
             }, error: { error in
@@ -301,19 +301,19 @@ extension LoomAppDataAccountBackend {
                     return .fail(.generic)
                 } |> afterCompleted { if !event.isEmpty { call.send(event, []) } }
             }
-        case .channelAdminTwoStep: host?.openTwoStep()
+        case .channelAdminTwoStep: host()?.openTwoStep()
         case .recentActionsLoadMore:
             if let origin = call.origin { store.eventLogs[ObjectIdentifier(origin)]?.loadMoreEntries() }
         case let .recentActionsMessages(ids, revealed, query, original):
-            host?.eventLog.messages(call, ids.map(\.text), Set(revealed.map(\.text)), query, original)
-        case let .recentActionsMenu(items): host?.eventLog.menu(call, .list(items))
+            host()?.eventLog.messages(call, ids.map(\.text), Set(revealed.map(\.text)), query, original)
+        case let .recentActionsMenu(items): host()?.eventLog.menu(call, .list(items))
         case .recentActionsOpenPeer(let inputId):
             guard let id = LoomAppDataRecords.peerId(inputId) else { return }
-            host?.eventLog.openPeer(call, id)
+            host()?.eventLog.openPeer(call, id)
         case .recentActionsFocusMessage(let id):
-            host?.eventLog.focusMessage(call, id)
-        case .recentActionsPlayAudio: host?.eventLog.playAudio(call)
-        case .recentActionsRestoreAudio: host?.eventLog.restoreAudio(call)
+            host()?.eventLog.focusMessage(call, id)
+        case .recentActionsPlayAudio: host()?.eventLog.playAudio(call)
+        case .recentActionsRestoreAudio: host()?.eventLog.restoreAudio(call)
         default: break
         }
     }

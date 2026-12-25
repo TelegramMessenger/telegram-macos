@@ -17,6 +17,31 @@ if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
     exit 1
 fi
 
+case "$(uname -s)" in
+    Linux) LIBRARY=libtlottie.a ;;
+    MINGW* | MSYS*) LIBRARY=tlottie.lib ;;
+    *) LIBRARY= ;;
+esac
+
+if [ -n "$LIBRARY" ]; then
+    LINUX_TOOLCHAIN=1.96.1
+    if [ -f "$ENGINE_TOOLCHAIN_FILE" ] && ! grep -q "^channel *= *\"$LINUX_TOOLCHAIN\"" "$ENGINE_TOOLCHAIN_FILE"; then
+        echo "$ENGINE_TOOLCHAIN_FILE names another toolchain than $LINUX_TOOLCHAIN. Change LINUX_TOOLCHAIN in $0."
+        exit 1
+    fi
+    rustup toolchain install "$LINUX_TOOLCHAIN" --profile minimal --no-self-update
+    RUSTUP_TOOLCHAIN="$LINUX_TOOLCHAIN" CARGO_TARGET_DIR="$BUILD_DIR/lib" "${CARGO:-cargo}" rustc \
+        --manifest-path "$SOURCE_DIR/Cargo.toml" \
+        --lib \
+        --release \
+        --locked \
+        --features c-api \
+        --crate-type staticlib \
+        --config 'profile.release.lto=false'
+    cp "$BUILD_DIR/lib/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+    exit 0
+fi
+
 if [ ! -f "$ENGINE_TOOLCHAIN_FILE" ]; then
     echo "$ENGINE_TOOLCHAIN_FILE is missing."
     echo "tlottie is linked next to mtproto-engine and wallet-engine and must use the same Rust toolchain."

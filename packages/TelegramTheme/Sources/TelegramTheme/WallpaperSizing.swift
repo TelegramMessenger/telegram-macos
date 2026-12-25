@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import TelegramMediaResources
 import ThemeSettings
 
 public extension Wallpaper {

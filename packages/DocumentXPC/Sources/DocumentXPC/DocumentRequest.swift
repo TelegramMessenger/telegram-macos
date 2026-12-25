@@ -2,11 +2,6 @@ import DocumentRecords
 import Foundation
 import PlatformServices
 
-extension DocumentOperation {
-    public var id: IsolatedOperationID { IsolatedOperationID(rawValue: rawValue) }
-    public init?(_ id: IsolatedOperationID) { self.init(rawValue: id.rawValue) }
-}
-
 extension DocumentRequestKind {
     private static let maximumLabelBytes = 4096
 

@@ -67,3 +67,17 @@ let package = Package(
     ]),
     cxxLanguageStandard: .cxx20
 )
+
+#if os(Linux)
+if let ffmpeg = ["arm64", "x64"].map({ projects + "ffmpeg/build/" + $0 }).first(where: { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }) {
+    let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
+    package.products += [.executable(name: "CallPartsService", targets: ["CallPartsService"])]
+    package.targets += [
+        .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"])] + ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264", "z", "m"].map { .linkedLibrary($0) }),
+        .target(name: "CallPartsServer", dependencies: ["CallParts", "CCallParts", process, services]),
+        .executableTarget(name: "CallPartsService", dependencies: ["CallPartsServer"]),
+        .testTarget(name: "CallPartsProcessTests", dependencies: ["CallParts", "CallPartsServer", "CallPartsService", process, services], path: "tests/CallPartsProcessTests")
+    ]
+}
+#endif

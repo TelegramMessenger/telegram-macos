@@ -9,6 +9,7 @@ import InAppSettings
 import TelegramThemeShare
 import TelegramUtilsShare
 import LoomCore
+import LottiePlayer
 import LoomUI
 import LoomTelegram
 
@@ -189,7 +190,7 @@ final class ShareExtensionImages: LoomImageSource {
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
                 cornerRadius: nil
             )
-            let signal = Signal<(CGImage?, Bool), NoError>.single((renderEmptyPhoto(targetSize, type: type, bubble: false), false)) |> deliverOnImageDisplayQueue
+            let signal = Signal<(CGImage?, Bool), NoError>.single((emptyAvatarImage(targetSize, type: type, bubble: false), false)) |> deliverOnImageDisplayQueue
             let disposable = signal.start(next: { image, animated in
                 update(image, animated)
             })
@@ -261,7 +262,7 @@ final class ShareExtensionImages: LoomImageSource {
 
     private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
-            return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
+            return .single((emptyAvatarImage(size, type: emptyAvatar, bubble: false), false))
         }
         if let user = peer as? TelegramUser, user.firstName == nil && user.lastName == nil {
             let icon = theme.icons[.deletedAccount]
@@ -272,7 +273,7 @@ final class ShareExtensionImages: LoomImageSource {
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, min(50, size.width - 20)), max(1, min(50, size.height - 20)))),
                 cornerRadius: nil
             )
-            return .single((renderEmptyPhoto(size, type: type, bubble: peer.isMonoForum), false))
+            return .single((emptyAvatarImage(size, type: type, bubble: peer.isMonoForum), false))
         }
         let isForum = peer.isForumOrMonoForum || peer is TelegramCommunity
         let look = main ?? peer
@@ -283,7 +284,7 @@ final class ShareExtensionImages: LoomImageSource {
 }
 
 private final class ShareExtensionTopicMediaControl: LoomNativeControl {
-    private let playerView = SE_LottiePlayerView(frame: NSMakeRect(0, 0, 24, 24))
+    private let playerView = ShareLottieView(frame: NSMakeRect(0, 0, 24, 24))
     private let resolveDisposable = MetaDisposable()
     private let dataDisposable = MetaDisposable()
 
@@ -305,18 +306,7 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
             self.dataDisposable.set(resourceSignal.start(next: { [weak self] data in
                 guard let self else { return }
                 if let data {
-                    let type: SE_LottieAnimationType = file.mimeType == "image/webp" ? .webp : .lottie
-                    let animation = SE_LottieAnimation(
-                        compressed: data,
-                        key: SE_LottieAnimationEntryKey(key: .media(file.id), size: size),
-                        type: type,
-                        playPolicy: .playCount(2),
-                        maximumFps: 30,
-                        colors: [],
-                        postbox: context.account.postbox,
-                        metalSupport: false
-                    )
-                    self.playerView.set(animation)
+                    self.playerView.play(LottieAnimation(compressed: data, key: .init(key: .media(file.id), size: size), type: file.mimeType == "image/webp" ? .webp : .lottie, cachePurpose: .none, playPolicy: .playCount(2), maximumFps: 30, postbox: context.account.postbox))
                 } else {
                     self.playerView.set(nil)
                 }

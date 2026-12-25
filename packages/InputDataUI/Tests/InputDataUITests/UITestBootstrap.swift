@@ -1,5 +1,21 @@
-import AppKit
-import LoomAppKit; import FoundationUtils; import Colors
+#if os(macOS)
+@_exported import AppKit
+@_exported import LoomAppKit
+@_exported import PlatformLoom
+@_exported import PlatformMac
+private final class KeyWindow: Window { override var isKeyWindow: Bool { true } }
+#else
+@_exported import LoomSignalBridge
+typealias Window = PortableWindow
+extension PortableWindow { func setContentSize(_ size: CGSize) { setFrame(CGRect(origin: origin, size: size), display: true) } }
+func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body() }
+#endif
+@_exported import Colors
+@_exported import FoundationUtils
+@_exported import LoomCore
+@_exported import LoomUI
+@_exported import PlatformServices
+@_exported import Strings
 import ColorPalette
 import ThemeSettings
 import InAppSettings
@@ -7,20 +23,23 @@ import TelegramTheme
 import XCTest
 
 enum UITestBootstrap {
-    private static var retained: [NSImage] = []
-
     private static let installed: Void = {
+        System.updateScaleFactor(2)
+        #if os(macOS)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        System.updateScaleFactor(2)
         System.liquidGlass = false
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode", "Icon_Pip_Close"] {
             let image = TestImages.named(name)
             _ = image.setName(name)
             retained.append(image)
         }
+        let image: (TelegramThemeImage) -> LoomImage = { LoomImage(TestImages.theme($0)) }
+        #else
+        let image: (TelegramThemeImage) -> LoomImage = { _ in LoomImage(pixels(16, 16), size: CGSize(width: 16, height: 16)) }
+        #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { LoomImage(TestImages.theme($0)) },
+            image: image,
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -30,7 +49,57 @@ enum UITestBootstrap {
     }()
 
     static func install() { _ = installed }
+
+    static func pixels(_ width: Int, _ height: Int) -> LoomPixelImage {
+        #if os(macOS)
+        return NSImage(size: NSSize(width: width, height: height), flipped: false) { PlatformColor.white.nsColor.setFill(); $0.fill(); return true }.cgImage(forProposedRect: nil, context: nil, hints: [.ctm: NSAffineTransform()])!
+        #else
+        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](repeating: 255, count: width * height * 4))!
+        #endif
+    }
+
+    static func event(_ kind: PlatformEventKind, in window: PlatformWindow?, at point: CGPoint = .zero, key: KeyboardKey? = nil, _ text: String = "", _ modifiers: PlatformModifierFlags = []) -> PlatformInputEvent {
+        #if os(macOS)
+        let flags = NSEvent.ModifierFlags(rawValue: modifiers.rawValue), number = window?.windowNumber ?? 0
+        guard let key else { return NSEvent.mouseEvent(with: kind == .rightMouseDown ? .rightMouseDown : .leftMouseDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        return NSEvent.keyEvent(with: .keyDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: key.rawValue)!
+        #else
+        let held = [DesktopKeyModifiers.shift, .control, .alt, .meta].filter { modifiers.isSuperset(of: $0.platformFlags) }
+        return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, characters: text, charactersIgnoringModifiers: text, keyPress: key?.rawValue, modifiers: DesktopKeyModifiers(held), location: point)
+        #endif
+    }
+
+    static func press(_ key: KeyboardKey, _ text: String = "", _ modifiers: PlatformModifierFlags = [], in window: Window) {
+        let event = event(.keyDown, in: window, key: key, text, modifiers)
+        #if os(macOS)
+        NSApp.sendEvent(event.native()!)
+        #else
+        window.sendEvent(event)
+        #endif
+    }
+
+    static func copy(in window: Window) {
+        #if os(macOS)
+        window.copyFromFirstResponder(window)
+        #else
+        press(.C, "c", .command, in: window)
+        #endif
+    }
+
+    static func window(_ width: CGFloat, _ height: CGFloat, x: CGFloat = 0, titled: Bool = false, key: Bool = false) -> Window {
+        #if os(macOS)
+        let rect = NSRect(x: x, y: 0, width: width, height: height), style: NSWindow.StyleMask = titled ? .titled : .borderless
+        let window = key ? KeyWindow(contentRect: rect, styleMask: style, backing: .buffered, defer: false) : Window(contentRect: rect, styleMask: style, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        #else
+        let window = Window(size: CGSize(width: width, height: height)); window.origin.x = x
+        #endif
+        return window
+    }
 }
+
+#if os(macOS)
+private var retained: [NSImage] = []
 
 enum TestImages {
     static let catalog = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("Telegram-Mac/Assets.xcassets")
@@ -68,6 +137,7 @@ enum TestImages {
         }
     }
 }
+#endif
 
 enum LoomTestFixtures {
     static var packages: URL {

@@ -1,5 +1,6 @@
 import MediaDecodeValidation
 import Foundation
+import PlatformServices
 
 struct MediaDecodeFailurePolicy {
     private let poisonFile: URL?
@@ -13,26 +14,15 @@ struct MediaDecodeFailurePolicy {
 
     init(poisonFile: URL? = nil, maximumCount: Int = 4096) {
         self.poisonFile = poisonFile
-        journal = MediaCrashJournal(maximumCount: maximumCount)
-        guard let poisonFile else { return }
-        let descriptor = open(poisonFile.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard descriptor >= 0 else { return }
-        defer { close(descriptor) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size >= 0, info.st_size <= MediaCrashJournal.maximumBytes else { return }
-        var data = [UInt8](repeating: 0, count: Int(info.st_size))
-        let count = read(descriptor, &data, data.count)
-        guard count == data.count else { return }
-        journal = MediaCrashJournal(data: Data(data), maximumCount: maximumCount)
+        let bytes = poisonFile.flatMap { Platform.current.regularFiles.readFile($0, maximumBytes: MediaCrashJournal.maximumBytes)?.bytes }
+        journal = MediaCrashJournal(data: Data(bytes ?? []), maximumCount: maximumCount)
     }
 
     func contains(_ key: String) -> Bool { journal.contains(key) }
 
     func contains(fingerprint: String) -> Bool { journal.contains(fingerprint: fingerprint) }
 
-    func contains(fingerprint: String, digest: String) -> Bool {
-        journal.contains(fingerprint: fingerprint, digest: digest)
-    }
+    func contains(fingerprint: String, digest: String) -> Bool { journal.contains(fingerprint: fingerprint, digest: digest) }
 
     mutating func record(key: String, marker: UInt32) {
         if journal.record(key: key, marker: marker) { persist() }

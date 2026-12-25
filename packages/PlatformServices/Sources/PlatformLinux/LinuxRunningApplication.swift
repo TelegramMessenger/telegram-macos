@@ -45,7 +45,7 @@ final class LinuxRunningApplication: PlatformRunningApplication {
     let bundleIdentifier: String?
 
     init?(pid: Int32, shell: LinuxProcessShell) {
-        guard pid > 0, let process = Self.process(pid, shell) else { return nil }
+        guard pid > 0, let process = LinuxProcessStatus(pid, readFile: shell.readFile) else { return nil }
         self.pid = pid
         self.shell = shell
         startTime = process.startTime
@@ -57,7 +57,7 @@ final class LinuxRunningApplication: PlatformRunningApplication {
     }
 
     var isCurrent: Bool { pid == shell.currentPID }
-    var isTerminated: Bool { Self.process(pid, shell)?.startTime != startTime }
+    var isTerminated: Bool { LinuxProcessStatus(pid, readFile: shell.readFile)?.startTime != startTime }
     var canActivate: Bool { target != nil }
 
     private var target: LinuxActivationTarget? {
@@ -74,16 +74,6 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         case .x11(let windowID): shell.requestNetActiveWindow(windowID)
         case nil: break
         }
-    }
-
-    private static func process(_ pid: Int32, _ shell: LinuxProcessShell) -> (name: String, startTime: UInt64)? {
-        guard let data = shell.readFile("/proc/\(pid)/stat") else { return nil }
-        let stat = String(decoding: data, as: UTF8.self)
-        let prefix = "\(pid) ("
-        guard stat.hasPrefix(prefix), let end = stat.lastIndex(of: ")") else { return nil }
-        let fields = stat[stat.index(after: end)...].split(whereSeparator: \.isWhitespace)
-        guard fields.count >= 20, fields[0].count == 1, "RSDTtWPI".contains(fields[0]), let start = UInt64(fields[19]) else { return nil }
-        return (String(stat[..<end].dropFirst(prefix.count)), start)
     }
 
     private static func desktopEntry(_ pid: Int32, _ executable: String?, _ shell: LinuxProcessShell) -> (id: String, name: String?)? {

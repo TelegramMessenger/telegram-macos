@@ -1,5 +1,6 @@
 import Foundation; import PlatformServices
 import InputDataUI
+import InstantPageDocument
 import InstantPageRendering
 import LoomCore
 import LoomUI

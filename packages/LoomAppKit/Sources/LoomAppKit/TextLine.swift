@@ -3,11 +3,8 @@ import Strings
 @_exported import PlatformTextMac
 
 public typealias KeyboardKey = Strings.KeyboardKey
-public typealias TextLine = CTLine
 public typealias PlatformResponder = NSResponder
 public typealias TextAlignment = NSTextAlignment
-public extension CATransform3D { static let identity = CATransform3DIdentity }
-public extension CGColorSpace { static let device = CGColorSpaceCreateDeviceRGB() }
 
 public extension NSTextContainer {
     var lineFragments: [(frame: CGRect, text: String)] {

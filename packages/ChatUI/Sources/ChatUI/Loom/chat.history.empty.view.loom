@@ -1,0 +1,190 @@
+import navigate
+import text
+
+func paidGold() = "#FFB627"
+func paidKind(p) = p.user ? "user" : p.monoforum || p.channel ? "channel" : "group"
+func paidFreeHeight(p) = max(0, p.h - (p.bottom > 0 ? p.bottom + p.gap : 0))
+func paidLeading(p) = p.vertical ? p.verticalOffset : 0
+func paidRoom(p) = max(0, p.w - 2 * paidLeading(p))
+func paidCardWidth(p) = min(300, max(220, paidRoom(p) - 40))
+func paidNarrow(p) = paidCardWidth(p) < 260
+func paidHeroSize(p) = paidFreeHeight(p) < 340 ? 0 : paidFreeHeight(p) < 440 ? 76 : 96
+
+func paidMarkerAt(s) = indexOf(s, "%1$@") >= 0 ? indexOf(s, "%1$@") : indexOf(s, "%@")
+func paidMarkerLength(s) = indexOf(s, "%1$@") >= 0 ? 4 : 2
+func paidBefore(s) = paidMarkerAt(s) < 0 ? s : substring(s, 0, paidMarkerAt(s))
+func paidAfter(s) = paidMarkerAt(s) < 0 ? "" : substring(s, paidMarkerAt(s) + paidMarkerLength(s))
+
+func paidDescriptionKey(kind) = kind == "channel" ? "Chat.EmptyPaid.Text.Channel" : kind == "group" ? "Chat.EmptyPaid.Text.Group" : "Chat.EmptyPaid.Text.User"
+func paidDescriptionSpans(p) = paidMarkerAt(l10n(paidDescriptionKey(paidKind(p)))) < 0 ? [["text": l10n(paidDescriptionKey(paidKind(p)))]] : [
+    ["text": paidBefore(l10n(paidDescriptionKey(paidKind(p))))],
+    ["text": p.peer, "weight": "semibold", "color": "text"],
+    ["text": paidAfter(l10n(paidDescriptionKey(paidKind(p))))]
+]
+func paidDescriptionText(p) = paidBefore(l10n(paidDescriptionKey(paidKind(p)))) + p.peer + paidAfter(l10n(paidDescriptionKey(paidKind(p))))
+
+func paidKnown(stars) = stars?.ready == true ? stars.balance : nil
+func paidAmount(n) = formatNumber(n, 0) ?? str(n)
+func paidCovered(balance, stars) = stars > 0 ? floor(balance / stars) : 0
+func paidShort(balance, stars) = balance != nil && balance < stars
+func paidCoverage(balance, stars) = balance == nil ? "" : paidCovered(balance, stars) < 1 ? l10n("Chat.EmptyPaid.NotEnough") : l10n("Chat.EmptyPaid.Covers_other", paidCovered(balance, stars))
+func paidBalanceText(balance) = paidBefore(l10n("Chat.EmptyPaid.Balance")) + paidAmount(balance) + paidAfter(l10n("Chat.EmptyPaid.Balance"))
+func paidShortfall(balance, stars) = paidShort(balance, stars) ? stars - balance : nil
+
+component PaidHero(size, reduced) {
+    PaidChatHero(size: size, reduced: reduced, gold: paidGold())
+}
+
+component PaidPriceChip(p) {
+    PaidChatPriceChip(p: p, amount: paidAmount(p.stars), narrow: paidNarrow(p), gold: paidGold())
+}
+
+component PaidBalanceLine(p, stars) {
+    PaidChatBalanceLine(before: paidBefore(l10n("Chat.EmptyPaid.Balance")), amount: paidAmount(paidKnown(stars)), after: paidAfter(l10n("Chat.EmptyPaid.Balance")), balanceText: paidBalanceText(paidKnown(stars)), coverage: paidCoverage(paidKnown(stars), p.stars), short: paidShort(paidKnown(stars), p.stars))
+}
+
+component PaidBuyButton(p, stars) {
+    ActionButton(variant: .compact, title: l10n("Chat.EmptyPaid.BuyStars"))
+        .accessibility(l10n("Chat.EmptyPaid.BuyStars"), role: "button")
+        .onTap { navigate.buyStars(paidShortfall(paidKnown(stars), p.stars)) }
+        .id("paid-buy")
+}
+
+component EmptyPaidCard(p, stars, reduced) {
+    PaidChatCard(width: paidCardWidth(p), top: paidHeroSize(p) > 0 ? 6 : 18) {
+        if paidHeroSize(p) > 0 {
+            PaidHero(size: paidHeroSize(p), reduced: reduced)
+        }
+        TintedLabel(text: l10n("Chat.EmptyPaid.Title"), font: 16, ink: "text", weight: "semibold").textAlign(.center).margin(top: paidHeroSize(p) > 0 ? 0 : 4).id("paid-title")
+        TintedRichLabel(spans: paidDescriptionSpans(p), font: 13, ink: "text@0.7").textAlign(.center).margin(top: 6)
+            .accessibility(paidDescriptionText(p), role: "staticText").id("paid-text")
+        PaidPriceChip(p: p).margin(top: 14)
+        if paidNarrow(p) {
+            InkLabel(text: l10n("Chat.EmptyPaid.PerMessage"), role: .callout, ink: "text@0.7").margin(top: 4)
+        }
+        if paidKnown(stars) != nil {
+            PaidBalanceLine(p: p, stars: stars).margin(top: 10).transition("fade/0.2|fade/0.12")
+        }
+        PaidBuyButton(p: p, stars: stars).margin(top: 14)
+    }
+        .keyframes(opacity: reduced ? [] : [0, 1], scale: reduced ? [] : [0.94, 1], y: reduced ? [] : [10, 0], duration: 0.42, curve: "easeOut")
+        .accessibility(l10n("Chat.EmptyPaid.Title"), role: "groupWithChildren")
+        .id("paid-card")
+}
+
+func compactBody(p) {
+    let size = text.measure(p.spans, ["rendered": true], max(1, min(p.w - p.widthInset, p.widthLimit)))
+    return [...p, "textWidth": size[0], "textHeight": size[1], "lines": size[2]]
+}
+func compactCardWidth(p) = p.textWidth + p.outerPadding
+func compactCardHeight(p) = p.textHeight + p.outerPadding
+func compactCardX(p) = round((p.w - compactCardWidth(p)) / 2) + (p.vertical ? p.verticalOffset : 0)
+func compactCenteredY(p) = round((p.h - compactCardHeight(p)) / 2)
+func compactCardY(p) = p.bottom > 0 ? max(0, min(compactCenteredY(p), p.h - p.bottom - p.gap - compactCardHeight(p))) : compactCenteredY(p)
+func compactCardRadius(p) = p.lines == 1 ? p.textHeight / 2 : p.multilineRadius
+func compactLabelInset(p) = round(p.outerPadding / 2)
+
+component EmptyCompactCard(p) {
+    ZStack(alignment: .topLeading) {
+        EmptyChatGlass(width: compactCardWidth(p), height: compactCardHeight(p), radius: compactCardRadius(p), tint: p.tint, assistant: p.assistant)
+        ServiceText(spans: p.spans, x: compactLabelInset(p), y: compactLabelInset(p)).frame(width: p.textWidth).textAlign(.center).accessibility(role: "none")
+    }.offset(x: compactCardX(p), y: compactCardY(p)).accessibility(p.label, role: "staticText").id("empty-peer-card")
+}
+
+func profileCenter(total, extent) = round((total - extent) / 2)
+
+func profilePremiumTitle() = l10n("Chat.Empty.PremiumRequired.Action")
+func profilePremiumSize() = text.measure(profilePremiumTitle(), ["style": "appText", "size": 13, "weight": "medium"], 1000000, 1)
+
+func profilePlacement(p) {
+    let padding = p.padding
+    let offset = p.vertical ? p.verticalOffset : 0
+    let textWidth = p.body.w
+    let textHeight = p.body.h
+    let panelWidth = p.media || p.stand || p.link ? max(textWidth + padding, p.minimumWidth) : textWidth + padding
+    let premiumHeight = p.premium ? profilePremiumSize()[1] + 20 : 0
+    let panelHeight = textHeight + padding + (p.media.h ?? 0) + (p.stand ? p.stand.h + padding + 10 : 0)
+        + (p.premium ? premiumHeight + padding : 0) + (p.sticker ? p.sticker.h + 10 : 0) + (p.link ? p.link.h + 8 : 0)
+    let panelX = profileCenter(p.w, panelWidth) + offset
+    let centeredY = profileCenter(p.h, panelHeight)
+    let panelY = p.bottom > 0 ? max(0, min(centeredY, p.h - p.bottom - p.obstructionGap - panelHeight)) : centeredY
+    let bodyX = profileCenter(panelWidth, textWidth)
+    let bodyY = p.stand ? padding + p.stand.h + 10 : p.media ? p.media.h + 10 : p.sticker ? 10 : profileCenter(panelHeight, textHeight)
+    let radius = p.media || p.stand || p.body.lines != 1 ? 20 : textHeight / 2
+    return ["x": panelX, "y": panelY, "w": panelWidth, "h": panelHeight, "bodyX": bodyX, "bodyY": bodyY, "radius": radius,
+        "premiumHeight": premiumHeight, "offset": offset, "bodyBottom": bodyY + textHeight]
+}
+
+component EmptyPeerLabel(label, x, y, interactive = true, accessible = true, smooth = false) {
+    let inkX = 2
+    let inkY = 3
+    ZStack(alignment: .topLeading) {
+        if interactive {
+            MeasuredText(spans: label.spans).padding(h: inkX, v: inkY).frame(width: label.w + inkX * 2, height: label.h + inkY * 2)
+                .offset(x: -inkX, y: -inkY).id(label.id + ".ink").onLink { emit("emptyLink", url) }
+                .accessibility(role: "staticTextValue", value: label.spoken)
+            for region in label.hover key region.id {
+                HitArea(width: region.w, height: region.h).offset(x: region.x, y: region.y)
+                    .onHover { emit("emptyLinkHover", region.token, hovering) }.accessibility(role: "none")
+            }
+        } else {
+            MeasuredText(spans: label.spans, smooth: smooth).padding(h: inkX, v: inkY).frame(width: label.w + inkX * 2, height: label.h + inkY * 2)
+                .offset(x: -inkX, y: -inkY).id(label.id + ".ink")
+                .accessibility(role: accessible ? "staticTextValue" : "none", value: label.spoken)
+        }
+        for e in label.emoji key e.source {
+            Media(e.source).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y)
+                .pixelSnap(false).hitThrough().accessibility(role: "none")
+        }
+    }.frame(width: label.w, height: label.h).offset(x: x, y: y).id(label.id)
+        .onMenu { if interactive && label.mayMenu { emit("emptyMenu", label.id) } }
+}
+
+component EmptyProfileCard(p) {
+    let g = profilePlacement(p)
+    ZStack(alignment: .topLeading) {
+        EmptyChatGlass(width: g.w, height: g.h, radius: g.radius, tint: p.background, assistant: p.assistant)
+            .accessibility(role: "none")
+        if p.media {
+            Picture(name: p.media.source).contentMode("stretch").frame(width: p.media.w, height: p.media.h)
+                .offset(x: profileCenter(g.w, p.media.w), y: 0).id("empty-peer-media").accessibility(role: "none")
+        }
+        if p.stand.colors {
+            EmptyPeerStandArt(colors: p.stand.colors, width: p.stand.w, height: p.stand.h, pattern: p.stand.pattern, code: p.stand.code)
+                .offset(x: profileCenter(g.w, p.stand.w), y: p.padding).id("empty-peer-art").accessibility(role: "none")
+        } else if p.stand {
+            Icon(name: p.stand.source).frame(width: p.stand.w, height: p.stand.h)
+                .offset(x: profileCenter(g.w, p.stand.w), y: p.padding).id("empty-peer-art")
+        }
+        EmptyPeerLabel(label: p.body, x: g.bodyX, y: g.bodyY)
+        if !p.stand && !p.media && p.sticker {
+            Media(p.sticker.source).frame(width: p.sticker.w, height: p.sticker.h).pressScale(1.03)
+                .offset(x: profileCenter(g.w, p.sticker.w), y: g.bodyBottom + 10)
+                .onTap { emit("emptySticker") }.id("empty-peer-sticker")
+                .accessibility(l10n("StickerPack.Editing.SendSticker"), role: "button")
+        }
+        if p.premium {
+            let title = profilePremiumTitle()
+            let buttonWidth = profilePremiumSize()[0] + 20
+            EmptyPeerPremiumButton(title: title, width: buttonWidth, height: g.premiumHeight, accent: p.accent) {
+                TintedLabel(text: title, font: "appText", ink: "accentText", weight: "medium", smooth: p.scale == 1).lineLimit(1)
+                    .accessibility(role: "none").id("empty-peer-premium-title")
+            }.offset(x: profileCenter(g.w, buttonWidth) + g.offset, y: g.bodyBottom + 10)
+                .pressScale(1.03).onTap { emit("emptyPremium", "empty-peer-premium") }
+                .id("empty-peer-premium").accessibility(title, role: "button")
+        }
+        if p.link {
+            EmptyPeerLabel(label: p.link, x: profileCenter(g.w, p.link.w) + g.offset, y: g.bodyBottom + 8, interactive: false)
+        }
+    }.frame(width: g.w, height: g.h).offset(x: g.x, y: g.y).id("empty-peer-card")
+    if p.intro {
+        let intro = p.intro
+        let shape = intro.shape
+        ZStack(alignment: .topLeading) {
+            ServiceContour(p: shape, color: p.background)
+            EmptyPeerLabel(label: intro.label, x: shape.textX, y: shape.textY, interactive: false, accessible: false)
+        }.frame(width: shape.w, height: shape.h).offset(x: profileCenter(p.w, shape.w) + g.offset, y: g.y + g.h + 10)
+            .pressScale(1.03).onTap { emit("emptyPremium", "empty-peer-intro") }
+            .id("empty-peer-intro").accessibility(intro.label.spoken, role: "button")
+    }
+}

@@ -31,7 +31,7 @@ public final class ReactionsWindowController {
 
     private func makeView(_ controller: LoomScreenController, frame: CGRect, inset: CGFloat, material: String) -> (PopupWindow, ReactionsPopup) {
         let popup = ReactionsPopup(controller, theme: self.presentation, material: material)
-        let panel = popupWindow(frame)
+        let panel = Hosts.current.popupWindow(frame)
         
         popup.panel.bodyRect = popup.panel.bounds.offsetBy(dx: inset, dy: inset)
         popup.panel.clipsContentHitsToReveal = true
@@ -180,10 +180,10 @@ public final class ReactionsWindowController {
         let barInScreen = initialWindow.convertToScreen(initialView.convert(barInInitial, to: nil))
         popup.initFake(popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
 
-        if let host = context.window.contentView, let shield = motion?.view {
+        if let host = context.window.contentHost, let shield = motion?.view {
             shield.frame = host.bounds
             shield.firstMouse = { _ in false }
-            host.addSubview(shield)
+            host.attachSlot(shield, below: nil)
             shield.updateNow()
         }
 
@@ -198,7 +198,7 @@ public final class ReactionsWindowController {
             LoomMenuPresenter.closeAll()
             withoutLayerActions {
                 let sources = collect().compactMap { source in
-                    source.layer.frameOnScreen(in: initialView, root: initialView.layer).map { (source, $0) }
+                    Hosts.current.frameOnScreen(source.layer, in: initialView).map { (source, $0) }
                 }
                 reveal()
                 if raiseBy != 0 {
@@ -250,10 +250,12 @@ public final class ReactionsWindowController {
         var panel = self.panel
         let parentWindow = self.parentWindow
         if animated {
+            #if os(macOS)
             if let popup = self.popup, !popup.usesGlass {
                 popup.panel.layer?.rasterizationScale = System.backingScale
                 popup.panel.layer?.shouldRasterize = true
             }
+            #endif
             if panel != nil, let content = popup?.panel.view, let motion, motion.handle("close"),
                motion.view.mirrorKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
                    panel?.leave(restoring: parentWindow)
@@ -382,7 +384,7 @@ private final class ReactionsPopup {
                 let radius = ReactionsPopup.cornerRadius
                 let shadow = LoomMenuShadowLayer(radius: 2, opacity: 0.2)
                 let body = panel.bodyRect ?? panel.bounds
-                shadow.update(shape: CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil), in: body)
+                shadow.update(roundedRect: body, cornerRadius: radius)
                 layer.insertSublayer(shadow, at: 0)
             }
         }

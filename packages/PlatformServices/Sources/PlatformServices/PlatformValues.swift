@@ -1,7 +1,11 @@
 import Foundation
 
 public enum PlatformClock {
+    #if os(Windows)
+    public static var now: TimeInterval { TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+    #else
     public static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    #endif
 }
 
 public enum PlatformCurve: String { case linear, easeIn, easeOut, easeInOut, spring }

@@ -11,6 +11,7 @@ int32_t isolated_probe_is_running(int32_t process);
 int32_t isolated_probe_memory(uint64_t bytes);
 int32_t isolated_probe_identity(void);
 int32_t isolated_probe_signal(int32_t process);
+int32_t isolated_probe_end_helper(const char *program);
 int32_t isolated_probe_windows(const char *name);
 #ifdef __linux__
 int32_t isolated_probe_filter(void);

@@ -138,7 +138,7 @@ public extension String {
     }
     
     var isSingleEmoji: Bool {
-        return glyphCount == 1 && containsEmoji
+        return containsEmoji && glyphCount == 1
     }
     
     var containsEmoji: Bool {
@@ -146,6 +146,7 @@ public extension String {
     }
 
     var emojis: [String] {
+        guard containsEmoji else { return [] }
         var emojis: [String] = []
         self.enumerateSubstrings(in: self.startIndex ..< self.endIndex, options: .byComposedCharacterSequences) { substring, _, _, _ in
             if let substring = substring, substring.isSingleEmoji {
@@ -187,6 +188,24 @@ public extension String {
         return string
     }
 
+}
+
+public extension Sequence where Element == UnicodeScalar {
+    var isOnlyEmoji: Bool {
+        var isEmpty = true
+        var needsVariationSelector = false
+        for scalar in self {
+            isEmpty = false
+            if needsVariationSelector {
+                guard scalar == UnicodeScalar.VariationSelector else { return false }
+                needsVariationSelector = false
+            } else if !scalar.isEmoji, scalar != UnicodeScalar.ZeroWidthJoiner {
+                guard scalar.maybeEmoji else { return false }
+                needsVariationSelector = true
+            }
+        }
+        return !isEmpty && !needsVariationSelector
+    }
 }
 
 public extension UnicodeScalar {

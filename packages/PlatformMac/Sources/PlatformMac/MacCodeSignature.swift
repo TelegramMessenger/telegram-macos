@@ -42,9 +42,7 @@ final class MacCodeSigning: PlatformCodeSigning {
 
     func service(_ helper: IsolatedHelper, inBundleAt url: URL, signedAs identity: PlatformCodeIdentity) -> IsolatedService? {
         let text = "identifier \"\(identity.identifier)\" and certificate leaf = H\"\(MacCodeSignature.certificateDigest(identity.certificate))\""
-        var requirement: SecRequirement?
-        guard !identity.identifier.contains(where: { "\"\\".contains($0) }),
-              SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement,
+        guard !identity.identifier.contains(where: { "\"\\".contains($0) }), let requirement = compile(text),
               validCode(at: url, requirement: requirement) != nil else { return nil }
         return IsolatedTransport(helper: helper, backend: XPCIsolatedBackend { _ in
             let connection = NSXPCConnection(serviceName: identity.identifier)
@@ -64,9 +62,37 @@ final class MacCodeSigning: PlatformCodeSigning {
         return SecKeyIsAlgorithmSupported(key, .verify, native) && SecKeyVerifySignature(key, native, message as CFData, signature as CFData, nil)
     }
 
-    private func validCode(at url: URL, requirement: SecRequirement?) -> SecStaticCode? {
+    func check(bundleAt url: URL, requirement text: String) -> PlatformCodeCheck {
+        guard let code = staticCode(at: url) else { return .unsigned }
+        guard let requirement = compile(text) else { return .invalidRequirement }
+        let status = SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate), requirement)
+        return status == errSecSuccess ? .valid : .refused(status)
+    }
+
+    func requirement(_ text: String) -> PlatformCodeRequirement? { compile(text).map(MacCodeRequirement.init) }
+
+    func peer(ofSocket descriptor: Int32) -> PlatformSocketPeer? {
+        let size = MemoryLayout<audit_token_t>.size
+        var token = [UInt32](repeating: 0, count: size / MemoryLayout<UInt32>.size)
+        var length = socklen_t(size)
+        guard getsockopt(descriptor, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) == 0 else { return nil }
+        return PlatformSocketPeer(processIdentifier: Int32(bitPattern: token[5]), processVersion: token[7], token: Data(bytes: token, count: size))
+    }
+
+    private func compile(_ text: String) -> SecRequirement? {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else { return nil }
+        return requirement
+    }
+
+    private func staticCode(at url: URL) -> SecStaticCode? {
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess else { return nil }
+        return code
+    }
+
+    private func validCode(at url: URL, requirement: SecRequirement?) -> SecStaticCode? {
+        guard let code = staticCode(at: url),
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), requirement) == errSecSuccess else { return nil }
         return code
     }
@@ -80,5 +106,17 @@ final class MacCodeSigning: PlatformCodeSigning {
               let certificate = (values[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first else { return nil }
         return PlatformCodeIdentity(identifier: identifier, team: team, certificate: SecCertificateCopyData(certificate) as Data,
                                     certificateName: SecCertificateCopySubjectSummary(certificate) as String?)
+    }
+}
+
+private final class MacCodeRequirement: PlatformCodeRequirement {
+    private let requirement: SecRequirement
+
+    init(_ requirement: SecRequirement) { self.requirement = requirement }
+
+    func isMet(by peer: PlatformSocketPeer) -> Bool {
+        var code: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: peer.token] as CFDictionary, [], &code) == errSecSuccess, let code else { return false }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 }

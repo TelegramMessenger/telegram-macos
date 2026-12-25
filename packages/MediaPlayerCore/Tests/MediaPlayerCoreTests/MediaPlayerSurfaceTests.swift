@@ -1,5 +1,6 @@
 import AVFoundation
 import LottiePlayer
+import PlatformMac
 import PlatformServices
 import MediaDecodeXPC
 import SwiftSignalKit

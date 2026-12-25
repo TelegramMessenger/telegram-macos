@@ -596,15 +596,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -649,6 +643,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -793,15 +791,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -846,6 +838,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -990,15 +986,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -1043,6 +1033,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 98,
                 "bottomHeight": 12,
@@ -1134,7 +1128,6 @@
                               "color": "accent"
                             }
                           ],
-                          "headerW": 160,
                           "headerH": 16,
                           "message": [
                             {
@@ -1143,7 +1136,6 @@
                               "color": "text"
                             }
                           ],
-                          "messageW": 210,
                           "messageH": 16,
                           "line": "",
                           "lineY": 3,
@@ -1231,15 +1223,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -1286,6 +1272,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 98,
                 "bottomHeight": 12,
@@ -1377,7 +1367,6 @@
                               "color": "accent"
                             }
                           ],
-                          "headerW": 160,
                           "headerH": 16,
                           "message": [
                             {
@@ -1386,7 +1375,6 @@
                               "color": "text"
                             }
                           ],
-                          "messageW": 210,
                           "messageH": 16,
                           "line": "",
                           "lineY": 3,
@@ -1474,15 +1462,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -1528,6 +1510,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 132,
                 "bottomHeight": 12,
@@ -1698,15 +1684,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -1751,6 +1731,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 92,
                 "bottomHeight": 12,
@@ -1925,15 +1909,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -1979,6 +1957,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -2123,15 +2105,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -2177,6 +2153,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -2321,15 +2301,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -2375,6 +2349,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -2519,15 +2497,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -2573,6 +2545,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -2717,15 +2693,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -2775,6 +2745,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -2919,15 +2893,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -2992,6 +2960,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 560,
                 "h": 52,
                 "bottomHeight": 12,
@@ -3142,15 +3114,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -3195,6 +3161,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 300,
                 "h": 98,
                 "bottomHeight": 12,
@@ -3286,7 +3256,6 @@
                               "color": "accent"
                             }
                           ],
-                          "headerW": 160,
                           "headerH": 16,
                           "message": [
                             {
@@ -3295,7 +3264,6 @@
                               "color": "text"
                             }
                           ],
-                          "messageW": 210,
                           "messageH": 16,
                           "line": "",
                           "lineY": 3,
@@ -3383,15 +3351,9 @@
           "handle": {
             "name": "fieldButtonsLayout",
             "args": [
-              300,
-              40,
               {
                 "canSetTimer": false,
                 "emoji": true
-              },
-              {
-                "duration": 0,
-                "curve": "easeOut"
               },
               false,
               2
@@ -3436,6 +3398,10 @@
             "name": "compose",
             "args": [
               {
+                "buttons": {
+                  "canSetTimer": false,
+                  "emoji": true
+                },
                 "w": 1100,
                 "h": 98,
                 "bottomHeight": 12,
@@ -3527,7 +3493,6 @@
                               "color": "accent"
                             }
                           ],
-                          "headerW": 160,
                           "headerH": 16,
                           "message": [
                             {
@@ -3536,7 +3501,6 @@
                               "color": "text"
                             }
                           ],
-                          "messageW": 210,
                           "messageH": 16,
                           "line": "",
                           "lineY": 3,
@@ -3588,6 +3552,775 @@
         "s": {
           "w": 1100,
           "h": 110
+        }
+      }
+    },
+    "pins-headers": {
+      "width": 320,
+      "height": 200,
+      "state": {
+        "s": {
+          "w": 320,
+          "h": 200
+        },
+        "pinsNear": [
+          0,
+          60
+        ],
+        "headerPage": {
+          "fontSize": 13,
+          "ink": "#000000",
+          "vertical": false,
+          "list": false,
+          "allowsBlur": true,
+          "lite": false,
+          "reduceMotion": false,
+          "nativeGlass": false,
+          "forceBlur": false,
+          "dark": false,
+          "systemDark": false,
+          "glassColor": "#ffffff",
+          "serviceColor": "#d4e2ea",
+          "serviceBlur": false,
+          "bubbled": true,
+          "wallpaper": false,
+          "topicInset": 140,
+          "date": {
+            "verticalOffset": 40,
+            "dateInset": 40,
+            "verticalDateInset": 120,
+            "pillX": 8,
+            "pillY": 3,
+            "counterGap": 6
+          },
+          "metrics": {
+            "forumHeight": 22,
+            "peerHeight": 20,
+            "iconSize": 18,
+            "iconOffset": -2,
+            "titleGap": 5,
+            "chevronGap": 4,
+            "chevronRise": 1,
+            "lineHeight": 2,
+            "verticalOffset": -20
+          }
+        },
+        "headerRows": [
+          {
+            "id": "1",
+            "key": 1,
+            "row": 0,
+            "h": 32,
+            "kind": "date",
+            "title": "13 October",
+            "enabled": true,
+            "counts": true,
+            "forum": false,
+            "icon": null
+          },
+          {
+            "id": "2",
+            "key": 2,
+            "row": 1,
+            "h": 34,
+            "kind": "topic",
+            "title": "Design Review",
+            "enabled": true,
+            "counts": false,
+            "forum": true,
+            "icon": {
+              "image": "app.icon"
+            }
+          },
+          {
+            "id": "3",
+            "key": 3,
+            "row": 20,
+            "h": 34,
+            "kind": "topic",
+            "title": "Release",
+            "enabled": true,
+            "counts": false,
+            "forum": true,
+            "icon": {
+              "image": "app.icon"
+            }
+          },
+          {
+            "id": "4",
+            "key": 4,
+            "row": 40,
+            "h": 32,
+            "kind": "date",
+            "title": "14 October",
+            "enabled": true,
+            "counts": true,
+            "forum": false,
+            "icon": null
+          }
+        ],
+        "headerLine": 8
+      }
+    },
+    "pins-dates": {
+      "width": 320,
+      "height": 200,
+      "state": {
+        "s": {
+          "w": 320,
+          "h": 200
+        },
+        "pinsNear": [
+          0,
+          60
+        ],
+        "headerPage": {
+          "fontSize": 13,
+          "ink": "#000000",
+          "vertical": false,
+          "list": false,
+          "allowsBlur": true,
+          "lite": false,
+          "reduceMotion": false,
+          "nativeGlass": false,
+          "forceBlur": false,
+          "dark": false,
+          "systemDark": false,
+          "glassColor": "#ffffff",
+          "serviceColor": "#d4e2ea",
+          "serviceBlur": false,
+          "bubbled": true,
+          "wallpaper": false,
+          "topicInset": 140,
+          "date": {
+            "verticalOffset": 40,
+            "dateInset": 40,
+            "verticalDateInset": 120,
+            "pillX": 8,
+            "pillY": 3,
+            "counterGap": 6
+          },
+          "metrics": {
+            "forumHeight": 22,
+            "peerHeight": 20,
+            "iconSize": 18,
+            "iconOffset": -2,
+            "titleGap": 5,
+            "chevronGap": 4,
+            "chevronRise": 1,
+            "lineHeight": 2,
+            "verticalOffset": -20
+          }
+        },
+        "headerRows": [
+          {
+            "id": "1",
+            "key": 1,
+            "row": 0,
+            "h": 32,
+            "kind": "date",
+            "title": "13 October",
+            "enabled": true,
+            "counts": true,
+            "forum": false,
+            "icon": null
+          },
+          {
+            "id": "4",
+            "key": 4,
+            "row": 40,
+            "h": 32,
+            "kind": "date",
+            "title": "14 October",
+            "enabled": true,
+            "counts": true,
+            "forum": false,
+            "icon": null
+          }
+        ],
+        "headerLine": 8,
+        "pinsFloating": {
+          "1": "near"
+        }
+      }
+    },
+    "pins-topics": {
+      "width": 320,
+      "height": 200,
+      "state": {
+        "s": {
+          "w": 320,
+          "h": 200
+        },
+        "pinsNear": [
+          0,
+          60
+        ],
+        "headerPage": {
+          "fontSize": 13,
+          "ink": "#000000",
+          "vertical": false,
+          "list": false,
+          "allowsBlur": true,
+          "lite": false,
+          "reduceMotion": false,
+          "nativeGlass": false,
+          "forceBlur": false,
+          "dark": false,
+          "systemDark": false,
+          "glassColor": "#ffffff",
+          "serviceColor": "#d4e2ea",
+          "serviceBlur": false,
+          "bubbled": true,
+          "wallpaper": false,
+          "topicInset": 140,
+          "date": {
+            "verticalOffset": 40,
+            "dateInset": 40,
+            "verticalDateInset": 120,
+            "pillX": 8,
+            "pillY": 3,
+            "counterGap": 6
+          },
+          "metrics": {
+            "forumHeight": 22,
+            "peerHeight": 20,
+            "iconSize": 18,
+            "iconOffset": -2,
+            "titleGap": 5,
+            "chevronGap": 4,
+            "chevronRise": 1,
+            "lineHeight": 2,
+            "verticalOffset": -20
+          }
+        },
+        "headerRows": [
+          {
+            "id": "1",
+            "key": 1,
+            "row": 0,
+            "h": 32,
+            "kind": "date",
+            "title": "13 October",
+            "enabled": true,
+            "counts": true,
+            "forum": false,
+            "icon": null
+          },
+          {
+            "id": "2",
+            "key": 2,
+            "row": 1,
+            "h": 34,
+            "kind": "topic",
+            "title": "Design Review",
+            "enabled": true,
+            "counts": false,
+            "forum": true,
+            "icon": {
+              "image": "app.icon"
+            }
+          },
+          {
+            "id": "3",
+            "key": 3,
+            "row": 20,
+            "h": 34,
+            "kind": "topic",
+            "title": "Release",
+            "enabled": true,
+            "counts": false,
+            "forum": true,
+            "icon": {
+              "image": "app.icon"
+            }
+          },
+          {
+            "id": "4",
+            "key": 4,
+            "row": 40,
+            "h": 32,
+            "kind": "date",
+            "title": "14 October",
+            "enabled": true,
+            "counts": true,
+            "forum": false,
+            "icon": null
+          }
+        ],
+        "headerLine": 8,
+        "pinsFloating": {
+          "2": "near"
+        }
+      }
+    },
+    "pins-photos": {
+      "width": 320,
+      "height": 400,
+      "state": {
+        "s": {
+          "w": 320,
+          "h": 400
+        },
+        "pinsNear": [
+          0,
+          60
+        ],
+        "photosNear": [
+          0,
+          60
+        ],
+        "photoRise": 50,
+        "photoPage": {
+          "size": 36,
+          "shift": 5,
+          "lift": 2,
+          "mirror": false,
+          "selecting": false,
+          "lite": false
+        },
+        "senderPhotos": [
+          {
+            "id": "7-1",
+            "author": "a",
+            "first": 1,
+            "last": 7,
+            "start": 0,
+            "end": 6,
+            "row": {
+              "key": 7,
+              "author": "a",
+              "short": false,
+              "inset": 10,
+              "gap": 1,
+              "bubbled": true,
+              "image": "app.icon",
+              "label": "Alice",
+              "tip": "Alice",
+              "menu": true,
+              "stories": false,
+              "premium": false,
+              "video": false
+            }
+          }
+        ]
+      }
+    },
+    "empty-paid": {
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 25000,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "INVEST ZONE",
+            "stars": 10000,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-short": {
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 1200,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "INVEST ZONE",
+            "stars": 10000,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-user": {
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": null
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "Alicia Torres",
+            "stars": 250,
+            "user": true,
+            "monoforum": false,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-group": {
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 1,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "Night Owls Club",
+            "stars": 1,
+            "user": false,
+            "monoforum": false,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-compact": {
+      "width": 640,
+      "height": 400,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 25000,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 400
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "INVEST ZONE",
+            "stars": 10000,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-narrow": {
+      "width": 260,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 25000,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 260,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "A Channel With A Very Long Name That Wraps",
+            "stars": 2500,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-rtl": {
+      "direction": "rtl",
+      "strings": {
+        "Chat.EmptyPaid.Balance": "الرصيد: %@"
+      },
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 25000,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "INVEST ZONE",
+            "stars": 10000,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-vertical": {
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 25000,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "INVEST ZONE",
+            "stars": 10000,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": true,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-paid-positional": {
+      "strings": {
+        "Chat.EmptyPaid.Text.Channel": "Канал %1$@ берёт звёзды за каждое сообщение.",
+        "Chat.EmptyPaid.Balance": "%@ — ваш баланс"
+      },
+      "width": 640,
+      "height": 620,
+      "libraries": {
+        "account.stars": {
+          "value": {
+            "ready": true,
+            "balance": 25000,
+            "nanos": 0
+          }
+        }
+      },
+      "state": {
+        "s": {
+          "w": 640,
+          "h": 620
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "paid",
+          "facts": {
+            "peer": "INVEST ZONE",
+            "stars": 10000,
+            "user": false,
+            "monoforum": true,
+            "channel": false,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40
+          }
+        }
+      }
+    },
+    "empty-profile": {
+      "width": 600,
+      "height": 400,
+      "state": {
+        "s": {
+          "w": 600,
+          "h": 400
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "profile",
+          "facts": {
+            "padding": 20,
+            "minimumWidth": 300,
+            "obstructionGap": 16,
+            "background": "card",
+            "vertical": true,
+            "verticalOffset": 40,
+            "body": {
+              "id": "empty-peer-text",
+              "w": 180,
+              "h": 48,
+              "lines": 3,
+              "spans": [
+                "Business link"
+              ]
+            },
+            "stand": {
+              "source": "icon.settingsPrivacy",
+              "w": 50,
+              "h": 50
+            },
+            "link": {
+              "id": "empty-peer-link",
+              "w": 130,
+              "h": 16,
+              "spoken": "t.me/m/A",
+              "spans": [
+                "t.me/m/A"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "empty-premium": {
+      "width": 600,
+      "height": 400,
+      "state": {
+        "s": {
+          "w": 600,
+          "h": 400
+        },
+        "reducedMotion": true,
+        "empty": {
+          "kind": "profile",
+          "facts": {
+            "padding": 20,
+            "minimumWidth": 300,
+            "obstructionGap": 16,
+            "background": "card",
+            "accent": "accent",
+            "body": {
+              "id": "empty-peer-text",
+              "w": 180,
+              "h": 48,
+              "lines": 3,
+              "spoken": "Open documentation",
+              "spans": [
+                {
+                  "text": "Open documentation",
+                  "link": "empty-peer-text#0"
+                }
+              ]
+            },
+            "stand": {
+              "source": "icon.settingsPrivacy",
+              "w": 100,
+              "h": 100
+            },
+            "premium": true
+          }
+        }
+      }
+    },
+    "empty-compact": {
+      "width": 639,
+      "height": 481,
+      "state": {
+        "s": {
+          "w": 639,
+          "h": 481
+        },
+        "empty": {
+          "kind": "compact",
+          "facts": {
+            "widthInset": 80,
+            "widthLimit": 250,
+            "outerPadding": 20,
+            "gap": 16,
+            "vertical": false,
+            "verticalOffset": 40,
+            "multilineRadius": 20,
+            "tint": "#8893a8",
+            "assistant": false,
+            "label": "No messages here yet.",
+            "spans": [
+              {
+                "text": "No messages here yet.",
+                "size": 13,
+                "weight": "medium"
+              }
+            ]
+          }
         }
       }
     }
