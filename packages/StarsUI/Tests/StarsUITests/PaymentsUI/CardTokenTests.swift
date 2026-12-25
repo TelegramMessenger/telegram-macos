@@ -6,7 +6,7 @@ import XCTest
 @testable import StarsUI
 
 final class CardTokenTests: XCTestCase {
-    private final class Site: URLProtocol {
+    final class Site: URLProtocol {
         static var reply = "", moved = false, requests: [URLRequest] = [], bodies: [String] = []
 
         override class func canInit(with request: URLRequest) -> Bool { true }
@@ -45,7 +45,7 @@ final class CardTokenTests: XCTestCase {
         (Site.reply, Site.moved, Site.requests, Site.bodies) = (Self.token, false, [], [])
     }
 
-    private func tokenize(_ provider: PaymentProvider = .stripe, card: LoomRecord? = nil) -> Value? {
+    func tokenize(_ provider: PaymentProvider = .stripe, card: LoomRecord? = nil) -> Value? {
         let checkout = CheckoutCardProvider("pk_live_1", false, provider)
         checkout.configuration = {
             let configuration = URLSessionConfiguration.ephemeral
@@ -61,7 +61,7 @@ final class CardTokenTests: XCTestCase {
         return result
     }
 
-    private func record(_ value: Value?) -> LoomRecord? {
+    func record(_ value: Value?) -> LoomRecord? {
         guard case let .record(record)? = value else { return nil }
         return record
     }
@@ -83,15 +83,6 @@ final class CardTokenTests: XCTestCase {
     func testMissingFieldsAreLeftOutAndEmptyOnesAreSent() {
         _ = tokenize(card: LoomRecord(["number": "42", "month": "", "year": "", "cvc": "", "name": ""]))
         XCTAssertEqual(Site.bodies, ["card%5Bcvc%5D=&card%5Bexp_month%5D=0&card%5Bexp_year%5D=0&card%5Bname%5D=&card%5Bnumber%5D=42"])
-    }
-
-    func testCardDataNeverFollowsARedirect() {
-        for provider in [PaymentProvider.stripe, .smartglocal("https://pay.test/card")] {
-            (Site.moved, Site.requests, Site.reply) = (true, [], "")
-            XCTAssertNotNil(record(tokenize(provider))?["error"])
-            XCTAssertEqual(Site.requests.count, 1)
-            XCTAssertFalse(Site.requests.contains { $0.url?.host == "elsewhere.test" })
-        }
     }
 
     func testAnOversizedReplyIsRefused() {

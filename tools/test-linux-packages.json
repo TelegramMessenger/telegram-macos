@@ -36,6 +36,7 @@
     "PeerModerationUI",
     "PollResultsUI",
     "SharedCore",
+    "StarsUI",
     "TelegramContext",
     "TelegramLinks",
     "TelegramMediaResources",
