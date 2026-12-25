@@ -1,6 +1,9 @@
 import PlatformServices
 import PlatformWindows
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 
 final class WindowsSecretsTests: XCTestCase {
     private final class FakeProtection: WindowsDataProtection {
@@ -134,6 +137,36 @@ final class WindowsSecretsTests: XCTestCase {
         try whole.write(to: file)
         XCTAssertEqual(try secrets.read(service: "s", account: "b"), Data([2]))
     }
+
+    #if os(Windows)
+    private func hold(_ file: URL, for time: TimeInterval) throws {
+        let held = CreateFileW(Array(file.path.utf16) + [0], GENERIC_READ, 0, nil, DWORD(OPEN_EXISTING), 0, nil)
+        let address = UInt(bitPattern: try XCTUnwrap(held == INVALID_HANDLE_VALUE ? nil : held))
+        DispatchQueue.global().asyncAfter(deadline: .now() + time) { CloseHandle(HANDLE(bitPattern: address)) }
+    }
+
+    func testAFileThatAnotherProgramHoldsForAMomentIsWaitedFor() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        let file = try XCTUnwrap(files().first)
+        let time = 0.3
+        try hold(file, for: time)
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+        try hold(file, for: time)
+        try secrets.add(Data([2]), service: "s", account: "b")
+        try hold(file, for: time)
+        XCTAssertNil(try secrets.read(service: "s", account: "c"))
+        try hold(file, for: time)
+        XCTAssertEqual(try secrets.accounts(service: "s"), ["a", "b"])
+    }
+
+    func testAFileThatStaysHeldIsAnErrorAndNeverMissing() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        try hold(XCTUnwrap(files().first), for: 60)
+        assertThrows(.failed, try secrets.read(service: "s", account: "a"))
+        assertThrows(.failed, try secrets.add(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 1)
+    }
+    #endif
 
     func testARefusedProtectionKeepsTheOldSecret() throws {
         try secrets.add(Data([1]), service: "s", account: "a")
