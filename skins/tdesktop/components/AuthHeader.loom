@@ -1,0 +1,6 @@
+component AuthHeader(title, animation = "", size = 140, centered = false) {
+    VStack(spacing: 0) {
+        if animation != "" { Media(animation).frame(width: size, height: size).accessibility(role: "none") }
+        Text(title).font(size: 17, weight: "semibold").color(.text).textAlign(centered ? "center" : nil).padding(top: 20)
+    }.pixelCenter("round")
+}
