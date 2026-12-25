@@ -50,6 +50,12 @@ class FFmpegWindowsTests(unittest.TestCase):
             self.assertIn(f"-l{name}", re.search(rf"--libs\*{name}\*\) (.*) ;;", windows.PKG_CONFIG)[1])
             self.assertEqual(list(windows.LIBRARIES[name].values()), [f"{name}.lib"])
 
+    def test_the_graphics_card_decodes_h264_hevc_and_av1(self):
+        flags = shlex.split(windows.RECIPES["ffmpeg"][0])
+        self.assertIn("--enable-d3d11va", flags)
+        chosen = next(flag for flag in flags if flag.startswith("--enable-hwaccel=")).split("=")[1].split(",")
+        self.assertEqual(sorted(chosen), sorted(f"{codec}_{kind}" for codec in ("h264", "hevc", "av1") for kind in ("d3d11va", "d3d11va2")))
+
 
 if __name__ == "__main__":
     unittest.main()

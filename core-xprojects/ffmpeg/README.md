@@ -21,4 +21,6 @@ swift test --manifest-cache none --package-path packages/MediaDecodeXPC -Xcxx -D
 
 The folder must not exist. The logs and the sources are in its `build`, which you can delete.
 
+On Windows the graphics card decodes H.264, HEVC and AV1 from 1280 × 720 on through Direct3D 11. Without a card that can do it, or when it fails, the processor goes on.
+
 libvpx reads VP9 with 10 and 12 bits here, as the library of the Linux distributions does. The one of the Mac doesn't.
