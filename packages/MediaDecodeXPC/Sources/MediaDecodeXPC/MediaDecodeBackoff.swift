@@ -25,3 +25,40 @@ public struct MediaDecodeBackoff {
         attempt = 0
     }
 }
+
+final class MediaDecodeRetry {
+    private var backoff: MediaDecodeBackoff
+    private var token: UInt64 = 0
+    private(set) var work: DispatchWorkItem?
+
+    init(initial: TimeInterval) {
+        backoff = MediaDecodeBackoff(initial: initial, maximum: 0.032)
+    }
+
+    func reset() { backoff.reset() }
+
+    func invalidate() -> DispatchWorkItem? {
+        token &+= 1
+        let previous = work
+        work = nil
+        return previous
+    }
+
+    func scheduleAndUnlock<Owner: AnyObject>(_ owner: Owner, lock: NSLock, pump: @escaping (Owner) -> Void) {
+        let delay = backoff.next()
+        let previous = invalidate()
+        let current = token
+        let work = DispatchWorkItem { [weak self, weak owner] in
+            guard let self, let owner else { return }
+            lock.lock()
+            guard self.token == current else { lock.unlock(); return }
+            self.work = nil
+            lock.unlock()
+            pump(owner)
+        }
+        self.work = work
+        lock.unlock()
+        previous?.cancel()
+        DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay, execute: work)
+    }
+}
