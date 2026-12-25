@@ -161,11 +161,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 122 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
 | 123 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
 | 124 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 125 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 126 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
-| 127 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 128 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 129 | [@egorprh](https://github.com/egorprh) | 100 | Contributor | 8 | 0 | – |
+| 125 | [@egorprh](https://github.com/egorprh) | 110 | Contributor | 9 | 0 | – |
+| 126 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
+| 127 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
+| 128 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 129 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 130 | [@gistrec](https://github.com/gistrec) | 99 | Contributor | 5 | 1 | – |
 | 131 | [@IMBACOD](https://github.com/IMBACOD) | 98 | Contributor | 4 | 0 | – |
 | 132 | [@abvgzxn](https://github.com/abvgzxn) | 93 | Contributor | 3 | 1 | – |
