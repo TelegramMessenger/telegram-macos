@@ -12,10 +12,32 @@ struct HighlightTables {
     mutating func place(_ set: ByteSet) -> Int {
         if let place = places[set] { return place }
         let place = bytes.count
-        for byte in UInt8.min ... .max { bytes.append(set[byte]) }
+        let isMostly = set.count > 128
+        bytes += repeatElement(isMostly, count: 256)
+        (isMostly ? set.inverted : set).forEach { bytes[place + $0] = !isMostly }
         places[set] = place
         return place
     }
+}
+
+final class HighlightOutline {
+    let pattern: HighlightGrammars.Pattern
+    fileprivate let node: HighlightNode
+    fileprivate let start: HighlightFirst
+    fileprivate let groups: Int
+    fileprivate let references: Set<Int>
+    private let needs: [ByteSet]
+
+    init(_ pattern: HighlightGrammars.Pattern) throws {
+        self.pattern = pattern
+        var parser = HighlightPatternParser(pattern.source, ignoresCase: pattern.ignoresCase, isMultiline: pattern.isMultiline)
+        node = try parser.parse().simplified
+        (groups, references) = (parser.groups, parser.references)
+        start = node.first(before: .anything)
+        needs = node.needs
+    }
+
+    func canMatch(_ present: ByteSet) -> Bool { (start.atEnd || start.set & present != .empty) && needs.allSatisfy { $0 & present != .empty } }
 }
 
 final class HighlightProgram {
@@ -54,7 +76,6 @@ final class HighlightProgram {
     fileprivate let entry: Int
     fileprivate let start: HighlightFirst
     fileprivate let openings: HighlightOpenings
-    fileprivate let needs: [ByteSet]
     fileprivate let gapTable: Int
     fileprivate let lineTable: Int
     fileprivate let startsText: Bool
@@ -65,26 +86,22 @@ final class HighlightProgram {
     fileprivate let leadingRun: Int
     let pattern: HighlightGrammars.Pattern
 
-    init(_ pattern: HighlightGrammars.Pattern, tables: inout HighlightTables) throws {
-        let keepsLead = pattern.keepsLead
-        var parser = HighlightPatternParser(pattern.source, ignoresCase: pattern.ignoresCase, isMultiline: pattern.isMultiline)
-        let node = try parser.parse().simplified, kept = parser.references.union(keepsLead && parser.groups > 0 ? [1] : []).sorted()
+    init(_ outline: HighlightOutline, tables: inout HighlightTables) {
+        let node = outline.node, keepsLead = outline.pattern.keepsLead, kept = outline.references.union(keepsLead && outline.groups > 0 ? [1] : []).sorted()
         var writer = HighlightProgramWriter(groups: Dictionary(uniqueKeysWithValues: kept.enumerated().map { ($1, $0) }))
-        (entry, start) = writer.emit(node, 0, .anything, &tables)
+        entry = writer.emit(node, 0, .anything, &tables).0
+        start = outline.start
         (steps, picks, loops, slots) = (writer.steps, writer.picks, writer.loops, kept.count)
         lead = keepsLead ? writer.groups[1] : nil
         openings = HighlightOpenings(node, canStartText: writer.steps.contains { $0.kind == .textStart })
-        needs = Array(Set(node.needs))
         gapTable = tables.place(start.set.inverted)
         let first = writer.firstCheck(entry)
         lineTable = first == .lineStart ? tables.place(ByteSet.separators.inverted) : -1
         startsText = first == .textStart
         startsWord = first == .wordEdge && !start.atEnd && start.set & .words == start.set
-        leadingRun = parser.references.isEmpty ? writer.findLeadingRun(entry) : -1
-        self.pattern = pattern
+        leadingRun = outline.references.isEmpty ? writer.findLeadingRun(entry) : -1
+        pattern = outline.pattern
     }
-
-    func canMatch(_ present: ByteSet) -> Bool { (start.atEnd || start.set & present != .empty) && needs.allSatisfy { $0 & present != .empty } }
 }
 
 private struct HighlightProgramWriter {
@@ -128,11 +145,9 @@ private struct HighlightProgramWriter {
 
     private func opensGroup(since start: Int) -> Bool { steps[start...].contains { $0.kind == .open } }
 
-    private func pickTable(_ first: First, _ entry: Int, _ table: [Int32]) -> [Int32] {
-        var table = table
-        for byte in UInt8.min ... .max where first.set[byte] { table[Int(byte)] = Int32(entry) }
+    private func fill(_ table: inout [Int32], _ first: First, _ entry: Int) {
+        first.set.forEach { table[$0] = Int32(entry) }
         if first.atEnd { table[256] = Int32(entry) }
-        return table
     }
 
     private mutating func add(_ step: Step) -> Int {
@@ -150,12 +165,13 @@ private struct HighlightProgramWriter {
             return items.reversed().reduce((next, follow)) { emit($1, $0.0, $0.1, &tables) }
         case let .choice(items, isShared):
             var (entry, first) = emit(items[items.count - 1], next, follow, &tables)
-            var pick = items.count < Self.fewestPicked ? [] : pickTable(first, entry, [Int32](repeating: -1, count: 257))
+            var pick = items.count < Self.fewestPicked ? [] : [Int32](repeating: -1, count: 257)
+            if !pick.isEmpty { fill(&pick, first, entry) }
             for (index, item) in items.enumerated().dropLast().reversed() {
                 let (other, start) = emit(item, next, follow, &tables)
                 entry = add(Step(.choice, cost: isShared && index == 0 ? 0 : 1, next: other, first: tables.place(start.set), firstAtEnd: start.atEnd, firstAtStart: steps[other].kind == .textStart, other: entry, otherTable: tables.place(first.set), otherAtEnd: first.atEnd))
                 first = first | start
-                if !pick.isEmpty { pick = pickTable(start, entry, pick) }
+                if !pick.isEmpty { fill(&pick, start, entry) }
             }
             if !pick.isEmpty {
                 picks += pick

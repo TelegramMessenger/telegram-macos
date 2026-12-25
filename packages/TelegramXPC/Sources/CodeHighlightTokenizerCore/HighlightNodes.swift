@@ -14,19 +14,22 @@ extension HighlightNode {
         switch self {
         case let .sequence(items):
             var result: [HighlightNode] = []
+            result.reserveCapacity(items.count)
             for item in items.reversed() {
                 let item = item.simplified
                 if case let .look(.bytes(set), isNegative) = item, let next = result.last?.narrowed(to: isNegative ? set.inverted : set) {
                     result[result.count - 1] = next
-                } else if case let .look(body, true) = item, case let .bytes(set)? = result.last, !body.first(before: .anything).atEnd, set & body.first(before: .anything).set != set {
-                    let first = body.first(before: .anything).set
-                    result[result.count - 1] = .choice([.bytes(set & first.inverted), .sequence([item, .bytes(set & first)])], isShared: true)
+                } else if case let .look(body, true) = item, case let .bytes(set)? = result.last, case let first = body.first(before: .anything), !first.atEnd, set & first.set != set {
+                    result[result.count - 1] = .choice([.bytes(set & first.set.inverted), .sequence([item, .bytes(set & first.set)])], isShared: true)
                 } else {
                     result.append(item)
                 }
             }
             return result.count == 1 ? result[0] : .sequence(result.reversed())
-        case let .choice(items, _): return Self.shared(items.map { $0.simplified.parts }, 0)
+        case let .choice(items, _):
+            let items = items.map(\.simplified)
+            guard zip(items, items.dropFirst()).contains(where: { $0.leading != nil && $0.leading == $1.leading }) else { return .choice(items, isShared: false) }
+            return Self.shared(items.map(\.parts), 0)
         case let .group(group, body): return .group(group, body.simplified)
         case let .look(body, isNegative): return .look(body.simplified, isNegative: isNegative)
         case let .whole(body): return .whole(body.simplified)
@@ -97,6 +100,16 @@ extension HighlightNode {
         case let .choice(items, isShared):
             let narrowed = items.compactMap { $0.narrowed(to: set) }
             return narrowed.count == items.count ? .choice(narrowed, isShared: isShared) : nil
+        default: return nil
+        }
+    }
+
+    private var leading: ByteSet? {
+        switch self {
+        case let .bytes(set): return set
+        case let .sequence(items):
+            guard case let .bytes(set)? = items.first else { return nil }
+            return set
         default: return nil
         }
     }
