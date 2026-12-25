@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14002 | Legend | 193 | 120 | 2332 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14027 | Legend | 194 | 120 | 2332 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 11889 | Legend | 737 | 112 | 1181 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1390 | Legend | 45 | 11 | 314 |
 | 32 | [@roxyash](https://github.com/roxyash) | 1377 | Legend | 25 | 12 | 6 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1290 | Legend | 29 | 12 | 31 |
-| 34 | [@prorok210](https://github.com/prorok210) | 1274 | Legend | 33 | 14 | – |
+| 34 | [@prorok210](https://github.com/prorok210) | 1289 | Legend | 34 | 14 | – |
 | 35 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
 | 36 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 37 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |

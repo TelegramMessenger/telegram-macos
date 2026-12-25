@@ -313,30 +313,7 @@ public final class AnalyticsRecordingJourney: AnalyticsFlowJourney {
         oneTime = false
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { () -> Int in
-            var count: Int = flow?.storedStepCount ?? 0
-            if stage != nil {
-                count += 1
-            }
-            if kind != nil {
-                count += 1
-            }
-            if locked {
-                count += 1
-            }
-            if reviewed {
-                count += 1
-            }
-            if pendingTrimChange {
-                count += 1
-            }
-            if oneTime {
-                count += 1
-            }
-            return count
-        } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil, kind != nil, locked, reviewed, pendingTrimChange, oneTime]) }
 
     deinit {
         discard()
