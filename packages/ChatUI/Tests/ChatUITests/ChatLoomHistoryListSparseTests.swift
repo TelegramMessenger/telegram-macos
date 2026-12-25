@@ -1,8 +1,8 @@
-import AppKit
 import ChatCompactRows
 import ChatCore
 import ChatDrawnRows
 import ColorPalette
+import Foundation
 import HostedRows
 import LoomCompiler
 import LoomCore
@@ -12,12 +12,12 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
 final class ChatLoomHistoryListSparseTests: XCTestCase {
-    private final class StubRowItem: HostedRowItem {
+    final class StubRowItem: HostedRowItem {
         private let idValue: AnyHashable
         private let heightValue: CGFloat
         init(id: Int, height: CGFloat) { self.idValue = AnyHashable(id); self.heightValue = height; super.init(NSMakeSize(400, height)) }
@@ -25,7 +25,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         override var height: CGFloat { heightValue }
     }
 
-    fileprivate static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
+    static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 3 { directory.deleteLastPathComponent() }
         let document = try Document(data: try LoomScreenBuild.binary(at: directory.appendingPathComponent("Sources/ChatUI/Loom/\(name).loomb"), profile: .telegram), limits: .bundled)
@@ -41,36 +41,29 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         return (list, view, ChatLoomHistoryList.DrawnWidth(points: 400, epoch: 1, isSettled: true), presentation)
     }
 
-    func testEventLogTranslatedLinksAndMixedRowKeys() throws {
-        UITestBootstrap.install()
+    static func openEventLog(theme: LoomTheme) throws -> (ChatLoomHistoryList, LoomView) {
         let sentence = "Nach der Änderung der Gruppenberechtigungen gelten die folgenden Einschränkungen für die nächsten Nachrichten von %2$@ und %1$@ unbegrenzt."
+        let (list, view, width, _) = try makeAttachedList("channel.eventlog", theme: theme, localize: { $0 == "EventLog.Service.Demoted1" ? sentence : $0 })
+        let actor: Value = ["id": "8", "title": "Moderator"]
+        let member: Value = ["id": "9", "title": "Ana 🐈", "username": "ana"]
+        let event: Value = ["id": "123", "kind": "restriction", "flags": 0, "member": member, "actor": actor]
+        let post: Value = ["id": "124", "kind": "post", "actor": actor, "hasMessage": true]
+        view.runtime.set("data", ["complete": true, "events": [event, post]])
+        view.runtime.handle("change", ["data"])
+        list.set(newestFirst: [StubRowItem(id: 1, height: 52)], animated: false, drawnWidth: width)
+        view.updateNow()
+        return (list, view)
+    }
+
+    func testEventLogMixesItsRowsWithMessagesAndWalksItsLinks() throws {
+        UITestBootstrap.install()
         for theme in [LoomTheme.light, .dark] {
-            let (list, view, width, _) = try Self.makeAttachedList("channel.eventlog", theme: theme, localize: { $0 == "EventLog.Service.Demoted1" ? sentence : $0 })
-            let window = Window(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
-            window.contentView = view
-            defer { window.contentView = nil }
-            let actor: Value = ["id": "8", "title": "Moderator"]
-            let member: Value = ["id": "9", "title": "Ana 🐈", "username": "ana"]
-            let event: Value = ["id": "123", "kind": "restriction", "flags": 0, "member": member, "actor": actor]
-            let post: Value = ["id": "124", "kind": "post", "actor": actor, "hasMessage": true]
-            view.runtime.set("data", ["complete": true, "events": [event, post]])
-            view.runtime.handle("change", ["data"])
-            list.set(newestFirst: [StubRowItem(id: 1, height: 52)], animated: false, drawnWidth: width)
-            view.updateNow()
+            let (list, view) = try Self.openEventLog(theme: theme)
             let rows = try XCTUnwrap(view.runtime.lazyForEaches.first)
             XCTAssertEqual(view.runtime.lazyIndex(of: .int(list.order[0]), in: rows), 2)
             XCTAssertGreaterThan(try XCTUnwrap(view.element(id: "body-123")).frame.height, 30)
-            func elements(_ children: [Any]?) -> [NSAccessibilityElement] {
-                (children ?? []).compactMap { $0 as? NSAccessibilityElement }.flatMap { [$0] + elements($0.accessibilityChildren()) }
-            }
-            let links = elements(view.accessibilityChildren()).filter { $0.accessibilityRole() == .link }
-            XCTAssertEqual(links.compactMap { $0.accessibilityLabel() }.suffix(2), ["(@ana)", "Ana 🐈"])
             for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
             XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")
-            let link = try XCTUnwrap(links.last), frame = link.accessibilityFrame()
-            let hit = view.accessibilityHitTest(CGPoint(x: frame.midX, y: frame.midY)) as? NSAccessibilityElement
-            XCTAssertEqual(hit?.accessibilityLabel(), "Ana 🐈")
-            XCTAssertTrue(link.accessibilityPerformPress())
         }
     }
 

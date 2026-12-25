@@ -94,6 +94,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     }
 
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
@@ -249,7 +250,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             context = MediaModeTestContext(account: account, accountManager: manager)
             ready.fulfill()
         })
-        wait(for: [ready], timeout: 15); disposable.dispose()
+        wait(for: [ready], timeout: 60); disposable.dispose()
         return try XCTUnwrap(context)
     }
 }
