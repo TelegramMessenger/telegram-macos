@@ -25,80 +25,135 @@ struct QRCodeVersion {
         let size = number * 4 + 17, count = number == 1 ? 0 : number / 7 + 2
         let step = (number * 8 + count * 3 + 5) / max(1, count * 4 - 4) * 2
         (self.number, self.size) = (number, size)
-        centers = (0 ..< count).map { $0 == 0 ? 6 : size - 7 - (count - 1 - $0) * step }
+        var centers: [Int] = []
+        centers.reserveCapacity(count)
+        for i in 0..<count { centers.append(i == 0 ? 6 : size - 7 - (count - 1 - i) * step) }
+        self.centers = centers
     }
 
     func blocks(_ level: Int) -> (count: Int, checkLength: Int) { (Self.blockCounts[level][number - 1], Self.checkLengths[level][number - 1]) }
 
+    @inline(__always)
     func isCorner(_ x: Int, _ y: Int) -> Bool { x < 9 && y < 9 || x < 9 && y >= size - 9 || x >= size - 9 && y < 9 }
 
-    func message(in modules: [Bool]) -> QRCodeMessage? {
-        let first = (0 ..< 15).map { $0 < 8 ? (8, $0 < 6 ? $0 : $0 + 1) : ($0 == 8 ? 7 : 14 - $0, 8) }
-        let second = (0 ..< 15).map { $0 < 8 ? (size - 1 - $0, 8) : (8, size - 15 + $0) }
-        let copies = [first, second].map { places in
-            places.enumerated().reduce(0) { $0 | (modules[$1.element.1 * size + $1.element.0] ? 1 << $1.offset : 0) }
+    func message(in modules: [Bool], transposed: Bool = false) -> QRCodeMessage? {
+        var copy0 = 0, copy1 = 0
+        for i in 0..<15 {
+            let x0 = i < 8 ? 8 : (i == 8 ? 7 : 14 &- i)
+            let y0 = i < 8 ? (i < 6 ? i : i &+ 1) : 8
+            if modules[transposed ? x0 * size &+ y0 : y0 * size &+ x0] { copy0 |= 1 << i }
+            let x1 = i < 8 ? size &- 1 &- i : 8
+            let y1 = i < 8 ? 8 : size &- 15 &+ i
+            if modules[transposed ? x1 * size &+ y1 : y1 * size &+ x1] { copy1 |= 1 << i }
         }
-        let formats = Self.formats.enumerated().map { format in (format.offset, copies.map { (format.element ^ $0).nonzeroBitCount }.min() ?? 15) }
-        for (format, distance) in formats.sorted(by: { $0.1 < $1.1 }).prefix(2) where distance <= Self.maximumDistance {
-            if let data = data(in: modules, level: format >> 3, mask: format & 7), let message = QRCodeMessage(data, version: number) { return message }
+        var best0 = 0, dist0 = 16, best1 = 0, dist1 = 16
+        for format in 0..<32 {
+            let bits = Self.formats[format]
+            let d = min((bits ^ copy0).nonzeroBitCount, (bits ^ copy1).nonzeroBitCount)
+            if d < dist0 {
+                best1 = best0; dist1 = dist0
+                best0 = format; dist0 = d
+            } else if d < dist1 {
+                best1 = format; dist1 = d
+            }
+        }
+        if dist0 <= Self.maximumDistance {
+            if let data = data(in: modules, level: best0 >> 3, mask: best0 & 7, transposed: transposed), let message = QRCodeMessage(data, version: number) { return message }
+        }
+        if dist1 <= Self.maximumDistance {
+            if let data = data(in: modules, level: best1 >> 3, mask: best1 & 7, transposed: transposed), let message = QRCodeMessage(data, version: number) { return message }
         }
         return nil
     }
 
-    private func data(in modules: [Bool], level: Int, mask: Int) -> [UInt8]? {
-        let codewords = self.codewords(in: modules, mask: mask)
+    private func data(in modules: [Bool], level: Int, mask: Int, transposed: Bool) -> [UInt8]? {
+        let codewords = self.codewords(in: modules, mask: mask, transposed: transposed)
         let (count, checkLength) = blocks(level)
-        let shared = (codewords.count / count - checkLength) * count, long = codewords.count % count
-        var blocks = [[UInt8]](repeating: [], count: count)
-        for (index, codeword) in codewords.enumerated() {
-            let block = index < shared ? index % count : index < shared + long ? count - long + index - shared : (index - shared - long) % count
-            blocks[block].append(codeword)
-        }
+        let shortLen = codewords.count / count
+        let shortData = shortLen - checkLength
+        let shared = shortData * count, long = codewords.count % count, firstLong = count - long
         var result: [UInt8] = []
-        for block in blocks {
-            let maximumErrors = checkLength / 2 - (checkLength <= 10 ? 1 : 0)
-            guard let block = QRCodeCorrection.corrected(block, checkLength: checkLength, maximumErrors: maximumErrors) else { return nil }
-            result += block.dropLast(checkLength)
-        }
-        return result
-    }
-
-    private func codewords(in modules: [Bool], mask: Int) -> [UInt8] {
-        let near = (0 ..< size).map { place in centers.contains { abs($0 - place) <= 2 } }
-        var result: [UInt8] = [], codeword = 0, count = 0
-        for pair in stride(from: size - 1, to: 0, by: -2) {
-            let right = pair > 6 ? pair : pair - 1
-            for step in 0 ..< size {
-                let y = (right + 1) & 2 == 0 ? size - 1 - step : step
-                for x in [right, right - 1] where !isFixed(x, y, near) {
-                    codeword = codeword << 1 | (modules[y * size + x] != Self.isMasked(x, y, mask) ? 1 : 0)
-                    count += 1
-                    if count & 7 == 0 {
-                        result.append(UInt8(codeword))
-                        codeword = 0
-                    }
-                }
+        result.reserveCapacity(codewords.count - count * checkLength)
+        let maximumErrors = checkLength / 2 - (checkLength <= 10 ? 1 : 0)
+        var shortBlock = [UInt8](repeating: 0, count: shortLen)
+        var longBlock = long > 0 ? [UInt8](repeating: 0, count: shortLen + 1) : []
+        for b in 0..<count {
+            let isLong = b >= firstLong
+            if isLong {
+                var k = 0, src = b
+                while k < shortData { longBlock[k] = codewords[src]; src &+= count; k &+= 1 }
+                longBlock[shortData] = codewords[shared &+ (b &- firstLong)]
+                var c = 0
+                src = shared &+ long &+ b
+                while c < checkLength { longBlock[shortData &+ 1 &+ c] = codewords[src]; src &+= count; c &+= 1 }
+                guard let corrected = QRCodeCorrection.corrected(longBlock, checkLength: checkLength, maximumErrors: maximumErrors) else { return nil }
+                result.append(contentsOf: corrected.prefix(shortData &+ 1))
+            } else {
+                var k = 0, src = b
+                while k < shortData { shortBlock[k] = codewords[src]; src &+= count; k &+= 1 }
+                var c = 0
+                src = shared &+ long &+ b
+                while c < checkLength { shortBlock[shortData &+ c] = codewords[src]; src &+= count; c &+= 1 }
+                guard let corrected = QRCodeCorrection.corrected(shortBlock, checkLength: checkLength, maximumErrors: maximumErrors) else { return nil }
+                result.append(contentsOf: corrected.prefix(shortData))
             }
         }
         return result
     }
 
+    private func codewords(in modules: [Bool], mask: Int, transposed: Bool) -> [UInt8] {
+        var near = [Bool](repeating: false, count: size)
+        for center in centers {
+            let lo = max(0, center &- 2), hi = min(size &- 1, center &+ 2)
+            for p in lo...hi { near[p] = true }
+        }
+        var result: [UInt8] = []
+        result.reserveCapacity((size * size) >> 3)
+        var codeword = 0, count = 0
+        var pair = size &- 1
+        while pair > 0 {
+            let right = pair > 6 ? pair : pair &- 1
+            let upward = ((right &+ 1) & 2) == 0
+            for step in 0..<size {
+                let y = upward ? size &- 1 &- step : step
+                let x0 = right
+                if !isFixed(x0, y, near) {
+                    let bit = modules[transposed ? x0 * size &+ y : y * size &+ x0]
+                    codeword = (codeword << 1) | (bit != Self.isMasked(x0, y, mask) ? 1 : 0)
+                    count &+= 1
+                    if (count & 7) == 0 { result.append(UInt8(truncatingIfNeeded: codeword)); codeword = 0 }
+                }
+                let x1 = right &- 1
+                if !isFixed(x1, y, near) {
+                    let bit = modules[transposed ? x1 * size &+ y : y * size &+ x1]
+                    codeword = (codeword << 1) | (bit != Self.isMasked(x1, y, mask) ? 1 : 0)
+                    count &+= 1
+                    if (count & 7) == 0 { result.append(UInt8(truncatingIfNeeded: codeword)); codeword = 0 }
+                }
+            }
+            pair &-= 2
+        }
+        return result
+    }
+
+    @inline(__always)
     private func isFixed(_ x: Int, _ y: Int, _ near: [Bool]) -> Bool {
-        if x == 6 || y == 6 || x < 9 && y < 9 || x < 9 && y >= size - 8 || x >= size - 8 && y < 9 { return true }
-        if number >= 7, x < 6 && y >= size - 11 || y < 6 && x >= size - 11 { return true }
+        if x == 6 || y == 6 || (x < 9 && y < 9) || (x < 9 && y >= size &- 8) || (x >= size &- 8 && y < 9) { return true }
+        if number >= 7 && ((x < 6 && y >= size &- 11) || (y < 6 && x >= size &- 11)) { return true }
         return near[x] && near[y] && !isCorner(x, y)
     }
 
+    @inline(__always)
     private static func isMasked(_ x: Int, _ y: Int, _ mask: Int) -> Bool {
         switch mask {
-        case 0: return (x + y) % 2 == 0
-        case 1: return y % 2 == 0
+        case 0: return ((x &+ y) & 1) == 0
+        case 1: return (y & 1) == 0
         case 2: return x % 3 == 0
-        case 3: return (x + y) % 3 == 0
-        case 4: return (x / 3 + y / 2) % 2 == 0
-        case 5: return x * y % 2 + x * y % 3 == 0
-        case 6: return (x * y % 2 + x * y % 3) % 2 == 0
-        default: return ((x + y) % 2 + x * y % 3) % 2 == 0
+        case 3: return (x &+ y) % 3 == 0
+        case 4: return ((x / 3 &+ (y >> 1)) & 1) == 0
+        case 5: return ((x &* y) & 1) &+ (x &* y) % 3 == 0
+        case 6: return ((((x &* y) & 1) &+ (x &* y) % 3) & 1) == 0
+        default: return ((((x &+ y) & 1) &+ (x &* y) % 3) & 1) == 0
         }
     }
 }

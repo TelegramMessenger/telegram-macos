@@ -231,4 +231,48 @@ final class PortableQRCodeReadingTests: XCTestCase {
             _ = QRCodeMessage((0 ..< random.next(60)).map { _ in UInt8(random.next(256)) }, version: version.number)
         }
     }
+
+    func testOddDimensionsAlphaAndSpreadBoundaries() throws {
+        let drawing = try code(link)
+        for (width, height) in [(117, 117), (123, 119), (125, 131)] {
+            var painting = QRCodePainting(width: width, height: height, ground: 240)
+            painting.add(drawing, QRCodePose(center: SIMD2(Double(width), Double(height)) / 2, module: 3.5, turn: 7), dark: 20, light: 240)
+            XCTAssertEqual(try texts(painting), [link], "\(width)x\(height)")
+            var alphaPixels = [UInt8](repeating: 0, count: width * height * 4)
+            for i in 0 ..< width * height {
+                let g = UInt8(clamping: Int(painting.gray[i]))
+                let o = i * 4
+                if (i & 3) == 1 {
+                    let a: UInt8 = 180
+                    let premul = UInt8((Int(g) * Int(a)) / 255)
+                    alphaPixels[o] = premul; alphaPixels[o + 1] = premul; alphaPixels[o + 2] = premul; alphaPixels[o + 3] = a
+                } else {
+                    alphaPixels[o] = g; alphaPixels[o + 1] = g; alphaPixels[o + 2] = g; alphaPixels[o + 3] = 255
+                }
+            }
+            let image = try XCTUnwrap(QRCodePainting.image(width, height, alphaPixels))
+            XCTAssertEqual(reader.codes(in: image).map(\.text), [link], "mixed alpha \(width)x\(height)")
+        }
+        XCTAssertEqual(QRCodePicture.spread([5], width: 1, center: 2), [80])
+        XCTAssertEqual(QRCodePicture.spread([1, 2, 3], width: 3, center: 1), [12, 18, 24])
+        XCTAssertEqual(QRCodePicture.spread([1, 2, 3], width: 1, center: 1), [12, 18, 24])
+    }
+
+    func testCorrectionHandlesUpToFifteenErrorsAndBoundaries() {
+        let data = (0 ..< 15).map { UInt8(($0 * 17 + 3) & 0xFF) }
+        let check = QRCodeDrawing.check(data, length: 30)
+        let block = data + check
+        XCTAssertEqual(QRCodeCorrection.corrected(block, checkLength: 30, maximumErrors: 15), block)
+        for errorCount in 1 ... 15 {
+            var damaged = block
+            for k in 0 ..< errorCount {
+                let pos = k == 0 ? 0 : (k == errorCount - 1 ? block.count - 1 : k * 2)
+                damaged[pos] ^= UInt8(0x21 + k * 7)
+            }
+            XCTAssertEqual(QRCodeCorrection.corrected(damaged, checkLength: 30, maximumErrors: 15), block, "errors=\(errorCount)")
+        }
+        var tooMany = block
+        for k in 0 ..< 16 { tooMany[k * 2] ^= UInt8(0x11 + k) }
+        XCTAssertNil(QRCodeCorrection.corrected(tooMany, checkLength: 30, maximumErrors: 15))
+    }
 }
