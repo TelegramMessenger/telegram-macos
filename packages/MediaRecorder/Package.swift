@@ -49,11 +49,18 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
-if portableOnly {
+if portableOnly && !hasEngine {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
 package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
+} else if portableOnly {
+package.dependencies.removeAll { if case let .fileSystem(name, _) = $0.kind { return name == "OpusBinding" } else { return false } }
+for target in package.targets {
+    target.dependencies.removeAll { if case let .productItem(name, _, _, _) = $0 { return name == "OpusBinding" } else { return false } }
+    if target.name == "MediaRecorderTests" { target.exclude = ["RecorderTrimAndDataItemTests.swift"] }
+}
 }
 
 #if os(Windows)
