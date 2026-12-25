@@ -41,6 +41,15 @@ class FFmpegWindowsTests(unittest.TestCase):
         for line in windows.RECIPES["ffmpeg"] + windows.RECIPES["vpx"]:
             self.assertIn(shlex.split(line.format(**known))[0], windows.TOOLS)
 
+    def test_it_encodes_films_and_sounds(self):
+        flags = shlex.split(windows.RECIPES["ffmpeg"][0])
+        self.assertIn("--enable-encoder=aac,libopenh264", flags)
+        used = {name for name in windows.RECIPES if f"--enable-lib{name}" in flags}
+        self.assertEqual(used, set(windows.RECIPES) - {"ffmpeg"})
+        for name in used:
+            self.assertIn(f"-l{name}", re.search(rf"--libs\*{name}\*\) (.*) ;;", windows.PKG_CONFIG)[1])
+            self.assertEqual(list(windows.LIBRARIES[name].values()), [f"{name}.lib"])
+
 
 if __name__ == "__main__":
     unittest.main()
