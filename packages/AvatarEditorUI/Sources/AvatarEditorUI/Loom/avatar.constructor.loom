@@ -40,16 +40,19 @@ state hovered = ""
 state resolved = false
 state dragFrom = nil
 
-// The modal host asks for a size; a directly mounted document can be smaller still.
 on windowSize(width, height) { modalSize = [min(540, width), min(540, height)] }
 func cardWidth() = viewport.width > 0 ? min(modalSize[0], viewport.width) : modalSize[0]
 func cardHeight() = viewport.height > 0 ? min(modalSize[1], viewport.height) : modalSize[1]
-func sidebarWidth() = floor(cardWidth() / 3)
-func editorWidth() = cardWidth() - sidebarWidth()
-func previewSide() = max(1, min(150, min(sidebarWidth() - 30, max(64, cardHeight() - 230))))
+let sidebarWidth = 180
+let pickerMinimumWidth = 350
+func stacked() = cardWidth() < sidebarWidth + pickerMinimumWidth
+func editorWidth() = stacked() ? cardWidth() : cardWidth() - sidebarWidth
+func previewSide() = stacked()
+    ? max(1, min(150, min(floor(cardWidth() / 2) - 20, max(64, cardHeight() - 300))))
+    : min(150, max(64, cardHeight() - 230))
 func sidebarHeight() = max(cardHeight() - 50, previewSide() + 180)
+func controlsHeight() = max(110, previewSide() + 60)
 func patternSide() = max(1, min(100, floor((editorWidth() - 40) / 3)))
-// Keep the segment centred when there is room; otherwise reserve the close button and its inset.
 func segmentWidth() = max(1, min(220, editorWidth() - 64))
 func segmentInset() = max(0, segmentWidth() + 104 - editorWidth())
 
@@ -324,36 +327,44 @@ component Monogram() {
     }.fillWidth()
 }
 
+component ModeChoices() {
+    VStack(spacing: 0) {
+        for entry in items() key entry.key {
+            ItemRow(entry: entry, selected: entry.key == item, hot: hovered == entry.key)
+        }
+    }.padding(10).fillWidth()
+}
+
+component PreviewPanel() {
+    VStack(spacing: 0, alignment: .center) {
+        Label(text: l10n("Avatar.Preview"), role: .secondary).accessibility(role: "none").id("previewTitle")
+        Spacer().frame(height: 10)
+        ZStack {
+            AvatarPreviewDisc().frame(width: previewSide(), height: previewSide())
+            for swatch in filter(gradientSwatches(), g => g.id == color) key swatch.id {
+                AvatarGradient(swatch: swatch, side: previewSide()).transition("fade/0.2|fade/0.2").id("preview.gradient." + swatch.id)
+            }
+            if patternFor(color) != nil {
+                AvatarPattern(id: color, side: previewSide()).transition("fade/0.2|fade/0.2").id("preview.pattern")
+            }
+            PreviewForeground().id("preview")
+                .onDrag { emit("dragPreview", dx, dy, began) }.dragThreshold(0)
+                .onDoubleTap { emit("drag", ["x": 0, "y": 0]) }
+        }.frame(width: previewSide(), height: previewSide())
+        Spacer().frame(height: 10)
+        AvatarZoom(value: zoom).frame(width: previewSide()).id("zoom")
+            .onChange { emit("setZoom", newValue) }
+            .accessibility(l10n("VoiceOver.Common.Zoom"))
+        Spacer()
+    }.frame(height: previewSide() + 60)
+}
+
 component SidebarControls() {
     VStack(spacing: 0, alignment: .center) {
-        VStack(spacing: 0) {
-            for entry in items() key entry.key {
-                ItemRow(entry: entry, selected: entry.key == item, hot: hovered == entry.key)
-            }
-        }.padding(10).fillWidth()
+        ModeChoices()
         Spacer()
-        VStack(spacing: 0, alignment: .center) {
-            Label(text: l10n("Avatar.Preview"), role: .secondary).accessibility(role: "none").id("previewTitle")
-            Spacer().frame(height: 10)
-            ZStack {
-                AvatarPreviewDisc().frame(width: previewSide(), height: previewSide())
-                for swatch in filter(gradientSwatches(), g => g.id == color) key swatch.id {
-                    AvatarGradient(swatch: swatch, side: previewSide()).transition("fade/0.2|fade/0.2").id("preview.gradient." + swatch.id)
-                }
-                if patternFor(color) != nil {
-                    AvatarPattern(id: color, side: previewSide()).transition("fade/0.2|fade/0.2").id("preview.pattern")
-                }
-                PreviewForeground().id("preview")
-                    .onDrag { emit("dragPreview", dx, dy, began) }.dragThreshold(0)
-                    .onDoubleTap { emit("drag", ["x": 0, "y": 0]) }
-            }.frame(width: previewSide(), height: previewSide())
-            Spacer().frame(height: 10)
-            AvatarZoom(value: zoom).frame(width: previewSide()).id("zoom")
-                .onChange { emit("setZoom", newValue) }
-                .accessibility(l10n("VoiceOver.Common.Zoom"))
-            Spacer()
-        }.frame(height: previewSide() + 60).margin(bottom: 10)
-    }.frame(width: sidebarWidth(), height: sidebarHeight())
+        PreviewPanel().margin(bottom: 10)
+    }.frame(width: sidebarWidth, height: sidebarHeight())
 }
 
 component LeftPane() {
@@ -364,7 +375,15 @@ component LeftPane() {
             SidebarControls()
         }
         Separator().frame(width: 1).fillHeight()
-    }.frame(width: sidebarWidth()).fillHeight()
+    }.frame(width: sidebarWidth).fillHeight()
+}
+
+component CompactControls() {
+    let half = floor(cardWidth() / 2)
+    HStack(spacing: 0) {
+        ModeChoices().frame(width: half)
+        PreviewPanel().frame(width: cardWidth() - half)
+    }.frame(height: controlsHeight()).fillWidth()
 }
 
 component RightPane() {
@@ -430,8 +449,9 @@ component PremiumPreview(card) {
 
 ZStack(alignment: .topLeading) {
     PageColumn(role: "card") {
+        if stacked() { CompactControls() }
         HStack(spacing: 0, alignment: .top) {
-            LeftPane()
+            if !stacked() { LeftPane() }
             RightPane()
         }.fillWidth().fillHeight()
         ZStack(alignment: .topLeading) {
