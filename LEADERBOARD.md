@@ -42,10 +42,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7732 | Legend | 370 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7233 | Legend | 332 | 59 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 4600 | Legend | 82 | 56 | 50 |
+| 6 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 4061 | Legend | 129 | 31 | 614 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
-| 9 | [@savvax](https://github.com/savvax) | 3062 | Legend | 65 | 29 | 96 |
+| 9 | [@savvax](https://github.com/savvax) | 3137 | Legend | 66 | 30 | 96 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2417 | Legend | 48 | 22 | 121 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2414 | Legend | 140 | 41 | 452 |
 | 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2197 | Legend | 69 | 24 | – |
