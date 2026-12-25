@@ -11,6 +11,10 @@ public final class WindowsSecrets: PlatformSecrets {
         let service: String
         let account: String
         let secret: Data
+
+        func belongs(to service: String, _ account: String? = nil) -> Bool {
+            self.service.utf8.elementsEqual(service.utf8) && account.map { self.account.utf8.elementsEqual($0.utf8) } ?? true
+        }
     }
 
     private static let fileExtension = "secret"
@@ -25,7 +29,7 @@ public final class WindowsSecrets: PlatformSecrets {
     }
 
     public func accounts(service: String) throws -> [String] {
-        try lock.withLock { try records().filter { $0.record.service == service }.map(\.record.account).sorted() }
+        try lock.withLock { try records().filter { $0.record.belongs(to: service) }.map(\.record.account).sorted() }
     }
 
     public func read(service: String, account: String) throws -> Data? {
@@ -54,7 +58,7 @@ public final class WindowsSecrets: PlatformSecrets {
 
     public func remove(service: String, account: String) throws {
         try lock.withLock {
-            for found in try records() where found.record.service == service && found.record.account == account {
+            for found in try records() where found.record.belongs(to: service, account) {
                 do { try FileManager.default.removeItem(at: found.file) } catch { throw PlatformSecretsError.failed }
             }
         }
@@ -65,7 +69,7 @@ public final class WindowsSecrets: PlatformSecrets {
     }
 
     private func find(_ service: String, _ account: String) throws -> (file: URL, record: Record)? {
-        try records().first { $0.record.service == service && $0.record.account == account }
+        try records().first { $0.record.belongs(to: service, account) }
     }
 
     private func records() throws -> [(file: URL, record: Record)] {
