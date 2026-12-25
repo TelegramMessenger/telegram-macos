@@ -3,7 +3,7 @@ import XCTest
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class CanvasBlockTests: XCTestCase {
+final class CanvasBlockTests: AppKitTestCase {
     func test_blockBox_conformsToCanvasBlock_withParagraphTokenMath() {
         let p = ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Hello")])
         let box: CanvasBlock = BlockBox(paragraph: p, mapper: AttributedStringMapper(), width: 300)

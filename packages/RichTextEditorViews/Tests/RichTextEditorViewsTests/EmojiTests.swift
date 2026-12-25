@@ -22,7 +22,10 @@ final class EmojiTests: AppKitTestCase {
         view.frame = NSMakeRect(0, 0, 320, 120)
         view.layoutSubtreeIfNeeded()
         let initial = try XCTUnwrap(view.emojiLayers["first"]?.canvasFrame)
-        XCTAssertEqual(host.frame, initial)
+        XCTAssertEqual(host.frame.minX, initial.minX, accuracy: 1e-6)
+        XCTAssertEqual(host.frame.minY, initial.minY, accuracy: 1e-6)
+        XCTAssertEqual(host.frame.width, initial.width, accuracy: 1e-6)
+        XCTAssertEqual(host.frame.height, initial.height, accuracy: 1e-6)
         XCTAssertFalse(host.isHidden)
         host.placements = 0
         host.visibilityWrites = 0
@@ -34,7 +37,11 @@ final class EmojiTests: AppKitTestCase {
         view.commitText("Hello ")
         view.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.frame.minX, initial.minX)
-        XCTAssertEqual(host.frame, view.emojiLayers["first"]?.canvasFrame)
+        let moved = try XCTUnwrap(view.emojiLayers["first"]?.canvasFrame)
+        XCTAssertEqual(host.frame.minX, moved.minX, accuracy: 1e-6)
+        XCTAssertEqual(host.frame.minY, moved.minY, accuracy: 1e-6)
+        XCTAssertEqual(host.frame.width, moved.width, accuracy: 1e-6)
+        XCTAssertEqual(host.frame.height, moved.height, accuracy: 1e-6)
         XCTAssertEqual(created, 1)
     }
 
@@ -119,6 +126,7 @@ final class EmojiTests: AppKitTestCase {
         XCTAssertTrue(host.isHidden)
         let emojiFrame = try XCTUnwrap(editor.canvas.emojiLayers["bottom-emoji"]?.canvasFrame)
         editor.view.scroll(try XCTUnwrap(editor.view.element(withId: "editor-scroll")), toOffset: max(0, emojiFrame.minY - 20), animated: false)
+        editor.layoutSubtreeIfNeeded()
         XCTAssertTrue(try XCTUnwrap(editor.canvas.scrolledRect).intersects(emojiFrame))
         withExtendedLifetime(window) { XCTAssertFalse(host.isHidden) }
     }

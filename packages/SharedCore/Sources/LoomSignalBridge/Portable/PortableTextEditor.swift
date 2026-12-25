@@ -14,7 +14,7 @@ final class PortableTextEditors: PlatformTextEditors {
         PortableTextLayout(LoomEditorText(width: size.width), size: size, rules: rules)
     }
 
-    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { nil }
+    func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { PortableTextFlow(text, width: width) }
 }
 
 final class PortableTextLayout: PlatformTextLayout {
