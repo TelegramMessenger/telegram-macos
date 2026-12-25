@@ -14,6 +14,10 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let macOnlyTests = [
+    "QrStudioBackgroundStageAnimationTests.swift", "QrStudioCardPictureTests.swift", "QrStudioCodeTracksTests.swift", "QrStudioExportRendererPictureTests.swift",
+    "QrStudioExportSceneTests.swift", "QrStudioGiftGradientTests.swift", "QrStudioRevealDiscTests.swift", "QrStudioUsernameTextTests.swift",
+]
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let package: Package
 if !portableOnly || hasEngine {
@@ -59,7 +63,7 @@ package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "PlatformServices", package: "PlatformServices"),
-        ]),
+        ], exclude: portableOnly ? macOnlyTests : []),
     ]
 )
 } else {
