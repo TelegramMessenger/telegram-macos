@@ -130,7 +130,10 @@ public class APController: Equatable {
         let request: UUID
         var choice = 0
         switch event {
-        case .status, .tick, .fetching, .fetched: request = source ?? UUID()
+        case let .status(status):
+            request = status.isFailed ? UUID() : source ?? UUID()
+            if status.isFailed, state.orderState == .random { choice = Int.random(in: 0..<Int.max) }
+        case .tick, .fetching, .fetched: request = source ?? UUID()
         case .step, .ended, .playlist:
             request = UUID()
             if state.orderState == .random { choice = Int.random(in: 0..<Int.max) }
