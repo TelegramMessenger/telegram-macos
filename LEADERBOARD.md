@@ -37,13 +37,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 12013 | Legend | 173 | 115 | 1119 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 12126 | Legend | 173 | 115 | 1232 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10488 | Legend | 727 | 108 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7528 | Legend | 348 | 61 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 5133 | Legend | 148 | 37 | 930 |
 | 6 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 7 | [@lincoln-study](https://github.com/lincoln-study) | 4763 | Legend | 85 | 58 | 50 |
+| 7 | [@lincoln-study](https://github.com/lincoln-study) | 4788 | Legend | 85 | 58 | 75 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 3217 | Legend | 57 | 31 | 221 |
@@ -57,7 +57,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 19 | [@korolevpavel](https://github.com/korolevpavel) | 1774 | Legend | 77 | 6 | 106 |
 | 20 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 21 | [@Breakdownx](https://github.com/Breakdownx) | 1660 | Legend | 43 | 19 | 18 |
+| 21 | [@Breakdownx](https://github.com/Breakdownx) | 1675 | Legend | 44 | 19 | 18 |
 | 22 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
 | 23 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
 | 24 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
@@ -96,8 +96,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 57 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 58 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 59 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 60 | [@KLFzx](https://github.com/KLFzx) | 598 | Core | 13 | 5 | 3 |
-| 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 591 | Core | 20 | 2 | 34 |
+| 60 | [@waitmyhomie](https://github.com/waitmyhomie) | 601 | Legend | 20 | 2 | 44 |
+| 61 | [@KLFzx](https://github.com/KLFzx) | 598 | Core | 13 | 5 | 3 |
 | 62 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 63 | [@larrymandes](https://github.com/larrymandes) | 573 | Core | 30 | 2 | 29 |
 | 64 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
