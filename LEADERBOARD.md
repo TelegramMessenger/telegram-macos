@@ -131,9 +131,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 92 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 93 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
-| 95 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 96 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 97 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 219 | Regular | 7 | 1 | – |
+| 95 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 229 | Regular | 8 | 1 | – |
+| 96 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 97 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 98 | [@howdeploy](https://github.com/howdeploy) | 204 | Regular | 5 | 1 | – |
 | 99 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 100 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
