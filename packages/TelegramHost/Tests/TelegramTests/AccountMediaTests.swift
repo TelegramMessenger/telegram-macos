@@ -102,6 +102,11 @@ final class AccountMediaTests: XCTestCase {
         return outcome
     }
 
+    static func context(_ environment: LoomUIEnvironment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }) -> StartContext {
+        StartTheme.install { .standart }
+        return StartContext(account, shared: shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+    }
+
     static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
@@ -411,9 +416,8 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
-        StartTheme.install { .standart }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+        let context = Self.context(environment)
         let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
         var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
         let hooks = videoRecorderPresentationHooks { _, native, onResult in

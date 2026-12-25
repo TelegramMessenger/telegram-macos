@@ -1,13 +1,28 @@
+import ChatCore
 import ChatHistoryModel
-@testable import ChatInputPanel
+import ChatInputPanel
 @testable import ChatUI
 import Foundation
+import InputDataUI
+import InputTextView
 import MediaRecorder
 @testable import OnDeviceSpeech
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import XCTest
+
+private final class PanelWithoutViews: ChatVoiceTranscriptionPanelHost {
+    let transcriptionEditor: InputEditingSession? = nil
+
+    func updateTranscriptionLevel(_ level: CGFloat) {}
+    func animateTranscriptionButton(from origin: ChatDictationButtonOrigin) {}
+    func hideTranscriptionView(animated: Bool) {}
+    func showDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom) -> Bool { false }
+    func hideDictationEnhanceLoom(_ loom: ChatDictationEnhanceLoom, animated: Bool) {}
+    func showTranscriptionAura(context: any AccountContextProtocol) -> ChatVoiceTranscriptionLoom? { nil }
+}
 
 extension AccountMediaTests {
     private static let corpus = ProcessInfo.processInfo.environment["ON_DEVICE_SPEECH_CORPUS"].map { URL(fileURLWithPath: $0) }
@@ -64,14 +79,16 @@ extension AccountMediaTests {
     func testARecordingBecomesTextBeforeItIsSent() throws {
         let recording = try recording()
         guard RecordedOpusReader(path: recording.path) != nil else { throw XCTSkip("nothing reads Opus here") }
-        let source = ChatDictationRecordingSource(audio: .clip(try Data(contentsOf: recording), trimRange: nil))
-        let dictation = ChatOnDeviceDictation(source: source, account: Self.account, peerId: Self.friend)
-        var text = "", hasEnded = false
-        dictation.onTranscript = { text = $0 }
-        dictation.onFinish = { _ in hasEnded = true }
-        dictation.start()
-        XCTAssertTrue(Self.wait { hasEnded })
-        XCTAssertEqual(words(text), Self.said)
+        let context = Self.context(), panel = PanelWithoutViews()
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { context.window }))
+        let chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context)
+        let transcription = ChatVoiceTranscription(chatInteraction: chat, panelHost: panel)
+        var closings = 0
+        transcription.start(analyticsContext: chat.captureAnalyticsContext(sourcePeerId: Self.friend), journey: nil, audio: .clip(try Data(contentsOf: recording), trimRange: nil), closeRecorder: { closings += 1; return true })
+        XCTAssertTrue(transcription.isActive)
+        XCTAssertTrue(Self.wait { !transcription.isActive })
+        XCTAssertEqual(closings, 1)
+        XCTAssertEqual(words(chat.presentation.effectiveInput.inputText), Self.said)
     }
 
     func testTheHelperOfTheLiveCaptionsLiesBesideTheProgram() throws {
