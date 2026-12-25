@@ -123,8 +123,8 @@ private final class HeadlessIsolatedConnection: IsolatedConnection {
         switch answer {
         case let .reply(payload): emit(session.reply(IsolatedMessage(payload), to: id))
         case let .message(message): emit(session.reply(message, to: id))
-        case let .unchecked(payload): emit(session.uncheckedReply(IsolatedMessage(payload), to: id))
-        case let .uncheckedMessage(message): emit(session.uncheckedReply(message, to: id))
+        case let .unchecked(payload): emit(session.uncheckedReply(IsolatedMessage(payload), to: id)?.encodedMessage)
+        case let .uncheckedMessage(message): emit(session.uncheckedReply(message, to: id)?.encodedMessage)
         case let .failure(code): emit(session.fail(code, to: id))
         case let .bytes(bytes): emit(IsolatedMessage(bytes))
         case let .attached(bytes, attachments): emit(IsolatedMessage(bytes, attachments: attachments))
