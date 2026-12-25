@@ -48,9 +48,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 16491 | Legend | 213 | 126 | 4045 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13833 | Legend | 764 | 120 | 2054 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 14018 | Legend | 764 | 120 | 2239 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
-| 4 | [@lincoln-study](https://github.com/lincoln-study) | 7747 | Legend | 121 | 71 | 1481 |
+| 4 | [@lincoln-study](https://github.com/lincoln-study) | 7785 | Legend | 121 | 71 | 1519 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 6838 | Legend | 171 | 45 | 1631 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
@@ -110,7 +110,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@VolokhMike](https://github.com/VolokhMike) | 667 | Legend | 8 | 5 | 231 |
 | 62 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 652 | Legend | 17 | 3 | 53 |
 | 63 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 64 | [@Zebatuq](https://github.com/Zebatuq) | 636 | Legend | 22 | 1 | 10 |
+| 64 | [@Zebatuq](https://github.com/Zebatuq) | 646 | Legend | 22 | 1 | 20 |
 | 65 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
 | 66 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 67 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
