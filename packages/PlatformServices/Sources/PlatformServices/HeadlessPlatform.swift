@@ -34,6 +34,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     var audio: PlatformAudio
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
+    private let films: PlatformFilms?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -52,7 +53,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-         screenSharing: PlatformScreenSharing? = nil) {
+         screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -70,6 +71,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.audio = audio ?? UnavailableAudio()
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
+        self.films = films
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
         self.geocoder = geocoder ?? UnavailableGeocoder()
@@ -88,6 +90,12 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { videoEncoder?(configuration) }
+
+    var mediaEditing: PlatformMediaEditing? { films?.mediaEditing }
+    func makeMediaPlayer() -> PlatformMediaPlayer? { films?.makeMediaPlayer() }
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { films?.makeLoopingVideoPlayer(url: url, range: range) }
+    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { films?.makeVideoEditSession(url: url) }
+    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { films?.makeVideoFileExport(request) }
 
     func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)

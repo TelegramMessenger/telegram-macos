@@ -38,6 +38,18 @@ private struct MediaColorWeights {
 }
 
 extension PlatformVideoFrame {
+    public var upright: PlatformVideoFrame? {
+        let turn: AffineTransform, across = CGFloat(width), down = CGFloat(height)
+        switch look.turn {
+        case .none: return self
+        case .quarter: turn = AffineTransform(m11: 0, m12: 1, m21: -1, m22: 0, tX: down, tY: 0)
+        case .half: turn = AffineTransform(m11: -1, m12: 0, m21: 0, m22: -1, tX: across, tY: down)
+        case .threeQuarters: turn = AffineTransform(m11: 0, m12: -1, m21: 1, m22: 0, tX: 0, tY: across)
+        }
+        guard let turned = turned(by: turn) ?? placed(by: turn, width: Int(displaySize.width), height: Int(displaySize.height)) else { return nil }
+        return PlatformVideoFrame(width: turned.width, height: turned.height, look: Look(matrix: look.matrix, isFullRange: look.isFullRange), planes: turned.planes)
+    }
+
     func turned(by transform: AffineTransform) -> PlatformVideoFrame? {
         let isUpright = transform.m12 == 0 && transform.m21 == 0
         let across = isUpright ? transform.m11 : transform.m21, down = isUpright ? transform.m22 : transform.m12
@@ -70,7 +82,9 @@ extension PlatformVideoFrame {
         }
     }
 
-    var image: PlatformImage? {
+    var image: PlatformImage? { PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels()))) }
+
+    public func pixels(blueFirst: Bool = false) -> [UInt8] {
         let weights = MediaColorWeights(look)
         let gain = MediaColorWeights.fixed(1 / weights.luma), base = weights.base
         let red = MediaColorWeights.fixed(2 * (1 - weights.red) / weights.chroma), blue = MediaColorWeights.fixed(2 * (1 - weights.blue) / weights.chroma)
@@ -81,15 +95,15 @@ extension PlatformVideoFrame {
         var bytes = [UInt8](repeating: 255, count: width * height * 4)
         for y in 0 ..< height {
             Self.paint(planes, luma: y * width, blue: u + y / 2 * row, red: v + y / 2 * row, width: width, to: &bytes, limits,
-                       light: (base, gain), tints: (red, greenRed, greenBlue, blue))
+                       light: (base, gain), tints: (red, greenRed, greenBlue, blue), places: blueFirst ? (2, 0) : (0, 2))
         }
-        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)))
+        return bytes
     }
 
     private static let limitsZero = 320
 
     private static func paint(_ planes: [UInt8], luma: Int, blue: Int, red: Int, width: Int, to bytes: inout [UInt8], _ limits: [UInt8],
-                              light: (base: Int, gain: Int), tints: (red: Int, greenRed: Int, greenBlue: Int, blue: Int)) {
+                              light: (base: Int, gain: Int), tints: (red: Int, greenRed: Int, greenBlue: Int, blue: Int), places: (red: Int, blue: Int)) {
         let half = 32768 + limitsZero << 16
         precondition(limits.count == 1024 && luma >= 0 && blue >= luma + width && red >= blue && red + (width + 1) / 2 <= planes.count && luma + width <= bytes.count / 4)
         for pair in 0 ..< (width + 1) / 2 {
@@ -98,9 +112,9 @@ extension PlatformVideoFrame {
             @inline(__always)
             func put(_ x: Int) {
                 let value = (Int(planes[x]) &- light.base) &* light.gain, place = x &* 4
-                bytes[place] = limits[(value &+ r) >> 16 & 1023]
+                bytes[place &+ places.red] = limits[(value &+ r) >> 16 & 1023]
                 bytes[place &+ 1] = limits[(value &+ g) >> 16 & 1023]
-                bytes[place &+ 2] = limits[(value &+ b) >> 16 & 1023]
+                bytes[place &+ places.blue] = limits[(value &+ b) >> 16 & 1023]
             }
             put(luma &+ pair &* 2)
             put(luma &+ min(pair &* 2 &+ 1, width &- 1))
