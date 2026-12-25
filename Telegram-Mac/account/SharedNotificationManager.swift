@@ -1,5 +1,6 @@
 import Foundation
 import AppWiring
+import FocusFilterCore
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -24,17 +25,24 @@ final class SharedNotificationManager {
     private var appliedAgentAccess: LocalAgentAccessLock?
     private var agentLockPolicyObserver: NSObjectProtocol?
     private let notificationListener: NotificationListener
+    private let catalogAccessUpdated: (Bool) -> Void
+    private var publishedAccounts: Set<Int64>?
+    private var checkingLock = false
+    private var erased = false
     private let subscriptions = DisposableSet()
     private(set) var requestUserAttention = false
     var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) { notificationListener.activeAccounts }
     let bindings: SharedNotificationBindings
 
-    init(_ sharedContext: SharedAccountContext, bindings: SharedNotificationBindings, presence: AccountPresence) {
+    init(_ sharedContext: SharedAccountContext, bindings: SharedNotificationBindings, presence: AccountPresence,
+         focusPolicySource: any FocusFilterPolicySource, publishedCatalogAccounts: Signal<Set<Int64>?, NoError>, catalogAccessUpdated: @escaping (Bool) -> Void) {
         let lock = sharedContext.lock, accountManager = sharedContext.accountManager
+        self.catalogAccessUpdated = catalogAccessUpdated
+        catalogAccessUpdated(false)
         (self.lock, self.bindings) = (lock, bindings)
         notificationListener = NotificationListener(accountManager: accountManager, screenLocked: lock.states |> map(\.isLocked))
 
-        UNUserNotifications.initialize(manager: self, lock: lock)
+        UNUserNotifications.initialize(manager: self, lock: lock, focusPolicySource: focusPolicySource)
         subscriptions.add((appNotificationSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { [weak self] in
             self?.notificationListener.showNotificationsOutOfFocus = $0.showNotificationsOutOfFocus
             self?.requestUserAttention = $0.requestUserAttention
@@ -48,10 +56,28 @@ final class SharedNotificationManager {
             appDelegate?.enumerateAccountContexts { contexts.append($0) }
             return contexts
         }, hideContent: { hidden in appDelegate?.enumerateAccountContexts { setRootSplitHidden(hidden, in: $0.window) } }, erase: { eraseProfile(rootPath: rootPath) })
-        host.willLock = { LocalAgentPasscodeGate.shared.setLocked(true) }
-        host.willChange = { [weak self] in self?.applyAgentAccess(for: $0) }
-        host.didChange = { [weak presence] in presence?.update() }
-        host.erased = { LocalAgentAccountLifecycle.accountsRemoved(nil) }
+        host.checkingLock = { [weak self] pending in
+            guard let self, checkingLock != pending else { return }
+            checkingLock = pending
+            publishCatalogAccess()
+        }
+        host.willLock = {
+            catalogAccessUpdated(false)
+            LocalAgentPasscodeGate.shared.setLocked(true)
+        }
+        host.willChange = { [weak self] state in
+            if state.isLocked { catalogAccessUpdated(false) }
+            self?.applyAgentAccess(for: state)
+        }
+        host.didChange = { [weak self, weak presence] in
+            self?.publishCatalogAccess()
+            presence?.update()
+        }
+        host.erased = { [weak self] in
+            self?.erased = true
+            catalogAccessUpdated(false)
+            LocalAgentAccountLifecycle.accountsRemoved(nil)
+        }
         lock.start(host)
 
         subscriptions.add((accountManager.accessChallengeData() |> map { $0.data.isLockable } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] in
@@ -59,7 +85,20 @@ final class SharedNotificationManager {
             self?.updateAgentAccess()
         }))
         agentLockPolicyObserver = NotificationCenter.default.addObserver(forName: LocalAgentLockPolicy.didChange, object: nil, queue: .main) { [weak self] _ in self?.updateAgentAccess() }
-        subscriptions.add((sharedContext.activeAccounts |> deliverOnMainQueue).start(next: { [weak self] in self?.notificationListener.updateAccounts(($0.primary, $0.accounts.map { ($0.0, $0.1) })) }))
+        subscriptions.add((sharedContext.activeAccounts |> deliverOnMainQueue).start(next: { [weak self] active in
+            guard let self else { return }
+            notificationListener.updateAccounts((active.primary, active.accounts.map { ($0.0, $0.1) }))
+            publishCatalogAccess()
+        }))
+        subscriptions.add((publishedCatalogAccounts |> deliverOnMainQueue).start(next: { [weak self] accounts in
+            self?.publishedAccounts = accounts
+            self?.publishCatalogAccess()
+        }))
+    }
+
+    private func publishCatalogAccess() {
+        let ids = Set(activeAccounts.accounts.map { $0.0.int64 })
+        catalogAccessUpdated(!erased && !checkingLock && lock.isResolved && !lock.state.isLocked && !ids.isEmpty && publishedAccounts == ids)
     }
 
     private func agentAccess(for state: AppLockState) -> LocalAgentAccessLock {

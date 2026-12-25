@@ -38,7 +38,7 @@ public enum UIChatListEntry : Comparable {
 
     case chat(EngineChatList.Item, [PeerListState.InputActivities.Activity], UIChatAdditionalItem?, filter: ChatListFilter, generalStatus: ItemHideStatus?, selectedForum: PeerId?, appearMode: PeerListState.AppearMode, hideContent: Bool, folders: FilterData?, communityCategories: [PeerId: ChatListFilterPeerCategories], canPreviewChat: Bool, assistantReply: Bool)
     case group(Int, EngineChatList.GroupItem, Bool, ItemHideStatus, PeerListState.AppearMode, Bool, EngineStorySubscriptions?)
-    case empty(ChatListFilter, PeerListMode, SplitViewState, PeerEquatable?, hideContent: Bool)
+    case empty(ChatListFilter, PeerListMode, SplitViewState, PeerEquatable?, hideContent: Bool, hiddenByFocus: Bool = false)
     case systemDeprecated(ChatListFilter)
     case auction
     case sharedFolderUpdated(ChatFolderUpdates)
@@ -89,8 +89,8 @@ public enum UIChatListEntry : Comparable {
             return true
         case let .group(index, item, animated, isHidden, appearMode, hideContent, storyState):
             if case .group(index, item, animated, isHidden, appearMode, hideContent, storyState) = rhs { return true }
-        case let .empty(filter, mode, state, peer, hideContent):
-            if case .empty(filter, mode, state, peer, hideContent) = rhs { return true }
+        case let .empty(filter, mode, state, peer, hideContent, hiddenByFocus):
+            if case .empty(filter, mode, state, peer, hideContent, hiddenByFocus) = rhs { return true }
         case let .systemDeprecated(filter):
             if case .systemDeprecated(filter) = rhs { return true }
         case let .birthdays(birthdays):

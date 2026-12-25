@@ -17,6 +17,30 @@ NESTED_RUNPATHS = APP_RUNPATHS + ["@executable_path/../../../../Frameworks"]
 SHARED_CORE = "@rpath/SharedCore.framework/Versions/A/SharedCore"
 
 
+class FocusDeploymentTests(unittest.TestCase):
+    def test_only_the_independently_launched_focus_executable_can_require_macos_13(self):
+        executable = "Contents/Extensions/FocusIntents.appex/Contents/MacOS/Telegram Focus Filters"
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Contents").mkdir()
+            for path, kind, major, linked, accepted in [
+                (executable, verifier.MH_EXECUTE, 13, False, True),
+                (executable, verifier.MH_EXECUTE, 14, False, False),
+                (executable, verifier.MH_EXECUTE, 13, True, False),
+                (executable, verifier.MH_DYLIB, 13, False, False),
+                ("Contents/MacOS/Telegram", verifier.MH_EXECUTE, 13, False, False),
+                ("Contents/PlugIns/TelegramShare.appex/Contents/MacOS/TelegramShare", verifier.MH_EXECUTE, 13, False, False),
+            ]:
+                with self.subTest(path=path, kind=kind, major=major, linked=linked):
+                    checker = verifier.Checker(folder)
+                    image = verifier.Image(checker.root / path, kind, ["x86_64"])
+                    image.has_x86_64 = True
+                    image.minimums = [(major, 0, 0)]
+                    if linked:
+                        checker.loaders[image.path] = {checker.root / "Contents/MacOS/Telegram": None}
+                    checker.check_image(image)
+                    self.assertEqual(not checker.problems, accepted, checker.problems)
+
+
 @unittest.skipUnless(shutil.which("xcrun") and shutil.which("lipo"), "needs Xcode command line tools")
 class X86LoadingTests(unittest.TestCase):
     def setUp(self):

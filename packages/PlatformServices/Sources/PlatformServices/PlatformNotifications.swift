@@ -14,6 +14,7 @@ public struct PlatformNotificationRequest {
     public var subtitle: String?
     public var body: String
     public var soundName: String?
+    public var filterCriteria: String?
     public var categoryIdentifier: String?
     public var userInfo: [String: Any]
     public var image: PlatformImage?
@@ -79,8 +80,15 @@ public enum PlatformNotificationResponse {
 }
 
 public protocol PlatformNotificationsDelegate: AnyObject {
+    func platformNotification(_ notification: PlatformDeliveredNotification, shouldPresent completion: @escaping (Bool) -> Void)
     func platformNotificationDelivered(_ notification: PlatformDeliveredNotification)
     func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse)
+}
+
+public extension PlatformNotificationsDelegate {
+    func platformNotification(_ notification: PlatformDeliveredNotification, shouldPresent completion: @escaping (Bool) -> Void) {
+        completion(true)
+    }
 }
 
 public protocol PlatformNotifications: AnyObject {

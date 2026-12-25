@@ -10,6 +10,8 @@ from pathlib import Path
 
 
 MINIMUM_MACOS = (10, 13, 0)
+FOCUS_MINIMUM_MACOS = (13, 0, 0)
+FOCUS_EXECUTABLE = "Contents/Extensions/FocusIntents.appex/Contents/MacOS/Telegram Focus Filters"
 SYSTEM_SWIFT_MACOS = (10, 14, 4)
 SYSTEM_SWIFT_FOLDER = "/usr/lib/swift/"
 SWIFT_NETWORK_MONITOR_METADATA = "_$s7Network13NWPathMonitorCMa"
@@ -182,10 +184,13 @@ class Checker:
             self.problems.append(f"{self.name(image.path)} has no macOS minimum version for x86_64")
             return
         minimum = max(image.minimums)
-        if minimum > MINIMUM_MACOS:
-            loaders = self.loaders.get(image.path)
+        loaders = self.loaders.get(image.path)
+        standalone_focus = image.file_type == MH_EXECUTE and self.name(image.path) == FOCUS_EXECUTABLE and not loaders
+        supported = FOCUS_MINIMUM_MACOS if standalone_focus else MINIMUM_MACOS
+        if minimum > supported:
             users = f"; loaded by {self.listed(loaders)}" if loaders else ""
-            self.problems.append(f"{self.name(image.path)} needs macOS {version_text(minimum)} on x86_64, the app supports {version_text(MINIMUM_MACOS)}{users}")
+            product = "the Focus extension" if standalone_focus else "the app"
+            self.problems.append(f"{self.name(image.path)} needs macOS {version_text(minimum)} on x86_64, {product} supports {version_text(supported)}{users}")
         if minimum < SYSTEM_SWIFT_MACOS:
             for dependency, weak in image.dependencies:
                 if dependency.startswith(SYSTEM_SWIFT_FOLDER) and not weak:

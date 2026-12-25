@@ -67,7 +67,9 @@ on rowMenu(m) { ui.menu("rowMenuPick", rowMenus.rowMenu(m), "rowMenuHover") }
 on rowMenuPick(id) { app.rowMenuChoice(id, false) }
 on rowMenuHover(id) { app.rowMenuChoice(id, true) }
 on scrollEnd() { chats.pageDialogs("bottom") }
-on emptyLink(id, url) { if url == "filter" { emit("editFilter", id) } }
+on emptyLink(id, url) {
+    if url == "filter" && any(rows.head, r => r.id == id && r.isFolder && !(r.hiddenByFocus ?? false)) { emit("editFilter", id) }
+}
 on createTopic(id) { emit("newTopic", id) }
 on disableForum(peerId) {
     if peerId != nil { await peers.setForum(peerId, false, true, false) }
@@ -797,12 +799,15 @@ component ChatListEmptyForumButton(title, color, kind, padH, padV, exposed) {
 
 component ChatListEmpty(row, height) {
     let hidden = row.hideContent || row.compactLayout
-    let text = row.isFolder ? l10n("ChatList.Filter.Empty") : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
+    let hiddenByFocus = row.isFolder && (row.hiddenByFocus ?? false)
+    let text = row.isFolder
+        ? (hiddenByFocus ? l10n("ChatList.Filter.EmptyFocus") : l10n("ChatList.Filter.Empty"))
+        : (row.isForum ? l10n("ChatList.EmptyForum") : l10n("ChatList.EmptyText"))
     let caption = !hidden && viewportWidth > 40 ? stateCaption(text, 14) : nil
     let label = hidden ? "" : caption.spoken ?? markdown.plain(text)
     ZStack {
         if !hidden {
-            ChatListStateContent(row: row, text: text, label: label, sticker: row.isFolder ? "folder_empty" : "chiken_born", size: 15, link: true, caption: caption)
+            ChatListStateContent(row: row, text: text, label: label, sticker: row.isFolder ? "folder_empty" : "chiken_born", size: 15, link: !hiddenByFocus, caption: caption)
         }
         if row.isForum && !row.compactLayout && row.isCreator {
             VStack(spacing: 10) {

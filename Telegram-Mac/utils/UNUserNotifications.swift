@@ -1,4 +1,6 @@
 import PlatformServices
+import FocusFilterCore
+import HiddenChats
 import Foundation
 import AppWiring
 import SwiftSignalKit
@@ -15,14 +17,25 @@ final class UNUserNotifications {
     
     private let manager: SharedNotificationManager, lock: AppLock
     private var notifications: AppNotifications!
-    private init(_ manager: SharedNotificationManager, _ lock: AppLock) {
+    private init(_ manager: SharedNotificationManager, _ lock: AppLock, _ focusPolicySource: any FocusFilterPolicySource) {
         (self.manager, self.lock) = (manager, lock)
+        let resolver = FocusNotificationResolver(policySource: focusPolicySource, accounts: { manager.activeAccounts.accounts })
         var host = NotificationHost(account: { id in manager.activeAccounts.accounts.first { $0.0 == id }?.1 },
                                     isKeyWindow: { appDelegate?.activeContext(for: $0)?.window.isKeyWindow },
                                     requestsAttention: { manager.requestUserAttention },
                                     open: { [weak self] userInfo in self?.whenUnlocked { self?.open(userInfo) } })
         host.isLocked = { lock.state.isPasscodeLocked }
         host.whenUnlocked = { [weak self] in self?.whenUnlocked($0) }
+        host.resolveDelivery = { accountId, peerId, done in
+            resolver.resolve(identifier: .init(accountId: accountId.int64, peerId: peerId.toInt64())) { decision in
+                guard decision.allowsNotification, let account = manager.activeAccounts.accounts.first(where: { $0.0 == accountId })?.1,
+                      let visibility = HiddenChatsContext.context(for: account).currentIfLoaded, visibility.allowsActivity(from: peerId) else {
+                    return done(nil)
+                }
+                let hidePreview = !lock.isResolved || lock.state.isLocked || visibility.hiddenPeerIds.contains(peerId)
+                done(.init(filterCriteria: decision.filterCriteria, hidePreview: hidePreview))
+            }
+        }
         host.sound = { path in
             guard let container = ApiEnvironment.legacyContainerURL?.path, path.hasPrefix(container) else {
                 return path.nsstring.lastPathComponent.nsstring.deletingPathExtension
@@ -43,8 +56,8 @@ final class UNUserNotifications {
         notifications.registerCategories()
     }
     private(set) static var current: UNUserNotifications?
-    static func initialize(manager: SharedNotificationManager, lock: AppLock) {
-        current = UNUserNotifications(manager, lock)
+    static func initialize(manager: SharedNotificationManager, lock: AppLock, focusPolicySource: any FocusFilterPolicySource) {
+        current = UNUserNotifications(manager, lock, focusPolicySource)
     }
 
     static func recurrentAuthorizationStatus(_ context: AccountContext) -> Signal<NotificationAuthorizationStatus, NoError> {
