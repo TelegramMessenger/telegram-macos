@@ -40,7 +40,7 @@ open class LottiePlayerView: LoomHostView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window.map { player.updateBackingScale(Int($0.backingScaleFactor)) }
+        window.map { player.updateBackingScale(Int($0.backingScaleFactor.rounded(.up))) }
     }
     #endif
 
