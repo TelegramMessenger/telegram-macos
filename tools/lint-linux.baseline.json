@@ -1,5 +1,5 @@
 {
-  "total": 328,
+  "total": 329,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -117,7 +117,7 @@
     "FeatureNavigation": ["FeatureNavigation"],
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],
-    "GalleryUI": ["FilePreviewRules", "GalleryRecognitionModel", "GalleryRules"],
+    "GalleryUI": ["FilePreviewRules", "GalleryPlayer", "GalleryRecognitionModel", "GalleryRules"],
     "HLSPlayback": ["HLSPlayback"],
     "HTMLBubbles": ["HTMLBubblePolicy"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],

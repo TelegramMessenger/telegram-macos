@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import Foundation
 
 public struct CallVideoPictureSize: Hashable {
@@ -25,4 +24,3 @@ public enum CallVideoPictureSizes {
         wanted.mapValues { fitted(frame, covering: $0) }
     }
 }
-#endif

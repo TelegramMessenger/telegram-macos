@@ -23,6 +23,7 @@ package = Package(
             dependencies: [.product(name: "PlatformServices", package: "PlatformServices")] + (engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")]),
             exclude: engine.isEmpty ? ["FileDownloadSignal.swift", "ResourcesQueue.swift"] : []),
         .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "FastBlurTests", dependencies: ["FastBlur"]),
     ]
 )
 } else {

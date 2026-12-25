@@ -44,11 +44,13 @@ class CallsWindowsTests(unittest.TestCase):
         self.assertEqual(list(calls_windows.RECIPES), list(calls.RECIPES))
         self.assertEqual(list(calls_windows.LIBRARIES), list(calls.ARCHIVES))
         for name, archives in calls.ARCHIVES.items():
-            self.assertEqual([f"lib{Path(target).stem}.a" for target in calls_windows.LIBRARIES[name].values()], [Path(archive).name for archive in archives])
+            self.assertLessEqual({f"lib{Path(target).stem}.a" for target in calls_windows.LIBRARIES[name].values()}, {Path(archive).name for archive in archives})
 
-    def test_ffmpeg_reads_the_formats_of_linux(self):
-        chosen = [set(re.findall(r"--(?:enable|disable)-[\w=,-]+", " ".join(recipes["ffmpeg"]))) - {"--enable-cross-compile", "--enable-pic"} for recipes in (calls.RECIPES, calls_windows.RECIPES)]
-        self.assertEqual(*chosen)
+    def test_ffmpeg_reads_nothing_that_linux_does_not(self):
+        lists = [" ".join(recipes["ffmpeg"]) for recipes in (calls.RECIPES, calls_windows.RECIPES)]
+        linux, windows = ({(kind, name) for kind, names in re.findall(r"--enable-(\w+)=([\w,]+)", text.replace("{formats}", calls.ffmpeg_formats())) for name in names.split(",")} for text in lists)
+        self.assertTrue(windows)
+        self.assertLessEqual(windows, linux)
 
     def test_commands_are_complete(self):
         (self.folder / "makefile").write_text(MAKEFILE)

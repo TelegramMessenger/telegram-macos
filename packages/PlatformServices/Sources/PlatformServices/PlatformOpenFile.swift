@@ -45,22 +45,16 @@ public final class PlatformOpenFile {
     }
 
     private init(_ path: [WCHAR]) throws {
-        guard let handle = CreateFileW(path, GENERIC_READ, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING),
-                                       DWORD(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else {
+        guard let file = PlatformRegularFiles.openForReading(path) else {
             switch Int32(bitPattern: GetLastError()) {
             case ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND: throw POSIXError(.ENOENT)
             case ERROR_ACCESS_DENIED: throw POSIXError(.EACCES)
             default: throw POSIXError(.EIO)
             }
         }
-        var info = BY_HANDLE_FILE_INFORMATION()
-        let isKnown = GetFileType(handle) == DWORD(FILE_TYPE_DISK) && GetFileInformationByHandle(handle, &info)
-        guard info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) == 0 else {
-            CloseHandle(handle)
-            throw POSIXError(.EACCES)
-        }
-        self.handle = handle
-        kind = !isKnown ? .other : info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 ? .folder : .file
+        let info = file.info ?? BY_HANDLE_FILE_INFORMATION()
+        handle = file.handle
+        kind = file.info == nil ? .other : info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 ? .folder : .file
         size = Int(info.nFileSizeHigh) << 32 | Int(info.nFileSizeLow)
         links = Int(info.nNumberOfLinks)
         volume = info.dwVolumeSerialNumber

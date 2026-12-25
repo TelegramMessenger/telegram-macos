@@ -130,6 +130,72 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "from-manager")
     }
 
+    func testConcealedCopiesKeepTheirMarkersAcrossFailedWritesAndOtherCopies() {
+        func fail(_ body: () -> Void) {
+            transport.acceptWrites = false
+            body()
+            transport.acceptWrites = true
+        }
+        let interruptions: [() -> Void] = [
+            { [self] in fail { pasteboard.declareTypes([.string, .concealed]) } },
+            { [self] in
+                pasteboard.declareTypes([.string])
+                fail { pasteboard.addTypes([.concealed]) }
+            },
+            { [self] in
+                pasteboard.declareTypes([.string])
+                fail { XCTAssertFalse(pasteboard.setString("s3cr3t!", forType: .concealed)) }
+            },
+            { [self] in
+                pasteboard.declareTypes([.string, .concealed])
+                transport.setExternal([])
+            },
+            { [self] in
+                pasteboard.declareTypes([.string])
+                transport.setExternal([])
+                pasteboard.addTypes([.concealed])
+            },
+            { [self] in
+                transport.setExternal([])
+                fail { XCTAssertFalse(pasteboard.setString("s3cr3t!", forType: .concealed)) }
+            },
+        ]
+        for interrupt in interruptions {
+            XCTAssertTrue(pasteboard.copy("open"))
+            XCTAssertNil(transport.read(.excludeFromMonitor))
+            interrupt()
+            XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
+            XCTAssertEqual(pasteboard.string(forType: .string), "s3cr3t!")
+            XCTAssertEqual(transport.read(.excludeFromMonitor), Data())
+            XCTAssertEqual(transport.read(.canIncludeInHistory), Data([0, 0, 0, 0]))
+            XCTAssertEqual(transport.read(.canUploadToCloud), Data([0, 0, 0, 0]))
+        }
+        pasteboard.declareTypes([.string])
+        fail { pasteboard.addTypes([.concealed]) }
+        pasteboard.addTypes([.concealed])
+        XCTAssertEqual(transport.read(.excludeFromMonitor), Data())
+    }
+
+    func testAPlainCopyAfterAConcealedOneAndAnotherProgramHasNoMarkers() {
+        for addsTypes in [false, true] {
+            pasteboard.declareTypes([.string, .concealed])
+            XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
+            transport.setExternal([])
+            if addsTypes { pasteboard.addTypes([.string]) }
+            XCTAssertTrue(pasteboard.setString("open", forType: .string))
+            XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        }
+    }
+
+    func testMarkersThatAreAlreadyThereAreNotWrittenAgain() {
+        pasteboard.declareTypes([.string, .concealed])
+        XCTAssertTrue(pasteboard.setString("s3cr3t!", forType: .string))
+        let count = pasteboard.changeCount
+        pasteboard.addTypes([.concealed])
+        XCTAssertEqual(pasteboard.changeCount, count)
+        XCTAssertEqual(pasteboard.string(forType: .string), "s3cr3t!")
+    }
+
     func testAddTypesPreservesStagedTextAndCustomTelegramFormats() {
         let richType = PlatformPasteboardType("TelegramRichTextMessagePboardType")
         let refType = PlatformPasteboardType("TelegramRichTextMessageRefPboardType")
@@ -208,6 +274,21 @@ final class WindowsPasteboardTests: XCTestCase {
 
         XCTAssertFalse(pasteboard.writeFileURLs([unc, device, driveRoot]))
         XCTAssertNil(pasteboard.filePaths)
+    }
+
+    func testFilesWhoseNamesDifferOnlyInUnicodeFormStayApart() throws {
+        let urls = try ["file:///C:/docs/%C3%A9.txt", "file:///C:/docs/e%CC%81.txt", "file:///C:/docs/E%CC%81.txt", "file:///C:/%CC%81"]
+            .map { try XCTUnwrap(URL(string: $0)) }
+        let expected = ["C:\\docs\\\u{E9}.txt", "C:\\docs\\e\u{301}.txt", "C:\\\u{301}"].map { Array($0.utf16) }
+        XCTAssertTrue(pasteboard.writeFileURLs(urls))
+        XCTAssertEqual(transport.read(.dropFiles)?.count, 20 + expected.reduce(2) { $0 + $1.count * 2 + 2 })
+        XCTAssertEqual(pasteboard.filePaths?.map { Array($0.utf16) }, expected)
+        XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL?.absoluteString), [0, 1, 3].map { urls[$0].absoluteString })
+
+        var narrow = Data(count: 20)
+        narrow[0] = 20
+        narrow.append(contentsOf: Array("C:\\docs\\\u{E9}.txt\0C:\\docs\\e\u{301}.txt\0C:\\DOCS\\\u{C9}.txt\0\0".utf8))
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(narrow).map { Array($0.utf16) }, Array(expected.prefix(2)))
     }
 
     func testDropFilesRequiresCompleteHeaderAndTerminatedPaths() {

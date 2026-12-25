@@ -1,5 +1,6 @@
 import XCTest
 import Localization
+import LoomCompiler
 import LoomCore
 import LoomTelegram
 @_spi(LoomDiagnostics) import LoomUI
@@ -64,6 +65,15 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(screen.view.frame, frame)
         XCTAssertTrue(screen.view.acceptsFocus)
         XCTAssertEqual(screen.view.structuralAnimation, 0.2)
+    }
+
+    func testAKeyItsDocumentPassesOnIsNotTaken() throws {
+        let libraries = LoomTelegramLibraries.registry()
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
+        let document = try LoomCompiler.compile("import ui\non key(name) { if name == \"enter\" { ui.pass() } }\nScreen { Text(\"Embedded\") }", prelude: LoomPrelude.telegram, libraries: libraries)
+        let screen = try embed(.bundled(id: id, bundle: makeBundle(document)), libraries: libraries, allowed: ["ui"])
+        XCTAssertFalse(screen.view.handleTaking("key", [.string("enter")]))
+        XCTAssertTrue(screen.view.handleTaking("key", [.string("tab")]))
     }
 
     #if DEBUG

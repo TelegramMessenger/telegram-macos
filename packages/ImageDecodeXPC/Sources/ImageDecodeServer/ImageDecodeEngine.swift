@@ -100,9 +100,18 @@ struct DecodeOptions {
     }
 }
 
+extension DecodeOptions: ImageDecodeSessionOptions {}
+
+extension ImageDecodeSourceSession where Source == ImageDecodeEngine.Source, Options == DecodeOptions {
+    convenience init(clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) { self.init(clock: clock, makeSource: { Source(data: $0, options: $1) }) }
+    convenience init(makeSource: @escaping (Data, DecodeOptions) -> Source?) { self.init(clock: { ProcessInfo.processInfo.systemUptime }, makeSource: makeSource) }
+
+    var decodedWebPFrameCount: Int { withSource { $0.webP.map { Int($0.decodedFrameCount) } } ?? 0 }
+}
+
 public enum ImageDecodeEngine {
     private static let outputBudget = ImageDecodeOutputBudget()
-    final class Source {
+    final class Source: ImageDecodeSessionSource {
         let lock = NSLock()
         let imageIO: MacRaster.Source?
         let webP: ImageDecodeWebP?
@@ -117,154 +126,18 @@ public enum ImageDecodeEngine {
             imageIO = isWebP ? nil : MacRaster.Source(data: data, incremental: options.incremental)
             guard webP != nil || imageIO != nil else { return nil }
         }
-    }
 
-    final class SourceSession {
-        fileprivate enum Lookup {
-            case ready(Source)
-            case busy
-            case invalid
-        }
+        var webPFrameCount: Int? { webP.map { Int($0.frameCount) } }
 
-        private static let gifAdmission = ImageDecodeServiceAdmission(maximumCount: 4, maximumBytes: 4)
-        private static let webPAdmission = ImageDecodeServiceAdmission(maximumCount: 16, maximumBytes: 16)
-        private static let memory = ImageDecodeOutputBudget(maximumBytes: 256 * 1024 * 1024)
-        private final class Entry {
-            weak var session: SourceSession?
-            init(_ session: SourceSession) { self.session = session }
-        }
-        private static let sessionLock = NSLock()
-        private static var sessions: [UUID: Entry] = [:]
-        private let id = UUID()
-        private let lock = NSLock()
-        private let clock: () -> TimeInterval
-        private let makeSource: (Data, DecodeOptions) -> Source?
-        private var key: NSData?
-        private var cached: Source?
-        private var expires: TimeInterval = 0
-        private var lastUse: TimeInterval = 0
-        private let expiryTimer: DispatchSourceTimer
-        private(set) var creationCount = 0
-
-        init(clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, makeSource: @escaping (Data, DecodeOptions) -> Source? = { Source(data: $0, options: $1) }) {
-            self.clock = clock
-            self.makeSource = makeSource
-            expiryTimer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-            expiryTimer.schedule(deadline: .distantFuture)
-            expiryTimer.setEventHandler { [weak self] in self?.clear() }
-            expiryTimer.resume()
-            Self.sessionLock.lock()
-            Self.sessions[id] = Entry(self)
-            Self.sessionLock.unlock()
-        }
-
-        deinit {
-            expiryTimer.cancel()
-            Self.sessionLock.lock()
-            Self.sessions.removeValue(forKey: id)
-            Self.sessionLock.unlock()
-            Self.gifAdmission.removeWaiter(id)
-            Self.webPAdmission.removeWaiter(id)
-        }
-
-        var isHoldingSource: Bool { lock.withLock { cached != nil } }
-
-        var decodedWebPFrameCount: Int {
-            lock.lock()
-            let source = cached
-            lock.unlock()
-            guard let source = source else { return 0 }
-            source.lock.lock()
-            defer { source.lock.unlock() }
-            return Int(source.webP?.decodedFrameCount ?? 0)
-        }
-
-        private func clear() {
-            lock.lock()
-            if clock() >= expires {
-                key = nil
-                cached = nil
-            }
-            lock.unlock()
-        }
-
-        private func touch(_ source: Source) {
-            lastUse = clock()
-            let lifetime: TimeInterval = source.webP.map { $0.frameCount == 1 ? 1 : 5 } ?? 120
-            expires = lastUse + lifetime
-            expiryTimer.schedule(deadline: .now() + lifetime)
-        }
-
-        private static func evictWebPSession(excluding id: UUID) -> Bool {
-            guard sessionLock.try() else { return false }
-            let entries = Array(sessions.values)
-            sessionLock.unlock()
-            let candidates = entries.compactMap { entry -> (SourceSession, Source, TimeInterval)? in
-                guard let session = entry.session, session.id != id, session.lock.try() else { return nil }
-                defer { session.lock.unlock() }
-                guard let source = session.cached, let webP = source.webP,
-                      webP.frameCount == 1 || session.clock() - session.lastUse >= 1 else { return nil }
-                return (session, source, session.lastUse)
-            }.sorted { $0.2 < $1.2 }
-            for (session, source, lastUse) in candidates {
-                guard session.lock.try() else { continue }
-                defer { session.lock.unlock() }
-                guard session.cached === source, session.lastUse == lastUse, source.lock.try() else { continue }
-                session.cached = nil
-                session.key = nil
-                session.expiryTimer.schedule(deadline: .distantFuture)
-                source.lock.unlock()
-                return true
-            }
-            return false
-        }
-
-        fileprivate func source(data: Data, options: DecodeOptions) -> Lookup {
-            guard lock.try() else { return .busy }
-            defer { lock.unlock() }
-            if clock() >= expires {
-                cached = nil
-                key = nil
-            }
-            if !options.incremental, let cached = cached, key?.isEqual(to: data) == true {
-                touch(cached)
-                return .ready(cached)
-            }
-            guard let made = makeSource(data, options) else { return .invalid }
-            creationCount += 1
-            let width, height: Int
-            let admission: ImageDecodeServiceAdmission
-            if options.webPSession, let webP = made.webP {
-                (width, height) = (Int(webP.width), Int(webP.height))
-                admission = Self.webPAdmission
-            } else if options.gifSession, let imageIO = made.imageIO,
-                      imageIO.type == "com.compuserve.gif", let frame = imageIO.frame(at: 0),
-                      ImageDecodeLimits.validFrameCount(imageIO.count) {
-                (width, height) = (frame.width, frame.height)
-                admission = Self.gifAdmission
-                made.retainsGIFCompositor = true
-            } else {
-                return .invalid
-            }
-            guard ImageDecodeLimits.validOutput(width: width, height: height) else { return .invalid }
-            let bytes = data.count * 9 + 65536 + width * height * 12
-            guard bytes <= 256 * 1024 * 1024 else { return .invalid }
-            cached = nil
-            key = nil
-            func reserve() -> [ImageDecodeServiceAdmission.Ticket]? {
-                guard let ticket = admission.reserve(owner: id, bytes: 1), let memory = Self.memory.reserve(bytes: bytes) else { return nil }
-                return [ticket, memory]
-            }
-            var retention = reserve()
-            while retention == nil, options.webPSession, Self.evictWebPSession(excluding: id) { retention = reserve() }
-            guard let retention = retention else { return .busy }
-            made.retention = retention
-            key = data as NSData
-            cached = made
-            touch(made)
-            return .ready(made)
+        func shape(isWebP: Bool, inputBytes: Int) -> ImageDecodeSessionShape? {
+            if isWebP { return webP.map { ImageDecodeSessionShape(width: Int($0.width), height: Int($0.height), inputBytes: inputBytes) } }
+            guard let imageIO, imageIO.type == "com.compuserve.gif", let frame = imageIO.frame(at: 0), ImageDecodeLimits.validFrameCount(imageIO.count) else { return nil }
+            retainsGIFCompositor = true
+            return ImageDecodeSessionShape(width: frame.width, height: frame.height, inputBytes: inputBytes)
         }
     }
+
+    typealias SourceSession = ImageDecodeSourceSession<Source, DecodeOptions>
 
     private static let sources = ImageDecodeCache<NSData, Source>(maximumCost: 32 * 1024 * 1024, maximumCount: 16, maximumAge: 120)
 

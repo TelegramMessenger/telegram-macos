@@ -314,7 +314,8 @@ ZStack(alignment: .bottom) {
             if count(data.gifts) > 0 {
                 LazyGrid(columns: fit ? 1 : n, spacing: gap, rowSpacing: rowGap) {
                     for g, i in data.gifts key g.id {
-                        GiftCard(g: profileGiftTile(g), width: tile, height: directory ? 119 : giftCardHeight(data.gifts[floor(i / n) * n])).transition("bounce")
+                        let card = profileGiftTile(g)
+                        GiftCard(g: card, width: tile, height: directory ? 119 : giftCardHeight(data.gifts[floor(i / n) * n])).transition("bounce")
                     }
                 }.frame(width: gridW).margin(leading: leading)
                 SectionGap().frame(height: 10)

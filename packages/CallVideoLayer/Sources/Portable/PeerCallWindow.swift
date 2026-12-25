@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import CallVideoCore
 import Foundation
 import LoomCore
@@ -8,6 +7,8 @@ import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
+
+private func hostView(_ content: LoomHost) -> LoomHostView? { content as? LoomHostView ?? (content as? LoomController)?.view }
 
 class PortableCallWindow: PortableWindow, PeerCallWindow {
     var isPinned = false
@@ -90,7 +91,7 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     }
 
     func mount(_ content: LoomHost) {
-        guard let view = content as? LoomHostView ?? (content as? LoomController)?.view else { return }
+        guard let view = hostView(content) else { return }
         fill(with: view)
     }
 
@@ -100,12 +101,12 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     }
 
     func open(_ content: LoomHost, source: WindowSource?, attach: @escaping () -> Void, completion: @escaping () -> Void) -> CallWindowTransition? {
-        guard let view = content as? LoomHostView ?? (content as? LoomController)?.view else { return nil }
+        guard let view = hostView(content) else { return nil }
         return arrive(CallWindowTransition.self, view, attach: attach, completion: completion)
     }
 
     func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void) {
-        guard let view = content as? LoomHostView ?? (content as? LoomController)?.view else { return }
+        guard let view = hostView(content) else { return }
         leave(view, completion: completion)
     }
 
@@ -170,7 +171,7 @@ final class PortableBrowserWindow: PortableCallWindow, BrowserWindow {
     private var observation: PlatformObservation?
 
     func host(_ content: LoomHost, resized: @escaping (CGSize) -> Void) {
-        guard let view = content as? LoomHostView ?? (content as? LoomController)?.view else { return }
+        guard let view = hostView(content) else { return }
         if view.window !== self { fill(with: view) }
         observation?.cancel()
         observation = observeResize { [weak view] in view.map { resized($0.bounds.size) } }
@@ -182,9 +183,7 @@ public func peerCallWindow(_ size: CGSize) -> PeerCallWindow {
     let visible = (Platform.current.screens.main ?? Platform.current.screens.primary)?.visibleFrame ?? CGRect(origin: .zero, size: size)
     let window = PortableCallWindow(size: size)
     window.isVisible = false
-    window.setFrame(CGRect(x: (visible.minX + (visible.width - size.width) / 2).rounded(.down), y: (visible.minY + (visible.height - size.height) / 2).rounded(.down),
-                           width: size.width, height: size.height), display: false)
+    window.setFrame(CallWindowGeometry.centred(size, in: visible) { $0.rounded(.down) }, display: false)
     window.minSize = size
     return window
 }
-#endif

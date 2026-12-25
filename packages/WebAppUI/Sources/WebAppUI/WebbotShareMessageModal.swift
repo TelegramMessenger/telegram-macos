@@ -4,6 +4,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
+import MiniAppSecurity
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -15,6 +16,7 @@ final class WebbotShareMessage: LoomScreenLibrary {
     private weak var window: PlatformWindow?
     private let action = PreparedSharePreviewAction()
     private weak var child: LoomScreenModal?
+    private(set) var failure = MiniAppAnswer.ShareFailure.declined
 
     init(context: any AccountContextProtocol, bot: EnginePeer, message: PreparedInlineMessage, window: PlatformWindow, origin: AnalyticsContext, journey: AnalyticsPreparedShareJourney?) {
         (self.context, self.bot, self.message, self.window, self.journey) = (context, bot, message, window, journey)
@@ -61,6 +63,7 @@ final class WebbotShareMessage: LoomScreenLibrary {
             case .notAccepted: .notAccepted
             }
             self.journey?.pickerFinished(result: mapped)
+            if result != .accepted, result != .cancelled { self.failure = .notSent }
             completion(result == .accepted)
         }
         guard let picker = LoomScreens.modal("share.modal", context: context, native: ["prepared": message, "analyticsContext": source, "preparedResult": observed]) else {

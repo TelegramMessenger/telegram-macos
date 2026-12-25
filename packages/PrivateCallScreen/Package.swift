@@ -15,6 +15,8 @@ let coreLibraries: [(path: String, name: String)] = [
     ("OpenH264/build/output/lib", "openh264"),
     ("libvpx/build/libvpx/lib", "vpx"),
     ("dav1d/build/dav1d/lib", "dav1d"),
+    ("tde2e/build/tde2e/lib", "tde2e"),
+    ("tde2e/build/tde2e/lib", "tdutils"),
     ("libopus/build/libopus/lib", "opus"),
     ("Mozjpeg/build", "jpeg"),
 ]

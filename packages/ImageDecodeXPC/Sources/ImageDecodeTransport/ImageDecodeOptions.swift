@@ -4,7 +4,15 @@ import PlatformServices
 
 public struct ImageDecodeColorSpace: Hashable {
     public let profile: Data
-    public var space: PlatformColorSpace { .profile(profile) }
+    public var space: PlatformColorSpace {
+        #if canImport(CoreGraphics)
+        return .profile(profile)
+        #else
+        if profile == PlatformColorSpace.sRGB.portableProfile { return .sRGB }
+        if profile == PlatformColorSpace.displayP3.portableProfile { return .displayP3 }
+        return .profile(profile)
+        #endif
+    }
 
     public init?(iccData: Data) {
         guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes, ImageDecodeLimits.acceptsProfile(iccData) else { return nil }

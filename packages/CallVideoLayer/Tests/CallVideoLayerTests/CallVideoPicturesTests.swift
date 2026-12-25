@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import XCTest
 import SwiftSignalKit
 import LoomCore
@@ -69,4 +68,3 @@ final class CallVideoPicturesTests: XCTestCase {
         stop()
     }
 }
-#endif
