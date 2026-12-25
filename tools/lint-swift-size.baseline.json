@@ -174,8 +174,6 @@
   "packages/QrStudioUI:tests": 1267,
   "packages/RichTextEditorViews:sources": 9133,
   "packages/RichTextEditorViews:tests": 9460,
-  "packages/RingBuffer:sources": 30,
-  "packages/RingBuffer:tests": 78,
   "packages/SceneEffects:sources": 1544,
   "packages/SceneEffects:tests": 768,
   "packages/SettingsUI:sources": 11502,

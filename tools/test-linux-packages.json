@@ -18,7 +18,6 @@
     "NumberPluralization",
     "PlatformIsolation",
     "PlatformServices",
-    "RingBuffer",
     "Strings",
     "Svg",
     "SwiftMath",

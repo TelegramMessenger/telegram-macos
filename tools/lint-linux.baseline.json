@@ -1,5 +1,5 @@
 {
-  "total": 368,
+  "total": 367,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -84,7 +84,6 @@
     "PrivateCallScreen",
     "QrStudioUI",
     "RichTextEditorViews",
-    "RingBuffer",
     "SceneEffects",
     "SettingsUI",
     "SharedCore",
@@ -201,7 +200,6 @@
     "PrivateCallScreen": ["PrivateCallScreen"],
     "QrStudioUI": ["QrStudioModel", "QrStudioUI"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry", "RichTextEditorViews"],
-    "RingBuffer": ["RingBuffer"],
     "SceneEffects": ["RadialDust", "SceneEffects", "SceneEffectsCore", "SceneSimulation"],
     "SettingsUI": ["AccountResetSupport", "SettingsRules", "SettingsState", "SettingsUI"],
     "SharedCore": ["LoomSignalBridge", "SharedCore", "SharedCoreExports", "TGUIKit"],

@@ -168,7 +168,6 @@ SUITES = [
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "WebAppUI", "suite": "MiniAppSecurityTests", "submodules": []},
     {"package": "SceneEffects", "suite": "SceneEffectsCoreTests", "submodules": ["packages/Loom"]},
-    {"package": "RingBuffer", "suite": "RingBufferTests", "submodules": []},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": []},
     {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "optimized": False},
