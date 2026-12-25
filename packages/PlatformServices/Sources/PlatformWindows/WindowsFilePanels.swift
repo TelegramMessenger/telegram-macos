@@ -10,7 +10,7 @@ public protocol WindowsFileDialogDriver: AnyObject {
     func present(_ request: WindowsFileDialogRequest, completion: @escaping (WindowsFileDialogResponse) -> Void) -> WindowsFileDialogSession?
 }
 
-public final class WindowsFilePanels: PlatformFilePanels {
+public final class WindowsFilePanels: OpenPanelPhotoPicker {
     private let driver: WindowsFileDialogDriver
     private let owner: WindowsParentWindow?
     private let registry: DesktopFilePanelRegistry
@@ -66,9 +66,5 @@ public final class WindowsFilePanels: PlatformFilePanels {
             }
             panel.setCancelHandler { session.cancel() }
         }
-    }
-
-    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
-        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
     }
 }

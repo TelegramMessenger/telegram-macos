@@ -10,7 +10,7 @@ public protocol PortalBus: AnyObject {
     func close(handle: String)
 }
 
-public final class PortalFilePanels: PlatformFilePanels {
+public final class PortalFilePanels: OpenPanelPhotoPicker {
     private let bus: PortalBus
     private let registry: DesktopFilePanelRegistry
     private let mimeTypeLookup: (String) -> String?
@@ -43,10 +43,6 @@ public final class PortalFilePanels: PlatformFilePanels {
         let token = PortalFileChooserRequest.makeToken()
         let request = PortalFileChooserRequest(open: request, host: host, token: token)
         return present(request, token: token, host: host, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
-    }
-
-    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
-        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
     }
 
     public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
