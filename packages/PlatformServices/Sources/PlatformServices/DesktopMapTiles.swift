@@ -8,11 +8,7 @@ public struct DesktopMapTiming {
         (self.now, self.after, self.deliver) = (now, after, deliver)
     }
 
-    public static let main = DesktopMapTiming(now: { PlatformClock.now }, after: { seconds, action in
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
-        return PlatformBlockObservation { work.cancel() }
-    }, deliver: { action in DispatchQueue.main.async(execute: action) })
+    public static let main = DesktopMapTiming(now: { PlatformClock.now }, after: PlatformTimer.onMain, deliver: { action in DispatchQueue.main.async(execute: action) })
 }
 
 final class DesktopMapTiles {
