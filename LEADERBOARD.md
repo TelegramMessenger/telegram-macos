@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 10691 | Legend | 154 | 107 | 679 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9907 | Legend | 718 | 102 | 170 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 10007 | Legend | 718 | 102 | 270 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7335 | Legend | 338 | 60 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 25 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 26 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 27 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
-| 28 | [@shttrkk](https://github.com/shttrkk) | 1350 | Legend | 41 | 13 | 21 |
-| 29 | [@korolevpavel](https://github.com/korolevpavel) | 1338 | Legend | 61 | 4 | 106 |
+| 27 | [@korolevpavel](https://github.com/korolevpavel) | 1353 | Legend | 62 | 4 | 106 |
+| 28 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
+| 29 | [@shttrkk](https://github.com/shttrkk) | 1350 | Legend | 41 | 13 | 21 |
 | 30 | [@TinyFrontier](https://github.com/TinyFrontier) | 1331 | Legend | 20 | 13 | – |
 | 31 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 32 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
