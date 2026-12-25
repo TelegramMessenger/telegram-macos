@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14341 | Legend | 198 | 120 | 2540 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14366 | Legend | 198 | 120 | 2565 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12173 | Legend | 740 | 112 | 1351 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
@@ -122,9 +122,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 85 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 357 | Core | 10 | 2 | 3 |
-| 86 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 87 | [@expl9dE](https://github.com/expl9dE) | 310 | Core | 21 | 0 | 3 |
-| 88 | [@howdeploy](https://github.com/howdeploy) | 307 | Core | 9 | 2 | – |
+| 86 | [@howdeploy](https://github.com/howdeploy) | 345 | Core | 10 | 2 | – |
+| 87 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
+| 88 | [@expl9dE](https://github.com/expl9dE) | 310 | Core | 21 | 0 | 3 |
 | 89 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 90 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
 | 91 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
