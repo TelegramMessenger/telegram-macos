@@ -193,7 +193,8 @@ fn says_how_the_film_is_shown() {
     assert_eq!(facts[..3], [320, 180, 4_000_000]);
     assert_eq!(facts[3..12], identity);
     assert_eq!((facts[12], facts[13], facts[14] / facts[15]), (1, 1, 30));
-    assert_eq!(facts[16..], [1, 2, 1, 0]);
+    assert_eq!(facts[16..20], [1, 2, 1, 0]);
+    assert!((120 * 64..120 * 160).contains(&facts[20]), "{}", facts[20]);
     let turned: Vec<u8> = [0i32, 0x10000, 0, -0x10000, 0, 0, 180 << 16, 0, 0x4000_0000].into_iter().flat_map(i32::to_be_bytes).collect();
     let mut data = TONE.to_vec();
     let first = place(TONE, b"tkhd") + 44;
@@ -207,10 +208,10 @@ fn says_how_the_film_is_shown() {
     let facts = Film::new(&data, 401, false).facts().unwrap();
     assert_eq!(facts[3..12], [0, 0x10000, 0, -0x10000i64 as u64, 0, 0, 180 << 16, 0, 0x4000_0000]);
     assert_eq!((facts[12], facts[13]), (4, 3));
-    assert_eq!(facts[16..], [3, 3, 3, 1]);
+    assert_eq!(facts[16..20], [3, 3, 3, 1]);
     for (id, (codes, expected)) in (402..).zip([((1, 1, 1), [2, 1, 1, 0]), ((6, 6, 6), [1, 2, 1, 0]), ((1, 13, 1), [2, 1, 2, 0]), ((9, 18, 10), [3, 3, 4, 0])]) {
         let data = with_boxes(TONE, &colour(codes.0, codes.1, codes.2, 0));
-        assert_eq!(Film::new(&data, id, false).facts().unwrap()[16..], expected, "{codes:?}");
+        assert_eq!(Film::new(&data, id, false).facts().unwrap()[16..20], expected, "{codes:?}");
     }
 }
 

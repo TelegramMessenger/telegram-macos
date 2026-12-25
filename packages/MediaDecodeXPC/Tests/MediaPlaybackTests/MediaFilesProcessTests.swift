@@ -15,7 +15,7 @@ final class MediaFilesProcessTests: XCTestCase {
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Playback/tests/media").standardized
-    private let files = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: MediaFilesProcessTests.programs)).mediaFiles
+    private lazy var files = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: MediaFilesProcessTests.programs)).mediaFiles
 
     private func read<Answer>(_ bytes: Data, _ question: (String) -> Answer) throws -> Answer {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

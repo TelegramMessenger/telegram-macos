@@ -1,5 +1,5 @@
 use crate::{Batch, Input, boxes, colour::Colour, edits::{as_written, edited_or_as_written}, put, store::{self, Store}, video::{Step, Video, halves, micros}};
-use re_mp4::StsdBoxContent;
+use re_mp4::{Sample, StsdBoxContent};
 use std::{
     collections::HashMap,
     ops::Range,
@@ -8,6 +8,7 @@ use std::{
 };
 
 const MAX_FILMS: usize = 64;
+const MAX_BLOCKS: usize = 64;
 const MAX_CHILDREN: usize = 4096;
 const DONE: u64 = 0;
 const MISSING: u64 = 1;
@@ -140,6 +141,7 @@ impl Film {
         facts.extend([matrix.a, matrix.b, matrix.u, matrix.c, matrix.d, matrix.v, matrix.x, matrix.y, matrix.w].map(|value| i64::from(value) as u64));
         facts.extend([u64::from(across), down.into(), (video.samples.len() as u64).saturating_mul(scale), length]);
         facts.extend(colours(&video.colour, kept, video.size));
+        facts.push((video.samples.len() * (size_of::<Sample>() + size_of::<Shown>() + 2 * size_of::<i64>())) as u64);
         Some(Self { end: video.duration, video, shown, from: 0, facts })
     }
 
@@ -234,7 +236,7 @@ fn perform(request: &[u8]) -> Option<(u64, Vec<u8>)> {
         if size == 0 || films.len() >= MAX_FILMS || films.contains_key(&id) {
             return None;
         }
-        let stream = Stream { store: Store::new(size), ignores_edits, checked: Default::default(), tape: Vec::new(), film: None, reply: Vec::new() };
+        let stream = Stream { store: Store::holding(size, MAX_BLOCKS), ignores_edits, checked: Default::default(), tape: Vec::new(), film: None, reply: Vec::new() };
         films.insert(id, Arc::new(Mutex::new(stream)));
         return Some((id, DONE.to_le_bytes().to_vec()));
     }

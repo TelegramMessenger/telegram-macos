@@ -38,7 +38,7 @@ final class PlaybackMediaDecoder: PortableMediaDecoder {
         let width = facts[1], height = facts[2]
         guard MediaDecodeLimits.validDimensions(width: Int(width), height: Int(height)) else { return .init(.rejected) }
         let pixels = (width + 63) / 64 * 64 * ((height + 63) / 64 * 64), surface = (width + 255) / 256 * 256 * ((height + 63) / 64 * 64) * 3 / 2 + 16384
-        guard stream.reserve(pixels * 32 + (14 << 20), output: 2 * surface) else { return .init(.busy) }
+        guard stream.reserve(pixels * 32 + facts[21] + min(stream.size, 16 << 20) + (4 << 20), output: 2 * surface) else { return .init(.busy) }
         (info, color) = (Self.info(facts), MediaPlaneBuffer.Color(matrix: facts[17], primaries: facts[18], transfer: facts[19]))
         isFullRange = facts[20] == 1
         return stream.picture == nil ? stream.opened(info) : next()

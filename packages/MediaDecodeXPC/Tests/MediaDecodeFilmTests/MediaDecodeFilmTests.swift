@@ -232,7 +232,7 @@ final class MediaDecodeFilmTests: XCTestCase {
     }
 
     func testASecondFilmWaitsForTheMemoryOfTheFirst() throws {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: 24 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
+        let budget = MediaDecodeSurfaceBudget(maximumBytes: 9 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
         let (first, finishFirst) = stream(Self.tone, budget), (second, finishSecond) = stream(Self.tone, budget), (later, finishLater) = stream(Self.tone, budget)
         XCTAssertEqual(finishFirst(first.open(ignoreEditList: false)).reply.status, .opened)
         XCTAssertEqual(finishSecond(second.open(ignoreEditList: false)).reply.status, .busy)
