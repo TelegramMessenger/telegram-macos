@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2258 | Legend | 118 | 6 | 116 |
 | 18 | [@prorok210](https://github.com/prorok210) | 2255 | Legend | 60 | 24 | – |
-| 19 | [@fizicore](https://github.com/fizicore) | 2163 | Legend | 42 | 23 | 51 |
+| 19 | [@fizicore](https://github.com/fizicore) | 2173 | Legend | 43 | 23 | 51 |
 | 20 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 21 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1934 | Legend | 39 | 20 | – |
