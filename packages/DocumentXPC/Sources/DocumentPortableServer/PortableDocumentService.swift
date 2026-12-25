@@ -27,7 +27,7 @@ public enum PortableDocumentService {
             guard data.count <= 16384, let source = String(data: data, encoding: .utf8),
                   let formatted = formatPhone(source), let reply = DocumentWire.encode(DocumentPhone(formatted: formatted)) else { return .failure(.malformedInput) }
             return .success(reply)
-        #if os(Linux)
+        #if os(Linux) || os(Windows)
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)

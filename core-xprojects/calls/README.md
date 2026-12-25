@@ -98,6 +98,19 @@ What differs from Linux:
 
 With 11 jobs on a laptop that was also doing other work, OpenSSL, the codecs, mozjpeg and tde2e took 13 minutes and everything 28.
 
+## Only FFmpeg
+
+`packages/MediaDecodeXPC` decodes films and sounds with FFmpeg in a confined process, on the Mac and on Linux. `packages/CallsMediaIsolation` reads broadcast parts with it. `--ffmpeg` builds only FFmpeg and the codecs it uses, in about a minute, and needs only `submodules/telegram-ios`:
+
+```sh
+python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg
+swift test --manifest-cache none --package-path packages/MediaDecodeXPC
+```
+
+The two packages look for it in `core-xprojects/ffmpeg/build/<arch>`. Without it they have only the side of the app. SwiftPM keeps what it found, so pass `--manifest-cache none` once after building or removing it.
+
+The version, decoders, demuxers, parsers and muxers come from `core-xprojects/ffmpeg/ffmpeg/build.sh`, the build for the Mac: a format that is added there is also added here. What Apple's libraries do there, FFmpeg does itself here: ALAC, MS GSM and the AAC encoder. The H.264 encoder is OpenH264, and libvpx also reads VP9 with 10 and 12 bits. Never enable x264 or x265: their licence is not compatible with FFmpeg's LGPL build.
+
 ## Only Opus
 
 The voice recorder in `packages/MediaRecorder` needs only Opus from this list. `opus.py` builds it alone, from the same archive, on Linux, macOS and Windows. Windows needs CMake, Ninja and `clang-cl` in a developer prompt, the others a C compiler and `make`:
@@ -127,10 +140,10 @@ With 32 jobs for each architecture, both at the same time, on an AMD Threadrippe
 | tgcalls | pinned commit | `submodules/tgcalls` | The files of the package for macOS, with `platform/tdesktop` for `platform/darwin` |
 | OpenSSL | 3.5.10 | `core-xprojects/openssl` | Libraries only, without modules, and it never reads a configuration file |
 | Opus | 1.6.1 | `submodules/telegram-ios` | DRED, with weights that the program hands over |
-| libvpx | 1.17.0 | `core-xprojects/libvpx` | VP8 and VP9 |
+| libvpx | 1.17.0 | `core-xprojects/libvpx` | VP8 and VP9, on Linux also with 10 and 12 bits |
 | OpenH264 | 2.7.0 | `core-xprojects/OpenH264` | The encoder and decoder for H.264 |
 | dav1d | 1.5.5 | `core-xprojects/dav1d` | The decoder for AV1 |
-| FFmpeg | 8.1.4 | `submodules/telegram-ios` | The decoders for H.264 and Opus (through libopus), and the readers for MP4 and Ogg, for group call broadcasts |
+| FFmpeg | 8.1.4 | `submodules/telegram-ios` | On Linux the formats of the build for macOS, see [Only FFmpeg](#only-ffmpeg). On Windows only the decoders for H.264 and Opus and the readers for MP4 and Ogg, for group call broadcasts |
 | mozjpeg | 4.1.5 | `submodules/telegram-ios` | For cameras that send JPEG |
 | tde2e | pinned commit | `submodules/telegram-ios` | The encryption of conference calls, from TDLib |
 | RNNoise | pinned commit | `submodules/telegram-ios` | Its functions get the prefix `rnnoise_`, because Opus has the same names |

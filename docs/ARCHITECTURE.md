@@ -30,6 +30,7 @@ From the bottom up. A layer may depend only on layers below it.
 | Opening another feature's screen | `LoomScreens.open(id)`, `navigate.*` in a document, or a hook or typed action in `FeatureNavigation` |
 | Parsing bytes from outside | An XPC service and its client package ([START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services)) |
 | A platform call | Use the [platform services](#platform-services) on `Platform.current`. Add missing capabilities to `PlatformServices` and implement them in `PlatformMac`. |
+| Something the Mac already has, for Linux or Windows | The same file, made portable. Split off only the step that differs; never a second class |
 | A string | `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16), then `tools/l10n gen` |
 | A preference | `FastSettings` for this Mac, the account's preferences in `InAppSettings` for synced values |
 | A helper several features use | The lowest layer that has what it needs; a hub only when most packages need it |

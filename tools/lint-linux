@@ -38,6 +38,7 @@ CHECKED = ("regular", "executable")
 MODULE_TYPES = (*CHECKED, "system", "binary")
 HOST_VIEW = {"packages/InstantPageRendering", "packages/Loom"}
 HOST = "PlatformMac"
+PLATFORM_FOLDERS = {"Portable": "Mac"}
 ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
 HEADERS = (".h", ".hh", ".hpp", ".modulemap", ".inc", ".def", ".ipp", ".tcc")
@@ -68,7 +69,7 @@ class Module:
         return os.path.join("Sources", self.name)
 
     def files(self):
-        excluded = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("exclude") or []]
+        excluded = [os.path.normpath(os.path.join(self.path, PLATFORM_FOLDERS.get(name, name))) for name in self.record.get("exclude") or []]
         starts = [os.path.normpath(os.path.join(self.path, name)) for name in self.record.get("sources") or ["."]]
         found = set()
         for start in starts:

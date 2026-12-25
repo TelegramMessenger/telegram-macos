@@ -722,9 +722,6 @@ final class DocumentProcessTests: XCTestCase {
         var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
         requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
         requests.append(DocumentRequest(.native(.preparedSVG), data: bytes))
-        #if os(Windows)
-        requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
-        #endif
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             var unsupported = requests
@@ -748,7 +745,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNotNil(html(client, "<p>next</p>"))
     }
 
-    #if os(Linux)
+    #if os(Linux) || os(Windows)
     private static let wallpaper = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red" opacity="0.5"/></svg>"#.utf8)
     private static let wallpaperSize = CGSize(width: 40, height: 80)
 

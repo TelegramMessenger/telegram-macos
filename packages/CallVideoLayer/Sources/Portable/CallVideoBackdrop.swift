@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import CallVideoCore
 import Foundation
 
@@ -87,4 +86,3 @@ enum CallVideoBackdrop {
         }
     }
 }
-#endif

@@ -32,6 +32,20 @@ private struct ComposerAnalyticsScopeState {
     var scopes: [ComposerAnalyticsScopeReference] = []
 }
 
+struct SavedDraft: Equatable {
+    var input = ChatTextInputState(), reply: EngineMessageReplySubject?, post: ChatInterfaceState.ChannelSuggestPost?
+
+    static func == (lhs: SavedDraft, rhs: SavedDraft) -> Bool {
+        lhs.input.inputText == rhs.input.inputText && lhs.input.messageTextEntities() == rhs.input.messageTextEntities() && lhs.reply == rhs.reply && lhs.post == rhs.post
+    }
+}
+
+extension SavedDraft {
+    init(_ state: ChatInterfaceState) {
+        self.init(input: state.inputState, reply: state.replyMessageId, post: state.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
+    }
+}
+
 public struct ChatMediaReplacementRequest {
     fileprivate let id: UUID
     fileprivate let messageId: MessageId
@@ -386,7 +400,8 @@ public final class ChatInteraction {
         }
     }
     private let modifyDisposable:MetaDisposable = MetaDisposable()
-    private var drafts = DraftSaves(stored: ChatTextInputState())
+    private let draftReading = MetaDisposable()
+    private var drafts = DraftSaves(stored: SavedDraft())
     private let recordingSubmissionDisposable = MetaDisposable()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
@@ -473,7 +488,9 @@ public final class ChatInteraction {
         }
         _ = _presentation.swap(newValue)
         if oldValue.interfaceState.timestamp != newValue.interfaceState.timestamp {
-            drafts.didStore(newValue.interfaceState.inputState)
+            drafts.didStore(SavedDraft(newValue.interfaceState))
+        } else if drafts.isTaken, SavedDraft(oldValue.interfaceState) != SavedDraft(newValue.interfaceState) {
+            drafts.isTaken = false
         }
         if savesComposer, let composer = mode.customChatContents as? ChatCustomComposer, oldValue.interfaceState.inputState != newValue.interfaceState.inputState {
             composer.composerInput = newValue.interfaceState.inputState
@@ -1537,15 +1554,35 @@ public final class ChatInteraction {
     
     private var savedInterfaceState: ChatInterfaceState {
         let state = presentation.interfaceState
-        return state.editState == nil ? state.withUpdatedInputState(drafts.draft(field: state.inputState)) : state
+        return state.editState == nil ? state.withUpdatedInputState(drafts.draft(field: SavedDraft(state)).input) : state
     }
 
-    public var hasUnsavedDraft: Bool {
-        hiddenChatsFloor == nil && mode.customChatContents == nil && mode.customChatLink == nil && drafts.isUnsaved(savedInterfaceState.inputState)
+    private var storesDraft: Bool { hiddenChatsFloor == nil && mode.customChatContents == nil && mode.customChatLink == nil }
+
+    public var hasUnsavedDraft: Bool { storesDraft && drafts.isUnsaved(SavedDraft(savedInterfaceState)) }
+
+    public func setSending(_ isSending: Bool) { drafts.isSending = isSending }
+
+    public func didLoadDraft(_ state: ChatInterfaceState?) { drafts.didStore(SavedDraft(state ?? .init())) }
+
+    public func readStoredDraft(scrollState: ChatInterfaceHistoryScrollState? = nil, isFree: @escaping () -> Bool) {
+        guard storesDraft else { return }
+        let threadId = chatLocation.threadId
+        draftReading.set((context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId) |> deliverOnMainQueue).start(next: { [weak self] stored in
+            guard let self, self.storesDraft, self.chatLocation.threadId == threadId, isFree(), !self.isPreparingForwardSend else { return }
+            let state = self.presentation.interfaceState, field = SavedDraft(state), input = stored?.synchronizeableInputState
+            if input == nil, !self.drafts.isTaken, !self.savedInterfaceState.inputState.inputText.isEmpty { return self.saveState(scrollState: scrollState) }
+            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
+            let taken = state.withUpdatedSynchronizeableInputState(input)
+            let own = stored?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }
+            guard SavedDraft(taken) != field else { return }
+            self.update(animated: false) { $0.updatedInterfaceState { _ in taken } }
+            self.drafts.didStore(SavedDraft(taken), isTaken: !taken.inputState.inputText.isEmpty && own?.inputState.inputText != taken.inputState.inputText)
+        }))
     }
 
     public func setSendWindowText(_ text: @escaping () -> ChatTextInputState?) {
-        drafts.sendWindow = text
+        drafts.sendWindow = { text().map { SavedDraft(input: $0) } }
         if savedInterfaceState.inputState.inputText.isEmpty { saveState(false) }
     }
 
@@ -1567,21 +1604,29 @@ public final class ChatInteraction {
         let context = self.context
         let timestamp = Int32(Date().timeIntervalSince1970)
         let interfaceState = savedInterfaceState.withUpdatedTimestamp(timestamp).withUpdatedHistoryScrollState(scrollState)
-        let input = interfaceState.inputState
+        let draft = SavedDraft(interfaceState)
         
         let threadId = chatLocation.threadId
-        var s:Signal<Never, NoError> = deferred { [weak self] in
-            self?.drafts.didStore(input)
+        let store: (SynchronizeableChatInputState?) -> Signal<Never, NoError> = { input in
             let updatedOpaqueData = try? EngineEncoder.encode(interfaceState)
-            return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: updatedOpaqueData, historyScrollMessageIndex: interfaceState.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: interfaceState.synchronizeableInputState))
+            return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: updatedOpaqueData, historyScrollMessageIndex: interfaceState.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: input))
+        }
+        var s:Signal<Never, NoError> = deferred { [weak self] in
+            if let self, self.chatLocation.threadId == threadId { self.drafts.didStore(draft, isTaken: self.drafts.isTaken) }
+            return store(interfaceState.synchronizeableInputState)
         }
 
-        switch drafts.next(input, isEmpty: input.inputText.isEmpty, force: force, now: ProcessInfo.processInfo.systemUptime) {
+        switch drafts.next(draft, isEmpty: draft.input.inputText.isEmpty, force: force, now: ProcessInfo.processInfo.systemUptime) {
         case .nothing: return
         case .cancel: return modifyDisposable.set(nil)
+        case .keep:
+            let kept = draft.input.inputText.isEmpty || drafts.isTaken ? nil : interfaceState.synchronizeableInputState
+            s = context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId) |> mapToSignal { store($0?.synchronizeableInputState ?? kept) }
         case let .save(wait): if wait > 0 { s = s |> delay(wait, queue: Queue.mainQueue()) }
         }
         
+        draftReading.set(nil)
+        modifyDisposable.set(nil)
         let semaphore = DispatchSemaphore(value: 0)
         
         let disposable = s.start(completed: {
@@ -1611,6 +1656,7 @@ public final class ChatInteraction {
         startBotDisposable.dispose()
         requestSessionId.dispose()
         editDisposable.dispose()
+        draftReading.dispose()
         recordingSubmissionPromise.set(.complete())
         update({ _ in
             return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)

@@ -158,7 +158,7 @@ SUITES = [
     {"package": "StatisticsUI", "suite": "StatisticsChartsTests", "submodules": ["packages/Loom"]},
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
-    {"package": "LocalAnimations", "suite": "LocalAnimationsCoreTests", "submodules": [], "platform": "linux", "optimized": False},
+    {"package": "LocalAnimations", "suite": "LocalAnimationsCoreTests", "submodules": [], "optimized": False},
     {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "submodules": []},
     {"package": "InputTextView", "suite": "CaptionTextTests", "submodules": ["packages/Loom"]},
     {"package": "InputTextView", "suite": "MessageSelectionTests", "submodules": ["packages/Loom"]},

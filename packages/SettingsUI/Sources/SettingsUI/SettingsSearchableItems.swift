@@ -29,15 +29,7 @@ private enum SettingsSearchDocument {
 
 public func settingsSearchWordTokens(_ string: String) -> [Value] {
     let text = string.folding(options: .diacriticInsensitive, locale: .current).lowercased() as NSString
-    let tokenizer = CFStringTokenizerCreate(kCFAllocatorDefault, text, CFRangeMake(0, text.length), UInt(kCFStringTokenizerUnitWord), CFLocaleCopyCurrent())
-    var tokens: [Value] = []
-    while CFStringTokenizerAdvanceToNextToken(tokenizer) != [] {
-        let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
-        guard range.location >= 0, range.length != 0 else { continue }
-        let word = text.substring(with: NSRange(location: range.location, length: range.length))
-        tokens.append(.list(word.utf16.map { .int(Int($0)) }))
-    }
-    return tokens
+    return text.searchTokenRanges().map { .list(text.substring(with: $0).utf16.map { .int(Int($0)) }) }
 }
 
 func settingsSearchDisplayTexts<Context: AccountContextProtocol>(_ items: [SettingsSearchableItem<Context>]) -> [(title: String, breadcrumbs: [String])] {

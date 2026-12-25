@@ -176,7 +176,8 @@
   "SettingsUI -> TelegramMedia": "Plays notification sound previews directly without reaching SoundEffects through TelegramMediaUtils.",
   "CCallEngine -> TgVoipWebrtc": "Links tgcalls, whose C++ engine the C call API drives.",
   "CallEngine -> PlatformServices": "Hands decoded call frames out as PlatformVideoFrame.",
-  "CallVideoLayer -> CallEngine": "Turns the frames of a one-to-one call into pictures.",
+  "CallVideoLayer -> CallParts": "The frame of a call as every platform hands it over.",
+  "CallVideoLayer -> LoomNavigation": "The call window off the Mac hosts its pages in the navigation of Loom; Sources/Portable imports it.",
   "TelegramCallsCore -> BroadcastPlayback": "Uses broadcast playback controller for group call streams.",
   "CallSessions -> BroadcastPlayback": "Plays the broadcast parts of a group call.",
   "CallSessions -> HLSPlayback": "Tells the broadcast player which kind of network it is on.",
@@ -363,7 +364,11 @@
   "AuthUI -> TelegramEngineBackend": "Holds the sign-in steps of the engine that the Mac app and the start code of Linux both open",
   "TelegramStart -> AuthUI": "Opens sign-in when no account is signed in, as the app target does on the Mac",
   "TelegramStart -> SettingsUI": "The start code links the screens it opens by id, as the app target does on the Mac",
+  "TelegramStart -> PeerMediaUI": "The start code links the screens it opens by id, as the app target does on the Mac",
+  "TelegramStart -> AvatarEditorUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> TelegramEngineBackend": "Gives the documents the app data of the engine, as the app target does on the Mac",
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it",
-  "NewsRules -> PlatformServices": "Saves liked news posts through the shared settings, which reach the disk on Linux and Windows"
+  "NewsRules -> PlatformServices": "Saves liked news posts through the shared settings, which reach the disk on Linux and Windows",
+  "GalleryPlayerTests -> PlatformMac": "Only for linking: the players find the Mac clock and sample queue by class name, so the test bundle has to carry the provider",
+  "GalleryPlayer -> TelegramMedia": "The gallery players play through ChunkMediaPlayerV2 and make HLS parts with HLSStreaming."
 }

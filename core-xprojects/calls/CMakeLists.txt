@@ -151,7 +151,7 @@ target_compile_definitions(call_parts PRIVATE CALL_PARTS_BUILD)
 target_compile_options(call_parts PRIVATE ${parts_options})
 target_include_directories(call_parts PRIVATE ${parts_loc}/include ${CALLS_OUTPUT}/include)
 target_link_directories(call_parts PRIVATE ${CALLS_OUTPUT}/lib)
-target_link_libraries(call_parts PRIVATE avformat avcodec avutil opus ${parts_libraries})
+target_link_libraries(call_parts PRIVATE avformat avcodec avutil opus vpx openh264 dav1d ${parts_libraries})
 target_link_options(call_parts PRIVATE ${parts_link_options})
 set_target_properties(call_parts PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib RUNTIME_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
 
