@@ -267,14 +267,215 @@ def desktop_runner_path():
     if configured:
         candidate = Path(configured)
         return candidate if candidate.is_file() and os.access(candidate, os.X_OK) else None
-    for candidate in (
-        ROOT / "packages/Loom/Devkit/desktop/.build/release/LoomDesktop",
-        ROOT / "packages/Loom/Devkit/desktop/.build/debug/LoomDesktop",
-    ):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
-    found = shutil.which("LoomDesktop")
-    return Path(found) if found else None
+    names = ("LoomDesktop.exe", "LoomDesktop") if sys.platform == "win32" else ("LoomDesktop",)
+    for build in ("release", "debug"):
+        for name in names:
+            candidate = ROOT / "packages/Loom/Devkit/desktop/.build" / build / name
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+    for name in names:
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+    return None
+
+
+def desktop_strings_args(root=None):
+    strings = (root or ROOT) / "Telegram-Mac/en.lproj/Localizable.strings"
+    return ["--strings", strings] if strings.is_file() else []
+
+
+_TOKEN_DEFAULTS = {
+    "pageInset": 20, "rowInset": 14, "headerInset": 34, "sectionGap": 20,
+    "listRowHeight": 40, "cardCornerRadius": 20, "pickerRowHeight": 42,
+    "pickerRowPhoto": 32, "pickerRowInset": 10, "menuIconGap": 6,
+    "tooltipPadH": 12, "tooltipPadV": 6, "profileCardWidth": 674,
+    "profileCardRadius": 26,
+}
+_FIXED_TOKENS = {
+    "tooltipGap": 4, "tooltipEdge": 10, "modalHeaderHeight": 56, "modalFooterHeight": 60,
+    "alertWidth": 280, "alertOptionsWidth": 350, "profileValueLeading": 14,
+    "profileValueSize": 0, "profileColoredBody": 1, "profileCompactHeader": 0,
+    "profileAvatarSize": 120, "profileMediaList": 0, "profileFieldLayout": 0,
+    "profileGiftGlass": 1, "walletCardFlight": 0, "giftDetailWidth": 0,
+    "modalCloseTrailing": 0, "toastMeasureInWindow": 0, "chatStackBack": 0,
+    "messageMenuLayout": 0, "compactPlayer": 0, "chatDateCalendar": 0,
+    "datePillFullWidth": 0, "folderSettingsLayout": 0, "proxySettingsLayout": 0,
+    "languagePackLayout": 0, "accountInfoLayout": 0, "dataStorageLayout": 0,
+    "notificationSettingsLayout": 0, "mediaSendDialog": 0,
+}
+
+
+def _assemble_desktop_prelude(source_file):
+    core = source_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+    families_dir = source_file.parent / "families"
+    if "//@family " not in core and families_dir.is_dir():
+        parts = [core]
+        for family in sorted(families_dir.glob("*.loom")):
+            parts.append(f"//@family {family.stem}\n" + family.read_text(encoding="utf-8").replace("\r\n", "\n"))
+        core = "\n".join(parts)
+    if "{{barFadeColors}}" in core or "{{barFadeStops}}" in core:
+        alphas = [0.6 * (1.0 - (i / 32.0) ** 3 * ((i / 32.0) * ((i / 32.0) * 6.0 - 15.0) + 10.0)) for i in range(33)]
+        colors = "[" + ", ".join(f"color(.background, opacity: {a})" for a in [0.6, *alphas]) + "]"
+        stops = "[0.0, " + ", ".join(str(0.4 + 0.6 * i / 32.0) for i in range(33)) + "]"
+        core = core.replace("{{barFadeColors}}", colors).replace("{{barFadeStops}}", stops)
+    return core
+
+
+def _style_desktop_prelude(text, tokens):
+    if not tokens:
+        return text
+    density = min(125, max(80, tokens.get("density", 100)))
+    for name, default in {**_TOKEN_DEFAULTS, **_FIXED_TOKENS}.items():
+        adjusted = tokens.get(name, (default * density + 50) // 100) if name in _TOKEN_DEFAULTS else tokens.get(name, default)
+        if adjusted != default:
+            text = text.replace(f"let {name} = {default}\n", f"let {name} = {adjusted}\n")
+    if "infoInset" in tokens:
+        text = text.replace("let infoInset = pageInset\n", f"let infoInset = {tokens['infoInset']}\n")
+    return text
+
+
+def _replace_component(text, name, replacement):
+    match = re.search(rf"^[ \t]*component\s+{re.escape(name)}\s*\(", text, re.MULTILINE)
+    if match is None:
+        return text.rstrip("\n") + "\n\n" + replacement.strip() + "\n"
+    index = match.start()
+    length = len(text)
+    depth = 0
+    seen_brace = False
+    while index < length:
+        ch = text[index]
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            index = length if end < 0 else end + 1
+            continue
+        if text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            index = length if end < 0 else end + 2
+            continue
+        if ch == '"':
+            if text.startswith('"""', index):
+                end = text.find('"""', index + 3)
+                index = length if end < 0 else end + 3
+            else:
+                index += 1
+                while index < length and text[index] not in '"\n':
+                    index += 2 if text[index] == "\\" else 1
+                index += 1
+            continue
+        if ch == "{":
+            depth += 1
+            seen_brace = True
+        elif ch == "}":
+            depth -= 1
+            if seen_brace and depth == 0:
+                end = index + 1
+                if end < length and text[end] == "\n":
+                    end += 1
+                return text[:match.start()] + replacement.rstrip("\n") + "\n" + text[end:]
+        index += 1
+    return text.rstrip("\n") + "\n\n" + replacement.strip() + "\n"
+
+
+def _read_desktop_skin_layer(folder):
+    if (folder / "skin.json").is_file():
+        pkg = json.loads((folder / "skin.json").read_text(encoding="utf-8"))
+        if not isinstance(pkg, dict):
+            raise ValueError(f"{folder / 'skin.json'}: expected a JSON object")
+    else:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError(f"{folder / 'manifest.json'}: expected a JSON object")
+        pkg = {"manifest": manifest}
+        if (folder / "style.json").is_file():
+            style = json.loads((folder / "style.json").read_text(encoding="utf-8"))
+            if isinstance(style, dict):
+                pkg["style"] = style
+    components = dict(pkg.get("components") or {}) if isinstance(pkg.get("components"), dict) else {}
+    components_dir = folder / "components"
+    if components_dir.is_dir():
+        for path in sorted(components_dir.glob("*.loom")):
+            if not path.name.endswith((".test.loom", ".mock.loom")):
+                components[path.stem] = path.read_text(encoding="utf-8")
+    if components:
+        pkg["components"] = components
+    return pkg
+
+
+def _desktop_skin_chain(skin_folder):
+    layers = []
+    seen = set()
+    current = skin_folder
+    while current is not None:
+        if len(layers) >= 10:
+            raise ValueError(f"extends chain of {skin_folder.name} is longer than 10")
+        if not is_skin(current):
+            raise ValueError(f"missing parent skin {current.name}")
+        pkg = _read_desktop_skin_layer(current)
+        manifest = pkg.get("manifest") if isinstance(pkg.get("manifest"), dict) else None
+        skin_id = manifest.get("id") if manifest else None
+        if not isinstance(skin_id, str) or not skin_id:
+            raise ValueError(f"{current}: missing manifest id")
+        if skin_id in seen:
+            raise ValueError(f"extends chain of {skin_folder.name} has a cycle at {skin_id}")
+        seen.add(skin_id)
+        layers.insert(0, (skin_id, pkg))
+        parent = manifest.get("extends")
+        current = (current.parent / parent) if isinstance(parent, str) and parent else None
+    return layers
+
+
+def export_desktop_profiles(skin, screens, scratch, root=None):
+    base_root = root or ROOT
+    skin_folder = base_root / "skins" / skin
+    if not is_skin(skin_folder):
+        return [f"{skin}: no skins/{skin}/manifest.json"], {}, None
+    try:
+        layers = _desktop_skin_chain(skin_folder)
+    except (OSError, ValueError) as error:
+        return [f"{skin}: {error}"], {}, None
+    contracts_path = base_root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
+    registry = contracts.read_contracts(contracts_path) if contracts_path.is_file() else {}
+    tokens = {}
+    for _, pkg in layers:
+        layer_tokens = (pkg.get("style") or {}).get("tokens")
+        if isinstance(layer_tokens, dict):
+            for key, value in layer_tokens.items():
+                if isinstance(value, int) and not isinstance(value, bool):
+                    tokens[key] = value
+    prelude_path = base_root / coverage["PRELUDE"]
+    if not prelude_path.is_file():
+        return [f"{skin}: missing prelude {coverage['PRELUDE']}"], {}, None
+    base_text = _style_desktop_prelude(_assemble_desktop_prelude(prelude_path), tokens)
+
+    def build_profile(protected_only):
+        text = base_text
+        for _, pkg in layers:
+            for name, source in sorted((pkg.get("components") or {}).items()):
+                entry = registry.get(name)
+                if entry is not None:
+                    if protected_only and entry.get("protected", False):
+                        continue
+                    target = entry.get("component", name)
+                    if target != name:
+                        source = re.sub(rf"^\s*component\s+{re.escape(name)}\b", f"component {target}", source, count=1)
+                else:
+                    target = name
+                text = _replace_component(text, target, source)
+        return text
+
+    folder = Path(scratch) / ("previous" if root else "current") / skin
+    folder.mkdir(parents=True, exist_ok=True)
+    profiles = {}
+    for file in screens:
+        protected = is_protected(file.stem)
+        if protected in profiles:
+            continue
+        profile_dir = folder / ("protected" if protected else "ordinary")
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        (profile_dir / "prelude.loom").write_text(build_profile(protected), encoding="utf-8")
+        profiles[protected] = profile_dir
+    return [], {"chain": [skin_id for skin_id, _ in layers]}, profiles
 
 
 def desktop_prelude(file, profiles, root=None):
@@ -372,7 +573,7 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             png = folder / f"{stem}.png"
             sidecar = png.with_suffix(".png.json")
             code, output = run(
-                [runner, file, "--shot", png, "--tree", sidecar, "--theme", desktop_theme_arg(theme, root), "--prelude", prelude, *scenario_args],
+                [runner, file, "--shot", png, "--tree", sidecar, "--theme", desktop_theme_arg(theme, root), "--prelude", prelude, *desktop_strings_args(root), *scenario_args],
                 env,
             )
             if code:
@@ -381,6 +582,8 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
             if not png.is_file() or png.stat().st_size == 0:
                 failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty image {png.name}")
                 continue
+            if not sidecar.is_file() or sidecar.stat().st_size == 0:
+                failures.append(f"{skin}/{screen}: LoomDesktop --shot produced missing or empty tree {sidecar.name}")
             if issues is not None:
                 png.with_suffix(".png.layout").write_text(json.dumps(filter_theme_issues(issues, theme)))
     return failures
@@ -393,7 +596,7 @@ def check_test(file, skin, out, profiles):
             return [f"{skin}/{file.stem}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"], {}
         env = desktop_environment(skin, file.stem)
         prelude = desktop_prelude(file, profiles)
-        code, output = run([runner, "--test", file, "--prelude", prelude], env)
+        code, output = run([runner, "--test", file, "--prelude", prelude, *desktop_strings_args()], env)
         return ([f"{skin}/{file.stem}: LoomDesktop test failed\n{output.strip()[-800:]}"] if code else []), {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
@@ -470,7 +673,8 @@ def check_shots(file, skin, out, profiles, reference=None):
                     old_issues = []
                     print(label + " new since Git reference")
                 else:
-                    old_issues = json.loads(old.with_suffix(".png.layout").read_text())
+                    old_layout = old.with_suffix(".png.layout")
+                    old_issues = json.loads(old_layout.read_text()) if old_layout.exists() else []
                     digest_before = hashlib.sha256(old.read_bytes()).hexdigest()
                     if digest_before != digest:
                         previous_tree = old.with_suffix(".png.json")
@@ -501,7 +705,7 @@ def prepare(skin, screens, scratch):
         problems = runpy.run_path(str(ROOT / "skins/pack.py"))["test_contracts"]()
         return problems, {}, None if problems else {}
     if use_desktop_runner() and not os.environ.get("LOOM_BIN"):
-        return [f"{skin}: named skins require LOOM_BIN profile export, which is not yet supported in LoomDesktop mode (use builtin skin)"], {}, None
+        return export_desktop_profiles(skin, screens, scratch)
     problems, report = compose(skin)
     if problems:
         return problems, report, None
@@ -537,7 +741,10 @@ def prepare_pair(skin, screens, scratch, reference):
     if skin != "builtin":
         if not is_skin(reference / "skins" / skin):
             return problems, report, profiles, None
-        errors, _, before = export_profiles(skin, screens, scratch, {}, reference)
+        if use_desktop_runner() and not os.environ.get("LOOM_BIN"):
+            errors, _, before = export_desktop_profiles(skin, screens, scratch, reference)
+        else:
+            errors, _, before = export_profiles(skin, screens, scratch, {}, reference)
         if errors:
             return ["Git reference " + error for error in errors], report, None, None
     return problems, report, profiles, (reference, before)
@@ -568,12 +775,104 @@ def explain_pixels(before, after):
     return explain_trees([tree_cache(before), tree_cache(after)])
 
 
+def _read_tree_rows(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, list):
+        return [row for row in data if isinstance(row, dict)]
+    if isinstance(data, dict) and isinstance(data.get("elements"), list):
+        return [row for row in data["elements"] if isinstance(row, dict)]
+    raise ValueError("Expected an element tree")
+
+
+def diff_tree_rows(before, after, limit=80):
+    def keyed(rows):
+        seen = {}
+        result = []
+        for index, row in enumerate(rows):
+            path = row.get("path") if isinstance(row.get("path"), str) else f"@{index}"
+            element_id = row.get("id")
+            key = element_id if isinstance(element_id, str) else (row.get("kind") if isinstance(row.get("kind"), str) else "") + path
+            count = seen.get(key, 0)
+            seen[key] = count + 1
+            result.append((key if count == 0 else f"{key}[{count}]", row))
+        return result
+
+    old = keyed(before)
+    new = keyed(after)
+    remaining = {}
+    for key, row in old:
+        remaining.setdefault(key, row)
+    changes = []
+
+    def add(change):
+        if len(changes) < limit:
+            changes.append(change)
+        elif changes:
+            changes[-1]["more"] = True
+
+    def numbers(value):
+        if not isinstance(value, list) or len(value) != 4:
+            return None
+        if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            return value
+        return None
+
+    for key, row in new:
+        prior = remaining.pop(key, None)
+        if prior is None:
+            add({"element": key, "added": row.get("frame", [])})
+            continue
+        change = {"element": key}
+        a_frame = numbers(prior.get("frame"))
+        b_frame = numbers(row.get("frame"))
+        if a_frame is not None and b_frame is not None:
+            if a_frame[0] != b_frame[0] or a_frame[1] != b_frame[1]:
+                change["moved"] = [a_frame[:2], b_frame[:2]]
+            if a_frame[2] != b_frame[2] or a_frame[3] != b_frame[3]:
+                change["resized"] = [a_frame[2:], b_frame[2:]]
+        for prop in ("kind", "visible", "text", "label", "role"):
+            a_val = prior.get(prop)
+            b_val = row.get(prop)
+            if a_val != b_val or type(a_val) is not type(b_val):
+                change[prop] = [a_val, b_val]
+        a_style = prior.get("style") if isinstance(prior.get("style"), dict) else {}
+        b_style = row.get("style") if isinstance(row.get("style"), dict) else {}
+        colors = {}
+        for style_key in sorted(set(a_style) | set(b_style)):
+            if style_key.endswith("From"):
+                continue
+            x = a_style.get(style_key)
+            y = b_style.get(style_key)
+            if x == y and type(x) is type(y):
+                continue
+            if style_key in ("foreground", "tint", "background", "borderColor"):
+                colors[style_key] = [x, y]
+            else:
+                change[style_key] = [x, y]
+        if colors:
+            change["recolored"] = colors
+        if len(change) > 1:
+            add(change)
+    for key, row in old:
+        if key in remaining:
+            add({"element": key, "removed": row.get("frame", [])})
+    if (before and before[-1].get("more") is True) or (after and after[-1].get("more") is True):
+        add({"incomplete": True})
+    return changes
+
+
 def explain_trees(paths):
     if not all(path.exists() for path in paths):
         return " (semantic baseline unavailable)"
     loom_bin = os.environ.get("LOOM_BIN")
     if not loom_bin:
-        return " (semantic diff unavailable without LOOM_BIN)"
+        try:
+            changes = diff_tree_rows(_read_tree_rows(paths[0]), _read_tree_rows(paths[1]))
+        except (OSError, ValueError):
+            return " (tree comparison failed)"
+        if not changes:
+            return " (pixels only, check rasterization or untracked drawing)"
+        return " " + json.dumps(changes[:8], separators=(",", ":"), sort_keys=True)
     code, output = run([loom_bin, "diff", *paths, "--json"], dict(os.environ, LOOM_DEVELOPER_CLI="1"))
     if code:
         return " (tree comparison failed)"

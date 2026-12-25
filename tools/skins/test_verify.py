@@ -441,32 +441,109 @@ Text(title).onTap { emit("Separator()") }''')
             theme = command[command.index("--theme") + 1]
             if theme.endswith(":Day"):
                 Path(command[command.index("--shot") + 1]).write_bytes(b"png")
+                Path(command[command.index("--tree") + 1]).write_text("[]")
             return 0, ""
 
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_missing_night):
             missing_problems, _ = verify.check_shots(screen, "builtin", None, {})
         self.assertTrue(any("missing or empty image plain-default-dark.png" in p for p in missing_problems), missing_problems)
 
+        def run_missing_tree(command, env):
+            if "--validate" in command:
+                return 0, "[]"
+            Path(command[command.index("--shot") + 1]).write_bytes(b"png")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_missing_tree):
+            tree_problems, _ = verify.check_shots(screen, "builtin", None, {})
+        self.assertTrue(any("missing or empty tree plain-default.png.json" in p for p in tree_problems), tree_problems)
+
         def run_unreadable_validate(command, env):
             if "--validate" in command:
                 return 0, "[warning] GPU fallback active\nnot json"
             Path(command[command.index("--shot") + 1]).write_bytes(b"png")
+            Path(command[command.index("--tree") + 1]).write_text("[]")
             return 0, ""
 
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run_unreadable_validate):
             unreadable_problems, _ = verify.check_shots(screen, "builtin", None, {})
         self.assertTrue(any("unreadable output" in p for p in unreadable_problems), unreadable_problems)
 
-    def test_desktop_runner_named_skin_without_loom_bin_reports_clearly(self):
+    def test_desktop_runner_named_skin_composes_profiles_and_compares_base(self):
         screen = self.screen("plain", "Page()")
         screen.with_suffix(".test.loom").touch()
+        base_skin = self.root / "skins/base"
+        (base_skin / "components").mkdir(parents=True)
+        (base_skin / "manifest.json").write_text(json.dumps({"id": "base"}))
+        (base_skin / "components/Label.loom").write_text('component Label(text) { Text("base") }\n')
+        child_skin = self.root / "skins/tdesktop"
+        (child_skin / "components").mkdir(parents=True)
+        (child_skin / "manifest.json").write_text(json.dumps({"id": "tdesktop", "extends": "base"}))
+        (child_skin / "components/Label.loom").write_text('component Label(text) { Text("tdesktop") }\n')
+        strings = self.root / "Telegram-Mac/en.lproj/Localizable.strings"
+        strings.parent.mkdir(parents=True, exist_ok=True)
+        strings.write_text('"ok" = "OK";\n')
+
         runner = self.fake_desktop_runner()
+        seen_preludes = []
+        seen_commands = []
+
+        def run_named(command, env):
+            seen_commands.append(command)
+            prelude_path = Path(command[command.index("--prelude") + 1])
+            seen_preludes.append(prelude_path.read_text(encoding="utf-8"))
+            return 0, "ok"
+
         env = dict(os.environ, LOOM_DESKTOP_BIN=str(runner))
         env.pop("LOOM_BIN", None)
-        with patch.dict(os.environ, env, clear=True):
+        with patch.dict(os.environ, env, clear=True), patch.object(verify, "run", side_effect=run_named):
             results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",)})
-        self.assertEqual(len(results["tdesktop"]), 1)
-        self.assertIn("named skins require LOOM_BIN", results["tdesktop"][0])
+        self.assertEqual(results["tdesktop"], [])
+        self.assertEqual(len(seen_preludes), 1)
+        self.assertIn('Text("tdesktop")', seen_preludes[0])
+        self.assertNotIn('Text("base")', seen_preludes[0])
+        self.assertIn("--strings", seen_commands[0])
+
+        # Missing parent skin is reported cleanly.
+        (child_skin / "manifest.json").write_text(json.dumps({"id": "tdesktop", "extends": "missing-parent"}))
+        with patch.dict(os.environ, env, clear=True):
+            bad_results = verify.verify_all(["tdesktop"], False, None, {screen: ("Label",)})
+        self.assertTrue(any("missing parent skin" in p for p in bad_results["tdesktop"]), bad_results["tdesktop"])
+
+    def test_explain_trees_computes_semantic_diff_without_loom_bin(self):
+        before = self.root / "before.png.json"
+        after = self.root / "after.png.json"
+        before.write_text(json.dumps([
+            {"id": "title", "kind": "text", "frame": [10, 20, 100, 24], "text": "Old", "style": {"foreground": "#111111"}},
+            {"id": "gone", "kind": "rect", "frame": [0, 0, 10, 10]},
+        ]))
+        after.write_text(json.dumps([
+            {"id": "title", "kind": "text", "frame": [12, 20, 120, 24], "text": "New", "style": {"foreground": "#222222"}},
+            {"id": "added", "kind": "rect", "frame": [5, 5, 15, 15]},
+        ]))
+        env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
+        with patch.dict(os.environ, env, clear=True):
+            summary = verify.explain_trees([before, after])
+            same_summary = verify.explain_trees([before, before])
+        changes = json.loads(summary.strip())
+        by_element = {c["element"]: c for c in changes}
+        self.assertEqual(by_element["title"]["moved"], [[10, 20], [12, 20]])
+        self.assertEqual(by_element["title"]["resized"], [[100, 24], [120, 24]])
+        self.assertEqual(by_element["title"]["text"], ["Old", "New"])
+        self.assertEqual(by_element["title"]["recolored"], {"foreground": ["#111111", "#222222"]})
+        self.assertEqual(by_element["added"]["added"], [5, 5, 15, 15])
+        self.assertEqual(by_element["gone"]["removed"], [0, 0, 10, 10])
+        self.assertIn("pixels only", same_summary)
+
+    def test_desktop_runner_discovers_windows_executable(self):
+        exe = self.root / "LoomDesktop.exe"
+        exe.write_text("stub")
+        exe.chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if k != "LOOM_DESKTOP_BIN"}
+        with patch.dict(os.environ, env, clear=True), patch("sys.platform", "win32"), patch(
+            "shutil.which", side_effect=lambda name: str(exe) if name == "LoomDesktop.exe" else None
+        ):
+            self.assertEqual(verify.desktop_runner_path(), exe)
 
     def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
         loom_screen = self.screen("peerinfo.contact", "Page()")
