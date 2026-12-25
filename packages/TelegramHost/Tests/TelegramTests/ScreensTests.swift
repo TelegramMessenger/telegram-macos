@@ -158,6 +158,14 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    func testAPageDoesNotCallTheComputerAMac() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let page = try page("--sample", folder.path, "--open", "hiddenchats.about", shows: "Only on This Computer")
+        XCTAssertEqual(page.filter { $0.contains("Mac") }, [])
+    }
+
     func testARowOpensItsPageOrSaysThatThePageIsNotInTheProgram() throws {
         let missing: Set = ["An error occurred. Please try again later.", "Saved Messages"]
         for (row, expected) in [("clearCache", ["Storage Usage", "MAXIMUM CACHE SIZE"] as Set), ("changePhoneNumber", missing), ("setPasscode", missing)] {
