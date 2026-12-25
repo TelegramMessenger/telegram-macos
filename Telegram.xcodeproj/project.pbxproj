@@ -662,7 +662,6 @@
 		E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
 		6826413903BCC0373C2104AA /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
 		3B2D64C42967244B82FE206B /* DatabaseKeyRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */; };
-		CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */; };
 		55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */; };
 		4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */; };
 		C0DEBACC1000000000000001 /* AccountResetSupport in Frameworks */ = {isa = PBXBuildFile; productRef = C0DEBACC1000000000000003 /* AccountResetSupport */; };
@@ -1634,7 +1633,6 @@
 		9F7B741022296FD7006610E4 /* SharedNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedNotificationManager.swift; sourceTree = "<group>"; };
 		726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountManagerSetup.swift; sourceTree = "<group>"; };
 		1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DatabaseKeyRotation.swift; sourceTree = "<group>"; };
-		20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ColdStartStrings.swift; sourceTree = "<group>"; };
 		9F7D422922240403007B68BB /* AccountContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountContext.swift; sourceTree = "<group>"; };
 		1F23E8BB864BDAF5DC25E351 /* AccountContext+UIActions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AccountContext+UIActions.swift"; sourceTree = "<group>"; };
 		E41694621D15F7EA8DE34EC3 /* DockControl.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DockControl.swift; sourceTree = "<group>"; };
@@ -2877,7 +2875,6 @@
 				9581701332EEE28922DCF4AF /* Dock.swift */,
 				726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */,
 				1831E0E490D7F5382369C6ED /* DatabaseKeyRotation.swift */,
-				20C3CFEC0110546E4A4109F0 /* ColdStartStrings.swift */,
 				E64BED76F5F0416925F8157C /* AccountContextConformance.swift */,
 				9F7D422B222415C9007B68BB /* SharedAccountContext.swift */,
 				27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */,
@@ -5076,7 +5073,6 @@
 				4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				55E96F0E2B7226118561B014 /* DatabaseKeyRotation.swift in Sources */,
-				CC11FAB07FF8D44C77390F52 /* ColdStartStrings.swift in Sources */,
 				A9BDB73AA29A9BFA116FCA8A /* FeatureNavigationHooksInstall.swift in Sources */,
 				0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */,
 				BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */,

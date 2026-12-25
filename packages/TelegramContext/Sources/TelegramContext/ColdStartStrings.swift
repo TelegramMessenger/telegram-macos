@@ -1,12 +1,13 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 
-struct LaunchLocalization {
+public struct LaunchLocalization {
     private let entry: PreferencesEntry?
-    let settings: LocalizationSettings?
+    public let settings: LocalizationSettings?
 
-    init(_ entry: PreferencesEntry?) {
+    public init(_ entry: PreferencesEntry?) {
         self.settings = entry?.get(LocalizationSettings.self)
         self.entry = settings == nil ? nil : entry
     }
@@ -22,6 +23,14 @@ struct LaunchLocalization {
 struct LocalizationEntryFingerprint: Equatable {
     let count: Int
     let hash: Int
+}
+
+extension LocalizationEntryFingerprint {
+    init(_ entry: PreferencesEntry) {
+        var hasher = Hasher()
+        hasher.combine(entry.data)
+        self.init(count: entry.data.count, hash: hasher.finalize())
+    }
 }
 
 final class AppliedLocalization {
@@ -214,23 +223,7 @@ struct ColdStartStrings: Codable, Equatable {
     }
 
     private static func storedData(at url: URL) -> Data? {
-        let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else {
-            return nil
-        }
-        defer { close(descriptor) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size > 0, info.st_size <= maxFileSize else {
-            return nil
-        }
-        if #available(macOS 10.15.4, *) {
-            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-            guard let data = try? handle.read(upToCount: Int(info.st_size)), data.count == info.st_size else {
-                return nil
-            }
-            return data
-        }
-        return try? Data(contentsOf: url)
+        Platform.current.regularFiles.readFile(url, maximumBytes: maxFileSize).map { Data($0.bytes) }
     }
 
     static func load(from directory: URL) -> ColdStartStrings? {
@@ -260,9 +253,8 @@ struct ColdStartStrings: Codable, Equatable {
     }
 
     static func remove(from directory: URL) {
-        let path = fileURL(in: directory).path
-        if unlink(path) != 0 && errno != ENOENT {
-            try? FileManager.default.removeItem(atPath: path)
-        }
+        try? FileManager.default.removeItem(at: fileURL(in: directory))
     }
+
+    static let englishLocalizationSettings = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: Localization(version: 0, entries: []), customPluralizationCode: nil), secondaryComponent: nil)
 }

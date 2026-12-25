@@ -1,5 +1,9 @@
 import Foundation
 import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+@testable import TelegramStart
 import TelegramUtils
 import XCTest
 
@@ -146,6 +150,22 @@ final class ScreensTests: XCTestCase {
     func testWithoutAnAccountTheSignInIsShownAndLeadsToThePhoneNumber() throws {
         XCTAssertTrue(try page(shows: "Log in to Telegram by QR Code").contains("Log in by phone number"))
         XCTAssertFalse(try page("--tap", "cancel", "--wait", "3", shows: "Log in by QR Code").contains("Log in by phone number"))
+    }
+
+    func testTheStoredLanguageIsShownAtTheStart() throws {
+        let title = "Вход по QR-коду", stored = expectation(description: "The language is stored"), root = folder.appendingPathComponent("root")
+        let texts = Localization(version: 1, entries: [.string(key: "Login.QR.Title", value: title)])
+        let language = LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "ru", localizedName: "Русский", localization: texts, customPluralizationCode: nil), secondaryComponent: nil)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        initializeAccountManagement()
+        do {
+            let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
+                                                                       accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}),
+                                                                       encryptionParameters: try DatabaseKey.open(in: root, secrets: Platform.current.secrets) { _ in }.encryption)
+            _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(language) } }.start(completed: { stored.fulfill() })
+            wait(for: [stored], timeout: 10)
+        }
+        XCTAssertTrue(try page(shows: title).contains("Log in by phone number"))
     }
 
     func testAnOpenedAccountShowsItsSettings() throws {

@@ -29,6 +29,7 @@ public final class TelegramStart {
     private let openLinks: ([String]) -> Void = { _ in }
     private let folder: URL
     private let warn: (String) -> Void
+    private let language: AppLanguage
     private let shared: StartShared
     private let navigation: LoomNavigationHost
     private let libraries: StartLibraries
@@ -48,6 +49,7 @@ public final class TelegramStart {
         self.folder = folder
         self.warn = warn
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
+        language = AppLanguage(in: folder)
         shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, warn: warn)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         window = PortableWindow(size: size)
@@ -70,6 +72,7 @@ public final class TelegramStart {
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
         shared.observeSettings()
+        subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark)
         if !links.isEmpty { openLinks(links) }
     }
