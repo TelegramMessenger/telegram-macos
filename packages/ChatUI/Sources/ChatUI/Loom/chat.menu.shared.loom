@@ -1,0 +1,38 @@
+export func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
+export func danger(title, icon, id) = ["title": title, "icon": icon, "id": id, "destructive": true]
+export func toggle(on, onTitle, onIcon, offTitle, offIcon, id) = on ? entry(onTitle, onIcon, id) : entry(offTitle, offIcon, id)
+export func separator() = ["separator": true]
+export func present(list) = filter(list, item => item != nil)
+export func groups(lists) = reduce(filter(lists, list => count(list) > 0), [],
+    (out, list) => count(out) == 0 ? list : out + [separator()] + list)
+
+export func forwardPlan(recentIn, favoriteIn, dialogsIn) {
+    let recent = slice(recentIn, 0, 5)
+    let recentIds = map(recent, p => p.id)
+    let favorite = slice(filter(favoriteIn, p => !contains(recentIds, p.id)), 0, 5)
+    let excluded = recentIds + map(favorite, p => p.id)
+    let dialogs = slice(filter(reverse(dialogsIn), p => !contains(excluded, p.id)), 0, 5)
+    return (count(recent) + count(favorite) + count(dialogs) > 0 ? [["sep": true]] : [])
+        + map(filter(recent, p => !p.secret), p => ["peer": p])
+        + (count(recent) > 0 ? [["sep": true]] : [])
+        + map(favorite, p => ["peer": p])
+        + (count(recent) + count(favorite) > 0 && count(dialogs) > 0 ? [["sep": true]] : [])
+        + map(filter(dialogs, p => !p.secret), p => ["peer": p])
+}
+
+export func fileMediaSpecs(gifState, hasStickerSet, stickerSaved, ringtoneState, canSave) = present([
+    gifState == "saved" ? ["action": "removeGif", "id": "removeGif", "title": l10n("Message.Context.RemoveGif"), "icon": "menu_remove_gif"] : nil,
+    gifState == "unsaved" ? ["action": "addGif", "id": "saveGif", "title": l10n("Message.Context.SaveGif"), "icon": "menu_add_gif"] : nil,
+    hasStickerSet ? ["action": "stickerSet", "id": "stickerSet", "title": l10n("Context.ViewStickerSet"), "icon": "menu_view_sticker_set"] : nil,
+    stickerSaved == nil ? nil : stickerSaved
+        ? ["action": "removeSticker", "id": "faveSticker", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites"]
+        : ["action": "addSticker", "id": "faveSticker", "title": l10n("Chat.Context.AddFavoriteSticker"), "icon": "menu_add_to_favorites"],
+    ringtoneState == "remove" ? ["action": "removeRingtone", "id": "ringtone", "title": l10n("Chat.Context.SaveRingtone.Remove"), "icon": "menu_note_slash", "success": l10n("Chat.Context.SaveRingtone.RemoveSuccess")] : nil,
+    ringtoneState == "add" ? ["action": "addRingtone", "id": "ringtone", "title": l10n("Chat.Context.SaveRingtone.Add"), "icon": "menu_note_download", "success": l10n("Chat.Context.SaveRingtone.AddSuccess")] : nil,
+    canSave ? ["action": "saveFile", "id": "saveFile", "title": l10n("Chat.Context.SaveMedia"), "icon": "menu_save_as"] : nil
+])
+
+export func imageMediaSpecs(complete) = present([
+    complete ? ["action": "copyImage", "id": "copyMedia", "title": l10n("Chat.Context.CopyMedia"), "icon": "menu_copy_media", "key": "⌘C"] : nil,
+    ["action": "saveImage", "id": "saveImage", "title": l10n("Chat.Context.SaveMedia"), "icon": "menu_save_as", "key": "⌘S"]
+])
