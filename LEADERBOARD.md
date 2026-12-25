@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@Jevga22](https://github.com/Jevga22) | 2741 | Legend | 64 | 25 | 57 |
 | 12 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2687 | Legend | 162 | 41 | 452 |
 | 13 | [@amrual](https://github.com/amrual) | 2682 | Legend | 45 | 12 | 1089 |
-| 14 | [@adirov](https://github.com/adirov) | 2607 | Legend | 39 | 23 | 328 |
+| 14 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
 | 15 | [@scarexx](https://github.com/scarexx) | 2446 | Legend | 82 | 25 | 154 |
 | 16 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2206 | Legend | 115 | 6 | 116 |
