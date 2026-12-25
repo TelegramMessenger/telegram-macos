@@ -58,10 +58,21 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(ChatPreviewParagraph.prepare(TelegramTextLayout(string("plain words"), width: 260)).layout).actions.isEmpty)
     }
 
+    private final class PointerHost: DesktopInputHost {
+        let currentEvent: DesktopInputEvent? = nil, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil
+        let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, idleTime: TimeInterval = 0
+        let keyboardSelectionDidChange = Notification.Name("ChatPreviewParagraphActionTests.keyboardSelection")
+        func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
+    }
+
     func testDateActionOpensItsMenuOverTheDate() throws {
         let data = TextViewFormattedDateData(text: "Dec 13", date: 1_800_000_000, menuPick: { _ in }), label = dateLabel(data), paragraph = ChatPreviewParagraph()
         let window = shown(label, in: paragraph), view = paragraph.view
         defer { window.close() }
+        // the menu is opened with a pointer event of the platform: the headless platform makes none, the desktop input of the app does
+        let platform = Platform.current
+        if platform.input.pointerEvent(.mouseDown, at: .zero, in: window) == nil { Platform.install(Platform.headless(input: DesktopInput(host: PointerHost()))) }
+        defer { Platform.install(platform) }
         var menus: [(date: TextViewFormattedDateData, point: CGPoint)] = []
         paragraph.presentDateMenu = { menus.append(($0, $2.convert($1.locationInWindow, from: nil))) }
         let rect = try XCTUnwrap(label.rects(of: NSRange(location: 8, length: 6)).first), body = view.rect(of: try XCTUnwrap(view.element(id: "body-ink")))

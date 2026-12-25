@@ -102,13 +102,15 @@ extension ChatHistoryMediaModeTests {
 
         func click(_ local: CGPoint) {
             let point = rootPoint(local)
+            var taken = false
             for kind in [PlatformEventKind.mouseDown, .mouseUp] {
                 let event = window.mouseEvent(kind, at: root.convert(point, to: nil))
-                if list.handleNative(event) { continue }
+                if list.handleNative(event) { taken = taken || kind == .mouseDown; continue }
                 #if canImport(AppKit)
                 if kind == .mouseDown { root.mouseDown(with: event.native()!) } else { root.mouseUp(with: event.native()!) }
                 #else
-                if kind == .mouseUp { root.click(at: point) }
+                // a view that never saw the press takes no click on the release (the Mac's mouseUp does nothing then)
+                if kind == .mouseUp, !taken { root.click(at: point) }
                 #endif
             }
         }
