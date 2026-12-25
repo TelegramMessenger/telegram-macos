@@ -1,6 +1,8 @@
 import LoomCore
 import LoomUI
+#if canImport(MetalEngine)
 import MetalEngine
+#endif
 
 public final class PictureCallVideo {
     private let content = SimpleLayer()
