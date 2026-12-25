@@ -1,0 +1,61 @@
+test "a typed code finds its country" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "🇩🇪", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "KZ", "flag": "🇰🇿", "name": "Kazakhstan", "sortName": "kazakhstan", "englishName": "Kazakhstan", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]],
+        ["id": "RU", "flag": "🇷🇺", "name": "Russia", "sortName": "russia", "englishName": "Russia", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(state("country").id == "DE" && state("code") == "+49")
+    set(code: "+")
+    type("phoneCode", "7")
+    expect(state("country").id == "RU")
+}
+
+test "a pasted number is split into its code and number" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "🇩🇪", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "KZ", "flag": "🇰🇿", "name": "Kazakhstan", "sortName": "kazakhstan", "englishName": "Kazakhstan", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]],
+        ["id": "RU", "flag": "🇷🇺", "name": "Russia", "sortName": "russia", "englishName": "Russia", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    set(code: "+")
+    type("phoneCode", "79990000000")
+    expect(state("code") == "+7" && state("number") == "9990000000")
+    expect(state("country").id == "RU")
+}
+
+test "a whole number pasted into the number field is split too" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "🇩🇪", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "KZ", "flag": "🇰🇿", "name": "Kazakhstan", "sortName": "kazakhstan", "englishName": "Kazakhstan", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]],
+        ["id": "RU", "flag": "🇷🇺", "name": "Russia", "sortName": "russia", "englishName": "Russia", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneNumber", "+7 999 000-00-00")
+    expect(state("code") == "+7" && state("number") == "9990000000")
+    expect(state("country").id == "RU")
+}
+
+test "the list of the server takes over without moving the country or the code" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "🇩🇪", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "KZ", "flag": "🇰🇿", "name": "Kazakhstan", "sortName": "kazakhstan", "englishName": "Kazakhstan", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]],
+        ["id": "RU", "flag": "🇷🇺", "name": "Russia", "sortName": "russia", "englishName": "Russia", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    handle("countryPicked", args: ["KZ"])
+    type("phoneNumber", "7000000000")
+    expect(state("number") == "7000000000")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "RU", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "🇩🇪", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "KZ", "flag": "🇰🇿", "name": "Kazakhstan", "sortName": "kazakhstan", "englishName": "Kazakhstan", "hidden": false, "codes": [["code": "7", "patterns": ["XXX XXX XX XX"], "prefixes": ["6", "7"]]]],
+        ["id": "RU", "flag": "🇷🇺", "name": "Russia", "sortName": "russia", "englishName": "Russia", "hidden": false, "codes": [["code": "7", "patterns": ["XXX XXX XX XX"], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(state("country").id == "KZ" && state("code") == "+7")
+    expect(state("number") == "700 000 00 00")
+}
