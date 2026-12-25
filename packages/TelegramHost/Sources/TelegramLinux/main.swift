@@ -1,6 +1,7 @@
 import Foundation
 import IsolatedProcess
 import LoomDesktop
+import PlatformServices
 import TelegramStart
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -28,8 +29,7 @@ let links = TelegramStart.takeLinks(from: &arguments)
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 do {
-    ProcessIsolatedBackend.install()
-    WindowInput.install()
+    WindowInput.install(isolatedHelpers: ProcessIsolatedBackend(directory: IsolatedHelper.programs))
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {

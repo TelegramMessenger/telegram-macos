@@ -54,7 +54,7 @@ let package = Package(
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
         ] + linux),
-        .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LottieRenderService", package: "TelegramXPC")]
+        .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LottieRenderService", package: "TelegramXPC")]
                           + (pictureHelper ? [.product(name: "ImageDecodeService", package: "ImageDecodeXPC")] : []),
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux]))]),
         .testTarget(name: "TelegramTests", dependencies: [

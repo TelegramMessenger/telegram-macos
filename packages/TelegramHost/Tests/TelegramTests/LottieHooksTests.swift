@@ -8,6 +8,7 @@ import LoomUI
 import LottiePlayer
 import LottieRemoteHooks
 import PlatformServices
+import TelegramStart
 import XCTest
 
 private final class RecordingBackend: IsolatedBackend {
@@ -208,6 +209,16 @@ final class LottieHooksTests: XCTestCase {
             view?.removeFromSuperview()
         }
         XCTAssertEqual(helpers().count, 1)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testTheProgramsOwnServicesReachTheDrawer() throws {
+        backend = RecordingBackend(Self.programs)
+        WindowInput.install(isolatedHelpers: backend)
+        LottieRemoteHooks.install()
+        let sticker = sticker(try tgs("menu_apps"))
+        try host([sticker], side: 80)
+        XCTAssertGreaterThan(shown(by: [sticker], for: 3)[0].count, 5)
         XCTAssertEqual(backend.launches, 1)
     }
 
