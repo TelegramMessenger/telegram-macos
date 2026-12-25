@@ -1,19 +1,24 @@
-import AppKit
 import ChatCompactRows
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import Localization
 import LoomUI
 import TelegramCore
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
+import LoomSignalBridge
+import PlatformServices
+#if canImport(AppKit)
+import LoomAppKit
+#endif
 import XCTest
 @testable import ChatUI
 
 private final class ReactionStripContext: MediaModeTestContext, LoomUIContextProviding {
     let loomUI = LoomUIEnvironment {
         var loomTheme = LoomTheme.light
-        let icon = LoomImage(TestImages.named("Icon_Reactions_ShowMore")).precomposed()
+        let icon = try? makeChatTestImage(CGSize(width: 26, height: 26), gray: 0)
         loomTheme.images = { $0 == "icon.reactionsShowMore" ? icon : nil }
         return LoomUIContext(theme: loomTheme, localize: { translate(key: $0, []) })
     }
@@ -24,28 +29,44 @@ private final class ReactionStripContext: MediaModeTestContext, LoomUIContextPro
 extension ChatHistoryMediaModeTests {
     func testReactionStripGridClickAndShowMoreLifecycle() throws {
         UITestBootstrap.install(); applyMacEnglishStrings()
-        _ = TestImages.named("Icon_Reactions_ShowMore").setName("Icon_Reactions_ShowMore")
         let base = try sharedCardAccount()
         let context = ReactionStripContext(account: base.account, accountManager: base.accountManager)
-        context.playbackWindow = Window(contentRect: NSMakeRect(100, 120, 400, 300), styleMask: [], backing: .buffered, defer: false)
+        let parent = UITestBootstrap.window(size: CGSize(width: 400, height: 300), deferred: false)
+        parent.setFrameOrigin(CGPoint(x: 100, y: 120))
+        context.playbackWindow = parent
+        defer { parent.close() }
 
-        func makeStrip(count: Int, hint: Bool = false, add: @escaping (MessageReaction.Reaction, NSRect?) -> Void = { _, _ in }, reveal: @escaping () -> Void = {}) -> (Window, LoomView) {
+        func makeStrip(count: Int, hint: Bool = false, add: @escaping (MessageReaction.Reaction, NSRect?) -> Void = { _, _ in }, reveal: @escaping () -> Void = {}) -> (TestWindow, LoomView) {
             let width = ContextAddReactionsListView.width(for: count, maxCount: 7) + 20
             let text = hint ? ContextAddReactionsListView.premiumHint("Add an animation effect", width: width, openPremium: {}) : nil
             let rect = NSMakeRect(0, 0, width, 60 + (text.map { $0.frame.height + 4 } ?? 0))
             let list: [ContextReaction] = (0 ..< count).map { .custom(value: .custom(Int64(8000 + $0)), fileId: Int64(8000 + $0), nil, isSelected: $0 == 1) }
             let strip = ContextAddReactionsListView.make(frame: rect, context: context, list: list, add: { v, _, r in add(v, r) }, revealReactions: { _ in reveal() }, aboveText: text)
-            let window = Window(contentRect: NSMakeRect(300, 300, rect.width, rect.height), styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false; window.contentView = View(frame: rect); window.contentView?.addSubview(strip); strip.layoutSubtreeIfNeeded()
+            let window = UITestBootstrap.window(size: rect.size, deferred: false), content = LoomHostView(frame: rect)
+            window.setFrameOrigin(CGPoint(x: 300, y: 300))
+            content.addSubview(strip); window.show(content); strip.layoutSubtreeIfNeeded()
             return (window, strip)
         }
-        func buttons(_ strip: LoomView, in window: NSWindow) -> [(label: String, frame: NSRect, selected: Bool, element: NSObject & NSAccessibilityProtocol)] {
-            func collect(_ el: Any) -> [(String, NSRect, Bool, NSObject & NSAccessibilityProtocol)] {
+        typealias Button = (label: String, frame: NSRect, selected: Bool, enabled: Bool, press: () -> Bool)
+        func buttons(_ strip: LoomView, in window: TestWindow) -> [Button] {
+            #if canImport(AppKit)
+            func collect(_ el: Any) -> [Button] {
                 guard let node = el as? NSObject & NSAccessibilityProtocol else { return [] }
-                let own = (node.accessibilityRole() == .button ? node.accessibilityLabel() : nil).map { [($0, strip.convert(window.convertFromScreen(node.accessibilityFrame()), from: nil), node.isAccessibilitySelected(), node)] } ?? []
+                let own: [Button] = (node.accessibilityRole() == .button ? node.accessibilityLabel() : nil).map {
+                    [($0, strip.convert(window.convertFromScreen(node.accessibilityFrame()), from: nil), node.isAccessibilitySelected(), node.isAccessibilityEnabled(), { node.accessibilityPerformPress() })]
+                } ?? []
                 return own + (node.accessibilityChildren() ?? []).flatMap(collect)
             }
             return (strip.accessibilityChildren() ?? []).flatMap(collect)
+            #else
+            return strip.subviews.compactMap { $0 as? LoomView }.flatMap { bar in
+                bar.elements { $0.style.accessibilityRole == "button" }.map { element in
+                    let frame = bar.rect(of: element)
+                    return (element.style.accessibilityLabel, bar.convert(frame, to: strip), element.style.accessibilitySelected == true, !element.style.disabled,
+                            { bar.click(at: CGPoint(x: frame.midX, y: frame.midY)) })
+                }
+            }
+            #endif
         }
 
         for hint in [false, true] {
@@ -56,10 +77,10 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(all.first { $0.label == "More" }?.frame, NSMakeRect(297, top + 12, 26, 26))
             XCTAssertEqual(cells.map(\.selected), (0 ..< 7).map { $0 == 1 })
             if !hint {
-                XCTAssertTrue(try XCTUnwrap(all.first { $0.label == "More" }).element.accessibilityPerformPress() && revealed == 1)
+                XCTAssertTrue(try XCTUnwrap(all.first { $0.label == "More" }).press() && revealed == 1)
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
-                let loading = try XCTUnwrap(buttons(strip, in: window).first { $0.label == "More" }).element
-                XCTAssertFalse(loading.isAccessibilityEnabled()); _ = loading.accessibilityPerformPress(); XCTAssertEqual(revealed, 1)
+                let loading = try XCTUnwrap(buttons(strip, in: window).first { $0.label == "More" })
+                XCTAssertFalse(loading.enabled); _ = loading.press(); XCTAssertEqual(revealed, 1)
                 let host = try XCTUnwrap(strip.subviews.first)
                 try XCTUnwrap(ContextAddReactionsListView.stickerFrameSource(for: strip)).revealDidStart()
                 XCTAssertTrue(host.superview === strip.superview)
@@ -69,9 +90,9 @@ extension ChatHistoryMediaModeTests {
         var added: [(MessageReaction.Reaction, NSRect?)] = []
         let (window, strip) = makeStrip(count: 3, add: { added.append(($0, $1)) }); defer { window.close() }
         let cells = buttons(strip, in: window).filter { $0.label != "More" }
-        XCTAssertTrue(cells.count == 3 && cells[1].element.accessibilityPerformPress())
+        XCTAssertTrue(cells.count == 3 && cells[1].press())
         try XCTUnwrap(ContextAddReactionsListView.owner(of: strip)).invokeFirst()
         XCTAssertEqual(added.map(\.0), [.custom(8001), .custom(8000)])
-        XCTAssertEqual(added.map(\.1), cells[0 ... 1].reversed().map { context.window.convertFromScreen($0.element.accessibilityFrame()) })
+        XCTAssertEqual(added.map(\.1), cells[0 ... 1].reversed().map { context.window.convertFromScreen(window.convertToScreen(strip.convert($0.frame, to: nil))) })
     }
 }

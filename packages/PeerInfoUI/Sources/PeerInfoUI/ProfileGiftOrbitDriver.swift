@@ -227,6 +227,7 @@ final class ProfileGiftOrbitDriver {
     private var sprites: [String: ProfileGiftSprite] = [:]
     private var displayLink: LoomFrameLink?
     private var transitionFraction: CGFloat = 1
+    private var page = Value.null
     private var scheduledAnimateIn = false
     private var refreshScheduled = false
     private let music = ProfileGiftMusic()
@@ -277,8 +278,8 @@ final class ProfileGiftOrbitDriver {
     }
 
     var motionBounds: CGRect {
-        guard let front = attached?.front, let origin = front.hostPoint(.zero) else { return .zero }
-        return CGRect(origin: origin, size: front.layer.bounds.size)
+        guard let front = attached?.front else { return .zero }
+        return CGRect(origin: CGPoint(x: -blockFrame.minX, y: -blockFrame.minY), size: front.layer.bounds.size)
     }
 
     private func facts() -> LoomRecord {
@@ -354,8 +355,13 @@ final class ProfileGiftOrbitDriver {
         refresh()
     }
 
-    func update(context: any AccountContextProtocol, giftsContext: ProfileGiftsContext, peer: EnginePeer, avatarTransitionFraction: CGFloat) {
+    func update(context: any AccountContextProtocol, giftsContext: ProfileGiftsContext, peer: EnginePeer, avatarTransitionFraction: CGFloat, scroll: Value) {
+        let changed = (transitionFraction < 1) != (avatarTransitionFraction < 1) || scroll != page || scroll == .null
         transitionFraction = avatarTransitionFraction
+        if scroll != page {
+            page = scroll
+            _ = host?.handle("scrolled", [scroll])
+        }
         if self.context !== context {
             stopMusic()
         }
@@ -382,7 +388,7 @@ final class ProfileGiftOrbitDriver {
                 self?.updateGifts(state.gifts, excluding: giftStatusId)
             })
         }
-        refresh()
+        if changed { refresh() }
     }
 
     func resetGifts() {

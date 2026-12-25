@@ -1,10 +1,27 @@
+#if canImport(AppKit)
+import AppKit
+#endif
+import Foundation
 import PlatformServices
 import XCTest
-import AppKit
 import ColorPalette
 import SwiftSignalKit
 import ThemeSettings
 @testable import TelegramTheme
+
+private final class SwitchedAppearance: PlatformAppearanceSource {
+    private var observers: [Int: () -> Void] = [:]
+    private var nextObserver = 0
+    var isObserved: Bool { !observers.isEmpty }
+    var effectiveAppearance = PlatformAppearance.light { didSet { observers.values.forEach { $0() } } }
+
+    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation {
+        nextObserver += 1
+        let id = nextObserver
+        observers[id] = handler
+        return PlatformBlockObservation { [weak self] in self?.observers[id] = nil }
+    }
+}
 
 final class SystemThemeColorsTests: XCTestCase {
     override func setUp() {
@@ -13,7 +30,7 @@ final class SystemThemeColorsTests: XCTestCase {
     }
 
     func testSignalCoalescingDeduplicationDisposalAndAppearance() {
-        let center = NotificationCenter()
+        let center = NotificationCenter(), colorsChanged = Platform.current.application.notification(.didChangeSystemColors)
         var current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff0000)))
         var reads = 0
         var values: [ColorPalette] = []
@@ -28,9 +45,9 @@ final class SystemThemeColorsTests: XCTestCase {
         })
         XCTAssertEqual(values.count, 1)
         current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x00ff00)))
-        for _ in 0..<5 { center.post(name: NSColor.systemColorsDidChangeNotification, object: nil) }
+        for _ in 0..<5 { center.post(name: colorsChanged, object: nil) }
         current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x0000ff)))
-        center.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        center.post(name: colorsChanged, object: nil)
         wait(for: [changed], timeout: 2)
         XCTAssertEqual(reads, 2)
         XCTAssertEqual(values.map(\.accent.argb), [PlatformColor(0xff0000).argb, PlatformColor(0x0000ff).argb])
@@ -46,7 +63,7 @@ final class SystemThemeColorsTests: XCTestCase {
             if unchangedReads == 2 { processed.fulfill() }
             return systemPalette.withUpdatedName(systemPalette.name)
         }).start(next: { _ in unchangedValues += 1 })
-        unchangedCenter.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        unchangedCenter.post(name: colorsChanged, object: nil)
         wait(for: [processed], timeout: 2)
         XCTAssertEqual(unchangedValues, 1)
         d2.dispose()
@@ -57,28 +74,43 @@ final class SystemThemeColorsTests: XCTestCase {
             cancelReads += 1
             return systemPalette.withUpdatedName(systemPalette.name)
         }).start()
-        cancelCenter.post(name: NSColor.systemColorsDidChangeNotification, object: nil)
+        cancelCenter.post(name: colorsChanged, object: nil)
         d3.dispose()
         let drained = expectation(description: "drained")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
         XCTAssertEqual(cancelReads, 1)
 
+        let appearance = SwitchedAppearance(), switched = expectation(description: "switched appearance")
+        var switchReads = 0
+        let d4 = systemThemeColorsSignal(notificationCenter: NotificationCenter(), application: Platform.headless(appearance: appearance).application, palette: {
+            switchReads += 1
+            if switchReads == 2 { switched.fulfill() }
+            return systemPalette.withUpdatedName(systemPalette.name)
+        }).start()
+        XCTAssertTrue(appearance.isObserved)
+        appearance.effectiveAppearance = .dark
+        wait(for: [switched], timeout: 2)
+        d4.dispose()
+        XCTAssertFalse(appearance.isObserved)
+
+        #if canImport(AppKit)
         if #available(macOS 10.14, *) {
             let previous = NSApp.appearance
             defer { NSApp.appearance = previous }
             NSApp.appearance = NSAppearance(named: .aqua)
             let observed = expectation(description: "appearance")
             var appReads = 0
-            let d4 = systemThemeColorsSignal(notificationCenter: NotificationCenter(), application: Platform.current.application, palette: {
+            let d5 = systemThemeColorsSignal(notificationCenter: NotificationCenter(), application: Platform.current.application, palette: {
                 appReads += 1
                 if appReads == 2 { observed.fulfill() }
                 return systemPalette.withUpdatedName(systemPalette.name)
             }).start()
             NSApp.appearance = NSAppearance(named: .darkAqua)
             wait(for: [observed], timeout: 2)
-            d4.dispose()
+            d5.dispose()
         }
+        #endif
     }
 
     func testThemeGenerationSnapshotsAndContrast() {

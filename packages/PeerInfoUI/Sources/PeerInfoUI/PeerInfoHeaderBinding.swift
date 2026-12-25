@@ -396,14 +396,16 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
                                                      "expanded": .bool(item.isAvatarExpanded), "editing": .bool(item.editing), "bot": .bool(item.peer?.isBot == true),
                                                      "nameY": number(item.inset.top + layout.dimension("name")), "navigation": number(PeerInfoView<Context>.navigationHeight)])
         if let emojiSpawn {
-            if let owner = table.profileOwner as? PeerInfoView<Context>, let root = owner.page?.view, table.coverPattern.pattern === emojiSpawn {
+            let covers = table.coverPattern.pattern === emojiSpawn
+            if covers, let owner = table.profileOwner as? PeerInfoView<Context>, let root = owner.page?.view {
                 let avatar = media("avatar")
-                emojiSpawn.updateProfilePattern(center: root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY - table.liveDocumentOffset.y), from: table.screen?.view), scrollOffset: table.liveDocumentOffset.y, headerHeight: layout.dimension("height"))
-            } else { emojiSpawn.fraction = CGFloat(scroll["emojiFraction"]?.asDouble ?? 0) }
+                emojiSpawn.patternCenter = root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY), from: table.screen?.view)
+            }
+            if emojiSpawn.gather(from: covers ? 0.341 : 0.3, over: layout.dimension("height")) { (covers ? table.coverPattern : patternSlot).onScrollPathsChange?() }
         }
         if let peer = item.peer, let giftsContext = item.giftsContext {
             giftOrbit.hasColoredProfile = item.colorfulProfile
-            giftOrbit.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), avatarTransitionFraction: CGFloat(scroll["giftTransition"]?.asDouble ?? 0))
+            giftOrbit.update(context: item.context, giftsContext: giftsContext, peer: .init(peer), avatarTransitionFraction: CGFloat(scroll["giftTransition"]?.asDouble ?? 0), scroll: scroll["giftScroll"] ?? .null)
         } else { giftOrbit.resetGifts() }
     }
 

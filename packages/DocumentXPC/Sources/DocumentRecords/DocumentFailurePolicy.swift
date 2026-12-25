@@ -82,11 +82,8 @@ public struct DocumentFailurePolicy {
             completeGeneration = nil
         } else {
             order.append(key)
-            if wasComplete, persisted, order.count < Self.maximumEntries {
-                completeGeneration = store?.currentGeneration
-            } else {
-                completeGeneration = nil
-            }
+            let next = completeGeneration.map { $0 &+ 1 }
+            completeGeneration = wasComplete && persisted && order.count < Self.maximumEntries && store?.currentGeneration == next ? next : nil
         }
     }
 }

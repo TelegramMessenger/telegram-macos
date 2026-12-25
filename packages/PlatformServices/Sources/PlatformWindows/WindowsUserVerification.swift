@@ -49,50 +49,22 @@ public protocol WindowsHelloHost: AnyObject {
 public final class WindowsUserVerification: PlatformUserVerification {
     private let host: WindowsHelloHost
     private let onMain: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var known = PlatformBiometry.none
-    private var isRefreshing = false
-    private var last: WindowsHelloRequest?
+    private let state: PlatformBiometryState
+    private let prompts = PlatformPromptQueue()
 
     public init(host: WindowsHelloHost, onMain: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.host = host
         self.onMain = onMain
-        refresh()
+        state = PlatformBiometryState { reply in host.readState { reply($0.biometry) } }
     }
 
-    public var biometry: PlatformBiometry {
-        refresh()
-        return lock.withLock { known }
-    }
+    public var biometry: PlatformBiometry { state.current }
 
     public func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation {
         let message = String(String.UnicodeScalarView(reason.unicodeScalars.filter { $0.value != 0 }))
         let request = WindowsHelloRequest(host: host, method: method, message: message, onMain: onMain, completion: completion)
-        let previous: WindowsHelloRequest? = lock.withLock {
-            defer { last = request }
-            return last
-        }
-        if let previous = previous {
-            previous.whenClosed { request.start() }
-        } else {
-            request.start()
-        }
+        prompts.add(request.start)
         return PlatformBlockObservation { request.cancel() }
-    }
-
-    private func refresh() {
-        let starts: Bool = lock.withLock {
-            defer { isRefreshing = true }
-            return !isRefreshing
-        }
-        guard starts else { return }
-        host.readState { [weak self] state in
-            guard let self = self else { return }
-            self.lock.withLock {
-                self.known = state.biometry
-                self.isRefreshing = false
-            }
-        }
     }
 }
 
@@ -103,12 +75,10 @@ private final class WindowsHelloRequest {
     private let onMain: (@escaping () -> Void) -> Void
     private let lock = NSLock()
     private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
-    private var hasStarted = false
+    private var turn: PlatformObservation?
     private var isFinished = false
-    private var isClosed = false
     private var isPrompting = false
     private var prompt: PlatformObservation?
-    private var closedHandlers: [() -> Void] = []
 
     init(host: WindowsHelloHost, method: PlatformUserVerificationMethod, message: String, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) {
         self.host = host
@@ -118,17 +88,9 @@ private final class WindowsHelloRequest {
         self.completion = completion
     }
 
-    func whenClosed(_ handler: @escaping () -> Void) {
-        let runsNow: Bool = lock.withLock {
-            if !isClosed { closedHandlers.append(handler) }
-            return isClosed
-        }
-        if runsNow { handler() }
-    }
-
-    func start() {
+    func start(_ turn: PlatformObservation) {
         let starts = lock.withLock {
-            hasStarted = true
+            self.turn = turn
             return !isFinished
         }
         guard starts else { return close() }
@@ -175,7 +137,7 @@ private final class WindowsHelloRequest {
         guard !isFinished else { return lock.unlock() }
         isFinished = true
         let prompt = self.prompt
-        let closes = hasStarted && (!isPrompting || prompt != nil)
+        let closes = turn != nil && (!isPrompting || prompt != nil)
         self.prompt = nil
         lock.unlock()
         prompt?.cancel()
@@ -184,12 +146,7 @@ private final class WindowsHelloRequest {
     }
 
     private func close() {
-        let handlers: [() -> Void] = lock.withLock {
-            defer { closedHandlers = [] }
-            isClosed = true
-            return closedHandlers
-        }
-        handlers.forEach { $0() }
+        lock.withLock { turn }?.cancel()
     }
 
     private func keep(_ observation: PlatformObservation) {

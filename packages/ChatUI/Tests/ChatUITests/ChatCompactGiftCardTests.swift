@@ -1,13 +1,19 @@
+#if canImport(AppKit)
 import AppKit
+import LoomAppKit
+#endif
 import ChatHistoryModel
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import InputView
+import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import UniqueGiftBackground
 import XCTest
 @testable import ChatCompactRows
@@ -71,35 +77,51 @@ extension ChatHistoryMediaModeTests {
     }
 
     private final class MountedGift {
-        let window: NSWindow
+        let window: TestWindow
         let list: ChatLoomHistoryList
         let root: LoomView
         let row: CGRect
+        private let item: ChatCompactServiceCardItem
 
         init(_ item: ChatCompactServiceCardItem, context: MediaModeTestContext) throws {
             let frame = CGRect(x: 0, y: 0, width: 460, height: ceil(item.height) + 24)
-            window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            let content = try XCTUnwrap(window.contentView)
-            content.wantsLayer = true
+            self.item = item
+            window = UITestBootstrap.window(size: frame.size, deferred: false)
             var options = ChatLoomDrawnRows.Options()
             options.families = .all
             list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct, drawnOptions: options))
-            content.addSubview(list.view)
+            window.mount(list.view)
             list.set(newestFirst: [item], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
-            content.layoutSubtreeIfNeeded()
+            list.view.layoutSubtreeIfNeeded()
             root = try XCTUnwrap(list.loomView)
             row = try XCTUnwrap(list.drawnRowRect(key: list.key(for: item)))
-            for _ in 0 ..< 10 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)); CATransaction.flush() }
+            for _ in 0 ..< 10 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)); window.showChanges() }
         }
 
-        func click(_ local: CGPoint) throws {
-            let loc = root.convert(CGPoint(x: row.minX + local.x, y: row.minY + local.y), to: nil)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let ev = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: loc, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-                if list.handleNative(ev) { continue }
-                if type == .leftMouseDown { root.mouseDown(with: ev) } else { root.mouseUp(with: ev) }
+        private func rootPoint(_ local: CGPoint) -> CGPoint { CGPoint(x: row.minX + local.x, y: row.minY + local.y) }
+
+        func click(_ local: CGPoint) {
+            let point = rootPoint(local)
+            var taken = false
+            for kind in [PlatformEventKind.mouseDown, .mouseUp] {
+                let event = window.mouseEvent(kind, at: root.convert(point, to: nil))
+                if list.handleNative(event) { taken = taken || kind == .mouseDown; continue }
+                #if canImport(AppKit)
+                if kind == .mouseDown { root.mouseDown(with: event.native()!) } else { root.mouseUp(with: event.native()!) }
+                #else
+                // a view that never saw the press takes no click on the release (the Mac's mouseUp does nothing then)
+                if kind == .mouseUp, !taken { root.click(at: point) }
+                #endif
             }
+        }
+
+        func cursor(_ local: CGPoint) throws -> PlatformCursorShape {
+            let key = list.key(for: item), registration = try XCTUnwrap(list.drawnRows.registration(for: key))
+            let shape = ChatLoomDrawnRowInteraction.cursor(at: local, over: try XCTUnwrap(list.drawnContent(item, registration: registration, key: key)).texts)
+            #if canImport(AppKit)
+            XCTAssertEqual(root.pointerCursor?(rootPoint(local)) === NSCursor.pointingHand, shape == .pointingHand)
+            #endif
+            return shape
         }
 
         func close() { window.close() }
@@ -148,7 +170,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(unique.data.uniqueAttributes?.attributes.count, 3)
             let uLayers = try XCTUnwrap(unique.drawnCard(width: 460)).groups.flatMap(\.layers)
             XCTAssertTrue(uLayers.contains { if case let .imageSource(n, _) = $0 { return n.contains("gift:") }; return false })
-            XCTAssertEqual(try XCTUnwrap(unique.buttonText).attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, PlatformColor.white.nsColor)
+            XCTAssertEqual(try XCTUnwrap(unique.buttonText).attributedString.ink(at: 0), PlatformColor.white.cgColor)
 
             let withMsg = try XCTUnwrap(try giftEntry(uniqueGiftAction(withMessage: "Happy birthday"), in: context).item)
             XCTAssertEqual(withMsg.data.uniqueAttributes?.attributes.count, 0)
@@ -233,7 +255,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(codeRegion.frame, CGRect(x: blockRect.minX, y: blockRect.minY, width: blockRect.width, height: 22))
             var copied: String?
             codeLayout.interactions.copyToClipboard = { copied = $0 }
-            context.playbackWindow = Window(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
+            context.playbackWindow = UITestBootstrap.window(size: CGSize(width: 100, height: 100))
             defer { context.playbackWindow = nil }
             XCTAssertTrue(codeItem.perform(codeRegion.name))
             XCTAssertEqual(copied, "let gift = 42\nprint(gift)")
@@ -252,7 +274,7 @@ extension ChatHistoryMediaModeTests {
             defer { mSpoiler.close() }
             XCTAssertEqual(mSpoiler.list.isDrawn(spoilerItem), true)
             XCTAssertEqual(mSpoiler.row.height, spoilerItem.height, accuracy: 0.5)
-            try mSpoiler.click(CGPoint(x: sFrame.minX + cover.midX, y: sFrame.minY + cover.midY))
+            mSpoiler.click(CGPoint(x: sFrame.minX + cover.midX, y: sFrame.minY + cover.midY))
             XCTAssertTrue(spoilerRow.interaction.presentation.interfaceState.revealedSpoilers.contains(spoilerRow.message.id))
             XCTAssertEqual(opened, 0)
             let rebuilt = try XCTUnwrap(ChatCompactGiftCardItem.makeGift(CGSize(width: 460, height: 0), entry: spoilerRow.entry, interaction: spoilerRow.interaction, presentation: theme))
@@ -260,7 +282,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(try XCTUnwrap(try admittedTexts(rebuilt).first { ($0.string as String) == "A secret gift" }).spoilers.isEmpty)
             let mRevealed = try MountedGift(rebuilt, context: context)
             defer { mRevealed.close() }
-            try mRevealed.click(CGPoint(x: sFrame.minX + cover.midX, y: sFrame.minY + cover.midY))
+            mRevealed.click(CGPoint(x: sFrame.minX + cover.midX, y: sFrame.minY + cover.midY))
             XCTAssertEqual(opened, 1)
 
             let linkItem = try XCTUnwrap(try giftEntry(uniqueGiftAction(withMessage: "Look at telegram.org now", entities: [.init(range: 8 ..< 20, type: .Url)]), in: context).item)
@@ -268,20 +290,20 @@ extension ChatHistoryMediaModeTests {
             let linkRect = try XCTUnwrap(lLayout.shape.coverRects(for: NSRange(location: 8, length: 12)).first).rect
             let mLink = try MountedGift(linkItem, context: context)
             defer { mLink.close() }
-            func press(_ pt: CGPoint) throws -> (Int, NSCursor?) {
+            func press(_ pt: CGPoint) throws -> (Int, PlatformCursorShape) {
                 var count = 0
                 let prev = ChatDrawnRowsHooks.shared.performCardRegion
                 ChatDrawnRowsHooks.shared.performCardRegion = { region, _ in if region == ChatCompactGiftCardItem.openRegion { count += 1 }; return true }
                 defer { ChatDrawnRowsHooks.shared.performCardRegion = prev }
-                try mLink.click(pt)
-                return (count, mLink.root.pointerCursor?(CGPoint(x: mLink.row.minX + pt.x, y: mLink.row.minY + pt.y)))
+                mLink.click(pt)
+                return (count, try mLink.cursor(pt))
             }
             let onLink = try press(CGPoint(x: lFrame.minX + linkRect.midX, y: lFrame.minY + linkRect.midY))
             XCTAssertEqual(onLink.0, 0)
-            XCTAssertTrue(onLink.1 === NSCursor.pointingHand)
+            XCTAssertEqual(onLink.1, .pointingHand)
             let onText = try press(CGPoint(x: lFrame.minX + 6, y: lFrame.minY + linkRect.midY))
             XCTAssertEqual(onText.0, 1)
-            XCTAssertFalse(onText.1 === NSCursor.pointingHand)
+            XCTAssertNotEqual(onText.1, .pointingHand)
 
             let pillItem = try XCTUnwrap(try giftEntry(starGiftAction(), in: context).item)
             let pillCard = try XCTUnwrap(pillItem.drawnCard(width: 460))

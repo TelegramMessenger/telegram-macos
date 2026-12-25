@@ -1,0 +1,76 @@
+func hasBanDeadline(personal, until) = personal && until != 0 && until != 2147483647
+func bandScrolled(offset) = min(max(offset, 0), 46)
+func bandAlpha(searching, offset) = searching ? 1 : 1 - bandScrolled(offset) / 46
+func panelChrome() = color(.grayIcon, opacity: 0.1)
+func sendSilentMenuItem() = ["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]
+func sendScheduleMenuItem() = ["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]
+
+component PickerSearchBand(searching, offset, menuPanel, fill) {
+    let bordered = searching && offset > 0
+    ZStack(alignment: .topLeading) {
+        if !menuPanel { ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: 46).fillWidth().opacity(bordered ? 1 : 0) }
+        PickerSearchPill(fill: fill) { content }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
+        ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
+    }.frame(height: 46).fillWidth().id("searchBand")
+}
+
+component PickerTabBar(height, dividerTop, menuPanel, cardBacking = false) {
+    ZStack(alignment: .topLeading) {
+        if cardBacking { Surface(role: "card") {}.frame(height: height).fillWidth() }
+        content
+        if !menuPanel { ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: dividerTop) }
+    }.frame(height: height).fillWidth().id("tabs")
+}
+
+component PickerGridBody(live, top, bottom) {
+    Spacer().frame(height: top).fillWidth()
+    if live { content }
+    Spacer().frame(height: bottom).fillWidth()
+}
+
+component PickerPanelScreen(restriction, bottomInset, searching, offset, menuPanel, searchFill, emptySearch, footerHeight, headerHeight, headerDivider, cardBacking = false, viewportSearch = false, animateSpacer = false) {
+    ZStack(alignment: .topLeading) {
+        if restriction != "" {
+            Surface(role: "card") {
+                Label(restriction, role: "secondary").textAlign(.center).padding(h: pageInset)
+            }.fillWidth().fillHeight().pressOpacity(1).onTap { }.id("restriction")
+        } else {
+            PickerPacksDock(tabbed: bottomInset > 0) {
+                slot page(footer) {
+                    ZStack(alignment: .topLeading) {
+                        if cardBacking { Surface(role: "card") {}.fillWidth().fillHeight() }
+                        VStack(spacing: 0) {
+                            if animateSpacer {
+                                Spacer().frame(height: footer || searching ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
+                            } else {
+                                Spacer().frame(height: footer && !searching ? 0 : 46)
+                            }
+                            slot grid(footer)
+                            if footer {
+                                PickerTabBar(height: footerHeight, dividerTop: 0, menuPanel: menuPanel, cardBacking: cardBacking) { slot tabs(true) }
+                            }
+                        }.fillWidth().fillHeight()
+                        if viewportSearch {
+                            ScrollView {
+                                PickerSearchBand(searching: searching, offset: offset, menuPanel: menuPanel, fill: searchFill) { slot search }
+                                    .margin(top: searching ? 0 : -bandScrolled(offset)).opacity(bandAlpha(searching, offset))
+                            }.frame(height: 46).fillWidth().margin(top: searching || footer ? 0 : 46)
+                                .elastic("none").scrollIndicators(false).id("searchViewport")
+                        } else {
+                            PickerSearchBand(searching: searching, offset: offset, menuPanel: menuPanel, fill: searchFill) { slot search }
+                                .margin(top: searching ? 0 : bandScrolled(offset) > 0 ? -46 : footer ? 0 : 46).opacity(bandAlpha(searching, offset))
+                        }
+                        if emptySearch {
+                            ZStack(alignment: .topLeading) { slot emptyStatus }
+                                .padding(top: 46, bottom: footer ? 37 : 56).fillWidth().fillHeight()
+                        }
+                        if !footer {
+                            PickerTabBar(height: headerHeight, dividerTop: headerDivider, menuPanel: menuPanel, cardBacking: cardBacking) { slot tabs(false) }
+                                .margin(top: searching ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
+                        }
+                    }.fillWidth().fillHeight()
+                }
+            }
+        }
+    }.fillWidth().fillHeight()
+}

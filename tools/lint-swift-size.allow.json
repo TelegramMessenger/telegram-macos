@@ -219,5 +219,7 @@
  "packages/SharedCore:tests": "Cross-platform #3294: compares the matrix rain of the Premium page with frames of its Metal shader",
  "packages/PeerMediaUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LinuxServices:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/LinuxServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
+ "packages/LinuxServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/WindowsServices:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/WindowsServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
 }
