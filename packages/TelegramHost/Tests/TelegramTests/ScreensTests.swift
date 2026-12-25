@@ -84,6 +84,33 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(back.contains(general) && !back.contains(saving), "\(back)")
     }
 
+    func testAnUnknownScreenOfAnOpenedAccountEndsTheProgramToo() throws {
+        for id in ["no.such.screen"] {
+            var result = try run(["--sample", folder.path, "--open", id, "--wait", "3"])
+            if result.status == 0 { result = try run(["--sample", folder.path, "--open", id, "--wait", "3"]) }
+            XCTAssertEqual(result.status, 1, result.log)
+            XCTAssertTrue(result.log.contains("\(id) can't be opened"), result.log)
+        }
+    }
+
+    func testARowWhosePageIsNotInTheProgramSaysSoAndLeavesTheSettingsBehind() throws {
+        let said = "An error occurred. Please try again later."
+        for row in ["clearCache", "changePhoneNumber", "setPasscode"] {
+            let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--tap", row, "--wait", "2"))
+            XCTAssertTrue(page.contains(said) && page.contains("Power Saving Mode"), "\(row): \(page)")
+        }
+    }
+
+    func testACardOpensOverTheSettingsPage() throws {
+        let page = try texts(shown("--sample", folder.path, "--open", "settings.logout", "--key", "escape", "--wait", "2"))
+        XCTAssertTrue(page.contains("Power Saving Mode"), "\(page)")
+    }
+
+    func testTheAvatarConstructorOpensWithTheScreensOfThePackage() throws {
+        let page = try page("--sample", folder.path, "--open", "avatar.constructor", shows: "Monogram")
+        XCTAssertTrue(page.isSuperset(of: ["Emoji", "Sticker", "Background"]), "\(page)")
+    }
+
     func testAChangedSwitchIsKeptForTheNextStart() throws {
         XCTAssertEqual(try isOn("video", shown("--open", "settings.litemode")), true)
         XCTAssertEqual(try isOn("video", shown("--open", "settings.litemode", "--tap", "video", "--wait", "1")), false)

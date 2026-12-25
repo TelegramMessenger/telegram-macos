@@ -37,7 +37,7 @@ do {
     }
     let finished = try program.run(start.window, title: "Telegram")
     start.finish()
-    exit(finished ? 0 : 1)
+    exit(finished && start.unopened == nil ? 0 : 1)
 } catch {
     report("\(error)")
     exit(1)

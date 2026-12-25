@@ -6,6 +6,8 @@ let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDir
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let packages = ["ApiCredentials", "AuthUI", "InputDataUI", "LoomAppKit", "LoomTelegram", "LoomTelegramAPI", "SettingsUI", "SharedCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramTheme", "TelegramUtils"]
 
+let screens = ["AvatarEditorUI"]
+
 let package = Package(
     name: "TelegramHost",
     platforms: [.macOS(.v14)],
@@ -14,11 +16,13 @@ let package = Package(
         .executable(name: "Telegram", targets: ["TelegramLinux"]),
     ],
     dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]
+        + screens.map { .package(name: $0, path: "../" + $0) }
         + packages.map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(name: "TelegramStart", dependencies: [
             .product(name: "ApiCredentials", package: "ApiCredentials"),
             .product(name: "AuthUI", package: "AuthUI"),
+            .product(name: "AvatarEditorUI", package: "AvatarEditorUI"),
             .product(name: "EncryptionProvider", package: "TelegramEngine"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomCore", package: "Loom"),

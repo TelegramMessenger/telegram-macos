@@ -344,6 +344,7 @@
   "AuthUI -> TelegramEngineBackend": "Holds the sign-in steps of the engine that the Mac app and the start code of Linux both open",
   "TelegramStart -> AuthUI": "Opens sign-in when no account is signed in, as the app target does on the Mac",
   "TelegramStart -> SettingsUI": "The start code links the screens it opens by id, as the app target does on the Mac",
+  "TelegramStart -> AvatarEditorUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> TelegramEngineBackend": "Gives the documents the app data of the engine, as the app target does on the Mac",
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it"
 }

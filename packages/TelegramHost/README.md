@@ -28,7 +28,7 @@ packages/TelegramHost/.build/debug/Telegram
 | Option | Effect |
 |---|---|
 | `--root <folder>` | keeps the accounts and settings in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
-| `--open <screen id>` | opens this screen instead of the sign-in and connects no account |
+| `--open <screen id>` | opens this screen instead of the sign-in and connects no account. With `--sample` a screen that is not in the program or needs a caller is named on stderr and the program ends with 1. A card opens over `settings.general`, so closing it never leaves an empty window |
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account |
 | `--production` | signs in on Telegram's real servers instead of the test servers |
 | `--day`, `--night` | ignores the appearance of the system |
