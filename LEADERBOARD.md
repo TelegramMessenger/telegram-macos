@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7528 | Legend | 348 | 61 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 5133 | Legend | 148 | 37 | 930 |
 | 6 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
-| 7 | [@lincoln-study](https://github.com/lincoln-study) | 4826 | Legend | 86 | 58 | 75 |
+| 7 | [@lincoln-study](https://github.com/lincoln-study) | 4901 | Legend | 87 | 59 | 75 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 3217 | Legend | 57 | 31 | 221 |
@@ -100,10 +100,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@KLFzx](https://github.com/KLFzx) | 598 | Core | 13 | 5 | 3 |
 | 62 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 63 | [@larrymandes](https://github.com/larrymandes) | 573 | Core | 30 | 2 | 29 |
-| 64 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 65 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 66 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
-| 67 | [@SrlDnk](https://github.com/SrlDnk) | 509 | Core | 17 | 4 | – |
+| 64 | [@SrlDnk](https://github.com/SrlDnk) | 547 | Core | 18 | 4 | – |
+| 65 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 66 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 67 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
 | 68 | [@vexi1es](https://github.com/vexi1es) | 499 | Core | 12 | 4 | – |
 | 69 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 70 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
