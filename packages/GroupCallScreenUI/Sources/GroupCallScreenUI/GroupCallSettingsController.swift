@@ -145,11 +145,21 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     }
 }
 
+#if os(macOS)
+private let systemKeyName: String? = nil
+#elseif os(Windows)
+private let systemKeyName: String? = "Win"
+#else
+private let systemKeyName: String? = "Super"
+#endif
+
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
     let character = Platform.current.input.latinCharacter(forKeyCode:)
-    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
+    let held = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
+    let system = held.contains("⌘") ? systemKeyName : nil
     return .record([
-        "modifier": .string(modifier),
+        "system": .string(system ?? ""),
+        "modifier": .string(system == nil ? held : held.filter { $0 != "⌘" }),
         "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
         "mouse": .list(value.otherMouse.map { .int($0) }),
     ])
