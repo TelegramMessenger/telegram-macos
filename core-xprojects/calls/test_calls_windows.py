@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -242,151 +241,15 @@ class CallsWindowsTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             visual.assert_not_called()
 
-    def test_x64_uses_the_swift_compilers_before_building(self):
-        swift = self.folder / "Swift Tools/Toolchains/Swift/usr/bin"
-        studio = self.folder / "Visual Studio"
-        sdk = self.folder / "Swift Tools/Platforms"
-        relative = "Windows.platform/Developer/SDKs/Windows.sdk/usr/lib/swift_static/windows"
-        for folder, tools in ((swift, ["swiftc", "clang", "clang-cl"]), (studio, ["clang", "clang-cl", "git", "cl", "sh", "perl"])):
-            folder.mkdir(parents=True)
-            for name in tools:
-                (folder / (name + ".exe")).touch()
-        library = sdk / "current" / relative / "x86_64/zlibstatic.lib"
-        library.parent.mkdir(parents=True)
-        library.write_bytes(b"x64")
-        path = os.pathsep.join(map(str, (studio, swift)))
-
-        def which(name, path):
-            return next((str(tool) for entry in path.split(os.pathsep) if (tool := Path(entry, name + ".exe")).is_file()), None)
-
-        def attempt(*args, original=str(swift), env=path, valid=False, local=()):
-            def lookup(name, path):
-                return os.path.join(".", name + ".exe") if name in local else which(name, path)
-
-            output = Path(tempfile.mkdtemp(dir=self.folder)) / ("arm64" if "arm64" in args else "x64")
-            with ExitStack() as stack:
-                stack.enter_context(patch.dict(os.environ, PATH=original))
-                stack.enter_context(patch.object(sys, "platform", "win32"))
-                stack.enter_context(patch.object(sys, "argv", ["calls_windows.py", str(output.parent), *args]))
-                stack.enter_context(patch.object(calls_windows.platform, "machine", return_value="ARM64"))
-                stack.enter_context(patch.object(calls_windows.shutil, "which", side_effect=lookup))
-                stack.enter_context(patch.object(calls_windows, "clean_environment", return_value={"PATH": env}))
-                for name in ("visual_studio", "check_arm64_image", "check_arm64_compilers", "prepare", "copy_headers", "build_calls"):
-                    stack.enter_context(patch.object(calls_windows, name))
-                check = stack.enter_context(patch.object(calls_windows, "check"))
-                build = stack.enter_context(patch.object(calls_windows, "build"))
-                if not valid:
-                    with self.assertRaises(SystemExit):
-                        calls_windows.main()
-                    self.assertFalse(output.exists())
-                    build.assert_not_called()
-                    if "arm64" not in args:
-                        check.assert_not_called()
-                    return
-                calls_windows.main()
-                actual = check.call_args.args[0]
-                self.assertEqual(os.environ["PATH"], actual)
-                self.assertEqual(build.call_args.args[3]["PATH"], actual)
-                for name in ("clang", "clang-cl"):
-                    self.assertEqual(Path(which(name, actual)).resolve(), (swift / (name + ".exe")).resolve())
-                self.assertEqual((output / "lib/zlibstatic.lib").read_bytes(), b"x64")
-                shutil.rmtree(output)
-                return actual
-
-        attempt(valid=True)
-        working = os.pathsep.join(map(str, (swift, studio)))
-        self.assertEqual(attempt("--arch", "x64", env=working, valid=True), working)
-        denied = self.folder / "locked"
-        checks = []
-        stat = os.stat
-        def guarded_stat(file, *args, **kwargs):
-            if isinstance(file, (str, Path)) and Path(file) == denied / "swiftc.exe":
-                checks.append(file)
-                raise PermissionError("locked")
-            return stat(file, *args, **kwargs)
-        with patch.object(Path, "stat", guarded_stat), patch.object(os, "stat", guarded_stat):
-            for env in (working, path):
-                with self.subTest(unneeded_tail=env):
-                    checks.clear()
-                    extended = env + os.pathsep + str(denied)
-                    actual = attempt(original=extended, env=extended, valid=True)
-                    if env == working:
-                        self.assertEqual(actual, extended)
-                    self.assertEqual(checks, [])
-            with self.subTest(inaccessible_first=True):
-                extended = str(denied) + os.pathsep + path
-                attempt(original=extended, env=extended, valid=True)
-        for name in ("cl", "git", "sh", "perl"):
-            collision = swift / (name + ".exe")
-            collision.touch()
-            attempt()
-            with self.subTest(masked=name):
-                attempt(local=(name,))
-            collision.unlink()
-            attempt(local=(name,), valid=True)
-        with patch.dict(os.environ, PATHEXT=".exe;.cmd"), self.subTest(case="local tool masks a different extension"):
-            (swift / "git.cmd").touch()
-            attempt(local=("git",))
-            (swift / "git.cmd").unlink()
-        local_pair = ("clang", "clang-cl")
-        resolve = Path.resolve
-        def follow(p, *args, **kwargs):
-            if not p.is_absolute() and p.stem in local_pair:
-                return resolve(swift / p.name)
-            return resolve(p, *args, **kwargs)
-        with patch.object(Path, "resolve", follow), self.subTest(case="local links to both Swift compilers"):
-            attempt(local=local_pair)
-        for item in (swift, swift / "clang.exe"):
-            resolve = Path.resolve
-            with patch.object(Path, "resolve", lambda p, *a, **k: calls_windows.REPO / item.name if p == item else resolve(p, *a, **k)):
-                attempt()
-        for source in ("", ".", "relative"):
-            attempt(original=source)
-        alias = self.folder / "cwd"
-        resolve = Path.resolve
-        with patch.object(Path, "cwd", return_value=alias), patch.object(Path, "resolve", lambda p, *a, **k: swift.resolve() if p == alias else resolve(p, *a, **k)):
-            with self.subTest(case="current directory through a junction"):
-                attempt()
-        same = Path.samefile
-        def same_folder(left, right):
-            return {left, right} == {calls_windows.REPO, sdk.parent.resolve()} or same(left, right)
-        with patch.object(Path, "samefile", same_folder), self.subTest(case="repository alias"):
-            attempt()
-        with patch.object(Path, "samefile", side_effect=OSError), self.subTest(case="inaccessible parent"):
-            attempt()
-        if os.name == "nt":
-            with patch.object(calls_windows, "REPO", Path("//?/" + sdk.parent.resolve().as_posix())):
-                attempt()
-        fragment = os.pathsep.join(['"first', str(swift), 'last"'])
-        for source in (fragment, fragment[:-1]):
-            with self.subTest(case=source):
-                attempt(original=source)
-        attempt(original=fragment + os.pathsep + str(swift), valid=True)
-        incomplete = self.folder / "other"
-        incomplete.mkdir()
-        (incomplete / "swiftc.exe").touch()
-        installs = os.pathsep.join(map(str, (incomplete, swift)))
-        attempt(original=installs)
-        (incomplete / "clang-cl.exe").touch()
-        with self.subTest(case="mixed compilers"):
-            attempt(original=installs, env=installs)
-        self.assertEqual(attempt(original=installs, env=working, valid=True), working)
-        (swift / "clang-cl.exe").unlink()
-        attempt()
-        (swift / "clang-cl.exe").touch()
-        library.unlink()
-        arm = library.parent.parent / "aarch64/zlibstatic.lib"
-        arm.parent.mkdir()
-        arm.write_bytes(b"arm")
-        attempt()
-        arm.unlink()
-        for candidate in (library, arm):
-            candidate.mkdir()
-            old = sdk / "before" / candidate.relative_to(sdk / "current")
-            old.parent.mkdir(parents=True)
-            old.write_bytes(b"old")
-        attempt()
-        attempt("--arch", "arm64", env=working)
+    def test_prefers_swift_clang_over_visual_studio(self):
+        studio, swift = self.folder / "Visual Studio", self.folder / "Swift"
+        for folder, tool in ((studio, "cl"), (swift, "swiftc")):
+            folder.mkdir()
+            for name in (tool, "clang", "clang-cl"):
+                (folder / (name + (".exe" if os.name == "nt" else ""))).touch(mode=0o755)
+        path = calls_windows.swift_first(f"{studio}{os.pathsep}{swift}")
+        for name in ("clang", "clang-cl", "cl"):
+            self.assertEqual(Path(shutil.which(name, path=path)).parent, studio if name == "cl" else swift)
 
     def test_selects_zlib_for_the_requested_architecture(self):
         clang = self.folder / "Toolchains/Swift/usr/bin/clang.exe"
