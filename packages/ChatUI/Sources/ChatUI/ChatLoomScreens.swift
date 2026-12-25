@@ -205,9 +205,6 @@ public enum ChatLoomScreens {
         FeatureHiddenChatsHooks.applyStories = { visibility, stories in
             Self.hiddenChatsVisibility(visibility).apply(to: stories)
         }
-        FeatureSceneEffectsHooks.playConfettiProvider = { window, playEffect, stars in
-            PlayConfetti(for: window, playEffect: playEffect, stars: stars)
-        }
         AppActions.register(.chatMakeEventLogHistory()) { context, peer -> ChatEventLogHistoryHandle<LoomScreenConfiguration> in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)
             interaction.update { $0.updatingHeader { $0.peer = peer } }
