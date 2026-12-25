@@ -16,6 +16,10 @@ public struct DocumentFormulaColor {
 }
 
 public struct DocumentFormulaRaster: Codable {
+    public static let defaultFontSize: Double = 20
+    public static let renderScale: CGFloat = 2
+    public static func fits(_ size: CGSize) -> Bool { size.width <= 2048 && size.height <= 1024 }
+
     public let image: DocumentImagePreview
     public let fontSize: Double
     public let ascent: Double

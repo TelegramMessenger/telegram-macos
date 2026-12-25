@@ -28,6 +28,20 @@ public struct DocumentPreparedMarkdown: Codable {
         self.formulas = formulas
     }
 
+    public static func build(markdown: DocumentMarkdownText, formulas: [(placeholder: String, latex: String, block: Bool)],
+                             render: (String, Bool, Int) -> DocumentFormulaRaster??) -> Self? {
+        var built: [Formula] = [], remainingBytes = maximumImageBytes
+        for formula in formulas {
+            guard let raster = render(formula.latex, formula.block, remainingBytes) else { return nil }
+            let bytes = raster?.image.data.count ?? 0
+            guard bytes <= remainingBytes else { return nil }
+            remainingBytes -= bytes
+            built.append(.init(placeholder: formula.placeholder, latex: formula.latex, block: formula.block, raster: raster))
+        }
+        let value = Self(markdown: markdown, formulas: built)
+        return value.isValid ? value : nil
+    }
+
     public var isValid: Bool {
         guard markdown.isSanitized, formulas.count <= 200 else { return false }
         var seen = Set<String>()

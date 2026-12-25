@@ -113,8 +113,7 @@ public final class DocumentClient {
     @discardableResult
     public func importPreparedMarkdown(data: Data, completion: @escaping (DocumentPreparedMarkdown?) -> Void) -> DocumentCancellation {
         submit(.text(.preparedMarkdown, nil), data: data, to: document, decode: { reply in
-            guard let value = DocumentWire.decode(DocumentPreparedMarkdown.self, data: reply.copyBulk()), value.isValid else { return .malformed }
-            return .value(value)
+            DocumentWire.decode(DocumentPreparedMarkdown.self, data: reply.copyBulk()).map(Reply.value) ?? .malformed
         }, completion: completion)
     }
 
@@ -141,6 +140,11 @@ public final class DocumentClient {
         submit(.native(kind), data: data, to: document, decode: { reply in
             reply.copyBulk().flatMap(decode).map(Reply.value) ?? .malformed
         }, completion: completion)
+    }
+
+    @discardableResult
+    func parseNative<Value: Decodable>(data: Data, kind: DocumentNativeKind, as type: Value.Type, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
+        parseNative(data: data, kind: kind, decode: { DocumentWire.decode(type, data: $0) }, completion: completion)
     }
 
     func deliver<Value>(_ value: Value?, to completion: @escaping (Value?) -> Void) -> DocumentCancellation {
