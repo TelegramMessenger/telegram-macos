@@ -48,11 +48,7 @@ public final class LinuxPower: PlatformPower {
     }
 
     private static func poll(_ action: @escaping () -> Void) -> PlatformObservation {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.setEventHandler(handler: action)
-        timer.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(3))
-        timer.resume()
-        return PlatformBlockObservation(timer.cancel)
+        PlatformBlockObservation.repeating(every: 30, after: 30, action)
     }
 
     public func observeBattery(on queue: DispatchQueue, _ handler: @escaping (PlatformBattery) -> Void) -> PlatformObservation {
