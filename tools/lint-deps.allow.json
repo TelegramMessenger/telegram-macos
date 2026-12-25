@@ -307,6 +307,7 @@
   "Colors -> LoomCore": "Linux and Windows get PlatformColor.cgColor as a LoomColor; the Mac build does not link it",
   "Colors -> PlatformServices": "The color helpers extend PlatformColor, the portable color value that replaced NSColor",
   "LoomTelegram -> Colors": "Encodes PlatformColor values for documents below SharedCore, without AppKit",
+  "LoomTelegram -> NumberPluralization": "Chooses the plural form of a document's text below SharedCore, by the same rules as the app",
   "InAppSettings -> PlatformServices": "Reads the send shortcut from portable input events instead of NSEvent",
   "CodeHighlightXPC -> ContentDigest": "Names highlight cache entries by the SHA-256 of the code without CommonCrypto",
   "CodeHighlightXPCTests -> IsolatedServiceChecks": "The Windows test puts the helper program into a folder of its own",

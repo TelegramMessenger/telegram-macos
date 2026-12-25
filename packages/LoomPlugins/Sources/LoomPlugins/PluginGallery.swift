@@ -49,9 +49,8 @@ public enum LoomPluginGallery {
         libraries.implementAsync("plugin.pay") { _, call in call.reply(.string((simulatesApproval ? LoomPluginPaymentStatus.paid : .cancelled).rawValue)) }
         libraries.implementAsync("network.get") { _, call in call.fail(.string("networkDenied")) }
 
-        let table = localizations.map { LoomPluginPackage.localizedTable($0, locale: locale) }
-            ?? LoomPluginPackage.localizedTable(files: files, locale: locale)
-        let context = LoomPluginSession.makeUIContext(theme: theme, table: table, locale: locale, libraries: libraries)
+        let texts = LoomPluginTexts(localizations ?? LoomPluginPackage.localizations(files), locale: locale)
+        let context = LoomPluginSession.makeUIContext(theme: theme, texts: texts, locale: locale, libraries: libraries)
         let entry = manifest.extensions.first { $0.id == entryID } ?? manifest.extensions[0]
         let pluginContext = LoomPluginContext.fixture(for: entry, message: fixtureMessage, linkPayload: payload, commandArguments: arguments)
         let resolver = LoomPluginPackage.moduleResolver(
