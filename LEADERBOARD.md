@@ -84,10 +84,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 46 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 765 | Legend | 19 | 5 | 314 |
 | 47 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 48 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
-| 49 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
-| 50 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 51 | [@amrual](https://github.com/amrual) | 674 | Legend | 16 | 3 | 115 |
+| 48 | [@amrual](https://github.com/amrual) | 749 | Legend | 17 | 4 | 115 |
+| 49 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
+| 50 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
+| 51 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 52 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
 | 53 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 54 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
