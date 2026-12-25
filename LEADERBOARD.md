@@ -100,10 +100,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@VolokhMike](https://github.com/VolokhMike) | 619 | Legend | 8 | 5 | 183 |
 | 62 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
 | 63 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
-| 64 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
-| 65 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 66 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 67 | [@gulldan](https://github.com/gulldan) | 564 | Core | 7 | 5 | 113 |
+| 64 | [@gulldan](https://github.com/gulldan) | 614 | Legend | 8 | 6 | 113 |
+| 65 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
+| 66 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
+| 67 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
 | 68 | [@DemidPT](https://github.com/DemidPT) | 563 | Core | 10 | 7 | – |
 | 69 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
 | 70 | [@Zebatuq](https://github.com/Zebatuq) | 558 | Core | 19 | 1 | – |
