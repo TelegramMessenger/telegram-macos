@@ -10,13 +10,16 @@ struct USDFaces {
 
 struct USDPrimvar {
     enum Interpolation {
-        case constant, uniform, vertex, faceVarying
+        case constant, uniform, vertex, faceVarying, absent
     }
 
     var values: [Float]
     var indices: [Int]?
     var interpolation: Interpolation
 
+    static let none = USDPrimvar(values: [], interpolation: .absent)
+
+    @inline(__always)
     func index(position: Int, face: Int, corner: Int) -> UInt32 {
         var element: Int
         switch interpolation {
@@ -24,6 +27,7 @@ struct USDPrimvar {
         case .uniform: element = face
         case .vertex: element = position
         case .faceVarying: element = corner
+        case .absent: return ModelCorner.absent
         }
         if let indices {
             guard element >= 0, element < indices.count else { return ModelCorner.absent }

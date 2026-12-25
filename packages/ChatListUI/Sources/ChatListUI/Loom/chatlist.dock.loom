@@ -1,5 +1,6 @@
 import motion
 import "./chatlist.downloads-capsule.loom"
+import "./chatlist.moves.loom"
 import "./chatlist.removal-undo.loom"
 
 meta background = "clear"
@@ -11,7 +12,7 @@ state dock = [:]
 state movement = 0
 state curve = "easeInOut"
 
-on place(layout, secondsToMove) {
+on place(layout, move) {
     if !layout.showUndo {
         countdownTick.cancel()
         countdownTick = nil
@@ -19,8 +20,8 @@ on place(layout, secondsToMove) {
         seconds = 0
         deadline = 0
     }
-    movement = secondsToMove
-    curve = secondsToMove > 0.2 ? "spring" : "easeInOut"
+    movement = moveSeconds(move)
+    curve = move == "appear" ? "spring" : "easeInOut"
     dock = layout
 }
 

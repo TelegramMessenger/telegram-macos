@@ -346,6 +346,37 @@ let package = Package(name: "Base", targets: [library])
         self.run_lint()
         self.assertEqual(len(os.listdir(os.path.join(self.cache, "modules"))), 4)
 
+    def compiled_after(self, change):
+        self.run_lint()
+        before = set(os.listdir(os.path.join(self.cache, "modules")))
+        self.run_lint()
+        self.assertEqual(set(os.listdir(os.path.join(self.cache, "modules"))), before)
+        change()
+        self.run_lint()
+        return sorted(name.rsplit("-", 1)[0] for name in set(os.listdir(os.path.join(self.cache, "modules"))) - before)
+
+    def test_a_header_outside_the_module_compiles_it_and_its_users_again(self):
+        search = {"tool": "cxx", "kind": {"headerSearchPath": {"_0": "../../../../native/include"}}}
+        self.package("Base", [target("Base", settings=[search]), target("Other")])
+        self.package("Feature", [target("Feature", product("Base", "Base"))], [("packages", "Base")])
+        self.write("native/include/deep/Rules.h", "int first;\n")
+        self.assertEqual(self.compiled_after(lambda: self.write("native/include/deep/Rules.h", "int second;\n")), ["Base", "Feature"])
+        self.write("native/include/whole.c", "int first;\n")
+        self.assertEqual(self.compiled_after(lambda: self.write("native/include/whole.c", "int second;\n")), ["Base", "Feature"])
+
+    def test_an_excluded_header_compiles_the_module_again(self):
+        self.package("Base", [target("Base", exclude=["data"])])
+        self.write("packages/Base/Sources/Base/data/Icons.inc", "1\n")
+        self.assertEqual(self.compiled_after(lambda: self.write("packages/Base/Sources/Base/data/Icons.inc", "2\n")), ["Base"])
+
+    def test_generated_app_data_compiles_the_module_again(self):
+        self.package("Base", [target("Base", pluginUsages=[{"plugin": ["AppDataPlugin", None]}]), target("Other")])
+        self.write("tools/loom-bindings", "import shutil, sys\nshutil.copyfile(*sys.argv[2:])\n")
+        catalog = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
+        self.write(catalog, "import Foundation\n")
+        self.assertEqual(self.compiled_after(lambda: self.write(catalog, "import AppKit\n")), ["Base"])
+        self.assertIn("Base/Base: 1 errors", self.run_lint("Base")[1])
+
     def test_two_runs_at_once_compile_a_module_only_once(self):
         self.two_packages()
         graph = lint.Graph(self.root, self.cache)

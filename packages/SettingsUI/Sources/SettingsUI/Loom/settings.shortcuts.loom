@@ -48,7 +48,7 @@ func sectionTitle(id) {
 func customHolderOf(text, scope, except) = find(stored.custom, c => c.command != except && c.key == text && catalog.scopesOverlap(scopeOfCommand(c.command), scope))
 func pickable() = filter(stored.commands, c => customOf(c.id) == nil && actionById(c.id) == nil)
 func matches(command, text) = text == "" || contains(lower(l10n(command.title)), lower(trim(text))) || contains(lower(sectionTitle(command.section)), lower(trim(text)))
-func refusal(text) = text == "" ? l10n("ShortcutsController.Notice.Unsupported") : (catalog.isSystem(text) ? l10n("ShortcutsController.Notice.System", catalog.label(text)) : (catalog.isTaken(text) ? l10n("ShortcutsController.Notice.Taken", catalog.label(text)) : (catalog.needsModifier(text) ? l10n("ShortcutsController.Notice.NeedsModifier") : "")))
+func refusal(text) = text == "" ? l10n("ShortcutsController.Notice.Unsupported") : (catalog.isSystem(text) ? l10n("ShortcutsController.Notice.System", catalog.label(text)) : (catalog.isTaken(text) ? l10n("ShortcutsController.Notice.Taken", catalog.label(text)) : (catalog.needsModifier(text) ? keyLabel(l10n("ShortcutsController.Notice.NeedsModifier")) : "")))
 
 func startRecording(id) {
     recording = id
@@ -191,7 +191,7 @@ func recorded(text) {
         } else if catalog.isTaken(text) {
             notice = l10n("ShortcutsController.Notice.Taken", catalog.label(text))
         } else if catalog.needsModifier(text) {
-            notice = l10n("ShortcutsController.Notice.NeedsModifier")
+            notice = keyLabel(l10n("ShortcutsController.Notice.NeedsModifier"))
         } else if contains(keysOf(action), text) {
             stopRecording()
         } else {

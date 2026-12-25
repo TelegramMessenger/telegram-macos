@@ -2,6 +2,10 @@ import CallEngine
 import Foundation
 import XCTest
 
+private final class QuitAfterTests: NSObject, XCTestObservation {
+    func testBundleDidFinish(_: Bundle) { CallInstance.prepareToQuit() }
+}
+
 final class CallLoopbackTests: XCTestCase {
     private final class Side {
         var instance: CallInstance?
@@ -35,9 +39,8 @@ final class CallLoopbackTests: XCTestCase {
 
     override class func setUp() {
         UserDefaults.standard.register(defaults: ["CallsRemoteOpusAudio": false])
+        XCTestObservationCenter.shared.addTestObserver(QuitAfterTests())
     }
-
-    override class func tearDown() { CallInstance.prepareToQuit() }
 
     private func configuration(_ version: String, isOutgoing: Bool, key: Data = Data((0 ..< 256).map { UInt8($0) })) -> CallInstance.Configuration {
         var configuration = CallInstance.Configuration(version: version, key: key, isOutgoing: isOutgoing)

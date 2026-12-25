@@ -19,7 +19,7 @@ state shape = 0
 func showShapes(value) = value.ready && value.state == "fixed" && value.videoShape != nil && !value.dismiss && !value.submitting && !value.transcribing
 
 state v = [
-    "w": 0, "h": 0, "m": 0, "tm": 0, "scale": 2,
+    "w": 0, "h": 0, "m": 0, "scale": 2,
     "ready": false, "cx": 0, "cy": 0, "anchor": nil, "mx": nil, "my": nil, "flat": false,
     "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "fade": 0,
     "canPause": false, "canTranscribe": false,
@@ -36,20 +36,20 @@ state o = ["w": 0, "h": 0, "m": 0, "fade": 0, "fg": "text", "at": ["x": 0, "y": 
 
 on update(value) {
     let prev = v
-    v = value
+    v = [...value, "m": recordingOverlayMotion(value.m, reduceMotion), "tm": recordingOverlayMotion("dictation", reduceMotion)]
     if value.videoShape != nil && prev.videoShape != value.videoShape { shape = value.videoShape }
-    let followed = recordingDragFollow(d, prev, value)
-    d = [...followed, ...recordingPointer(value, followed, value.mx, value.my)]
+    let followed = recordingDragFollow(d, prev, v)
+    d = [...followed, ...recordingPointer(v, followed, value.mx, value.my)]
     if value.dismiss {
         if !prev.dismiss {
             f = recordingDismiss(f, 0.18)
         }
     } else if !value.ready {
-        f = recordingHidden(f, value)
+        f = recordingHidden(f, v)
     } else {
-        f = recordingOverlayNext(f, value)
+        f = recordingOverlayNext(f, v)
     }
-    o = recordingOverlayModel(value, f, d)
+    o = recordingOverlayModel(v, f, d)
 }
 
 on level(value) {

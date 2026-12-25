@@ -11,7 +11,6 @@ import TelegramCore
 
 final class BusinessLoomScreensTests: XCTestCase {
     override func tearDown() {
-        AppActions.unregister(.businessOpenCustomChat)
         AppActions.unregister(.businessSelectChats)
         super.tearDown()
     }
@@ -30,11 +29,8 @@ final class BusinessLoomScreensTests: XCTestCase {
     }
 
     func testBusinessAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(ChatMode, ChatInitialAction?), Void>.businessOpenCustomChat.name, "business.openCustomChat")
         XCTAssertEqual(AppAction<BusinessSelectChatsRequest, Void>.businessSelectChats.name, "business.selectChats")
-        AppActions.register(.businessOpenCustomChat) { _, _ in }
         AppActions.register(.businessSelectChats) { _, _ in }
-        XCTAssertTrue(AppActions.isRegistered(.businessOpenCustomChat))
         XCTAssertTrue(AppActions.isRegistered(.businessSelectChats))
     }
 

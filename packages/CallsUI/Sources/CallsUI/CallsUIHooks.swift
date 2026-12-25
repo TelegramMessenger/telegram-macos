@@ -37,14 +37,6 @@ public enum ConferenceCallJoinResult {
     case success(any GroupCallContextProtocol), fail, samePeer(any GroupCallContextProtocol)
 }
 
-public extension AppAction where Input == (PlatformWindow, String, Set<PeerId>), Output == Signal<[PeerId], NoError> {
-    static var phoneCallSelectModalPeers: Self { .init("phoneCall.selectModalPeers") }
-}
-
-public extension AppAction where Input == (PlatformWindow, Int32, String, () -> Void), Output == Signal<[PeerId], NoError> {
-    static var phoneCallSelectNewCallPeers: Self { .init("phoneCall.selectNewCallPeers") }
-}
-
 public extension AppAction where Input == (GroupCallInfo, InternalGroupCallReference), Output == Signal<ConferenceCallJoinResult, NoError> {
     static var callsRequestOrJoinConferenceCall: Self { .init("calls.requestOrJoinConferenceCall") }
 }

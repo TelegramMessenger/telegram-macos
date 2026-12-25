@@ -143,6 +143,9 @@ final class P256KeyAgreementTests: XCTestCase {
         XCTAssertNil(P256Point.base.multiplied(bySecret: zeroScalar).coordinates)
         XCTAssertNil(P256Point.multipliedBase(bySecret: orderBytes).coordinates)
         XCTAssertNil(P256Point.base.multiplied(bySecret: orderBytes).coordinates)
+        let nextToOrder = Array(orderBytes.dropLast()) + [orderBytes[31] + 1]
+        XCTAssertEqual(P256Point.multipliedBase(bySecret: nextToOrder).coordinates?.y, P256Point.base.coordinates?.y)
+        XCTAssertEqual(P256Point.base.multiplied(bySecret: nextToOrder).coordinates?.y, P256Point.base.coordinates?.y)
         let sample = try XCTUnwrap(P256Field(bytes: bytes("7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534")))
         XCTAssertEqual(sample.doubled, sample + sample)
         XCTAssertEqual(sample.negated, .zero - sample)

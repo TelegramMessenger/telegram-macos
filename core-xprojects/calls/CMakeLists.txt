@@ -5,7 +5,6 @@ project(calls LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
-add_compile_options(-ffile-prefix-map=${CALLS_OUTPUT}=.)
 
 set(sources_loc ${CALLS_OUTPUT}/sources)
 set(webrtc_loc ${sources_loc}/tg_owt/src)
@@ -21,21 +20,13 @@ list(TRANSFORM webrtc_cpp_sources PREPEND ${webrtc_loc}/)
 list(TRANSFORM webrtc_sse_sources PREPEND ${webrtc_loc}/)
 list(TRANSFORM webrtc_avx2_sources PREPEND ${webrtc_loc}/)
 list(TRANSFORM webrtc_neon_sources PREPEND ${webrtc_loc}/)
-file(GLOB linux_sources
-    ${webrtc_loc}/modules/audio_device/linux/*.cc
-    ${webrtc_loc}/modules/desktop_capture/*_linux.cc
-    ${webrtc_loc}/modules/desktop_capture/linux/wayland/*.cc
-    ${webrtc_loc}/modules/portal/*.cc
-    ${webrtc_loc}/modules/video_capture/linux/*.cc
-)
-list(FILTER linux_sources EXCLUDE REGEX "_unittest\\.cc$|/screen_drawer_linux\\.cc$")
-list(APPEND linux_sources
-    ${webrtc_loc}/api/task_queue/default_task_queue_factory_stdlib.cc
-    ${webrtc_loc}/rtc_base/task_queue_stdlib.cc
-    ${sources_loc}/generated/modules/portal/pipewire_stubs.cc
-)
+if (WIN32)
+    include(windows.cmake)
+else()
+    include(linux.cmake)
+endif()
 
-if (CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
     set(cpu_sources ${webrtc_neon_sources} ${third_party_arm64_sources})
     set(cpu_definitions WEBRTC_ARCH_ARM64 WEBRTC_HAS_NEON LIBYUV_NEON)
 else()
@@ -46,13 +37,8 @@ else()
     set_source_files_properties(${deps_loc}/abseil-cpp/absl/random/internal/randen_hwaes.cc PROPERTIES COMPILE_OPTIONS "-maes;-msse4.1")
 endif()
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(SYSTEM REQUIRED alsa libpulse libpipewire-0.3 gio-unix-2.0 gbm libdrm egl gl)
-
-add_library(tg_owt STATIC ${webrtc_cpp_sources} ${linux_sources} ${cpu_sources} ${third_party_sources})
+add_library(tg_owt STATIC ${webrtc_cpp_sources} ${platform_sources} ${cpu_sources} ${third_party_sources})
 target_compile_definitions(tg_owt PUBLIC
-    WEBRTC_POSIX
-    WEBRTC_LINUX
     NDEBUG
     HAVE_SCTP
     ABSL_ALLOCATOR_NOTHROW=1
@@ -74,16 +60,12 @@ target_compile_definitions(tg_owt PUBLIC
     RTC_ENABLE_VP9
     RTC_DISABLE_TRACE_EVENTS
     BWE_TEST_LOGGING_COMPILE_TIME_ENABLE=0
-    HAVE_NETINET_IN_H
     RTC_DAV1D_IN_INTERNAL_DECODER_FACTORY
-    WEBRTC_ENABLE_LINUX_ALSA
-    WEBRTC_ENABLE_LINUX_PULSE
-    WEBRTC_USE_GIO
-    WEBRTC_USE_PIPEWIRE
+    ${platform_definitions}
     ${cpu_definitions}
 )
-target_compile_definitions(tg_owt PRIVATE WEBRTC_DLOPEN_PIPEWIRE)
-target_compile_options(tg_owt PUBLIC -w -fno-strict-aliasing -fvisibility=hidden -fvisibility-inlines-hidden)
+target_compile_definitions(tg_owt PRIVATE ${platform_private_definitions})
+target_compile_options(tg_owt PUBLIC ${platform_options})
 target_include_directories(tg_owt PUBLIC
     ${webrtc_loc}
     ${deps_loc}/abseil-cpp
@@ -106,7 +88,7 @@ set_source_files_properties(${libsrtp_sources} PROPERTIES
     INCLUDE_DIRECTORIES "${third_party_loc}/libsrtp_config;${deps_loc}/libsrtp/third_party/libsrtp"
 )
 set_source_files_properties(${sframe_sources} PROPERTIES COMPILE_DEFINITIONS OPENSSL_1_1)
-set_source_files_properties(${libyuv_sources} PROPERTIES COMPILE_DEFINITIONS HAVE_JPEG COMPILE_OPTIONS -ffp-contract=fast)
+set_source_files_properties(${libyuv_sources} PROPERTIES COMPILE_DEFINITIONS HAVE_JPEG COMPILE_OPTIONS ${contract_option})
 
 file(GLOB rnnoise_sources ${sources_loc}/rnnoise/Sources/*.c)
 add_library(rnnoise STATIC ${rnnoise_sources})
@@ -140,11 +122,13 @@ target_compile_definitions(tgcalls PRIVATE TGCALLS_ENABLE_OPUS_DRED=1)
 target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls)
 target_link_libraries(tgcalls PUBLIC tg_owt rnnoise)
 
-foreach(library tg_owt rnnoise tgcalls)
-    add_custom_command(TARGET ${library} POST_BUILD COMMAND ${CMAKE_OBJCOPY} --strip-unneeded $<TARGET_FILE:${library}>)
-endforeach()
+if (NOT WIN32)
+    foreach(library tg_owt rnnoise tgcalls)
+        add_custom_command(TARGET ${library} POST_BUILD COMMAND ${CMAKE_OBJCOPY} --strip-unneeded $<TARGET_FILE:${library}>)
+    endforeach()
+endif()
 
-set(system_libraries avformat avcodec avutil opus vpx openh264 dav1d jpeg ssl crypto gio-2.0 gobject-2.0 glib-2.0 gbm drm z)
+set(system_libraries avformat avcodec avutil opus vpx openh264 dav1d jpeg ssl crypto ${platform_libraries})
 
 add_executable(probe probe.cpp)
 set_target_properties(probe PROPERTIES LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,tgcalls,tg_owt")
@@ -157,19 +141,19 @@ target_compile_definitions(call_engine PRIVATE CALL_ENGINE_BUILD)
 target_include_directories(call_engine PUBLIC ${engine_loc}/include)
 target_link_directories(call_engine PRIVATE ${CALLS_OUTPUT}/lib)
 target_link_libraries(call_engine PRIVATE tgcalls tde2e tdutils ${system_libraries})
-target_link_options(call_engine PRIVATE -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
-set_target_properties(call_engine PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
+target_link_options(call_engine PRIVATE ${engine_link_options})
+set_target_properties(call_engine PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib RUNTIME_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/call_engine.map)
 
 set(parts_loc ${CMAKE_CURRENT_SOURCE_DIR}/../../packages/CallsMediaIsolation/Sources/CCallParts)
 file(GLOB parts_sources ${parts_loc}/*.cpp)
 add_library(call_parts SHARED ${parts_sources})
 target_compile_definitions(call_parts PRIVATE CALL_PARTS_BUILD)
-target_compile_options(call_parts PRIVATE -fvisibility=hidden)
+target_compile_options(call_parts PRIVATE ${parts_options})
 target_include_directories(call_parts PRIVATE ${parts_loc}/include ${CALLS_OUTPUT}/include)
 target_link_directories(call_parts PRIVATE ${CALLS_OUTPUT}/lib)
-target_link_libraries(call_parts PRIVATE avformat avcodec avutil opus m)
-target_link_options(call_parts PRIVATE -Wl,-Bsymbolic -Wl,-z,defs -Wl,-s -Wl,--gc-sections -Wl,--exclude-libs,ALL)
-set_target_properties(call_parts PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
+target_link_libraries(call_parts PRIVATE avformat avcodec avutil opus ${parts_libraries})
+target_link_options(call_parts PRIVATE ${parts_link_options})
+set_target_properties(call_parts PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib RUNTIME_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
 
 add_executable(engine_probe engine_probe.cpp)
 target_link_libraries(engine_probe PRIVATE call_engine)

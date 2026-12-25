@@ -2,8 +2,7 @@ import Foundation
 import LoomAudioPayload
 
 extension PortableAudioDecoder {
-    static func decodeCompressed(_ data: Data, _ container: LoomAudioContainer, limits: LoomAudioLimits) throws -> LoomAudioPayload {
-        try AudioContainerFacts.read(data, as: container)?.check(limits: limits)
+    static func decodeCompressed(_ data: Data, limits: LoomAudioLimits) throws -> LoomAudioPayload {
         let decoded: LoomAudioPayload
         do {
             decoded = try LoomAudioPayload.decodeFile(data, limits: limits)

@@ -4,6 +4,7 @@ import LockdownDialogs
 import SwiftSignalKit
 import Colors
 import TelegramCore
+import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
 import Postbox
@@ -918,7 +919,7 @@ public class GalleryViewer {
                 let translation = galleryTranslationAvailability(for: text, context: context)
                 if translation.isAllowed {
                     actions["translateText"] = {
-                        AppActions.perform(.galleryShowTranslate, context, (translation.language, appAppearance.languageCode, text, window))
+                        LoomScreens.present("translate.modal", context: context, state: ["from": .string(translation.language ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(text), "standalone": true], window: window)
                     }
                 }
             }
@@ -1018,7 +1019,7 @@ public class GalleryViewer {
     public func showSharedMedia() {
         close()
         if let message = pager.selectedItem?.entry.message {
-            AppActions.perform(.galleryOpenSharedMedia, context, message.id.peerId)
+            LoomScreens.open("peerinfo.media", context: context, state: ["peerId": .int(Int(message.id.peerId.toInt64()))], presentation: .push)
         }
     }
 

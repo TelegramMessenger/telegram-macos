@@ -69,7 +69,7 @@ package = Package(
         .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
-        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rulesTargets + [
         .target(name: "SettingsState"),
@@ -77,6 +77,7 @@ package = Package(
         .target(
             name: "SettingsUI",
             dependencies: [
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AccountResetSupport", "SettingsRules", "SettingsState",
                 .product(name: "LoomUI", package: "Loom"),

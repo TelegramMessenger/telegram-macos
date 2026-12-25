@@ -182,10 +182,12 @@ public struct DocumentMarkdownBlockFormulas<Lines: RandomAccessCollection> where
     private typealias Closer = (line: Int, body: String, following: [Int: Int])
 
     private let lines: Lines
+    private let isFenced: [Bool]
     private var closers: [String: Closer] = [:]
 
-    public init(_ lines: Lines) {
+    public init(_ lines: Lines, isFenced: [Bool] = []) {
         self.lines = lines
+        self.isFenced = isFenced
     }
 
     public mutating func match(at start: Int, maximumLength: Int) -> Match? {
@@ -216,6 +218,7 @@ public struct DocumentMarkdownBlockFormulas<Lines: RandomAccessCollection> where
 
     private func closer(_ mark: String, after start: Int, maximumLength: Int) -> Closer {
         for line in lines.indices[(start + 1)...] {
+            if line < isFenced.count, isFenced[line] { return (line, "", [:]) }
             let content = DocumentMarkdownScanner.content(of: lines[line]).content
             guard let close = content.firstUnescaped(mark, from: content.startIndex) else { continue }
             guard Self.isBlank(content[close.upperBound...]) else { return (line, "", [:]) }

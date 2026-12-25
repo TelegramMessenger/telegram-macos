@@ -35,7 +35,7 @@ struct TIFFPainter {
                     let alpha = Int(values[$0 + 3])
                     guard alpha > 0 else { return .zero }
                     let top = scale.count - 1
-                    let color = profile.color(min(top, Int(values[$0]) * top / alpha), min(top, Int(values[$0 + 1]) * top / alpha), min(top, Int(values[$0 + 2]) * top / alpha)), light = Int(scale[alpha])
+                    let color = profile.color(min(top, (Int(values[$0]) * top + alpha / 2) / alpha), min(top, (Int(values[$0 + 1]) * top + alpha / 2) / alpha), min(top, (Int(values[$0 + 2]) * top + alpha / 2) / alpha)), light = Int(scale[alpha])
                     return SIMD3(Self.product(Int(color.x), light), Self.product(Int(color.y), light), Self.product(Int(color.z), light))
                 }
             } else {
