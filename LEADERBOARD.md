@@ -79,9 +79,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
 | 41 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 42 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 43 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 44 | [@Zeosp](https://github.com/Zeosp) | 743 | Legend | 18 | 6 | 50 |
-| 45 | [@vezmenov](https://github.com/vezmenov) | 741 | Legend | 18 | 6 | – |
+| 43 | [@vezmenov](https://github.com/vezmenov) | 756 | Legend | 19 | 6 | – |
+| 44 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 45 | [@Zeosp](https://github.com/Zeosp) | 743 | Legend | 18 | 6 | 50 |
 | 46 | [@le-sanzhar](https://github.com/le-sanzhar) | 735 | Legend | 13 | 8 | 9 |
 | 47 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 48 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
