@@ -64,13 +64,12 @@ extension LoomView {
         if isFirst { XCTAssertTrue(elements.first === button) }
         XCTAssertTrue(button.accessibilityPerformPress())
         #else
-        var button: Element?
-        runtime.root.forEachDescendant { element in
-            guard button == nil, element.style.accessibilityRole == "button", label == nil || element.style.accessibilityLabel == label, !element.isInactiveAlternative,
-                  !sequence(first: element, next: \.parent).contains(where: { $0.style.hidden || $0.style.disabled }) else { return }
-            button = element
-        }
-        let found = try XCTUnwrap(button)
+        var elements: [Element] = [runtime.root]
+        runtime.root.forEachDescendant { elements.append($0) }
+        let found = try XCTUnwrap(elements.first { element in
+            element.style.accessibilityRole == "button" && (label == nil || element.style.accessibilityLabel == label) && !element.isInactiveAlternative
+                && !sequence(first: element, next: \.parent).contains { $0.style.hidden || $0.style.disabled }
+        })
         if let press = found.style.onAccessibilityPress { runtime.perform(action: press, on: found, arguments: []); return }
         let frame = rect(of: found)
         XCTAssertTrue(click(at: CGPoint(x: frame.midX, y: frame.midY)))
