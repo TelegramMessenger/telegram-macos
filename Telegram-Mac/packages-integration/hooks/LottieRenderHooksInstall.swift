@@ -159,9 +159,6 @@ private func installSceneEffectsHooks() {
                 sticker.isPlayable = true
                 return sticker
             }
-        },
-        isDefaultStatusesPack: { file in
-            isDefaultStatusesPackId(file.emojiReference)
         }
     ))
 }

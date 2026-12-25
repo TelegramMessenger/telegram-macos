@@ -19,15 +19,6 @@ private final class InlineFileDataContext {
     let subscribers = Bag<(TelegramMediaFile?) -> Void>()
 }
 
-public func isDefaultStatusesPackId(_ reference: StickerPackReference?) -> Bool {
-    if case let .id(id, _) = reference {
-        if id == 773947703670341676 || id == 2964141614563343 {
-            return true
-        }
-    }
-    return reference == .iconStatusEmoji
-}
-
 private final class InlineStickerBatcher {
     private final class PendingEntry {
         let subscribers = Bag<Subscriber<[Int64: TelegramMediaFile], NoError>>()
