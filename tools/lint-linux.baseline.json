@@ -1,5 +1,5 @@
 {
-  "total": 320,
+  "total": 321,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -88,7 +88,7 @@
     "AssistantStudio": ["StudioCore"],
     "AuthUI": ["AuthUI"],
     "AvatarEditorUI": ["AvatarEditorUI"],
-    "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "UpdateDelta", "ZipArchive", "ZipDeflate", "Zlib"],
+    "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "UpdateDelta", "WalletBackupEnvelopes", "ZipArchive", "ZipDeflate", "Zlib"],
     "BroadcastPlayback": ["BroadcastPlayback"],
     "BusinessUI": ["BusinessUI"],
     "CallVideoLayer": ["CallVideoCore"],

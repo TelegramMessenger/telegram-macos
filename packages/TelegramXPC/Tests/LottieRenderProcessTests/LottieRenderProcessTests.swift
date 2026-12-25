@@ -1,7 +1,7 @@
 import BoundedInflateNative
 import Foundation
-import Glibc
 import IsolatedProcess
+import IsolatedServiceChecks
 import LottieRenderCore
 import LottieRenderPortable
 @testable import LottieRenderXPC
@@ -49,10 +49,16 @@ final class LottieRenderProcessTests: XCTestCase {
         init(_ width: Int32, _ height: Int32, _ row: Int32? = nil) { (self.width, self.height, self.row) = (width, height, row ?? width * 4) }
     }
 
+    #if os(Windows)
+    fileprivate static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.lottieRender.name: IsolatedHelper.lottieRender.name])
+
+    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    #else
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #endif
     private static let animations = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Resources/tgs").standardizedFileURL
     private let backend = RecordingBackend()
-    private var earlier: Set<pid_t> = []
+    private var earlier: Set<HelperProcesses.ID> = []
     private var services: [IsolatedService] = []
 
     override func setUp() { earlier = Set(running()) }
@@ -105,10 +111,8 @@ final class LottieRenderProcessTests: XCTestCase {
         return result
     }
 
-    private func running() -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == String(IsolatedHelper.lottieRender.name.prefix(15)) + "\n" }
+    private func running() -> [HelperProcesses.ID] {
+        HelperProcesses.running(IsolatedHelper.lottieRender.name).filter { !earlier.contains($0) }
     }
 
     private func awaitTrue(_ description: String, _ condition: () -> Bool) {
@@ -119,10 +123,9 @@ final class LottieRenderProcessTests: XCTestCase {
         }
     }
 
-    private func stop() throws -> pid_t {
+    private func stop() throws -> HelperProcesses.ID {
         let process = try XCTUnwrap(running().first)
-        XCTAssertEqual(kill(process, SIGSTOP), 0)
-        awaitTrue("stopped") { (try? status("\(process)"))?["State"]?.hasPrefix("T") == true }
+        XCTAssertTrue(HelperProcesses.stop(process))
         return process
     }
 
@@ -150,7 +153,7 @@ final class LottieRenderProcessTests: XCTestCase {
     func testTheInstalledHelperServesTheAppsDefaultClient() throws {
         let previous = Platform.current
         defer { Platform.install(previous) }
-        ProcessIsolatedBackend.install()
+        ProcessIsolatedBackend.install(directory: Self.programs)
         let pool = LottieRenderPool(client: LottieIsolatedClient())
         pool.isMainThread = { false }
         pool.prewarm()
@@ -222,7 +225,7 @@ final class LottieRenderProcessTests: XCTestCase {
         XCTAssertNotEqual(Data(red), plain)
         for pixel in stride(from: 0, to: red.count, by: 4) where red[pixel + 3] != 0 { XCTAssertEqual([red[pixel], red[pixel + 1], red[pixel + 2]], [0, 0, red[pixel + 3]]) }
         let process = try XCTUnwrap(running().first)
-        XCTAssertEqual(kill(process, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(process))
         awaitTrue("ended") { !running().contains(process) }
         let next = try frame(local, 6, size)
         awaitTrue("drawn again") { frame(renderer, 6, size) == next }
@@ -300,7 +303,7 @@ final class LottieRenderProcessTests: XCTestCase {
         awaitTrue("sent") { backend.sent(body) == 1 }
         request.cancel()
         wait(for: [cancelled], timeout: 30)
-        XCTAssertEqual(kill(process, SIGCONT), 0)
+        XCTAssertTrue(HelperProcesses.resume(process))
         XCTAssertEqual(frame(renderer, 2, Size(64, 64)), try frame(try local(data), 2, Size(64, 64)))
         XCTAssertEqual(running(), [process])
         XCTAssertEqual(backend.sent(body), 1)
@@ -315,7 +318,7 @@ final class LottieRenderProcessTests: XCTestCase {
             lost.fulfill()
         }
         awaitTrue("sent") { backend.sent(body) == 1 }
-        XCTAssertEqual(kill(first, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(first))
         wait(for: [lost], timeout: 30)
         XCTAssertEqual(backend.sent(body), 1)
         XCTAssertEqual(frame(renderer, 4, size), try frame(try local(data), 4, size))
@@ -340,7 +343,7 @@ final class LottieRenderProcessTests: XCTestCase {
             XCTAssertEqual(try? result.get().end, 10)
             served.fulfill()
         }
-        XCTAssertEqual(kill(process, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(process))
         wait(for: [lost, served], timeout: 30)
         XCTAssertEqual((0 ..< slots).map { backend.sent(empty("slot \($0)")) }, Array(repeating: 1, count: slots))
         XCTAssertEqual(backend.launches, 2)
@@ -357,7 +360,7 @@ final class LottieRenderProcessTests: XCTestCase {
                 lost.fulfill()
             }
             awaitTrue("sent") { backend.sent(fatal) == round }
-            XCTAssertEqual(kill(process, SIGKILL), 0)
+            XCTAssertTrue(HelperProcesses.end(process))
             wait(for: [lost], timeout: 30)
             XCTAssertEqual(backend.launches, round)
         }
@@ -369,10 +372,11 @@ final class LottieRenderProcessTests: XCTestCase {
         XCTAssertEqual([backend.launches, backend.sent(fatal)], [rounds + 1, rounds])
     }
 
+    #if os(Linux)
     func testTheProgramRunsLockedDownWithLimits() throws {
-        let service = service(), own = try XCTUnwrap(status("self")["Seccomp_filters"].flatMap { Int($0) })
+        let service = service(), own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         XCTAssertNotNil(pool(service).makeRenderer(data: try file("menu_bookmark")))
-        let process = try XCTUnwrap(running().first), status = try status("\(process)")
+        let process = try XCTUnwrap(running().first), status = try HelperProcesses.status("\(process)")
         XCTAssertEqual([status["NoNewPrivs"], status["Seccomp"]], ["1", "2"])
         XCTAssertGreaterThan(try XCTUnwrap(status["Seccomp_filters"].flatMap { Int($0) }), own)
         let limits = try String(contentsOfFile: "/proc/\(process)/limits", encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
@@ -380,15 +384,11 @@ final class LottieRenderProcessTests: XCTestCase {
             XCTAssertTrue(limits.contains { $0.starts(with: limit) }, limit.joined(separator: " "))
         }
     }
-
-    private func status(_ process: String) throws -> [String: String] {
-        let lines = try String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8).split(separator: "\n").map { $0.split(separator: ":", maxSplits: 1) }
-        return Dictionary(lines.filter { $0.count == 2 }.map { (String($0[0]), $0[1].trimmingCharacters(in: .whitespaces)) }, uniquingKeysWith: { first, _ in first })
-    }
+    #endif
 
     func testAProgramOutsideTheSandboxRefusesToRunAndAMissingOneDrawsNothing() throws {
         let program = Process()
-        program.executableURL = Self.programs.appendingPathComponent(IsolatedHelper.lottieRender.name)
+        program.executableURL = URL(fileURLWithPath: try XCTUnwrap(IsolatedHelper.lottieRender.program(in: Self.programs)))
         program.standardInput = FileHandle.nullDevice
         try program.run()
         program.waitUntilExit()
