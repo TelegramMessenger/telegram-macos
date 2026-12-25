@@ -29,6 +29,7 @@
   "engine": [
     "AuthUI",
     "ChatExportUI",
+    "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
     "InAppSettings",
