@@ -56,6 +56,28 @@ final class DesktopCapturerSessionTests: XCTestCase {
         XCTAssertNil(DesktopCaptureCameraLayer(settingsDeviceID: "missing-\(UUID().uuidString)"))
     }
 
+    func testThePickerShowsTheCameraWhileItsWindowIsVisible() throws {
+        let previous = Platform.current, devices = HeadlessCaptureDevices(), camera = try XCTUnwrap(HeadlessCameraSession(width: 4, height: 2))
+        devices.cameras = [TestCamera()]
+        Platform.install(Platform.headless(captureDevices: devices, cameraSession: { _, _ in camera }))
+        defer { Platform.install(previous) }
+        CallsLoomScreens.register()
+        let window = ValuePromise<Bool>(false, ignoreRepeated: true)
+        let picker = try XCTUnwrap(DesktopCaptureCameraLayer(cameraID: "test-camera", fills: false, visibility: window.get(), startDelay: 0))
+        let layer = try XCTUnwrap(picker.nativeContent as? SimpleLayer)
+        XCTAssertEqual(layer.contentsGravity, .resizeAspect)
+        picker.setPlayable(true)
+
+        for (time, isVisible) in [false, true, false].enumerated() {
+            window.set(isVisible)
+            camera.tick(timestampNanoseconds: Int64(time))
+            let drawn = expectation(description: "main queue")
+            DispatchQueue.main.async { drawn.fulfill() }
+            wait(for: [drawn], timeout: 5)
+            XCTAssertEqual(layer.contents != nil, isVisible)
+        }
+    }
+
     func testTheMicrophoneSourceNamesItsStickerAndPlayback() {
         XCTAssertEqual(DesktopCapturerMicrophoneLayer.request("desktopCapturer:microphone:voice_chat_mute:play")?.sticker, "voice_chat_mute")
         XCTAssertEqual(DesktopCapturerMicrophoneLayer.request("desktopCapturer:microphone:voice_chat_mute:play")?.policy, .toEnd(from: 0))

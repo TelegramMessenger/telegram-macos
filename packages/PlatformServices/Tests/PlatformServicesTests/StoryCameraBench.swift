@@ -31,8 +31,6 @@ final class StoryCameraBench {
         var defaultAudioOutputID: String { "" }
         func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
         func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-        func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
-        func afterCameraPreviewChanges(_ action: @escaping () -> Void) { action() }
         func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
             willOpenMicrophone()
             return try sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)

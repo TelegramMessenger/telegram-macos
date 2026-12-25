@@ -31,6 +31,21 @@ private struct MediaResampling {
 }
 
 extension PlatformVideoFrame {
+    var upright: PlatformVideoFrame? {
+        let turn: AffineTransform
+        switch look.turn {
+        case .none: return self
+        case .quarter: turn = AffineTransform(m11: 0, m12: 1, m21: -1, m22: 0, tX: 0, tY: 0)
+        case .half: turn = AffineTransform(m11: -1, m12: 0, m21: 0, m22: -1, tX: 0, tY: 0)
+        case .threeQuarters: turn = AffineTransform(m11: 0, m12: -1, m21: 1, m22: 0, tX: 0, tY: 0)
+        }
+        return turned(by: turn).flatMap {
+            PlatformVideoFrame(width: $0.width, height: $0.height, look: Look(matrix: look.matrix, isFullRange: look.isFullRange), planes: $0.planes)
+        }
+    }
+
+    public var picture: PlatformImage? { upright?.image }
+
     func shown(by transform: AffineTransform) -> PlatformVideoFrame? {
         let turn: Turn
         switch (transform.m11, transform.m12, transform.m21, transform.m22) {

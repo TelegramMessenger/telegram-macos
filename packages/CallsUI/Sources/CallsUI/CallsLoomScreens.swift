@@ -29,6 +29,7 @@ public enum CallsLoomScreens {
                 })
             return LoomViewSlot(player.view, owner: player)
         }
+        Platform.makeCameraSurface = { CameraPictureLayer() }
         LoomScreenConfiguration.layerSources["callCamera"] = { element in
             let source = element.style.image
             guard source.hasPrefix("camera:") else { return nil }
