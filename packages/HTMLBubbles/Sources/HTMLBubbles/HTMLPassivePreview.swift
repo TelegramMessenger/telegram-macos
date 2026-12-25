@@ -30,7 +30,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         weak var owner: HTMLPassivePreview?
         guard let screen = LoomEmbeddedScreen(
             Self.source, environment: Self.environment, account: nil, frame: .zero,
-            state: ["webKit": .bool(state.engine == .webKit)],
+            state: ["webKit": .bool(state.engine == .webKit), "runs": .bool(HTMLWidgetSystem.runsWidgets)],
             media: { element, _ in owner?.rendererLeaf(for: element.style.image) },
             layers: { _ in owner?.snapshot }, rendersInitially: false
         ) else { return nil }
@@ -46,8 +46,8 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         view.onFrameSizeChange = { [weak self] _, _ in self?.applyViewport() }
         view.onHostLayout = { [weak self] in self?.state.twidgetNeedsUpdate() }
         view.onWindowChange = { [weak self] change in
-            guard case let .attachment(window) = change else { return }
-            self?.observeWindow(window)
+            guard case .attachment = change else { return }
+            self?.observeWindow(self?.view.hostWindow)
         }
         state.twidgetHostChangedOwner = self
         state.visibility = self
@@ -86,7 +86,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
 
     private func applyViewport() {
         if viewport.width > 0, viewport.height > 0, view.bounds.size != viewport {
-            view.setBoundsSize(viewport)
+            HTMLWidgetSystem.fit(view, to: viewport)
         }
     }
 
@@ -102,7 +102,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
     }
 
     func refreshRenderer() {
-        let guest = state.twidgetHost?.view
+        let guest = HTMLWidgetSystem.mounted(state.twidgetHost?.view)
         if let guest {
             if renderer !== guest {
                 renderer = guest
@@ -136,7 +136,6 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
                     self?.refreshRenderer()
                 }
             ]
-            windowObservers += view.observeWidgetScroll { [weak self] in self?.state.twidgetNeedsUpdate() }
             attachWidgetSpace()
         }
         state.twidgetNeedsUpdate()

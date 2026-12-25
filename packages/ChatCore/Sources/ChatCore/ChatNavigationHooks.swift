@@ -46,15 +46,6 @@ public enum ChatDateSelectorMode {
     case dateAction(title: String, doneTitleKey: String, action: Action)
 }
 
-public enum ChatGalleryAppearType: Equatable {
-    case alone
-    case history
-    case profile(PeerId)
-    case secret
-    case recentDownloaded
-    case messages([Message])
-}
-
 public enum ChatBrowserTab {
     case webapp(bot: EnginePeer, peerId: PeerId, buttonText: String, url: String?, payload: String?, threadId: Int64?, replyTo: MessageId?, fromMenu: Bool)
     case simple(bot: EnginePeer, url: String?, buttonText: String, source: RequestSimpleWebViewSource)
@@ -90,8 +81,6 @@ public struct ChatOnchainGiftOfferActions {
 }
 
 public struct ChatNavigationHooks {
-    public var showPremiumGift: (any AccountContextProtocol, PeerId, PeerId, Int32, String?, Bool) -> Void = { _, _, _, _, _, _ in }
-    public var showStarsAccount: (any AccountContextProtocol) -> Void = { _ in }
     public var showGiftTransaction: (any AccountContextProtocol, EnginePeer?, StarsContext.State.Transaction, ChatGiftTransactionPurpose, StarGiftReference?) -> Void = { _, _, _, _, _ in }
     public var showCollectibleGift: (any AccountContextProtocol, StarGift.UniqueGift, StarsContext.State.Transaction?, ChatGiftTransactionPurpose?, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _, _, _ in }
 
@@ -166,10 +155,6 @@ public struct ChatNavigationHooks {
     }
 
     public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void) -> Void = { _, _, _ in }
-    public var showChatGalleryWithContext: ((any AccountContextProtocol, Message, ChatLoomHistoryModel?, ChatMediaLayoutParameters?, ChatGalleryAppearType, Bool, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>, CachedPeerData?, AnalyticsContext) -> Void)?
-    public var showPhotosGallery: (any AccountContextProtocol, PeerId, AnyHashable, LoomScreenController) -> Void = { _, _, _, _ in }
-    public var showInstantViewGallery: (any AccountContextProtocol, [InstantPageMedia], Int, AnyHashable?, Message?, ChatLoomHistoryModel?, ChatMediaLayoutParameters?) -> Void = { _, _, _, _, _, _, _ in }
-    public var showGalleryMedia: (any AccountContextProtocol, [Media], Message, Int, AnyHashable?, ChatLoomHistoryModel?, ChatMediaLayoutParameters?) -> Void = { _, _, _, _, _, _, _ in }
     public var roundToStandardQuality: (Int) -> Int = { $0 }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
     public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _ in .single(.fail) }

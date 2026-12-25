@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import PlatformServices
 
 public enum LoomArtwork {
     private struct Prepared {
@@ -60,7 +61,7 @@ public enum LoomArtwork {
         return LoomLayerHost(document: value.document, context: context, initialState: state, size: size, images: images, trust: value.trust, scale: scale, startsSources: false, rendersInitially: rendersInitially, hostTextRegistry: hostTextRegistry)
     }
 
-    private static let documents = NSCache<NSString, DocumentBox>()
+    private static let documents = PlatformCache<NSString, DocumentBox>()
     private final class DocumentBox {
         let document: Document
         init(_ document: Document) { self.document = document }

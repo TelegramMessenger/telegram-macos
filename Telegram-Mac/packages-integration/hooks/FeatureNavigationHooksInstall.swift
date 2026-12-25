@@ -1,6 +1,5 @@
 import InputView
 import TelegramCore
-import TelegramTheme
 import FeatureNavigation
 import PremiumUI
 import FeatureScreensUI

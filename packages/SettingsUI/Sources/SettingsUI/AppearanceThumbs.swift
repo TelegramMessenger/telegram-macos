@@ -9,6 +9,7 @@ import Postbox
 import ThemeSettings
 import TelegramTheme
 import TelegramContext
+import TelegramLinks
 import TelegramMedia
 
 func fetchCloudWallpaper(context: any AccountContextProtocol, slug: String, settings: WallpaperSettings) -> Signal<(Wallpaper, TelegramWallpaper), GetWallpaperError> {
@@ -21,15 +22,14 @@ func fetchCloudWallpaper(context: any AccountContextProtocol, slug: String, sett
 }
 
 func themeWallpaper(context: any AccountContextProtocol, link: String) -> Signal<(Wallpaper, TelegramWallpaper), GetWallpaperError>? {
-    switch AppActions.perform(.settingsInAppLink, context, link as NSString) ?? .other {
-    case let .wallpaperSlug(slug, settings):
+    guard case let .wallpaper(_, preview) = parseInAppLink(link as NSString, options: .init(hasContext: true)) else { return nil }
+    switch preview {
+    case let .slug(slug, settings):
         return fetchCloudWallpaper(context: context, slug: slug, settings: settings)
-    case let .wallpaperGradient(colors, rotation):
+    case let .gradient(_, colors, settings):
         let values = colors.map { $0 & 0xffffff }
-        let cloud = TelegramWallpaper.gradient(.init(id: nil, colors: values, settings: WallpaperSettings(colors: values, rotation: rotation)))
+        let cloud = TelegramWallpaper.gradient(.init(id: nil, colors: values, settings: WallpaperSettings(colors: values, rotation: settings.rotation)))
         return .single((Wallpaper(cloud), cloud))
-    case .other:
-        return nil
     }
 }
 

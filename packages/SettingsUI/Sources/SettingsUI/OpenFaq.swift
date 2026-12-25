@@ -22,7 +22,7 @@ public func openFaq(context: any AccountContextProtocol) {
 public func resolveFaq(context: any AccountContextProtocol) -> Signal<Void, NoError> {
     cachedFaqInstantPage(context: context) |> take(1) |> deliverOnMainQueue |> map { resolvedUrl in
         if case let .instantView(link, webPage, anchor) = resolvedUrl.settingsSearchInAppLink {
-            AppActions.perform(.settingsOpenInstantView, context, (link, webPage, anchor))
+            AppActions.perform(.featureOpenInstantView, context, (link, webPage, anchor))
         } else {
             SettingsHooks.shared.executeInAppLink(resolvedUrl)
         }

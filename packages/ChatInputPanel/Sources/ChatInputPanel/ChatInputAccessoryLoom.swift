@@ -168,7 +168,7 @@ final class ChatInputAccessoryResolution {
                 switch id {
                 case "forward.hideNames" where locked:
                     LoomAppUI.toast(L.chatInputAccessory.hideSenderPremium, for: context.window, callback: { _ in
-                        AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .aiCompose, true, nil, nil))
+                        context.showPremium(.ai_compose, features: true)
                     })
                 case "forward.showNames", "forward.hideNames":
                     update { $0.withUpdatedHideSendersName(id == "forward.hideNames", saveTempValue: true) }

@@ -2,6 +2,7 @@
 import argparse
 import os
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -9,10 +10,24 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
+CALLS = ROOT / "core-xprojects/calls/calls.py"
+FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
+HELPERS = {"ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"]}
 
 
 def run(*command, cwd=PACKAGE, **environment):
     subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True)
+
+
+def build_helpers(output, jobs):
+    run("bash", ROOT / "core-xprojects/loom-media/build.sh")
+    if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
+        run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
+    for package, names in HELPERS.items():
+        folder = ROOT / "packages" / package
+        for name in names:
+            run("swift", "build", "--manifest-cache", "none", "--product", name, "--configuration", "release", "--jobs", jobs, cwd=folder)
+            shutil.copy2(folder / ".build/release" / name, output / name)
 
 
 def main():
@@ -33,6 +48,7 @@ def main():
     flags = ["--configuration", options.configuration, "--jobs", options.jobs, "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = PACKAGE / ".build" / options.configuration
+    build_helpers(output, options.jobs)
     strings = output / "en.lproj"
     if not strings.exists():
         strings.symlink_to(ROOT / "Telegram-Mac/en.lproj", target_is_directory=True)
@@ -44,4 +60,5 @@ def main():
     print(output / "Telegram")
 
 
-main()
+if __name__ == "__main__":
+    main()

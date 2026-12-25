@@ -1,0 +1,138 @@
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
+
+open class HostedTextEditor {
+    public let view: LoomView
+    public weak var host: PlatformTextEditorHost?
+
+    private let text: LoomTextEditor
+    private let contents: NSMutableAttributedString
+    private var hasBegunEditing = false
+
+    public init(_ text: LoomTextEditor, contents: NSMutableAttributedString, view: LoomView) {
+        self.text = text
+        self.contents = contents
+        self.view = view
+        view.backgroundToken = "clear"
+        text.textContainerTracksViewWidth = false
+        text.alignsParagraphsByWritingDirection = true
+        installSharedHooks()
+    }
+
+    open func paragraphStyle(aligned alignment: PlatformTextAlignment) -> Any {
+        var paragraph = PlatformParagraph()
+        paragraph.alignment = alignment
+        return paragraph.attribute
+    }
+
+    open func textDidChange() {}
+
+    private func installSharedHooks() {
+        text.shouldChangeText = { [weak self] in self?.host?.allowsEditorChange(in: $0, replacement: $1.string) ?? true }
+        text.selectionFilter = { [weak self] in self?.host?.filterEditorSelection($0, from: $1) ?? $0 }
+        text.allowsInputChanges = { [weak self] in self?.host?.allowsInputContextChanges ?? true }
+        text.insertionHandler = { [weak self] value, native in
+            guard let host = self?.host else { return native() }
+            host.insertFromInputContext(value, native: native)
+        }
+        text.onFocusChange = { [weak self] focused in
+            guard let self else { return }
+            host?.editorWillChangeResponder()
+            if !focused, hasBegunEditing {
+                hasBegunEditing = false
+                host?.editorDidFinishEditing()
+            }
+        }
+        text.onTextChange = { [weak self] in
+            guard let self else { return }
+            if !hasBegunEditing, view.window?.focusTarget === view {
+                hasBegunEditing = true
+                host?.editorDidBeginEditing()
+            }
+            host?.editorTextChanged()
+            textDidChange()
+            NotificationCenter.default.post(name: Platform.textDidChange, object: self)
+        }
+        text.onSelectionChange = { [weak self] in
+            guard let self else { return }
+            host?.editorSelectionChanged()
+            NotificationCenter.default.post(name: Platform.textSelectionDidChange, object: self)
+        }
+        text.onHistoryApplied = { [weak self] in self?.host?.editorHistoryApplied() }
+    }
+
+    public func routeCommand(_ name: String, native: () -> Void) -> Bool {
+        guard let host else { return false }
+        switch name {
+        case "moveLeft:", "moveRight:": host.moveEditorCaret(native: native)
+        case "copy:": host.copySelection(native: native)
+        case "cut:": host.cutSelection(native: native)
+        case "paste:": host.pasteSelection(native: native)
+        default: return false
+        }
+        return true
+    }
+
+    public var string: String { text.string }
+    public func attributedString() -> NSAttributedString { contents }
+    public func selectedRange() -> NSRange { text.selection }
+    public func setSelectedRange(_ range: NSRange) { text.select(range) }
+    public func markedRange() -> NSRange { text.markedRange }
+    public func setMarkedText(_ value: String, selectedRange: NSRange, replacementRange: NSRange) { text.mark(value, selecting: selectedRange, replacing: replacementRange) }
+    public func unmarkText() { text.unmark() }
+    public func insertText(_ value: String, replacementRange: NSRange) { text.insert(value, replacing: replacementRange) }
+    public func replaceText(in range: NSRange, with value: NSAttributedString) { text.replace(range, with: value) }
+    public func caretRect(at index: Int) -> CGRect { text.caretRect(at: index) }
+    public func setAccessibilityLabel(_ label: String?) { text.setAccessibilityLabel(label) }
+
+    public func keepTextAsTyped() {
+        text.onTextCheckingSettingsChange = nil
+        text.isAutomaticQuoteSubstitutionEnabled = false
+        text.isAutomaticDashSubstitutionEnabled = false
+        text.isAutomaticTextReplacementEnabled = false
+        text.alignsParagraphsByWritingDirection = false
+    }
+
+    public func hideCaret() -> (() -> Void)? {
+        let width = text.caretWidth
+        guard width > 0 else { return nil }
+        text.caretWidth = 0
+        return { [weak text] in text?.caretWidth = width }
+    }
+
+    public var allowsHistoryChanges: (() -> Bool)? {
+        get { text.allowsHistoryChanges }
+        set { text.allowsHistoryChanges = newValue }
+    }
+    public var typingAttributes: [NSAttributedString.Key: Any] {
+        get { text.typingAttributes }
+        set { text.typingAttributes = newValue }
+    }
+    public var defaultAttributes: [NSAttributedString.Key: Any] {
+        get { text.defaultAttributes }
+        set { text.defaultAttributes = newValue }
+    }
+    public var textInset: CGSize {
+        get { text.textInset }
+        set { text.textInset = newValue }
+    }
+    public var isRightToLeft: Bool {
+        get { text.interfaceRightToLeft }
+        set { text.interfaceRightToLeft = newValue }
+    }
+    public var isEditable: Bool {
+        get { text.isEditable }
+        set { text.isEditable = newValue }
+    }
+
+    public var alignment = PlatformTextAlignment.natural {
+        didSet {
+            let style = paragraphStyle(aligned: alignment)
+            text.typingAttributes[.paragraphStyle] = style
+            text.defaultAttributes[.paragraphStyle] = style
+            if contents.length > 0 { contents.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: contents.length)) }
+        }
+    }
+}

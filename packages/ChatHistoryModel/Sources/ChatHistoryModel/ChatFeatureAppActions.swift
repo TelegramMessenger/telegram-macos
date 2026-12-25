@@ -1,3 +1,4 @@
+import AppAnalytics
 import Foundation
 import ChatModeTypes
 import Postbox
@@ -8,9 +9,6 @@ import TelegramCore
 import TelegramUtils
 
 public extension AppAction {
-    static var chatExecuteInAppLink: AppAction<(NSString, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Void> { .init("chat.executeInAppLink") }
-    static var chatShowStories: AppAction<(Bool, StoryInitialIndex?, Bool), Void> { .init("chat.showStories") }
-    static var chatNavigateToChatWithFocus: AppAction<(ChatLocation, ChatFocusTarget?, ChatInitialAction?), Void> { .init("chat.navigateToChatWithFocus") }
     static var chatRemoveThreadInteractively: AppAction<(PeerId, Int64?, PeerId?), Signal<Bool, NoError>> { .init("chat.removeThreadInteractively") }
     static var chatCloseDeletedSavedChat: AppAction<Int64, Void> { .init("chat.closeDeletedSavedChat") }
     static var chatConfirmDiscardRecording: AppAction<() -> Void, Bool> { .init("chat.confirmDiscardRecording") }

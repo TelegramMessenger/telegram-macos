@@ -94,6 +94,27 @@ final class ThemePortableTests: XCTestCase {
         XCTAssertNil(cachedBackground(wallpaper, palette: darkPalette, size: CGSize(width: 900, height: 200)))
     }
 
+    func testTheWallpaperThatWasOpenedLastStaysInTheCache() {
+        purgeImageCachesForMemoryPressure()
+        let size = NSSize(width: 1_131, height: 2_213)
+        var decoded: [UInt32] = []
+        func open(_ chat: UInt32) { autoreleasepool {
+            let wallpaper = Wallpaper.color(0xff400000 + chat)
+            guard cachedBackground(wallpaper, palette: darkPalette, size: size, scaleFactor: 1) == nil else { return }
+            decoded.append(chat)
+            let image = LoomPictureDrawing(size: CGSize(width: 2_560, height: 2_560), space: deviceColorSpace).image()!
+            cacheBackground(wallpaper, palette: darkPalette, size: size, background: .background(image: LoomImage(image, size: size), intensity: nil, colors: nil, rotation: nil), scaleFactor: 1)
+        } }
+        for chat: UInt32 in 1 ... 4 { open(chat) }
+        XCTAssertEqual(decoded, [1, 2, 3, 4])
+        for _ in 0 ..< 5 { open(4); open(3) }
+        XCTAssertEqual(decoded, [1, 2, 3, 4])
+        open(1)
+        open(3)
+        open(4)
+        XCTAssertEqual(decoded, [1, 2, 3, 4, 1, 4])
+    }
+
     func testTheBackgroundOfAThumbnailIsDrawn() throws {
         let image = try XCTUnwrap(themeBackgroundImage(CGSize(width: 12, height: 8), scale: 2, palette: whitePalette, bubbled: true, background: .color(color: PlatformColor(0x456789).cgColor)))
         XCTAssertEqual([image.width, image.height], [24, 16])

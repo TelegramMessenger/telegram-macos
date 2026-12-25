@@ -35,7 +35,7 @@ public func selectForumMembers<Context: AccountContextProtocol>(context: Context
     performForumAction(context: context, peerId: peerId, view: nil, action: "invite")
 }
 
-public func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: PeerId, view: PeerView?, action: String) -> Disposable {
+func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: PeerId, view: PeerView?, action: String) -> Disposable {
     let arguments = GroupInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(), pushViewController: { LoomScreens.open($0, in: context.bindings.rootNavigation()) }, pullNavigation: { context.bindings.rootNavigation() }, mediaController: { nil })
     switch action {
     case "manage": PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId, initialState: .Edit)

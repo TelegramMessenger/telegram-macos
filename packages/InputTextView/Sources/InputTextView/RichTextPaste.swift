@@ -31,12 +31,3 @@ extension PastedText.Style {
         }
     }
 }
-
-extension PastedTextAttachment {
-    public var fileWrapper: FileWrapper? {
-        let wrapper = FileWrapper(regularFileWithContents: data)
-        wrapper.filename = filename
-        wrapper.preferredFilename = filename
-        return wrapper
-    }
-}

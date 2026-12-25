@@ -29,6 +29,12 @@ public final class ShareAdditionItems {
     }
 }
 
+public enum ShareRequest {
+    case messages(Message, group: [Message], copied: (() -> Void)?)
+    case forward([Message], lookup: ([MessageId], Bool) -> Signal<[Message], NoError>)
+    case reply(Message, EngineMessageReplySubject, reset: () -> Void)
+    case story(Media, StoryId, hasLink: Bool, repost: () -> Void)
+}
 
 open class ShareObject {
     

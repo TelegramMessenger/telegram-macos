@@ -1,18 +1,8 @@
-import ChatModeTypes
 import Foundation
-import InstantPageRendering
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 
-public extension AppAction where Input == (PeerId, Bool, MessageId?, ChatInitialAction?), Output == Void {
-    static var instantPageOpenPeer: Self { .init("instantPage.openPeer") }
-}
-
-public extension AppAction where Input == (String, MediaId?, (CGFloat) -> Void, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, (Disposable?) -> Void), Output == Void {
+public extension AppAction where Input == (String, MediaId?, (CGFloat) -> Void, (Disposable?) -> Void), Output == Void {
     static var instantPageOpenUrl: Self { .init("instantPage.openUrl") }
-}
-
-public extension AppAction where Input == ([InstantPageMedia], Int, Any?), Output == Void {
-    static var instantPageShowGallery: Self { .init("instantPage.showGallery") }
 }

@@ -107,7 +107,7 @@ final class AudioPlayerLoomLibrary {
         bind.audioPlayer.end { [weak self] animated, _ in AudioPlayerUIHooks.shared.endInlinePlayer(self?.player.context, animated) }
         bind.audioPlayer.openMessage { [weak self] _ in
             guard let player = self?.player, case let .song(message)? = player.controller.currentSong?.entry, player.context.peerId == player.controller.context.peerId else { return }
-            AudioPlayerUIHooks.shared.gotoMessage(player.context, message)
+            player.context.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id), reuse: .focus(.center(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: 0)))
         }
         bind.audioPlayer.present { [weak self] id, anchor, state, _ in self?.present(id, anchor, state) }
         bind.audioPlayer.dismiss { [weak self] anchor, animated, _ in self?.popovers[anchor]?.close(animated: animated) }

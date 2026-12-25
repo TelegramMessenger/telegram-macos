@@ -1,4 +1,5 @@
 import Foundation
+import MediaDecodeXPC
 import PlatformServices
 
 struct EditVideoStreamingConfiguration {
@@ -80,7 +81,7 @@ final class EditVideoStreamingWriter {
         self.dimensions = configuration.dimensions
         self.audioChannels = configuration.audioChannels
         self.audioBitrate = configuration.audioBitRate
-        self.audioEncoder = Platform.current.makeAACEncoder(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
+        self.audioEncoder = MediaEncoders.aac(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
     }
 
     func setupVideoInput(configuration: EditVideoStreamingConfiguration) {
@@ -89,7 +90,7 @@ final class EditVideoStreamingWriter {
         let reservationFrameRate = configuration.frameRate.isFinite ? max(configuration.frameRate, 240.0) : 240.0
         self.reservedHeaderSize = VideoExportTimeline.reservedHeaderSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
 
-        self.videoEncoder = Platform.current.makeH264Encoder(PlatformH264EncoderConfiguration(
+        self.videoEncoder = MediaEncoders.h264(PlatformH264EncoderConfiguration(
             width: Int(self.dimensions.width), height: Int(self.dimensions.height), frameRate: configuration.frameRate,
             keyFrameInterval: EditVideoStreamingWriter.maxKeyFrameInterval, bitRate: configuration.videoBitRate, timescale: EditVideoStreamingWriter.videoTimescale
         ))

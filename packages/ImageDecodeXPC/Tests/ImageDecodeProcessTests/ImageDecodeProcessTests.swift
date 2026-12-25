@@ -490,13 +490,97 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
     }
 
+    func testNanoSVGIsUprightAndUsesTheRequestedCanvas() throws {
+        let client = makeClient()
+        let source = Data(#"<svg width="8" height="8"><path d="M0 0h8v2H0z"/></svg>"#.utf8)
+        let compressed = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA7MpLktXKM9MKcmwVbJQUshIzUzPKAEx7WwKEksyFFJslXwNFAwyLMqMPAyqlPTtbPSBOuwAHvlIFDcAAAA="))
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .svgNano)
+        options.size = CGSize(width: 8, height: 8)
+        options.scale = 2
+        for data in [source, compressed] {
+            let result = try XCTUnwrap(decode(client, data, options).result)
+            let raster = try XCTUnwrap(result.raster)
+            XCTAssertEqual(result.typeIdentifier, "public.svg-image")
+            XCTAssertEqual(result.originalSize, CGSize(width: 16, height: 16))
+            XCTAssertEqual(result.frameCount, 1)
+            XCTAssertEqual(result.orientation, 1)
+            XCTAssertEqual([raster.width, raster.height], [16, 16])
+            XCTAssertEqual(try pixel(raster, 4, 1), [0, 0, 0, 255])
+            XCTAssertEqual(try pixel(raster, 4, 14), [0, 0, 0, 0])
+        }
+        let plain = try XCTUnwrap(decode(client, source, options).result?.raster?.pixels)
+        for space in [PlatformColorSpace.sRGB, .displayP3] {
+            var profiled = options
+            profiled.displayColorSpace = try XCTUnwrap(ImageDecodeColorSpace(iccData: try XCTUnwrap(space.portableProfile)))
+            let pixels = try XCTUnwrap(decode(client, source, profiled).result?.raster?.pixels)
+            XCTAssertEqual(pixels.colorSpace, space)
+            XCTAssertEqual(pixels.premultipliedRGBA, try XCTUnwrap(plain.converted(to: space)).premultipliedRGBA)
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let wallpaper = try Data(contentsOf: root.appendingPathComponent("Resources/data/builtin-wallpaper-svg"))
+        options = ImageDecodeOptions(format: .svgNano)
+        options.size = CGSize(width: 80, height: 128)
+        let first = try XCTUnwrap(decode(client, wallpaper, options).result?.raster)
+        let second = try XCTUnwrap(decode(client, wallpaper, options).result?.raster)
+        XCTAssertEqual([first.width, first.height], [80, 128])
+        let firstPixels = try XCTUnwrap(first.pixels).premultipliedRGBA
+        XCTAssertTrue(firstPixels.enumerated().contains { $0.offset % 4 == 3 && $0.element != 0 })
+        XCTAssertEqual(firstPixels, try XCTUnwrap(second.pixels).premultipliedRGBA)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testNanoSVGRejectsUntrustedTextAndUnsupportedOptionsWithoutLosingTheHelper() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        let client = ImageDecodeClient(cachesResults: false) { service }
+        let svg = Data(#"<svg width="8" height="8"><path d="M0 0h8v2H0z"/></svg>"#.utf8)
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .svgNano)
+        options.size = CGSize(width: 8, height: 8)
+        let hostileGzip = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA7NRdPF3DokMcFUoLktXiLZRdPUL8QyJVKhQUCpKTVGyi7WzAUmUZ6aUZNgqWSgpZKRmpmeUgJh2NgWJJRkKKbZKvgYKBhkWZUYeBlVK+nY2+kAddgBwfkRzWQAAAA=="))
+        var gzipLargerThanInflateLimit = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA+zLsQ3CMBBA0VVOXiAWVQrHdRqGQArKpUPCSiSmB/Z4r/rNb+9zj+vYRi5lLpHPY8/xz95ej5GxLeVeo+Z83tb6KVNv0+/oAQ=="))
+        gzipLargerThanInflateLimit += Data(count: 4082)
+        gzipLargerThanInflateLimit += try XCTUnwrap(Data(base64Encoded: "8G0PDkgAAAAABP1/3Y9QAQ=="))
+        gzipLargerThanInflateLimit += Data(count: 4044)
+        gzipLargerThanInflateLimit += try XCTUnwrap(Data(base64Encoded: "mAhYjkZdAQCAAA=="))
+        let files: [Data] = [
+            PictureSample.png, Data("<svg><rect></svg>".utf8), Data([60, 0xff, 62]),
+            Data("<!DOCTYPE svg>".utf8) + svg, Data("<!ENTITY paint 'red'>".utf8) + svg,
+            Data(#"<?xml version="1.0" encoding="UTF-7"?>"#.utf8) + svg,
+            svg + Data([0]), Data([0x1f, 0x8b, 0, 0]), hostileGzip, gzipLargerThanInflateLimit, svg + Data(count: 16 * 1024 * 1024),
+        ]
+        for data in files {
+            guard case .terminalFailure = decode(client, data, options) else { return XCTFail("accepted invalid SVG") }
+            XCTAssertFalse(client.isPayloadPoisoned(data))
+        }
+        var slotted = options, oversize = options, framed = options
+        slotted.svgSlots = [try XCTUnwrap(ImageDecodeSVGSlot(pixels: Data([0, 0, 0, 255]), width: 1, height: 1, pattern: false))]
+        oversize.size = CGSize(width: 65, height: 64)
+        framed.frameIndex = 1
+        for invalid in [slotted, oversize, framed] {
+            guard case .terminalFailure = decode(client, svg, invalid) else { return XCTFail("accepted unsupported SVG option") }
+            XCTAssertFalse(client.isPayloadPoisoned(svg))
+        }
+        var profiled = options
+        profiled.displayColorSpace = .displayP3
+        var request = ImageDecodeRequest(svg, options: profiled)
+        let valid = try XCTUnwrap(request.profile)
+        request.profile = Data(valid.enumerated().map { $0.offset == valid.count / 2 ? $0.element ^ 1 : $0.element })
+        let refused = expectation(description: "refused unknown SVG profile")
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            if case .failure(.rejected(.malformedInput)) = $0 { refused.fulfill() }
+        }
+        wait(for: [refused], timeout: 30)
+        XCTAssertNotNil(decode(client, svg, options).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
         let files = [PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
-        requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
+        requests += [ImageDecodeFormat.svg, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
         requests += [PictureSample.png, PictureSample.jpeg].map { ($0, ImageDecodeOptions(format: .webP)) }
         requests += [(PictureSample.png, ImageDecodeOptions(frameIndex: 1)), (PictureSample.tiffPages, ImageDecodeOptions(frameIndex: 4)), (PictureSample.tiff, ImageDecodeOptions(format: .pluginPNG)), (PictureSample.png.dropLast(30), ImageDecodeOptions(incremental: true))]
         for (data, options) in requests {

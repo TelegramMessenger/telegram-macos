@@ -565,9 +565,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             chatInteraction.openStory(message.id, story.storyId)
             return
         }
-        showChatGallery(context: context, message: message, chatHistory, (webpageLayout as? WPMediaLayout)?.parameters, type: .alone,
-                        chatMode: chatInteraction.mode, chatLocation: chatInteraction.chatLocation, cachedPeerData: chatInteraction.presentation.cachedData,
-                        analyticsContext: chatInteraction.captureAnalyticsContext())
+        chatInteraction.openGallery(message, from: chatHistory, interactions: (webpageLayout as? WPMediaLayout)?.parameters)
     }
     var canHasFloatingPhoto: Bool {
         guard !isThreadRoot, !chatInteraction.mode.isSavedMode else { return false }

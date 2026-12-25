@@ -12,6 +12,7 @@ let deps: [(String, String)] = [
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("TelegramContext", "../TelegramContext"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("TelegramHelpers", "../TelegramHelpers"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMedia", "../TelegramMedia"),
@@ -49,7 +50,7 @@ let package = Package(
         .target(
             name: "PeerInfoUI",
             dependencies: [
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),

@@ -4,12 +4,10 @@ import TelegramMedia
 import SwiftSignalKit
 import LoomAppKit; import PlatformLoom; import Colors; import FoundationUtils; import ImageDecodeXPC
 import TelegramTheme
-import ColorPalette
 import LoomCompilerXPC
 #if DEBUG
 import LoomTools
 #endif
-import LoomTelegram
 import Loom2D
 import Loom3D
 import LoomAudio
@@ -23,11 +21,11 @@ import InlineStickerLayer
 import InputTextView
 import InputView
 import AIAssistantUI
+import AppWiring
 import ChatListUI
 import HiddenChats
 import PasscodeCore
 import WalletUI
-import DataUsageUI
 import NewsUI
 import PremiumUI
 
@@ -192,33 +190,6 @@ func telegramLoomEnvironment(_ presentation: TelegramPresentationTheme) -> LoomU
     presentation === theme ? telegramLoomUI : LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust) { telegramLoomContext(presentation, tracksTheme: false) }
 }
 
-private let loomSymbolImages = NSCache<NSString, CGImage>()
-
-func loomSymbolImage(_ name: String, colors: ColorPalette) -> CGImage? {
-    guard name.hasPrefix("symbol:") else { return nil }
-    let parts = name.split(separator: ":").map(String.init)
-    guard parts.count == 4 || (parts.count == 5 && parts[4] == "row"), name.utf8.count <= 128, let size = Double(parts[2]), (1...128).contains(size) else { return nil }
-    let color: PlatformColor
-    switch parts[3] {
-    case "accent": color = colors.accent
-    case "gray": color = colors.grayText
-    case "red": color = colors.redUI
-    default: color = colors.text
-    }
-    let skin = TelegramVectorIcons.activeSkin.flatMap { $0.contains(parts[1]) ? $0 : nil }
-    let key = "\(name)|\(String(describing: color))|\(skin?.identity ?? 0)" as NSString
-    if let cached = loomSymbolImages.object(forKey: key) { return cached }
-    if let drawing = skin?.image(named: parts[1]), drawing.size.width > 0, drawing.size.height > 0 {
-        let image = drawing.precomposed(color, flipVertical: parts.count == 5, zoom: CGFloat(size) / max(drawing.size.width, drawing.size.height))
-        loomSymbolImages.setObject(image, forKey: key)
-        return image
-    }
-    guard #available(macOS 11.0, *), let base = LoomImage(symbol: parts[1], size: size, weight: .regular) else { return nil }
-    let image = base.precomposed(color, flipVertical: parts.count == 5)
-    loomSymbolImages.setObject(image, forKey: key)
-    return image
-}
-
 func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: TelegramPresentationTheme) {
     let loomTheme = telegramLoomTheme(presentation)
     context.theme = loomTheme
@@ -227,26 +198,16 @@ func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: Telegra
     }
 }
 
-private func loomUprightImage(_ image: CGImage) -> CGImage? {
-    guard let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return image }
-    ctx.translateBy(x: 0, y: CGFloat(image.height))
-    ctx.scaleBy(x: 1, y: -1)
-    ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return ctx.makeImage()
-}
-
-private typealias LoomImageTint = TelegramLoomImages.Tint
-
 private let loomAppImageSpecs: [String: TelegramLoomImages.Spec] = {
     var table: [String: TelegramLoomImages.Spec] = [:]
-    let accented: [(LoomImageTint, [(String, String)])] = [(.derived(walletDefaultAccent(for:)), [
+    let accented: [(TelegramLoomImages.Tint, [(String, String)])] = [(.derived(walletDefaultAccent(for:)), [
         ("icon.Wallet_InfoFast", "Wallet_InfoFast"), ("icon.Wallet_InfoCheap", "Wallet_InfoCheap"), ("icon.Wallet_InfoVerified", "Wallet_InfoVerified"), ("icon.Wallet_InfoSend", "Wallet_InfoSend"),
         ("icon.Wallet_InfoTrade", "Wallet_InfoTrade"), ("icon.Wallet_InfoStore", "Wallet_InfoStore"), ("icon.Wallet_InfoUseful", "Wallet_InfoUseful"), ("icon.Wallet_InfoHidden", "Wallet_InfoHidden"),
         ("icon.Wallet_InfoWarning", "Wallet_InfoWarning"), ("icon.Wallet_InfoShield", "Wallet_InfoShield"),
     ])]
     for (tint, entries) in accented { for (name, asset) in entries { table[name] = .namedAsset(asset, tint) } }
     table["icon.Wallet_TransactionGram.accent"] = .namedAsset("Wallet_TransactionGram", .derived(walletDefaultAccent(for:)))
-    let files: [(String, String, LoomImageTint)] = [
+    let files: [(String, String, TelegramLoomImages.Tint)] = [
         ("icon.walletStakingWithdrawal", "WalletStakingWithdrawal", .derived(walletDefaultAccent(for:))),
         ("icon.walletKeyUpdate", "WalletTransactionKeyLarge", .fixed(.white)),
         ("icon.walletAddressInfo", "WalletAddressInfo", .derived(walletDefaultAccent(for:))),
@@ -257,66 +218,24 @@ private let loomAppImageSpecs: [String: TelegramLoomImages.Spec] = {
         let url = walletResourceURL(file, withExtension: "pdf")
         table[name] = .made { colors in url.flatMap { try? Data(contentsOf: $0) }.flatMap { LoomImage(data: $0) }?.precomposed(tint.resolve(colors)) }
     }
-    let symbols: [(String, String, CGFloat, LoomFontWeight, KeyPath<ColorPalette, PlatformColor>)] = [
-        ("shortcutLibraryPinned", "checkmark.circle.fill", 15, .regular, \.accent), ("shortcutLibraryMore", "ellipsis", 14, .semibold, \.grayIcon),
-        ("automationSchedule", "clock.fill", 15, .bold, \.underSelectedColor), ("automationWatch", "bell.fill", 15, .bold, \.underSelectedColor),
-        ("automationPaused", "pause.fill", 15, .bold, \.underSelectedColor), ("taskFinished", "checkmark", 15, .bold, \.underSelectedColor),
-        ("taskFailed", "xmark", 15, .bold, \.underSelectedColor), ("taskStopped", "stop.fill", 15, .bold, \.underSelectedColor),
-        ("richEditorClose", "xmark", 16, .medium, \.text),
-    ]
-    for (name, sym, size, weight, path) in symbols { 
-        table["icon." + name] = .made { colors in
-            guard #available(macOS 11.0, *) else { return nil }
-            return LoomImage(symbol: sym, size: size, weight: weight)?.precomposed(colors[keyPath: path])
-        }
-    }
     for sym in ["bubble.left.and.text.bubble.right", "checkmark.shield", "macwindow", "waveform"] {
         let name = "symbol:\(sym):18:accent"
-        table[name] = .made { loomSymbolImage(name, colors: $0) ?? AIAssistantArtwork.badge(size: 18) }
+        table[name] = .made { AppTheme.symbolImage(name, colors: $0) ?? AIAssistantArtwork.badge(size: 18) }
     }
     return table
 }()
 
-private let loomImageHost = TelegramLoomImages.Host(
-    upright: loomUprightImage, flipped: loomRowsFlipped, tinted: { LoomImageTransform.tinted($0, color: $1.cgColor, space: deviceColorSpace) }, specs: loomAppImageSpecs,
-    fallbacks: { [ChatListRowItem.namedImages(icons: $1, upright: loomUprightImage), NetworkUsageLoomImages.named($0, flipRows: loomRowsFlipped), StorageUsageLoomImages.named(flipRows: loomRowsFlipped)] },
-    custom: { name, presentation in
-        name.hasPrefix("resource:") ? LoomImage(named: String(name.dropFirst("resource:".count)))?.nsImage._cgImage : renderLoomCustomImage(name, presentation: presentation)
-    }, symbol: loomSymbolImage)
+private let loomImageHost = AppTheme.images(specs: loomAppImageSpecs, fallbacks: ChatListRowItem.namedImages, custom: loomAppImage)
 
-private func loomStakingButtonSymbol(_ symbol: String, fallback: NSImage.Name) -> LoomImage? {
-    if #available(macOS 11.0, *), let image = LoomImage(symbol: symbol, size: 17, weight: .regular) {
-        return image
-    }
-    return TelegramVectorIcons.named(fallback)
-}
-
-private func renderLoomCustomImage(_ name: String, presentation: TelegramPresentationTheme) -> CGImage? {
-    let colors = presentation.colors, icons = presentation.icons
+private func loomAppImage(_ name: String, presentation: TelegramPresentationTheme) -> CGImage? {
     switch name {
-    case "icon.chatSelectionUnselected": return presentation.chat_toggle_unselected
-    case "icon.editAccountCamera": return LoomImageTransform.tinted(icons[.chatAttachCamera], color: .white, space: deviceColorSpace)
-    case "icon.widgetCarouselPrevious": return TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.text, flipHorizontal: true)
-    case "icon.quickSwitcherAddAccountActive": return loomUprightImage(TelegramThemeHooks.shared.image(.iconAccountAddAccount).precomposed(colors.underSelectedColor, flipVertical: true))
-    case "icon.affiliateLinkBadge": return TelegramThemeHooks.shared.image(.iconAffiliateLinkSmallBadge).cgImage(scale: System.backingScale)
     case "icon.dictator", "icon.dictator:installed": return DictatorArtwork.icon(size: 20)
     case "ai.logo": return AIAssistantArtwork.dictatorLogo(size: 84) ?? AIAssistantArtwork.badge(size: 84)
-    case "icon.inviteLinkAccentGlyph": return TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(colors.underSelectedColor.sRGB.lightness < 0.5 ? .black : .white)
-    case "icon.passcodeTouchId": return LoomImage(icons[.passcodeTouchId], size: CGSize(width: 16, height: 16)).precomposed()
-    case "icon.starReactionCount": return TelegramThemeHooks.shared.image(.iconPeerPremium).precomposed(.white, zoom: 0.875)
-    case "icon.videoPlayerScrubber": return generateShapeImage(NSMakeSize(8, 8), fill: .circle(.white))
-    case "icon.affiliateBadge":
-        let image = TelegramThemeHooks.shared.image(.iconAffiliateBadge).precomposed()
-        return generateShapeImage(NSMakeSize(35, 35), fill: .roundedRect(colors.background, radius: 17.5), icon: image, placement: .focused(image.systemSize))
-    case "icon.createPhoneCall": return loomUprightImage(TelegramThemeHooks.shared.image(.iconCreatePhoneCall).precomposed(colors.accent, flipVertical: true))
-    case "icon.peerPremium": return generatePremium(false, color: colors.accent, small: true)
-    case "icon.peerPremiumActive": return generatePremium(false, color: colors.listSelectionText, small: true)
-    case "icon.newBadge": return generateTextIcon_NewBadge(bgColor: colors.accent, textColor: colors.underSelectedColor)
-    case "icon.roundVideoMute": return TelegramThemeHooks.shared.image(.iconVideoMessageMutedIcon).cgImage
-    case "icon.communityHidden": return TelegramThemeHooks.shared.image(.iconCommunityHidden).cgImage
-    case "icon.walletStakingMinus": return loomStakingButtonSymbol("minus.circle.fill", fallback: NSImage.removeTemplateName)?.precomposed(.white)
-    case "icon.walletStakingPlus": return loomStakingButtonSymbol("plus.circle.fill", fallback: NSImage.addTemplateName)?.precomposed(colors.underSelectedColor)
-    default: return nil
+    case "icon.walletStakingMinus": return Hosts.current.symbol("minus.circle.fill", color: .white, size: 17, weight: .regular) ?? TelegramVectorIcons.named(NSImage.removeTemplateName)?.precomposed(.white)
+    case "icon.walletStakingPlus":
+        let color = presentation.colors.underSelectedColor
+        return Hosts.current.symbol("plus.circle.fill", color: color, size: 17, weight: .regular) ?? TelegramVectorIcons.named(NSImage.addTemplateName)?.precomposed(color)
+    default: return name.hasPrefix("resource:") ? LoomImage(named: String(name.dropFirst("resource:".count)))?.nsImage._cgImage : nil
     }
 }
 
@@ -345,39 +264,7 @@ func telegramBundledIconsLoomTheme(_ presentation: TelegramPresentationTheme) ->
     }
 }
 
-func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme {
-    let colors = presentation.colors
-    let imageScale = System.backingScale
-    let resolve = TelegramLoomImages.resolver(presentation, host: loomImageHost)
-    let images = LoomThemeImages { name in bundledIcons ? TelegramVectorIcons.bundled { resolve(name) } : resolve(name) }
-    var loomTheme = LoomTheme.telegram(colors, nextIcon: TelegramLoomImages.next(colors), images: images.image)
-    loomTheme.icons = bundledIcons ? nil : TelegramVectorIcons.skin
-    let nativeFonts: [(String, LoomFont)] = [
-        ("chatListSearchTitle", presentation.fonts.medium(.title)), ("chatListSearchDate", presentation.fonts.normal(.short)),
-        ("chatListMiniApp", presentation.fonts.medium(.text)), ("chatListMonoForum", presentation.fonts.normal(.small)),
-        ("chatListSearchText", presentation.fonts.normal(.text)), ("chatListSearchApprovalTitle", presentation.fonts.medium(.header)),
-        ("chatListSearchApprovalQuery", presentation.fonts.normal(.header)), ("tokenTitle", presentation.fonts.normal(.title)),
-        ("chatListTopicPreview", presentation.fonts.normal(.text)), ("chatListTopicMain", presentation.fonts.normal(.text)),
-        ("walletRecipientName", presentation.fonts.medium(.title)), ("walletRecipientUsername", presentation.fonts.normal(.text)),
-        ("walletAddress", LoomFont.named("Menlo-Regular", size: 11.5) ?? .systemFont(ofSize: 11.5)),
-        ("chatInputStateAction", presentation.fonts.normal(.title)), ("chatInputStateAction.medium", presentation.fonts.medium(.title)),
-        ("chatInputSetupTitle", presentation.fonts.medium(.text)), ("chatInputSetupText", presentation.fonts.normal(.small)),
-        ("appText", presentation.fonts.normal(.text)), ("appText.medium", presentation.fonts.medium(.text)),
-    ]
-    for (name, font) in nativeFonts { loomTheme.nativeFonts[name] = font }
-    if presentation.fonts != .system { loomTheme.fontFamily = presentation.fonts }
-    loomTheme.setNativeRichTruncationInk(presentation.colors.grayText.cgColor, for: "chatListTopicMain")
-    loomTheme.imageScale = imageScale
-    let filter = presentation.contentFilter
-    if !filter.isIdentity { loomTheme.hostTextContentFilter = .init(id: filter, applyBGRA: filter.applyBGRA) }
-    loomTheme.colors["emptyChatBackground"] = presentation.chatBackground.cgColor
-    loomTheme.colors["emptyChatService"] = presentation.chatServiceItemColor.cgColor
-    loomTheme.colors["emptyChatServiceText"] = presentation.chatServiceItemTextColor.cgColor
-    LoomSkinThemeKeys.cascade(&loomTheme.colors)
-    loomTheme.prefetchImages = images.prefetch
-    loomTheme.wallpaperProvider = { (LoomWallpaperMode(presentation.backgroundMode), 0) }
-    return loomTheme
-}
+func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme { AppTheme.loomTheme(presentation, images: loomImageHost, bundledIcons: bundledIcons) }
 
 func loomNativeLink(_ value: Any) -> Any {
     if let markdown = value as? LoomMarkdownLink { return inAppLink.callback(markdown.target, { _ in }) }
@@ -441,21 +328,6 @@ func installModalChrome() {
     }
 }
 func installLoomSandboxNatives() { LoomSandboxNatives.installed = LoomSandboxNatives(makeGlass: { Platform.current.glass.loomSurface($0, palette: { presentation.colors }) }, makeGlassGroup: { Platform.current.glass.loomGroup(spacing: $0) }) }
-
-func loomRowsFlipped(_ image: CGImage) -> CGImage? {
-    guard let data = image.dataProvider?.data as Data?, let space = image.colorSpace else { return nil }
-    let row = image.bytesPerRow
-    let height = image.height
-    guard row > 0, height > 0, height <= data.count / row else { return nil }
-    var flipped = Data(capacity: data.count)
-    for y in 0..<height {
-        let from = data.startIndex + (height - 1 - y) * row
-        flipped.append(data[from ..< from + row])
-    }
-    flipped.append(Data(count: data.count - height * row))
-    guard let provider = CGDataProvider(data: flipped as CFData) else { return nil }
-    return CGImage(width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel, bytesPerRow: row, space: space, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
-}
 
 final class LoomMediaControl: LoomMediaPlaybackControl, LoomNativePlaybackControl {
     func setPlayable(_ playable: Bool) { content.playable = playable }
@@ -1031,69 +903,6 @@ final class LoomAudioObserver: NSObject, APDelegate {
     func songDidStopPlaying(song: APSongItem, for controller: APController, animated: Bool) { publish() }
     func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) {}
     func audioDidCompleteQueue(for controller: APController, animated: Bool) { publish() }
-}
-
-enum LoomPeerRecords {
-    static func marks(_ peer: Peer) -> (badge: Value, mark: Value, markWidth: Value, leftMark: Value, trust: Value) {
-        let id = String(peer.id.toInt64())
-        var badge = "", mark = "", width = 16, left = ""
-        if PremiumStatusControl.hasControl(peer, left: false) {
-            if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
-                mark = "peerStatus:\(id)"
-                width = Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)
-            } else if peer.isVerified {
-                badge = "icon.peerVerified"
-            } else if peer.isScam {
-                badge = "icon.peerScam"
-            } else if peer.isFake {
-                badge = "icon.peerFake"
-            } else if peer.isPremium { badge = "icon.peerPremium" }
-        }
-        if PremiumStatusControl.hasControl(peer, left: true) {
-            left = "peerStatus:\(id):left"
-        }
-        return (.string(badge), .string(mark), .int(width), .string(left), .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""))
-    }
-    static func avatars(_ call: LoomCall, _ context: AccountContext) -> (any LoomPeerAvatarSource)? {
-        if let screen = call.ownerScreen, screen.media == nil { screen.media = context.loomMedia }
-        return LoomPeerAvatars.source(call, account: context.account)
-    }
-
-    static func record(_ view: PeerView, _ context: AccountContext) -> Value? {
-        guard let peer = peerViewMainPeer(view) else { return nil }
-        var online = false
-        if let user = peer as? TelegramUser, user.botInfo == nil, let presence = view.peerPresences[peer.id] as? TelegramUserPresence {
-            online = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(Date().timeIntervalSince1970)).1
-        }
-        let m = marks(peer)
-        let monoforumMain = (peer as? TelegramChannel)?.linkedMonoforumId.flatMap { view.peers[$0] }
-        return shape.make([
-            .string(LoomPeerAvatars.name(peer.id)),
-            m.badge,
-            .bool(peer.isBot),
-            .bool(peer.isChannel),
-            .bool(peer.isCommunity),
-            .bool(peer.isFake),
-            .bool(peer.isGroup || peer.isSupergroup),
-            .string(String(peer.id.toInt64())),
-            m.leftMark,
-            m.mark,
-            m.markWidth,
-            .bool(peer.isMonoForum),
-            .int(Int(peer.sendPaidMessageStars?.value ?? 0)),
-            .bool(peer.isPremium),
-            .bool(peer.isScam),
-            .string(stringStatus(for: view, context: context).status),
-            .string(online ? "accent" : "secondary"),
-            .string(peer.isMonoForum ? (monoforumMain?.displayTitle ?? peer.displayTitle) : peer.displayTitle),
-            m.trust,
-            .bool(peer is TelegramUser),
-            .string(peer.addressName ?? ""),
-            .bool(peer.isVerified),
-        ])
-    }
-
-    private static let shape = LoomShape.builder(["avatar", "badge", "bot", "channel", "community", "fake", "group", "id", "leftMark", "mark", "markWidth", "monoforum", "paidStars", "premium", "scam", "status", "statusColor", "title", "trust", "user", "username", "verified"])
 }
 
 final class TelegramInlinePeerAvatar: LoomInlineMedia {

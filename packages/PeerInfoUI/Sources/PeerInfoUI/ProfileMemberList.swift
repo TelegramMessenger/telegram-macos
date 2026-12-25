@@ -453,7 +453,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
                 Queue.mainQueue().async { _ = screen?.handle("storyLoading", [key, .bool(false)]) }
             }))
         })
-        PeerInfoUIHooks.shared.showStories(context, index, origin)
+        context.showStories(index, analyticsContext: origin)
     }
 
     func loadMore() {

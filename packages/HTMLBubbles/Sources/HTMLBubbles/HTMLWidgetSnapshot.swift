@@ -110,7 +110,7 @@ public final class HTMLWidgetSnapshot {
               height >= 1, height <= 1536 else { return }
         let size = CGSize(width: host.view.frame.width, height: height)
         if host.view.frame.size != size {
-            host.view.setFrameSize(size)
+            host.view.frame.size = size
         }
         guard let image = renderer.snapshot(), abs(image.size.width - size.width) < 0.5, abs(image.size.height - size.height) < 0.5,
               let bitmap = image.cgImage else { return }

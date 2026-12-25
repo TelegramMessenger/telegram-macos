@@ -15,9 +15,7 @@ public final class PeerInfoSpawnEmojiPattern {
         guard let document = LoomArtwork.document("peer.spawn.motion", bundle: .module) else { preconditionFailure("Missing profile motion document") }
         return document
     }()
-    #if canImport(QuartzCore)
     private static let motion = LoomKeyframePlayer(document: document)
-    #endif
     private static let layout = Atomic(value: LoomLayoutPlan(document: document))
     private var patternTarget: InlineStickerItemLayer?
 
@@ -51,29 +49,21 @@ public final class PeerInfoSpawnEmojiPattern {
         self.patternColor = color
         if patternTarget?.fileId != fileId || patternTarget?.textColor != color {
             let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: CGSize(width: 64, height: 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in
-                self?.updatePatternLayerImages(content)
+                self?.avatarPatternContentLayers.forEach { $0.contents = content }
             })
             patternTarget.noDelayBeforeplay = true
             patternTarget.isPlayable = true
 
             self.patternTarget = patternTarget
         }
-        let transition: ContainedViewLayoutTransition
-        if animated {
-            transition = .animated(duration: ContainerLayout.metric("patternFade"), curve: ContainerLayout.curve("patternFadeCurve"))
-        } else {
-            transition = .immediate
-        }
-        updateLayout(size: size, transition: transition)
+        updateLayout(size: size, animated: animated)
     }
 
     public var fraction: CGFloat = 0 {
-        didSet {
-            self.updateLayout(size: self.size, transition: .immediate)
-        }
+        didSet { updateLayout(size: size) }
     }
 
-    public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
+    public func updateLayout(size: CGSize, animated: Bool = false) {
         self.size = size
         let center = patternCenter.map { Value.list([.double($0.x), .double($0.y)]) }
         let plan = Self.layout.with {
@@ -85,6 +75,7 @@ public final class PeerInfoSpawnEmojiPattern {
         while avatarPatternContentLayers.count > items.count {
             avatarPatternContentLayers.removeLast().removeFromSuperlayer()
         }
+        var fades: [(layer: SimpleLayer, from: Float, to: Float)] = []
         for (index, value) in items.enumerated() {
             guard case let .record(item) = value else { return }
             if avatarPatternContentLayers.count == index {
@@ -101,8 +92,20 @@ public final class PeerInfoSpawnEmojiPattern {
             layer.contentsTint = patternColor.cgColor
             #endif
             layer.compositingFilter = plan["blend"]?.asString
-            transition.updateAlpha(layer: layer, alpha: item.dimension("alpha"))
+            let alpha = Float(item.dimension("alpha"))
+            let from = animated ? layer.presentation()?.opacity ?? layer.opacity : alpha
+            if from != alpha {
+                fades.append((layer, from, alpha))
+                layer.opacity = 1
+            } else {
+                layer.opacity = alpha
+            }
         }
+        guard !fades.isEmpty else { return }
+        let tracks: [Value] = fades.map { [.double(Double($0.from)), .double(Double($0.to))] }
+        let targets = fades.enumerated().map { LoomKeyframePlayer.Target.play("fade.item.\($0.offset)", on: $0.element.layer) }
+        Self.motion.play("fadeItems", [.list(tracks), .double(ContainerLayout.metric("patternFade"))], targets)
+        for fade in fades { fade.layer.opacity = fade.to }
     }
 
     public func animateIn(delay: Double = 0) {
@@ -111,14 +114,7 @@ public final class PeerInfoSpawnEmojiPattern {
         let items = avatarPatternContentLayers.enumerated().map { LoomKeyframePlayer.Target.play("spawn.item.\($0.offset)", on: $0.element) }
         Self.motion.play("spawnIn", [.list(offsets), .double(delay), .double(ContainerLayout.metric("patternSpawn"))], items + [.play("spawn.container", on: patternLayer)])
         #else
-        patternLayer.opacity = 0
-        ContainedViewLayoutTransition.animated(duration: delay + ContainerLayout.metric("patternSpawn"), curve: .easeOut).updateAlpha(layer: patternLayer, alpha: 1)
+        Self.motion.play("spawnIn", [.null, .double(delay), .double(ContainerLayout.metric("patternSpawn"))], [.play("spawn.container", on: patternLayer)])
         #endif
-    }
-
-    private func updatePatternLayerImages(_ image: LoomPixelImage) {
-        for layer in avatarPatternContentLayers {
-            layer.contents = image
-        }
     }
 }

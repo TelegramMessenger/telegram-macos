@@ -5,7 +5,7 @@ import PlatformServices
 import XCTest
 
 final class CaptureExclusionManagerTests: XCTestCase {
-    private final class Window: PlatformWindow {
+    private final class Window: NSObject, PlatformWindow {
         var frame = CGRect(x: 10, y: 20, width: 360, height: 240)
         var updates: [CGRect?] = []
         func setCaptureExclusion(_ rect: CGRect?) -> Bool { updates.append(rect); return true }

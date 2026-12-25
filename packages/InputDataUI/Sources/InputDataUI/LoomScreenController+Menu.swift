@@ -103,17 +103,17 @@ public struct LoomMenuOptions {
         init(_ owner: AnyObject, _ appear: @escaping () -> ((CGPoint) -> Void)?) { (self.owner, self.appear) = (owner, appear) }
     }
 
-    public static func setCursorAppearance(_ owner: AnyObject, for view: PlatformHost, appear: @escaping () -> ((CGPoint) -> Void)?) {
+    public static func setCursorAppearance(_ owner: AnyObject, for view: LoomView, appear: @escaping () -> ((CGPoint) -> Void)?) {
         Hosts.current.attach(Accessory(owner, appear), to: view)
     }
 
     public static func cursorAppearance(for view: PlatformHost) -> AnyObject? {
-        (Hosts.current.accessory(of: view) as? Accessory)?.owner
+        ((view as? LoomView).flatMap(Hosts.current.accessory) as? Accessory)?.owner
     }
 
     public static func topPanel(_ window: PlatformWindow) -> LoomMenuPresenter.TopPanel? {
         guard let host = window.contentHost?.subhosts.first, let view = host as? LoomHost else { return nil }
-        let accessory = Hosts.current.accessory(of: host) as? Accessory
+        let accessory = (host as? LoomView).flatMap(Hosts.current.accessory) as? Accessory
         let cursor = accessory?.appear()
         var panel = LoomMenuPresenter.TopPanel(view: view, size: window.frame.size, extra: cursor == nil ? 0 : LoomMenuPresenter.topPanelOverlap, appear: cursor)
         panel.alignsToOuterFrame = accessory != nil

@@ -119,8 +119,8 @@ extension DocumentCanvasSession {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func allowsCommand(_ action: Selector) -> Bool? {
-        switch NSStringFromSelector(action) {
+    func allowsCommand(named name: String) -> Bool? {
+        switch name {
         case "copy:", "cut:": return selFrom != selTo
         case "paste:": return pasteboard.hasStrings
         case "selectAll:": return documentSize > 0
@@ -130,8 +130,19 @@ extension DocumentCanvasSession {
         }
     }
 
-    func performCommand(_ action: Selector, sender: Any?) -> Bool {
-        switch NSStringFromSelector(action) {
+    #if os(macOS)
+    func allowsCommand(_ action: Selector) -> Bool? { allowsCommand(named: NSStringFromSelector(action)) }
+    func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action), sender: sender) }
+    #else
+    var string: String { text(inGlobalRange: 0, documentSize) }
+    func select(_ range: NSRange) { accessibilitySelect(range) }
+    func paste(_ text: String) { insert(text, replacing: NSRange(location: NSNotFound, length: 0)) }
+    #endif
+
+    func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
+
+    func performCommand(_ name: String, sender: Any?) -> Bool {
+        switch name {
         case "cancelOperation:":
             guard hasMarkedText() else { return false }
             cancelMarkedText()

@@ -13,7 +13,7 @@ enum KaiserWindow {
     }
 }
 
-struct AudioResampler {
+package struct AudioResampler {
     private static let crossings = 32.0
     private static let cutoff = 0.95
     private static let shape = 9.0
@@ -27,7 +27,7 @@ struct AudioResampler {
     private var position: (whole: Int, part: Int)
     private var (received, produced) = (0, 0)
 
-    init(from inputRate: Int, to outputRate: Int) {
+    package init(from inputRate: Int, to outputRate: Int) {
         (self.inputRate, self.outputRate) = (inputRate, outputRate)
         let scale = min(1, Double(outputRate) / Double(inputRate)) * Self.cutoff
         reach = inputRate == outputRate ? 0 : 2 * Int((Self.crossings / scale / 2).rounded(.up))
@@ -37,7 +37,7 @@ struct AudioResampler {
         position = (reach, 0)
     }
 
-    mutating func write(_ frames: [SIMD2<Float>], into output: inout [SIMD2<Float>]) {
+    package mutating func write(_ frames: [SIMD2<Float>], into output: inout [SIMD2<Float>]) {
         received += frames.count
         guard inputRate != outputRate else { return output += frames }
         history += frames

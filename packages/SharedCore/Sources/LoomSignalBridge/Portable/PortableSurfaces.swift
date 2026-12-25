@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 import PlatformServices
 
-final class PortableSurface: LoomSizedLayer, ImageSurface, SpriteSurface {
+final class PortableSurface: LoomSizedLayer, SpriteSurface {
     private let layer = SimpleLayer()
 
     init(onResize: @escaping (CGSize) -> Void) {
@@ -14,114 +14,42 @@ final class PortableSurface: LoomSizedLayer, ImageSurface, SpriteSurface {
     func updateDrawableSize(scale: CGFloat) {}
     func setOpacity(_ value: Float) { layer.opacity = value }
     func setHidden(_ hidden: Bool) { layer.isHidden = hidden }
-    func setBackdropImage(_ image: LoomPixelImage, scale: CGFloat) { setImage(image, scale: scale) }
+    func setBackdropImage(_ image: LoomPixelImage, scale: CGFloat) { (layer.contentsScale, layer.contents) = (scale, image) }
     func fadeOut(duration: Double, key: String, reduceMotion: Bool) { layer.opacity = 0 }
     func cancelFade(key: String) { layer.opacity = 1 }
     func point(_ point: CGPoint, in other: SpriteSurface) -> CGPoint { (other as? PortableSurface).map { layer.convert(point, to: $0.layer) } ?? point }
-
-    func setImage(_ image: LoomPixelImage?, scale: CGFloat) {
-        layer.contentsScale = scale
-        layer.contents = image
-    }
 }
 
-final class PortableTextureEffect: LoomLayerProvider {
-    typealias Frame = (Double, Double, Double, Double) -> TextureEffectFrame?
-    static let painting = DispatchQueue(label: "org.telegram.texture-effect", qos: .userInteractive)
-    private let layer = SimpleLayer()
+final class RainPainter: TexturePainter {
+    static let queue = DispatchQueue(label: "org.telegram.texture-effect", qos: .userInteractive)
     private let rain: MatrixRain
-    private let frame: Frame
-    private let start = ProcessInfo.processInfo.systemUptime
-    private var link: LoomFrameLink?
-    private var size = CGSize.zero
-    private var shown: TextureEffectFrame?
-    private var isPainting = false
-    var nativeContent: LoomHostLayer { layer }
-    var playsMedia: Bool { true }
+    let layer = SimpleLayer()
+    let maxFps = 30.0
 
-    init(_ rain: MatrixRain, opacity: Float, frame: @escaping Frame) {
-        (self.rain, self.frame) = (rain, frame)
-        layer.opacity = opacity
-        link = LoomScreenFrames.shared.link(maxFps: 30, paused: true) { [weak self] _ in self?.draw() }
-    }
+    init(_ rain: MatrixRain) { self.rain = rain }
 
-    convenience init?(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping Frame) {
+    convenience init?(vertex: String, fragment: String, images: [String]) {
         let pictures = images.compactMap { name in
             Bundle.main.url(forResource: name, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { LoomPictureBackends.current?.image(from: $0, size: nil, scale: 1) }
         }
         guard vertex == "matrixVertex", fragment == "matrixFragment", images.count == 2, pictures.count == 2, let rain = MatrixRain(symbols: pictures[0], noise: pictures[1]) else { return nil }
-        self.init(rain, opacity: opacity, frame: frame)
+        self.init(rain)
     }
 
-    deinit { link?.invalidate() }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        self.size = size
-        if size.width.isFinite, size.height.isFinite, layer.bounds.size != size { layer.bounds.size = size }
-        layer.contentsScale = scale.isFinite && scale > 0 ? scale : 1
-    }
-
-    func setPlayable(_ playable: Bool) { link?.isPaused = !playable }
-
-    private var isSeen: Bool {
+    var isSeen: Bool {
         guard let host = layer.hostView, let window = host.window, let parent = host.superview else { return true }
         return window.isVisible && !host.isHidden && parent.visibleRect.intersects(host.frame)
     }
 
-    private func draw() {
-        guard !isPainting, isSeen, let next = frame(size.width, size.height, layer.contentsScale, ProcessInfo.processInfo.systemUptime - start) else { return }
-        if let shown, shown == next { return }
-        isPainting = true
-        Self.painting.async { [weak self, rain] in
-            let image = rain.image(width: Int(next.width), height: Int(next.height), time: next.time)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.isPainting = false
-                guard let image else { return }
-                self.layer.contents = image
-                self.shown = next
+    func paint(_ frame: TextureEffectFrame, done: @escaping (Bool) -> Void) {
+        Self.queue.async { [weak self, rain] in
+            let image = rain.image(width: Int(frame.width), height: Int(frame.height), time: frame.time)
+            DispatchQueue.main.async {
+                image.map { self?.layer.contents = $0 }
+                done(image != nil)
             }
         }
     }
-}
-
-final class PortableLayerMount: LayerMount {
-    let slot = LoomLayerSlot()
-    private let layer: SimpleLayer
-
-    var attached: Bool { slot.view.window != nil }
-    var bounds: CGRect { slot.view.bounds }
-    var frame: CGRect {
-        get { slot.view.frame }
-        set { slot.view.frame = newValue }
-    }
-
-    init(layer: LoomHostLayer, frame: CGRect) {
-        self.layer = layer as? SimpleLayer ?? SimpleLayer()
-        slot.view.frame = frame
-        place(in: nil)
-    }
-
-    func place(in container: LoomHostLayer?) {
-        let parent = container as? SimpleLayer ?? slot.view.layer
-        guard layer.superlayer !== parent else { return }
-        layer.removeFromSuperlayer()
-        parent?.addSublayer(layer)
-    }
-
-    func tint(_ color: PlatformColor, amount: CGFloat) -> SIMD4<Float> {
-        guard amount > 0.001, !color.components.isEmpty else { return .zero }
-        let red, green, blue: CGFloat
-        if color.components.count >= 3 {
-            (red, green, blue) = (color.components[0], color.components[1], color.components[2])
-        } else {
-            (red, green, blue) = (color.components[0], color.components[0], color.components[0])
-        }
-        return SIMD4(Float(red), Float(green), Float(blue), Float(min(1, amount)))
-    }
-
-    func interaction(accepts: @escaping (CGPoint) -> Bool, begin: @escaping (CGPoint) -> Bool, move: @escaping (CGPoint, Bool) -> Bool,
-                     cancel: @escaping () -> Void, zoom: @escaping (Bool, Bool, CGFloat) -> Bool) {}
 }
 
 final class PortablePageStrip: PageStrip {
@@ -236,43 +164,5 @@ public extension PopupWindow where Self: PortableWindow {
         self.name = name
         panel.frame = root.bounds
         root.addSubview(panel)
-    }
-}
-
-extension PortableHosts {
-    func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer {
-        let container = SimpleLayer()
-        guard let layer = layer as? SimpleLayer, let slot = slot as? SimpleLayer else { return container }
-        container.frame = slot.bounds
-        slot.addSublayer(container)
-        container.addSublayer(layer)
-        let end = container.bounds, size = layer.bounds.size
-        layer.position = CGPoint(x: end.minX + end.width * layer.anchorPoint.x, y: end.minY + end.height * layer.anchorPoint.y)
-        if size.width > 0, size.height > 0 { layer.setAffineTransform(LoomTransform(a: end.width / size.width, b: 0, c: 0, d: end.height / size.height, tx: 0, ty: 0)) }
-        return container
-    }
-
-    func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect? {
-        guard let window = host.hostView?.window, var top = layer as? SimpleLayer else { return nil }
-        var frame = top.shownFrame
-        while let parent = top.superlayer {
-            let shown = parent.shownFrame, scale = parent.shownScale
-            frame = CGRect(x: shown.minX + (frame.minX - parent.bounds.minX) * scale.width, y: shown.minY + (frame.minY - parent.bounds.minY) * scale.height,
-                           width: frame.width * scale.width, height: frame.height * scale.height)
-            top = parent
-        }
-        guard let view = top.hostView, view.window === window else { return nil }
-        return window.convertToScreen(view.convert(frame, to: nil))
-    }
-
-    func picture(_ image: LoomImage) -> PlatformImage {
-        guard image.size.width > 0, let pixels = image.cgImage(scale: SimpleLayer.screenScale) else { return .empty }
-        let picture = PlatformImage(pixels)
-        return PlatformImage(width: picture.width, height: picture.height, scale: CGFloat(picture.width) / image.size.width, storage: picture.storage)
-    }
-
-    func openMenuFrames(in window: PlatformWindow) -> [CGRect] {
-        let hosts = window.contentHost?.subhosts ?? []
-        return (hosts + hosts.flatMap(\.subhosts)).filter { $0.subhosts.first is LoomMenuPanel }.map { window.convertToScreen($0.rect($0.bounds, toHost: nil)) }
     }
 }

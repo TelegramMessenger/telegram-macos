@@ -53,14 +53,6 @@ extension ColorPalette: PlatformSurfacePalette {
     public var darkBackground: PlatformColor { darkPalette.background }
     public var usesPlainMaterial: Bool { name == systemPalette.name || name == whitePalette.name }
 }
-public protocol AppearanceViewProtocol: LoomAppearanceView { func updateLocalizationAndTheme(theme: PresentationTheme) }
-public extension AppearanceViewProtocol {
-    func applyAppearance(_ theme: AnyObject) { if let theme = theme as? PresentationTheme { updateLocalizationAndTheme(theme: theme) } }
-}
-#if canImport(QuartzCore)
-extension LoomHostView: AppearanceViewProtocol { public func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
-#endif
-public extension LoomScreenHost { func updateLocalizationAndTheme(theme: PresentationTheme) { applyAppearance(theme) } }
 
 public final class TelegramTabBarTheme { init() {} }
 public final class TelegramChatListTheme {

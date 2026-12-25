@@ -68,6 +68,15 @@ final class CallPartsProcessTests: XCTestCase {
         XCTAssertTrue(film.frames.allSatisfy { $0.bytes.starts(with: [0, 0, 0, 1]) })
     }
 
+    func testAnHEVCFilmPartGivesItsFrames() throws {
+        let movie = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../tools/tests/video-playback/fixtures/hevc.mp4").standardized
+        guard case let .film(film)? = try read(Self.part(Data(contentsOf: movie)), isSound: false) else { return XCTFail("no film") }
+        XCTAssertEqual(film.codec, .hevc)
+        XCTAssertEqual(film.frames.first?.isKey, true)
+        XCTAssertGreaterThan(film.frames.count, 10)
+        XCTAssertTrue(film.frames.allSatisfy { $0.bytes.starts(with: [0, 0, 0, 1]) })
+    }
+
     func testTheLockdownChangesNoAnswer() throws {
         for (operation, part) in [(IsolatedOperationID.callSound, Self.sound), (.callFilm, Self.film)] {
             XCTAssertEqual(try service.submitAndWait(operation, payload: part, timeout: 5), try CallPartsService.answer(operation, part).get())

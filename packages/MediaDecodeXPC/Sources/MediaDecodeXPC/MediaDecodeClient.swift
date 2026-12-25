@@ -378,7 +378,11 @@ public final class MediaDecodeClient {
         sendOpen(entry) { reply, surface in
             guard reply.status == .opened else {
                 entry.id = 0
-                return self.end(entry, .rejected)
+                guard reply.status == .busy else { return self.end(entry, .rejected) }
+                let attempt = entry.attempt
+                return self.queue.asyncAfter(deadline: .now() + 0.1) {
+                    if self.entries[entry.token] === entry, entry.isRecovering, entry.attempt == attempt { self.reopen(entry) }
+                }
             }
             guard let previous = entry.info, let info = MediaDecodeInfo(wire: MediaDecodeWire.encode(reply.info)),
                   info.width == previous.width, info.height == previous.height, info.sampleRate == previous.sampleRate, info.channels == previous.channels,

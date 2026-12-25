@@ -1557,7 +1557,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         return { [weak self] in
             guard let self, !self.pendingActions.isClosed, !self.sent, isCurrent() else { return }
             journey?.step(.openEffectPremium)
-            FeatureNavigationAppActions.showPremiumBoardingObserved(self.context, self.context.window, .messageEffects, false, nil, analyticsContext: self.analyticsContext)
+            self.context.showPremium(.message_effects, analyticsContext: self.analyticsContext)
         }
     }
 
@@ -1752,7 +1752,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let pay: (Bool?) -> Void = { [context] alwaysPaidMessage in
             if payment.isCovered { return invoke(alwaysPaidMessage) }
             guard submissionAction() else { return }
-            AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, Int64(payment.stars), submissionContext))
+            context.showStars(.buy(amount: Int64(payment.stars)), analyticsContext: submissionContext)
         }
         if chatSession.alwaysPaidMessage { return pay(nil) }
         paymentConfirmation = (submissionContext, { [weak self] result in

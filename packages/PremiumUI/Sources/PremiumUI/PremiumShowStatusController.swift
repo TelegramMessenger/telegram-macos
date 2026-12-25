@@ -2,7 +2,6 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 
 public final class PremiumPrivacy: LoomBoundLibrary {
@@ -22,7 +21,7 @@ public final class PremiumPrivacy: LoomBoundLibrary {
             })
         }
         libraries.bindAction("premiumPrivacy.subscribe") { _ in
-            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "lastSeen", "openFeatures": .bool(true)]), for: context.hostWindow)
+            context.showPremium(.last_seen, features: true)
         }
     }
 

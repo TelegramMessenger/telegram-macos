@@ -145,7 +145,7 @@ final class FakeMediaHelper {
         case .open: reply(Self.message(MediaDecodeReply(.opened, info: infoWords(audio: isAudio))))
         case .read, .supply: reply(Self.message(MediaDecodeReply(.ended)))
         case .seek: reply(Self.message(MediaDecodeReply(.sought)))
-        case .firstFrame, .timing, .metadata, .artwork: reply(Self.message(MediaDecodeReply(.rejected)))
+        case .firstFrame, .timing, .metadata, .artwork, .encode, .write, .finish: reply(Self.message(MediaDecodeReply(.rejected)))
         }
     }
 

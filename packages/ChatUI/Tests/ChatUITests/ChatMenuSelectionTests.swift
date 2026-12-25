@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
@@ -7,7 +7,7 @@ import HostedRows
 import InputDataUI
 import InputTextView
 import InputView
-import LoomAppKit
+import LoomSignalBridge
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import Postbox
@@ -19,18 +19,13 @@ import TelegramUtils
 import XCTest
 @testable import ChatUI
 
-private final class PointerWindow: Window {
-    var pointer = NSPoint.zero
-    override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
-}
-
 private final class NoForward: ChatHistoryForwardMessagesObject {
     func chatHistoryPerform(to peerIds: [PeerId], threadId: Int64?) -> Signal<Never, String> { .complete() }
     func possibilityPerformTo(_ peer: Peer) -> Bool { false }
 }
 extension ChatHistoryMediaModeTests {
     private struct Mouse {
-        let send: (NSEvent.EventType, CGPoint) throws -> Void
+        let send: (PlatformEventKind, CGPoint) throws -> Void
         let point: (Int) -> CGPoint
         let beside: CGPoint
         let highlighted: () -> [NSRange]
@@ -43,15 +38,14 @@ extension ChatHistoryMediaModeTests {
             installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, externalLink: { PreviewInAppLink(link: $0) }, forwardObject: { NoForward() })
             interaction.update { $0.updatingHeader { $0.peer = peer } }
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
-            let window = PointerWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
+            let window = UITestBootstrap.pointerWindow(size: frame.size)
             context.playbackWindow = window
             let presenter = LoomAppMenuHooks.customPresenter
             LoomAppMenuHooks.customPresenter = { _, _ in true }
             defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
-            let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)
+            let model = ChatLoomHistoryModel(frame: frame)
             let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-            window.contentView?.addSubview(model.container)
+            window.mount(model.container)
             var entities = links.map { label, url -> MessageTextEntity in
                 let range = (text as NSString).range(of: label)
                 return MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .TextUrl(url: url))
@@ -73,8 +67,7 @@ extension ChatHistoryMediaModeTests {
             let target = try XCTUnwrap(host.list.drawnTarget(for: item))
             let rect = target.rootRect(try XCTUnwrap(target.selectables.first).frame)
             let mouse = Mouse(send: { type, point in
-                window.pointer = point
-                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+                window.mouse(type, at: point)
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
             }, point: { line in
                 view.convert(CGPoint(x: rect.minX + 8, y: rect.minY + 8 + CGFloat(line) * rect.height / (quote == nil ? 3 : 2)), to: nil)
@@ -107,8 +100,8 @@ extension ChatHistoryMediaModeTests {
             for point in [mouse.point(1), mouse.beside] {
                 try mouse.send(.rightMouseDown, mouse.point(0))
                 XCTAssertEqual(mouse.highlighted(), [range("firstlink")])
-                try mouse.send(.leftMouseDown, point)
-                try mouse.send(.leftMouseUp, point)
+                try mouse.send(.mouseDown, point)
+                try mouse.send(.mouseUp, point)
                 XCTAssertEqual(mouse.highlighted(), [])
                 XCTAssertTrue(selectManager.isEmpty)
             }
@@ -122,15 +115,15 @@ extension ChatHistoryMediaModeTests {
                 for point in [mouse.point(1), mouse.beside] {
                     if menuFirst { try mouse.send(.rightMouseDown, mouse.point(0)) }
                     let start = mouse.point(1), end = CGPoint(x: start.x + 40, y: start.y)
-                    try mouse.send(.leftMouseDown, start)
-                    try mouse.send(.leftMouseDragged, CGPoint(x: start.x + 20, y: start.y))
-                    try mouse.send(.leftMouseDragged, end)
-                    try mouse.send(.leftMouseUp, end)
+                    try mouse.send(.mouseDown, start)
+                    try mouse.send(.mouseDragged, CGPoint(x: start.x + 20, y: start.y))
+                    try mouse.send(.mouseDragged, end)
+                    try mouse.send(.mouseUp, end)
                     XCTAssertEqual(mouse.highlighted().count, 1)
                     try mouse.send(.rightMouseDown, CGPoint(x: start.x + 10, y: start.y))
                     XCTAssertEqual(mouse.highlighted().count, 1)
-                    try mouse.send(.leftMouseDown, point)
-                    try mouse.send(.leftMouseUp, point)
+                    try mouse.send(.mouseDown, point)
+                    try mouse.send(.mouseUp, point)
                     XCTAssertEqual(mouse.highlighted(), [])
                 }
             }
@@ -145,8 +138,8 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(mouse.highlighted().count, 1)
                     for _ in 0 ..< replacements { try mouse.replaceRow() }
                     XCTAssertEqual(mouse.highlighted().count, 1, "the new row keeps the highlight")
-                    try mouse.send(.leftMouseDown, point)
-                    try mouse.send(.leftMouseUp, point)
+                    try mouse.send(.mouseDown, point)
+                    try mouse.send(.mouseUp, point)
                     XCTAssertEqual(mouse.highlighted(), [], "\(replacements)")
                 }
                 try mouse.send(.rightMouseDown, mouse.point(0))
@@ -208,14 +201,13 @@ extension ChatHistoryMediaModeTests {
         wait(for: [stored], timeout: 5)
 
         let frame = CGRect(x: 0, y: 0, width: 460, height: 600)
-        let window = PointerWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.pointerWindow(size: frame.size)
         context.playbackWindow = window
         let presenter = LoomAppMenuHooks.customPresenter
         defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
-        let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)
+        let model = ChatLoomHistoryModel(frame: frame)
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
+        window.mount(model.container)
         let entries = messages.map { ChatHistoryEntry.MessageEntry($0, $0.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()) }
         let items: [HostedRowItem] = prepareRows(group.map { [.groupedPhotos(entries, groupInfo: $0)] } ?? entries, interaction: interaction, width: frame.width).reversed()
         for item in items { _ = item.makeSize(frame.width) }
@@ -225,16 +217,14 @@ extension ChatHistoryMediaModeTests {
         let selection = ChatSelectText(source: host)
         selection.initializeHandlers(for: window, chatInteraction: interaction)
         defer { selection.removeHandlers(for: window) }
-        let secondWindow = PointerWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false), secondSelection = ChatSelectText(source: host)
-        secondWindow.isReleasedWhenClosed = false
+        let secondWindow = UITestBootstrap.pointerWindow(size: frame.size), secondSelection = ChatSelectText(source: host)
         defer { secondSelection.removeHandlers(for: secondWindow); secondWindow.close() }
         func textRect(_ row: Int, _ part: Int? = nil) throws -> CGRect {
             let target = try XCTUnwrap(host.list.drawnTarget(for: items[row])), texts = target.selectables
             return target.rootRect(try XCTUnwrap(part.map { texts.filter(\.layout.mayItems)[$0] } ?? texts.last).frame)
         }
-        func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
-            window.pointer = point
-            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        func send(_ type: PlatformEventKind, _ point: CGPoint) {
+            window.mouse(type, at: point)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
         try body(Rows(interaction: interaction, place: { row, part, x in
@@ -244,14 +234,14 @@ extension ChatHistoryMediaModeTests {
             let rect = try textRect(row)
             return view.convert(CGPoint(x: rect.midX, y: rect.minY - 3), to: nil)
         }, drag: { start, end in
-            try send(.leftMouseDown, start)
-            try send(.leftMouseDragged, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
-            try send(.leftMouseDragged, end)
-            try send(.leftMouseUp, end)
+            send(.mouseDown, start)
+            send(.mouseDragged, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
+            send(.mouseDragged, end)
+            send(.mouseUp, end)
         }, menu: { point in
             var opened: [ContextMenuItem]?
             LoomAppMenuHooks.customPresenter = { menu, _ in opened = menu.items; return true }
-            try send(.rightMouseDown, point)
+            send(.rightMouseDown, point)
             let deadline = Date(timeIntervalSinceNow: 5)
             while opened == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
             return try XCTUnwrap(opened, "the menu opens")

@@ -13,7 +13,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import FoundationUtils
 import BrowserFind
 
 public final class WebappBrowserController {

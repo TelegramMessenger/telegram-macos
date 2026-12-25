@@ -29,20 +29,17 @@ public struct SaveMediaDestination {
     }
 
     public func copy(from path: String) throws {
-        let manager = FileManager.default
-        let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: self.url, create: true)
-        defer {
-            try? manager.removeItem(at: directory)
-        }
-        let temporary = directory.appendingPathComponent(self.url.lastPathComponent)
-        try MediaBoxContent.copyItem(atPath: path, toPath: temporary.path)
-        guard self.attributes == (try SaveMediaDestination.attributes(at: self.url)) else {
-            throw CocoaError(.fileWriteFileExists)
-        }
-        if self.attributes != nil {
-            try Platform.current.regularFiles.replaceItem(at: self.url, with: temporary)
-        } else {
-            try Platform.current.regularFiles.moveFile(temporary.path, toUnused: self.url.path)
+        let files = Platform.current.regularFiles
+        try files.withStagedFile(for: self.url) { staged in
+            try MediaBoxContent.copyItem(atPath: path, toPath: staged.path)
+            guard self.attributes == (try SaveMediaDestination.attributes(at: self.url)) else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            if self.attributes != nil {
+                try files.replaceItem(at: self.url, with: staged)
+            } else {
+                try files.moveFile(staged.path, toUnused: self.url.path)
+            }
         }
         Platform.current.workspace.markDownloaded(self.url)
     }

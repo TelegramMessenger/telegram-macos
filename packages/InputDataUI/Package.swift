@@ -2,6 +2,8 @@
 
 import PackageDescription
 
+let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
+
 let package = Package(
     name: "InputDataUI",
     platforms: [.macOS(.v10_13)],
@@ -38,7 +40,7 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-        ])
+        ], linkerSettings: [windowsStack])
     ]
 )
 

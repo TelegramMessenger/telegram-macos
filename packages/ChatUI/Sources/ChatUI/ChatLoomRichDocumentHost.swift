@@ -196,7 +196,7 @@ extension ChatLoomDrawnRichText {
                     }
                     guard let firstIndex = medias.firstIndex(where: { $0.index == mediaIndex })
                         ?? medias.firstIndex(where: { $0.media.isEqual(to: media) }) else { return }
-                    showInstantViewGallery(context: item.context, medias: medias, firstIndex: firstIndex, firstStableId: nil, parent: realParent, nil, weakParameters)
+                    item.context.openGallery(.instant(medias.map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }, index: firstIndex, parent: realParent), interactions: weakParameters)
                 },
                 showMessage: { _ in },
                 isWebpage: true,

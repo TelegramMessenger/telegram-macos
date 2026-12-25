@@ -68,71 +68,53 @@ final class ThemeShapeMasks {
     }
 }
 
-#if canImport(CoreGraphics)
 func renderThemeArtwork(_ size: CGSize, _ layers: [ThemeArtworkLayer], rotated: Bool = false, scale: CGFloat = System.backingScale) -> LoomPixelImage {
-    LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace, draw: { [canvasSize = size] ctx in
-        let bounds = canvasSize.bounds
-        ctx.clear(bounds)
-        func beginDrawing(save: Bool = true) {
-            if save { ctx.saveGState() }
-            if rotated {
-                ctx.translateBy(x: 0, y: canvasSize.height)
-                ctx.scaleBy(x: 1, y: -1)
+    var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace), blend = LoomPictureDrawing.Blend.normal
+    let bounds = size.bounds
+    func turned(_ draw: (inout LoomPictureDrawing) -> Void) {
+        drawing.isolated {
+            if rotated { $0.mirror(vertically: true, about: CGPoint(x: bounds.midX, y: bounds.midY)) }
+            draw(&$0)
+        }
+    }
+    func shapeMask(_ svg: String) -> LoomPixelImage? { ThemeShapeMasks.shared.mask(svg, size: size, scale: scale) }
+    for layer in layers {
+        switch layer {
+        case let .shape(svg, color, copy):
+            guard let mask = shapeMask(svg) else { continue }
+            drawing.isolated {
+                $0.clip(to: bounds, mask: mask)
+                $0.fill(bounds, color.cgColor, blend: copy ? .copy : .normal)
+            }
+        case let .clip(svg):
+            if let mask = shapeMask(svg) { drawing.clip(to: bounds, mask: mask) }
+        case let .mask(image):
+            if rotated { drawing.mirror(vertically: true, about: CGPoint(x: bounds.midX, y: bounds.midY)) }
+            drawing.clip(to: bounds, mask: image)
+        case .difference:
+            blend = .difference
+        case let .fill(color):
+            drawing.fill(bounds, color, blend: blend)
+        case .clear:
+            drawing.clear(bounds)
+        case let .stroke(color, lineWidth, inset):
+            turned { $0.strokeEllipse(bounds.insetBy(dx: inset, dy: inset), color.cgColor, width: lineWidth, blend: blend) }
+        case let .gradient(colors, cornerRadius):
+            turned {
+                if let cornerRadius { $0.clip(to: bounds, cornerRadius: cornerRadius) }
+                $0.fillGradient(colors.map(\.cgColor), from: CGPoint(x: 0, y: cornerRadius == nil ? 0 : size.height), to: CGPoint(x: cornerRadius == nil ? 0 : size.width, y: size.height))
+            }
+        case let .image(source, frame):
+            turned { $0.draw(source, in: frame, blend: blend) }
+        case let .imageCutout(source, frame):
+            turned {
+                $0.clip(to: frame, mask: source)
+                $0.clear(bounds)
             }
         }
-        for layer in layers {
-            switch layer {
-            case let .shape(svg, color, copy):
-                guard let mask = ThemeShapeMasks.shared.mask(svg, size: size, scale: scale) else { continue }
-                ctx.saveGState()
-                ctx.clip(to: bounds, mask: mask)
-                ctx.setBlendMode(copy ? .copy : .normal)
-                ctx.setFillColor(color.cgColor)
-                ctx.fill(bounds)
-                ctx.restoreGState()
-            case let .clip(svg):
-                guard let mask = ThemeShapeMasks.shared.mask(svg, size: size, scale: scale) else { continue }
-                ctx.clip(to: bounds, mask: mask)
-            case let .mask(image):
-                beginDrawing(save: false)
-                ctx.clip(to: bounds, mask: image)
-            case .difference:
-                ctx.setBlendMode(.difference)
-            case let .fill(color):
-                ctx.setFillColor(color)
-                ctx.fill(bounds)
-            case .clear:
-                ctx.clear(bounds)
-            case let .stroke(color, lineWidth, inset):
-                beginDrawing()
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineWidth(lineWidth)
-                ctx.strokeEllipse(in: bounds.insetBy(dx: inset, dy: inset))
-                ctx.restoreGState()
-            case let .gradient(colors, cornerRadius):
-                beginDrawing()
-                if let radius = cornerRadius {
-                    ctx.addPath(LoomImageOptions(radius: radius).cornerPath(in: bounds))
-                    ctx.clip()
-                }
-                let start = CGPoint(x: 0, y: cornerRadius == nil ? 0 : canvasSize.height)
-                let end = CGPoint(x: cornerRadius == nil ? 0 : canvasSize.width, y: canvasSize.height)
-                Platform.current.drawGradient(colors, from: start, to: end, in: ctx)
-                ctx.restoreGState()
-            case let .image(source, frame), let .imageCutout(source, frame):
-                beginDrawing()
-                if case .imageCutout = layer {
-                    ctx.clip(to: frame, mask: source)
-                    ctx.clear(bounds)
-                } else {
-                    ctx.draw(source, in: frame)
-                }
-                ctx.restoreGState()
-            }
-        }
-    })!
+    }
+    return drawing.image()!
 }
-#endif
 
 public extension LoomPixelImage {
     var rgbSpace: LoomColorSpace? {

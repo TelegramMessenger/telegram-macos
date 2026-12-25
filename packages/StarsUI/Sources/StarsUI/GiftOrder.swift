@@ -83,7 +83,7 @@ public final class GiftOrder: LoomBoundLibrary {
         if option.nativeStarGift != nil {
             fields["preview"] = .bool(option.preview)
             fields["disallowsUnique"] = .bool(disallowedGifts.contains(.unique))
-            fields["ribbonGlass"] = .bool(System.liquidGlass)
+            fields["ribbonGlass"] = .bool(Platform.current.glass.enabled)
             fields["decimalSeparator"] = .string(SystemLanguage.formats.decimalSeparator ?? ".")
         } else if let premiumOption = option.payment {
             let starOption = option.starProduct
@@ -111,8 +111,8 @@ public final class GiftOrder: LoomBoundLibrary {
     }
 
     public func showRecipient() {
-        if peer._asPeer().isChannel { AppActions.perform(.starsOpenGiftsProfile, context, (peer.id, profile)) }
-        else { AppActions.perform(.starsOpenChatIfNotCurrent, context, peer.id) }
+        if peer._asPeer().isChannel { AppActions.perform(.featureOpenProfileGifts, context, (peer.id, profile)) }
+        else { context.pushChat(peer.id, additional: true, reuse: .focus(.CenterEmpty)) }
     }
 
     public func marketplace(_ call: LoomCall) {
@@ -132,13 +132,13 @@ public final class GiftOrder: LoomBoundLibrary {
     }
 
     public func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.nativeEvent else { return }
+        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.currentEvent else { return }
         let window = call.window(in: context)
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak context] in
             guard let context else { return }
             LoomModals.closeAll(in: window)
-            AppActions.perform(.starsOpenChat, context, (peer.id, nil))
+            context.pushChat(peer.id)
         }
         LoomMenuHost.present(items, event: event, for: anchor)
     }

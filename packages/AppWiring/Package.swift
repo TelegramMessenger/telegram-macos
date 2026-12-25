@@ -1,0 +1,25 @@
+// swift-tools-version:5.9
+
+import PackageDescription
+
+let deps: [(String, String)] = [
+    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("BusinessUI", "../BusinessUI"), ("ChatExportUI", "../ChatExportUI"), ("ChatModeTypes", "../ChatModeTypes"), ("DataUsageUI", "../DataUsageUI"),
+    ("FeatureNavigation", "../FeatureNavigation"), ("HiddenChats", "../HiddenChats"), ("InlineStickerLayer", "../InlineStickerLayer"), ("InputDataUI", "../InputDataUI"), ("PollResultsUI", "../PollResultsUI"),
+    ("LoomTelegram", "../LoomTelegram"), ("LoomTelegramAPI", "../LoomTelegramAPI"), ("PeerMediaUI", "../PeerMediaUI"), ("PeerModerationUI", "../PeerModerationUI"), ("PlatformServices", "../PlatformServices"),
+    ("PremiumUI", "../PremiumUI"), ("SharedCore", "../SharedCore"), ("StatisticsUI", "../StatisticsUI"), ("TelegramContext", "../TelegramContext"), ("TelegramHelpers", "../TelegramHelpers"), ("TelegramMedia", "../TelegramMedia"), ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
+]
+
+let package = Package(
+    name: "AppWiring",
+    platforms: [.macOS(.v10_13)],
+    products: [.library(name: "AppWiring", targets: ["AppWiring"])],
+    dependencies: [.package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "ChatHistoryModel", path: "../ChatHistoryModel"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend")] + deps.map { .package(name: $0.0, path: $0.1) },
+    targets: [
+        .target(name: "AppWiring", dependencies: [
+            .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatHistoryModel", package: "ChatHistoryModel"), .product(name: "ChatInputText", package: "InputView"),
+            .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PeerMediaPaging", package: "PeerMediaUI"),
+            .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TranslationLanguages", package: "OnDeviceSpeech"),
+        ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+    ]
+)

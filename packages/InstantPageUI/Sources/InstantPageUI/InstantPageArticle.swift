@@ -321,9 +321,6 @@ final class InstantPageSession {
         loadWebpageDisposable.set(nil)
         AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, { value in
             progress(value)
-        }, { [weak self] peerId, openChat, messageId, initialAction in
-            guard let self else { return }
-            AppActions.perform(.instantPageOpenPeer, self.context, (peerId, openChat, messageId, initialAction))
         }, { [weak self] disposable in
             self?.loadWebpageDisposable.set(disposable)
         }))
@@ -332,7 +329,7 @@ final class InstantPageSession {
     func openMedia(_ index: Int) {
         guard let gallery = source?.gallery, gallery.indices.contains(index) else { return }
         interactiveGallery = screen?.interactionContent { ($0.base as? Int).map { "media_\($0)" } }
-        AppActions.perform(.instantPageShowGallery, context, (gallery, index, interactiveGallery))
+        context.openGallery(.instant(gallery.map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }, index: index), from: interactiveGallery)
     }
 
     func toggleAudio(audioId: String) {

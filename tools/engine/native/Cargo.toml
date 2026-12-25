@@ -22,6 +22,11 @@ cipher = "0.4"
 md-5 = "0.10"
 sha1 = "0.10"
 sha2 = "=0.10.9"
+rsa = { version = "=0.9.10", default-features = false, features = ["sha2", "std", "u64_digit"] }
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
+p384 = { version = "=0.13.1", default-features = false, features = ["ecdsa"] }
+p521 = { version = "=0.13.3", default-features = false, features = ["ecdsa"] }
+x509-cert = { version = "=0.2.5", default-features = false }
 hmac = "=0.12.1"
 hkdf = "=0.12.4"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }

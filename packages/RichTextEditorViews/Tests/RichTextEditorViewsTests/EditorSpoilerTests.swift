@@ -2,6 +2,7 @@ import Foundation
 import LoomUI
 @testable import RichTextEditorViews
 import Testing
+import XCTest
 
 @MainActor
 struct EditorSpoilerTests {
@@ -14,9 +15,11 @@ struct EditorSpoilerTests {
         let ink = try #require(effect.surface.theme.colorOrNil(cover.style.background))
         #expect(ink.alpha == 0.9)
     }
+}
 
-    @available(macOS 13, *)
-    @Test(.timeLimit(.minutes(1))) func repeatedRevealFadesOnceAndRemovesTheCover() async throws {
+@available(macOS 12, *)
+final class SpoilerRevealTests: AppKitTestCase {
+    func testRepeatedRevealFadesOnceAndRemovesTheCover() {
         let canvas = makeCanvas([para("a", "secret")])
         let rect = CGRect(x: 0, y: 0, width: 48, height: 16)
         let effect = DefaultSpoilerEffect(frame: rect)
@@ -24,8 +27,10 @@ struct EditorSpoilerTests {
         effect.update(size: rect.size, color: LoomTheme.rgb(0x336699), lineRects: [rect], wordRects: [rect])
         effect.dissolve()
         effect.dissolve()
-        #expect(effect.surface.superview === canvas.view)
-        #expect(effect.surface.runtime.value(of: "revealed")?.isTruthy == true)
-        while effect.surface.superview != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(effect.surface.superview === canvas.view)
+        XCTAssertTrue(effect.surface.runtime.value(of: "revealed")?.isTruthy == true)
+        let deadline = Date().addingTimeInterval(30)
+        while effect.surface.superview != nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertNil(effect.surface.superview)
     }
 }

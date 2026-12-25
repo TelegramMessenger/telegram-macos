@@ -28,7 +28,6 @@ public struct ChatCompactRowsHooks {
     public static var shared = ChatCompactRowsHooks()
 
     public var chatMenuItems: (Message, ChatHistoryEntry?, (ChatDrawnSelectableText?, LinkType?)?, ChatInteraction) -> Signal<[ContextMenuItem], NoError> = { _, _, _, _ in .complete() }
-    public var showChatGallery: (any AccountContextProtocol, Message, ChatLoomHistoryModel?, ChatMediaLayoutParameters?, ChatGalleryAppearType, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>?, CachedPeerData?, AnalyticsContext?) -> Void = { _, _, _, _, _, _, _, _, _, _ in }
     public var openLocationPreview: (any AccountContextProtocol, TelegramMediaMap, Peer?, MessageId) -> Void = { _, _, _, _ in }
     public var contentSize: (Media, CGFloat) -> NSSize = { _, _ in .zero }
     public var audioMediaKind: (TelegramMediaFile) -> ChatLoomDrawnAudio.Kind? = { _ in nil }

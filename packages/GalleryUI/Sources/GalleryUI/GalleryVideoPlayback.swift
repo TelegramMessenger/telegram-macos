@@ -169,7 +169,7 @@ final class GalleryVideoPlayback {
             setAd(message: nil, arguments: nil)
         case "showPremiumNoAds":
             guard let window = currentWindow() else { return }
-            AppActions.perform(.featureShowPremiumBoarding, context, (window, .noAds, true, nil, nil))
+            context.showPremium(.no_ads, features: true, in: window)
         case "nextAd":
             guard let message = adMessage else { return }
             if let arguments = adArguments {

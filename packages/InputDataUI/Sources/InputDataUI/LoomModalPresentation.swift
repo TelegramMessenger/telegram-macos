@@ -1,5 +1,4 @@
 import SwiftSignalKit
-import ColorPalette
 import AppAnalytics
 import Foundation
 import LoomCore

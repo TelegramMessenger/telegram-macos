@@ -20,8 +20,6 @@ final class MacTextEditors: NSObject, PlatformTextEditors {
         guard #available(macOS 12, *) else { return nil }
         return MacTextFlow(text, width: width)
     }
-
-    func makeScroller() -> PlatformTextScroller { MacTextScroller() }
 }
 
 final class RuledTextContainer: NSTextContainer {
@@ -160,29 +158,23 @@ public final class MacTextLayout: NSObject, PlatformTextLayout, NSLayoutManagerD
     }
 }
 
-public final class MacTextEditor: NSObject, PlatformTextEditor {
+public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
     public let editor: LoomTextKitEditor
-    public let view: LoomView
     public let textLayout: MacTextLayout
-    public weak var host: PlatformTextEditorHost?
 
     private var passesCommandsThrough = false
-    private var hasBegunEditing = false
+    private lazy var menuTarget = TextMenuTarget(self)
 
     public init(_ container: NSTextContainer, attributes: [NSAttributedString.Key: Any]) {
         editor = LoomTextKitEditor(attributes: attributes, textContainer: container)
         textLayout = MacTextLayout(storage: editor.textStorage, manager: editor.layoutManager, container: container)
-        view = LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true)
         (caretColor, selectionColor) = (PlatformColor(editor.caretColor), PlatformColor(editor.selectionColor))
-        super.init()
+        super.init(editor, contents: editor.textStorage, view: LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true))
         textLayout.editor = self
-        view.backgroundToken = "clear"
         view.wantsLayer = true
         editor.caretBlinkInterval = Self.systemCaretBlinkInterval()
-        editor.textContainerTracksViewWidth = false
         editor.acceptsTextServices = false
         editor.usesCalibratedTextDrawing = true
-        editor.alignsParagraphsByWritingDirection = true
         editor.attach(to: view)
         editor.undoManager?.levelsOfUndo = 50
         for (key, path) in Self.checkingOptions { editor[keyPath: path] = UserDefaults.standard.bool(forKey: key + "TGGrowingTextView") }
@@ -205,13 +197,6 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
     ]
 
     private func installHooks() {
-        editor.shouldChangeText = { [weak self] in self?.host?.allowsEditorChange(in: $0, replacement: $1.string) ?? true }
-        editor.selectionFilter = { [weak self] in self?.host?.filterEditorSelection($0, from: $1) ?? $0 }
-        editor.insertionHandler = { [weak self] value, native in
-            guard let host = self?.host else { return native() }
-            host.insertFromInputContext(value, native: native)
-        }
-        editor.allowsInputChanges = { [weak self] in self?.host?.allowsInputContextChanges ?? true }
         editor.pressHandler = { [weak self] event, _, native in
             guard let host = self?.host else { return native() }
             var handled = false
@@ -230,32 +215,9 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
         }
         editor.firstMouseHandler = { [weak self] event, _ in self?.host?.editorAcceptsFirstMouse(event) ?? false }
         editor.menuConfigurator = { [weak self] in self?.configure($0) }
-        editor.onFocusChange = { [weak self] focused in
-            guard let self else { return }
-            host?.editorWillChangeResponder()
-            if !focused, hasBegunEditing {
-                hasBegunEditing = false
-                host?.editorDidFinishEditing()
-            }
-        }
         editor.onProcessEditing = { [weak self] mask, range, _ in
             if mask.contains(.editedCharacters) || mask.contains(.editedAttributes) { self?.host?.editorDidProcessEditing(range) }
         }
-        editor.onTextChange = { [weak self] in
-            guard let self else { return }
-            if !hasBegunEditing, view.window?.firstResponder === view {
-                hasBegunEditing = true
-                host?.editorDidBeginEditing()
-            }
-            host?.editorTextChanged()
-            NotificationCenter.default.post(name: Platform.textDidChange, object: self)
-        }
-        editor.onSelectionChange = { [weak self] in
-            guard let self else { return }
-            host?.editorSelectionChanged()
-            NotificationCenter.default.post(name: Platform.textSelectionDidChange, object: self)
-        }
-        editor.onHistoryApplied = { [weak self] in self?.host?.editorHistoryApplied() }
         editor.onTextCheckingSettingsChange = { [weak self] in
             guard let self else { return }
             for (key, path) in Self.checkingOptions { UserDefaults.standard.set(editor[keyPath: path], forKey: key + "TGGrowingTextView") }
@@ -263,16 +225,7 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
     }
 
     private func handleCommand(_ action: Selector, sender: Any?) -> Bool {
-        guard !passesCommandsThrough, let host else { return false }
-        let native = { self.performNative(action, sender: sender) }
-        switch action {
-        case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveRight(_:)): host.moveEditorCaret(native: native)
-        case #selector(NSText.copy(_:)): host.copySelection(native: native)
-        case #selector(NSText.cut(_:)): host.cutSelection(native: native)
-        case #selector(NSText.paste(_:)): host.pasteSelection(native: native)
-        default: return false
-        }
-        return true
+        !passesCommandsThrough && routeCommand(NSStringFromSelector(action)) { performNative(action, sender: sender) }
     }
 
     private func performNative(_ action: Selector, sender: Any?) {
@@ -305,8 +258,8 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
 
     private func menuItem(_ value: PlatformTextMenuItem) -> NSMenuItem {
         if value.isSeparator { return .separator() }
-        let item = NSMenuItem(title: value.title, action: value.action == nil ? nil : #selector(perform(menuItem:)), keyEquivalent: "")
-        (item.target, item.representedObject) = (value.action == nil ? nil : self, value.action)
+        let item = NSMenuItem(title: value.title, action: value.action == nil ? nil : #selector(TextMenuTarget.perform(menuItem:)), keyEquivalent: "")
+        (item.target, item.representedObject) = (value.action == nil ? nil : menuTarget, value.action)
         if let command = value.command { item.apply(shortcutFor: command) }
         if let isChecked = value.isChecked { item.state = isChecked ? .on : .off }
         item.image = (value.icon as? LoomImage)?.nsImage
@@ -317,8 +270,6 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
         }
         return item
     }
-
-    @objc private func perform(menuItem: NSMenuItem) { (menuItem.representedObject as? String).map { host?.performEditorAction($0) } }
 
     public func registerUndo(named name: String?, _ action: @escaping () -> Void) {
         guard let history = editor.undoManager else { return }
@@ -334,65 +285,18 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
 
     public func clearHistory() { editor.undoManager?.removeAllActions() }
     public var isApplyingHistory: Bool { editor.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false }
-    public var allowsHistoryChanges: (() -> Bool)? {
-        get { editor.allowsHistoryChanges }
-        set { editor.allowsHistoryChanges = newValue }
-    }
 
     public var surface: PlatformHost { view }
     public var layout: PlatformTextLayout { textLayout }
     public var isSettled: Bool { editor.textStorage.delegate === editor && editor.layoutManager.delegate === textLayout && editor.textStorage.editedMask.isEmpty }
-    public var string: String { editor.string }
-    public func attributedString() -> NSAttributedString { editor.textStorage }
-    public func selectedRange() -> NSRange { editor.selection }
-    public func setSelectedRange(_ range: NSRange) { editor.select(range) }
-    public var typingAttributes: [NSAttributedString.Key: Any] {
-        get { editor.typingAttributes }
-        set { editor.typingAttributes = newValue }
-    }
-    public var defaultAttributes: [NSAttributedString.Key: Any] {
-        get { editor.defaultAttributes }
-        set { editor.defaultAttributes = newValue }
-    }
-    public func markedRange() -> NSRange { editor.markedRange }
-    public func setMarkedText(_ text: String, selectedRange: NSRange, replacementRange: NSRange) { editor.mark(text, selecting: selectedRange, replacing: replacementRange) }
-    public func unmarkText() { editor.unmark() }
-    public func insertText(_ text: String, replacementRange: NSRange) { editor.insert(text, replacing: replacementRange) }
-    public func replaceText(in range: NSRange, with text: NSAttributedString) { editor.replace(range, with: text) }
     public func copySelection() { _ = editor.performCommand(#selector(NSText.copy(_:)), sender: nil) }
     public func deleteSelection() { _ = editor.performCommand(#selector(NSText.delete(_:)), sender: nil) }
     public func scrollRangeToVisible(_ range: NSRange) { editor.rect(for: range).map { _ = view.scrollToVisible($0.rect) } }
-    public func caretRect(at index: Int) -> CGRect { editor.caretRect(at: index) }
     public func redraw() { view.needsDisplay = true }
-    public func setAccessibilityLabel(_ label: String?) { editor.setAccessibilityLabel(label) }
-    public func keepTextAsTyped() {
-        editor.onTextCheckingSettingsChange = nil
-        editor.isAutomaticQuoteSubstitutionEnabled = false
-        editor.isAutomaticDashSubstitutionEnabled = false
-        editor.isAutomaticTextReplacementEnabled = false
-        editor.alignsParagraphsByWritingDirection = false
-    }
-
-    public var textInset: CGSize {
-        get { editor.textInset }
-        set { editor.textInset = newValue }
-    }
-    public var isRightToLeft: Bool {
-        get { editor.interfaceRightToLeft }
-        set { editor.interfaceRightToLeft = newValue }
-    }
     public var caretColor: PlatformColor { didSet { if editor.caretColor != caretColor.nsColor { editor.caretColor = caretColor.nsColor } } }
     public var selectionColor: PlatformColor { didSet { if editor.selectionColor != selectionColor.nsColor { editor.selectionColor = selectionColor.nsColor } } }
     public var backgroundColor = PlatformColor(NSColor.clear) { didSet { if editor.backgroundColor != backgroundColor.nsColor { editor.backgroundColor = backgroundColor.nsColor } } }
-    private var allowsSelection = true
-    public override var isSelectable: Bool {
-        get { allowsSelection }
-        set { allowsSelection = newValue }
-    }
-    public var isEditable: Bool {
-        get { editor.isEditable }
-        set { editor.isEditable = newValue }
-    }
+    public var isSelectable = true
     public var showsFocusRing: Bool {
         get { view.focusRingType != .none }
         set { view.focusRingType = newValue ? .default : .none }
@@ -403,23 +307,18 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
         return view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
-    public var alignment: PlatformTextAlignment = .natural {
-        didSet {
-            let style = (editor.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-            style.alignment = alignment.native
-            editor.typingAttributes[.paragraphStyle] = style
-            editor.defaultAttributes[.paragraphStyle] = style
-            let storage = editor.textStorage
-            if storage.length > 0 { storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length)) }
-        }
+    public override func paragraphStyle(aligned alignment: PlatformTextAlignment) -> Any {
+        let style = (editor.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        style.alignment = alignment.native
+        return style
     }
+}
 
-    public func hideCaret() -> (() -> Void)? {
-        let width = editor.caretWidth
-        guard width > 0 else { return nil }
-        editor.caretWidth = 0
-        return { [weak editor] in editor?.caretWidth = width }
-    }
+private final class TextMenuTarget: NSObject {
+    private weak var editor: MacTextEditor?
+    init(_ editor: MacTextEditor) { self.editor = editor }
+
+    @objc func perform(menuItem: NSMenuItem) { (menuItem.representedObject as? String).map { editor?.host?.performEditorAction($0) } }
 }
 
 private extension PlatformTextMenuItem {

@@ -6,6 +6,7 @@ import ColorPalette
 import Postbox
 import Colors
 import LoomUI
+import PlatformServices
 import ThemeSettings
 import FoundationUtils
 
@@ -247,8 +248,8 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
 }
 
 private final class WallpaperCache {
-    private let values = NSCache<AnyObject, WallpaperCachedRecord>()
-    private let weakValues = NSCache<AnyObject, WeakWallpaperCachedRecord>()
+    private let values = PlatformCache<AnyObject, WallpaperCachedRecord>()
+    private let weakValues = PlatformCache<AnyObject, WeakWallpaperCachedRecord>()
     private let lock = NSLock()
     
     init(_ memoryLimit: Int, byteLimit: Int = 64 * 1024 * 1024) {

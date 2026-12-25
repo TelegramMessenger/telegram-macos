@@ -3,7 +3,7 @@ import PlatformServices
 import Postbox
 import TelegramCore
 
-public final class NewsRecommendationVisit {
+final class NewsRecommendationVisit {
     private static let activeVisits = NSMapTable<AnyObject, NewsRecommendationVisit>.weakToWeakObjects()
 
     private let recommendation: EngineFeedRecommendation?
@@ -13,12 +13,12 @@ public final class NewsRecommendationVisit {
     private var ended = false
 
     let translation: (from: String, to: String)?
-    public convenience init?(attribution recommendation: EngineFeedRecommendation?, translation: (from: String, to: String)?) {
+    convenience init?(attribution recommendation: EngineFeedRecommendation?, translation: (from: String, to: String)?) {
         guard recommendation != nil || translation != nil else { return nil }
         self.init(recommendation: recommendation, translation: translation, uptime: { ProcessInfo.processInfo.systemUptime })
     }
 
-    public convenience init(recommendation: EngineFeedRecommendation) { self.init(recommendation: recommendation, translation: nil) }
+    convenience init(recommendation: EngineFeedRecommendation) { self.init(recommendation: recommendation, translation: nil) }
 
     init(recommendation: EngineFeedRecommendation?, translation: (from: String, to: String)? = nil, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.translation = translation

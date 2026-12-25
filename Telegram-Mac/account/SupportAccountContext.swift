@@ -1,7 +1,7 @@
 import TelegramCore; import ChatCore; import InputDataUI
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomAppKit
 import LoomUI
 import AppKit
 import FeatureScreensUI

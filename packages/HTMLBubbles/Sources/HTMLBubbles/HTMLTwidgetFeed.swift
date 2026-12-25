@@ -183,7 +183,7 @@ final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, Twidget
         let frame = CGRect(x: 0, y: 0, width: max(width, 1), height: Self.height)
         let screen = HTMLBubbleView.makeScreen(frame: frame, placeholder: true)
         self.screen = screen
-        self.view = screen?.view ?? LoomHostView(frame: frame)
+        self.view = HTMLWidgetSystem.guest(screen, frame: frame)
     }
 
     func load() {

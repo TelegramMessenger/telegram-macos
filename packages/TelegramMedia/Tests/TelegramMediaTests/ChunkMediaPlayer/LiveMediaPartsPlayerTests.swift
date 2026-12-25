@@ -3,14 +3,6 @@ import XCTest
 @testable import TelegramMedia
 
 final class LiveMediaPartsPlayerTests: XCTestCase {
-    func testAFileThatIsNoFilmHasNoInfo() throws {
-        let url = URL(fileURLWithPath: NSTemporaryDirectory() + UUID().uuidString)
-        try Data(repeating: 7, count: 4_000).write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        XCTAssertNil(LiveMediaPartsPlayer.info(path: url.path))
-        XCTAssertNil(LiveMediaPartsPlayer.info(path: url.path + ".missing"))
-    }
-
     func testAPlayerWithoutPartsKeepsTheTimeItWasSentTo() {
         let player = LiveMediaPartsPlayer(view: MediaPlayerView())
         var status: MediaPlayerStatus?

@@ -90,7 +90,7 @@ public final class PortableSubjectReader: DocumentSubjectReader {
         let grid = picture.grid, smooth = grid.smoothed(hint, radius: 2)
         guard let cut = SubjectCut.mask(picture, hint: smooth, isCancelled: isCancelled) else { throw CancellationError() }
         let mask = filled(grid.closed(cut, radius: max(1, max(grid.width, grid.height) / 100)), picture)
-        let (regions, members) = grid.regions(of: mask.map { $0 ? 1 : 0 }, diagonal: false)
+        let (regions, members) = grid.regions(of: mask.map { $0 ? 1 : 0 })
         var kept: [[Int]] = []
         for (region, places) in members.enumerated() where mask[places[0]] {
             let share = Double(places.count) / Double(grid.count), contact = Double(places.filter(grid.isEdge).count) / Double(2 * (grid.width + grid.height))
@@ -107,15 +107,18 @@ public final class PortableSubjectReader: DocumentSubjectReader {
     }
 
     private func filled(_ mask: [Bool], _ picture: SubjectPicture) -> [Bool] {
-        let grid = picture.grid, holes = grid.regions(of: mask.map { $0 ? 1 : 0 }, diagonal: false).members.filter { !mask[$0[0]] }
-        var result = mask, tones: [SIMD3<Int>: Int] = [:], total = 0
-        func tone(_ index: Int) -> SIMD3<Int> { SIMD3(picture.labs[index] / Self.toneStep, rounding: .down) }
+        let grid = picture.grid, holes = grid.regions(of: mask.map { $0 ? 1 : 0 }).members.filter { !mask[$0[0]] }
+        var result = mask, tones = [Int](repeating: 0, count: 1 << 15), total = 0
+        func tone(_ index: Int) -> Int {
+            let step = (picture.labs[index] / Self.toneStep).rounded(.down) + 16
+            return (Int(step.x) & 31) << 10 | (Int(step.y) & 31) << 5 | Int(step.z) & 31
+        }
         for places in holes where places.contains(where: grid.isEdge) {
-            for index in places { tones[tone(index), default: 0] += 1 }
+            for index in places { tones[tone(index)] += 1 }
             total += places.count
         }
         for places in holes where !places.contains(where: grid.isEdge) {
-            let like = places.filter { (tones[tone($0)] ?? 0) * 300 > total }.count
+            let like = places.filter { tones[tone($0)] * 300 > total }.count
             if places.count * 1500 < grid.count || like * 2 < places.count { for index in places { result[index] = true } }
         }
         return result

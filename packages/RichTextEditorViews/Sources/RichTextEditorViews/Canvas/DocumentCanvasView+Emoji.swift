@@ -78,7 +78,7 @@ extension DocumentCanvasSession {
 
     func cullEmojiLayers() {
         guard !emojiLayers.isEmpty else { return }
-        let prefetched = (view.enclosingScrollView?.documentVisibleRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
+        let prefetched = (scrolledRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
         let playableWindow = view.window.map { $0.isKeyWindow || !$0.canBecomeKey } == true
         let visible = playableWindow && !emojiOverlay.isHiddenOrHasHiddenAncestor ? emojiOverlay.visibleRect : .zero
         Platform.current.compositor.batch(animated: false) { for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) } }

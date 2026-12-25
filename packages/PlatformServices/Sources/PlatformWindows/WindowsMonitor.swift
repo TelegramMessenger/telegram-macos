@@ -25,6 +25,10 @@ public struct WindowsRect: Equatable {
     func contains(x: Int, y: Int) -> Bool {
         x >= left && x < right && y >= top && y < bottom
     }
+
+    func nearestPixel(x: Int, y: Int) -> (x: Int, y: Int) {
+        (min(max(x, left), right - 1), min(max(y, top), bottom - 1))
+    }
 }
 
 public struct WindowsMonitor: Equatable {

@@ -7,6 +7,7 @@ final class IsolatedGifFrameSource {
     let size: CGSize
     private let data: Data
     private var client: ImageDecodeClient?
+    private var payloadKey: UInt64?
     private let maximumSide: Int
     private let isCancelled: () -> Bool
     private(set) var decodedFrameCount = 0
@@ -16,7 +17,8 @@ final class IsolatedGifFrameSource {
         let client = client.uncached()
         var options = ImageDecodeOptions(thumbnail: false, transform: false, probeOnly: true)
         options.gifSession = true
-        guard let metadata = client.decodeSynchronously(data, options: options, isCancelled: isCancelled),
+        var payloadKey: UInt64?
+        guard let metadata = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &payloadKey, isCancelled: isCancelled).result,
               !isCancelled(), metadata.typeIdentifier == "com.compuserve.gif",
               (1 ... ImageDecodeLimits.maximumFrames).contains(metadata.frameCount),
               let width = Int(exactly: metadata.originalSize.width), let height = Int(exactly: metadata.originalSize.height),
@@ -26,6 +28,7 @@ final class IsolatedGifFrameSource {
         self.maximumSide = max(width, height)
         self.data = data
         self.client = client
+        self.payloadKey = payloadKey
         self.isCancelled = isCancelled
     }
 
@@ -35,7 +38,7 @@ final class IsolatedGifFrameSource {
         var options = ImageDecodeOptions(maxPixelSize: maximumSide, frameIndex: index, thumbnail: false, transform: false)
         options.gifSession = true
         guard !Thread.isMainThread, !isCancelled(), index == decodedFrameCount, index < frameCount, let client = client,
-              let result = client.decodeSynchronously(data, options: options, isCancelled: isCancelled),
+              let result = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &payloadKey, isCancelled: isCancelled).result,
               !isCancelled(), result.typeIdentifier == "com.compuserve.gif", result.frameCount == frameCount,
               let image = result.image, image.width == Int(size.width), image.height == Int(size.height),
               let duration = result.gifFrameDuration, let picture = Platform.current.image(image) else { return nil }

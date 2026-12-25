@@ -99,11 +99,8 @@ public final class GiftCatalogAssets: LoomBoundLibrary {
             lockedGiftInfo = nil
             let context = self.context
             var data = ModalAlertData(title: L.giftingController.giftLocked, info: "")
-            let openPeer: (PeerId) -> Void = { peerId in
-                _ = AppActions.perform(.starsOpenChatIfNotCurrent, context, peerId)
-            }
             data.richInfo = ModalAlertData.RichText(text: info.text, marks: LoomInputRichText.displayRecords(info.entities), size: Double(theme.fontSize), link: { offset in
-                Int(offset).flatMap { AppActions.perform(.starsMessageEntityLink, context, (info.entities, info.text, $0, openPeer)) ?? nil }
+                Int(offset).flatMap { context.link(in: info.text, info.entities, at: $0) { peerId, _, _, _ in context.pushChat(peerId, additional: true, reuse: .focus(.CenterEmpty)) } }
             })
             showModalAlert(for: window, data: data, completion: { _ in })
             return
@@ -119,7 +116,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary {
         guard let gift = items[id]?.option.nativeStarGift else { return }
         switch destination {
         case "limitedPremium":
-            StarsHooks.shared.openPremiumLimitedGift(context, gift, window)
+            context.showPremium(.limitedGift(gift), in: window)
         case "marketplace":
             LoomScreens.present("stars.marketplace", context: context, native: ["gift": gift, "peerId": peerId], window: window)
         case "unavailable":

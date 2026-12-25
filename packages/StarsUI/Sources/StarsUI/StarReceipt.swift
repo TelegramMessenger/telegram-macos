@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation; import FeatureNavigation
 import UniqueGiftBackground
 import TelegramCore
@@ -101,18 +102,18 @@ public final class StarReceipt: LoomBoundLibrary {
         guard !url.isEmpty else { return }
         let win = call.window(in: self.context)
         let context = self.context
-        AppActions.perform(.starsOpenLink, context, (url, { _, _, messageId, _ in
+        context.openLink(url) { _, _, messageId, _ in
             if let messageId {
                 _ = pendingToast(lookup(messageId), for: win).startStandalone(next: { found in
                     if found {
-                        AppActions.perform(.starsOpenChatAt, context, messageId)
+                        context.pushChat(messageId.peerId, focus: .init(messageId: messageId))
                         LoomModals.closeAll()
                     } else {
                         call.send("messageNotExist", [])
                     }
                 })
             }
-        }))
+        }
     }
 
     public func previewMedia(call: LoomCall) {
@@ -121,7 +122,7 @@ public final class StarReceipt: LoomBoundLibrary {
         guard !medias.isEmpty, let peer = self.peer?._asPeer() else { return }
         let message = Message(TelegramMediaPaidContent(amount: amount.value, extendedMedia: medias.map { .full(media: $0) }), stableId: 0, messageId: .init(peerId: peer.id, namespace: 0, id: 0))
         let supplyment = call.ownerScreen?.interactionContent { _ in "mediaPreview" }
-        AppActions.perform(.starsShowGalleryMedia, context, (medias, message, supplyment))
+        context.openGallery(.media(medias, parent: message), from: supplyment)
     }
 
     public func celebrate(_ call: LoomCall) { PlayConfetti(for: call.window(in: context), stars: true) }

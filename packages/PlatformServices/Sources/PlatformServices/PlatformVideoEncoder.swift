@@ -18,7 +18,7 @@ public struct PlatformVideoTime: Equatable {
         self.timescale = timescale
     }
 
-    package func ticks(in scale: Int32) -> Int64? {
+    public func ticks(in scale: Int32) -> Int64? {
         guard scale > 0 else { return nil }
         let from = Int64(timescale), to = Int64(scale)
         let whole = (ticks / from).multipliedReportingOverflow(by: to)

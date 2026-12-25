@@ -1,4 +1,5 @@
 import Foundation
+import InputDataUI
 import PlatformServices
 import LoomCore
 import LoomUI
@@ -10,21 +11,23 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
     }
     private static let lines = PlainLines(), contentHeight: CGFloat = 100000
 
+    private static let scrollDocument = try? LoomScreenSource.bundled(id: "input.field.scroll", bundle: .module).bundledDocument()
+
     weak var host: PlatformInputFieldHost?
     let editor: PlatformTextEditor
-    private let scroller: PlatformTextScroller?
+    private let scroller: LoomView?
     private var observation: PlatformObservation?
     private var attributes: [NSAttributedString.Key: Any] = [:]
-    private var writing = false
+    private var writing = false, selected = NSRange(), head = 0
     var maximumHeight: CGFloat { didSet { layout() } }
 
     init(size: CGSize, maximumHeight: CGFloat?) {
         guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
         editor = editors.makeEditor(size: CGSize(width: size.width, height: Self.contentHeight), attributes: [:], rules: Self.lines)
         self.maximumHeight = maximumHeight ?? 10000
-        scroller = maximumHeight == nil ? nil : editors.makeScroller()
-        scroller?.content = editor.surface
-        scroller?.showsBar = true
+        let content = editor.surface as? LoomHost
+        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomView(document: $0, media: { _, _ in content.map(LoomPlatformInput.init) }, trust: .app, rendersInitially: false) }
+        if let scroller { (scroller.hostedViewsFollowScroll, scroller.backgroundToken, scroller.acceptsFocus, scroller.usesAppKitAccessibility) = (true, "clear", false, true) }
         editor.backgroundColor = .clear
         editor.host = self
         outer.frame = CGRect(origin: .zero, size: size)
@@ -34,7 +37,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
 
     private var editorView: LoomView? { editor.surface as? LoomView }
     private var isFocused: Bool { editorView.map { $0.window?.firstResponder === $0 } ?? false }
-    private var outer: PlatformHost { scroller?.surface ?? editor.surface }
+    private var outer: PlatformHost { scroller.map { $0 as PlatformHost } ?? editor.surface }
     var surface: AnyObject { outer }
     var focusTarget: AnyObject { editor.surface }
     var text: String { editor.string }
@@ -90,7 +93,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         var run = NSRange()
         let first = storage.attributes(at: 0, effectiveRange: &run)
         let uniform = run.length == storage.length && first.count == attributes.count
-            && attributes.allSatisfy { key, value in (first[key] as AnyObject?)?.isEqual(value) == true }
+            && attributes.allSatisfy { key, value in (first[key] as? AnyHashable).map { $0 == value as? AnyHashable } == true }
         if !uniform { storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length)) }
         layout()
     }
@@ -118,10 +121,17 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         let ink = editor.layout.usedRect.height
         let inset = LoomInputFieldPolicy.textOrigin(height: size.height, inkHeight: ink).y
         if editor.textInset.height != inset { editor.textInset = CGSize(width: 0, height: inset) }
-        guard scroller != nil else { return }
-        let content = CGRect(x: 0, y: 0, width: size.width, height: max(size.height, ink + 2))
-        if editor.surface.frame != content { editor.surface.frame = content }
-        if isFocused { editor.scrollRangeToVisible(editor.selectedRange()) }
+        guard let scroller else { return }
+        scroller.runtime.set("contentHeight", .double(max(size.height, ink + 2)))
+        scroller.updateNow()
+        if isFocused { revealCaret() }
+    }
+
+    private func revealCaret() {
+        guard let scroller else { return }
+        let caret = editor.caretRect(at: head)
+        scroller.runtime.handle("reveal", [.double(caret.minY), .double(caret.maxY)])
+        scroller.updateNow()
     }
 
     func allowsEditorChange(in range: NSRange, replacement: String) -> Bool {
@@ -148,6 +158,9 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
     func editorSelectionChanged() {
         guard !writing else { return }
         let range = editor.selectedRange()
+        head = range.location == selected.location ? range.upperBound : range.location
+        selected = range
+        if isFocused { revealCaret() }
         DispatchQueue.main.async { [weak self] in self?.host?.fieldSelectionChanged(range) }
     }
 

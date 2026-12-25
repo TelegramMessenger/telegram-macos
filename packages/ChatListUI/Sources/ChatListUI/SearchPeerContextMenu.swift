@@ -171,7 +171,7 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
             return ChatListRowMenu(record: .record(LoomRecord(record)), perform: { id in
                 switch ChatListRowMenu.action(id) {
                 case "profile":
-                    AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peer.id))
+                    context.openProfile(peer.id)
                 case "pin":
                     toggleTopicPinned(context: context, peerId: savedPeerId, threadId: threadId)
                 default:
@@ -193,7 +193,7 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
         let freshFolderState = storePeer |> mapToSignal { _ in snapshotSignal } |> map { ($0.peer, $0.folders) as (Peer, SearchPeerFolderState)? }
         let openProfile = searchPeerOpenProfileAction(adPeer: adPeer, markAdAction: context.engine.messages.markAdAction, openProfile: {
             _ = storePeer.start(completed: {
-                AppActions.perform(.chatListPushPeerInfo, context, (context.bindings.rootNavigation(), peer.id))
+                context.openProfile(peer.id)
             })
         })
         let folderFilters = peerId.namespace == Namespaces.Peer.SecretChat ? [] : filters.list

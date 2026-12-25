@@ -62,6 +62,7 @@ let package = Package(
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "InputView", path: "../InputView"),
+        .package(name: "AppAnalytics", path: "../AppAnalytics"),
     ] + macPackages,
     targets: [
         chatTranslation,
@@ -84,7 +85,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
-                .product(name: "ChatInputText", package: "InputView"),
+                .product(name: "ChatInputText", package: "InputView"), .product(name: "AppAnalytics", package: "AppAnalytics"),
             ] + macPlatform,
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],

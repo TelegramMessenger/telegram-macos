@@ -143,7 +143,7 @@ final class StoryInputBar {
             like(.init(item: .builtin("❤️".withoutColorizer), fromRect: nil), resetIfNeeded: true)
         case "premium":
             let context = arguments.context
-            AppActions.perform(.featureShowPremiumBoarding, context, (context.hostWindow, nil, false, darkAppearance, nil))
+            context.showPremium(theme: darkAppearance)
         case "likePanel":
             arguments.actions?.showLikePanel(story)
         case _ where composer != nil:

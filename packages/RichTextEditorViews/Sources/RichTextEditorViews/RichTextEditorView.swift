@@ -20,7 +20,6 @@ public final class RichTextEditorView {
     private static let viewportDocument = RichEditorLoom.requiredDocument("rich.editor.viewport")
 
     public let view: LoomView
-    private let scroller = Platform.textEditors?.makeScroller()
     let canvas = DocumentCanvasSession()
     private var hostedTopClip: CGFloat = 0
     private var previousMaskBounds: Bool?
@@ -31,13 +30,9 @@ public final class RichTextEditorView {
         view.backgroundToken = Self.viewportDocument.meta["background"]?.asString ?? "clear"
         view.acceptsFocus = false
         view.usesAppKitAccessibility = true
+        view.hostedViewsFollowScroll = true
         view.media = { [weak self] element, _ in
-            guard let self else { return nil }
-            switch element.style.image {
-            case "rich.editor.scroll": return (self.scroller?.surface as? LoomHost).map(ViewportControl.init)
-            case "rich.editor.canvas": return ViewportControl(self.canvas.view)
-            default: return nil
-            }
+            element.style.image == "rich.editor.canvas" ? self.map { ViewportControl($0.canvas.view) } : nil
         }
         view.onHostLayout = { [weak self] in self?.layoutViewport() }
         view.onFrameSizeChange = { [weak self] _, _ in self?.view.needsLayout = true }
@@ -139,23 +134,10 @@ public final class RichTextEditorView {
             .bool(isScrollEnabled), .bool(showsScroller), .double(hostedTopClip)
         ]), let next = runtime.value(of: "viewport"), case let .record(metrics) = next else { return }
 
-        let scrolls = metrics["scrolls"]?.isTruthy == true
-        if scrolls {
-            scroller?.showsBar = metrics["scroller"]?.isTruthy == true
-        } else if scroller?.content === canvas.view {
-            scroller?.content = nil
-        }
-
         if next != viewport {
             viewport = next
             updateMask(clips: metrics["clips"]?.isTruthy == true)
             view.updateNow()
-        }
-
-        if scrolls {
-            if scroller?.content !== canvas.view { scroller?.content = canvas.view as? PlatformHost }
-            let canvasHeight = metrics["canvasHeight"]?.asFiniteDouble ?? 0
-            canvas.frame = CGRect(x: 0, y: 0, width: width, height: canvasHeight)
         }
         canvas.layoutSubtreeIfNeeded()
     }
@@ -346,10 +328,14 @@ public final class RichTextEditorView {
     public func scrollCaretToVisible() {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.window != nil else { return }
+            self.layoutSubtreeIfNeeded()
             let rect = self.canvas.view.convert(self.canvas.currentCaretRect(), to: self.view)
             guard rect.height > 0 else { return }
             let target = rect.insetBy(dx: 0, dy: -10)
-            _ = self.onScrollToVisible?(target) ?? self.view.scrollToVisible(target)
+            guard self.onScrollToVisible?(target) == nil else { return }
+            let caret = self.view.convert(target, to: self.canvas.view)
+            self.view.runtime.handle("reveal", [.double(caret.minY), .double(caret.maxY)])
+            self.view.updateNow()
         }
     }
 
@@ -369,7 +355,7 @@ public final class RichTextEditorView {
     }
 }
 
-private final class ViewportControl: LoomHostProvider {
+final class ViewportControl: LoomHostProvider {
     let nativeHost: LoomHost
 
     init(_ host: LoomHost) { nativeHost = host }

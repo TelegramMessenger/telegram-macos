@@ -1,4 +1,4 @@
-import TelegramMediaImages
+import TelegramMediaImages; import TelegramMediaResources
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -85,7 +85,7 @@ private final class DownloadedMediaStoreManagerPrivateImpl {
     }
 }
 
-public final class DownloadedMediaStoreManagerImpl {
+public final class DownloadedMediaStoreManagerImpl: DownloadedMediaStoreManager {
     private let queue = Queue()
     private let impl: QueueLocalObject<DownloadedMediaStoreManagerPrivateImpl>
     

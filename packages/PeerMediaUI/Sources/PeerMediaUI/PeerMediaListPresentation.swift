@@ -17,10 +17,6 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-public extension AppAction where Input == RichText, Output == Bool {
-    static var peerMediaHasNonEmptyRichText: Self { .init("peerMedia.hasNonEmptyRichText") }
-}
-
 final class PeerMediaListPresentation {
     let images: LoomMediaImages
     private let context: any AccountContextProtocol
@@ -230,7 +226,7 @@ final class PeerMediaListPresentation {
     }
 
     func hasInstantPage(_ message: Message) -> Bool {
-        SharedMediaRow.hasInstantPage(message.anyMedia) { AppActions.perform(.peerMediaHasNonEmptyRichText, context, $0) ?? false }
+        SharedMediaRow.hasInstantPage(message.anyMedia)
     }
 
     private func linkRow(_ message: Message, id: String, interface: any PeerMediaChatInteraction) -> [String: Value] {

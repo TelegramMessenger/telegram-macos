@@ -57,7 +57,7 @@ final class TIFFPictureTests: XCTestCase {
             let values = (0 ..< width * height * samples).map { UInt8(truncatingIfNeeded: $0 * 37 + $0 / 9) }
             var differences = values
             for index in values.indices where index % (width * samples) >= samples { differences[index] = values[index] &- values[index - samples] }
-            let stored = (0 ..< height).flatMap { row in [UInt8(width * samples - 1)] + values[row * width * samples ..< (row + 1) * width * samples] }
+            let rowBytes = width * samples, stored = (0 ..< height).flatMap { row -> [UInt8] in [UInt8(rowBytes - 1)] + values[row * rowBytes ..< (row + 1) * rowBytes] }
             var predicted = TIFFWriter(width, height, samples: samples, photometric: photometric, compression: 5, cells: [packed([(256, 9)] + differences.flatMap { [(Int($0), 9), (256, 9)] })])
             predicted.fields[317] = [2]
             var wide = TIFFWriter(width, height, bits: 16, samples: samples, photometric: photometric, cells: [values.flatMap { [$0, $0] }])

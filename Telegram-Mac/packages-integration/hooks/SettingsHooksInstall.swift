@@ -5,6 +5,7 @@ import ChatModeTypes
 import Postbox
 import SettingsUI
 import SwiftSignalKit
+import LoomTelegramAPI
 import TelegramCore
 import ThemeSettings
 import Foundation
@@ -14,12 +15,10 @@ import InputDataUI
 import InputView
 import LoomCore
 import LoomUI
-import PremiumUI
 import SceneEffects
 #if !APP_STORE
 import Sparkle
 #endif
-import LoomTelegramAPI
 import TelegramContext
 import TelegramCoreBackend
 import TelegramMedia
@@ -47,14 +46,6 @@ extension inAppLink: SettingsSearchInAppLinkValue {
 }
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 extension ChatController: @retroactive SettingsChatController {}
-
-func mapAppearanceInAppLink(_ link: inAppLink) -> AppearanceInAppLink {
-    guard case let .wallpaper(_, _, preview) = link else { return .other }
-    switch preview {
-    case let .slug(slug, settings): return .wallpaperSlug(slug, settings)
-    case let .gradient(_, colors, settings): return .wallpaperGradient(colors, rotation: settings.rotation)
-    }
-}
 
 final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
     private let callback: ([PeerId]) -> Signal<Never, NoError>

@@ -36,12 +36,8 @@ extension ChatControllerView {
     }
 
     public func inputChanged(height: CGFloat, animated: Bool) {
-        updateInputLayout(height: height, transition: panelTransition(animated: animated))
-    }
-
-    func updateInputLayout(height: CGFloat, transition: ContainedViewLayoutTransition) {
         if view.superview != nil {
-            updateLayout(transition: transition)
+            movePanels(animated: animated)
         }
         syncHistoryInset(height)
     }
