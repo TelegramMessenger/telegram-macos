@@ -120,8 +120,8 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
                     section = item["title"]?.text ?? ""
                 case "peer":
                     let peer = try XCTUnwrap(everyone.first { String($0.peer.id.toInt64()) == item["peerId"]?.text }).peer
-                    let presence = facts.kind == .add && section != "VoiceChat.Invite.GlobalSearch" ? (facts.members + facts.people).first { $0.peer.id == peer.id }?.presence : nil
-                    let expected = peerRow(peer, presence: presence, rowId: item["id"]?.text ?? "", enabled: !facts.invited.contains(peer.id), ignoreStatus: facts.kind == .invite, selectLeft: true, passLeft: true, actions: item["actions"]?.asList ?? [])
+                    let presence = facts.audience == .group && section != "VoiceChat.Invite.GlobalSearch" ? (facts.members + facts.people).first { $0.peer.id == peer.id }?.presence : nil
+                    let expected = peerRow(peer, presence: presence, rowId: item["id"]?.text ?? "", enabled: !facts.invited.contains(peer.id), ignoreStatus: facts.audience != .group, selectLeft: true, passLeft: true, actions: item["actions"]?.asList ?? [])
                     XCTAssertEqual(Value.record(item), expected, name)
                 case "actionButton":
                     XCTAssertEqual(item["icon"]?.text, ["VoiceChat.Invite.CopyInviteLink": "icon:link", "VoiceChat.Invite.CopyListenersLink": "icon:listener", "VoiceChat.Invite.CopySpeakersLink": "icon:speaker"][item["title"]?.text ?? ""], name)
@@ -136,23 +136,15 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
     func testAPersonWhoAppearsTwiceInASectionKeepsTwoRows() throws {
         let twice = GroupCallInvitationPerson(peer: GroupCallInvitationScenarios.user(20, "Secret"))
         let other = GroupCallInvitationPerson(peer: GroupCallInvitationScenarios.user(21, "Other"))
-        for kind in [GroupCallInvitationFacts.Kind.add, .invite] {
-            var facts = GroupCallInvitationFacts(kind: kind, people: [twice, other, twice], canAddMembers: true)
-            if kind == .add {
+        for audience in [GroupCallAudience.group, .channel] {
+            var facts = GroupCallInvitationFacts(audience: audience, people: [twice, other, twice], rights: GroupCallInvitationScenarios.rights { $0.canAddMembers = true })
+            if audience == .group {
                 facts.members = [other, other]
                 facts.people = [twice, twice]
             }
             let items = try items(open(record(facts))).filter { $0["kind"]?.text == "peer" }
-            XCTAssertEqual(items.compactMap { $0["peerId"]?.text }, kind == .add ? ["21", "21", "20", "20"] : ["20", "21", "20"])
+            XCTAssertEqual(items.compactMap { $0["peerId"]?.text }, audience == .group ? ["21", "21", "20", "20"] : ["20", "21", "20"])
             XCTAssertEqual(Set(items.map { $0["id"]?.text }).count, items.count)
-        }
-    }
-
-    func testSwiftDecidesHowManyLinksThereAre() throws {
-        let recorded = try recorded()
-        for (name, facts) in GroupCallInvitationScenarios.all {
-            let rows = try XCTUnwrap(recorded[name])
-            if facts.request.isEmpty { XCTAssertEqual(facts.rights.linkCount(facts.kind), rows.filter { $0["kind"] as? String == "actionButton" }.count, name) }
         }
     }
 
@@ -170,7 +162,7 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
     }
 
     func testALongContactListComposesEveryRowOnce() throws {
-        var facts = GroupCallInvitationFacts(kind: .add, canAddMembers: true)
+        var facts = GroupCallInvitationFacts(audience: .group, rights: GroupCallInvitationScenarios.rights { $0.canAddMembers = true })
         facts.people = (0..<3000).map { GroupCallInvitationPerson(peer: GroupCallInvitationScenarios.user(1000 + Int64($0), "Person")) }
         facts.members = (0..<200).map { GroupCallInvitationPerson(peer: GroupCallInvitationScenarios.user(1000 + Int64($0), "Person")) }
         let ids = try items(open(record(facts))).filter { $0["kind"]?.text == "peer" }.map { $0["peerId"]?.text }

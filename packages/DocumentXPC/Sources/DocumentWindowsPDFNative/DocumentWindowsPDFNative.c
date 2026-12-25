@@ -23,6 +23,9 @@
 #define MAXIMUM_PDF_BYTES (64u * 1024u * 1024u)
 #define MAXIMUM_PDF_PAGES 100000u
 #define MAXIMUM_RENDER_SIDE 8192
+#define MAXIMUM_BMP_BYTES (256u * 1024u * 1024u)
+#define MAXIMUM_DIRECT_PIXELS (4u * 1024u * 1024u)
+#define TRIAL_DIVISOR 16
 
 typedef __x_ABI_CWindows_CData_CPdf_CIPdfDocumentStatics pdf_document_statics;
 typedef __x_ABI_CWindows_CData_CPdf_CIPdfDocument pdf_document;
@@ -370,48 +373,62 @@ static BOOL get_bmp_encoder_id(GUID *encoder_id) {
     return ok;
 }
 
-static BOOL decode_bmp_to_bgra(const uint8_t *bmp, uint32_t size, int32_t width, int32_t height, uint8_t *output) {
-    if (!bmp || size < 54 || bmp[0] != 'B' || bmp[1] != 'M') return FALSE;
+static BOOL shrink_to_bgra(const uint8_t *pixels, uint64_t stride, uint32_t bytes_per_pixel, BOOL top_down, uint32_t from_width, uint32_t from_height, uint32_t width, uint32_t height, uint8_t *output) {
+    uint64_t *row = malloc((size_t)width * 3u * sizeof(*row));
+    if (!row) return FALSE;
+    uint64_t area = (uint64_t)from_width * from_height;
+    for (uint32_t y = 0; y < height; y++) {
+        uint64_t top = (uint64_t)y * from_height, bottom = top + from_height;
+        memset(row, 0, (size_t)width * 3u * sizeof(*row));
+        for (uint64_t from_y = top / height; from_y * height < bottom; from_y++) {
+            uint64_t low = from_y * height, high = low + height;
+            uint64_t rows = (high < bottom ? high : bottom) - (low > top ? low : top);
+            const uint8_t *source = pixels + (size_t)((top_down ? from_y : from_height - 1u - from_y) * stride);
+            for (uint32_t x = 0; x < width; x++) {
+                uint64_t left = (uint64_t)x * from_width, right = left + from_width;
+                for (uint64_t from_x = left / width; from_x * width < right; from_x++) {
+                    uint64_t start = from_x * width, end = start + width;
+                    uint64_t weight = rows * ((end < right ? end : right) - (start > left ? start : left));
+                    for (uint32_t channel = 0; channel < 3u; channel++) row[(size_t)x * 3u + channel] += weight * source[(size_t)from_x * bytes_per_pixel + channel];
+                }
+            }
+        }
+        uint8_t *target = output + (size_t)y * width * 4u;
+        for (uint32_t x = 0; x < width; x++) {
+            for (uint32_t channel = 0; channel < 3u; channel++) target[(size_t)x * 4u + channel] = (uint8_t)((row[(size_t)x * 3u + channel] + area / 2u) / area);
+            target[(size_t)x * 4u + 3u] = 255u;
+        }
+    }
+    free(row);
+    return TRUE;
+}
+
+int32_t document_windows_pdf_bitmap_bgra(const uint8_t *bmp, uint32_t size, int32_t width, int32_t height, uint8_t *output) {
+    if (!bmp || !output || width <= 0 || height <= 0 || size < 54 || bmp[0] != 'B' || bmp[1] != 'M') return 0;
     uint32_t pixel_offset = read_u32_le(bmp + 10);
     uint32_t header_size = read_u32_le(bmp + 14);
-    if (header_size < 40 || header_size > size - 14 || pixel_offset < 14 + header_size || pixel_offset > size) return FALSE;
+    if (header_size < 40 || header_size > size - 14 || pixel_offset < 14 + header_size || pixel_offset > size) return 0;
     int32_t bmp_width = read_i32_le(bmp + 18);
     int32_t bmp_height = read_i32_le(bmp + 22);
     uint16_t planes = read_u16_le(bmp + 26);
     uint16_t bit_count = read_u16_le(bmp + 28);
     uint32_t compression = read_u32_le(bmp + 30);
-    if (bmp_width != width || (bmp_height != height && bmp_height != -height) || planes != 1) return FALSE;
-    if (bit_count != 24 && bit_count != 32) return FALSE;
+    if (bmp_height == INT32_MIN || planes != 1) return 0;
+    int32_t bmp_rows = bmp_height < 0 ? -bmp_height : bmp_height;
+    if (bmp_width < width || bmp_rows < height) return 0;
+    if (bit_count != 24 && bit_count != 32) return 0;
     if (compression == 3) {
-        if (bit_count != 32 || size < 66) return FALSE;
-        if (header_size < 52 && pixel_offset < 66) return FALSE;
-        if (read_u32_le(bmp + 54) != 0x00FF0000u || read_u32_le(bmp + 58) != 0x0000FF00u || read_u32_le(bmp + 62) != 0x000000FFu) return FALSE;
+        if (bit_count != 32 || size < 66) return 0;
+        if (header_size < 52 && pixel_offset < 66) return 0;
+        if (read_u32_le(bmp + 54) != 0x00FF0000u || read_u32_le(bmp + 58) != 0x0000FF00u || read_u32_le(bmp + 62) != 0x000000FFu) return 0;
     } else if (compression != 0) {
-        return FALSE;
+        return 0;
     }
     uint64_t bytes_per_pixel = (uint64_t)(bit_count / 8);
-    uint64_t row_bytes = (uint64_t)width * bytes_per_pixel;
-    uint64_t stride = (row_bytes + 3u) & ~3u;
-    if (stride > ((uint64_t)size - (uint64_t)pixel_offset) / (uint64_t)height) return FALSE;
-    BOOL top_down = bmp_height < 0;
-    const uint8_t *pixels = bmp + pixel_offset;
-    for (int32_t y = 0; y < height; y++) {
-        int32_t src_y = top_down ? y : (height - 1 - y);
-        const uint8_t *src = pixels + (size_t)src_y * (size_t)stride;
-        uint8_t *dst = output + (size_t)y * (size_t)width * 4u;
-        if (bit_count == 32) {
-            memcpy(dst, src, (size_t)width * 4u);
-            for (int32_t x = 0; x < width; x++) dst[(size_t)x * 4u + 3u] = 255u;
-        } else {
-            for (int32_t x = 0; x < width; x++) {
-                dst[(size_t)x * 4u] = src[(size_t)x * 3u];
-                dst[(size_t)x * 4u + 1u] = src[(size_t)x * 3u + 1u];
-                dst[(size_t)x * 4u + 2u] = src[(size_t)x * 3u + 2u];
-                dst[(size_t)x * 4u + 3u] = 255u;
-            }
-        }
-    }
-    return TRUE;
+    uint64_t row_bytes = (uint64_t)bmp_width * bytes_per_pixel;
+    uint64_t stride = (row_bytes + 3u) & ~(uint64_t)3u;
+    if (stride > ((uint64_t)size - (uint64_t)pixel_offset) / (uint64_t)bmp_rows) return 0;
+    return shrink_to_bgra(bmp + pixel_offset, stride, (uint32_t)bytes_per_pixel, bmp_height < 0, (uint32_t)bmp_width, (uint32_t)bmp_rows, (uint32_t)width, (uint32_t)height, output) ? 1 : 0;
 }
 
 void document_windows_pdf_prepare(void) {
@@ -488,6 +505,42 @@ int32_t document_windows_pdf_page_size(const document_windows_pdf *doc, int32_t 
     return ok ? 1 : 0;
 }
 
+static uint8_t *draw_page(pdf_page *page, GUID bmp_id, uint32_t width, uint32_t height, uint32_t *bytes) {
+    pdf_render_options *options = activate_object(RuntimeClass_Windows_Data_Pdf_PdfPageRenderOptions, &pdf_render_options_id);
+    random_access_stream *stream = options ? create_memory_stream() : NULL;
+    async_action *op = NULL;
+    UINT64 size = 0;
+    uint8_t *bmp = NULL;
+    struct __x_ABI_CWindows_CUI_CColor white = { 255, 255, 255, 255 };
+    if (options && stream
+        && SUCCEEDED(CALL(options, put_DestinationWidth, width))
+        && SUCCEEDED(CALL(options, put_DestinationHeight, height))
+        && SUCCEEDED(CALL(options, put_BackgroundColor, white))
+        && SUCCEEDED(CALL(options, put_BitmapEncoderId, bmp_id))
+        && SUCCEEDED(CALL(page, RenderWithOptionsToStreamAsync, stream, options, &op)) && op
+        && wait_action(op)
+        && SUCCEEDED(CALL(stream, get_Size, &size)) && size >= 54u && size <= MAXIMUM_BMP_BYTES) {
+        bmp = read_stream(stream, (uint32_t)size);
+        *bytes = (uint32_t)size;
+    }
+    RELEASE(op);
+    close_and_release(stream);
+    RELEASE(options);
+    return bmp;
+}
+
+static BOOL fit_to_screen_scale(pdf_page *page, GUID bmp_id, uint32_t *width, uint32_t *height) {
+    uint32_t trial_width = *width / TRIAL_DIVISOR + 1u, trial_height = *height / TRIAL_DIVISOR + 1u, bytes = 0;
+    uint8_t *bmp = draw_page(page, bmp_id, trial_width, trial_height, &bytes);
+    if (!bmp) return FALSE;
+    uint32_t drawn_width = read_u32_le(bmp + 18);
+    free(bmp);
+    if (drawn_width <= trial_width || drawn_width > MAXIMUM_RENDER_SIDE) return drawn_width == trial_width;
+    *width = (uint32_t)(((uint64_t)*width * trial_width + drawn_width - 1u) / drawn_width) + 1u;
+    *height = (uint32_t)(((uint64_t)*height * trial_width + drawn_width - 1u) / drawn_width) + 1u;
+    return TRUE;
+}
+
 int32_t document_windows_pdf_render_bgra(const document_windows_pdf *doc, int32_t page_index, int32_t width, int32_t height, uint8_t *output, uint32_t output_bytes) {
     if (!doc || !output || page_index < 0 || (uint32_t)page_index >= doc->page_count) return 0;
     if (width <= 0 || height <= 0 || width > MAXIMUM_RENDER_SIDE || height > MAXIMUM_RENDER_SIDE) return 0;
@@ -495,37 +548,17 @@ int32_t document_windows_pdf_render_bgra(const document_windows_pdf *doc, int32_
     GUID bmp_id = { 0 };
     if (!get_bmp_encoder_id(&bmp_id)) return 0;
     pdf_page *page = NULL;
-    pdf_render_options *options = NULL;
-    random_access_stream *out_stream = NULL;
-    async_action *op = NULL;
-    UINT64 stream_size = 0;
-    uint8_t *bmp = NULL;
-    BOOL ok = FALSE;
-    struct __x_ABI_CWindows_CUI_CColor white = { 255, 255, 255, 255 };
+    int32_t ok = 0;
     if (SUCCEEDED(CALL(doc->document, GetPage, (UINT32)page_index, &page)) && page) {
-        options = activate_object(RuntimeClass_Windows_Data_Pdf_PdfPageRenderOptions, &pdf_render_options_id);
-        out_stream = options ? create_memory_stream() : NULL;
-        if (options && out_stream
-            && SUCCEEDED(CALL(options, put_DestinationWidth, (UINT32)width))
-            && SUCCEEDED(CALL(options, put_DestinationHeight, (UINT32)height))
-            && SUCCEEDED(CALL(options, put_BackgroundColor, white))
-            && SUCCEEDED(CALL(options, put_BitmapEncoderId, bmp_id))
-            && SUCCEEDED(CALL(page, RenderWithOptionsToStreamAsync, out_stream, options, &op)) && op
-            && wait_action(op)
-            && SUCCEEDED(CALL(out_stream, get_Size, &stream_size))) {
-            UINT64 maximum_bmp = (UINT64)output_bytes + 4u * (UINT64)height + 1024u;
-            if (stream_size >= 54u && stream_size <= maximum_bmp && stream_size <= UINT32_MAX) {
-                bmp = read_stream(out_stream, (uint32_t)stream_size);
-                if (bmp) ok = decode_bmp_to_bgra(bmp, (uint32_t)stream_size, width, height, output);
-            }
+        uint32_t drawn_width = (uint32_t)width, drawn_height = (uint32_t)height, bytes = 0;
+        if (output_bytes / 4u <= MAXIMUM_DIRECT_PIXELS || fit_to_screen_scale(page, bmp_id, &drawn_width, &drawn_height)) {
+            uint8_t *bmp = draw_page(page, bmp_id, drawn_width, drawn_height, &bytes);
+            ok = document_windows_pdf_bitmap_bgra(bmp, bytes, width, height, output);
+            free(bmp);
         }
     }
-    free(bmp);
-    RELEASE(op);
-    close_and_release(out_stream);
-    RELEASE(options);
     close_and_release(page);
-    return ok ? 1 : 0;
+    return ok;
 }
 
 void document_windows_pdf_close(document_windows_pdf *doc) {

@@ -39,30 +39,16 @@ public struct PollComposerInput {
 
 public struct PollResultsHooks {
     public var pollComposer: ((any AccountContextProtocol, PollComposerInput) -> (key: String, close: () -> Void)?)?
-    public let generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>
+    public var generateMedia: (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError> = { _, _, _ in .complete() }
     public var agentRewrite: ((Int64, PeerId, String) -> Signal<String, NoError>?)? = nil
     public var agentGlow: ((LoomView, CGRect, CGFloat) -> () -> Void)? = nil
 
-    public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
-        self.generateMedia = generateMedia
-    }
+    public init() {}
 
-    private static var _shared: PollResultsHooks?
-
-    public static var shared: PollResultsHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("PollResultsHooks.install must be called before the poll results screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = PollResultsHooks()
 
     public static func install(_ hooks: PollResultsHooks) {
         assert(Thread.isMainThread, "PollResultsHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
-
-    public static let placeholder = PollResultsHooks(
-        generateMedia: { _, _, _ in .complete() }
-    )
 }

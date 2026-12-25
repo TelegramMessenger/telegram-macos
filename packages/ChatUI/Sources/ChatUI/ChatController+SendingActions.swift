@@ -24,6 +24,14 @@ private extension AnalyticsMessageSend {
     }
 }
 
+private extension ChatTextInputState {
+    func typed(after sent: String?) -> ChatTextInputState {
+        guard let sent, inputText.hasPrefix(sent) else { return ChatTextInputState() }
+        let typed = textInputState().fragment(in: sent.length ..< max(sent.length, inputText.length)).textInputState()
+        return typed.withUpdatedRange(typed.inputText.length ..< typed.inputText.length)
+    }
+}
+
 extension ChatController {
     private func selectSendDate(for peerId: PeerId, analyticsContext: AnalyticsContext, action: ChatDeferredSendAction?, onInvalidated: @escaping () -> Void = {}, selected: @escaping (ChatController, Date, Int32?) -> Void) {
         showDateSelector(context: self.context, mode: .schedule(peerId), analyticsContext: analyticsContext, selectedAt: { [weak self] date, repeatPeriod in
@@ -65,7 +73,7 @@ extension ChatController {
             self.context.cancelGlobalSearch.set(true)
         }
 
-        let _afterSentTransition:(Bool, Bool)->Void = { [weak self] flushInput, sentOffer in
+        let _afterSentTransition: (Bool, Bool, String?) -> Void = { [weak self] flushInput, sentOffer, sentText in
             self?.chatInteraction.update({ presentation in
                 let suggestsEdit = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
                 let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
@@ -74,25 +82,16 @@ extension ChatController {
                 return presentation.updatedInputQueryResult { current in
                     return keepsInput ? current : nil
                 }.updatedInterfaceState { current in
-                
                     var value: ChatInterfaceState = current
                     if !keepsInput {
                         value = value
-                            .withUpdatedInputState(ChatTextInputState())
+                            .withUpdatedInputState(current.inputState.typed(after: sentText))
                             .withUpdatedEffectiveComposeDisableUrlPreview(nil)
                     }
-                    if flushInput {
-                        value = value.withUpdatedForwardMessageIds([])
-                    }
-                    value = value.withUpdatedReplyMessageId(nil)
-                        .withUpdatedMessageEffect(nil)
-                    if !keepsOffer {
-                        value = value.withUpdatedSuggestPost(nil)
-                    }
-                    if !keepsEdit {
-                        value = value.withoutEditMessage()
-                    }
-                
+                    if flushInput { value = value.withUpdatedForwardMessageIds([]) }
+                    value = value.withUpdatedReplyMessageId(nil).withUpdatedMessageEffect(nil)
+                    if !keepsOffer { value = value.withUpdatedSuggestPost(nil) }
+                    if !keepsEdit { value = value.withoutEditMessage() }
                     if let message = presentation.keyboardButtonsMessage, let replyMarkup = message.replyMarkup {
                         if replyMarkup.flags.contains(.setupReply) {
                             value = value.withUpdatedDismissedForceReplyId(message.id)
@@ -107,9 +106,7 @@ extension ChatController {
             }
         }
 
-        let afterSentTransition:()->Void = {
-            _afterSentTransition(true, true)
-        }
+        let afterSentTransition: (String?) -> Void = { _afterSentTransition(true, true, $0) }
 
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
             guard let `self` = self else {return}
@@ -185,6 +182,7 @@ extension ChatController {
             let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
+                let submitted = RefusedEdits.shared.submit(state, in: self.refusedEditPlace, over: presentation.interfaceState)
                 self.context.account.pendingUpdateMessageManager.add(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser)), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, completion: { result in
                     mediaEditSubmission?.complete {
                         switch result {
@@ -196,6 +194,15 @@ extension ChatController {
                         }
                     }
                     pendingEditPresentation.end()
+                    guard case .failed = result else { return }
+                    Queue.mainQueue().async {
+                        guard let isOpen = RefusedEdits.shared.refuse(submitted) else { return }
+                        if isOpen {
+                            ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
+                        } else {
+                            LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
+                        }
+                    }
                 })
                 
                 self.chatInteraction.beginEditingMessage(nil)
@@ -460,9 +467,9 @@ extension ChatController {
                                     startedSending = true
                                     if setNextToTransaction {
                                         if atDate != nil {
-                                            afterSentTransition()
+                                            afterSentTransition(nil)
                                         } else {
-                                            _ = controller.nextTransaction.swap(afterSentTransition)
+                                            _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState.inputState.inputText) }
                                         }
                                     }
                                 }
@@ -918,7 +925,7 @@ extension ChatController {
                             sendObservation?.complete(expectedCount: 1, ids: ids)
                         })
                         controller.chatInteraction.clearInput()
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -978,7 +985,7 @@ extension ChatController {
                         resultGroup?.end()
                         scrollAfterSend()
                     })
-                    _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
+                    _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                 }
                 switch strongSelf.mode {
                 case .scheduled:
@@ -1084,7 +1091,7 @@ extension ChatController {
                                     resultContext.withChatPresentation { self?.chatInteraction.sendMessage(false, nil, self?.chatInteraction.presentation.messageEffect) }
                                 }
                             } else {
-                                _afterSentTransition(false, false)
+                                _afterSentTransition(false, false, nil)
                             }
                         }
                         if atDate != nil {
@@ -1199,7 +1206,7 @@ extension ChatController {
                             resultGroup?.end()
                             scrollAfterSend()
                         })
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, true) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, true, nil) } }
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -1279,7 +1286,7 @@ extension ChatController {
                         if controller.chatInteraction.presentation.effectiveInput.inputText.hasPrefix("/") {
                             controller.chatInteraction.updateInput(with: "")
                         }
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false) } }
+                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                     })
                 }
                 switch strongSelf.mode {

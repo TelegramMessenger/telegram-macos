@@ -10,7 +10,7 @@ import account
 import navigate
 import ui
 import text
-import perks from "./premium-perk-copy.loom"
+import perks from "telegram:perks"
 
 state limit = ["premium": false, "blocked": false, "locked": false, "kind": "", "freeLimit": 0, "premiumLimit": 0, "suppliedCount": nil, "group": 0]
 state usage = nil from account.limitUsage(usageKind(limit.kind), usageGroup(limit))

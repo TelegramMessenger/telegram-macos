@@ -74,8 +74,8 @@ class ScriptTests(unittest.TestCase):
         tool.os.environ.pop("GITHUB_STEP_SUMMARY", None)
         tool.os.environ.pop("TELEGRAM_ENGINE", None)
 
-    def record(self, *names, engine=()):
-        (self.root / tool.LIST).write_text(json.dumps({"packages": names, "engine": engine, "blocked": {"Camera": "needs a camera"}}))
+    def record(self, *names, engine=(), only={}):
+        (self.root / tool.LIST).write_text(json.dumps({"packages": names, "engine": engine, "only": only, "blocked": {"Camera": "needs a camera"}}))
 
     def run_tool(self, *arguments):
         output = io.StringIO()
@@ -114,6 +114,18 @@ class ScriptTests(unittest.TestCase):
         output = self.run_tool()[1]
         self.assertNotIn("SKIPPED", output)
         self.assertIn("2 of 2 packages build whole.", output)
+
+    def test_a_package_of_one_system_is_built_only_there(self):
+        self.record("Broken", "First", engine=["Second"], only={"Broken": "linux", "Second": "windows"})
+        tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
+        for platform, result, built, skipped in [("linux", 1, "First", "Second"), ("windows", 0, "Second", "Broken")]:
+            with mock.patch.object(tool, "PLATFORM", platform):
+                code, output = self.run_tool()
+                self.assertEqual(code, result)
+                self.assertRegex(output, rf"\| {built} \| \d+ \| built \|")
+                self.assertNotIn(f"Building {skipped}", output)
+                self.assertRegex(output, rf"Not made for {platform.capitalize()}, not built:\n\n- {skipped}\n")
+                self.assertEqual(self.run_tool("First")[0], 0)
 
     def test_a_failure_doesnt_hide_the_packages_after_it(self):
         self.record("Broken", "First")
@@ -162,6 +174,8 @@ class ListTests(unittest.TestCase):
         self.assertGreaterEqual(len(names), 15)
         self.assertEqual(names, sorted(set(names), key=str.lower))
         self.assertEqual(listed["engine"], sorted(listed["engine"], key=str.lower))
+        self.assertLessEqual(set(listed["only"]), set(tool.whole(listed)))
+        self.assertLessEqual(set(listed["only"].values()), {"linux", "windows"})
         every = [*tool.whole(listed), *listed["blocked"]]
         self.assertEqual(len(every), len(set(every)))
         for name in every:

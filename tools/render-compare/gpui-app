@@ -1,0 +1,81 @@
+#!/usr/bin/env -S python3 -B
+import argparse
+import plistlib
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import apps
+
+IDENTIFIER = "org.telegram.gpui"
+NAME = "Telegram gpui"
+TELEGRAM = "ru.keepcoder.Telegram"
+ICON = "AppIcon.icns"
+QUIT = "ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier(%d).terminate"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Builds Telegram drawn by gpui, installs it as an app of its own and opens it. It signs in as a session of its own and never touches the data of the installed Telegram.")
+    apps.add_build_options(parser)
+    parser.add_argument("--back", action="store_true", help="quit it and open the installed Telegram again. Its data and its session stay for the next time")
+    parser.add_argument("--to", type=Path, default=Path.home() / "Applications", help="the folder it is installed to (default: ~/Applications)")
+    parser.add_argument("--sign", default="-", metavar="IDENTITY", help="a signing identity of this Mac. With one, macOS doesn't ask again after an update whether the app may read its database key")
+    parser.add_argument("--no-open", action="store_true", help="install it only")
+    options = parser.parse_args()
+    app = options.to.expanduser().resolve() / f"{NAME}.app"
+    if options.back:
+        stop(app)
+        return subprocess.run(["open", "-b", TELEGRAM], check=True)
+    both = apps.chosen(options)
+    built = both["gpui"]
+    fresh = prepare(built, both["ca"] / "Contents/Resources" / ICON, app, options.sign)
+    stop(app)
+    shutil.rmtree(app, ignore_errors=True)
+    fresh.rename(app)
+    print(f"{app}, built from {apps.commit(built)}")
+    if not options.no_open:
+        subprocess.run(["open", app], check=True)
+
+
+def prepare(built, icon, app, identity):
+    app.parent.mkdir(parents=True, exist_ok=True)
+    fresh = app.with_name(f".{NAME}.new.app")
+    shutil.rmtree(fresh, ignore_errors=True)
+    apps.run("cp", "-Rc", built, fresh)
+    shutil.copy2(icon, fresh / "Contents/Resources" / ICON)
+    rename(fresh / "Contents/Info.plist", CFBundleIdentifier=IDENTIFIER, CFBundleIconFile=ICON, DataFolder=NAME)
+    for library in fresh.glob("Contents/Frameworks/*"):
+        apps.run("codesign", "--force", "--sign", identity, library)
+    for service in fresh.glob("Contents/XPCServices/*.xpc"):
+        rename(service / "Contents/Info.plist", CFBundleIdentifier=f"{IDENTIFIER}.{service.stem}")
+        apps.run("codesign", "--force", "--sign", identity, "--preserve-metadata=entitlements", service)
+    apps.run("codesign", "--force", "--sign", identity, fresh)
+    return fresh
+
+
+def rename(path, **values):
+    with open(path, "rb") as file:
+        info = plistlib.load(file)
+    with open(path, "wb") as file:
+        plistlib.dump(info | values, file)
+
+
+def running(app):
+    program = str(app / "Contents/MacOS/Telegram")
+    lines = subprocess.check_output(["ps", "-axo", "pid=,comm="], text=True).splitlines()
+    return [int(pid) for pid, command in (line.split(None, 1) for line in lines) if command == program]
+
+
+def stop(app):
+    for pid in running(app):
+        apps.run("osascript", "-l", "JavaScript", "-e", QUIT % pid)
+    for _ in range(100):
+        if not running(app):
+            return
+        time.sleep(0.1)
+    sys.exit(f"{app} doesn't quit")
+
+
+main()

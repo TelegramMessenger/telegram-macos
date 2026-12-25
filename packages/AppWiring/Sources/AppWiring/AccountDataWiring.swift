@@ -1,26 +1,36 @@
 import ApiCredentials
 import AppAnalytics
 import BusinessUI
+import CallsUI
 import ChatInputText
+import ChatListUI
 import ChatModeTypes
+import ChatUI
 import DataUsageUI
 import EntertainmentUI
 import FeatureNavigation
+import FeatureScreensUI
 import Foundation
+import FoundationUtils
 import HiddenChats
+import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
 import LockdownDialogs
 import LoomCore
 import LoomUI
 import NewsUI
+import PeerInfoUI
 import PlatformServices
 import PollResultsUI
 import Postbox
+import PremiumUI
+import PreviewSenderUI
 import QrStudioUI
 import StarsUI
 import StatisticsUI
 import SwiftSignalKit
+import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
@@ -32,6 +42,7 @@ import TelegramTheme
 import TelegramUtils
 import TranslationLanguages
 import UniqueGiftBackground
+import WebAppUI
 
 private let renamedDeviceModel = ValuePromise<String?>(nil, ignoreRepeated: true)
 
@@ -44,6 +55,55 @@ public extension LoomAppDataAccountHooks {
 
     mutating func connect(_ context: any AppAccountContext) {
         let account = context.account
+        setPages(present: { [weak context] peers, call in context.flatMap { LoomPeerRecords.avatars(call, $0) }?.update(peers) }, openPeer: { [weak context] peerId, call in
+            if let context { pushProfile(peerId, context, in: call.ownerScreen) }
+        }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: AppCall.originWindow($1)) }, share: { [weak context] url, call in
+            guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
+            LoomScreens.present(modal, for: AppCall.originWindow(call) ?? context.window)
+        }, block: { [weak context] peerId, blocks, _ in if let context { setBlocked(peerId, blocks, context) } })
+        discovery = (recent: { [weak context] in context?.visibleRecentlyPeerUsed ?? [] }, avatars: { [weak context] accounts, call in
+            guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
+            for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
+        }, icon: { ForumUI.makeIconFile(title: $0, iconColor: $1, isGeneral: $2) })
+        openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
+        createSupergroup = { [weak context] title, call, created in
+            guard let context, let screen = call.ownerScreen else { return }
+            let nav = context.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
+            holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
+        }
+        pickPeerPhoto = { [weak context] peerId, call, progress, done, failed in
+            guard let context else { return EmptyDisposable }; let d = MetaDisposable(), picked = call.ownerScreen.map { s -> LoomPickedImages in if let p = s.images as? LoomPickedImages { return p }; let p = LoomPickedImages(fallback: s.images); s.images = p; return p }
+            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { [weak context] paths in
+                guard let context, let path = paths?.first else { return }; let prep = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { $0.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil) }
+                d.set((prep |> deliverOnMainQueue).start(next: { [weak context] temp in
+                    guard let context, let temp else { if let temp { removeFile(at: temp) }; return failed() }
+                    let url = URL(fileURLWithPath: temp)
+                    isolatedEditorImage(contentsOf: url) { [weak context] image in
+                        guard let context, let image else { removeFile(at: temp); return failed() }
+                        LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: temp) }) { [weak context] result in
+                            guard let context, let url = result.fileURL else { return }
+                            var key: String?; let clean = { if let k = key { picked?.remove(k); key = nil } }
+                            let up = (isolatedImageSignal(url) |> deliverOnMainQueue |> map { img -> TelegramMediaResource in key = img.map { picked?.add($0) } ?? nil; progress(0, key); return LocalFileReferenceMediaResource(localFilePath: url.path, randomId: Int64.random(in: .min ... .max)) } |> castError(UploadPeerPhotoError.self) |> mapToSignal { context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource($0)), mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1) }) })
+                            d.set((up |> deliverOnMainQueue).start(next: { if case let .progress(p) = $0 { progress(Double(p), key) } else { clean(); done() } }, error: { _ in clean(); failed() }, completed: { clean(); done() }))
+                        }
+                    }
+                }))
+            }; return d
+        }
+        loginWidget = { call in
+            let target: LoginWidgetBinding? = call.host() ?? call.ownerScreen?.hostObject("loginWidget")
+            return target.map { target in
+            let data = target.data
+            return (data.subject, data.bot._asPeer(), data.userIdHint, { [weak context] in context?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, { accounts, event, selected, call in
+                guard let view = call.origin as? LoomView else { return }
+                let items = accounts.map { account, peer, _ -> ContextMenuItem in
+                    let id = String(account.id.int64), item = makeAccountMenuItem(AccountWithInfo(account: account, peer: peer))
+                    (item.handler, item.state) = ({ call.send(event, [.string(id)]) }, id == selected ? .on : .off)
+                    return item
+                }
+                view.showMenu(items, event: Platform.current.input.currentEvent.flatMap { $0.hostWindow === view.hostWindow && $0.kind == .mouseUp ? $0 : nil })
+            })
+        } }
         copyPollText = { text, entities in
             if !copyPollTextWithEmoji(text, entities: entities) { Platform.current.pasteboard.copy(text) }
         }
@@ -74,6 +134,15 @@ public extension LoomAppDataAccountHooks {
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
         }
         countryFlag = emojiFlagForISOCountryCode
+        callEntry = CallHistory.entry
+        redial = { [weak context] peerId, messageId, conference in
+            context.map { CallHistory.redial(context: $0, peerId: peerId, messageId: messageId, conference: conference) } ?? .fail("failed")
+        }
+        callLogsDirectory = callLogsPath(account: account)
+        callIdentities = GroupCallIdentity.records
+        newConference = { [weak context] create in
+            if let context { showNewCallModal(context: context, create: create) }
+        }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
         }
@@ -127,6 +196,11 @@ public extension LoomAppDataAccountHooks {
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
             return { origin.beginPresentation() }
         }
+        passcodeForm = PasscodeLoomScreens.form
+        hiddenPhrase = { call, phrase, repeated, change, reply in
+            guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { return reply("unavailable") }
+            updateHiddenSpacePhrase(account: account, phrase: phrase, repeated: repeated, change: change, reply: reply)
+        }
         deleteHiddenSpace = { call in
             guard call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: account).isPrivate else { return }
             HiddenChatsEntry.shared.deleteCurrentSpace?(account)
@@ -159,6 +233,39 @@ public extension LoomAppDataAccountHooks {
         let keywords: LoomEmojiWindow.Keywords = { [weak context, engine = context.engine] query, complete in
             context.map { InputSources.shared.searchEmoji(postbox: account.postbox, engine: engine, sharedContext: $0.sharedContext, query: query, completeMatch: complete, checkPrediction: false) } ?? .single([])
         }
+        savedDialogs = {
+            let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
+            return combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue
+            |> map { update, visibility in (visibility.apply(to: update.list), visibility.isPrivate, ChatListRowItem.dialogClock) }
+        }
+        dialogFields = { [weak context] item in
+            guard let context else { return [:] }
+            return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
+                                                renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
+        }
+        attachments = AttachmentComposer.draft
+        downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
+        communityDialogs = binding("communityDialogs") { (d: ChatListUI.CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
+        chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
+        moderation = binding("messages.moderation", \GroupMessageSelection.binding)
+        composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
+        sharedFolder = binding("sharedFolder") { (scope: SharedFolderBinding) in
+            var slug: String?, updates: ChatFolderUpdates?, filter: ChatListFilter?
+            switch scope.content {
+            case let .join(value, _): slug = value
+            case let .joinChats(value, _, current): updates = value; filter = current
+            case let .remove(current, _, _), let .sharedLinks(current, _): filter = current
+            }
+            return (scope.peers, slug, updates, filter, scope.managesLinks, scope.changes.get(), scope.link, scope.change, scope.limits, { ChatListUI.peerCanBeSharedInFolder($0) })
+        }
+        folderLink = binding("folderLink") { (link: FolderLinkBinding) in
+            (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
+        }
+        channelAdminHost = { [weak context] in context.map(ChannelAdminLoomScreens.host) }
+        foldersHost = { [weak context] in context.map(SidebarLoomScreens.host) }
+        wallpapersHost = { [weak context] in context.map(FeatureLoomScreens.wallpapersHost) }
+        giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
+        audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
         artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
         stickerBrowser = media("stickerGrid") { (picker: StickerGridMedia) in LoomStickerBrowser(picker.grid, picker.media, keywords) }
         stickerSets = media("stickerMedia") { (picker: StickerSetMedia) in LoomStickerSets(picker.binding) }
@@ -201,4 +308,26 @@ public extension LoomAppDataAccountHooks {
             if !images.secretFiles.isEmpty { media.update(images.secretFiles.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size ?? ref.media.previewRepresentations.last?.dimensions.size) { chatSecretMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
         }
     }
+}
+
+private func pushProfile<Context: AccountContextProtocol>(_ peerId: PeerId, _ context: Context, in screen: LoomScreenController?) {
+    PeerInfoSession.push(navigation: screen?.navigationController ?? context.bindings.rootNavigation(), context: context, peerId: peerId, analyticsContext: screen?.analyticsContext)
+}
+
+private func setBlocked(_ peerId: PeerId, _ block: Bool, _ context: any AppAccountContext) {
+    _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { peer in
+        guard let peer else { return }
+        var target = peer.id
+        if case let .secretChat(chat) = peer { target = chat.regularPeerId }
+        guard block else {
+            _ = context.blockedPeersContext.remove(peerId: target).start()
+            return
+        }
+        LoomAppUI.ask(L.peerInfo.blockText(peer._asPeer().displayTitle), title: L.peerInfo.blockHeader, ok: L.peerInfo.blockOK, for: context.window) { answer in
+            guard answer.ok else { return }
+            _ = pendingToast(context.blockedPeersContext.add(peerId: target) |> deliverOnMainQueue, for: context.window).start(error: { _ in
+                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
+            })
+        }
+    })
 }

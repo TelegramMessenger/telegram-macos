@@ -935,11 +935,7 @@ private final class FullExportRun {
     }
 
     private func formatDate(_ timestamp: Int32) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = SystemLanguage.formats
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
+        SystemLanguage.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)), dateStyle: .medium, timeStyle: .short)
     }
 
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {

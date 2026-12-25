@@ -101,18 +101,44 @@ if portableOnly {
     let services: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices"), memory: Target.Dependency = .product(name: "BoundedMemory", package: "BoundedInflate")
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
     package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings")]
+    #if os(macOS)
+    package.dependencies.append(.package(name: "PlatformMac", path: "../PlatformMac"))
+    let native = [["IsolatedBulk", "MacPixels"], ["MacPixels", "PlatformRasterMac"]].map { $0.map { Target.Dependency.product(name: $0, package: "PlatformMac", condition: mac) } }, transport: [Target.Dependency] = [.target(name: "ImageDecodeTransportNative", condition: mac)]
+    #else
+    let native: [[Target.Dependency]] = [[], []], transport: [Target.Dependency] = []
+    #endif
     let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeWebP", "ImageDecodeCoreTests"] : []
-    package.targets = package.targets.filter { (["ImageDecodeCore"] + libwebp).contains($0.name) } + [
+    let kept: [String] = ["ImageDecodeCore"] + (transport.isEmpty ? [] : ["ImageDecodeTransportNative"]) + libwebp
+    let transportParts: [Target.Dependency] = ["ImageDecodeValidation", memory, services] + native[0]
+    let clientParts: [Target.Dependency] = ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")] + transport + native[1]
+    let portableTargets: [Target] = [
         .target(name: "ImageDecodeValidation"),
         .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate")]),
         .testTarget(name: "ImageDecodeTIFFTests", dependencies: ["ImageDecodeTIFF"]),
-        .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
-        .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),
+        .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeTIFF", "ImageDecodeValidation"]),
+        .testTarget(name: "ImageDecodeHEIFTests", dependencies: ["ImageDecodeHEIF"], exclude: ["Samples"]),
+        .target(name: "ImageDecodeTransport", dependencies: transportParts),
+        .target(name: "ImageDecodeXPC", dependencies: clientParts),
         .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services],
                     sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "PortableColorSpace", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
+    package.targets = package.targets.filter { kept.contains($0.name) } + portableTargets
+    let ffmpeg = ["arm64", "x64"].map { root.appendingPathComponent("core-xprojects/ffmpeg/build/" + $0).path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavcodec/avcodec.h") }
+    let tiles: [Target.Dependency] = ffmpeg == nil ? [] : ["ImageDecodeHEIFTiles"]
+    if let ffmpeg = ffmpeg {
+        let libraries = ["avcodec", "avutil", "dav1d"].map { LinkerSetting.linkedLibrary($0) }, onLinux = [LinkerSetting.linkedLibrary("m", .when(platforms: [.linux]))], onWindows = [LinkerSetting.linkedLibrary("bcrypt", .when(platforms: [.windows]))]
+        var decoderLinks: [LinkerSetting] = [.unsafeFlags(["-L" + ffmpeg + "/lib"]), .unsafeFlags(["-Xlinker", "-Bsymbolic"], .when(platforms: [.linux]))]
+        decoderLinks += libraries
+        decoderLinks += onLinux
+        decoderLinks += onWindows
+        package.targets += [
+            .target(name: "ImageDecodeHEIFNative", cSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: decoderLinks),
+            .target(name: "ImageDecodeHEIFTiles", dependencies: ["ImageDecodeHEIF", "ImageDecodeHEIFNative"]),
+            .testTarget(name: "ImageDecodeHEIFTilesTests", dependencies: ["ImageDecodeHEIF", "ImageDecodeHEIFNative", "ImageDecodeHEIFTiles"]),
+        ]
+    }
     #if os(Linux) || os(Windows)
     let media = root.appendingPathComponent("core-xprojects/loom-media/build").path
     if ["libloom_media.a", "loom_media.lib"].contains(where: { FileManager.default.fileExists(atPath: media + "/" + $0) }) {
@@ -122,9 +148,13 @@ if portableOnly {
         package.targets += [
             .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
                     linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
-            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC")]),
+            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.windows])), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC")]),
             .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]),
         ]
+        for (name, more) in [("ImageDecodeService", ["ImageDecodeHEIF"] + tiles), ("ImageDecodeProcessTests", tiles)] { package.targets.first { $0.name == name }?.dependencies += more }
+        #if os(Windows)
+        package.targets.first { $0.name == "ImageDecodeService" }?.dependencies.append(.product(name: "DocumentWindowsPDFNative", package: "DocumentXPC"))
+        #endif
     }
     #endif
 }

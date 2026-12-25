@@ -76,7 +76,7 @@ public final class ChatTextComposer {
             shifted.sticker = cell.sticker.map { $0 + stickerOffset }
             return shifted
         }
-        storage.replaceCharacters(in: range, with: other.string)
+        storage.replaceExactly(in: range, with: other.string)
         cells.replaceSubrange(range.location ..< NSMaxRange(range), with: inserted)
     }
 

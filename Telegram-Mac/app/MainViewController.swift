@@ -1,3 +1,4 @@
+import AppWiring
 import Foundation
 import LoomCore
 import PlatformServices
@@ -42,30 +43,17 @@ func performAfterNextFrameCommit(_ work: @escaping () -> Void) {
     CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
 }
 
-final class MainShellSession: MainShellCore<AccountContext> {
+final class MainShellSession: AppShell<AccountContext> {
     static func binding(_ controller: AnyObject) -> MainShellSession? { owner(of: controller) as? MainShellSession }
 
-    var hasNewsTab: Bool { tabController.index(of: news.controller) != nil }
-
-    private let news: NewsPaneSession<AccountContext>
-    private var newsFeed: NewsPaneSession<AccountContext>?
-    private weak var newsReaderEntry: LoomScreenHost?
-    private weak var newsReturnController: LoomScreenHost?
-    private weak var newsReturnTab: LoomScreenHost?
-    private var newsNavigationGeneration = 0
     private var showsAIAssistantTab = false
     private var previousTheme: TelegramPresentationTheme?
     private var previousIconColor: PlatformColor?
 
-    override init(_ context: AccountContext) {
-        news = NewsPaneSession(context)
-        super.init(context)
-    }
-
     deinit { aiAssistantRestoreDisposable.dispose() }
 
     override var initialTabs: (showsNews: Bool, showsContactsSlot: Bool) {
-        (isNewsFeedEnabled(context: context), showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab)
+        (super.initialTabs.showsNews, showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab)
     }
     override var showsAssistantTab: Bool { showsAIAssistantTab }
     override var tabFooterHeight: CGFloat { showsAIAssistantTab && tabController.current != nil && tabController.current === aiAssistantTab ? AIAssistantChats.tabFooterHeight : 0 }
@@ -75,48 +63,32 @@ final class MainShellSession: MainShellCore<AccountContext> {
         subscriptions.add((combineLatest(settings, AIAssistantService.shared.assistantTabVisibility) |> deliverOnMainQueue).start(next: { [weak self] settings, showAssistant in
             self?.updateContactsTab(showAssistant: showAssistant, showContacts: settings.showContactsTab)
         }))
-        subscriptions.add((newsFeedEnabled(context: context) |> deliverOnMainQueue).start(next: { [weak self] show in
-            guard let self else { return }
-            self.tabSlots.setVisible(.news, show)
-            self.news.updateFeedAccess(show)
-            self.newsFeed?.updateFeedAccess(show)
-        }))
         showsAIAssistantTab = AIAssistantService.shared.isAssistantTabVisible
-        news.revealReader = { [weak self] in
-            guard let self else { return false }
-            self.newsNavigationGeneration += 1
-            return self.showNewsReader()
-        }
+        super.willInstallTabs()
     }
 
     override func didInstallTabs() { refreshPluginTabs() }
     override func updateContactsTab(_ isVisible: Bool) {}
-    override func layoutChanged() { updateNewsReader() }
-    override func keepsTab(_ tab: LoomScreenHost?) -> Bool { super.keepsTab(tab) || tab === news.controller }
     override func isChatPane(_ page: LoomScreenHost) -> Bool {
-        super.isChatPane(page) || ChatController.binding(page) != nil || PeerInfoSession.binding(page) != nil || isEmptyChatPane(page)
+        super.isChatPane(page) || isEmptyChatPane(page)
     }
 
     override func controller(for tab: MainTab) -> LoomScreenHost? {
         switch tab {
         case .contacts where showsAIAssistantTab: aiAssistantTab ?? contacts
-        case .news: news.controller
         default: super.controller(for: tab)
         }
     }
 
     override func makeTab(_ tab: MainTab) -> TabAnimatedItem? {
-        if tab == .news { return TabAnimatedItem(.sticker(.tab_news), controller: news.controller) }
         if tab == .contacts, showsAIAssistantTab, let aiAssistantTab { return makeAIAssistantTab(aiAssistantTab) }
         return super.makeTab(tab)
     }
 
     override func performSettingsAction(_ action: String) {
         switch action {
-        case "leave": HiddenChatsCoordinator.shared.leaveAll(animated: true)
-        case "lock": context.window.sendKeyEvent(KeyboardKey.L, modifierFlags: [.command])
         case "toggleDark": toggleDarkMode(context: context)
-        default: break
+        default: super.performSettingsAction(action)
         }
     }
 
@@ -130,23 +102,6 @@ final class MainShellSession: MainShellCore<AccountContext> {
         tabController.controller.view.needsLayout = true
     }
 
-    override func navigationChanged() -> Bool {
-        let navigation = context.bindings.rootNavigation()
-        if let feed = newsFeed, !navigation.stack.contains(where: { $0 === feed.controller }) { newsFeed = nil }
-        guard canShowNewsReader, navigation.controller === newsReturnController, !navigation.stack.contains(where: { $0 === newsReaderEntry }) else { return false }
-        tabController.select(index: newsReturnTab.flatMap { tabController.index(of: $0) } ?? chatIndex)
-        return true
-    }
-
-    override func tabWillEnter(_ entered: LoomScreenHost, from previous: LoomScreenHost?) {
-        if entered === news.controller {
-            newsReturnTab = previous
-        } else if previous === news.controller {
-            dismissNewsReader(keepsReader: allowsNewsReader)
-            newsReturnTab = nil
-        }
-    }
-
     override func tabDidEnter(_ entered: LoomScreenHost, from previous: LoomScreenHost?) {
         guard showsAIAssistantTab else { return }
         updateAIAssistantChat(entering: entered === aiAssistantTab, leaving: previous != nil && previous === aiAssistantTab && entered !== aiAssistantTab)
@@ -158,10 +113,7 @@ final class MainShellSession: MainShellCore<AccountContext> {
     }
 
     func prepareControllers() {
-        NewsTraceMonitor.installAtLaunch()
-        chatPage.loadViewIfNeeded(bounds)
-        news.preload()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.prewarmNews() }
+        preloadNews()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.625) { [weak self] in self?.prewarmSettings() }
     }
 
@@ -173,17 +125,6 @@ final class MainShellSession: MainShellCore<AccountContext> {
             guard let self else { return }
             PeerCallChromePrewarm.warmOnce(dark: theme.colors.isDark, environment: self.context.loomUI)
         }])
-    }
-
-    private func prewarmNews() {
-        guard isNewsFeedEnabled(context: context), tabController.current !== news.controller else { return }
-        news.prewarm(bounds: bounds, readerPane: { [weak self] in
-            guard let self, self.allowsNewsReader else { return nil }
-            return self.context.bindings.rootNavigation().frame.size
-        }, stillHidden: { [weak self] in
-            guard let self else { return false }
-            return self.tabController.current !== self.news.controller
-        })
     }
 
     private lazy var aiAssistantTab: LoomScreenHost? = {
@@ -263,60 +204,6 @@ final class MainShellSession: MainShellCore<AccountContext> {
         }
     }
 
-    private var canShowNewsReader: Bool { tabController.current === news.controller && allowsNewsReader }
-
-    private var allowsNewsReader: Bool { context.layout == .dual || context.layout == .triple }
-
-    private func updateNewsReader() {
-        if canShowNewsReader {
-            if newsReaderEntry == nil { _ = showNewsReader() }
-        } else { dismissNewsReader(keepsReader: allowsNewsReader) }
-    }
-
-    private func showNewsReader() -> Bool {
-        guard canShowNewsReader else { return false }
-        let navigation = context.bindings.rootNavigation()
-        news.setReaderShown(true); let current = navigation.stack.first { $0 === newsReaderEntry }
-        if current == nil { news.showReader(paneWidth: navigation.frame.width) }
-        guard let entry = current ?? news.readerScreen else { return false }
-        newsReaderEntry = entry
-        if let index = navigation.stack.firstIndex(of: entry) {
-            if navigation.controller !== entry { navigation.to(index: index) }
-            return true
-        }
-        newsReturnController = navigation.controller
-        navigation.push(entry, false, while: { [weak self, weak entry] in
-            guard let self, let entry else { return false }
-            return self.canShowNewsReader && self.newsReaderEntry === entry
-        })
-        news.attachReader()
-        return true
-    }
-
-    private func dismissNewsReader(keepsReader: Bool) {
-        let entry = newsReaderEntry
-        newsReaderEntry = nil
-        newsReturnController = nil
-        if keepsReader { news.setReaderShown(false) }
-        else { news.dismissReader() }
-        guard let entry else { return }
-        let navigation = context.bindings.rootNavigation()
-        if let index = navigation.stack.firstIndex(of: entry), index > 0 { navigation.to(index: index - 1) }
-    }
-
-    override func newsChannelNavigationGuard() -> (() -> Bool)? {
-        guard canShowNewsReader, let entry = newsReaderEntry,
-              context.bindings.rootNavigation().stack.firstIndex(of: entry) != nil else { return nil }
-        newsNavigationGeneration += 1
-        let generation = newsNavigationGeneration
-        return { [weak self, weak entry] in
-            guard let self, let entry else { return false }
-            return self.canShowNewsReader && self.newsReaderEntry === entry
-                && self.newsNavigationGeneration == generation
-                && self.context.bindings.rootNavigation().stack.firstIndex(of: entry) != nil
-        }
-    }
-
     private var previousLocation: ChatLocation?
     private let aiAssistantRestoreDisposable = MetaDisposable()
 
@@ -375,19 +262,13 @@ final class MainShellSession: MainShellCore<AccountContext> {
             guard let index else { return }
             navigation.stackInsert(restored, at: index)
             navigation.removeImmediately(assistantChat, upNext: false)
-            if newsReturnController === assistantChat { newsReturnController = restored }
-            if settingsReturnController === assistantChat { settingsReturnController = restored }
+            replaceReturnPage(assistantChat, with: restored)
         default: break
         }
     }
+}
 
-    func showNews(inChatPane: Bool) {
-        guard let index = tabController.index(of: news.controller) else { return }
-        guard inChatPane else { return tabController.select(index: index) }
-        if tabController.current !== navigation { showChatList() }
-        let root = context.bindings.rootNavigation(), feed = newsFeed ?? news.makeStandaloneFeed()
-        newsFeed = feed
-        guard root.controller !== feed.controller else { return }
-        if let index = root.stack.firstIndex(of: feed.controller) { root.to(index: index) } else { root.push(feed.controller, clearStack: true) }
-    }
+extension AccountContextBindings {
+    var mainViewController: MainShellSession? { MainShellSession.binding(mainController()) }
+    var entertainmentViewController: LoomScreenHost { entertainment() as! LoomScreenHost }
 }

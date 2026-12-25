@@ -15,7 +15,6 @@ private final class FakePage: HostedPage {
 
 private final class FakePageStripSource: PageStripSource {
     var made: [String] = []
-    var prepared: [String] = []
     var events: [String] = []
 
     func pageIdentifier(for object: Any) -> String { object as! String }
@@ -26,22 +25,22 @@ private final class FakePageStripSource: PageStripSource {
         return FakePage(identifier)
     }
 
-    func prepare(_ page: HostedPage, for object: Any) {
-        prepared.append(object as! String)
-    }
-
+    func prepare(_ page: HostedPage, for object: Any) {}
     func pageTransitionBegan() { events.append("began") }
     func pageSelectionChanged(to index: Int) { events.append("selected:\(index)") }
     func pageTransitionEnded() { events.append("ended") }
 }
 
 final class PortablePageStripTests: XCTestCase {
-    func testInvalidateVisiblePageKeepsItMountedUntilSelectionChanges() {
-        let host = LoomHostView(frame: .zero)
-        let source = FakePageStripSource()
-        let strip = PortablePageStrip()
-        strip.install(in: host, source: source, cacheLimit: 10)
+    private func makeStrip(cacheLimit: Int = 10) -> (LoomHostView, FakePageStripSource, PortablePageStrip) {
+        let host = LoomHostView(frame: .zero), source = FakePageStripSource(), strip = PortablePageStrip()
+        strip.install(in: host, source: source, cacheLimit: cacheLimit)
         strip.arrangedObjects = ["a", "b"]
+        return (host, source, strip)
+    }
+
+    func testInvalidateVisiblePageKeepsItMountedUntilSelectionChanges() {
+        let (host, source, strip) = makeStrip()
         strip.completeTransition()
 
         let initial = strip.selectedPage as? FakePage
@@ -63,11 +62,7 @@ final class PortablePageStripTests: XCTestCase {
     }
 
     func testInvalidateVisiblePageThenUpdatingArrangedObjectsReplacesView() {
-        let host = LoomHostView(frame: .zero)
-        let source = FakePageStripSource()
-        let strip = PortablePageStrip()
-        strip.install(in: host, source: source, cacheLimit: 10)
-        strip.arrangedObjects = ["a", "b"]
+        let (host, source, strip) = makeStrip()
         let initial = strip.selectedPage as? FakePage
 
         strip.invalidatePage("a")
@@ -81,22 +76,16 @@ final class PortablePageStripTests: XCTestCase {
     }
 
     func testCacheLimitOneEvictsPreviousPage() {
-        let host = LoomHostView(frame: .zero)
-        let source = FakePageStripSource()
-        let strip = PortablePageStrip()
-        strip.install(in: host, source: source, cacheLimit: 1)
-        strip.arrangedObjects = ["a", "b"]
-
+        let (host, source, strip) = makeStrip(cacheLimit: 1)
         strip.animateSelection(to: 1)
         XCTAssertEqual(source.events, ["began", "selected:1", "ended"])
         strip.selectedIndex = 0
         XCTAssertEqual(source.made, ["a", "b", "a"])
+        XCTAssertEqual(host.subviews.count, 1)
     }
 
     func testLayerMountPlacementAndTint() {
-        let layer = SimpleLayer()
-        let frame = CGRect(x: 10, y: 20, width: 100, height: 80)
-        let mount = LayerMount(layer: layer, frame: frame)
+        let layer = SimpleLayer(), frame = CGRect(x: 10, y: 20, width: 100, height: 80), mount = LayerMount(layer: layer, frame: frame)
         XCTAssertEqual(mount.frame, frame)
         XCTAssertEqual(mount.bounds, CGRect(x: 0, y: 0, width: 100, height: 80))
         XCTAssertFalse(mount.attached)

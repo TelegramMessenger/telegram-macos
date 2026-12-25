@@ -1,3 +1,4 @@
+import DocumentIcons
 import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
@@ -23,8 +24,13 @@ struct PortableDocumentPicture: DocumentPicture {
     }
 
     private init?(_ data: Data, density: CGFloat? = nil) {
-        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts) else { return nil }
+        guard DocumentSVGPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts, reader: Self.embedded) else { return nil }
         self.init(content: .drawing(picture), size: picture.size, density: density ?? 1, usualScale: density == nil ? 2 : 1)
+    }
+
+    private static func embedded(_ file: Data, _ allows: (_ pixels: Int) -> Bool) -> SvgImage? {
+        guard file.starts(with: PortableIcon.png), let picture = IconPNG([UInt8](file), pixelLimit: 1 << 24), allows(picture.width * picture.height), let image = picture.preview(nil) else { return nil }
+        return SvgImage(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixels: swapRedBlue([UInt8](image.data)))
     }
 
     static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
@@ -33,7 +39,7 @@ struct PortableDocumentPicture: DocumentPicture {
         }
         var failure = IsolatedFailureCode.malformedInput
         let renderer = DocumentPictureRenderer { data -> PortableDocumentPicture? in
-            if Self.isMarkup(data) { return Self(data) }
+            if isSVGMarkup(data) { return Self(data) }
             failure = .unsupportedInput
             return nil
         }
@@ -87,11 +93,6 @@ struct PortableDocumentPicture: DocumentPicture {
         var pixels = pixels
         for i in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(i, i + 2) }
         return pixels
-    }
-
-    static func isMarkup(_ data: Data) -> Bool {
-        let start = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
-        return start.first { !($0 == 32 || (9 ... 13).contains($0)) } == UInt8(ascii: "<")
     }
 
     private static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }

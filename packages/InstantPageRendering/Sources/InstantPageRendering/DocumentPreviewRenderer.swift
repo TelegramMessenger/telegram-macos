@@ -3,7 +3,7 @@ import DocumentXPC
 import Foundation
 import LoomCore; import LoomUI
 import PlatformServices
-#if canImport(CoreGraphics)
+#if canImport(CoreGraphics) && !LOOM_PORTABLE
 import MacPixels
 #else
 import ThemeInk
@@ -76,7 +76,7 @@ public enum DocumentPreviewRenderer {
         guard let text = label(content), size.width >= 1, size.height >= 1, size.width <= DocumentFilePreview.maximumImageSide, size.height <= DocumentFilePreview.maximumImageSide else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: size.width.rounded(.down), height: size.height.rounded(.down))
         let page = CGRect(x: 16, y: 16, width: max(1, size.width - 32), height: max(1, size.height - 32))
-        #if canImport(CoreGraphics)
+        #if canImport(CoreGraphics) && !LOOM_PORTABLE
         return LoomRaster.image(in: bounds, scale: 1, flipped: false) { context in
             context.setFillColor(PlatformColor.white.cgColor)
             context.fill(bounds)

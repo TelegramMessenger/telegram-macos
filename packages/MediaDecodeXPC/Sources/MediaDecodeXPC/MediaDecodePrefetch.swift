@@ -19,9 +19,7 @@ public final class MediaDecodePrefetch<Element, Position> {
     private var failure: MediaDecodeError?
     private var generation: UInt64 = 0
     private var seekTime: Position?
-    private var busy = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
-    private var retryWork: DispatchWorkItem?
-    private var retryToken: UInt64 = 0
+    private let retries = MediaDecodeRetry(initial: 0.002)
 
     public init(capacity: Int, read: @escaping (@escaping (Result<Element?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (Position, @escaping (Bool) -> Void) -> Void) {
         self.capacity = max(1, min(32, capacity))
@@ -30,7 +28,7 @@ public final class MediaDecodePrefetch<Element, Position> {
     }
 
     deinit {
-        retryWork?.cancel()
+        retries.work?.cancel()
     }
 
     public func start() {
@@ -60,10 +58,8 @@ public final class MediaDecodePrefetch<Element, Position> {
         failure = nil
         ended = false
         seekTime = time
-        busy.reset()
-        retryToken &+= 1
-        let work = retryWork
-        retryWork = nil
+        retries.reset()
+        let work = retries.invalidate()
         lock.unlock()
         work?.cancel()
         pump()
@@ -76,10 +72,8 @@ public final class MediaDecodePrefetch<Element, Position> {
         values.removeAll()
         seekTime = nil
         failure = .closed
-        busy.reset()
-        retryToken &+= 1
-        let work = retryWork
-        retryWork = nil
+        retries.reset()
+        let work = retries.invalidate()
         lock.unlock()
         work?.cancel()
     }
@@ -90,9 +84,7 @@ public final class MediaDecodePrefetch<Element, Position> {
         let current = generation
         if let time = seekTime {
             seekTime = nil
-            retryToken &+= 1
-            let work = retryWork
-            retryWork = nil
+            let work = retries.invalidate()
             pending = true
             lock.unlock()
             work?.cancel()
@@ -106,7 +98,7 @@ public final class MediaDecodePrefetch<Element, Position> {
             }
             return
         }
-        guard retryWork == nil, !ended, values.count < capacity else { lock.unlock(); return }
+        guard retries.work == nil, !ended, values.count < capacity else { lock.unlock(); return }
         pending = true
         lock.unlock()
         read { [weak self] result in
@@ -114,25 +106,10 @@ public final class MediaDecodePrefetch<Element, Position> {
             self.lock.lock()
             self.pending = false
             if current == self.generation, self.active, case .failure(.busy) = result {
-                let delay = self.busy.next()
-                self.retryToken &+= 1
-                let token = self.retryToken
-                let previous = self.retryWork
-                let work = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    self.lock.lock()
-                    guard self.retryToken == token else { self.lock.unlock(); return }
-                    self.retryWork = nil
-                    self.lock.unlock()
-                    self.pump()
-                }
-                self.retryWork = work
-                self.lock.unlock()
-                previous?.cancel()
-                DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay, execute: work)
+                self.retries.scheduleAndUnlock(self, lock: self.lock) { $0.pump() }
                 return
             }
-            self.busy.reset()
+            self.retries.reset()
             if current == self.generation, self.active {
                 switch result {
                 case let .success(value?): self.values.append(value)

@@ -4,6 +4,7 @@ meta search = "searching"
 meta rightButton = "searchButton"
 meta priority = "medium"
 
+import groupPack from "./channel.grouppack.loom"
 import account
 import navigate
 import stickers
@@ -26,16 +27,6 @@ state resolution = nil from stickers.resolve(shortName)
 
 func urlPrefix() = (meUrlPrefix ?? "https://t.me/") + "addemoji/"
 func linkLimit() = utf16(urlPrefix()) + 64
-func pastePrefix() {
-    let p = urlPrefix()
-    let i = indexOf(p, "://")
-    return i >= 0 ? substring(p, i + 3) : p
-}
-func packShortName(text, prefix) {
-    let parts = prefix == "" ? [text] : split(text, prefix)
-    let name = count(parts) > 1 ? join(slice(parts, 1), prefix) : text
-    return regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
-}
 func searchingPacks() = searching && query != ""
 func searchLoading() = results.query != query
 func linkLoading() = shortName != "" && (resolution.shortName != shortName || resolution.status == "fetching")
@@ -59,7 +50,7 @@ on appear() {
 
 on input(id, text) {
     if id == "packLink" {
-        let name = packShortName(text, pastePrefix())
+        let name = groupPack.shortName(text, groupPack.displayPrefix(urlPrefix()))
         input = name
         shortName = name == applied.shortName ? "" : name
     }
@@ -119,42 +110,13 @@ component PackLink(separator) {
 
 component PackRow(pack, id, checked = false, removable = false, separator = false) {
     ZStack(alignment: .bottomLeading) {
-        Row(id: id, height: 50) {
-            HStack(spacing: 0) {
-                if (pack.thumbnail ?? "") != "" {
-                    Media(pack.thumbnail).frame(width: 35, height: 35)
-                } else {
-                    Spacer().frame(width: 35)
-                }
-                VStack(spacing: 0, alignment: .leading) {
-                    Label(text: pack.title, role: .row).lineLimit(1)
-                    Spacer()
-                    Label(text: l10n("Stickers.Set.Count1_other", pack.count), role: .secondary).lineLimit(1)
-                }.padding(leading: 15, top: 7, bottom: 7).frame(height: 50).fillWidth()
-                HStack(spacing: 0) {
-                    Spacer()
-                    if removable {
-                        ImageButton(image: "icon.stickerPackDelete").accessibility(l10n("VoiceOver.Common.Remove") + ", " + pack.title)
-                            .id("removePack").onTap { emit("removePack") }
-                    } else if checked {
-                        Icon(name: "icon.generalSelect").accessibility(role: "radioButton", value: true)
-                    }
-                }.pixelCenter("round").frame(width: 30, height: 50)
-            }.pixelCenter("round").fillWidth()
-        }
+        groupPack.PackRow(pack: pack, id: id, checked: checked, removable: removable)
         if separator { RowSeparator(inset: 50) }
     }.fillWidth()
 }
 
 component LinkNotFound() {
-    HStack(spacing: 0) {
-        Icon(name: "icon.groupStickerNotFound").frame(width: 40, alignment: .leading)
-        VStack(spacing: 0, alignment: .leading) {
-            Label(text: l10n("GroupStickers.EmptyHeader.Emoji"), role: .headline, tone: .destructive).lineLimit(1)
-            Spacer()
-            Label(text: l10n("GroupStickers.EmptyDesc.Emoji"), role: .secondary).lineLimit(1)
-        }.padding(v: 8).frame(height: 50).fillWidth()
-    }.pixelCenter("round").padding(h: rowInset).frame(height: 50).fillWidth().id("linkNotFound")
+    groupPack.LinkNotFound(headerKey: "GroupStickers.EmptyHeader.Emoji", descKey: "GroupStickers.EmptyDesc.Emoji")
 }
 
 component PackList(packs) {

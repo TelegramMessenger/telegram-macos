@@ -6,6 +6,8 @@ import ui
 
 requires account, peerId
 meta host = "PeerInfoUI.PeerMediaHost"
+meta background = "clear"
+meta containerBackground = "background"
 meta sections = "tabs"
 meta reuseAdjacentSections = true
 meta sectionsPaging = "paging"

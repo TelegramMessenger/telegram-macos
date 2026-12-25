@@ -2,11 +2,8 @@ import ChatHistoryModel
 import PollResultsUI
 
 public func pollResultsHooks() -> PollResultsHooks {
-    var hooks = PollResultsHooks(
-        generateMedia: { container, account, isSecretRelated in
-            Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated)
-        }
-    )
+    var hooks = PollResultsHooks()
+    hooks.generateMedia = { Sender.generateMedia(for: $0, account: $1, isSecretRelated: $2) }
     hooks.pollComposer = { context, input in
         guard let context = context as? any AppAccountContext else { return nil }
         return context.loomAppData.pollComposer(peerId: input.peerId, preset: input.preset, attachments: input.attachments,

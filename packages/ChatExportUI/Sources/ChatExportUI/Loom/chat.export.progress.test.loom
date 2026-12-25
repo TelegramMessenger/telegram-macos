@@ -4,3 +4,10 @@ test "cancel a running export" {
     expectCall("ui.publish", args: ["cancel"], count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "copying the password publishes and shows a toast" {
+    scenario("encrypted")
+    tap("export_copy_password")
+    expectCall("ui.publish", args: ["copyPassword"], count: 1)
+    expectCall("ui.toast", count: 1)
+}

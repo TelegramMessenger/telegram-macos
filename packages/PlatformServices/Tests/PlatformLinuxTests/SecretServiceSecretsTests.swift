@@ -24,6 +24,9 @@ final class SecretServiceSecretsTests: XCTestCase {
         var pending: [String: () -> Void] = [:]
         var prompts = 0
         var created = 0
+        var refusesAfter = Int.max
+        var refusesSearch = false
+        var refusesSecrets = false
 
         private func step(_ action: @escaping () -> Void) -> SecretServiceStep {
             guard asksUser else {
@@ -49,7 +52,8 @@ final class SecretServiceSecretsTests: XCTestCase {
         func isLocked(collection: String) throws -> Bool { collectionIsLocked }
 
         func search(attributes: [String: String]) throws -> [SecretServiceItem] {
-            stored.filter { item in attributes.allSatisfy { item.value.attributes[$0.key] == $0.value } }
+            guard !refusesSearch else { throw Refusal.closedSession }
+            return stored.filter { item in attributes.allSatisfy { item.value.attributes[$0.key] == $0.value } }
                 .map { SecretServiceItem(path: $0.key, isLocked: $0.value.isLocked) }
         }
 
@@ -64,6 +68,7 @@ final class SecretServiceSecretsTests: XCTestCase {
 
         func setSecret(_ secret: Data, item: String, session: String) throws {
             try check(session)
+            guard !refusesSecrets else { throw Refusal.closedSession }
             XCTAssertEqual(stored[item]?.isLocked, false)
             stored[item]?.secret = secret
         }
@@ -87,6 +92,8 @@ final class SecretServiceSecretsTests: XCTestCase {
 
         func delete(item: String) throws -> SecretServiceStep {
             XCTAssertEqual(stored[item]?.isLocked, false)
+            guard refusesAfter > 0 else { throw Refusal.closedSession }
+            refusesAfter -= 1
             return step { self.stored[item] = nil }
         }
 
@@ -146,6 +153,14 @@ final class SecretServiceSecretsTests: XCTestCase {
         XCTAssertTrue(bus.stored.isEmpty)
     }
 
+    func testTwoItemsOfOneNameAreAnError() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        bus.stored["/other/1"] = Stored(attributes: ["service": "s", "account": "a", "xdg:schema": SecretServiceSecrets.schema, "more": "x"], secret: Data([2]))
+        XCTAssertThrowsError(try secrets.read(service: "s", account: "a")) { XCTAssertEqual($0 as? PlatformSecretsError, .failed) }
+        XCTAssertThrowsError(try secrets.replace(Data([3]), service: "s", account: "a"))
+        XCTAssertEqual(Set(bus.stored.values.map(\.secret)), [Data([1]), Data([2])])
+    }
+
     func testADismissedPromptChangesNothing() throws {
         bus.asksUser = true
         bus.userAgrees = false
@@ -167,9 +182,71 @@ final class SecretServiceSecretsTests: XCTestCase {
         XCTAssertEqual(bus.session, 2)
     }
 
+    func testARefusedReplacementKeepsTheOldSecret() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        bus.refusesSecrets = true
+        assertThrows(.failed, try secrets.replace(Data([2]), service: "s", account: "a"))
+        assertThrows(.failed, try secrets.save(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+        bus.refusesSecrets = false
+        bus.stored["/collection/login/1"]?.isLocked = true
+        bus.asksUser = true
+        bus.userAgrees = false
+        assertThrows(.cancelled, try secrets.replace(Data([2]), service: "s", account: "a"))
+        assertThrows(.cancelled, try secrets.save(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(bus.stored["/collection/login/1"]?.secret, Data([1]))
+        XCTAssertEqual(bus.stored.count, 1)
+    }
+
     func testWithoutADefaultCollectionNothingIsStored() {
         bus.collection = nil
         assertThrows(.unavailable, try secrets.add(Data([1]), service: "s", account: "a"))
         XCTAssertTrue(bus.stored.isEmpty)
+    }
+
+    private func addWallets() throws {
+        for service in ["org.telegram.ton-wallet.b", "org.telegram.ton-wallet.a", "org.telegram.ton-walletx.a", "org.telegram.ton-wallet", "org.telegram.passcode.v1"] {
+            try secrets.add(Data([1]), service: service, account: "1")
+            try secrets.add(Data([2]), service: service, account: "2")
+        }
+    }
+
+    func testServicesAreListedByPrefix() throws {
+        XCTAssertEqual(try secrets.services(prefix: "org."), [])
+        try addWallets()
+        bus.stored["/foreign"] = Stored(attributes: ["service": "org.telegram.ton-wallet.c", "account": "1", "xdg:schema": "org.example"], secret: Data())
+        XCTAssertEqual(try secrets.services(prefix: "org.telegram.ton-wallet."), ["org.telegram.ton-wallet.a", "org.telegram.ton-wallet.b"])
+        XCTAssertEqual(try secrets.services(prefix: "none"), [])
+        bus.refusesSearch = true
+        assertThrows(.failed, try secrets.services(prefix: "org."))
+    }
+
+    func testRemovingByPrefixLeavesSimilarNamesAlone() throws {
+        try addWallets()
+        bus.stored["/foreign"] = Stored(attributes: ["service": "org.telegram.ton-wallet.c", "account": "1", "xdg:schema": "org.example"], secret: Data())
+        for path in Array(bus.stored.keys) { bus.stored[path]?.isLocked = true }
+        try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet.")
+        XCTAssertEqual(try secrets.services(prefix: ""), ["org.telegram.passcode.v1", "org.telegram.ton-wallet", "org.telegram.ton-walletx.a"])
+        XCTAssertEqual(try secrets.accounts(service: "org.telegram.ton-walletx.a"), ["1", "2"])
+        XCTAssertNotNil(bus.stored["/foreign"])
+    }
+
+    func testAnUnfinishedRemovalIsAnErrorAndCanBeRepeated() throws {
+        try addWallets()
+        bus.refusesAfter = 3
+        assertThrows(.failed, try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet."))
+        XCTAssertEqual(try secrets.services(prefix: "org.telegram.ton-wallet."), ["org.telegram.ton-wallet.b"])
+        bus.refusesAfter = .max
+        bus.asksUser = true
+        bus.userAgrees = false
+        assertThrows(.cancelled, try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet."))
+        bus.userAgrees = true
+        XCTAssertNoThrow(try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet."))
+        XCTAssertEqual(try secrets.services(prefix: "org.telegram.ton-wallet."), [])
+    }
+
+    func testAnItemWithoutAnAccountIsNotReportedAsRemoved() throws {
+        bus.stored["/odd"] = Stored(attributes: ["service": "org.telegram.ton-wallet.a", "xdg:schema": SecretServiceSecrets.schema], secret: Data())
+        assertThrows(.failed, try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet."))
     }
 }

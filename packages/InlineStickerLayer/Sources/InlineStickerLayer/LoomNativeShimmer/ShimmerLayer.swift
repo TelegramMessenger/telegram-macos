@@ -31,11 +31,7 @@ private final class StickerSilhouetteSource: LoomImageSource {
 private func shimmerHost(_ id: String, images: LoomImageSource) -> LoomLayerHost? {
     guard let url = Bundle.module.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"),
           let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else { return nil }
-    return LoomLayerHost(document: document, theme: InlineStickerLayerHooks.shared.loomTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false)
-}
-
-private func shimmerColor(_ color: PlatformColor) -> String {
-    loomHexColor(color)
+    return LoomLayerHost(document: document, theme: loomAppTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false)
 }
 
 public protocol StickerPlaceholder: AnyObject {
@@ -91,9 +87,9 @@ public final class StickerShimmer: StickerPlaceholder {
         spec["gift"] = .bool(gift)
         spec["width"] = .double(Double(size.width))
         spec["height"] = .double(Double(size.height))
-        spec["foreground"] = .string(shimmerColor(foregroundColor))
-        spec["shine"] = .string(shimmerColor(shimmeringColor))
-        spec["background"] = .string(backgroundColor.map(shimmerColor) ?? "")
+        spec["foreground"] = .string(loomHexColor(foregroundColor))
+        spec["shine"] = .string(loomHexColor(shimmeringColor))
+        spec["background"] = .string(backgroundColor.map(loomHexColor) ?? "")
         spec["silhouette"] = .string(images.name(data: data, imageSize: imageSize))
         spec["radius"] = cornerRadius.map { .double(Double($0)) } ?? .null
         if spec["area"] == nil {
@@ -106,7 +102,7 @@ public final class StickerShimmer: StickerPlaceholder {
 
     private func publish() {
         guard let host, spec["width"] != nil else { return }
-        host.theme = InlineStickerLayerHooks.shared.loomTheme()
+        host.theme = loomAppTheme()
         host.set("shimmer", .record(LoomRecord(spec)))
         host.updateNow()
     }
@@ -122,16 +118,14 @@ final class StickerSilhouetteShimmer: StickerPlaceholder {
 
     func update(foregroundColor: PlatformColor, shimmeringColor: PlatformColor, data: Data?, size: CGSize, imageSize: CGSize, blankCornerRadius: CGFloat? = nil) {
         guard let host else { return }
-        let foreground = foregroundColor
-        let shine = shimmeringColor
-        host.theme = InlineStickerLayerHooks.shared.loomTheme()
+        host.theme = loomAppTheme()
         host.size = size
         host.set("silhouette", .record(LoomRecord([
             "width": .double(Double(size.width)),
             "height": .double(Double(size.height)),
-            "foreground": .string(loomHexColor(foreground.withAlphaComponent(1))),
-            "baseAlpha": .double(Double(foreground.alphaComponent)),
-            "shineAlpha": .double(Double(shine.alphaComponent)),
+            "foreground": .string(loomHexColor(foregroundColor.withAlphaComponent(1))),
+            "baseAlpha": .double(Double(foregroundColor.alphaComponent)),
+            "shineAlpha": .double(Double(shimmeringColor.alphaComponent)),
             "image": .string(images.name(data: data, imageSize: imageSize)),
             "radius": blankCornerRadius.map { .double(Double($0)) } ?? .null,
         ])))

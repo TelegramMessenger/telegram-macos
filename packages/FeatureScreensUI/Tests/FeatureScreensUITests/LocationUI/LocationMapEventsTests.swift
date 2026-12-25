@@ -1,6 +1,6 @@
-import AppKit
+import Foundation
 import InputDataUI
-import LoomAppKit
+import LoomSignalBridge
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -13,7 +13,7 @@ import XCTest
 
 final class LocationMapEventsTests: XCTestCase {
     private final class FakeMap: PlatformPreviewMap {
-        let surface = NSView()
+        let surface = LoomHostView()
         var host: PlatformHost { surface }
         var style = PlatformMapStyle.standard, showsUserLocation = false, movesUnderPointer = false
         var focuses: [(coordinate: PlatformCoordinate?, span: Double, animated: Bool)] = [], pins: [(pin: PlatformMapPin, coordinate: PlatformCoordinate)] = []
@@ -43,7 +43,7 @@ final class LocationMapEventsTests: XCTestCase {
         if screen == nil {
             let document = try LoomCompiler.compile("state source = \"\"\nMedia(source).frame(width: 10, height: 10).cornerRadius(20).accessibility(\"Location\", role: \"image\").id(\"map\")")
             screen = LoomScreens.make(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, account: nil) as? LoomScreenController
-            screen?.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 10, height: 10))
+            screen?.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 10, height: 10))
         }
         let view = try XCTUnwrap(screen?.loomView)
         view.runtime.set("source", .string(source))

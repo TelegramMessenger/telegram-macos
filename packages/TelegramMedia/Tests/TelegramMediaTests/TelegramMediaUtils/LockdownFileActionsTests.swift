@@ -115,10 +115,10 @@ final class LockdownFileActionsTests: XCTestCase {
     #endif
 
     func testNamelessRiskyFilesAreRecognizedByTheirType() throws {
-        let risky = ["image/svg+xml", "text/markdown", "text/x-python", "application/x-shellscript", "application/x-desktop", "application/x-executable", "application/x-7z-compressed", "application/vnd.rar", "application/gzip",
+        let risky = ["image/svg+xml", "text/html; charset=utf-8", " Text/HTML ;charset=utf-8", "text/markdown", "text/x-python", "application/x-shellscript", "application/x-desktop", "application/x-executable", "application/x-7z-compressed", "application/vnd.rar", "application/gzip",
                      "application/vnd.android.package-archive", "application/java-archive", "application/x-apple-diskimage", "application/x-msdownload"]
         XCTAssertEqual(risky.filter { !needsPreviewWarning(file(name: "", mimeType: $0)) }, [])
-        let ordinary = ["image/webp", "image/heic", "video/webm", "video/x-matroska", "audio/flac", "audio/mp4", "application/json", "application/epub+zip"]
+        let ordinary = ["image/webp", "text/plain; charset=utf-8", "image/heic", "video/webm", "video/x-matroska", "audio/flac", "audio/mp4", "application/json", "application/epub+zip"]
         XCTAssertEqual(ordinary.filter { needsPreviewWarning(file(name: "", mimeType: $0)) }, [])
     }
 

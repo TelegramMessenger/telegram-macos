@@ -1,5 +1,6 @@
 import InputDataUI
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -7,7 +8,14 @@ import TelegramCore
 public protocol MainShell: AnyObject {
     var navigation: LoomNavigationHost { get }
     var settings: LoomScreenHost { get }
+    var searchField: PlatformHost? { get }
+    func closeForum()
     func makeDownloadSearch()
+    func showCalls()
+    func showChatList()
+    func showPreferences()
+    func showComposeMenu()
+    func selectChatFilter(_ id: Int32?)
     func newsChannelNavigationGuard() -> (() -> Bool)?
 }
 

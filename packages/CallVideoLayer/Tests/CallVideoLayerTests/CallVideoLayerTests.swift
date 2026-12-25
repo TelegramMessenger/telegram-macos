@@ -35,6 +35,50 @@ private func size(_ layer: SimpleLayer) -> [Int] {
 
 private func quadrants(_ x: Int, _ y: Int) -> UInt8 { [40, 90, 150, 220][(y < 4 ? 0 : 2) + (x < 8 ? 0 : 1)] }
 
+private enum PlainBackdrop {
+    static func pixels(of picture: CallVideoBitmap) -> [UInt8] {
+        let small = picture.bytes, size = (picture.width, picture.height)
+        let reduced = each { x, y, channel in
+            var sum = 0.0
+            for tap in 0 ..< 16 {
+                let across = (Double(x) + (Double(tap % 4) + 0.5) / 4) / 128 * Double(size.0), down = (Double(y) + (Double(tap / 4) + 0.5) / 4) / 128 * Double(size.1)
+                add(small, size, across, down, channel, 1 / 16, &sum)
+            }
+            return sum
+        }
+        let wide = each { x, y, channel in blurred(reduced, channel) { (Double(x) + $0, Double(y)) } }
+        let blur = each { x, y, channel in blurred(wide, channel) { (Double(x), Double(y) + $0) } }
+        return each { x, y, channel in
+            let color = (0 ..< 3).map { Double(blur[(y * 128 + x) * 4 + $0]) / 255 }, high = color.max() ?? 0, low = color.min() ?? 0
+            let value = min(1, high * 0.7), chroma = high > 0 ? min(1, (high - low) / high * 1.3) : 0, distance = high > low ? (high - color[channel]) / (high - low) : 0
+            return min(1, value * (1 - chroma * distance) + 0.2) * 255
+        }
+    }
+
+    private static func each(_ make: (Int, Int, Int) -> Double) -> [UInt8] {
+        (0 ..< 128 * 128 * 4).map { $0 % 4 == 3 ? 255 : UInt8(min(255, max(0, make($0 / 4 % 128, $0 / 512, $0 % 4).rounded()))) }
+    }
+
+    private static func blurred(_ pixels: [UInt8], _ channel: Int, _ place: (Double) -> (Double, Double)) -> Double {
+        let taps = [(-5.227545617192816, 0.015167713616041436), (-3.3147990233346842, 0.10117053983645591), (-1.4174297935376852, 0.2894431725427234), (0.47225076494548685, 0.3570581167968804),
+                    (2.364576440741639, 0.19014435646109845), (4.268941421369995, 0.0435647539906345), (6, 0.0034513467561660305)]
+        var sum = 0.0
+        for (offset, weight) in taps {
+            let (x, y) = place(offset)
+            add(pixels, (128, 128), x, y, channel, weight * 0.65, &sum)
+        }
+        return sum
+    }
+
+    private static func add(_ pixels: [UInt8], _ size: (Int, Int), _ x: Double, _ y: Double, _ channel: Int, _ weight: Double, _ sum: inout Double) {
+        let left = (x - 0.5).rounded(.down), top = (y - 0.5).rounded(.down), across = x - 0.5 - left, down = y - 0.5 - top
+        for corner in 0 ..< 4 {
+            let row = min(size.1 - 1, max(0, Int(top) + corner / 2)), column = min(size.0 - 1, max(0, Int(left) + corner % 2))
+            sum += Double(pixels[(row * size.0 + column) * 4 + channel]) * ((corner / 2 == 0 ? 1 - down : down) * (corner % 2 == 0 ? 1 - across : across) * weight)
+        }
+    }
+}
+
 final class CallVideoLayerTests: XCTestCase {
     private func shown(_ picture: CallPicture, in bounds: CGSize = CGSize(width: 64, height: 64)) -> (video: MetalCallVideo, frames: ValuePipe<CallPicture>) {
         let frames = ValuePipe<CallPicture>()
@@ -69,6 +113,16 @@ final class CallVideoLayerTests: XCTestCase {
         XCTAssertFalse(video.layers.backdrop.isHidden)
         XCTAssertEqual(video.layers.backdrop.frame.height, 64)
         XCTAssertEqual(video.layers.backdrop.frame.width, 64 * 64 / 36, accuracy: 0.001)
+    }
+
+    func testTheBackdropIsMadeOfTheSamplesOfTheMacShader() throws {
+        for (width, height) in [(1, 1), (3, 200), (64, 36), (131, 77), (320, 180)] {
+            let layout = try XCTUnwrap(CallVideoFrame.I420Layout(width: width, height: height)), chroma = layout.chroma.width * layout.chroma.height
+            func noise(_ count: Int) -> [UInt8] { (0 ..< count).map { _ in .random(in: 0 ... 255) } }
+            let pixels = CallVideoFrame.Pixels(y: noise(width * height), strideY: width, u: noise(chroma), strideU: layout.chroma.width, v: noise(chroma), strideV: layout.chroma.width)
+            let picture = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: layout.luma, uv: layout.chroma))?.bitmap(pixels))
+            XCTAssertTrue(CallVideoBackdrop.pixels(of: picture) == PlainBackdrop.pixels(of: picture), "\(width)x\(height)")
+        }
     }
 
     func testTheBackdropOfATurnedFrameIsTurnedWithIt() throws {

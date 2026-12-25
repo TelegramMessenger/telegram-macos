@@ -3,36 +3,15 @@ import ChatCore
 import PlatformServices; import FoundationUtils
 import LoomUI
 import Postbox
-import TelegramTheme
-
-public protocol ChatWalletTransferDiamond: AnyObject {
-    var slot: LoomLayerSlot { get }
-    var isRenderingEnabled: Bool { get set }
-    func fly(width: CGFloat, rotationSpeed: Float, isDark: Bool, matchesCard: Bool)
-}
-
-@available(macOS 10.15, *)
-public struct ChatWalletTransferFlightSource {
-    public let diamond: any ChatWalletTransferDiamond
-    public let window: PlatformWindow
-    public let center: CGPoint
-    public let width: CGFloat
-
-    public init(diamond: any ChatWalletTransferDiamond, window: PlatformWindow, center: CGPoint, width: CGFloat) {
-        self.diamond = diamond
-        self.window = window
-        self.center = center
-        self.width = width
-    }
-}
+import SceneEffects
 
 @available(macOS 10.15, *)
 public struct ChatWalletSendHandlers {
     public let transferAnimationWillStart: ((String) -> Void)?
-    public let transferAnimation: ((String, ChatWalletTransferFlightSource?) -> Bool)?
+    public let transferAnimation: ((String, DiamondFlight?) -> Bool)?
     public let completed: () -> Void
 
-    public init(transferAnimationWillStart: ((String) -> Void)?, transferAnimation: ((String, ChatWalletTransferFlightSource?) -> Bool)?, completed: @escaping () -> Void) {
+    public init(transferAnimationWillStart: ((String) -> Void)?, transferAnimation: ((String, DiamondFlight?) -> Bool)?, completed: @escaping () -> Void) {
         self.transferAnimationWillStart = transferAnimationWillStart
         self.transferAnimation = transferAnimation
         self.completed = completed
@@ -66,7 +45,7 @@ public final class ChatWalletTransferAnimation {
     private final class Flight {
         let id: String
         let operationId: String
-        var source: ChatWalletTransferFlightSource?
+        var source: DiamondFlight?
         var overlay: LoomPresentationHost?
         var createdAt: TimeInterval
         var startedAt: TimeInterval?
@@ -80,18 +59,17 @@ public final class ChatWalletTransferAnimation {
             self.createdAt = ProcessInfo.processInfo.systemUptime
         }
 
-        func launch(source: ChatWalletTransferFlightSource) {
-            guard let contentView = source.window.contentHost else { return }
+        func launch(source: DiamondFlight) {
+            guard let contentView = source.window?.contentHost else { return }
             self.source = source
             self.createdAt = ProcessInfo.processInfo.systemUptime
             let overlay = LoomPresentationHost(frame: contentView.bounds)
             overlay.autoresizingMask = [.width, .height]
             overlay.layer?.masksToBounds = false
             contentView.attachSlot(overlay, below: nil)
-            overlay.addSubview(source.diamond.slot.view)
+            overlay.addSubview(source.view)
             let center = overlay.convert(source.center, from: nil)
-            source.diamond.slot.view.setFrameOrigin(CGPoint(x: center.x - source.diamond.slot.view.frame.width / 2, y: center.y - source.diamond.slot.view.frame.height / 2))
-            source.diamond.isRenderingEnabled = true
+            source.view.setFrameOrigin(CGPoint(x: center.x - source.view.frame.width / 2, y: center.y - source.view.frame.height / 2))
             self.overlay = overlay
         }
 
@@ -155,7 +133,6 @@ public final class ChatWalletTransferAnimation {
         }
         self.link?.invalidate()
         for flight in self.flights.values {
-            flight.source?.diamond.isRenderingEnabled = false
             flight.overlay?.removeFromSuperview()
         }
         for arrival in self.arrivals.values {
@@ -280,11 +257,11 @@ public final class ChatWalletTransferAnimation {
         self.ensureLink()
     }
 
-    public func receive(id: String, source: ChatWalletTransferFlightSource?) -> Bool {
+    public func receive(id: String, source: DiamondFlight?) -> Bool {
         guard !self.reduceMotion, id.hasPrefix("pending:"), self.flights[id]?.source == nil, !self.endedFlights.contains(id),
               let window = self.tableView?.view.window, let snapshot = self.snapshot,
               let transaction = snapshot.transactions.first(where: { $0.presentationId == id }),
-              transaction.status != .failed, let source, source.window === window, source.window.contentHost != nil else {
+              transaction.status != .failed, let source, source.window === window, source.window?.contentHost != nil else {
             self.cancel(id: id, animated: true)
             self.stopLinkIfIdle()
             return false
@@ -296,7 +273,7 @@ public final class ChatWalletTransferAnimation {
         return true
     }
 
-    private func register(_ flight: Flight, snapshot: ChatWalletTransferSnapshot, source: ChatWalletTransferFlightSource?) {
+    private func register(_ flight: Flight, snapshot: ChatWalletTransferSnapshot, source: DiamondFlight?) {
         Platform.current.compositor.batch(animated: false) {
             if let source {
                 flight.launch(source: source)
@@ -400,15 +377,14 @@ public final class ChatWalletTransferAnimation {
                 }
                 let t = ChatWalletTransferFlightMotion.progress(now: now, start: flight.startedAt ?? now)
                 let center = ChatWalletTransferFlightMotion.center(origin: overlay.convert(source.center, from: nil), target: slot.center, t: t)
-                let diamond = source.diamond
-                diamond.slot.view.setFrameOrigin(CGPoint(x: center.x - diamond.slot.view.frame.width / 2, y: center.y - diamond.slot.view.frame.height / 2))
+                source.view.setFrameOrigin(CGPoint(x: center.x - source.view.frame.width / 2, y: center.y - source.view.frame.height / 2))
                 let width = ChatWalletTransferFlightMotion.width(sourceWidth: source.width, targetWidth: slot.width, t: t)
-                diamond.fly(width: width, rotationSpeed: ChatWalletTransferFlightMotion.rotationSpeed(t: t), isDark: theme.colors.isDark, matchesCard: ChatWalletTransferFlightMotion.usesCardAppearance(t: t))
+                source.scene.fly(width: Double(width), speed: Double(ChatWalletTransferFlightMotion.rotationSpeed(t: t)), cool: ChatWalletTransferFlightMotion.usesCardAppearance(t: t))
                 if t >= 1.0 {
                     self.flights.removeValue(forKey: id)
                     self.endedFlights.insert(id)
-                    target.acceptTransferDiamond(diamond)
-                    flight.overlay?.removeFromSuperview()
+                    target.acceptTransferDiamond(source.scene.motion)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { flight.overlay?.removeFromSuperview() }
                 }
             }
         }
@@ -423,9 +399,8 @@ public final class ChatWalletTransferAnimation {
         for view in self.transferViews() where flight.matches(view) {
             view.setAwaitingTransferFlight(false, animated: animated)
         }
-        flight.source?.diamond.isRenderingEnabled = false
         if animated, let overlay = flight.overlay {
-            Self.dismissal.play("dismissFlight", [], [.hold("flight", on: overlay.layer)]) { overlay.removeFromSuperview() }
+            Self.dismissal.play("dismissFlight", [], [.hold("flight", on: overlay.layer)]) { withExtendedLifetime(flight) { overlay.removeFromSuperview() } }
         } else {
             flight.overlay?.removeFromSuperview()
         }

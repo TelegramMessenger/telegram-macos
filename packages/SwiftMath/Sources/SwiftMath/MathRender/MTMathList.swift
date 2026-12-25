@@ -63,9 +63,6 @@ enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
     
     /// Denotes style changes during rendering.
     case style
-    case color
-    case textcolor
-    case colorBox
     
     // Atoms after this point are not part of TeX and do not have the usual structure.
     
@@ -106,9 +103,6 @@ enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
             case .boundary:       return "Boundary"
             case .space:          return "Space"
             case .style:          return "Style"
-            case .color:          return "Color"
-            case .textcolor:      return "TextColor"
-            case .colorBox:       return "Colorbox"
             case .table:          return "Table"
         }
     }
@@ -233,12 +227,6 @@ class MTMathAtom: CustomStringConvertible {
                 return MTAccent(self as? MTAccent, finalizing: finalizing)
             case .space:
                 return MTMathSpace(self as? MTMathSpace, finalizing: finalizing)
-            case .color:
-                return MTMathColor(self as? MTMathColor, finalizing: finalizing)
-            case .textcolor:
-                return MTMathTextColor(self as? MTMathTextColor, finalizing: finalizing)
-            case .colorBox:
-                return MTMathColorbox(self as? MTMathColorbox, finalizing: finalizing)
             case .table:
                 return MTMathTable(self as! MTMathTable, finalizing: finalizing)
             default:
@@ -605,72 +593,6 @@ class MTMathStyle: MTMathAtom {
         super.init()
         self.type = .style
         self.style = style
-    }
-}
-
-// MARK: - MTMathColor
-/** An atom representing an color element.
- Note: None of the usual fields of the `MTMathAtom` apply even though this
- class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
- in the nucleus, subscript or superscript fields. */
-class MTMathColor: MTMathAtom {
-    var colorString:String=""
-    var innerList:MTMathList?
-    
-    init(_ color: MTMathColor?, finalizing: Bool = false) {
-        super.init(color, finalizing: finalizing)
-        self.type = .color
-        self.colorString = color?.colorString ?? ""
-        self.innerList = MTMathList(color?.innerList, finalizing: finalizing)
-    }
-    
-    override init() {
-        super.init()
-        self.type = .color
-    }
-}
-
-// MARK: - MTMathTextColor
-/** An atom representing an textcolor element.
- Note: None of the usual fields of the `MTMathAtom` apply even though this
- class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
- in the nucleus, subscript or superscript fields. */
-class MTMathTextColor: MTMathAtom {
-    var colorString:String=""
-    var innerList:MTMathList?
-
-    init(_ color: MTMathTextColor?, finalizing: Bool = false) {
-        super.init(color, finalizing: finalizing)
-        self.type = .textcolor
-        self.colorString = color?.colorString ?? ""
-        self.innerList = MTMathList(color?.innerList, finalizing: finalizing)
-    }
-
-    override init() {
-        super.init()
-        self.type = .textcolor
-    }
-}
-
-// MARK: - MTMathColorbox
-/** An atom representing an colorbox element.
- Note: None of the usual fields of the `MTMathAtom` apply even though this
- class inherits from `MTMathAtom`. i.e. it is meaningless to have a value
- in the nucleus, subscript or superscript fields. */
-class MTMathColorbox: MTMathAtom {
-    var colorString=""
-    var innerList:MTMathList?
-    
-    init(_ cbox: MTMathColorbox?, finalizing: Bool = false) {
-        super.init(cbox, finalizing: finalizing)
-        self.type = .colorBox
-        self.colorString = cbox?.colorString ?? ""
-        self.innerList = MTMathList(cbox?.innerList, finalizing: finalizing)
-    }
-    
-    override init() {
-        super.init()
-        self.type = .colorBox
     }
 }
 

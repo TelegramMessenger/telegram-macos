@@ -21,6 +21,7 @@ import Colors; import FoundationUtils
 import Strings
 import BrowserFind
 import MiniAppSecurity
+import WebAppState
 
 func webAppMediaRequestUrl(_ url: String) -> String {
     if URL(string: url) != nil { return url }
@@ -167,6 +168,7 @@ enum WebpageSurface {
                 "backgroundColor": hex(button.backgroundColor),
                 "textColor": hex(button.textColor),
                 "isVisible": .bool(button.isVisible),
+                "isActive": .bool(button.isActive),
                 "isLoading": .bool(button.isLoading),
                 "isShining": .bool(button.isShining),
                 "position": button.position.map { .string($0.rawValue) } ?? .null,
@@ -217,6 +219,13 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         publishViewState()
     }
 
+    private func updateStateIfChanged(_ update: (inout WebpageModalState) -> Bool) {
+        var changed = false
+        let updated = stateValue.modify { var next = $0; changed = update(&next); return changed ? next : $0 }
+        guard changed else { return }
+        statePromise.set(updated); publishViewState()
+    }
+
     var externalState: Signal<WebpageModalState, NoError> { statePromise.get() }
 
     private(set) var url: String
@@ -242,8 +251,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         WebAppBiometricTokenStore(testingEnvironment: context.account.testingEnvironment)
     }
 
-    private var clickCount: Int = 0
-    private var lastTouchTimestamp: CFTimeInterval?
+    private var userGesture = MiniAppUserGesture()
     private var inProgress: Bool = true
     private var estimatedProgress: CGFloat = 0
     private var didStart = false
@@ -264,6 +272,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     private var isBackButton: Bool = false {
         didSet {
+            guard isBackButton != oldValue else { return }
             let value = isBackButton
             backDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.05, queue: .mainQueue())).startStrict(completed: { [weak self] in
                 self?.sendThemeChangedEvent()
@@ -276,16 +285,10 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     var fromMenu: Bool { _fromMenu ?? false }
 
     private var isWhiteListedBot: Bool {
-        guard let rawBotId = requestData?.bot.id.id._internalGetInt64Value(),
-              let whiteListedBots = context.appConfiguration.data?["whitelisted_bots"] as? [Double] else { return false }
-        return whiteListedBots.contains { Int64($0) == rawBotId }
+        MiniAppBridgeRules.isWhitelistedBot(rawBotId: bot?.id.id._internalGetInt64Value(), configuredValues: context.appConfiguration.data?["whitelisted_bots"] as? [Any])
     }
 
-    private var hasRecentUserTouch: Bool {
-        guard let timestamp = lastTouchTimestamp else { return false }
-        let elapsed = ProcessInfo.processInfo.systemUptime - timestamp
-        return elapsed >= 0 && elapsed <= 10
-    }
+    private var hasRecentUserTouch: Bool { userGesture.isRecent(now: ProcessInfo.processInfo.systemUptime) }
 
     private func makeCanPresent(botId: PeerId, window: PageWindow) -> () -> Bool {
         { [weak self, weak window] in
@@ -388,7 +391,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case let .window(window):
             handleWindowChange(previous: observedWindow, current: window as? PageWindow)
             updateVisibility()
-        case .resized: updateSafeInsets()
+        case .resized: updateSafeArea(); updateContentSafeArea()
         case let .newWindow(url):
             if bot != nil, url.absoluteString == "tg://resolve" { return }
             AppActions.perform(.browserOpenLink, context, (url.absoluteString, window, true, { [weak self] in self?.closeAnyway() }))
@@ -468,7 +471,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             if current == nil {
                 biometryOperation.cancel()
                 acceptsLocationRequests = false
-                lastTouchTimestamp = nil
+                userGesture.reset()
                 locationAction.reset()
                 emojiPermissionAction.reset()
                 emojiStatusAction.reset()
@@ -484,9 +487,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
         current.set(.mouseDown, with: self, priority: .supreme) { [weak self] _ in
             guard let self else { return .rejected }
-            self.clickCount += 1
-            self.lastTouchTimestamp = ProcessInfo.processInfo.systemUptime
-            delay(10, closure: { [weak self] in self?.clickCount = 0 })
+            self.userGesture.record(now: ProcessInfo.processInfo.systemUptime)
             return .rejected
         }
         current.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
@@ -540,7 +541,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             hasPlaceholder: settings?.placeholderData != nil,
             preloadSticker: thumbFile.map { LoomStickerFiles.name($0) + ":tint" } ?? "",
             estimatedProgress: estimatedProgress,
-            canShowMenuActions: bot?.addressName != verifyAgeBot,
+            canShowMenuActions: !MiniAppBridgeRules.isVerifyAgeBot(botUsername: bot?.addressName, configuredUsername: verifyAgeBot),
             isFullscreen: window?.isFullScreen == true,
             canInviteToBot: (bot as? TelegramUser).map { canInviteUsersToBot($0) } ?? false,
             backCaption: state.isBackButton ? backCaption.measure(L.navigation.back) : .null,
@@ -611,7 +612,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             let isTonConnect: Bool = if case .tonConnect = AppActions.perform(.browserClassifyLink, context, url.absoluteString) ?? .other { true } else { false }
             if isTonConnect || !webViews.canLoad(scheme: url.scheme ?? "") {
                 reply(false)
-                guard isTonConnect || clickCount > 0 else { return }
+                guard isTonConnect || hasRecentUserTouch else { return }
                 AppActions.perform(.browserOpenLink, context, (url.absoluteString, window, true, { [weak self] in if !isTonConnect { self?.closeAnyway() } }))
                 return
             }
@@ -657,31 +658,26 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
         switch eventName {
         case "web_app_data_send":
-            updateState { $0.needConfirmation = false }
-            if let rawData, case .simple? = requestData { handleSendData(data: rawData) }
+            if case .simple? = requestData, let requestData, let payload = MiniAppBridgeRules.sendData(rawData: rawData, isSimple: true) {
+                updateState { $0.needConfirmation = false }; services.send(requestData.bot.id, requestData.buttonText, payload); close()
+            }
         case "web_app_read_text_from_clipboard":
             if let requestId = json?["req_id"] as? String {
-                let botId = requestData?.bot.id, isAttachMenu = fromMenu, isWhiteListed = isWhiteListedBot
+                let botId = bot?.id, isAttachMenu = fromMenu, isWhiteListed = isWhiteListedBot
                 _ = (services.attached(botId) |> deliverOnMainQueue).start(next: { [weak self] activated in
                     guard let self else { return }
-                    let currentTimestamp = ProcessInfo.processInfo.systemUptime
-                    var fillData = false
-                    if isAttachMenu || activated || isWhiteListed,
-                       let lastTouchTimestamp = self.lastTouchTimestamp, currentTimestamp < lastTouchTimestamp + 10.0 {
-                        self.lastTouchTimestamp = nil
-                        fillData = true
-                    }
+                    let fillData = (isAttachMenu || activated || isWhiteListed) && self.userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime)
                     self.sendClipboardTextEvent(requestId: requestId, fillData: fillData)
                 })
             }
         case "web_app_ready":
             delay(0.1, closure: { [weak self] in self?.webAppReady() })
         case "web_app_switch_inline_query":
-            if let data = bot, let json, let query = json["query"] as? String {
-                let action: ChatInitialAction = .inputText(text: .init(inputText: "@\(data.addressName ?? "") " + query), behavior: .automatic)
+            if let data = bot, let inline = MiniAppBridgeRules.switchInlineQuery(payload: json, botUsername: data.addressName) {
+                let action: ChatInitialAction = .inputText(text: .init(inputText: inline.inputText), behavior: .automatic)
                 updateState { $0.needConfirmation = false }
-                if let chatTypes = json["chat_types"] as? [String], !chatTypes.isEmpty {
-                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.topic(chatTypes) { [context] peerId, threadId in
+                if !inline.chatTypes.isEmpty {
+                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.topic(inline.chatTypes) { [context] peerId, threadId in
                         if let threadId { AppActions.perform(.chatOpenTopic, context, (peerId, threadId, action)) } else { context.openChat(.peer(peerId), action: action, additional: true) }
                     }])
                     close()
@@ -698,64 +694,43 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_open_scan_qr_popup":
             notice("qrUnsupported")
             answerUnsupported(eventName)
-        case "web_app_setup_closing_behavior": updateState { $0.needConfirmation = json?["need_confirmation"] as? Bool ?? false }
+        case "web_app_setup_closing_behavior": updateStateIfChanged { MiniAppChromeRules.applyClosingBehavior(json, to: &$0) }
         case "web_app_open_popup": if let json { showPopup(json, in: window) }
         case "web_app_open_link":
-            if clickCount > 0, let json, let url = json["url"] as? String {
-                let opensApp = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines))?.scheme.map { !webViews.canLoad(scheme: $0) } ?? false
-                if (json["try_instant_view"] as? Bool ?? false) && LockdownMode.effectiveRule(for: .links) == .allow {
-                    let signal = pendingToast(AppActions.perform(.browserResolveInstantView, context, url) ?? .single(nil), for: window)
+            if let target = MiniAppBridgeRules.openLink(payload: json), userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime) {
+                let opensApp = !webViews.canLoad(scheme: target.scheme)
+                if target.tryInstantView && LockdownMode.effectiveRule(for: .links) == .allow {
+                    let signal = pendingToast(AppActions.perform(.browserResolveInstantView, context, target.url) ?? .single(nil), for: window)
                     _ = signal.start(next: { [weak self] webPage in
                         guard let self else { return }
-                        if let webPage { self.browser?.open(.instantView(url: url, webPage: webPage, anchor: nil)) }
-                        else { AppActions.perform(.browserOpenLink, context, (url, self.window, opensApp, {})) }
+                        if let webPage { self.browser?.open(.instantView(url: target.url, webPage: webPage, anchor: nil)) }
+                        else { AppActions.perform(.browserOpenLink, context, (target.url, self.window, opensApp, {})) }
                     })
                 } else {
-                    AppActions.perform(.browserOpenLink, context, (url, window, opensApp, {}))
+                    AppActions.perform(.browserOpenLink, context, (target.url, window, opensApp, {}))
                 }
             }
-            clickCount = 0
         case "web_app_open_tg_link":
-            if let pathFull = json?["path_full"] as? String {
-                let trimmed = pathFull.hasPrefix("/") ? String(pathFull.dropFirst()) : pathFull
-                AppActions.perform(.browserOpenTelegramLink, context, (context.meUrlPrefix + trimmed, window, {}))
+            if let pathFull = json?["path_full"] as? String, let link = MiniAppBridgeRules.telegramLink(pathFull: pathFull, meUrlPrefix: context.meUrlPrefix) {
+                AppActions.perform(.browserOpenTelegramLink, context, (link, window, {}))
             }
-        case "web_app_setup_back_button":
-            if let isVisible = json?["is_visible"] as? Bool { isBackButton = isVisible }
-        case "web_app_setup_settings_button":
-            if let isVisible = json?["is_visible"] as? Bool { updateState { $0.hasSettings = isVisible } }
+        case "web_app_setup_back_button": if let next = MiniAppChromeRules.nextBackButton(json, current: isBackButton) { isBackButton = next }
+        case "web_app_setup_settings_button": updateStateIfChanged { MiniAppChromeRules.applySettingsButton(json, to: &$0) }
         case "web_app_open_invoice":
             if let slug = json?["slug"] as? String {
                 let origin = analyticsContext ?? Analytics.shared.unresolvedContext()
                 invoiceAction.open(context: context, slug: slug, window: window, analyticsContext: origin, canPresent: { [weak self] in
                     self?.window === window
                 }, completion: { [weak self] status in
-                    self?.sendEvent(name: "invoice_closed", payload: ["slug": slug, "status": status])
+                    self?.sendEvent(MiniAppEventReply.invoiceClosed(slug: slug, status: status))
                 })
             }
-        case "web_app_set_background_color":
-            if let colorValue = json?["color"] as? String, let color = WebAppColorHex.parse(colorValue) {
-                updateState { $0.backgroundColor = color }
-            }
-        case "web_app_set_header_color":
-            if let colorKey = json?["color_key"] as? String, ["bg_color", "secondary_bg_color"].contains(colorKey) {
-                updateState { $0.headerColorKey = colorKey; $0.headerColor = nil }
-            } else if let color = json?["color"] as? String {
-                updateState { $0.headerColor = WebAppColorHex.parse(color); $0.headerColorKey = nil }
-            }
-        case "web_app_set_bottom_bar_color":
-            if let colorValue = json?["color"] as? String, let color = WebAppColorHex.parse(colorValue) {
-                updateState { $0.bottomBarColor = color }
-            }
+        case "web_app_set_background_color": updateStateIfChanged { MiniAppChromeRules.applyBackgroundColor(json, to: &$0, parseColor: WebAppColorHex.parse) }
+        case "web_app_set_header_color": updateStateIfChanged { MiniAppChromeRules.applyHeaderColor(json, to: &$0, parseColor: WebAppColorHex.parse) }
+        case "web_app_set_bottom_bar_color": updateStateIfChanged { MiniAppChromeRules.applyBottomBarColor(json, to: &$0, parseColor: WebAppColorHex.parse) }
         case "web_app_request_write_access": requestWriteAccess()
         case "web_app_request_phone": shareAccountContact()
-        case "web_app_invoke_custom_method":
-            if let json, let requestId = json["req_id"] as? String, let method = json["method"] as? String, let params = json["params"] {
-                let paramsString = (params as? String)
-                    ?? (try? JSONSerialization.data(withJSONObject: params, options: [])).flatMap { String(data: $0, encoding: .utf8) }
-                    ?? "{}"
-                invokeCustomMethod(requestId: requestId, method: method, params: paramsString)
-            }
+        case "web_app_invoke_custom_method": if let call = MiniAppBridgeRules.customMethod(payload: json) { invokeCustomMethod(call) }
         case "web_app_biometry_get_info":
             if let biometryState { sendBiometricInfo(biometryState: biometryState) }
         case "web_app_biometry_request_access":
@@ -774,33 +749,35 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 self.sendBiometricInfo(biometryState: biometryState)
             }
         case "web_app_biometry_update_token":
-            guard let botPeer = requestData?.bot, let token = json?["token"] as? String else { return }
-            guard biometryState?.accessGranted == true, let operation = biometryOperation.begin() else {
-                sendEvent(name: "biometry_token_updated", data: "{status: \"failed\"}")
-                return
-            }
-            let accountId = context.peerId.toInt64(), botId = botPeer.id.toInt64(), store = biometryTokenStore, biometryOperation = self.biometryOperation
-            DispatchQueue.global().async { [weak self] in
-                let result = Result { try store.set(token.isEmpty ? nil : Data(token.utf8), accountId: accountId, botId: botId, accessGranted: true, isCurrent: { biometryOperation.isCurrent(operation) }) }
-                DispatchQueue.main.async {
-                    guard let self, self.biometryOperation.finish(operation), self.canSendSensitiveResponse, var state = self.biometryState, state.accessGranted else { return }
-                    let succeeded: Bool = if case .success = result { true } else { false }
-                    if succeeded { state.opaqueToken = token.isEmpty ? nil : .init(publicKey: Data(), data: Data()) }
-                    let status = succeeded ? (token.isEmpty ? "removed" : "updated") : "failed"
-                    self.sendEvent(name: "biometry_token_updated", data: "{status: \"\(status)\"}")
-                    self.sendBiometricInfo(biometryState: state)
+            switch MiniAppBridgeRules.biometryTokenUpdate(payload: json) {
+            case .ignore: return
+            case .invalid: sendEvent(MiniAppEventReply.biometryTokenUpdated(status: "failed")); return
+            case let .update(token):
+                guard let botPeer = requestData?.bot, biometryState?.accessGranted == true, let operation = biometryOperation.begin() else {
+                    sendEvent(MiniAppEventReply.biometryTokenUpdated(status: "failed")); return
+                }
+                let accountId = context.peerId.toInt64(), botId = botPeer.id.toInt64(), store = biometryTokenStore, biometryOperation = self.biometryOperation
+                DispatchQueue.global().async { [weak self] in
+                    let result = Result { try store.set(token.isEmpty ? nil : Data(token.utf8), accountId: accountId, botId: botId, accessGranted: true, isCurrent: { biometryOperation.isCurrent(operation) }) }
+                    DispatchQueue.main.async {
+                        guard let self, self.biometryOperation.finish(operation), self.canSendSensitiveResponse, var state = self.biometryState, state.accessGranted else { return }
+                        let succeeded: Bool = if case .success = result { true } else { false }
+                        if succeeded { state.opaqueToken = token.isEmpty ? nil : .init(publicKey: Data(), data: Data()) }
+                        let status = succeeded ? (token.isEmpty ? "removed" : "updated") : "failed"
+                        self.sendEvent(MiniAppEventReply.biometryTokenUpdated(status: status))
+                        self.sendBiometricInfo(biometryState: state)
+                    }
                 }
             }
         case "web_app_biometry_request_auth":
             guard let botPeer = requestData?.bot, biometryState?.accessGranted == true, let operation = biometryOperation.begin() else {
-                sendEvent(name: "biometry_auth_requested", data: "{status: \"failed\"}")
+                sendEvent(MiniAppEventReply.biometryAuthRequested(status: "failed"))
                 return
             }
             authenticateBiometricToken(bot: botPeer, operation: operation)
         case "web_app_share_to_story":
-            if let mediaUrl = json?["media_url"] as? String {
-                let text = json?["text"] as? String
-                let transfer = pendingToast(webAppMediaData(url: mediaUrl), for: window)
+            if let share = MiniAppBridgeRules.shareToStory(payload: json) {
+                let transfer = pendingToast(webAppMediaData(url: share.mediaUrl), for: window)
                 |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
                 |> map { data -> (Data, Bool)? in
                     guard let data else { return nil }
@@ -817,20 +794,24 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     let tempFile = TempBox.shared.tempFile(fileName: isImage ? "image.png" : "image.mp4")
                     if (try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic)) != nil,
                        let botPeer = self.bot, let window = self.window {
-                        AppActions.perform(.browserUploadStory, context, (tempFile.path, botPeer, text, window))
+                        AppActions.perform(.browserUploadStory, context, (tempFile.path, botPeer, share.text, window))
                     }
                 })
             }
         case "web_app_set_emoji_status": setEmojiStatus(json)
         case "web_app_request_emoji_status_access": requestEmojiStatusAccess()
         case "web_app_request_file_download":
-            if let json, let url = json["url"] as? String, let fileName = json["file_name"] as? String, let bot {
+            switch MiniAppBridgeRules.downloadRequest(payload: json) {
+            case .ignore: break
+            case .reject: sendEvent(MiniAppEventReply.fileDownloadRequested(status: "cancelled"))
+            case let .download(url, fileName, kind):
+                guard let bot else { sendEvent(MiniAppEventReply.fileDownloadRequested(status: "cancelled")); break }
                 if LockdownMode.effectiveRule(for: .riskyFiles) == .allow, #available(macOS 10.15, *) {
                     _ = (FileDownload.getFileSize(url: url) |> deliverOnMainQueue).start(next: { [weak self] fileSize in
-                        self?.downloadFile(url: url, fileName: fileName, fileSize: webAppDownloadSizeText(fileSize), bot: bot, window: window)
+                        self?.downloadFile(url: url, fileName: fileName, fileSize: webAppDownloadSizeText(fileSize), kind: kind, bot: bot, window: window)
                     })
                 } else {
-                    downloadFile(url: url, fileName: fileName, fileSize: "", bot: bot, window: window)
+                    downloadFile(url: url, fileName: fileName, fileSize: "", kind: kind, bot: bot, window: window)
                 }
             }
         case "web_app_send_prepared_message":
@@ -839,7 +820,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 preparedShareAction.open(context: context, bot: bot, id: id, window: window, analyticsContext: origin, canPresent: { [weak self] in
                     self?.window === window
                 }, completion: { [weak self] failure in
-                    if let failure { self?.sendEvent(name: "prepared_message_failed", payload: ["error": failure.rawValue]) }
+                    if let failure { self?.sendEvent(MiniAppEventReply.preparedMessageFailed(error: failure)) }
                     else { self?.sendEvent(name: "prepared_message_sent", data: nil) }
                 })
             }
@@ -850,7 +831,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 window.toggleFullScreen(nil)
             }
         case "web_app_exit_fullscreen": if window.isFullScreen { window.toggleFullScreen(nil) }
-        case "web_app_request_safe_area", "web_app_request_content_safe_area": updateSafeInsets()
+        case "web_app_request_safe_area": updateSafeArea()
+        case "web_app_request_content_safe_area": updateContentSafeArea()
         case "web_app_request_location": requestLocation()
         case "web_app_check_location": checkLocation()
         case "web_app_open_location_settings": openLocationSettings()
@@ -860,24 +842,12 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case "web_app_secure_storage_save_key": handleStorage(.secure, operation: .save, payload: json)
         case "web_app_secure_storage_get_key": handleStorage(.secure, operation: .get, payload: json)
         case "web_app_secure_storage_clear": handleStorage(.secure, operation: .clear, payload: json)
-        case "web_app_secure_storage_restore_key":
-            if let json, let requestId = json["req_id"] as? String, let botId = bot?.id, let key = json["key"] as? String {
-                _ = (WebAppSecureStorage.checkRestoreAvailability(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] storedKeys in
-                    guard let self else { return }
-                    if storedKeys.isEmpty {
-                        self.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "RESTORE_UNAVAILABLE"])
-                    } else {
-                        self.openSecureBotStorageTransfer(requestId: requestId, key: key, storedKeys: storedKeys)
-                    }
-                }, error: { [weak self] error in
-                    let errorValue = error == .storageNotEmpty ? "STORAGE_NOT_EMPTY" : "UNKNOWN_ERROR"
-                    self?.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": errorValue])
-                })
-            }
+        case "web_app_secure_storage_restore_key": handleStorage(.secure, operation: .restore, payload: json)
         case "web_app_request_theme": sendThemeChangedEvent()
         case "web_app_verify_age":
-            if let json, let passed = json["passed"] as? Bool, let age = json["age"] as? Double, bot?.addressName == context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "") {
-                let verified = passed && context.appConfiguration.getGeneralValue("verify_age_min", orElse: 18) <= Int32(age)
+            let configuredBot = context.appConfiguration.getStringValue("verify_age_bot_username", orElse: "")
+            let minimumAge = context.appConfiguration.getGeneralValue("verify_age_min", orElse: 18)
+            if let verified = MiniAppBridgeRules.verifyAge(payload: json, minimumAge: minimumAge, isVerifyAgeBot: MiniAppBridgeRules.isVerifyAgeBot(botUsername: bot?.addressName, configuredUsername: configuredBot)) {
                 LoomAppUI.toast(verified ? L.verifyAge.alertPassedInfo : L.verifyAge.alertFailedInfo, title: verified ? L.verifyAge.alertPassedHeader : L.verifyAge.alertFailedHeader, for: context.hostWindow)
                 FastSettings.lastAgeVerification = Date().timeIntervalSince1970
                 guard verified else { break }
@@ -891,13 +861,13 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     guard let self else { return }
                     if case let .requestPeer(peerType, buttonId, maxQuantity) = button.action {
                         LoomPeerPicker.selectSpecificPeerForWebView(context: context, peerType: peerType, botPeerId: botPeerId, requestId: requestId, buttonId: buttonId, maxQuantity: maxQuantity, window: self.window ?? context.hostWindow, completion: { [weak self] success in
-                            self?.sendEvent(name: success ? "requested_chat_sent" : "requested_chat_failed", payload: ["req_id": requestId])
+                            self?.sendEvent(MiniAppEventReply.requestedChat(requestId: requestId, sent: success))
                         })
                     } else {
-                        self.sendEvent(name: "requested_chat_failed", payload: ["req_id": requestId])
+                        self.sendEvent(MiniAppEventReply.requestedChat(requestId: requestId, sent: false))
                     }
                 }, error: { [weak self] _ in
-                    self?.sendEvent(name: "requested_chat_failed", payload: ["req_id": requestId])
+                    self?.sendEvent(MiniAppEventReply.requestedChat(requestId: requestId, sent: false))
                 })
             }
         default: answerUnsupported(eventName)
@@ -905,75 +875,53 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func updateBottomButton(_ priority: WebpageModalState.ButtonState.Priority, payload: [String: Any]?) {
-        defer { updateSize() }
-        guard let payload, let isVisible = payload["is_visible"] as? Bool else { return }
-        let state = WebpageModalState.ButtonState(
-            priority: priority,
-            text: payload["text"] as? String,
-            backgroundColor: (payload["color"] as? String).flatMap(WebAppColorHex.parse),
-            textColor: (payload["text_color"] as? String).flatMap(WebAppColorHex.parse),
-            isVisible: isVisible,
-            isLoading: payload["is_progress_visible"] as? Bool ?? false,
-            isShining: payload["has_shine_effect"] as? Bool ?? false,
-            position: priority == .secondary ? (payload["position"] as? String).flatMap(WebpageModalState.ButtonState.Position.init(rawValue:)) : nil
-        )
-        updateState { if priority == .main { $0.main = state } else { $0.secondary = state } }
+        var applied = false
+        updateStateIfChanged { applied = MiniAppChromeRules.applyBottomButton(priority, payload: payload, to: &$0, parseColor: WebAppColorHex.parse); return applied }
+        if applied { updateSize() }
     }
 
-    private enum StorageKind: String {
-        case device, secure
-        func event(_ name: String) -> String { "\(rawValue)_storage_\(name)" }
-    }
-
-    private enum StorageOperation { case save, get, clear }
-
-    private enum StorageFailure: String, Error {
-        case unknown = "UNKNOWN_ERROR", quota = "QUOTA_EXCEEDED", key = "KEY_INVALID", value = "VALUE_INVALID"
-        init(_ error: WebAppSecureStorage.Error) {
-            switch error {
-            case .quotaExceeded: self = .quota
-            case .keyInvalid: self = .key
-            case .valueInvalid: self = .value
-            default: self = .unknown
-            }
+    private static func storageFailure(_ error: WebAppSecureStorage.Error) -> MiniAppStorageFailure {
+        switch error {
+        case .quotaExceeded: return .quota
+        case .keyInvalid: return .key
+        case .valueInvalid: return .value
+        case .storageNotEmpty: return .storageNotEmpty
+        default: return .unknown
         }
     }
 
-    private func handleStorage(_ kind: StorageKind, operation: StorageOperation, payload: [String: Any]?) {
-        guard let payload, let requestId = payload["req_id"] as? String, let botId = bot?.id else { return }
-        if operation == .clear { clearStorage(kind, botId: botId, requestId: requestId); return }
-        guard let key = payload["key"] as? String else { sendStorageFailure(kind, requestId: requestId, error: .key); return }
-        if operation == .get { getStorageValue(kind, botId: botId, requestId: requestId, key: key); return }
-        let value: String?
-        switch payload["value"] {
-        case let string as String: value = string
-        case is NSNull: value = nil
-        default: sendStorageFailure(kind, requestId: requestId, error: .value); return
+    private func handleStorage(_ kind: MiniAppStorageKind, operation: MiniAppStorageOperation, payload: [String: Any]?) {
+        switch MiniAppBridgeRules.storageRequest(kind: kind, operation: operation, payload: payload, hasBot: bot != nil) {
+        case .ignore: return
+        case let .fail(requestId, error): sendStorageFailure(kind, requestId: requestId, error: error)
+        case let .clear(requestId): if let botId = bot?.id { clearStorage(kind, botId: botId, requestId: requestId) }
+        case let .get(requestId, key): if let botId = bot?.id { getStorageValue(kind, botId: botId, requestId: requestId, key: key) }
+        case let .save(requestId, key, value): if let botId = bot?.id { saveStorageValue(kind, botId: botId, requestId: requestId, key: key, value: value) }
+        case let .restore(requestId, key): if let botId = bot?.id { restoreStorageValue(botId: botId, requestId: requestId, key: key) }
         }
-        saveStorageValue(kind, botId: botId, requestId: requestId, key: key, value: value)
     }
 
-    private func sendStorageFailure(_ kind: StorageKind, requestId: String, error: StorageFailure) {
-        sendEvent(name: kind.event("failed"), payload: ["req_id": requestId, "error": error.rawValue])
+    private func sendStorageFailure(_ kind: MiniAppStorageKind, requestId: String, error: MiniAppStorageFailure) {
+        sendEvent(MiniAppEventReply.storageFailed(kind: kind, requestId: requestId, error: error))
     }
 
-    private func saveStorageValue(_ kind: StorageKind, botId: PeerId, requestId: String, key: String, value: String?) {
-        let signal: Signal<Never, StorageFailure> = switch kind {
+    private func saveStorageValue(_ kind: MiniAppStorageKind, botId: PeerId, requestId: String, key: String, value: String?) {
+        let signal: Signal<Never, MiniAppStorageFailure> = switch kind {
         case .device:
             services.write(botId, key, value) |> mapError { if case .quotaExceeded = $0 { return .quota }; return .unknown }
         case .secure:
-            WebAppSecureStorage.setValue(account: .init(context), botId: botId, key: key, value: value) |> mapError(StorageFailure.init)
+            WebAppSecureStorage.setValue(account: .init(context), botId: botId, key: key, value: value) |> mapError(Self.storageFailure)
         }
         _ = (signal |> deliverOnMainQueue).start(error: { [weak self] in
             self?.sendStorageFailure(kind, requestId: requestId, error: $0)
         }, completed: { [weak self] in
-            self?.sendEvent(name: kind.event("key_saved"), payload: ["req_id": requestId])
+            self?.sendEvent(MiniAppEventReply.storageKeySaved(kind: kind, requestId: requestId))
         })
     }
 
-    private func getStorageValue(_ kind: StorageKind, botId: PeerId, requestId: String, key: String) {
+    private func getStorageValue(_ kind: MiniAppStorageKind, botId: PeerId, requestId: String, key: String) {
         let next: (String?) -> Void = { [weak self] value in
-            self?.sendEvent(name: kind.event("key_received"), payload: ["req_id": requestId, "value": value ?? NSNull()])
+            self?.sendEvent(MiniAppEventReply.storageKeyReceived(kind: kind, requestId: requestId, value: value))
         }
         switch kind {
         case .device:
@@ -981,30 +929,42 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         case .secure:
             _ = (WebAppSecureStorage.getValue(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: next, error: { [weak self] error in
                 if case .canRestore = error {
-                    self?.sendEvent(name: kind.event("key_received"), payload: ["req_id": requestId, "value": NSNull(), "canRestore": true])
+                    self?.sendEvent(MiniAppEventReply.storageKeyReceived(kind: kind, requestId: requestId, value: nil, canRestore: true))
                 } else {
-                    self?.sendStorageFailure(kind, requestId: requestId, error: .unknown)
+                    self?.sendStorageFailure(kind, requestId: requestId, error: Self.storageFailure(error))
                 }
             })
         }
     }
 
-    private func clearStorage(_ kind: StorageKind, botId: PeerId, requestId: String) {
-        let completed: () -> Void = { [weak self] in self?.sendEvent(name: kind.event("cleared"), payload: ["req_id": requestId]) }
+    private func restoreStorageValue(botId: PeerId, requestId: String, key: String) {
+        _ = (WebAppSecureStorage.checkRestoreAvailability(account: .init(context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] storedKeys in
+            guard let self else { return }
+            if storedKeys.isEmpty {
+                self.sendStorageFailure(.secure, requestId: requestId, error: .restoreUnavailable)
+            } else {
+                self.openSecureBotStorageTransfer(requestId: requestId, key: key, storedKeys: storedKeys)
+            }
+        }, error: { [weak self] error in
+            self?.sendStorageFailure(.secure, requestId: requestId, error: Self.storageFailure(error))
+        })
+    }
+
+    private func clearStorage(_ kind: MiniAppStorageKind, botId: PeerId, requestId: String) {
+        let completed: () -> Void = { [weak self] in self?.sendEvent(MiniAppEventReply.storageCleared(kind: kind, requestId: requestId)) }
         switch kind {
         case .device:
             _ = (services.clear(botId) |> deliverOnMainQueue).start(completed: completed)
         case .secure:
-            _ = (WebAppSecureStorage.clearStorage(account: .init(context), botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
-                self?.sendStorageFailure(kind, requestId: requestId, error: .unknown)
+            _ = (WebAppSecureStorage.clearStorage(account: .init(context), botId: botId) |> deliverOnMainQueue).start(error: { [weak self] in
+                self?.sendStorageFailure(kind, requestId: requestId, error: Self.storageFailure($0))
             }, completed: completed)
         }
     }
 
     private func sendClipboardTextEvent(requestId: String, fillData: Bool) {
-        var dict: [String: Any] = ["req_id": requestId]
-        if fillData { dict["data"] = Platform.current.pasteboard.string(forType: .string) ?? "" }
-        sendEvent(name: "clipboard_text_received", data: JSON(dictionary: dict)?.string)
+        let text = fillData ? (Platform.current.pasteboard.string(forType: .string) ?? "") : nil
+        sendEvent(MiniAppEventReply.clipboardTextReceived(requestId: requestId, text: text))
     }
 
     private func openSecureBotStorageTransfer(requestId: String, key: String, storedKeys: [WebAppSecureStorage.ExistingKey]) {
@@ -1013,18 +973,18 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         let completion: (String?) -> Void = { [weak self] uuid in
             guard let self, self.canSendSensitiveResponse else { return }
             guard let uuid else {
-                self.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "RESTORE_CANCELLED"])
+                self.sendStorageFailure(.secure, requestId: requestId, error: .restoreCancelled)
                 return
             }
             _ = (WebAppSecureStorage.transferAllValues(account: .init(self.context), fromUuid: uuid, botId: botId) |> deliverOnMainQueue).start(error: { [weak self] _ in
-                self?.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "UNKNOWN_ERROR"])
+                self?.sendStorageFailure(.secure, requestId: requestId, error: .unknown)
             }, completed: { [weak self] in
                 guard let self else { return }
                 _ = (WebAppSecureStorage.getValue(account: .init(self.context), botId: botId, key: key) |> deliverOnMainQueue).start(next: { [weak self] value in
-                    self?.sendEvent(name: "secure_storage_key_restored", payload: ["req_id": requestId, "value": value ?? NSNull()])
+                    self?.sendEvent(MiniAppEventReply.storageKeyRestored(requestId: requestId, value: value))
                     self?.notice("dataTransferred")
                 }, error: { [weak self] _ in
-                    self?.sendEvent(name: "secure_storage_failed", payload: ["req_id": requestId, "error": "UNKNOWN_ERROR"])
+                    self?.sendStorageFailure(.secure, requestId: requestId, error: .unknown)
                 })
             })
         }
@@ -1038,11 +998,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func sendThemeChangedEvent() {
-        let pairs = generateWebAppThemeParams(theme).compactMap { key, value -> String? in
-            guard let value = value as? Int32 else { return nil }
-            return "\"\(key)\": \"\(WebAppColorHex.rgb(UInt32(bitPattern: value)).uppercased())\""
-        }
-        sendEvent(name: "theme_changed", data: "{theme_params: {\(pairs.joined(separator: ", "))}}")
+        let hexParams = generateWebAppThemeParams(theme).compactMapValues { ($0 as? Int32).map { WebAppColorHex.rgb(UInt32(bitPattern: $0)).uppercased() } }
+        sendEvent(MiniAppEventReply.themeChanged(hexParams: hexParams))
     }
 
     private func setEmojiStatus(_ data: [String: Any]?) {
@@ -1050,26 +1007,25 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         let parameters: BrowserEmojiStatusAction.Parameters
         switch BrowserEmojiStatusAction.parse(data, timestamp: context.timestamp) {
         case let .success(value): parameters = value
-        case let .failure(error): sendEvent(name: "emoji_status_failed", payload: ["error": error.rawValue]); return
+        case let .failure(error): sendEvent(MiniAppEventReply.emojiStatusFailed(error: error)); return
         }
-        guard let bot, let window else { sendEvent(name: "emoji_status_failed", payload: ["error": "UNKNOWN_ERROR"]); return }
+        guard let bot, let window else { sendEvent(MiniAppEventReply.emojiStatusFailed(error: .unknownError)); return }
         emojiStatusAction.open(context: context, bot: bot, parameters: parameters, window: window, canPresent: makeCanPresent(botId: bot.id, window: window), completion: { [weak self] error in
-            if let error { self?.sendEvent(name: "emoji_status_failed", payload: ["error": error.rawValue]) }
+            if let error { self?.sendEvent(MiniAppEventReply.emojiStatusFailed(error: error)) }
             else { self?.sendEvent(name: "emoji_status_set", data: nil) }
         })
     }
 
     private func requestEmojiStatusAccess() {
         guard acceptsLocationRequests, hasRecentUserTouch else { return }
-        guard let bot, let window else { sendEvent(name: "emoji_status_access_requested", payload: ["status": "cancelled"]); return }
+        guard let bot, let window else { sendEvent(MiniAppEventReply.emojiStatusAccessRequested(status: "cancelled")); return }
         emojiPermissionAction.open(context: context, bot: bot, window: window, canPresent: makeCanPresent(botId: bot.id, window: window), completion: { [weak self] status in
-            self?.sendEvent(name: "emoji_status_access_requested", payload: ["status": status])
+            self?.sendEvent(MiniAppEventReply.emojiStatusAccessRequested(status: status))
         })
     }
 
     private func openLocationSettings() {
-        guard acceptsLocationRequests, let botId = bot?.id, hasRecentUserTouch else { return }
-        lastTouchTimestamp = nil
+        guard acceptsLocationRequests, let botId = bot?.id, userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime) else { return }
         context.openProfile(botId)
         (context.hostWindow as? PageWindow)?.makeKeyAndOrderFront(nil)
     }
@@ -1079,13 +1035,13 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         locationAction.check(context: context, botId: botId, canPresent: { [weak self] in
             self?.acceptsLocationRequests == true && self?.bot?.id == botId
         }, completion: { [weak self] data in
-            self?.sendEvent(name: "location_checked", data: JSON(dictionary: data)?.string)
+            self?.sendEvent(name: "location_checked", data: MiniAppEventReply.encodeObject(data))
         })
     }
 
     private func requestLocation() {
         guard acceptsLocationRequests else { return }
-        guard let bot, let window else { sendEvent(name: "location_requested", payload: ["available": false]); return }
+        guard let bot, let window else { sendEvent(name: "location_requested", data: MiniAppEventReply.encodeObject(["available": false])); return }
         locationAction.open(context: context, bot: bot, window: window, canPresent: makeCanPresent(botId: bot.id, window: window), completion: { [weak self, weak window] data, error in
             guard let self, window != nil else { return }
             if let error {
@@ -1095,23 +1051,21 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 default: self.notice("locationDisabled")
                 }
             }
-            self.sendEvent(name: "location_requested", data: JSON(dictionary: data)?.string)
+            self.sendEvent(name: "location_requested", data: MiniAppEventReply.encodeObject(data))
         })
     }
 
-    private func downloadFile(url: String, fileName: String, fileSize: String, bot: Peer, window: PageWindow) {
-        let name = fileName.lowercased()
-        let (title, downloadKind): (String, String)
-        if [".jpg", ".png", ".gif", ".tiff"].contains(where: name.hasSuffix) {
-            (title, downloadKind) = (L.webapp.documentDownloadPhotoTitle, "webPhoto")
-        } else if [".mp4", ".mov"].contains(where: name.hasSuffix) {
-            (title, downloadKind) = (L.webapp.documentDownloadVideoTitle, "webVideo")
-        } else {
-            (title, downloadKind) = (L.webapp.documentDownload, "webPhoto")
+    private func downloadFile(url: String, fileName: String, fileSize: String, kind: MiniAppDownloadKind, bot: Peer, window: PageWindow) {
+        let title: String
+        switch kind {
+        case .photo: title = L.webapp.documentDownloadPhotoTitle
+        case .video: title = L.webapp.documentDownloadVideoTitle
+        case .file: title = L.webapp.documentDownload
         }
+        let downloadKind = kind.savedNoticeKind
         let context = self.context
         let cancelDownload: () -> Void = { [weak self] in
-            self?.sendEvent(name: "file_download_requested", data: "{status: \"cancelled\"}")
+            self?.sendEvent(MiniAppEventReply.fileDownloadRequested(status: "cancelled"))
         }
         let performDownload: () -> Void = { [weak self, window] in
             guard let self else { return }
@@ -1120,7 +1074,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 self.notice("blockedDownloads")
                 return
             }
-            self.sendEvent(name: "file_download_requested", data: "{status: \"downloading\"}")
+            self.sendEvent(MiniAppEventReply.fileDownloadRequested(status: "downloading"))
             _ = pendingToast(webAppMediaData(url: url), for: window).startStandalone(next: { [weak self, weak window] data in
                 guard let self, let window else { return }
                 guard let data else {
@@ -1179,7 +1133,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         guard let data = requestData, let window else { return }
         let services = self.services
         let send: (Bool) -> Void = { [weak self] in
-            self?.sendEvent(name: "write_access_requested", data: $0 ? "{status: \"allowed\"}" : "{status: \"cancelled\"}")
+            self?.sendEvent(MiniAppEventReply.writeAccessRequested(allowed: $0))
         }
         _ = pendingToast(services.canSend(data.bot.id), for: window).start(next: { [weak self] result in
             if result {
@@ -1198,7 +1152,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         guard let botPeer = bot else { return }
         let services = self.services
         let send: (Bool) -> Void = { [weak self] in
-            self?.sendEvent(name: "phone_requested", data: $0 ? "{status: \"sent\"}" : "{status: \"cancelled\"}")
+            self?.sendEvent(MiniAppEventReply.phoneRequested(sent: $0))
         }
         let isBlocked = services.blocked(botPeer.id)
         |> deliverOnMainQueue
@@ -1242,7 +1196,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                         guard let self else { return }
                         guard answer.ok else {
                             guard self.biometryOperation.finish(operation) else { return }
-                            self.sendEvent(name: "biometry_auth_requested", data: "{status: \"failed\"}")
+                            self.sendEvent(MiniAppEventReply.biometryAuthRequested(status: "failed"))
                             return
                         }
                         guard self.biometryOperation.isCurrent(operation), self.canSendSensitiveResponse, self.biometryState?.accessGranted == true else {
@@ -1254,14 +1208,14 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     return
                 }
                 guard self.biometryOperation.finish(operation) else { return }
-                let data: JSON
+                let reply: MiniAppAnswer.Event
                 if case let .success(value?) = result, let token = String(data: value, encoding: .utf8) {
-                    data = ["status": "authorized", "token": token]
+                    reply = MiniAppEventReply.biometryAuthRequested(status: "authorized", token: token)
                     state.opaqueToken = .init(publicKey: Data(), data: Data())
                 } else {
-                    data = ["status": "failed"]
+                    reply = MiniAppEventReply.biometryAuthRequested(status: "failed")
                 }
-                self.sendEvent(name: "biometry_auth_requested", data: data.string)
+                self.sendEvent(reply)
                 self.sendBiometricInfo(biometryState: state)
             }
         }
@@ -1273,73 +1227,49 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         let tokenSaved = requestData.map {
             biometryTokenStore.tokenSaved(accountId: context.peerId.toInt64(), botId: $0.bot.id.toInt64(), legacyOwner: biometryState.opaqueToken != nil)
         } ?? false
-        if self.biometryState != biometryState, let bot = requestData?.bot {
-            services.setBiometry(bot.id, biometryState)
-        }
+        if self.biometryState != biometryState, let bot = requestData?.bot { services.setBiometry(bot.id, biometryState) }
         self.biometryState = biometryState
-        if let uuid = FastSettings.defaultUUID()?.uuidString {
-            sendEvent(name: "biometry_info_received", data: "{available: \(available), type:\"\(type)\", access_requested:\(biometryState.accessRequested), access_granted:\(biometryState.accessGranted), token_saved:\(tokenSaved), device_id:\"\(uuid)\"}")
-        }
+        sendEvent(MiniAppEventReply.biometryInfo(available: available, type: type, accessRequested: biometryState.accessRequested, accessGranted: biometryState.accessGranted, tokenSaved: tokenSaved, deviceId: FastSettings.defaultUUID()?.uuidString))
     }
 
-    private func invokeCustomMethod(requestId: String, method: String, params: String) {
-        guard let peerId = bot?.id else { return }
-        _ = (services.invoke(peerId, method, params) |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self else { return }
-            let parsed = result.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) } ?? [:]
-            guard let jsonData = try? JSONSerialization.data(withJSONObject: ["req_id": requestId, "result": parsed]),
-                  let jsonString = String(data: jsonData, encoding: .utf8) else { return }
-            self.sendEvent(name: "custom_method_invoked", data: jsonString)
+    private func invokeCustomMethod(_ call: MiniAppCustomMethod) {
+        guard let peerId = bot?.id else { sendEvent(MiniAppEventReply.customMethodFailed(requestId: call.requestId)); return }
+        _ = (services.invoke(peerId, call.method, call.params) |> deliverOnMainQueue).start(next: { [weak self] result in
+            self?.sendEvent(MiniAppEventReply.customMethodInvoked(requestId: call.requestId, resultJSON: result))
         }, error: { [weak self] _ in
-            self?.sendEvent(name: "custom_method_invoked", payload: ["req_id": requestId, "error": "UNKNOWN_ERROR"])
+            self?.sendEvent(MiniAppEventReply.customMethodFailed(requestId: call.requestId))
         })
     }
 
     private func webAppReady() {
-        inProgress = false
-        sendThemeChangedEvent()
-        publishViewState()
+        inProgress = false; sendThemeChangedEvent(); publishViewState()
     }
 
-    private func updateSafeInsets() {
-        let isFullscreen = window?.isFullScreen ?? false
-        sendEvent(name: "safe_area_changed", data: "{top:\(isFullscreen ? 60 : 0), bottom:0.0, left:0.0, right:0.0}")
-    }
-
+    private func updateSafeArea() { sendEvent(MiniAppEventReply.safeAreaChanged(top: window?.isFullScreen == true ? 60 : 0)) }
+    private func updateContentSafeArea() { sendEvent(MiniAppEventReply.contentSafeAreaChanged(top: 0)) }
     private func updateSize() { sendEvent(name: "viewport_changed", data: nil) }
 
     private func updateVisibility() {
         guard let event = visibility.update(hasWindow: observedWindow != nil, isMinimized: windowWatch.state.isMinimized) else { return }
-        sendEvent(name: event.name, data: event.data)
+        sendEvent(event)
     }
 
     private func answerUnsupported(_ request: String) {
         guard let event = MiniAppAnswer.unsupported(request) else { return }
-        sendEvent(name: event.name, data: event.data)
+        sendEvent(event)
     }
 
     private func showPopup(_ json: [String: Any], in window: PageWindow) {
-        var entries: [Value] = []
-        for button in json["buttons"] as? [[String: Any]] ?? [] {
-            let kind = (button["type"] as? String) ?? "default"
-            var fields: [String: Value] = ["type": .string(kind)]
-            switch kind {
-            case "default", "destructive": fields["title"] = .string(button["text"] as? String ?? "")
-            case "ok", "close", "cancel": break
-            default: continue
-            }
-            if let id = button["id"] as? String { fields["id"] = .string(id) }
-            entries.append(.record(fields))
-            if entries.count == 3 { break }
+        guard let popup = MiniAppBridgeRules.popup(payload: json, defaultTitle: appName) else { return }
+        let entries: [Value] = popup.buttons.map { button in
+            var fields: [String: Value] = ["type": .string(button.kind.rawValue), "id": .string(button.id)]
+            if let title = button.title { fields["title"] = .string(title) }
+            return .record(fields)
         }
-        guard !entries.isEmpty else { return }
         let result = PlatformReply<String?>(fallback: nil) { [weak self] in self?.popupDidClose($0) }
         if let controller = LoomScreens.modal("webapp.popup", context: context, state: [
-            "title": .string((json["title"] as? String) ?? appName),
-            "popup": .record([
-                "message": .string((json["message"] as? String) ?? ""),
-                "buttons": .list(entries),
-            ]),
+            "title": .string(popup.title),
+            "popup": .record(["message": .string(popup.message), "buttons": .list(entries)]),
         ], onResult: { value in
             if case let .record(fields) = value { result(fields["id"]?.asString) }
         }, onClose: { result(nil) }) {
@@ -1347,12 +1277,8 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private func popupDidClose(_ id: String?) {
-        if let id { sendEvent(name: "popup_closed", payload: ["button_id": id]) }
-        else { sendEvent(name: "popup_closed", data: "{}") }
-    }
-
-    private func sendEvent(name: String, payload: JSON) { sendEvent(name: name, data: payload.string) }
+    private func popupDidClose(_ id: String?) { sendEvent(MiniAppEventReply.popupClosed(buttonId: id)) }
+    private func sendEvent(_ event: MiniAppAnswer.Event) { sendEvent(name: event.name, data: event.data) }
 
     func sendEvent(name: String, data: String?) {
         if !Thread.isMainThread {
@@ -1364,14 +1290,15 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
         webView?.run(script, completion: nil)
     }
 
-    func pressMainButton() { sendEvent(name: "main_button_pressed", data: nil) }
-    func pressSecondaryButton() { sendEvent(name: "secondary_button_pressed", data: nil) }
+    func pressMainButton() { if MiniAppChromeRules.canPress(stateValue.with { $0.main }) { sendEvent(name: "main_button_pressed", data: nil) } }
+    func pressSecondaryButton() { if MiniAppChromeRules.canPress(stateValue.with { $0.secondary }) { sendEvent(name: "secondary_button_pressed", data: nil) } }
+
     func backButtonPressed() { sendEvent(name: "back_button_pressed", data: nil) }
     func settingsPressed() { sendEvent(name: "settings_button_pressed", data: nil) }
     func toggleFullscreen() { window?.toggleFullScreen(nil) }
 
     func fullscreenChanged(_ isFullscreen: Bool) {
-        sendEvent(name: "fullscreen_changed", data: "{is_fullscreen: \(isFullscreen ? "true" : "false")}")
+        sendEvent(MiniAppEventReply.fullscreenChanged(isFullscreen))
         publishViewState()
     }
 
@@ -1390,20 +1317,6 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func menuPick(_ id: Value) {
         _ = screen?.handle("menuPicked", [id])
-    }
-
-    private func handleSendData(data string: String) {
-        if let data = string.data(using: .utf8),
-           let jsonArray = try? JSONSerialization.jsonObject(with: data, options: .allowFragments) as? [String: Any],
-           let payload = jsonArray["data"],
-           let requestData {
-            let resultString = (payload as? String)
-                ?? (try? JSONSerialization.data(withJSONObject: payload, options: .prettyPrinted)).flatMap { String(data: $0, encoding: .utf8) }
-            if let resultString {
-                services.send(requestData.bot.id, requestData.buttonText, resultString)
-            }
-        }
-        close()
     }
 
     func showDownloadedFile() {
@@ -1430,7 +1343,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func cancelPendingPageActions() {
         biometryOperation.cancel()
-        lastTouchTimestamp = nil
+        userGesture.reset()
         locationAction.reset()
         emojiPermissionAction.reset()
         emojiStatusAction.reset()
@@ -1454,18 +1367,14 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func agentInfo(id: Int) -> MiniAppAgentInfo {
         let state = stateValue.with { $0 }
-        let visibleText: (WebpageModalState.ButtonState?) -> String? = { button in
-            guard let button, button.isVisible, let text = button.text, !text.isEmpty else { return nil }
-            return text
-        }
-        return MiniAppAgentInfo(id: id, kind: "mini_app", title: state.title ?? title, url: webView?.url?.absoluteString ?? url, bot: bot?.addressName ?? bot?.displayTitle, mainButton: visibleText(state.main), secondaryButton: visibleText(state.secondary), hasBackButton: state.isBackButton, hasSettings: state.hasSettings, isFront: MiniAppAgentBridge.isFront(controller?.isLoaded() == true ? controller?.view : nil))
+        return MiniAppAgentInfo(id: id, kind: "mini_app", title: state.title ?? title, url: webView?.url?.absoluteString ?? url, bot: bot?.addressName ?? bot?.displayTitle, mainButton: MiniAppChromeRules.visibleButtonText(state.main), secondaryButton: MiniAppChromeRules.visibleButtonText(state.secondary), hasBackButton: state.isBackButton, hasSettings: state.hasSettings, isFront: MiniAppAgentBridge.isFront(controller?.isLoaded() == true ? controller?.view : nil))
     }
 
     func agentPress(_ control: MiniAppAgentControl) -> Bool {
         let state = stateValue.with { $0 }
         switch control {
-        case .main: guard state.main?.isVisible == true else { return false }; pressMainButton()
-        case .secondary: guard state.secondary?.isVisible == true else { return false }; pressSecondaryButton()
+        case .main: guard MiniAppChromeRules.canPress(state.main) else { return false }; pressMainButton()
+        case .secondary: guard MiniAppChromeRules.canPress(state.secondary) else { return false }; pressSecondaryButton()
         case .back: guard state.isBackButton else { return false }; backButtonPressed()
         case .settings: guard state.hasSettings else { return false }; settingsPressed()
         case .reload: reloadPage()

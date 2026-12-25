@@ -6,6 +6,7 @@ meta host = "ChatCompactRows.HostedReactionStrip"
 requires account
 
 import motion
+import reactionMotion from "./chat.reactions.motion.loom"
 import time
 import ui
 
@@ -87,23 +88,8 @@ func hoverScale(active) = compact && active && !reducedMotion ? 1.24 : 1
 func pressScale(item) = holding == item.key ? 1.5 : (pressed == item.key ? 0.8 : hoverScale(hovered == item.key))
 func pressDuration(item) = holding == item.key ? 0.8 : 0.2
 
-func spring(t, omega, damping) {
-    let factor = sqrt(1 - damping * damping)
-    let phase = omega * factor * t
-    return 1 - pow(2.718281828459045, -damping * omega * t) * (cos(phase) + damping / factor * sin(phase))
-}
-func pillAt(t, start) {
-    let diameter = 10 + (barHeight() - 10) * spring(t, 22, 0.8)
-    let y = start[1] + (barMidY() - start[1]) * spring(t, 17, 0.55)
-    let stretch = t < 0.1 ? 0 : spring(t - 0.1, 15, 0.72)
-    let left = start[0] - diameter / 2 + (barX() + barHeight() / 2 - start[0]) * stretch
-    return [left, y - diameter / 2, diameter + (barWidth() - barHeight()) * stretch, diameter]
-}
-func pulledTail(t, y, target) {
-    let pull = spring(t, 16, 0.6)
-    let d = 12 + 8 * min(1, pull)
-    return [target[0] + 10 - d / 2, y + (target[1] + 10 - y) * pull - d / 2, d, d]
-}
+func pillAt(t, start) = reactionMotion.pillAt(t, start[0], start[1], barX(), barMidY(), barWidth(), barHeight())
+func pulledTail(t, y, target) = reactionMotion.pulledTail(t, y, target[0] + 10, target[1] + 10, 20)
 let duration = 1.1
 let samples = map(range(67), i => i / 60)
 func firstCovered(frames, x) {
@@ -115,8 +101,8 @@ func openingFrame(t, start) {
     return ["time": t, "left": b[0], "right": b[0] + b[2], "y": b[1] + b[3] / 2, "w": b[2], "h": b[3]]
 }
 func pop(start) {
-    let alpha = map(samples, t => 1 - pow(1 - clamp((t - start) / 0.18, 0, 1), 3))
-    return ["opacity": alpha, "scale": map(alpha, a => 0.6 + 0.4 * a)]
+    let alpha = map(samples, t => reactionMotion.popAlpha(t, start))
+    return ["opacity": alpha, "scale": map(alpha, a => reactionMotion.popScale(a))]
 }
 func finishOpening() {
     if appearing {

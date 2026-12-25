@@ -29,7 +29,7 @@ public final class LoomPeerStatusBadge {
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.hitTestRegions = []
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         view.pointerTrackingRects = []
         #endif
         status.visibilityView = view as? PlatformHost

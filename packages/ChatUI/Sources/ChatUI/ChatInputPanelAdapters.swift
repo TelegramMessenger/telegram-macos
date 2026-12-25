@@ -16,7 +16,6 @@ import TelegramTheme
 import TelegramUtils
 
 private let installChatInputPanelHooksOnce: Void = {
-    ChatInputPanelBundle.overrideBundle = Bundle.module
     var hooks = ChatInputPanelHooks()
     hooks.contextQueryRange = { input, includeContext in
         textInputStateContextQueryRangeAndType(input, includeContext: includeContext)?.0

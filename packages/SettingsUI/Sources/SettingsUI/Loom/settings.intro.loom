@@ -1,0 +1,27 @@
+func blocks(description) = [
+    ["kind": "band"],
+    ["kind": "headline", "gap": 15],
+    ["kind": "text", "id": "description", "text": description, "color": "secondary", "size": 13, "top": 3, "bottom": 3],
+    ["kind": "gap", "gap": 20],
+    ["kind": "features"],
+    ["kind": "gap", "gap": 15],
+    ["kind": "footnote"],
+    ["kind": "gap", "gap": 20]
+]
+
+component Headline(text) {
+    VStack(spacing: 0, alignment: .center) {
+        Label(text: text, role: .largeTitle).textAlign(.center).frame(maxWidth: 300).padding(top: 3, bottom: 3).id("title")
+    }.fillWidth().pixelCenter()
+}
+
+component FeatureText(title, text) {
+    VStack(spacing: 4, alignment: .leading) {
+        Label(text: title, role: .headline)
+        Label(text: text, role: .secondary).markdown("medium").selectable()
+    }.grow()
+}
+
+component Footnote(text) {
+    Label(text: text, role: .caption).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
+}

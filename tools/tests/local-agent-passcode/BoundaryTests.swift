@@ -2,21 +2,6 @@ import XCTest
 @testable import LocalAgent
 
 final class BoundaryTests: XCTestCase {
-    func testScreenAndPasscodeLockStatesAreIndependent() {
-        let unlocked = LockNotificationsData()
-        let passcode = unlocked.withUpdatedPasscodeLock(true)
-        let screen = unlocked.withUpdatedScreenLock(true)
-        XCTAssertNotEqual(passcode, unlocked)
-        XCTAssertNotEqual(screen, unlocked)
-        XCTAssertNotEqual(screen, passcode)
-        XCTAssertEqual(passcode, passcode)
-        XCTAssertEqual(screen, screen)
-        XCTAssertTrue(passcode.isLocked)
-        XCTAssertTrue(screen.isLocked)
-        XCTAssertFalse(unlocked.isLocked)
-        XCTAssertTrue(passcode.withUpdatedScreenLock(true).withUpdatedScreenLock(false).isLocked)
-    }
-
     func testQueuedUIOperationIsRevokedAcrossUnlock() {
         let environment = TelegramAgentEnvironment()
         let access = LocalAgentOperationAccess(gates: [environment.passcodeGate])

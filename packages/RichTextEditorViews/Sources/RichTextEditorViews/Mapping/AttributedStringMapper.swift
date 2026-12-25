@@ -47,14 +47,14 @@ public struct AttributedStringMapper {
         }
         if let emoji = ca.emoji {
             let font = styleSheet.font(for: style, attributes: ca)
-            return [.font: font,
+            return [.font: font, .rtSpoiler: ca.spoiler,
                     .attachment: EmojiTextAttachment(ref: emoji, scale: emojiScale,
                                                      renderBoost: emojiRenderBoost(forFont: font)).attribute]
         }
         if let latex = ca.formula {
             let font = styleSheet.font(for: style, attributes: ca)
             let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
-            var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
+            var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex, .rtSpoiler: ca.spoiler]
             if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) {
                 dict[.attachment] = att.attribute
             }
@@ -89,10 +89,10 @@ public struct AttributedStringMapper {
             var ca = CharacterAttributes(); ca.button = att.button; return ca
         }
         if let att = EmojiTextAttachment.attribute(dict[.attachment]) {
-            var ca = CharacterAttributes(); ca.emoji = att.ref; return ca
+            var ca = CharacterAttributes(); ca.emoji = att.ref; ca.spoiler = dict[.rtSpoiler] as? Bool == true; return ca
         }
         if let latex = dict[.rtFormula] as? String {
-            var ca = CharacterAttributes(); ca.formula = latex; return ca
+            var ca = CharacterAttributes(); ca.formula = latex; ca.spoiler = dict[.rtSpoiler] as? Bool == true; return ca
         }
         var ca = CharacterAttributes()
         let isCode = (dict[.rtInlineCode] as? Bool) == true

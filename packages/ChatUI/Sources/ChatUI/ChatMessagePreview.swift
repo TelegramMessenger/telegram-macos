@@ -314,7 +314,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
             }
             return children
         }
-        #if os(macOS)
+        #if os(macOS) && !LOOM_PORTABLE
         view.hostAccessibilityHitTest = { [weak view] point, fallback in
             guard let view, let window = view.window else { return fallback() }
             guard Platform.accessibilityTreeEnabled, !view.isConcealed else { return nil }

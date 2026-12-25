@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 
 public struct CallPicture {
     public struct Planes {
@@ -31,11 +30,5 @@ public struct CallPicture {
         self.deviceTurns = deviceTurns
         self.isMirroredHorizontally = isMirroredHorizontally
         self.isMirroredVertically = isMirroredVertically
-    }
-
-    public var platformFrame: PlatformVideoFrame? {
-        guard case let .planes(planes) = pixels, let turn = PlatformVideoFrame.Turn(rawValue: UInt32(deviceTurns ?? turns)) else { return nil }
-        return PlatformVideoFrame(width: planes.width, height: planes.height, look: .init(matrix: .bt601, turn: turn), y: [UInt8](planes.y), u: [UInt8](planes.u), v: [UInt8](planes.v),
-                                  strideY: planes.strideY, strideU: planes.strideU, strideV: planes.strideV)
     }
 }

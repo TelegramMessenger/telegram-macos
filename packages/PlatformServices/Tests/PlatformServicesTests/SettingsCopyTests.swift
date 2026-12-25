@@ -3,6 +3,8 @@ import Foundation
 import XCTest
 #if canImport(Glibc)
 import Glibc
+#elseif os(Windows)
+import WinSDK
 #endif
 
 final class SettingsCopyTests: XCTestCase {
@@ -208,7 +210,50 @@ final class SettingsCopyTests: XCTestCase {
         XCTAssertEqual(values(file), ["first": 1])
     }
 
-    #if !os(Windows)
+    #if os(Windows)
+    func testAHeldFileIsNotReplacedAndItsCopyStays() throws {
+        for sharing in [0, FILE_SHARE_WRITE | FILE_SHARE_DELETE] {
+            XCTAssertTrue(save(["first": 1]))
+            let held = try hold(file, sharing: sharing)
+            XCTAssertFalse(SettingsCopy(of: file).save { XCTFail("written"); return true })
+            CloseHandle(held)
+            XCTAssertEqual([values(file), values(saved)], [["first": 1], ["first": 1]])
+        }
+    }
+
+    func testASaveAndAStartWaitForAHeldFile() throws {
+        try write(["first": 1], to: file)
+        for hasCopy in [false, true] {
+            XCTAssertEqual(FileManager.default.fileExists(atPath: saved.path), hasCopy)
+            try release(hold(file), after: 0.3)
+            XCTAssertTrue(SettingsCopy(of: file).restore())
+            XCTAssertFalse(SettingsCopy(of: file).restore())
+            try release(hold(file), after: 0.3)
+            XCTAssertTrue(save(["second": 2]))
+            XCTAssertEqual([values(file), values(saved)], [["first": 1, "second": 2], ["first": 1, "second": 2]])
+        }
+    }
+
+    func testNobodyCanCloseTheFileToOthersWhileItIsWritten() throws {
+        XCTAssertTrue(save(["first": 1]))
+        func isRefused() -> Bool { (try? hold(file, sharing: FILE_SHARE_WRITE | FILE_SHARE_DELETE)).map { !CloseHandle($0) } ?? true }
+        XCTAssertTrue(SettingsCopy(of: file).save(write: isRefused))
+        try FileManager.default.removeItem(at: folder)
+        try Data().write(to: folder)
+        XCTAssertTrue(SettingsCopy(of: file).save(write: isRefused))
+        XCTAssertFalse(isRefused())
+    }
+
+    func testAHeldCopyIsBroughtBackLater() throws {
+        XCTAssertTrue(save(["first": 1]))
+        try Data().write(to: file)
+        let held = try hold(saved)
+        XCTAssertFalse(SettingsCopy(of: file).save { XCTFail("written"); return true })
+        CloseHandle(held)
+        XCTAssertTrue(save(["second": 2]))
+        XCTAssertEqual(values(file), ["first": 1, "second": 2])
+    }
+    #else
     private func allow(_ mode: Int, _ urls: URL...) throws {
         for url in urls { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
     }
@@ -299,6 +344,21 @@ final class SettingsCopyTests: XCTestCase {
     }
     #endif
 }
+
+#if os(Windows)
+extension XCTestCase {
+    func hold(_ url: URL, sharing: Int32 = 0) throws -> HANDLE {
+        let handle = CreateFileW(Array(url.path.utf16) + [0], GENERIC_READ, DWORD(sharing), nil, DWORD(OPEN_EXISTING), 0, nil)
+        guard let handle, handle != INVALID_HANDLE_VALUE else { throw CocoaError(.fileReadNoPermission) }
+        return handle
+    }
+
+    func release(_ held: HANDLE, after delay: TimeInterval) {
+        let address = UInt(bitPattern: held)
+        DispatchQueue.global().asyncAfter(deadline: .now() + delay) { CloseHandle(HANDLE(bitPattern: address)) }
+    }
+}
+#endif
 
 #if canImport(Glibc)
 extension XCTestCase {

@@ -516,7 +516,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             var plugins = ChatListRowMenuPlugins([])
             if kind == "forum", let peer = state?.forumPeer {
                 let rootController = context.bindings.rootNavigation().controller
-                let chatController = (rootController as? LoomScreenController)?.pageSession as? ChatListChatController
+                let chatController = (rootController as? LoomScreenController)?.pageSession as? any ChatPane
                 let infoController = chatListProfile(rootController)
                 let topicController = rootController as? LoomScreenController
                 if self?.pane.shell.panels["topicBar"] == true {

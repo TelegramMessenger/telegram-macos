@@ -1,0 +1,4 @@
+component AuthButton(title, enabled = true, loading = nil, variant = "primary") {
+    TextButton(title: title, size: 13, weight: "semibold", color: "accentText", background: enabled ? "accent" : "secondary", hover: darker(.accent), highlight: darker(.accent), radius: 6, width: 300, height: 42, scale: 1, enabled: enabled, loading: loading ?? false)
+        .ripple("accentHighlight")
+}

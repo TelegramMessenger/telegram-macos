@@ -37,6 +37,7 @@ final class BrowserEmojiStatusActionTests: XCTestCase {
     }
 
     func testParseAcceptsNumericAndStringDurations() {
+        assertDuration(NSNull(), equals: nil)
         assertDuration(NSNumber(value: 0), equals: nil)
         assertDuration(NSNumber(value: 1), equals: 1)
         assertDuration(NSNumber(value: 3600), equals: 3600)

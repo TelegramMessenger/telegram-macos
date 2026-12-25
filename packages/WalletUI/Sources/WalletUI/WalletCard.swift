@@ -10,7 +10,6 @@ import InlineStickerLayer
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import InteractiveDiamond
 import WalletContext
 
 @available(macOS 10.15, *)
@@ -222,12 +221,9 @@ final class WalletCardSession {
         guard LoomShaders.isAvailable, let document = try? LoomScreenSource.bundled(id: Self.documentName, bundle: .module).bundledDocument() else { return nil }
         var context = LoomUIContext(theme: .light, localize: _NSLocalizedString)
         context.libraries = Self.libraries
-        let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(WalletCardDiamond.isSupported)], configure: { [weak self] view in
+        let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(walletDrawsDiamond)], configure: { [weak self] view in
             self?.attach(view)
         })
-        child.media = { [weak self] element, changed in
-            element.style.image == WalletCardDiamond.name ? WalletCardDiamond(InteractiveDiamondView(frame: .zero), card: self?.view, changed: changed) : nil
-        }
         child.layers = { [weak self] element in
             self?.player(element)
         }
