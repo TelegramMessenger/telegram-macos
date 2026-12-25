@@ -201,7 +201,7 @@ final class SharedNotificationManager : NSObject {
                     LoomScreens.present(controller, for: context.window, style: .overlay)
                     signals.append(unlocked.get())
                 }
-                appDelegate?.supportAccountContextValue?.enumerateExternalChatContext(lock)
+                appDelegate?.supportAccountContextValue?.chats.enumerate(lock)
                 appDelegate?.enumerateAccountContexts(lock)
                 let signal: Signal<Bool, NoError> = combineLatest(signals)
                 |> map { values in

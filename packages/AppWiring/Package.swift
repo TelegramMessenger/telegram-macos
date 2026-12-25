@@ -10,11 +10,15 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
 ]
 
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let enginePackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]
+let encryption: [Target.Dependency] = engine.isEmpty ? [] : [.product(name: "EncryptionProvider", package: "TelegramEngine")]
+
 let package = Package(
     name: "AppWiring",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "AppWiring", targets: ["AppWiring"])],
-    dependencies: [.package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend")] + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [.package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend")] + deps.map { .package(name: $0.0, path: $0.1) } + enginePackages,
     targets: [
         .target(name: "AppWiring", dependencies: [
             .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"),
@@ -23,13 +27,18 @@ let package = Package(
         ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
         .testTarget(name: "AppWiringTests", dependencies: [
             "AppWiring",
+            .product(name: "ChatListUI", package: "ChatListUI"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "GroupCallScreenUI", package: "GroupCallScreenUI"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "PollResultsUI", package: "PollResultsUI"),
             .product(name: "SharedCore", package: "SharedCore"),
-        ]),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
+        ] + encryption),
     ]
 )

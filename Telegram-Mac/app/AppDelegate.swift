@@ -1399,7 +1399,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             chat.saveState(until: deadline)
         }
         enumerateAccountContexts(save)
-        supportAccountContextValue?.enumerateExternalChatContext(save)
+        supportAccountContextValue?.chats.enumerate(save)
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater

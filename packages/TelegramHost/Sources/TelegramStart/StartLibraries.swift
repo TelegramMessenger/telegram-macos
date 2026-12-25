@@ -29,7 +29,7 @@ final class StartLibraries {
             case .mediaHistory: nil
             }
         }
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in window }, menu: { [unowned self] _ in (context(), nil) }, opens: { [unowned self] id, _ in
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] in AppCall.account($0)?.window ?? window }, menu: { [unowned self] _ in (context(), nil) }, opens: { [unowned self] id, _ in
             guard LoomScreenRegistry.entry(id) == nil else { return false }
             unavailable()
             return true

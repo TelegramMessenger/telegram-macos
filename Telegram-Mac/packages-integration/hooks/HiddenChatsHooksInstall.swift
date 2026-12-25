@@ -80,7 +80,7 @@ final class HiddenChatsCoordinator {
         let hidden = HiddenChatsContext.context(for: account)
         if hidden.isPrivate {
             if hidden.activeSlotIndex != slot.index {
-                appDelegate?.supportAccountContextValue?.close(peerIds: hidden.current.hiddenPeerIds, accountId: account.id)
+                appDelegate?.supportAccountContextValue?.chats.close(peerIds: hidden.current.hiddenPeerIds, accountId: account.id)
                 closeHiddenOverlays(context: appContext.context, peerIds: hidden.current.hiddenPeerIds)
                 LoomModals.closeAll(in: appContext.context.window)
                 hidden.closeMainSessions(at: appContext.context.timestamp)
@@ -93,7 +93,7 @@ final class HiddenChatsCoordinator {
         let transition = HiddenSpaceRevealTransition(context: appContext.context, window: window, origin: origin)
         self.transition = transition
         hidden.closeMainSessions(at: appContext.context.timestamp)
-        appDelegate?.supportAccountContextValue?.close(peerIds: hidden.current.hiddenPeerIds, accountId: account.id)
+        appDelegate?.supportAccountContextValue?.chats.close(peerIds: hidden.current.hiddenPeerIds, accountId: account.id)
         self.pauseLogging()
         hidden.enterPrivate(slot: slot)
         appContext.updateHiddenChatsMode(true)
@@ -179,7 +179,7 @@ final class HiddenChatsCoordinator {
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
         DeliveredNotifications.clear(peerIds: hiddenPeerIds, accountId: hidden.accountId)
-        appDelegate?.supportAccountContextValue?.close(peerIds: hiddenPeerIds, accountId: hidden.accountId)
+        appDelegate?.supportAccountContextValue?.chats.close(peerIds: hiddenPeerIds, accountId: hidden.accountId)
         if let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             scrubHiddenChatTraces(context: appContext.context, peerIds: hiddenPeerIds)
             closeHiddenOverlays(context: appContext.context, peerIds: hiddenPeerIds)

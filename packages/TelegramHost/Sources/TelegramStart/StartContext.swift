@@ -52,10 +52,11 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 
-    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment) {
+    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
         loomUI = environment
-        super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window)
+        super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window, isExternal: isExternal, initialData: initialData)
         observePremiumProducts(.single([]))
+        guard !isExternal else { return }
         subscriptions.add(followServer(showTerms: { [weak self] in if let self { LoomScreens.present("auth.terms", context: self) } }, showNotice: { LoomAppUI.notice($0, logOut: $1, for: window) }))
     }
 }

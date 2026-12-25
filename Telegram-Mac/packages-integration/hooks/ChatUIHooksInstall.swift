@@ -94,7 +94,7 @@ func installChatUIHooks() {
     hooks.makeForumSidebarRows = { context, select in ForumSidebarRows(context: context.concrete, onSelect: select, savedMedia: { savedMediaDirectory(context: context.concrete) }) }
     hooks.updateForumSidebarPane = { context, owner, controller, open in
         if context.isExternal {
-            appDelegate?.supportAccountContextValue?.setForumSidebar(context: context.concrete, owner: owner, controller: controller, open: open)
+            appDelegate?.supportAccountContextValue?.chats.setForumSidebar(context: context.concrete, owner: owner, controller: controller, open: open)
             return
         }
         appDelegate?.enumerateApplicationContexts { applicationContext in
