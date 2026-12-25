@@ -241,12 +241,19 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func makeVideoControl(source: String) -> LoomNativeControl? {
         guard let renderer = picture(source) as? GroupCallVideoRenderer, renderer.isNative else { return nil }
         renderer.observeOcclusion(of: resolvedWindow())
+#if canImport(AppKit)
         let container = LoomNativeContainer.wrapping(GroupCallVideoControl(renderer: renderer))
         container.view.layer?.zPosition = -1
         return container
+#else
+        let control = GroupCallVideoControl(renderer: renderer)
+        control.nativeHost.layer?.zPosition = -1
+        return control
+#endif
     }
 
     private func loadReactions() {
+#if canImport(AppKit)
         guard let window = resolvedWindow() else { return }
         let context = data.call.accountContext
         let cell = (try? LoomScreenRegistry.entry(Self.reactionStripId)?.source.bundledDocument())?.meta["cellStride"]?.asDouble ?? 0
@@ -277,6 +284,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             self.reactionStripReady = true
             self.publish()
         })
+#endif
     }
 
     func composerOpened() {
@@ -295,10 +303,12 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         messageEmojiPicker?.closePopover()
         messageEmojiPicker = nil
         publish()
+#if canImport(AppKit)
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isComposerOpen, let view = self.originView, view.element(id: "reactions-list") == nil else { return }
             view.childDocuments[Self.reactionStripId] = nil
         }
+#endif
     }
 
     @discardableResult
@@ -439,7 +449,9 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     private func setupWindowHandlers() {
         if let originView {
+#if canImport(AppKit)
             originView.postsFrameChangedNotifications = true
+#endif
             cancelFrameObserver = Hosts.current.observeFrame(of: originView) { [weak self] in if let self, let view = self.originView { resize(view.frame.size) } }
             resize(originView.frame.size)
         }
@@ -552,14 +564,16 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func shareSource(_ mode: VideoSourceMacMode, takeFirst: Bool) {
         guard let facts, let window = resolvedWindow() else { return }
         let sharedContext = data.call.sharedContext
-        let select: (CallVideoSource) -> Void = { [weak self] source in
-            let isScreencast = (source as? CameraCaptureDevice).map { $0.device.capturesMuxedMedia == true } ?? true
+        let share: (String, Bool) -> Void = { [weak self] deviceId, isScreencast in
             if isScreencast {
-                self?.data.call.requestScreencast(deviceId: source.deviceIdKey())
+                self?.data.call.requestScreencast(deviceId: deviceId)
             } else {
-                self?.data.call.requestVideo(deviceId: source.deviceIdKey())
+                self?.data.call.requestVideo(deviceId: deviceId)
             }
             self?.handle("sourcePicked")
+        }
+        let select: (CallVideoSource) -> Void = { source in
+            share(source.deviceIdKey(), (source as? CameraCaptureDevice).map { $0.device.capturesMuxedMedia == true } ?? true)
         }
 
         if takeFirst {
@@ -572,10 +586,11 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
                     if let device { select(CameraCaptureDevice(device)) }
                 }))
             case .screencast:
-                let (screens, windows) = callScreenSources()
+                let screens = DesktopCaptureSource.screens()
+                let windows = DesktopCaptureSource.windows()
                 let target = FastSettings.defaultScreenShare()
-                if let first = screens.first(where: { $0.uniqueKey() == target }) ?? windows.first(where: { $0.uniqueKey() == target }) ?? screens.first {
-                    select(first)
+                if let first = screens.first(where: { $0.key == target }) ?? windows.first(where: { $0.key == target }) ?? screens.first {
+                    share(first.deviceId, true)
                 }
             }
             return
@@ -622,7 +637,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func showPeerMenu(_ peerId: PeerId, rows: Value) {
         guard let peer = facts?.peer(peerId),
               let view = originView,
-              let event = view.menuEvent ?? Platform.current.input.nativeEvent else { return }
+              let event = view.menuInput ?? Platform.current.input.currentEvent else { return }
         let context = data.call.accountContext
         let items = LoomMenuHost.items(rows, custom: { _ in (AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil).map { [$0] } ?? [] }) { [weak self] id in
             self?.handle("peerMenuPicked", [id, .string("\(peerId.toInt64())")])

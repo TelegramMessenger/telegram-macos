@@ -21,13 +21,30 @@ public final class CameraCaptureDevice: ValueEquatable {
     }
 }
 
+public struct DesktopCaptureSource: Equatable {
+    public let key: String
+    public let title: String
+    public let deviceId: String
+
+    public init(key: String, title: String, deviceId: String) {
+        self.key = key
+        self.title = title
+        self.deviceId = deviceId
+    }
+}
+
 #if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
 
 public typealias CallVideoSource = VideoSourceMac
 
-public func callScreenSources() -> (screens: [CallVideoSource], windows: [CallVideoSource]) {
-    return (DesktopCaptureSourceManagerMac(_s: ()).list(), DesktopCaptureSourceManagerMac(_w: ()).list())
+extension DesktopCaptureSource {
+    public static func screens() -> [DesktopCaptureSource] {
+        return DesktopCaptureSourceManagerMac(_s: ()).list().map { DesktopCaptureSource(key: $0.uniqueKey(), title: $0.title(), deviceId: $0.deviceIdKey()) }
+    }
+    public static func windows() -> [DesktopCaptureSource] {
+        return DesktopCaptureSourceManagerMac(_w: ()).list().map { DesktopCaptureSource(key: $0.uniqueKey(), title: $0.title(), deviceId: $0.deviceIdKey()) }
+    }
 }
 
 extension CameraCaptureDevice: VideoSourceMac {
@@ -40,13 +57,25 @@ extension CameraCaptureDevice: VideoSourceMac {
     }
 }
 #else
-public protocol CallVideoSource: AnyObject {
+public protocol CallVideoSource {
     func deviceIdKey() -> String
-    func title() -> String
     func uniqueKey() -> String
 }
 
-public var callScreenSources: () -> (screens: [CallVideoSource], windows: [CallVideoSource]) = { ([], []) }
+extension DesktopCaptureSource: CallVideoSource {
+    public func deviceIdKey() -> String {
+        return self.deviceId
+    }
+    public func uniqueKey() -> String {
+        return self.key
+    }
+    public static func screens() -> [DesktopCaptureSource] {
+        return []
+    }
+    public static func windows() -> [DesktopCaptureSource] {
+        return []
+    }
+}
 
 extension CameraCaptureDevice: CallVideoSource {}
 #endif
