@@ -123,7 +123,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 85 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 86 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 357 | Core | 10 | 2 | 3 |
-| 87 | [@Tomato1337](https://github.com/Tomato1337) | 326 | Core | 8 | 5 | – |
+| 87 | [@Tomato1337](https://github.com/Tomato1337) | 341 | Core | 9 | 5 | – |
 | 88 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 89 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
 | 90 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
