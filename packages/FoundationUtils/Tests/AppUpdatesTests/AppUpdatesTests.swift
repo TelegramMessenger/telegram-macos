@@ -264,7 +264,7 @@ final class AppUpdatesTests: XCTestCase {
     private func prepared(_ files: [String: String], build: String) throws -> UpdateInstallation {
         let installation = installation, root = installation.unpacked.appendingPathComponent("Telegram-test")
         try write(files, to: root)
-        installation.prepare(build: build, root: root, files: try XCTUnwrap(UpdateArchive.regularFiles(in: root)))
+        try installation.prepare(build: build, root: root, files: try XCTUnwrap(UpdateArchive.regularFiles(in: root)))
         return installation
     }
 
@@ -317,6 +317,8 @@ final class AppUpdatesTests: XCTestCase {
         let first = installation, second = installation
         XCTAssertTrue(first.claim())
         XCTAssertFalse(second.claim())
+        XCTAssertThrowsError(try second.replaceAndRestart([], timeout: 0.1)) { XCTAssertEqual($0 as? UpdateFailure, .stillRunning) }
+        XCTAssertThrowsError(try first.installAfterExit([])) { XCTAssertEqual($0 as? UpdateFailure, .unexpectedContents) }
     }
 
     private func update(to behaviour: String) throws -> [String] {
@@ -334,7 +336,7 @@ final class AppUpdatesTests: XCTestCase {
         process.arguments = ["--update", feedFile.path, key.publicKey.base64EncodedString(), "a link"]
         try process.run()
         process.waitUntilExit()
-        let log = scratch.appendingPathComponent("log"), limit = Date(timeIntervalSinceNow: 10), expected = behaviour == "starts" ? 3 : 4
+        let log = scratch.appendingPathComponent("log"), limit = Date(timeIntervalSinceNow: 30), expected = behaviour == "starts" ? 3 : 4
         var lines: [String] = []
         while lines.count < expected, Date() < limit {
             lines = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)

@@ -4,7 +4,7 @@ import FoundationUtils
 import PlatformServices
 
 public enum UpdateFailure: LocalizedError, Equatable {
-    case unsigned, unreadableFeed, damagedArchive, unexpectedContents, notWritable, notReplaced
+    case unsigned, unreadableFeed, damagedArchive, unexpectedContents, notWritable, notReplaced, stillRunning
 
     public var errorDescription: String? {
         switch self {
@@ -14,6 +14,7 @@ public enum UpdateFailure: LocalizedError, Equatable {
         case .unexpectedContents: return "The update archive doesn't hold the app"
         case .notWritable: return "The app can't write to its own folder"
         case .notReplaced: return "The new version didn't start, so the previous one is back"
+        case .stillRunning: return "The app is still running"
         }
     }
 }

@@ -10,10 +10,10 @@ public final class UpdateInstallation {
     }
 
     static let workName = ".telegram-update"
+    public static let argument = "--install-update"
     public let folder: URL, program: String
     let work: URL
     private let manager = FileManager.default
-    private var prepared: Journal?
     private var lock: PlatformFileLock?
 
     public init(folder: URL, program: String) {
@@ -27,6 +27,7 @@ public final class UpdateInstallation {
     private var journalFile: URL { work.appendingPathComponent("journal.json") }
     private var installedFile: URL { work.appendingPathComponent("installed.json") }
     private var startedFile: URL { work.appendingPathComponent("started") }
+    private var preparedFile: URL { work.appendingPathComponent("prepared.json") }
     private var refusedFile: URL { work.appendingPathComponent("refused.json") }
 
     private func read<T: Decodable>(_ type: T.Type, _ url: URL) -> T? { (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(type, from: $0) } }
@@ -50,6 +51,7 @@ public final class UpdateInstallation {
     public func recover() -> Bool {
         let journal = journal
         guard journal?.phase != .starting else { return false }
+        try? manager.removeItem(at: preparedFile)
         if let journal { restore(journal) }
         try? manager.removeItem(at: unpacked)
         try? manager.removeItem(at: kept)
@@ -63,9 +65,9 @@ public final class UpdateInstallation {
         try? Data(build.utf8).write(to: startedFile, options: .atomic)
     }
 
-    func prepare(build: String, root: URL, files: [String]) {
+    func prepare(build: String, root: URL, files: [String]) throws {
         let current = Set(files), installed = read([String].self, installedFile) ?? []
-        prepared = Journal(phase: .replacing, build: build, root: root.lastPathComponent, files: files.filter { $0 != program } + [program], leftovers: installed.filter { !current.contains($0) })
+        try write(Journal(phase: .replacing, build: build, root: root.lastPathComponent, files: files.filter { $0 != program } + [program], leftovers: installed.filter { !current.contains($0) }), preparedFile)
     }
 
     private func move(_ source: URL, to target: URL) throws {
@@ -74,7 +76,8 @@ public final class UpdateInstallation {
     }
 
     func replace() throws {
-        guard let journal = prepared else { throw UpdateFailure.unexpectedContents }
+        guard let journal = read(Journal.self, preparedFile) else { throw UpdateFailure.unexpectedContents }
+        try manager.removeItem(at: preparedFile)
         let root = unpacked.appendingPathComponent(journal.root)
         try? manager.removeItem(at: startedFile)
         try? manager.removeItem(at: kept)
@@ -114,8 +117,18 @@ public final class UpdateInstallation {
         return process
     }
 
+    public func installAfterExit(_ arguments: [String]) throws {
+        guard manager.fileExists(atPath: preparedFile.path) else { throw UpdateFailure.unexpectedContents }
+        _ = try start([Self.argument] + arguments)
+    }
+
     public func replaceAndRestart(_ arguments: [String], timeout: TimeInterval = 60) throws {
-        guard let build = prepared?.build else { throw UpdateFailure.unexpectedContents }
+        let exit = Date(timeIntervalSinceNow: timeout)
+        while !claim() {
+            guard Date() < exit else { throw UpdateFailure.stillRunning }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        guard let build = read(Journal.self, preparedFile)?.build else { throw UpdateFailure.unexpectedContents }
         do { try replace() } catch {
             lock = nil
             _ = try start(arguments)

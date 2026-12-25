@@ -43,7 +43,7 @@ public final class AppUpdater {
         report(state)
     }
 
-    private func fail(_ error: Error) { end(.failed(error.localizedDescription)) }
+    private func fail(_ error: Error) { end(ready.map(State.ready) ?? .failed(error.localizedDescription)) }
 
     public func check() {
         queue.async { [self] in
@@ -118,7 +118,7 @@ public final class AppUpdater {
         try? manager.removeItem(at: folder)
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let contents = try UpdateArchive.unpack(installation.archive.lastPathComponent, into: folder, program: installation.program)
-        installation.prepare(build: item.build, root: contents.root, files: contents.files)
+        try installation.prepare(build: item.build, root: contents.root, files: contents.files)
         ready = item
         end(.ready(item))
     }

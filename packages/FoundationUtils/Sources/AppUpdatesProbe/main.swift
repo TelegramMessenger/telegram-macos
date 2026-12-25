@@ -17,6 +17,13 @@ func log(_ line: String) {
 }
 
 let build = text("build"), behaviour = text("behaviour"), arguments = Array(CommandLine.arguments.dropFirst())
+if arguments.first == UpdateInstallation.argument {
+    do {
+        try installation.replaceAndRestart(Array(arguments.dropFirst()), timeout: 5)
+        log("\(build) leaves")
+    } catch { log("\(build) stays: \(error)") }
+    exit(0)
+}
 log("\(build) starts \(arguments.last ?? "")")
 switch behaviour {
 case "fails": exit(3)
@@ -31,10 +38,12 @@ let updater = AppUpdater(.init(feed: URL(fileURLWithPath: arguments[1]), publicK
     switch state {
     case .ready:
         do {
-            try installation.replaceAndRestart([arguments[3]], timeout: 5)
-            log("\(build) leaves")
-        } catch { log("\(build) stays: \(error)") }
-        exit(0)
+            try installation.installAfterExit([arguments[3]])
+            exit(0)
+        } catch {
+            log("\(build) can't install: \(error)")
+            exit(1)
+        }
     case .upToDate, .failed:
         log("\(build) \(state)")
         exit(1)
