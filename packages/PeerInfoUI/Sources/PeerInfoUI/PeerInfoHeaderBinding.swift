@@ -401,8 +401,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
                 let avatar = media("avatar")
                 emojiSpawn.patternCenter = root.convert(CGPoint(x: block.minX + avatar.midX, y: block.minY + avatar.midY), from: table.screen?.view)
             }
-            emojiSpawn.gather(from: covers ? 0.341 : 0.3, over: layout.dimension("height"), offset: table.liveDocumentOffset.y)
-            (covers ? table.coverPattern : patternSlot).onScrollPathsChange?()
+            if emojiSpawn.gather(from: covers ? 0.341 : 0.3, over: layout.dimension("height")) { (covers ? table.coverPattern : patternSlot).onScrollPathsChange?() }
         }
         if let peer = item.peer, let giftsContext = item.giftsContext {
             giftOrbit.hasColoredProfile = item.colorfulProfile

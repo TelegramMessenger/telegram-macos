@@ -66,15 +66,15 @@ public final class PeerInfoSpawnEmojiPattern {
     public private(set) var scrollPaths: [(layer: LoomHostLayer, path: LoomScrollPath)] = []
     private var gathered: [Value] = []
 
-    public func gather(from start: CGFloat, over height: CGFloat, offset: CGFloat) {
+    public func gather(from start: CGFloat, over height: CGFloat) -> Bool {
         let facts: [Value] = [.double(start), .double(height), .bool(darkensCover), alphaOverride.map { .double($0) } ?? .null, .double(ContainerLayout.metric("patternScale"))]
-        fraction = min(1, start + max(0, offset) / max(1, height))
-        if gathered != facts || scrollPaths.count != avatarPatternContentLayers.count {
-            gathered = facts
-            let paths = Self.layout.with { $0.evaluate("gather", facts) }["paths"]?.asList ?? []
-            scrollPaths = zip(avatarPatternContentLayers, paths).compactMap { layer, path in LoomScrollPath(path).map { (layer, $0) } }
-        }
-        for index in scrollPaths.indices { scrollPaths[index].path.offset = offset }
+        let placed = facts + [.double(size.width), .double(size.height), .double(Double(patternCenter?.x ?? 0)), .double(Double(patternCenter?.y ?? 0))]
+        guard gathered != placed || scrollPaths.count != avatarPatternContentLayers.count else { return false }
+        gathered = placed
+        fraction = start
+        let paths = Self.layout.with { $0.evaluate("gather", facts) }["paths"]?.asList ?? []
+        scrollPaths = zip(avatarPatternContentLayers, paths).compactMap { layer, path in LoomScrollPath(path).map { (layer, $0) } }
+        return true
     }
 
     public func updateLayout(size: CGSize, animated: Bool = false) {

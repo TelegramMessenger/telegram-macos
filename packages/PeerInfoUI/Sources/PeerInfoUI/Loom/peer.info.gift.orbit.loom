@@ -16,6 +16,8 @@ state ready = false
 state gate = ["shows": false, "cancels": true, "music": false, "runs": false, "awake": false, "freezes": false, "reduce": false, "cruise": 0.35, "lens": true]
 state reduced = false
 state page = nil
+state swallow = nil
+state swallowKey = ""
 state swallowCurve = map(range(17), i => 1 - suckWindow(1 - i / 16))
 state morphFrame = nil
 state takes = false
@@ -139,24 +141,22 @@ func suckAmount(fraction, t) {
     return 1 - suckWindow(max(0, min(0.8, t - position)) / 0.8)
 }
 
-func swallowStep(p, m, y, top, clearance, pad, opacity, suck) {
-    let radius = m.radius * p.scale * (1 - 0.7 * suck)
-    return [
-        "x": p.avatar.x + p.avatar.w / 2 + m.x * p.scale * (1 - suck) - radius,
-        "y": displayY(y + m.y * p.scale * (1 - suck), top, p.area, clearance * radius + pad) - radius,
-        "scale": radius, "opacity": opacity * (1 - suck)
-    ]
-}
-
-func swallowPath(at, steps) = [
-    "offset": page.offset, "at": at, "x": map(steps, s => s.x), "y": map(steps, s => s.y),
-    "scale": map(steps, s => s.scale), "opacity": map(steps, s => s.opacity)
+func swallowPath(x, y, delay, span) = [
+    "offset": 0, "at": map(range(17), i => (delay + i / 20) / (1.8 * 1.33) * span),
+    "x": map(swallowCurve, s => x * s), "y": map(swallowCurve, s => y * s),
+    "scale": map(swallowCurve, s => 1 - s), "opacity": map(swallowCurve, s => 1 - s)
 ]
 
 func orbitScale(width) = min(1, max(0.25, (width - 16) / orbitWidth))
 
-on prepare(width, avatar, area, transition, club, ripple, colored) {
+on prepare(width, avatar, area, fraction, club, ripple, colored) {
     let scale = orbitScale(width)
+    let transition = page == nil ? fraction : 0
+    let key = page == nil ? "" : str(avatar.x + avatar.w / 2) + ":" + str(avatar.y + avatar.h / 2) + ":" + str(page.span)
+    if key != swallowKey {
+        swallowKey = key
+        swallow = page == nil ? nil : map(range(6), wave => swallowPath(avatar.x + avatar.w / 2, avatar.y + avatar.h / 2, wave / 10, page.span))
+    }
     let fade = clampUnit(2 * (1 - transition))
     let groove = clampUnit(club) * fade * fade * (3 - 2 * fade)
     prepared = [
@@ -246,7 +246,6 @@ func placement(p, m, now, reduceMotion, intro) {
     let top = back ? max(p.area.y, 0) : p.area.y
     let y = displayY(orbitY, top, p.area, clearance)
     let shown = introPosition(intro, m.id, orbitX, y, now)
-    let pad = m.glass ? 4 : 2
     let night = p.night
     let dim = m.glass ? 0 : 0.08 * clampUnit(-m.z / 100)
     let rimX = avatar.x - 7
@@ -264,8 +263,7 @@ func placement(p, m, now, reduceMotion, intro) {
         "time": time,
         "sticker": m.glass ? glassSticker(m, radius, time, reduceMotion) : nil,
         "plays": m.playing == true && !reduceMotion, "halts": reduceMotion,
-        "path": page == nil || intro != nil ? nil : swallowPath(map(range(17), i => (delay + i / 20) / (1.8 * 1.33) * page.span),
-            map(swallowCurve, s => swallowStep(p, m, centerY, top, (clearance - pad) / radius, pad, 1 - dim, s))),
+        "wave": round(delay * 10),
         "stars": ["step": !reduceMotion && m.plain != true, "stepRadius": m.glass ? radius : m.radius, "radius": m.glass ? radius : bubbleDiameter / 2,
                   "grow": m.glass ? clampUnit(m.grow) : m.grow]
     ]
@@ -298,24 +296,14 @@ func pinnedPlacement(p, m, slot, now) {
     ][slot]
     let elapsed = reduced || intro == nil ? 1 : clampUnit((now - intro.since) / 0.4)
     let progress = p.fade * (1 - pow(1 - elapsed, 5))
-    let amount = pinnedAmount(progress, target[2])
+    let delay = target[2]
+    let amount = progress >= 1 - delay ? 1 : clampUnit((progress - 0.32 + delay) / 0.68)
     return [
         "id": m.id, "back": true, "glass": false, "plain": true, "z": 0,
         "x": x + (target[0] - x) * amount * (2 - amount), "y": y + (target[1] - y) * amount,
         "tint": m.tint, "radius": look.plain.sticker / 2, "drawn": true, "opacity": progress,
-        "plays": !reduced && intro != nil, "halts": reduced, "stars": ["step": false],
-        "path": page == nil || intro != nil ? nil : swallowPath(map(range(17), i => i / 16 * page.span), map(range(17), i => pinnedStep(p, target, 1 - i / 16)))
+        "plays": !reduced && intro != nil, "halts": reduced, "stars": ["step": false], "wave": 0
     ]
-}
-
-func pinnedAmount(progress, delay) = progress >= 1 - delay ? 1 : clampUnit((progress - 0.32 + delay) / 0.68)
-
-func pinnedStep(p, target, progress) {
-    let x = p.avatar.x + p.avatar.w / 2
-    let y = p.avatar.y + p.avatar.h / 2
-    let amount = pinnedAmount(progress, target[2])
-    let radius = look.plain.sticker / 2
-    return ["x": x + (target[0] - x) * amount * (2 - amount) - radius, "y": y + (target[1] - y) * amount - radius, "scale": 1, "opacity": progress]
 }
 
 on frame(now, moments, orbiting, moving) {
@@ -604,7 +592,7 @@ component OrbitLayer(part, id, size, pose = nil) {
         .offset(x: pose == nil ? 0 : pose.x - size / 2, y: pose == nil ? 0 : pose.y - size / 2).pixelSnap(false).accessibility(role: "none").id("giftOrbit:" + part + ":" + id)
 }
 
-component OrbitGift(g, hidden, path) {
+component OrbitGift(g, hidden) {
     let size = g.radius * 2
     if g.plain && g.tint != nil && !hidden {
         let glow = look.plain.sticker
@@ -619,24 +607,26 @@ component OrbitGift(g, hidden, path) {
             OrbitLayer(part: "front", id: g.id, size: size)
         }
     }.frame(width: size, height: size).opacity(hidden ? 0 : g.opacity).zIndex(g.z)
-        .offset(x: g.x - g.radius, y: g.y - g.radius).scrollPath(offset: path.offset, at: path.at, x: path.x, y: path.y, scale: path.scale, opacity: path.opacity)
-        .pixelSnap(false).accessibility(role: "none").id("giftOrbit:" + g.id)
+        .offset(x: g.x - g.radius, y: g.y - g.radius).pixelSnap(false).accessibility(role: "none").id("giftOrbit:" + g.id)
 }
 
 component OrbitSprite(g, hidden) {
-    let path = hidden ? nil : g.path
     if g.glass || g.plain {
-        OrbitGift(g: g, hidden: hidden, path: path)
+        OrbitGift(g: g, hidden: hidden)
     } else {
         let spec = bubbleSpec(g, look, spriteGlints(g.id))
-        ZStack(alignment: .topLeading) {
-            ProfileGiftBubble(b: [...spec, "x": 0, "y": 0, "z": 0, "scale": 1, "opacity": 1])
-        }.frame(width: spec.diameter, height: spec.diameter).scale(spec.scale).opacity(hidden ? 0 : spec.opacity).zIndex(spec.z).offset(x: spec.x, y: spec.y)
-            .scrollPath(offset: path.offset, at: path.at, x: path.x, y: path.y, scale: path.scale, opacity: path.opacity).pixelSnap(false)
+        ProfileGiftBubble(b: hidden ? [...spec, "opacity": 0] : spec)
     }
 }
 
-func planeSprites(placements, back) = filter(placements, g => (g.drawn || g.path != nil) && g.back == back)
+func planeSprites(placements, back) = filter(placements, g => g.drawn && g.back == back)
+
+func swallowed(g) = swallow == nil || intro != nil ? nil : swallow[g.wave]
+
+component Swallowed(path, z) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight().zIndex(z)
+        .scrollPath(offset: path.offset, at: path.at, x: path.x, y: path.y, scale: path.scale, opacity: path.opacity).pixelSnap(false).accessibility(role: "none")
+}
 
 func concealedNow(id) = concealed == id && !landing
 
@@ -647,11 +637,11 @@ func spriteGlints(id) {
 
 ZStack(alignment: .topLeading) {
     for g in slice(planeSprites(placements, true), 0, 24) key g.id {
-        OrbitSprite(g: g, hidden: concealedNow(g.id))
+        Swallowed(path: swallowed(g), z: g.z) { OrbitSprite(g: g, hidden: concealedNow(g.id)) }
     }
     ZStack(alignment: .topLeading) {
         for g in slice(planeSprites(placements, false), 0, 24) key g.id {
-            OrbitSprite(g: g, hidden: concealedNow(g.id))
+            Swallowed(path: swallowed(g), z: g.z) { OrbitSprite(g: g, hidden: concealedNow(g.id)) }
         }
     }.fillWidth().fillHeight().aboveNatives()
 }.fillWidth().fillHeight().layoutDirection(.leftToRight).accessibility(role: "none")

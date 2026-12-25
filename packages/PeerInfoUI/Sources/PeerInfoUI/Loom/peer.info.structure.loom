@@ -798,7 +798,7 @@ on photoShown(expanded, animated) {
     result = changed && animated ? (expanded ? "headerPhotoOpen" : "headerPhotoClose") : nil
 }
 
-func giftOrbitScroll(d) = d.editing || d.expanded || d.bot ? nil : ["offset": d.offset, "span": max(1, d.nameY - d.navigation / 2)]
+func giftOrbitScroll(d) = d.editing || d.expanded || d.bot ? nil : ["span": max(1, d.nameY - d.navigation / 2)]
 
 func giftOrbitTransition(d) = giftOrbitScroll(d) == nil ? 1 : min(1, max(0, d.offset) / giftOrbitScroll(d).span)
 
