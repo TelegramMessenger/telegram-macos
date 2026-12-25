@@ -91,6 +91,7 @@ public final class UpdateInstallation {
             var journal = journal
             journal.phase = .starting
             try write(journal, journalFile)
+            try? manager.removeItem(at: archive)
         } catch {
             restore(journal)
             throw error

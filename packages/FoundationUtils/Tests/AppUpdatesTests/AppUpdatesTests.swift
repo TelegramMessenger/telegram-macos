@@ -301,7 +301,10 @@ final class AppUpdatesTests: XCTestCase {
 
     func testTheOldVersionStaysUntilTheNewOneHasStarted() throws {
         try write([program: "1"], to: app)
-        try prepared([program: "2"], build: "2").replace()
+        let new = try prepared([program: "2"], build: "2")
+        try Data([0]).write(to: new.archive)
+        try new.replace()
+        XCTAssertFalse(manager.fileExists(atPath: new.archive.path))
         XCTAssertFalse(installation.recover())
         XCTAssertEqual(read(".telegram-update/old/" + program), "1")
         installation.confirmStart(build: "1")
