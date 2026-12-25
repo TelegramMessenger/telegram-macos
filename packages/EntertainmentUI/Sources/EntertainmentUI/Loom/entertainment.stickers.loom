@@ -21,6 +21,7 @@ import ui
 import text
 import glyphs from "./entertainment.emoji.glyphs.loom"
 import searchRules from "./entertainment.emoji.search.loom"
+import "./entertainment.panel.shared.loom"
 
 state mode = "common"
 state canCreate = false
@@ -56,7 +57,7 @@ state isPremium = false from account.isPremium()
 
 func restriction() = (
     chat.banned == nil ? "" :
-    chat.banned.personal && chat.banned.until != 0 && chat.banned.until != 2147483647 ? l10n("Channel.Persmission.Denied.SendStickers.Until", app.fullDate(chat.banned.until)) :
+    hasBanDeadline(chat.banned.personal, chat.banned.until) ? l10n("Channel.Persmission.Denied.SendStickers.Until", app.fullDate(chat.banned.until)) :
     chat.banned.personal ? l10n("Channel.Persmission.Denied.SendStickers.Forever") :
     l10n("Channel.Persmission.Denied.SendStickers.DefaultRestrictedText")
 )
@@ -208,10 +209,6 @@ func activeTab() {
 func isFavorite(id) = contains(map(packs.saved ?? [], "id"), id)
 func favoritePremiumLimit() = favoritePremium ?? packs.favPremiumLimit ?? 200
 func favoriteLimit() = isPremium ? favoritePremiumLimit() : (favoriteFree ?? packs.favLimit ?? 5)
-func scrolled() = min(max(offset, 0), 46)
-func bandY(footer) = searching() ? 0 : scrolled() > 0 ? -46 : footer ? 0 : 46
-func bandAlpha() = searching() ? 1 : 1 - scrolled() / 46
-func chrome() = color(.grayIcon, opacity: 0.1)
 func selectionFill() = menuPanel ? color(light: "#858e9933", dark: "#80808040") : color(.surface)
 func sectionTitle(section) = section.kind == "recent" ? l10n("Stickers.Recent") : section.kind == "premium" ? l10n("Stickers.Premium") : section.title
 func tabIcon(tab, active) = tab.kind == "saved" ? (active ? "icon.stickerPanelFavoriteActive" : "icon.stickerPanelFavorite")
@@ -227,8 +224,8 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
     + (section.installed && isFavorite(item.id)
         ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]]
         : (section.installed || section.kind == "recent" ? [["id": "favorite", "title": l10n("Chat.Context.AddFavoriteSticker"), "icon": "menu_add_to_favorites"]] : []))
-    + [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]]
-    + (chat.paidMessageStars == nil ? [["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]] : [])
+    + [sendSilentMenuItem()]
+    + (chat.paidMessageStars == nil ? [sendScheduleMenuItem()] : [])
     + (section.kind == "recent"
         ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "icon": "menu_delete", "destructive": true]]
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))
@@ -526,20 +523,16 @@ component CreateTile(cell) {
         .onTap { stickerPanel.createSticker() }
 }
 
-component SectionHeader(section, height) {
-    StickerSectionHeader(section: section, height: height, sectionTitle: sectionTitle(section), width: width, packPending: packPending, mode: mode)
-}
-
 component GridRow(row) {
     if row.cells == nil {
-        SectionHeader(section: row.section, height: row.height).id(row.id)
+        StickerSectionHeader(section: row.section, height: row.height, sectionTitle: sectionTitle(row.section), width: width, packPending: packPending, mode: mode).id(row.id)
     } else {
         ZStack(alignment: .topLeading) {
             let hasCreate = row.cells[0].create ?? false
             if hasCreate {
                 CreateTile(cell: row.cells[0])
             }
-            for cell, index in (hasCreate ? removeAt(row.cells, 0) : row.cells) key cell.id {
+            for cell, index in slice(hasCreate ? removeAt(row.cells, 0) : row.cells, 0, 50) key cell.id {
                 StickerCell(section: row.section, item: cell, column: hasCreate ? index + 1 : index)
             }
         }.frame(height: row.height).fillWidth().id(row.id)
@@ -550,16 +543,24 @@ component TabItem(tab, active) {
     StickerPanelTab(tab: tab, active: active, selectionFill: selectionFill(), tabIcon: tabIcon(tab, active), tabLabel: tabLabel(tab))
 }
 
-component Tabs(footer) {
-    let selectedId = activeTab()
-    ZStack(alignment: .topLeading) {
-        if !menuPanel {
-            Surface(role: "card") {}.frame(height: footer ? 37 : 46).fillWidth()
-        }
-        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center, wheel: "horizontal") {
-            for tab in fixedTabs() key tab.id {
-                TabItem(tab: tab, active: selectedId == tab.id)
+PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searching: searching(), offset: offset,
+                  menuPanel: menuPanel, searchFill: menuPanel ? "window" : "surface", emptySearch: search != nil && searchEmpty(),
+                  footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, animateSpacer: true) {
+    slot grid(footer) {
+        ScrollView {
+            PickerGridBody(live: live, top: 46, bottom: footer ? 8 : bottomInset) {
+                List(spacing: 0) {
+                    for row in gridRows(searching() ? searchSections() : packSections(), gridColumns()) key row.id {
+                        GridRow(row: row)
+                    }.rowHeight(row.height)
+                }
             }
+        }.fillWidth().fillHeight().id("grid")
+    }
+    slot tabs(footer) {
+        let selectedId = activeTab()
+        ScrollView(.horizontal, reveal: "tab." + selectedId, justify: .center, wheel: "horizontal") {
+            for tab in slice(fixedTabs(), 0, 4) key tab.id { TabItem(tab: tab, active: selectedId == tab.id) }
             List(.horizontal, spacing: 0) {
                 for pack in packs.installed key "pack." + pack.packId {
                     let id = "pack." + pack.packId
@@ -567,90 +568,22 @@ component Tabs(footer) {
                 }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
             }.frame(height: 36)
         }.frame(height: 36).fillWidth().margin(top: footer ? 1 : 5)
-        if !menuPanel {
-            ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: footer ? 0 : 45)
-        }
-    }.frame(height: footer ? 37 : 46).fillWidth().id("tabs")
-}
-
-component Categories() {
-    StickerCategories(category: category, categoryOrder: categoryOrder(), selectionFill: selectionFill())
-}
-
-component SearchBand() {
-    let bordered = searching() && offset > 0
-    let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
-    ZStack(alignment: .topLeading) {
-        if !menuPanel {
-            ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: 46).fillWidth().opacity(bordered ? 1 : 0)
-        }
-        PickerSearchPill(fill: menuPanel ? "window" : "surface") {
-            if category != nil {
-                ZStack {
-                    TintedMedia(name: "lottie:emoji_category_search_to_arrow:once", ink: "grayIcon@0.8").frame(width: 18, height: 18)
-                }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
-                    .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                    .onTap { emit("closeSearch") }
-            } else {
-                ZStack(alignment: .leading) {
-                    Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
-                    PickerSearchInput(text: $query).id("search").frame(width: 0).fillWidth().fillHeight()
-                }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1)
-            }
-            if showCategories {
-                Categories().grow(1)
-            }
-        }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
-        ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
-    }.frame(height: 46).fillWidth().id("searchBand")
-}
-
-component Page(footer) {
-    ZStack(alignment: .topLeading) {
-        if !menuPanel {
-            Surface(role: "card") {}.fillWidth().fillHeight()
-        }
-        VStack(spacing: 0) {
-            Spacer().frame(height: footer || searching() ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
-            ScrollView {
-                Spacer().frame(height: 46).fillWidth()
-                if live {
-                    List(spacing: 0) {
-                        for row in gridRows(searching() ? searchSections() : packSections(), gridColumns()) key row.id {
-                            GridRow(row: row)
-                        }.rowHeight(row.height)
-                    }
-                }
-                Spacer().frame(height: footer ? 8 : bottomInset).fillWidth()
-            }.fillWidth().fillHeight().id("grid")
-            if footer {
-                Tabs(footer: true)
-            }
-        }.fillWidth().fillHeight()
-        SearchBand().margin(top: bandY(footer)).opacity(bandAlpha())
-        if search != nil && searchEmpty() {
-            ZStack(alignment: .topLeading) {
-                SearchStatus()
-            }.padding(top: 46, bottom: footer ? 37 : 56).fillWidth().fillHeight()
-        }
-        if !footer {
-            Tabs(footer: false).margin(top: searching() ? -46 : 0).animation(duration: 0.2, curve: "easeOut")
-        }
-    }.fillWidth().fillHeight()
-}
-
-component SearchStatus() {
-    StickerSearchStatus(searchLoading: searchLoading(), search: search, category: category, columns: gridColumns())
-}
-
-ZStack(alignment: .topLeading) {
-    if restriction() != "" {
-        Surface(role: "card") {
-            Label(restriction(), role: "secondary").textAlign(.center).padding(h: pageInset)
-        }.fillWidth().fillHeight().pressOpacity(1).onTap { }.id("restriction")
-    } else {
-        PickerPacksDock(tabbed: bottomInset > 0) {
-            slot page(footer) { Page(footer: footer) }
-        }
     }
-}.fillWidth().fillHeight()
+    slot search {
+        let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
+        if category != nil {
+            ZStack {
+                TintedMedia(name: "lottie:emoji_category_search_to_arrow:once", ink: "grayIcon@0.8").frame(width: 18, height: 18)
+            }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
+                .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                .onTap { emit("closeSearch") }
+        } else {
+            ZStack(alignment: .leading) {
+                Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
+                PickerSearchInput(text: $query).id("search").frame(width: 0).fillWidth().fillHeight()
+            }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1)
+        }
+        if showCategories { StickerCategories(category: category, categoryOrder: categoryOrder(), selectionFill: selectionFill()).grow(1) }
+    }
+    slot emptyStatus { StickerSearchStatus(searchLoading: searchLoading(), search: search, category: category, columns: gridColumns()) }
+}
