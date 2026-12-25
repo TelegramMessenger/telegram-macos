@@ -2,6 +2,9 @@ import Foundation
 import PlatformServices
 @testable import PlatformWindows
 import XCTest
+#if os(Windows)
+import CRT
+#endif
 
 private final class FakeTimeZoneSource: WindowsTimeZoneSource {
     var keyName: String?
@@ -31,6 +34,32 @@ final class WindowsTimeZoneTests: XCTestCase {
         XCTAssertEqual(WindowsTimeZone.zone(keyName: "UTC", secondsFromGMT: 0, ignoresDaylightTime: false)?.identifier, "GMT")
         XCTAssertEqual(WindowsTimeZone.zone(keyName: "India Standard Time", secondsFromGMT: 19_800, ignoresDaylightTime: false)?.identifier, "Asia/Calcutta")
     }
+
+    #if os(Windows)
+    /// What LoomDesktop does at its start (`SystemTimeZone.use`) for the "UTC" zone of Windows, and what `TelegramDesktop` repairs after it.
+    func testTheZoneThatTheHostTookFromTheSystemIsRepaired() throws {
+        let before = TimeZone.current.identifier
+        func use(_ name: String) {
+            _ = _putenv_s("TZ", name)
+            NSTimeZone.resetSystemTimeZone()
+            _ = TimeZone.current
+            _ = _putenv_s("TZ", "")
+        }
+        defer { use(before) }
+        use("Etc/UTC")
+        XCTAssertEqual(TimeZone.current.identifier, "Etc/UTC")
+        XCTAssertTrue(WindowsTimeZone.repairCurrent())
+        XCTAssertEqual(TimeZone.current.identifier, "GMT")
+        XCTAssertFalse(WindowsTimeZone.repairCurrent())
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        formatter.timeZone = NSTimeZone.local
+        XCTAssertFalse(formatter.string(from: Date(timeIntervalSince1970: 1_800_000_000)).isEmpty)
+        use("Europe/Berlin")
+        XCTAssertFalse(WindowsTimeZone.repairCurrent())
+        XCTAssertEqual(TimeZone.current.identifier, "Europe/Berlin")
+    }
+    #endif
 
     func testEveryNameOfWindowsIsAKnownZone() {
         XCTAssertEqual(WindowsTimeZoneNames.identifiers.count, 139)
