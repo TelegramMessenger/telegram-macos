@@ -68,9 +68,9 @@ public final class WindowsFileThumbnails {
         guard let path = path, size.width > 0, size.height > 0, side.isFinite, scale > 0, scale.isFinite else { return completion(nil) }
         let pixels = min(side * scale, Self.maximumPixels).rounded(.up)
         let answer = WindowsThumbnailAnswer { image in completion(image.flatMap { Self.fitted($0, side: side, scale: scale) }) }
-        work { [shell, work, schedule] in
-            guard let state = shell.fileState(at: path), !state.isDirectory else { return answer.finish(nil) }
-            answer.keep(schedule(Self.timeout) { answer.finish(nil) })
+        answer.keep(schedule(Self.timeout) { answer.finish(nil) })
+        work { [shell, work] in
+            guard !answer.isFinished, let state = shell.fileState(at: path), !state.isDirectory else { return answer.finish(nil) }
             guard !answer.isFinished else { return }
             let identity = state.isStoredElsewhere ? nil : shell.fileIdentity(at: path)
             let isSame = { (current: WindowsFileState) in
