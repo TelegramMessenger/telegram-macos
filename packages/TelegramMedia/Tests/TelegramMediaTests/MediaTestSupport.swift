@@ -40,19 +40,3 @@ func makeTestVideoSampleBuffer(width: Int = 32, height: Int = 32, start: CMTime 
     XCTAssertEqual(CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: buffer, formatDescription: try XCTUnwrap(format), sampleTiming: &timing, sampleBufferOut: &sample), noErr)
     return try XCTUnwrap(sample)
 }
-
-final class StubPlayerSource: ChunkMediaPlayerSourceImpl {
-    let parts = ValuePipe<ChunkMediaPlayerPartsState>()
-    private let usePipe: Bool
-    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { usePipe ? parts.signal() : .single(.init(duration: 30, content: .parts([]))) }
-    var seeks: [(id: Int, position: Double)] = [], playingPositions: [Double] = []
-    var updateCount = 0, isPlaying = false
-    var lastSeekTimestamp: Double?, lastPosition: Double?
-    init(usePipe: Bool = false) { self.usePipe = usePipe }
-    func seek(id: Int, position: Double) { seeks.append((id, position)) }
-    func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool) {
-        updateCount += 1; self.isPlaying = isPlaying
-        if isPlaying { playingPositions.append(position) }
-        lastSeekTimestamp = seekTimestamp; lastPosition = position
-    }
-}
