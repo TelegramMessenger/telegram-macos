@@ -128,8 +128,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 89 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 90 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 91 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
-| 92 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
-| 93 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
+| 92 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
+| 93 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
 | 94 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 95 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 96 | [@Zebatuq](https://github.com/Zebatuq) | 210 | Regular | 8 | 0 | – |
