@@ -1199,7 +1199,7 @@ public struct LottieAnimationEntryKey : Hashable {
     public let fitzModifier: Int32?
     public let colors: [LottieColor]
     public let mirror: Bool
-    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = Int(System.backingScale), fitzModifier: Int32? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
+    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = Int(System.backingScale.rounded(.up)), fitzModifier: Int32? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
         self.key = key
         self.size = size
         self.backingScale = backingScale

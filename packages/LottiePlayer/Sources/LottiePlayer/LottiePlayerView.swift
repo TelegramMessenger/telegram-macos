@@ -5,7 +5,7 @@ import LoomUI
 import SwiftSignalKit
 
 open class LottiePlayerView: LoomHostView {
-    private let player = LottieLayerPlayer(frame: .zero)
+    let player = LottieLayerPlayer(frame: .zero)
     public var currentState: LottiePlayerState { player.currentState }
     public var currentFrame: Int32? { player.currentFrame }
     public var state: Signal<LottiePlayerState, NoError> { player.state }
@@ -31,7 +31,7 @@ open class LottiePlayerView: LoomHostView {
         player.resize(newSize)
     }
 
-    public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor)) }
+    public override func viewDidChangeBackingProperties() { player.updateBackingScale(Int(backingScaleFactor.rounded(.up))) }
     #else
     public override func frameSizeDidChange(from previous: CGSize) {
         super.frameSizeDidChange(from: previous)
@@ -40,7 +40,7 @@ open class LottiePlayerView: LoomHostView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window.map { player.updateBackingScale(Int($0.backingScaleFactor)) }
+        window.map { player.updateBackingScale(Int($0.backingScaleFactor.rounded(.up))) }
     }
     #endif
 
