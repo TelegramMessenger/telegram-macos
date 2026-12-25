@@ -1692,6 +1692,13 @@ test "callWhen words today, yesterday and older calls" {
     expect(callWhen(1765527568, 1797495568, "en_US", "America/New_York") == "Dec 12, 2025 at 3:19 AM")
 }
 
+test "callWhen finds yesterday when the clocks change" {
+    expect(callWhen(1793473200, 1793593800, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+    expect(callWhen(1772996400, 1773030600, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+    expect(callWhen(1772913600, 1773030600, "en_US", "America/New_York") == "Mar 7 at 3:00 PM")
+    expect(callWhen(1798747200, 1798822800, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+}
+
 test "start call opens the participant picker with history" {
     tap("newCall")
     expectCall("calls.newConference", count: 1)
