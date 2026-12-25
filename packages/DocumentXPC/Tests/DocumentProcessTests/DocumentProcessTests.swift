@@ -819,7 +819,8 @@ final class DocumentProcessTests: XCTestCase {
         #if os(Windows)
         let fonts = ["C:\\Windows\\Fonts\\arial.ttf"]
         #else
-        let fonts = ["liberation/LiberationSans-Regular", "dejavu/DejaVuSans"].map { "/usr/share/fonts/truetype/\($0).ttf" }
+        let fonts = ["liberation/LiberationSans-Regular", "TTF/DejaVuSans", "truetype/liberation/LiberationSans-Regular",
+                     "truetype/liberation2/LiberationSans-Regular", "truetype/dejavu/DejaVuSans"].map { "/usr/share/fonts/\($0).ttf" }
         #endif
         let letter: [UInt8] = fonts.contains(where: FileManager.default.fileExists) ? [255, 0, 0, 255] : [0, 0, 0, 0]
         for helper in [IsolatedHelper.document, .documentFast] {

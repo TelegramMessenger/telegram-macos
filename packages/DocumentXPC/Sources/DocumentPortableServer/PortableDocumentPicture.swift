@@ -1,3 +1,4 @@
+import DocumentIcons
 import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
@@ -30,7 +31,7 @@ struct PortableDocumentPicture: DocumentPicture {
     static func answer(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
         var failure = IsolatedFailureCode.malformedInput
         let renderer = DocumentPictureRenderer { data -> PortableDocumentPicture? in
-            if Self.isMarkup(data) { return Self(data) }
+            if isSVGMarkup(data) { return Self(data) }
             failure = .unsupportedInput
             return nil
         }
@@ -84,11 +85,6 @@ struct PortableDocumentPicture: DocumentPicture {
         var pixels = pixels
         for i in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(i, i + 2) }
         return pixels
-    }
-
-    static func isMarkup(_ data: Data) -> Bool {
-        let start = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
-        return start.first { !($0 == 32 || (9 ... 13).contains($0)) } == UInt8(ascii: "<")
     }
 
     private static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }

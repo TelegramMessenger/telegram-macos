@@ -2,6 +2,11 @@ import Foundation
 import PlatformServices
 import Svg
 
+public func isSVGMarkup(_ data: Data) -> Bool {
+    let start = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
+    return start.first { !($0 == 32 || (9 ... 13).contains($0)) } == UInt8(ascii: "<")
+}
+
 struct PortableFont: SvgFont {
     let isItalic: Bool
     private let outlines: OpenTypeOutlines
@@ -21,7 +26,7 @@ struct PortableFont: SvgFont {
     func outline(of glyph: Int) -> [[SIMD2<Float>]] { outlines.outline(of: glyph) }
 }
 
-enum PortableFonts {
+public enum PortableFonts {
     private typealias Files = (folder: String, names: [String])
 
     #if os(Windows)
@@ -57,9 +62,9 @@ enum PortableFonts {
         return installed
     }()
 
-    static func prepare() { _ = installed }
+    public static func prepare() { _ = installed }
 
-    static func fonts(for style: SvgFontStyle) -> [SvgFont] {
+    public static func fonts(for style: SvgFontStyle) -> [SvgFont] {
         let choices = [style, SvgFontStyle(style.family, isBold: style.isBold), SvgFontStyle(style.family), SvgFontStyle(.sans)]
         return choices.enumerated().filter { choices.firstIndex(of: $1) == $0 }.flatMap { _, choice in
             (installed[choice] ?? []).compactMap { PortableFont($0, isItalic: choice.isItalic) }

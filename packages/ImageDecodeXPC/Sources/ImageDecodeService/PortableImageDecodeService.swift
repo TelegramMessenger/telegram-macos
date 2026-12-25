@@ -73,9 +73,13 @@ enum PortableImageDecodeService {
                 return try radiance(request, workingSet: workingSet, isCancelled: isCancelled)
             }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
-            return try picture(request, workingSet: workingSet)
+            guard let header = ImageDecodeFileHeader(request.source) else {
+                guard allowedPortableOptions(request) != nil else { return nil }
+                return try svg(request, workingSet: workingSet, isCancelled: isCancelled)
+            }
+            return try picture(request, header: header, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
-        case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
+        case .svgNano: return try svg(request, workingSet: workingSet, isCancelled: isCancelled)
         case .svg, .svgPrepared, .svgSlots: return nil
         }
     }
@@ -97,9 +101,8 @@ enum PortableImageDecodeService {
         return raster(image, reply: reply, opaque: false, options: options)
     }
 
-    private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+    private static func picture(_ request: ImageDecodeRequest, header: ImageDecodeFileHeader, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
         let options = request.options
-        guard let header = ImageDecodeFileHeader(request.source) else { return nil }
         if header.isAnimated { return try animation(request, header: header, workingSet: workingSet) }
         guard options.frameIndex == 0, !options.gifSession,
               header.kind == .webP ? ImageDecodeLimits.validOutput(width: header.width, height: header.height) : options.format != .webP,
@@ -205,7 +208,7 @@ enum PortableImageDecodeService {
         return raster(image, reply: reply, opaque: true, options: options)
     }
 
-    private static func described(_ type: String, width: Int, height: Int, orientation: Int) -> ImageDecodeReply {
+    static func described(_ type: String, width: Int, height: Int, orientation: Int) -> ImageDecodeReply {
         var reply = ImageDecodeReply(width: width, height: height)
         reply.type = type
         reply.orientation = orientation

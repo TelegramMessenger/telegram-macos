@@ -446,7 +446,7 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
-    func testBitmapLockdownPersistsInTheHelper() throws {
+    func testFormatLockdownPersistsInTheHelper() throws {
         let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
         let client = ImageDecodeClient(cachesResults: false) { service }
         XCTAssertNotNil(decode(client, PictureSample.bmp).result?.raster)
@@ -461,6 +461,9 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
         XCTAssertNil(decode(client, PictureSample.bmp).result)
         XCTAssertNil(decode(client, PictureSample.photoshop(width: 64, height: 32)).result)
+        let svg = Data(#"<svg viewBox="0 0 8 8"><rect width="8" height="8"/></svg>"#.utf8)
+        XCTAssertNil(decode(client, svg).result)
+        XCTAssertNil(decode(client, svg, ImageDecodeOptions(probeOnly: true)).result)
         let rle = compressedBitmap(8, [3, 1, 0, 1])
         XCTAssertNil(decode(client, rle).result)
         XCTAssertNil(decode(client, rle, ImageDecodeOptions(probeOnly: true)).result)
@@ -662,6 +665,96 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
     }
 
+    func testAutomaticSVGImportPreservesColorAndScalesBeforeDrawing() throws {
+        let client = makeClient()
+        let source = Data(("\u{feff}" + #"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32">
+          <rect width="32" height="16" fill="red"/>
+          <rect x="32" width="32" height="16" fill="lime"/>
+          <rect y="16" width="32" height="16" fill="blue" opacity=".5"/>
+        </svg>
+        """#).utf8)
+        let probe = try XCTUnwrap(decode(client, source, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertEqual(probe.typeIdentifier, "public.svg-image")
+        XCTAssertEqual(probe.originalSize, CGSize(width: 64, height: 32))
+        XCTAssertEqual([probe.frameCount, probe.orientation], [1, 1])
+        XCTAssertNil(probe.raster)
+        let colors = [Self.red, Self.green, [0, 0, 128, 128], [0, 0, 0, 0]]
+        let thumbnail = try XCTUnwrap(decode(client, source, ImageDecodeOptions(maxPixelSize: 16)).result)
+        XCTAssertEqual(thumbnail.originalSize, probe.originalSize)
+        XCTAssertEqual([thumbnail.raster?.width, thumbnail.raster?.height], [16, 8])
+        try assertCorners(thumbnail.raster, "thumbnail", colors, within: 1)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".svg")
+        try source.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pasteboard = MemoryPasteboard(), pasted = expectation(description: "paste SVG file")
+        XCTAssertTrue(pasteboard.writeFileURLs([url]))
+        XCTAssertTrue(isolatedImagePasteboardHasImage(pasteboard))
+        var raster: PlatformImage?
+        isolatedRaster(pasteboard: pasteboard, client: client) { raster = $0; pasted.fulfill() }
+        wait(for: [pasted], timeout: 30)
+        let full = try XCTUnwrap(raster)
+        XCTAssertEqual([full.width, full.height], [64, 32])
+        XCTAssertEqual(full.pixels?.colorSpace, .sRGB)
+        try assertCorners(full, "paste", colors, within: 1)
+        let imported = expectation(description: "open SVG in editor")
+        DispatchQueue.global().async {
+            defer { imported.fulfill() }
+            let editor = isolatedEditorRaster(contentsOf: url, client: client)
+            XCTAssertEqual(editor?.pixels?.premultipliedRGBA, full.pixels?.premultipliedRGBA)
+            guard case let .decoded(image, type)? = isolatedImportFile(data: source, compress: true, client: client) else { return XCTFail("missing SVG import") }
+            XCTAssertEqual(type, "public.svg-image")
+            XCTAssertEqual(image.pixels?.premultipliedRGBA, full.pixels?.premultipliedRGBA)
+        }
+        wait(for: [imported], timeout: 30)
+        var display = ImageDecodeOptions()
+        display.displayColorSpace = .displayP3
+        let converted = try XCTUnwrap(decode(client, source, display).result?.raster?.pixels)
+        XCTAssertEqual(converted.premultipliedRGBA, full.pixels?.converted(to: .displayP3)?.premultipliedRGBA)
+        let large = Data(#"  <svg width="12000" height="6000"><rect width="100%" height="100%" fill="red"/></svg>"#.utf8)
+        let small = try XCTUnwrap(decode(client, large, ImageDecodeOptions(maxPixelSize: 30)).result)
+        XCTAssertEqual(small.originalSize, CGSize(width: 12000, height: 6000))
+        XCTAssertEqual([small.raster?.width, small.raster?.height], [30, 15])
+        try assertCorners(small.raster, "large vector", Array(repeating: Self.red, count: 4))
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAutomaticSVGUsesTheSystemFontForDiagramLabels() throws {
+        let fonts = ["/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+                     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:\\Windows\\Fonts\\arial.ttf"]
+        try XCTSkipUnless(fonts.contains(where: FileManager.default.fileExists))
+        let source = Data(#"<s:svg xmlns:s="http://www.w3.org/2000/svg" width="40" height="20"><s:text x="20" y="18" font-size="12" text-anchor="middle" fill="red">&#x2588;</s:text></s:svg>"#.utf8)
+        let image = try XCTUnwrap(decode(makeClient(), source).result?.raster)
+        XCTAssertEqual(try pixel(image, 20, 15), Self.red)
+        XCTAssertEqual(try pixel(image, 5, 15), [0, 0, 0, 0])
+    }
+
+    func testAutomaticSVGRejectsInvalidInputAndOtherFormats() throws {
+        let client = makeClient(), svg = Data(#"<svg width="8" height="8"><path d="M0 0h8v8z"/></svg>"#.utf8)
+        let invalid: [Data] = [
+            Data("<html><svg/></html>".utf8), Data(#"<notsvg width="8" height="8"/>"#.utf8), Data("<svg><g></svg>".utf8),
+            Data("<!DOCTYPE svg>".utf8) + svg, Data(#"<?xml version="1.0" encoding="UTF-7"?>"#.utf8) + svg,
+            Data("<!ENTITY color 'blue'>".utf8) + svg, svg + Data([0]), Data([60, 0xff, 62]),
+            Data(#"<svg width="10001" height="10000"/>"#.utf8), Data(#"<svg width="1e30" height="1"/>"#.utf8),
+            Data(#"<svg width="1" height="65537"/>"#.utf8), svg + Data(repeating: 32, count: 4 << 20)
+        ]
+        for file in invalid {
+            XCTAssertNil(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+            XCTAssertNil(decode(client, file).result)
+            XCTAssertFalse(client.isPayloadPoisoned(file))
+        }
+        var gif = ImageDecodeOptions(), webP = ImageDecodeOptions()
+        gif.gifSession = true
+        webP.webPSession = true
+        for options in [gif, webP, ImageDecodeOptions(frameIndex: 1), ImageDecodeOptions(format: .webP),
+                        ImageDecodeOptions(maxPixelSize: 64, format: .pluginJPEG), ImageDecodeOptions(maxPixelSize: 64, format: .pluginPNG)] {
+            XCTAssertNil(decode(client, svg, options).result)
+        }
+        XCTAssertNotNil(decode(client, svg).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testNanoSVGIsUprightAndUsesTheRequestedCanvas() throws {
         let client = makeClient()
         let source = Data(#"<svg width="8" height="8"><path d="M0 0h8v2H0z"/></svg>"#.utf8)
@@ -670,6 +763,9 @@ final class ImageDecodeProcessTests: XCTestCase {
         options.size = CGSize(width: 8, height: 8)
         options.scale = 2
         for data in [source, compressed] {
+            let original = try XCTUnwrap(decode(client, data).result?.raster)
+            XCTAssertEqual([original.width, original.height], [8, 8])
+            XCTAssertEqual(try pixel(original, 2, 0), [0, 0, 0, 255])
             let result = try XCTUnwrap(decode(client, data, options).result)
             let raster = try XCTUnwrap(result.raster)
             XCTAssertEqual(result.typeIdentifier, "public.svg-image")
@@ -749,7 +845,7 @@ final class ImageDecodeProcessTests: XCTestCase {
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
-        let files = [PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
+        let files = [PictureSample.unsupportedTIFF, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
         requests += [ImageDecodeFormat.svg, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }

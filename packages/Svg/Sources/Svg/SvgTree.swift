@@ -47,7 +47,7 @@ struct SvgTree {
         let isRead = SvgMarkup.read(bytes) { event in
             switch event {
             case let .start(name, attributes):
-                if elements.isEmpty { prefix = name.dropLast(3) }
+                if elements.isEmpty, let colon = name.firstIndex(of: UInt8(ascii: ":")), colon > name.startIndex { prefix = name[...colon] }
                 let isKnown = name.starts(with: prefix) && !name.dropFirst(prefix.count).contains(UInt8(ascii: ":"))
                 if let parent = open.last { elements[parent].children.append(elements.count) }
                 elements.append(Element(isKnown ? name.dropFirst(prefix.count) : [], attributes.filter { !Self.shorthands.contains($0.name) }.map {

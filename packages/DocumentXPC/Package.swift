@@ -79,7 +79,7 @@ for target in package.targets where target.name == "DocumentXPC" {
         }
     }
 }
-package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", .product(name: "LoomWireBytes", package: "Loom")]))
+package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom")]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",
     "DocumentImportCore", "DocumentMessages", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
