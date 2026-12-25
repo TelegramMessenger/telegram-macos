@@ -26,25 +26,46 @@ const RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
 const FRAME_BYTES: usize = CHANNELS * 4;
 const PACE_FRAMES: usize = 480;
-const PACE_INTERVAL: Duration = Duration::from_millis(10);
+const JITTER_RESERVE_FRAMES: u64 = 2_400;
 const FRAGMENT_BYTES: u32 = (PACE_FRAMES * FRAME_BYTES) as u32;
 const MAX_QUEUED_FLOATS: usize = RATE as usize * CHANNELS;
 const LARGEST: u32 = 1 << 20;
 
+fn duration_to_frames(duration: Duration) -> u64 {
+    ((duration.as_nanos() * u128::from(RATE)) / 1_000_000_000) as u64
+}
+
+fn frames_to_duration(frames: u64) -> Duration {
+    let nanos = (u128::from(frames) * 1_000_000_000).div_ceil(u128::from(RATE));
+    Duration::from_nanos(nanos as u64)
+}
+
 struct InputStream {
     samples: VecDeque<f32>,
     remainder: Vec<u8>,
+    start_frame: u64,
     connection: Option<UnixStream>,
 }
 
 impl InputStream {
-    fn new(connection: Option<UnixStream>) -> Self {
-        Self { samples: VecDeque::new(), remainder: Vec::with_capacity(FRAME_BYTES), connection }
+    fn new(connection: Option<UnixStream>, start_frame: u64) -> Self {
+        Self { samples: VecDeque::new(), remainder: Vec::with_capacity(FRAME_BYTES), start_frame, connection }
     }
 
-    fn push_bytes(&mut self, bytes: &[u8]) -> usize {
+    fn frames(&self) -> usize {
+        self.samples.len() / CHANNELS
+    }
+
+    fn end_frame(&self) -> u64 {
+        self.start_frame + self.frames() as u64
+    }
+
+    fn push_bytes(&mut self, bytes: &[u8], emitted_frames: u64) -> usize {
         if bytes.is_empty() {
             return 0;
+        }
+        if self.samples.is_empty() {
+            self.start_frame = self.start_frame.max(emitted_frames);
         }
         let mut added = 0usize;
         let mut slice = bytes;
@@ -79,58 +100,179 @@ impl InputStream {
 
     fn push_frame(&mut self, frame: [f32; CHANNELS]) {
         if self.samples.len() + CHANNELS > MAX_QUEUED_FLOATS {
-            let drop_count = self.samples.len() + CHANNELS - MAX_QUEUED_FLOATS;
-            self.samples.drain(..drop_count);
+            let drop_frames = (self.samples.len() + CHANNELS - MAX_QUEUED_FLOATS).div_ceil(CHANNELS);
+            self.samples.drain(..drop_frames * CHANNELS);
+            self.start_frame += drop_frames as u64;
         }
         self.samples.push_back(frame[0]);
         self.samples.push_back(frame[1]);
     }
 }
 
+enum EmitPlan {
+    Emit { target_end: u64, all_live_ready: bool },
+    Wait(Duration),
+}
+
+enum PollRead {
+    ClosedOrLost,
+    Frames(usize),
+    Wait(Duration),
+}
+
 #[derive(Default)]
 struct State {
     streams: BTreeMap<u32, InputStream>,
+    draining: Vec<InputStream>,
     watcher: Option<UnixStream>,
+    origin: Option<Instant>,
+    emitted_frames: u64,
     lost: bool,
     closed: bool,
 }
 
 impl State {
-    fn has_samples(&self) -> bool {
-        self.streams.values().any(|stream| stream.samples.len() >= CHANNELS)
+    fn max_audio_end(&self) -> u64 {
+        self.streams
+            .values()
+            .chain(self.draining.iter())
+            .filter(|stream| !stream.samples.is_empty())
+            .map(InputStream::end_frame)
+            .max()
+            .unwrap_or(self.emitted_frames)
     }
 
-    fn drain_mixed(&mut self, out: &mut [f32]) -> usize {
+    #[cfg(test)]
+    fn has_samples(&self) -> bool {
+        self.max_audio_end() > self.emitted_frames
+    }
+
+    fn wall_frames(&mut self, now: Instant) -> u64 {
+        let origin = *self.origin.get_or_insert(now);
+        duration_to_frames(now.saturating_duration_since(origin))
+    }
+
+    fn mix_until(&mut self, target_end: u64, out: &mut [f32]) -> usize {
         let max_frames = out.len() / CHANNELS;
-        let frames = self
-            .streams
-            .values()
-            .map(|stream| stream.samples.len() / CHANNELS)
-            .max()
-            .unwrap_or(0)
-            .min(max_frames);
+        let available = target_end.saturating_sub(self.emitted_frames) as usize;
+        let frames = available.min(max_frames);
         if frames == 0 {
             return 0;
         }
+        let start = self.emitted_frames;
+        let end = start + frames as u64;
         let samples = frames * CHANNELS;
         out[..samples].fill(0.0);
         let mut active = 0usize;
+
+        let mut mix_stream = |stream: &mut InputStream| {
+            if stream.samples.is_empty() {
+                stream.start_frame = stream.start_frame.max(end);
+                return;
+            }
+            if stream.start_frame < start {
+                let skip = (start - stream.start_frame) as usize;
+                let drop_frames = skip.min(stream.frames());
+                stream.samples.drain(..drop_frames * CHANNELS);
+                stream.start_frame += drop_frames as u64;
+            }
+            let stream_end = stream.end_frame();
+            if stream.start_frame < end && stream_end > start {
+                let offset_frames = (stream.start_frame - start) as usize;
+                let take_frames = (stream_end.min(end) - stream.start_frame) as usize;
+                if take_frames > 0 {
+                    active += 1;
+                    let dst_start = offset_frames * CHANNELS;
+                    let dst_end = dst_start + take_frames * CHANNELS;
+                    for (dst, src) in out[dst_start..dst_end].iter_mut().zip(stream.samples.drain(..take_frames * CHANNELS)) {
+                        *dst += src;
+                    }
+                    stream.start_frame += take_frames as u64;
+                }
+            }
+            if stream.samples.is_empty() {
+                stream.start_frame = stream.start_frame.max(end);
+            }
+        };
+
         for stream in self.streams.values_mut() {
-            let take = (stream.samples.len() / CHANNELS).min(frames) * CHANNELS;
-            if take == 0 {
-                continue;
-            }
-            active += 1;
-            for (dst, src) in out[..take].iter_mut().zip(stream.samples.drain(..take)) {
-                *dst += src;
-            }
+            mix_stream(stream);
         }
+        for stream in &mut self.draining {
+            mix_stream(stream);
+        }
+        self.draining.retain(|stream| !stream.samples.is_empty());
+
         if active > 1 {
             for sample in &mut out[..samples] {
                 *sample = sanitize(*sample);
             }
         }
+        self.emitted_frames = end;
         frames
+    }
+
+    fn plan_emit(&mut self, now: Instant) -> EmitPlan {
+        let wall = self.wall_frames(now);
+        if self.lost {
+            let max_end = self.max_audio_end();
+            return if max_end > self.emitted_frames {
+                EmitPlan::Emit { target_end: max_end, all_live_ready: false }
+            } else {
+                EmitPlan::Wait(Duration::ZERO)
+            };
+        }
+        if self.streams.is_empty() {
+            let draining_end = self.max_audio_end();
+            if draining_end > self.emitted_frames {
+                return EmitPlan::Emit { target_end: draining_end, all_live_ready: false };
+            }
+            let next_tick = self.emitted_frames + PACE_FRAMES as u64;
+            return if wall >= next_tick {
+                EmitPlan::Emit { target_end: wall, all_live_ready: false }
+            } else {
+                EmitPlan::Wait(frames_to_duration(next_tick - wall))
+            };
+        }
+        let all_live_end = self.streams.values().map(InputStream::end_frame).min().unwrap_or(self.emitted_frames);
+        if all_live_end > self.emitted_frames {
+            return EmitPlan::Emit { target_end: all_live_end, all_live_ready: true };
+        }
+        let next_deadline_wall = self.emitted_frames + JITTER_RESERVE_FRAMES + PACE_FRAMES as u64;
+        if wall >= next_deadline_wall {
+            EmitPlan::Emit { target_end: wall - JITTER_RESERVE_FRAMES, all_live_ready: false }
+        } else {
+            EmitPlan::Wait(frames_to_duration(next_deadline_wall - wall))
+        }
+    }
+
+    fn poll_read(&mut self, out: &mut [f32], now: Instant) -> PollRead {
+        if self.closed {
+            return PollRead::ClosedOrLost;
+        }
+        match self.plan_emit(now) {
+            EmitPlan::Emit { target_end, all_live_ready } => {
+                let frames = self.mix_until(target_end, out);
+                if all_live_ready {
+                    let wall = self.wall_frames(now);
+                    let max_lag = JITTER_RESERVE_FRAMES / 2;
+                    if wall > self.emitted_frames + max_lag {
+                        let shift = frames_to_duration(wall - (self.emitted_frames + max_lag));
+                        if let Some(origin) = self.origin.as_mut() {
+                            *origin += shift;
+                        }
+                    }
+                }
+                PollRead::Frames(frames)
+            }
+            EmitPlan::Wait(delay) => {
+                if self.lost {
+                    PollRead::ClosedOrLost
+                } else {
+                    PollRead::Wait(delay)
+                }
+            }
+        }
     }
 }
 
@@ -192,7 +334,9 @@ fn has_nested_pid_namespace(proc_status: &str) -> bool {
 fn detect_sandbox(flatpak_info_exists: bool, variable: impl Fn(&str) -> Option<String>, proc_status: Option<&str>) -> SandboxState {
     let non_empty = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
     let nested_pid_ns = proc_status.is_some_and(has_nested_pid_namespace);
-    let sandboxed = flatpak_info_exists || non_empty("FLATPAK_ID") || non_empty("SNAP") || non_empty("SNAP_NAME") || nested_pid_ns;
+    // Only Flatpak and Snap run apps in a separate PID namespace from a shared host audio daemon;
+    // plain Linux containers (e.g. Docker) can have >1 NSpid entry while sharing one PID namespace with PulseAudio.
+    let sandboxed = flatpak_info_exists || non_empty("FLATPAK_ID") || non_empty("SNAP") || non_empty("SNAP_NAME");
     SandboxState { sandboxed, nested_pid_ns }
 }
 
@@ -426,11 +570,17 @@ impl CallSound {
             let gone: Vec<u32> = state.streams.keys().copied().filter(|idx| !wanted.contains(idx)).collect();
             let mut sockets = Vec::new();
             for idx in gone {
-                if let Some(mut stream) = state.streams.remove(&idx)
-                    && let Some(connection) = stream.connection.take()
-                {
-                    sockets.push(connection);
+                if let Some(mut stream) = state.streams.remove(&idx) {
+                    if let Some(connection) = stream.connection.take() {
+                        sockets.push(connection);
+                    }
+                    if !stream.samples.is_empty() {
+                        state.draining.push(stream);
+                    }
                 }
+            }
+            if !sockets.is_empty() {
+                self.ready.notify_all();
             }
             let missing = wanted.iter().copied().filter(|idx| !state.streams.contains_key(idx)).collect();
             (missing, sockets)
@@ -447,7 +597,8 @@ impl CallSound {
                     let _ = hangup.shutdown(Shutdown::Both);
                     continue;
                 }
-                state.streams.insert(sink_input_index, InputStream::new(Some(hangup)));
+                let start_frame = state.emitted_frames;
+                state.streams.insert(sink_input_index, InputStream::new(Some(hangup), start_frame));
             }
             let sound = self.clone();
             if thread::Builder::new().name("call-sound-in".into()).spawn(move || sound.run_stream(sink_input_index, server, channel)).is_err() {
@@ -457,19 +608,28 @@ impl CallSound {
                 {
                     let _ = socket.shutdown(Shutdown::Both);
                 }
+                self.ready.notify_all();
             }
         }
     }
 
     fn run_stream(&self, sink_input_index: u32, mut server: Server, channel: u32) {
         let _ = self.follow_stream(sink_input_index, &mut server.connection, server.version, channel);
-        let mut state = lock(&self.state);
-        if let Some(mut stream) = state.streams.remove(&sink_input_index)
-            && let Some(socket) = stream.connection.take()
-        {
+        let socket = {
+            let mut state = lock(&self.state);
+            let socket = state.streams.remove(&sink_input_index).and_then(|mut stream| {
+                let socket = stream.connection.take();
+                if !stream.samples.is_empty() {
+                    state.draining.push(stream);
+                }
+                socket
+            });
+            self.ready.notify_all();
+            socket
+        };
+        if let Some(socket) = socket {
             let _ = socket.shutdown(Shutdown::Both);
         }
-        self.ready.notify_all();
     }
 
     fn follow_stream(&self, sink_input_index: u32, input: &mut impl BufRead, version: u16, channel: u32) -> Result<(), ProtocolError> {
@@ -486,8 +646,9 @@ impl CallSound {
                 if state.closed || state.lost {
                     return Ok(());
                 }
+                let emitted_frames = state.emitted_frames;
                 let Some(stream) = state.streams.get_mut(&sink_input_index) else { return Ok(()) };
-                if stream.push_bytes(&message) > 0 {
+                if stream.push_bytes(&message, emitted_frames) > 0 {
                     self.ready.notify_all();
                 }
             } else if header.channel == u32::MAX
@@ -545,38 +706,18 @@ impl CallSound {
         let deadline = Instant::now() + wait;
         let mut state = lock(&self.state);
         loop {
-            if state.closed {
-                return -1;
-            }
-            if state.has_samples() {
-                return state.drain_mixed(out) as isize;
-            }
-            if state.lost {
-                return -1;
-            }
-            if wait.is_zero() {
-                return 0;
-            }
             let now = Instant::now();
-            if now >= deadline {
-                return 0;
-            }
-            let step = (deadline - now).min(PACE_INTERVAL);
-            let (guard, timeout) = self.ready.wait_timeout(state, step).unwrap_or_else(|e| e.into_inner());
-            state = guard;
-            if state.closed {
-                return -1;
-            }
-            if state.has_samples() {
-                return state.drain_mixed(out) as isize;
-            }
-            if state.lost {
-                return -1;
-            }
-            if timeout.timed_out() && step >= PACE_INTERVAL {
-                let frames = PACE_FRAMES.min(out.len() / CHANNELS);
-                out[..frames * CHANNELS].fill(0.0);
-                return frames as isize;
+            match state.poll_read(out, now) {
+                PollRead::ClosedOrLost => return -1,
+                PollRead::Frames(frames) => return frames as isize,
+                PollRead::Wait(delay) => {
+                    if wait.is_zero() || now >= deadline {
+                        return 0;
+                    }
+                    let step = (deadline - now).min(delay);
+                    let (guard, _) = self.ready.wait_timeout(state, step).unwrap_or_else(|e| e.into_inner());
+                    state = guard;
+                }
             }
         }
     }
@@ -595,6 +736,7 @@ impl CallSound {
                 }
             }
             state.streams.clear();
+            state.draining.clear();
             self.ready.notify_all();
             sockets
         };
@@ -908,19 +1050,31 @@ mod tests {
         let no_env = |_: &str| None;
         assert_eq!(detect_sandbox(false, no_env, Some("NSpid:\t1234\n")), HOST);
         assert_eq!(detect_sandbox(true, no_env, Some("NSpid:\t2\n")), SANDBOX);
+        assert_eq!(detect_sandbox(false, |k| (k == "FLATPAK_ID").then(|| "org.telegram.desktop".into()), None), SANDBOX);
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP").then(|| "/snap/telegram".into()), None), SANDBOX);
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP_NAME").then(|| "telegram-desktop".into()), None), SANDBOX);
         assert_eq!(detect_sandbox(false, |k| (k == "SNAP").then(|| String::new()), None), HOST);
-        assert_eq!(detect_sandbox(false, no_env, Some("NSpid:\t1234\t2\n")), NESTED_SANDBOX);
+        // Plain Linux container (e.g. Docker) has >1 NSpid entry without Flatpak/Snap markers and shares a PID namespace with PulseAudio.
+        let container = detect_sandbox(false, no_env, Some("Name:\tTelegram\nPid:\t42\nNSpid:\t4821\t42\n"));
+        assert_eq!(container, SandboxState { sandboxed: false, nested_pid_ns: true });
+        let container_clients = [
+            client(10, &[(c"application.process.id", b"42\0")]),
+            client(11, &[(c"application.process.id", b"42\0")]),
+            client(12, &[(c"application.process.id", b"99\0")]),
+        ];
+        let container_inputs = [sink_input(1, Some(11), &[]), sink_input(2, Some(12), &[])];
+        assert_eq!(select_own_sink_inputs(&container_inputs, &container_clients, 10, 42, container), BTreeSet::from([1]));
+        // Snap inside a nested PID namespace still sets sandboxed=true and nested_pid_ns=true.
+        assert_eq!(detect_sandbox(false, |k| (k == "SNAP").then(|| "/snap/tg".into()), Some("NSpid:\t1234\t2\n")), NESTED_SANDBOX);
     }
 
     #[test]
     fn decodes_split_f32_packets_and_sanitizes_non_finite_and_out_of_range_samples() {
-        let mut stream = InputStream::new(None);
+        let mut stream = InputStream::new(None, 0);
         let raw: Vec<u8> = [0.5f32, -0.25, f32::NAN, f32::INFINITY, -2.5, 3.0].iter().flat_map(|v| v.to_le_bytes()).collect();
-        assert_eq!(stream.push_bytes(&raw[..3]), 0);
-        assert_eq!(stream.push_bytes(&raw[3..11]), 1);
-        assert_eq!(stream.push_bytes(&raw[11..]), 2);
+        assert_eq!(stream.push_bytes(&raw[..3], 0), 0);
+        assert_eq!(stream.push_bytes(&raw[3..11], 0), 1);
+        assert_eq!(stream.push_bytes(&raw[11..], 0), 2);
         let decoded: Vec<f32> = stream.samples.into_iter().collect();
         assert_eq!(decoded, vec![0.5, -0.25, 0.0, 0.0, -1.0, 1.0]);
     }
@@ -928,9 +1082,9 @@ mod tests {
     #[test]
     fn mixes_multiple_own_streams_clamps_and_does_not_stall_on_empty_sibling() {
         let mut state = State::default();
-        let mut first = InputStream::new(None);
-        let mut second = InputStream::new(None);
-        let empty = InputStream::new(None);
+        let mut first = InputStream::new(None, 0);
+        let mut second = InputStream::new(None, 0);
+        let empty = InputStream::new(None, 0);
         first.push_frame([0.75, -0.75]);
         first.push_frame([0.25, 0.25]);
         second.push_frame([0.5, -0.5]);
@@ -938,20 +1092,209 @@ mod tests {
         state.streams.insert(2, second);
         state.streams.insert(3, empty);
         let mut out = [9.0f32; 4];
-        assert_eq!(state.drain_mixed(&mut out), 2);
+        let max_end = state.max_audio_end();
+        assert_eq!(state.mix_until(max_end, &mut out), 2);
         assert_eq!(out, [1.0, -1.0, 0.25, 0.25]);
         assert!(!state.has_samples());
     }
 
+    fn tone_level(samples: &[f32], frequency: f64) -> f64 {
+        let mut real = 0.0f64;
+        let mut imag = 0.0f64;
+        let frames = samples.len() / CHANNELS;
+        for frame in 0..frames {
+            let sample = f64::from(samples[frame * CHANNELS]);
+            let angle = std::f64::consts::TAU * frequency * (frame as f64) / f64::from(RATE);
+            real += sample * angle.cos();
+            imag += sample * angle.sin();
+        }
+        2.0 * (real * real + imag * imag).sqrt() / (frames.max(1) as f64)
+    }
+
+    fn count_silent_gaps(samples: &[f32], min_zero_frames: usize) -> usize {
+        let mut gaps = 0usize;
+        let mut run = 0usize;
+        for frame in samples.chunks_exact(CHANNELS) {
+            if frame[0] == 0.0 && frame[1] == 0.0 {
+                run += 1;
+                if run == min_zero_frames {
+                    gaps += 1;
+                }
+            } else {
+                run = 0;
+            }
+        }
+        gaps
+    }
+
+    fn sine_bytes(start_frame: usize, count: usize, frequency: f64, amplitude: f32) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(count * FRAME_BYTES);
+        for index in start_frame..(start_frame + count) {
+            let angle = std::f64::consts::TAU * frequency * (index as f64) / f64::from(RATE);
+            let sample = amplitude * (angle.sin() as f32);
+            bytes.extend_from_slice(&sample.to_le_bytes());
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn late_packets_do_not_cut_silence_into_playing_tone() {
+        let t0 = Instant::now();
+        let mut state = State { origin: Some(t0), ..Default::default() };
+        state.streams.insert(1, InputStream::new(None, 0));
+
+        // Deliver a steady 440 Hz tone (level 0.25) over 6 seconds in irregular late bursts (15–42 ms gaps).
+        let intervals_ms = [15u64, 28, 35, 12, 42, 18, 31, 24];
+        let total_ms = 6_000u64;
+        let mut sent_frames = 0usize;
+        let mut next_arrival_ms = intervals_ms[0];
+        let mut step_index = 0usize;
+        let mut recorded = Vec::new();
+        let mut buf = [0.0f32; 4_800 * CHANNELS];
+
+        for ms in 0..=total_ms {
+            let now = t0 + Duration::from_millis(ms);
+            if ms >= next_arrival_ms && sent_frames < (total_ms as usize * 48) {
+                let target_frames = (ms as usize * 48).min(total_ms as usize * 48);
+                let count = target_frames - sent_frames;
+                let packet = sine_bytes(sent_frames, count, 440.0, 0.25);
+                let emitted = state.emitted_frames;
+                state.streams.get_mut(&1).unwrap().push_bytes(&packet, emitted);
+                sent_frames += count;
+                step_index = (step_index + 1) % intervals_ms.len();
+                next_arrival_ms = (ms + intervals_ms[step_index]).min(total_ms);
+            }
+            while let PollRead::Frames(frames) = state.poll_read(&mut buf, now) {
+                recorded.extend_from_slice(&buf[..frames * CHANNELS]);
+            }
+        }
+
+        let recorded_frames = recorded.len() / CHANNELS;
+        assert_eq!(recorded_frames, 6 * RATE as usize, "length must stay 1.00x real time");
+        assert_eq!(count_silent_gaps(&recorded, 48), 0, "no silent gaps should be cut into playing audio");
+        let level_440 = tone_level(&recorded, 440.0);
+        assert!((level_440 - 0.25).abs() < 0.005, "expected 440 Hz level ~0.25, got {level_440}");
+    }
+
+    #[test]
+    fn two_simultaneous_streams_arriving_in_turns_mix_in_step_at_real_time() {
+        let t0 = Instant::now();
+        let mut state = State { origin: Some(t0), ..Default::default() };
+        state.streams.insert(1, InputStream::new(None, 0));
+        state.streams.insert(2, InputStream::new(None, 0));
+
+        // Feed 440 Hz on stream 1 and 700 Hz on stream 2 in alternating, jittery turns over 6 seconds.
+        let total_ms = 6_000u64;
+        let total_frames = (total_ms as usize) * 48;
+        let mut sent_a = 0usize;
+        let mut sent_b = 0usize;
+        let mut next_a_ms = 14u64;
+        let mut next_b_ms = 29u64;
+        let gaps_a = [20u64, 34, 16, 28];
+        let gaps_b = [24u64, 18, 32, 22];
+        let (mut idx_a, mut idx_b) = (0usize, 0usize);
+        let mut recorded = Vec::new();
+        let mut buf = [0.0f32; 4_800 * CHANNELS];
+
+        for ms in 0..=total_ms {
+            let now = t0 + Duration::from_millis(ms);
+            if ms >= next_a_ms && sent_a < total_frames {
+                let target = ((ms as usize) * 48).min(total_frames);
+                let count = target - sent_a;
+                let packet = sine_bytes(sent_a, count, 440.0, 0.25);
+                let emitted = state.emitted_frames;
+                state.streams.get_mut(&1).unwrap().push_bytes(&packet, emitted);
+                sent_a += count;
+                idx_a = (idx_a + 1) % gaps_a.len();
+                next_a_ms = (ms + gaps_a[idx_a]).min(total_ms);
+            }
+            if ms >= next_b_ms && sent_b < total_frames {
+                let target = ((ms as usize) * 48).min(total_frames);
+                let count = target - sent_b;
+                let packet = sine_bytes(sent_b, count, 700.0, 0.25);
+                let emitted = state.emitted_frames;
+                state.streams.get_mut(&2).unwrap().push_bytes(&packet, emitted);
+                sent_b += count;
+                idx_b = (idx_b + 1) % gaps_b.len();
+                next_b_ms = (ms + gaps_b[idx_b]).min(total_ms);
+            }
+            while let PollRead::Frames(frames) = state.poll_read(&mut buf, now) {
+                recorded.extend_from_slice(&buf[..frames * CHANNELS]);
+            }
+        }
+
+        let recorded_frames = recorded.len() / CHANNELS;
+        assert_eq!(recorded_frames, total_frames, "two simultaneous streams must stay 1.00x real time, not 1.7x");
+        assert_eq!(count_silent_gaps(&recorded, 48), 0, "no silent gaps in mixed stream");
+        let level_440 = tone_level(&recorded, 440.0);
+        let level_700 = tone_level(&recorded, 700.0);
+        assert!((level_440 - 0.25).abs() < 0.005, "expected 440 Hz level ~0.25, got {level_440}");
+        assert!((level_700 - 0.25).abs() < 0.005, "expected 700 Hz level ~0.25, got {level_700}");
+        // Verify exact sample alignment of the sum.
+        for frame in 0..1_000 {
+            let a = 0.25 * (std::f64::consts::TAU * 440.0 * (frame as f64) / f64::from(RATE)).sin() as f32;
+            let b = 0.25 * (std::f64::consts::TAU * 700.0 * (frame as f64) / f64::from(RATE)).sin() as f32;
+            assert!((recorded[frame * CHANNELS] - (a + b)).abs() < 1e-5, "frame {frame} misaligned");
+        }
+    }
+
+    #[test]
+    fn corked_sibling_does_not_stall_active_stream_and_idle_silence_stays_real_time() {
+        let t0 = Instant::now();
+        let mut state = State { origin: Some(t0), ..Default::default() };
+        state.streams.insert(1, InputStream::new(None, 0));
+        state.streams.insert(2, InputStream::new(None, 0)); // stays corked / empty
+
+        let mut recorded = Vec::new();
+        let mut buf = [0.0f32; 4_800 * CHANNELS];
+        for ms in 1..=1_000u64 {
+            let now = t0 + Duration::from_millis(ms);
+            if ms % 10 == 0 {
+                let start = ((ms - 10) as usize) * 48;
+                let packet = sine_bytes(start, 480, 440.0, 0.25);
+                let emitted = state.emitted_frames;
+                state.streams.get_mut(&1).unwrap().push_bytes(&packet, emitted);
+            }
+            while let PollRead::Frames(frames) = state.poll_read(&mut buf, now) {
+                recorded.extend_from_slice(&buf[..frames * CHANNELS]);
+            }
+        }
+        // Active stream 1 should have flowed continuously behind the 50 ms reserve without stalling or inserting silence.
+        let frames_while_playing = recorded.len() / CHANNELS;
+        assert!((44_000..=48_000).contains(&frames_while_playing), "got {frames_while_playing} frames");
+        assert_eq!(count_silent_gaps(&recorded, 48), 0);
+        assert!((tone_level(&recorded, 440.0) - 0.25).abs() < 0.01);
+
+        // Now remove both streams (moving remaining tail of stream 1 to draining) and verify 1 second of idle silence paces at 1.00x.
+        if let Some(s1) = state.streams.remove(&1)
+            && !s1.samples.is_empty()
+        {
+            state.draining.push(s1);
+        }
+        state.streams.remove(&2);
+        let mut tail_and_idle = Vec::new();
+        for ms in 1_001..=2_000u64 {
+            let now = t0 + Duration::from_millis(ms);
+            while let PollRead::Frames(frames) = state.poll_read(&mut buf, now) {
+                tail_and_idle.extend_from_slice(&buf[..frames * CHANNELS]);
+            }
+        }
+        let total_frames = (recorded.len() + tail_and_idle.len()) / CHANNELS;
+        assert_eq!(total_frames, 2 * RATE as usize, "total 2 s timeline (active + tail + idle) must be exact 1.00x");
+    }
+
     #[test]
     fn per_stream_queue_caps_at_one_second() {
-        let mut stream = InputStream::new(None);
+        let mut stream = InputStream::new(None, 0);
         for index in 0..(RATE as usize + 500) {
             let value = (index as f32) / 100_000.0;
             stream.push_frame([value, -value]);
         }
         assert_eq!(stream.samples.len(), MAX_QUEUED_FLOATS);
         assert_eq!(stream.samples[0], 500.0 / 100_000.0);
+        assert_eq!(stream.start_frame, 500);
+        assert_eq!(stream.end_frame(), RATE as u64 + 500);
     }
 
     #[test]
@@ -966,7 +1309,7 @@ mod tests {
         };
         for terminator in [Command::RecordStreamKilled(5), Command::RecordStreamMoved(moved)] {
             let sound = CallSound { pid: 1, sandbox: HOST, state: Mutex::default(), ready: Condvar::new() };
-            lock(&sound.state).streams.insert(7, InputStream::new(None));
+            lock(&sound.state).streams.insert(7, InputStream::new(None, 0));
             let messages = [
                 f32_packet(5, &[0.25, -0.25]),
                 notice(Command::Started(5)),
@@ -985,7 +1328,7 @@ mod tests {
         }
 
         let sound = CallSound { pid: 1, sandbox: HOST, state: Mutex::default(), ready: Condvar::new() };
-        lock(&sound.state).streams.insert(7, InputStream::new(None));
+        lock(&sound.state).streams.insert(7, InputStream::new(None, 0));
         let mut oversized = f32_packet(5, &[]);
         oversized[..4].copy_from_slice(&(LARGEST + 1).to_be_bytes());
         sound.follow_stream(7, &mut oversized.as_slice(), protocol::MAX_VERSION, 5).unwrap();
@@ -997,7 +1340,7 @@ mod tests {
         let sound = Arc::new(CallSound { pid: 1, sandbox: HOST, state: Mutex::default(), ready: Condvar::new() });
         {
             let mut state = lock(&sound.state);
-            let mut stream = InputStream::new(None);
+            let mut stream = InputStream::new(None, 0);
             stream.push_frame([0.125, -0.125]);
             stream.push_frame([0.25, -0.25]);
             state.streams.insert(1, stream);

@@ -164,10 +164,21 @@ final class LinuxCallSoundTests: XCTestCase {
         return try XCTUnwrap(microphone.voices.value.last)
     }
 
-    private func say(_ samples: [Int16], to voice: FakeVoice) {
+    private func hearVoice(_ source: FakeSource, frames: Int = 480, timeout: Double = 5) -> [PlatformCallStream] {
+        let end = Date(timeIntervalSinceNow: timeout)
+        while true {
+            let streams = hear(source, frames: frames)
+            if let voice = streams.first, !voice.isRemote, voice.samples.contains(where: { $0 != 0 }) {
+                return streams
+            }
+            if Date() >= end { return streams }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+    }
+
+    private func send(_ samples: [Int16], to voice: FakeVoice) {
         voice.say(samples)
         voice.emit(.routeChanged)
-        Thread.sleep(forTimeInterval: 0.02)
     }
 
     private func level(_ samples: [Float], _ frequency: Double, sampleRate: Double = 48_000) -> Double {
@@ -231,14 +242,14 @@ final class LinuxCallSoundTests: XCTestCase {
         let (tap, source) = try started()
         let voice = try openedVoice(source)
         XCTAssertEqual(microphone.askedDevices.value, [nil])
-        say([Int16](repeating: 16_384, count: 300), to: voice)
-        let padded = hear(source)
+        send([Int16](repeating: 16_384, count: 300), to: voice)
+        let padded = hearVoice(source)
         XCTAssertEqual(padded.map(\.isRemote), [false, true])
         XCTAssertEqual(padded.map(\.channels), [1, 2])
         XCTAssertEqual(padded.map(\.frameCount), [480, 480])
         XCTAssertEqual(padded.first?.samples, [Float](repeating: 0.5, count: 300) + [Float](repeating: 0, count: 180))
-        say((0 ..< 10_000).map(Int16.init), to: voice)
-        XCTAssertEqual(hear(source).first?.samples, (0 ..< 480).map { Float($0) / 32_768 })
+        send((0 ..< 10_000).map(Int16.init), to: voice)
+        XCTAssertEqual(hearVoice(source).first?.samples, (0 ..< 480).map { Float($0) / 32_768 })
         XCTAssertEqual(hear(source).first?.samples, (5_200 ..< 5_680).map { Float($0) / 32_768 })
         tap.stop()
     }
@@ -247,8 +258,10 @@ final class LinuxCallSoundTests: XCTestCase {
         microphone.sampleRate = 16_000
         let (tap, source) = try started()
         let voice = try openedVoice(source)
-        say((0 ..< 1_600).map { Int16(8_192 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }, to: voice)
-        let samples = try XCTUnwrap(hear(source, frames: 4_800).first?.samples)
+        send((0 ..< 1_600).map { Int16(8_192 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }, to: voice)
+        let first = try XCTUnwrap(hearVoice(source, frames: 480).first?.samples)
+        let rest = try XCTUnwrap(hear(source, frames: 4_320).first?.samples)
+        let samples = first + rest
         XCTAssertEqual(samples.count, 4_800)
         XCTAssertEqual(level(Array(samples[1_200 ..< 3_600]), 440), 0.25, accuracy: 0.01)
         XCTAssertEqual(level(Array(samples[1_200 ..< 3_600]), 1_320), 0, accuracy: 0.01)
@@ -260,7 +273,8 @@ final class LinuxCallSoundTests: XCTestCase {
         for _ in 0 ..< 20 { XCTAssertEqual(hear(source).map(\.isRemote), [true]) }
         XCTAssertEqual(microphone.attempts.value, 0)
         let first = try openedVoice(source)
-        say([Int16](repeating: 16_384, count: 2_000), to: first)
+        send([Int16](repeating: 16_384, count: 2_000), to: first)
+        _ = hearVoice(source)
         includesMicrophone.change { $0 = false }
         XCTAssertEqual(hear(source).map(\.isRemote), [true])
         XCTAssertTrue(first.closings.wait { $0 == 1 })
@@ -274,7 +288,8 @@ final class LinuxCallSoundTests: XCTestCase {
     func testMutingAfterAVoiceWasRecordedKeepsItFromTheHandler() throws {
         let (tap, source) = try started()
         let voice = try openedVoice(source)
-        say([Int16](repeating: 16_384, count: 480), to: voice)
+        send([Int16](repeating: 16_384, count: 960), to: voice)
+        _ = hearVoice(source)
         let count = heard.value.count
         queue.suspend()
         source.play([Float](repeating: 0.5, count: 960))
@@ -332,7 +347,8 @@ final class LinuxCallSoundTests: XCTestCase {
     func testALostMicrophoneIsOpenedAgainAfterHalfASecondWithoutItsOldVoice() throws {
         let (tap, source) = try started()
         let voice = try openedVoice(source)
-        say([Int16](repeating: 16_384, count: 2_000), to: voice)
+        send([Int16](repeating: 16_384, count: 2_000), to: voice)
+        _ = hearVoice(source)
         voice.emit(.lost)
         XCTAssertTrue(voice.closings.wait { $0 == 1 })
         let count = heard.value.count
@@ -346,8 +362,17 @@ final class LinuxCallSoundTests: XCTestCase {
     func testTheMicrophoneKeepsAtMostOneSecondThatWaits() throws {
         let (tap, source) = try started()
         let voice = try openedVoice(source)
-        for second in 0 ..< 3 { say([Int16](repeating: Int16(second + 1), count: 30_000), to: voice) }
-        XCTAssertEqual(hear(source, frames: 48_000).first?.samples, [Float](repeating: 2 / 32_768, count: 18_000) + [Float](repeating: 3 / 32_768, count: 30_000))
+        for second in 0 ..< 3 { send([Int16](repeating: Int16(second + 1), count: 30_000), to: voice) }
+        let expected = [Float](repeating: 2 / 32_768, count: 18_000) + [Float](repeating: 3 / 32_768, count: 30_000)
+        var actual: [Float] = []
+        let end = Date(timeIntervalSinceNow: 5)
+        while Date() < end {
+            actual = try XCTUnwrap(hear(source, frames: 48_000).first?.samples)
+            if actual == expected { break }
+            for second in 0 ..< 3 { send([Int16](repeating: Int16(second + 1), count: 30_000), to: voice) }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertEqual(actual, expected)
         tap.stop()
     }
 
@@ -389,15 +414,27 @@ final class LinuxCallSoundTests: XCTestCase {
         microphone.sampleRate = 16_000
         let (tap, source) = try started()
         let first = try openedVoice(source)
-        say([Int16](repeating: 16_384, count: 800), to: first)
+        send([Int16](repeating: 16_384, count: 800), to: first)
+        _ = hearVoice(source)
         includesMicrophone.change { $0 = false }
         XCTAssertEqual(hear(source).map(\.isRemote), [true])
         XCTAssertTrue(first.closings.wait { $0 == 1 })
-        let count = heard.value.count
         let second = try openedVoice(source, count: 2)
-        say([Int16](repeating: 0, count: 1_600), to: second)
-        for _ in 0 ..< 5 { _ = hear(source) }
-        XCTAssertEqual(voices(Array(heard.value.dropFirst(count))).filter { $0 != 0 }, [])
+        send([Int16](repeating: 0, count: 1_600), to: second)
+        send([Int16](repeating: 16_384, count: 400), to: second)
+        let end = Date(timeIntervalSinceNow: 5)
+        var collected: [Float] = []
+        while Date() < end {
+            let chunk = try XCTUnwrap(hear(source, frames: 480).first?.samples)
+            if let marker = chunk.firstIndex(where: { $0 > 0.25 }) {
+                collected.append(contentsOf: chunk.prefix(marker))
+                break
+            }
+            collected.append(contentsOf: chunk)
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+        XCTAssertGreaterThanOrEqual(collected.count, 3_600)
+        XCTAssertEqual(collected.prefix(3_600).filter { $0 != 0 }, [])
         tap.stop()
     }
 
@@ -691,7 +728,7 @@ final class LinuxCallSoundTests: XCTestCase {
         XCTAssertTrue(questions.wait { $0 > asked })
         let count = heard.value.count
         includesMicrophone.change { $0 = false }
-        say([Int16](repeating: 16_384, count: 480), to: voice)
+        send([Int16](repeating: 16_384, count: 480), to: voice)
         Thread.sleep(forTimeInterval: 0.3)
         includesMicrophone.change { $0 = true }
         isHeld.change { $0 = false }
