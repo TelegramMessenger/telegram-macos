@@ -71,9 +71,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 33 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 34 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 35 | [@korolevpavel](https://github.com/korolevpavel) | 1012 | Legend | 47 | 3 | 106 |
-| 36 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
-| 37 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
+| 35 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
+| 36 | [@korolevpavel](https://github.com/korolevpavel) | 1012 | Legend | 47 | 3 | 106 |
+| 37 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
 | 38 | [@Pilot767](https://github.com/Pilot767) | 922 | Legend | 17 | 10 | – |
 | 39 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
 | 40 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
