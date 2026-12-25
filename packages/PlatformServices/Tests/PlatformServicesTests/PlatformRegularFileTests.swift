@@ -1,7 +1,9 @@
 import Foundation
 import PlatformServices
 import XCTest
-#if canImport(Glibc)
+#if os(Windows)
+import WinSDK
+#elseif canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
 import Musl
@@ -184,16 +186,14 @@ final class PlatformRegularFileTests: XCTestCase {
     }
 
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
-        let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
+        let file = root.appendingPathComponent("input")
         try Data().write(to: file)
         XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 1))
         XCTAssertNil(files.openReadOnly(root.path, maximumBytes: .max))
         try Data([1]).write(to: file)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
         XCTAssertNil(files.openReadOnly(file.path + "\0suffix", maximumBytes: 1))
         XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 0))
-        XCTAssertNil(files.openReadOnly(link.path, maximumBytes: 1))
-        let input = try XCTUnwrap(files.openReadOnly(link.path, maximumBytes: 1, followLinks: true))
+        let input = try XCTUnwrap(files.openReadOnly(file.path, maximumBytes: 1))
         defer { input.closeFile() }
         XCTAssertEqual(files.readOnlySize(input, maximumBytes: 1), 1)
         #if !os(Windows)
@@ -205,6 +205,32 @@ final class PlatformRegularFileTests: XCTestCase {
             XCTAssertNil(files.readOnlySize(writable, maximumBytes: 1))
             XCTAssertFalse(files.readChunks(writable, size: 1) { _ in XCTFail() })
         }
+    }
+
+    func testReadOnlyMayFollowSymbolicLinksOnlyWhenRequested() throws {
+        let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
+        try Data([1]).write(to: file)
+        #if os(Windows)
+        let linkPath = Array(link.displayPath.utf16) + [0], filePath = Array(file.displayPath.utf16) + [0]
+        if CreateSymbolicLinkW(linkPath, filePath, DWORD(SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) == 0 {
+            let code = GetLastError()
+            if code == DWORD(ERROR_PRIVILEGE_NOT_HELD) {
+                throw XCTSkip("Creating symbolic links requires a privilege on this Windows host")
+            }
+            XCTFail("CreateSymbolicLinkW failed with \(code)")
+            return
+        }
+        #else
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        #endif
+        XCTAssertNil(files.openReadOnly(link.path, maximumBytes: 1))
+        let input = try XCTUnwrap(files.openReadOnly(link.path, maximumBytes: 1, followLinks: true))
+        defer { input.closeFile() }
+        XCTAssertEqual(files.readOnlySize(input, maximumBytes: 1), 1)
+        #if !os(Windows)
+        XCTAssertNotEqual(fcntl(input.fileDescriptor, F_GETFD) & FD_CLOEXEC, 0)
+        XCTAssertNotEqual(fcntl(input.fileDescriptor, F_GETFL) & O_NONBLOCK, 0)
+        #endif
     }
 
     #if !os(Windows)
