@@ -372,14 +372,16 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertFalse(pasteboard.canReadImage)
     }
 
-    func testIconsAndPhotoshopCopiesKeepTheirTypeAndBytes() {
+    func testImageCopiesKeepTheirTypeAndBytes() {
         let bytes = Data([0, 255, 0, 128])
-        for (name, formats) in [("com.microsoft.ico", ["image/x-icon", "image/vnd.microsoft.icon"]),
+        for (name, formats) in [("public.heif", ["image/heif"]), ("public.svg-image", ["image/svg+xml"]),
+                                ("com.microsoft.ico", ["image/x-icon", "image/vnd.microsoft.icon"]),
                                 ("com.adobe.photoshop-image", ["image/vnd.adobe.photoshop"])] {
             let type = PlatformPasteboardType(name)
             for format in formats {
                 clipboard.copyElsewhere([format: bytes])
                 XCTAssertTrue(pasteboard.canReadImage, format)
+                XCTAssertEqual(pasteboard.availableType(from: [.png, type]), type, format)
                 XCTAssertEqual(pasteboard.pasteboardItems.first?.types, [type], format)
                 XCTAssertEqual(pasteboard.data(forType: type), bytes, format)
             }
@@ -389,6 +391,16 @@ final class DesktopPasteboardTests: XCTestCase {
             XCTAssertEqual(clipboard.formats, formats)
             for format in formats { XCTAssertEqual(clipboard.contents[format], bytes) }
         }
+    }
+
+    func testSVGAndHEIFFollowRequestedTypeOrder() {
+        let svg = PlatformPasteboardType("public.svg-image"), heif = PlatformPasteboardType("public.heif")
+        let vector = Data("<svg/>".utf8), picture = Data([0, 1, 0, 255])
+        clipboard.copyElsewhere(["image/svg+xml; charset=UTF-8": vector, "image/heif": picture])
+        XCTAssertEqual(pasteboard.availableType(from: [svg, heif]), svg)
+        XCTAssertEqual(pasteboard.availableType(from: [heif, svg]), heif)
+        XCTAssertEqual(pasteboard.data(forType: svg), vector)
+        XCTAssertEqual(pasteboard.data(forType: heif), picture)
     }
 
     func testDeclaredConcealmentMarksTheFirstOfferAndEndsWithTheCopy() {

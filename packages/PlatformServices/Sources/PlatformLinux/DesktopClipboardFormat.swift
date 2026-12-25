@@ -78,6 +78,8 @@ enum DesktopClipboardFormat {
     private static let otherImages = [
         Entry(type: PlatformPasteboardType("public.jpeg"), written: ["image/jpeg"], alsoRead: ["image/jpg"]),
         Entry(type: PlatformPasteboardType("public.heic"), written: ["image/heic"]),
+        Entry(type: PlatformPasteboardType("public.heif"), written: ["image/heif"]),
+        Entry(type: PlatformPasteboardType("public.svg-image"), written: ["image/svg+xml"], alsoRead: ["image/svg+xml;charset=utf-8"]),
         Entry(type: PlatformPasteboardType("org.webmproject.webp"), written: ["image/webp"]),
         Entry(type: PlatformPasteboardType("com.compuserve.gif"), written: ["image/gif"]),
         Entry(type: PlatformPasteboardType("com.microsoft.bmp"), written: ["image/bmp"], alsoRead: ["image/x-bmp"]),
