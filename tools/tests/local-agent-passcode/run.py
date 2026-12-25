@@ -20,8 +20,6 @@ production += "\nextension LocalAgentActionDispatcher {\n" + params[params.index
 production += engine[engine.index("extension TelegramAgentEnvironment {"):engine.index("    static func details")] + "}\n"
 production += client[client.index("public enum LocalAgentError"):client.index("public struct LocalAgentActionRequest")]
 production += "\nextension LocalAgentClient {\n" + client[client.index("    public func completeAction("):client.index("    func request(")] + "}\n"
-notifications = (root / "Telegram-Mac/account/SharedNotificationManager.swift").read_text()
-production += notifications[notifications.index("struct LockNotificationsData"):notifications.index("final class SharedNotificationBindings")]
 with tempfile.TemporaryDirectory(prefix="local-agent-passcode-") as directory:
     directory = Path(directory)
     (directory / "Sources").mkdir()

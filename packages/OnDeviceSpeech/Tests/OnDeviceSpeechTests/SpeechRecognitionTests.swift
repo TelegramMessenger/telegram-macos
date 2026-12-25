@@ -120,11 +120,32 @@ final class SpeechRecognitionTests: XCTestCase {
         }
     }
 
+    func testPublicModelsRecognizeAPublicRecording() throws {
+        guard let corpus = ProcessInfo.processInfo.environment["ON_DEVICE_SPEECH_CORPUS"].map({ URL(fileURLWithPath: $0) }) else { throw XCTSkip("ON_DEVICE_SPEECH_CORPUS is not set") }
+        let recording = corpus.appendingPathComponent("en-jfk.f32"), languages = corpus.appendingPathComponent("tinylid.bin")
+        guard FileManager.default.fileExists(atPath: recording.path) else { throw XCTSkip("en-jfk.f32 is not in the corpus") }
+        let recognizer = try XCTUnwrap(SpeechRecognizer(model: corpus.appendingPathComponent("en-ru-uk.tzf"), vad: corpus.appendingPathComponent("silero_vad.onnx")))
+        let pcm = try samples(recording), route = SpeechRoute(key: "en", candidates: ["en"], languages: ["en"], variants: [:])
+        let session = try XCTUnwrap(recognizer.session(route: route))
+        var spoken: [SpeechWord] = [], replayed: [SpeechWord] = []
+        for case let .commit(words) in stride(from: 0, to: pcm.count, by: 5_120).flatMap({ session.push(pcm[$0...].prefix(5_120)) }) + session.finish() { spoken += words }
+        XCTAssertTrue(recognizer.transcribe(pcm, route: route) { words, _ in
+            replayed += words
+            return true
+        })
+        let words = "and so my fellow americans ask not what your country can do for you ask what you can do for your country"
+        for heard in [spoken, replayed] {
+            XCTAssertEqual(SpeechWord.text(heard).lowercased().split { !$0.isLetter }.joined(separator: " "), words)
+        }
+        XCTAssertEqual(try XCTUnwrap(SpeechLanguageModel(url: languages)?.predict(pcm)).language(minimum: 0.6), "en")
+    }
+
     func testRecordedSpeechMatchesTheKnownTranscripts() throws {
         guard let path = ProcessInfo.processInfo.environment["ON_DEVICE_SPEECH_CORPUS"] else {
             throw XCTSkip("ON_DEVICE_SPEECH_CORPUS is not set")
         }
         let corpus = URL(fileURLWithPath: path)
+        guard Self.recordedSpeech.contains(where: { FileManager.default.fileExists(atPath: corpus.appendingPathComponent("\($0.name).f32").path) }) else { throw XCTSkip("none of the recordings is in the corpus") }
         XCTAssertTrue(validateSpeechVAD(corpus.appendingPathComponent("silero_vad.onnx")))
         let recognizer = try XCTUnwrap(SpeechRecognizer(model: corpus.appendingPathComponent("en-ru-uk.tzf"), vad: corpus.appendingPathComponent("silero_vad.onnx")))
         for speech in Self.recordedSpeech {

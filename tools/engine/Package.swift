@@ -183,7 +183,7 @@ let walletPackages: [Package.Dependency] = !hasWalletEngine ? [] : ["BoundedInfl
 
 let package = Package(
     name: "TelegramEngine",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v10_13)],
     products: (targets + wallet).map { .library(name: $0.name, targets: [$0.name]) },
     dependencies: [.package(path: servicesPackage)] + walletPackages,
     targets: targets + wallet + suites + walletSuites,

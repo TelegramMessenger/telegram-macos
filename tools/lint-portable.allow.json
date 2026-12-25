@@ -1,8 +1,6 @@
 {
   "allow": [
     {"path": "packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift", "frameworks": ["Metal"], "reason": "call video surface: uploads decoded I420 camera frames into Metal textures and draws them; the renderer has no portable counterpart"},
-    {"path": "packages/CallVideoLayer/Sources/Mac/PrivateCallVideoLayer.swift", "frameworks": ["Metal"], "reason": "private call video layer: compiles the Metal library and drives the render pipeline for the call's video frames"},
-    {"path": "packages/SceneEffects/Sources/InteractiveDiamond/DiamondRenderer.swift", "frameworks": ["Metal"], "reason": "diamond scene effect: compiles the Metal library that refracts the gift diamond texture behind the Loom document"},
-    {"path": "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondLayer.swift", "frameworks": ["Metal"], "reason": "interactive diamond scene effect: Metal textures and the render pass that fill the gift diamond's refraction regions"}
+    {"path": "packages/CallVideoLayer/Sources/Mac/PrivateCallVideoLayer.swift", "frameworks": ["Metal"], "reason": "private call video layer: compiles the Metal library and drives the render pipeline for the call's video frames"}
   ]
 }

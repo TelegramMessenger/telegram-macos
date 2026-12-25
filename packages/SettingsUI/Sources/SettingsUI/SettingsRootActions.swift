@@ -1,5 +1,6 @@
 import AppAnalytics
 import Foundation; import PlatformServices
+import HiddenChats
 import LockdownDialogs
 import TelegramCore
 import Postbox
@@ -153,7 +154,7 @@ extension SettingsRootLoom {
             openSettingsTwoStep(configuration, context: context) { context.bindings.rootNavigation() }
         case let .account(info):
             if info.account.id == context.account.id {
-                AppActions.perform(.hiddenChatsLeave, context)
+                HiddenChatsEntry.shared.leave?(context.account)
             } else {
                 context.sharedContext.switchToAccount(id: info.account.id, action: nil)
             }

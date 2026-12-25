@@ -4,13 +4,13 @@ import PlatformWindows
 import XCTest
 
 final class WindowsMapSnapshotsTests: XCTestCase {
-    private final class Tiles: WindowsMapTileTransport {
+    private final class Tiles: DesktopMapTileTransport {
         private let lock = NSLock()
-        private var cancelled: Set<WindowsMapTile> = []
+        private var cancelled: Set<DesktopMapTile> = []
         var cancellationCount: Int { lock.withLock { cancelled.count } }
-        var replies: [WindowsMapTile: ([UInt8]?) -> Void] = [:]
+        var replies: [DesktopMapTile: ([UInt8]?) -> Void] = [:]
 
-        func load256RGBA(_ tile: WindowsMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation {
+        func load256RGBA(_ tile: DesktopMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation {
             replies[tile] = completion
             return PlatformBlockObservation {
                 _ = self.lock.withLock { self.cancelled.insert(tile) }
@@ -25,13 +25,13 @@ final class WindowsMapSnapshotsTests: XCTestCase {
         PlatformMapSnapshotRequest(latitude: 0, longitude: 0, span: 0.5, size: CGSize(width: 2.2, height: 2.2))
     }
 
-    private func image(_ tile: WindowsMapTile) -> [UInt8] {
+    private func image(_ tile: DesktopMapTile) -> [UInt8] {
         (0..<(256 * 256)).flatMap { _ in [UInt8(truncatingIfNeeded: tile.x), UInt8(truncatingIfNeeded: tile.y), 0, 255] }
     }
 
     func testSnapshotStitchesTheTilesAndIsDeliveredOffTheMainThread() throws {
         let tiles = Tiles()
-        let snapshots = WindowsMapSnapshots(transport: tiles, encodeJPEG: { pixels, width, height, quality in
+        let snapshots = DesktopMapSnapshots(transport: tiles, encodeJPEG: { pixels, width, height, quality in
             XCTAssertEqual(width, 2)
             XCTAssertEqual(height, 2)
             XCTAssertEqual(quality, 0.7)
@@ -62,7 +62,7 @@ final class WindowsMapSnapshotsTests: XCTestCase {
 
     func testAFailedTileCancelsTheOthersAndAnswersNilOnce() throws {
         let tiles = Tiles()
-        let snapshots = WindowsMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in
+        let snapshots = DesktopMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in
             XCTFail()
             return nil
         }, deliver: { $0() })
@@ -77,7 +77,7 @@ final class WindowsMapSnapshotsTests: XCTestCase {
 
     func testCancellingBeforeTheTilesArriveCancelsEveryRequest() throws {
         let tiles = Tiles()
-        let snapshots = WindowsMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in
+        let snapshots = DesktopMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in
             XCTFail()
             return nil
         }, deliver: { $0() })

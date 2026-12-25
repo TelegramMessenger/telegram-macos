@@ -1,7 +1,7 @@
+import AppWiring
 import PlatformServices
 import LoomCore
 import InstantPageRendering
-import AppAnalytics
 import LoomUI
 import Postbox
 import TelegramCore
@@ -13,7 +13,6 @@ import WalletUI
 import ChatListUI
 import EntertainmentUI
 import StatisticsUI
-import PeerModerationUI
 import TelegramCoreBackend
 import TelegramUtils
 import TelegramTheme
@@ -21,86 +20,24 @@ import TelegramMedia
 import ChatHistoryModel
 import InputDataUI
 
-extension inAppLink: ChatHistoryInAppLinkValue {
-    var chatHistoryInAppLink: ChatHistoryInAppLink {
-        switch self {
-        case let .external(url, confirm): return .external(link: url, confirm)
-        case let .followResolvedName(url, username, postId, forceProfile, context, action, callback):
-            return .followResolvedName(link: url, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
-        case let .botInvite(url, _, _, _): return .botInvite(link: url)
-        case let .joinchat(url, _, _, _): return .joinchat(link: url)
-        case let .wallpaper(url, context, preview): return .wallpaper(link: url, context: context, preview: preview)
-        case let .theme(url, _, _), let .instantView(url, _, _): return .preview(link: url)
-        case .comments: return .comments
-        case .folder: return .folder
-        case .story: return .story
-        case .boost: return .boost
-        default: return .other
-        }
-    }
-}
-
-extension ForwardMessagesObject: @retroactive ChatHistoryForwardMessagesObject {
-    public func chatHistoryPerform(to peerIds: [PeerId], threadId: Int64?) -> Signal<Never, String> {
-        return self.perform(to: peerIds, threadId: threadId)
-    }
-
-    public func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> {
-        return self.performObserved(to: peerId, threadId: threadId) |> map { result in
-            switch result {
-            case .draftPrepared: return .draftPrepared
-            case .destinationReady: return .destinationReady
-            case .accepted: return .accepted
-            case .partiallyAccepted: return .partiallyAccepted
-            case .rejected: return .rejected
-            case .acceptanceUnknown: return .acceptanceUnknown
-            case .sourceUnavailable: return .sourceUnavailable
-            case .targetUnavailable: return .targetUnavailable
-            case .restricted: return .restricted
-            case .completionUnknown: return .completionUnknown
-            }
-        }
-    }
-}
-
-extension AntiSpamBotConfiguration: @retroactive ChatHistoryAntiSpamBotConfiguration {
-
-}
-
-extension EmojiesSectionRowItem.SelectedItem {
-    init(source: ChatEmojiSelection.Source, style: ChatEmojiSelection.Style) {
-        let nativeSource: Source
-        switch source {
-        case let .builtin(emoji):
-            nativeSource = .builtin(emoji)
-        case let .custom(fileId):
-            nativeSource = .custom(fileId)
-        }
-        let nativeStyle: Selection = switch style {
-        case .normal: .normal
-        case .transparent: .transparent
-        }
-        self.init(source: nativeSource, type: nativeStyle)
-    }
-}
-
 private func makeChatHistoryWalletHooks() -> Any? {
     if #available(macOS 10.15, *) {
-        return ChatHistoryWalletHooks(withWalletAvailability: { context, completion in
-            (context as! AccountContext).withWalletAvailability(completion)
-        }, walletContext: { context in
-            return (context as! AccountContext).walletContext
-        }, showWalletTransaction: { context, walletContext, data, timestamp, decryptComment, source in
+        var hooks = ChatHistoryWalletHooks()
+        hooks.withWalletAvailability = { $0.concrete.withWalletAvailability($1) }
+        hooks.walletContext = { $0.concrete.walletContext }
+        hooks.showWalletTransaction = { context, walletContext, data, timestamp, decryptComment, source in
             guard let context = context as? AccountContext, let walletContext = walletContext as? WalletContext else { return }
             let transaction = chatWalletTransaction(walletContext, data: data, timestamp: timestamp)
             LoomScreens.present("wallet.transaction", context: context, state: ["fromChat": true, "decrypt": .bool(decryptComment)],
                                 native: ["wallet": walletContext, "subject": WalletTransactionSubject.transaction(transaction)], source: source)
-        }, resolveTonAddress: { context, walletContext, address in
+        }
+        hooks.resolveTonAddress = { context, walletContext, address in
             return walletTonAddressActions(context: context, environment: makeAppWalletUIEnvironment(context.concrete), walletContext: walletContext as! WalletContext, address: address)
             |> map { actions in
                 actions.map { ChatWalletTonAddress(owner: $0.owner, send: $0.send, openExplorer: $0.openExplorer) }
             }
-        })
+        }
+        return hooks
     } else {
         return nil
     }
@@ -213,116 +150,14 @@ extension WalletContext: @retroactive ChatWalletContext {
 }
 
 func installChatHistoryUIHooks() {
-    var hooks = ChatHistoryUIHooks(peerInfoLink: inAppLink.peerInfo, followResolvedNameLink: { link, username, postId, forceProfile, context, action, callback in
-        return inAppLink.followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context as! AccountContext, action: action, callback: callback)
-    }, botCommandLink: inAppLink.botCommand, codeLink: inAppLink.code, hashtagLink: inAppLink.hashtag, externalLink: inAppLink.external, giftLink: { link, slug, context in
-        return inAppLink.gift(link: link, slug: slug, context: context as! AccountContext)
-    }, inAppLink: { url, context, peerId, messageId, openInfo, hashtag, command, applyProxy, confirm in
-        return inApp(for: url, context: context as? AccountContext, peerId: peerId, messageId: messageId, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy, confirm: confirm)
-    }, executeLink: { link, analyticsContext in
-        if case let .external(url, _) = link as! inAppLink {
-            ChatAgentHooks.shared.observe?(nil, "", .linkOpened(url: url))
-        }
-        execute(inapp: link as! inAppLink, analyticsContext: analyticsContext)
-    }, copyContextText: copyContextText, codeSyntax: { text, range, language, message, isIncoming, bubbled, isDark, textColor, fontSize, codeSyntaxData, loadCodeSyntax in
-        let length = (text as NSString).length
-        guard let language, let language = CodeSyntax.language(language),
-              range.location >= 0, range.length > 0, range.length <= 64 * 1024,
-              range.location <= length, range.length <= length - range.location else { return [] }
-        let themeKeys = generateSyntaxThemeParams(theme, bubbled: bubbled, isIncoming: isIncoming)
-        let code = (text as NSString).substring(with: range)
-        let theme = SyntaxterTheme(dark: isDark, textColor: textColor, textFont: LoomFont.code(fontSize), italicFont: LoomFont.italicMonospace(fontSize), mediumFont: LoomFont.semiboldMonospace(fontSize), themeKeys: themeKeys)
-        let cachedData: CodeSyntaxResult?
-        if let messageId = message?.id {
-            let key = CodeSyntaxKey(messageId: messageId, range: range, language: language, code: code, theme: .init(dark: theme.dark, textColor: theme.textColor, textFont: theme.textFont, italicFont: theme.italicFont, mediumFont: theme.mediumFont))
-            cachedData = codeSyntaxData[key]
-            DispatchQueue.main.async { loadCodeSyntax(key, theme) }
-        } else {
-            cachedData = .init(highlight: CodeSyntax.cachedSyntax(code: code, language: language, theme: theme))
-        }
-        var parts: [(range: NSRange, color: PlatformColor)] = []
-        if let highlight = cachedData?.highlight {
-            CodeSyntax.apply(highlight, to: text, offset: range.location) { part, color in
-                parts.append((part, color))
-            }
-        }
-        return parts
-    },
-    generateSyntaxThemeParams: generateSyntaxThemeParams(_:bubbled:isIncoming:),
-    pushReactionPeerInfo: { context, peerId, messageId, analyticsContext in
+    var hooks = AppHooks.history
+    hooks.pushReactionPeerInfo = { context, peerId, messageId, analyticsContext in
         PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, source: .reaction(messageId), analyticsContext: analyticsContext)
-    }, pushEditPeerInfo: { context, peerId in
-        PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context as! AccountContext, peerId: peerId, initialState: .Edit)
-    }, showChannelParticipant: { context, peerId, participant, analyticsContext, source in
-        LoomScreens.present("channel.participant", context: context, state: ["peerId": .string(String(peerId.toInt64()))], native: ["participant": participant, "analyticsContext": analyticsContext as Any], source: source)
-    },
-    participantModerationMenuItems: channelParticipantModerationMenuItems(context:channel:member:participant:),
-    showFragmentAdsInfo: { context, message, interactions, source in
-        let menu = message.flatMap { message in interactions.map { SponsoredAdMenu(context: context, message: message, interactions: $0) } }
-        LoomScreens.present("monetization.fragment_ads_info", context: context, native: ["hasAdMenu": menu != nil, "adMenu": menu as Any], source: source)
-    }, showTranslateModal: { context, from, toLang, text, entities, source, onToneChanged, translateEntireChat, analyticsContext in
-        let options: (canBreak: Bool, rich: Bool, page: InstantPage?, entities: [MessageTextEntity])
-        switch source {
-        case let .richMessage(_, page): options = (true, true, page, entities)
-        case .poll: options = (false, false, nil, entities)
-        case .message, .selectedText: options = (true, false, nil, entities)
-        case .transcription: options = (true, false, nil, [])
-        }
-        LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(toLang), "text": .string(text), "fromRevealed": .bool(!options.canBreak), "rich": .bool(options.rich), "dismissOnly": true],
-                            native: ["entities": options.entities, "messageId": source.messageId as Any, "richMessagePage": options.page as Any, "onToneChanged": onToneChanged as Any, "translateEntireChat": translateEntireChat as Any, "analyticsContext": analyticsContext])
-    }, makeForwardMessagesObject: { context, messages, album, getMessages, analyticsContext in
-        return ForwardMessagesObject(context.concrete, messages: messages, album: album, getMessages: getMessages, analyticsContext: analyticsContext)
-    },
-    antiSpamBotConfiguration: AntiSpamBotConfiguration.with(appConfiguration:),
-    checkForUpdates: {
-        (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("")
-    }, messageNewReactions: { message, reaction, isTags in
-        return message.newReactions(with: reaction, isTags: isTags)
-    }, makeReactionsWindow: { context, peerId, selectedItems, picker, react, reactLarge in
-        let selected = selectedItems.map { EmojiesSectionRowItem.SelectedItem(source: $0.source, style: $0.type) }
-        let window: ReactionsWindowController
-        switch picker {
-        case let .reactions(tags):
-            window = ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selected, react: react, reactLarge: reactLarge, orderedTags: tags)
-        case .messageEffects:
-            window = ReactionsWindowController(context as! AccountContext, peerId: peerId, selectedItems: selected, react: react, moveTop: true, mode: .messageEffects)
-        }
-        return { slot in
-            if let source = ChatReactionSlot.source(for: slot) { window.show(source) }
-        }
-    }, wallet: makeChatHistoryWalletHooks())
-    hooks.executeTrackedMessageLink = { value, report in
-        executeTrackedFeedMessageLink(value, progress: LoomSpinnerBinding.current, report: report)
     }
-    hooks.linkValues = { text, type, onlyInApp, context, openInfo, hashtag, command, applyProxy, dotInMention in
-        detectedLinkValues(in: text, type: type, onlyInApp: onlyInApp, context: context as? AccountContext, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy, dotInMention: dotInMention)
-    }
+    hooks.pushEditPeerInfo = { PeerInfoSession.push(navigation: $0.bindings.rootNavigation(), context: $0.concrete, peerId: $1, initialState: .Edit) }
+    hooks.checkForUpdates = { (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("") }
+    hooks.wallet = makeChatHistoryWalletHooks()
     ChatHistoryUIHooks.install(hooks)
-    var moderationHooks = PeerModerationHooks()
-    moderationHooks.makeTagPreviewItem = { width, context, peer, tag, rankType, previewMessage, presentation, getGradientOffsetRect in
-        let groupPeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
-        let groupPeer = TelegramGroup(id: groupPeerId, title: "", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-
-        let chatInteraction = ChatInteraction(chatLocation: .peer(groupPeerId), context: context, isLogInteraction: true, disableSelectAbility: true)
-        chatInteraction.inheritedAnalyticsContext = Analytics.shared.unresolvedContext()
-        chatInteraction.isMemberTagPreview = true
-        chatInteraction.getGradientOffsetRect = getGradientOffsetRect
-
-        let fromUser = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer.id.id._internalGetInt64Value() % 7 * 100)), accessHash: nil, firstName: peer.compactDisplayTitle, lastName: "", username: nil, phone: nil, photo: peer.profileImageRepresentations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: peer.emojiStatus, usernames: [], storiesHidden: nil, nameColor: peer.nameColor, backgroundEmojiId: peer.backgroundEmojiId, profileColor: peer.profileColor, profileBackgroundEmojiId: peer.profileBackgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
-
-        let rank = tag.isEmpty ? nil : tag
-        let badgeType: AdminBadgeType = switch rankType {
-        case .none: .none
-        case .admin: .admin
-        case .owner: .owner
-        }
-        let message = Message(stableId: 0, stableVersion: 0, id: MessageId(peerId: groupPeerId, namespace: 0, id: 0), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: fromUser, text: previewMessage, attributes: [], media: [], peers: SimpleDictionary([fromUser.id: fromUser, groupPeerId: groupPeer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-
-        let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, presentation.bubbled ? .bubble : .list, .Full(rank: rank, rankType: rank != nil ? badgeType : .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
-
-        return ChatMessagePreview.makeRow(CGSize(width: width + 40, height: 0), entry: entry, interaction: chatInteraction, presentation: presentation)
-    }
-    PeerModerationHooks.install(moderationHooks)
 }
 
 @available(macOS 10.15, *)

@@ -15,7 +15,7 @@ open class LoomSizedLayer: LoomLayerProvider {
         self.init(surface) { size in
             guard size.width > 0, size.height > 0, surface.sublayers?.isEmpty != false, let child = content.make?(size) else { return }
             child.frame = CGRect(origin: .zero, size: size)
-            #if os(macOS)
+            #if os(macOS) && !LOOM_PORTABLE
             LoomVectorLayerTools.addSublayer(child, to: surface)
             #else
             (child as? SimpleLayer).map(surface.addSublayer)

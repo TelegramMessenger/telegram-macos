@@ -63,7 +63,7 @@ public final class OpenAccounts {
     }
 
     public func beginSignIn(testing: Bool) {
-        _ = manager.transaction { _ = $0.createAuth([.environment(AccountEnvironmentAttribute(environment: testing ? .test : .production))]) }.start()
+        _ = manager.transaction { [host] in _ = $0.createAuth([.environment(AccountEnvironmentAttribute(environment: testing || host.signsInToTest ? .test : .production))]) }.start()
     }
 
     public func select(_ id: AccountRecordId) {

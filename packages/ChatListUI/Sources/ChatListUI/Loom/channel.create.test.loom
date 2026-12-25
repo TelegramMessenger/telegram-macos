@@ -43,3 +43,14 @@ test "short usernames are not validated" {
     set(username: "abcde")
     expectCall("peers.checkPublicName", args: ["abcde"])
 }
+
+test "photo opens picker when empty and menu when set" {
+    tap("photo")
+    expectCall("ui.publish", args: ["pickPhoto"], count: 1)
+    handle("pickedPhoto", args: ["photo.png"])
+    tap("photo")
+    expectCall("ui.menu", count: 1)
+    handle("photoMenu", args: ["remove"])
+    expectCall("ui.publish", args: ["removePhoto"], count: 1)
+    expect(state("photo") == "")
+}

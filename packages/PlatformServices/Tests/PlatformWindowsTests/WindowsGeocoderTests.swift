@@ -235,9 +235,13 @@ final class WindowsGeocoderTests: XCTestCase {
         XCTAssertTrue(timers.isEmpty)
         while !queued.isEmpty { queued.removeFirst()() }
 
-        var dropped: PlatformObservation? = geocoder.place(at: coordinate) { _ in XCTFail("released") }
+        var stopsAtRelease: Int?
+        var dropped: PlatformObservation? = geocoder.place(at: coordinate) { [capture = PlatformBlockObservation { stopsAtRelease = self.host.stops }] _ in
+            withExtendedLifetime(capture) { XCTFail("released") }
+        }
         XCTAssertNotNil(dropped)
         dropped = nil
+        XCTAssertEqual(stopsAtRelease, 2)
         XCTAssertEqual(host.stops, 2)
         XCTAssertTrue(timers.isEmpty)
         host.reverseReplies[0](.success([WindowsMapLocation(address: WindowsMapAddress(town: "City"))]))

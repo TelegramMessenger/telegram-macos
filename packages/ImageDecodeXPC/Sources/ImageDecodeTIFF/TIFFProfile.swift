@@ -1,7 +1,7 @@
 import Foundation
 
-struct TIFFProfile {
-    let channels: Int
+public struct TIFFProfile {
+    public let channels: Int
     private let reds: [SIMD3<Float>]
     private let greens: [SIMD3<Float>]
     private let blues: [SIMD3<Float>]
@@ -11,7 +11,22 @@ struct TIFFProfile {
         return UInt8((255 * (value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055)).rounded())
     }
 
-    init?(_ bytes: ArraySlice<UInt8>, levels: Int) {
+    public static let displayP3 = TIFFProfile(curve: (0 ... 255).map { level -> Float in
+        let value = Float(level) / 255
+        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    }, colors: [SIMD3(0.515121, 0.241196, -0.001053), SIMD3(0.291977, 0.692245, 0.041885), SIMD3(0.157104, 0.066574, 0.784073)])
+
+    private init(curve: [Float], colors: [SIMD3<Float>]) {
+        let lights = colors.map { color in Self.lights(curve, color) }
+        (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
+    }
+
+    private static func lights(_ curve: [Float], _ color: SIMD3<Float>) -> [SIMD3<Float>] {
+        let light = Self.light(color.x, color.y, color.z)
+        return curve.map { light * $0 }
+    }
+
+    public init?(_ bytes: ArraySlice<UInt8>, levels: Int, keepsStandard: Bool = false) {
         let reader = Reader(Array(bytes))
         guard reader.text(36) == "acsp", reader.text(20) == "XYZ ", let count = reader.integer(128, 4), count <= 256 else { return nil }
         var tags: [String: Int] = [:]
@@ -27,12 +42,9 @@ struct TIFFProfile {
             let curves = ["rTRC", "gTRC", "bTRC"].compactMap { tags[$0].flatMap { reader.curve($0, levels: levels) } }
             let colors = ["rXYZ", "gXYZ", "bXYZ"].compactMap { tags[$0].flatMap(reader.color) }
             guard curves.count == 3, colors.count == 3 else { return nil }
-            let lights = zip(curves, colors).map { curve, color -> [SIMD3<Float>] in
-                let light = Self.light(color.x, color.y, color.z)
-                return curve.map { light * $0 }
-            }
+            let lights = zip(curves, colors).map { Self.lights($0, $1) }
             (channels, reds, greens, blues) = (3, lights[0], lights[1], lights[2])
-            if isStandard(levels: levels) { return nil }
+            if !keepsStandard, isStandard(levels: levels) { return nil }
         default: return nil
         }
     }
@@ -50,7 +62,7 @@ struct TIFFProfile {
     }
 
     @inline(__always)
-    func color(_ red: Int, _ green: Int, _ blue: Int) -> SIMD3<UInt8> {
+    public func color(_ red: Int, _ green: Int, _ blue: Int) -> SIMD3<UInt8> {
         let mixed = (reds[red] + greens[green] + blues[blue]) * 16384
         return SIMD3(level(mixed.x), level(mixed.y), level(mixed.z))
     }

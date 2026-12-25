@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 @testable import PlatformLinux
 
@@ -18,14 +19,14 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
 
     private final class Host: LinuxXKBInputHost {
         var xkbLanguages: LinuxKeyboardLanguages
-        var currentEvent: LinuxInputEvent?
+        var currentEvent: DesktopInputEvent?
         let mouseLocation = CGPoint.zero
         let pressedMouseButtons = 0
         let idleTime: TimeInterval = 0
         let keyboardSelectionDidChange = Notification.Name("LinuxKeyboardLanguagesTests.changed")
 
         init(_ languages: LinuxKeyboardLanguages) { xkbLanguages = languages }
-        func postEvent(_ event: LinuxInputEvent, atStart: Bool) { currentEvent = event }
+        func postEvent(_ event: DesktopInputEvent, atStart: Bool) { currentEvent = event }
     }
 
     func testX11RulesNamesPreserveEmptyModelAndVariantPositions() throws {
@@ -59,7 +60,7 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
     func testInputReadsNewGroupWithoutRebuildingTheRegistry() throws {
         let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(systemRules: Data(rules.utf8)))
         let host = Host(registry.resolve(layouts: "us,ca", activeGroup: 0))
-        let input = LinuxInput(host: host)
+        let input = DesktopInput(host: host)
         XCTAssertEqual(input.keyboardLanguage, "en")
         host.xkbLanguages = registry.resolve(layouts: "us,ca", activeGroup: 1)
         XCTAssertEqual(input.keyboardLanguage, "fr")

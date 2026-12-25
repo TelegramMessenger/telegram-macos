@@ -257,10 +257,6 @@ public final class BroadcastPlaybackController {
         return self.lastChosen[endpointId]
     }
 
-    var ttfbEstimateMs: Double {
-        return self.ttfb.estimateMs
-    }
-
     public func setNetworkClass(_ networkClass: HLSNetworkClass) {
         if networkClass == self.networkClass {
             return

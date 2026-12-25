@@ -46,6 +46,27 @@ final class PhotoshopPictureTests: XCTestCase {
         check(PhotoshopWriter(mode: 2, planes: [Self.red], palette: palette), Self.red.map { index in (0 ..< 3).map { palette[$0 * 256 + Int(index)] } }, "indexed")
     }
 
+    func testIndexedTransparencyBeforeScaling() {
+        let palette = [UInt8](repeating: 200, count: 768)
+        var writer = PhotoshopWriter(width: 2, height: 1, mode: 2, planes: [[255, 0]], palette: palette, resources: [(1047, [0, 255])])
+        for packed in [false, true] {
+            writer.isPacked = packed
+            XCTAssertEqual(PhotoshopPicture(writer.file)?.hasAlpha, true)
+            XCTAssertEqual(pixels(writer.file), [[0, 0, 0, 0], [200, 200, 200, 255]])
+            XCTAssertEqual(pixels(writer.file, width: 1), [[100, 100, 100, 127]])
+        }
+        for invalid: [UInt8] in [[], [0], [1, 0], [255, 255], [0, 255, 0]] {
+            writer.resources = [(1047, invalid)]
+            XCTAssertEqual(PhotoshopPicture(writer.file)?.hasAlpha, false)
+            XCTAssertEqual(pixels(writer.file), [[200, 200, 200, 255], [200, 200, 200, 255]])
+        }
+        writer.resources = [(1047, [0, 0])]
+        writer.planes.append([128, 255])
+        writer.layers = PhotoshopWriter.layers(-1)
+        check(writer, [[73, 73, 73, 128], [0, 0, 0, 0]], "indexed with alpha plane")
+        check(PhotoshopWriter(planes: Self.planes, resources: writer.resources), Self.colors, "RGB ignores transparency index")
+    }
+
     func testInkIsStoredTheOtherWayRound() {
         let full = [UInt8](repeating: 255, count: 8)
         check(PhotoshopWriter(mode: 4, planes: Self.planes + [full]), Self.colors)

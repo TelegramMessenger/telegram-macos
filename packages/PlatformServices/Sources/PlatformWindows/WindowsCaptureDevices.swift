@@ -50,27 +50,9 @@ public extension WindowsCaptureSource {
     }
 }
 
-private struct WindowsDevice: Equatable {
-    let id: String
-    let name: String
-}
-
 private struct WindowsDevices: Equatable {
-    let cameras, microphones, outputs: [WindowsDevice]
+    let cameras, microphones, outputs: [DesktopCaptureDevice]
     let microphone, output: String?
-}
-
-private final class WindowsCaptureInput: PlatformCaptureInput {
-    let uniqueID: String
-    let localizedName: String
-    let isConnected = true
-    let isSuspended = false
-    let capturesVideo: Bool
-    let capturesMuxedMedia = false
-
-    init(_ device: WindowsDevice, capturesVideo: Bool) {
-        (uniqueID, localizedName, self.capturesVideo) = (device.id, device.name, capturesVideo)
-    }
 }
 
 public final class WindowsCaptureDevices: PlatformCaptureDevices {
@@ -83,10 +65,10 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
         self.init(source: WindowsRegistryCaptureSource(interval: interval), microphone: microphone)
     }
 
-    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { WindowsCaptureInput($0, capturesVideo: true) } }
-    public var microphones: [PlatformCaptureInput] { endpoints(.capture).map { WindowsCaptureInput($0, capturesVideo: false) } }
+    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { DesktopCaptureInput($0, capturesVideo: true) } }
+    public var microphones: [PlatformCaptureInput] { endpoints(.capture).map { DesktopCaptureInput($0, capturesVideo: false) } }
     public var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
-    public var defaultMicrophone: PlatformCaptureInput? { selection(.capture).chosen.map { WindowsCaptureInput($0, capturesVideo: false) } }
+    public var defaultMicrophone: PlatformCaptureInput? { selection(.capture).chosen.map { DesktopCaptureInput($0, capturesVideo: false) } }
     public var audioOutputs: [PlatformAudioOutput] {
         endpoints(.render).map { PlatformAudioOutput(id: Self.number($0.id), uniqueID: $0.id, localizedName: $0.name) }
     }
@@ -98,35 +80,18 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
     }
 
     public func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
-        var isKnown = false
-        let watch = PlatformWatch<WindowsDevices>(queue: queue) { _ in
-            if isKnown { handler() }
-            isKnown = true
-        }
         let reader = DispatchQueue(label: "windows-capture-devices", qos: .utility)
-        let read: () -> Void = { [weak watch, self] in
-            reader.async { [weak watch] in watch?.refresh { $0(self.devices) } }
-        }
-        watch.follow(source.observeDeviceChanges(read))
-        read()
-        return watch
+        return PlatformWatch.observeChanges(on: queue, read: { [self] reply in reader.async { reply(self.devices) } },
+                                            follow: source.observeDeviceChanges, handler)
     }
 
     public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation {
         let ids = Array(Set(outputs.map(\.uniqueID))).sorted()
         guard !ids.isEmpty else { return PlatformBlockObservation {} }
-        var isKnown = false
-        let watch = PlatformWatch<[String: UInt32]>(queue: DispatchQueue(label: "windows-capture-sample-rates", qos: .utility)) { _ in
-            if isKnown { handler() }
-            isKnown = true
-        }
         let reader = DispatchQueue(label: "windows-capture-sample-rates-reader", qos: .utility)
-        let read: () -> Void = { [weak watch, self] in
-            reader.async { [weak watch] in watch?.refresh { $0(self.sampleRates(for: ids)) } }
-        }
-        watch.follow(source.observeDeviceChanges(read))
-        read()
-        return watch
+        return PlatformWatch.observeChanges(on: DispatchQueue(label: "windows-capture-sample-rates", qos: .utility),
+                                            read: { [self] reply in reader.async { reply(self.sampleRates(for: ids)) } },
+                                            follow: source.observeDeviceChanges, handler)
     }
 
     private func sampleRates(for ids: [String]) -> [String: UInt32] {
@@ -151,22 +116,22 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
         return link
     }
 
-    private var listedCameras: [WindowsDevice] { distinct(source.cameras().map { WindowsDevice(id: $0.id, name: $0.name) }) }
+    private var listedCameras: [DesktopCaptureDevice] { distinct(source.cameras().map { DesktopCaptureDevice(id: $0.id, name: $0.name) }) }
 
-    private func endpoints(_ flow: WindowsAudioFlow) -> [WindowsDevice] {
+    private func endpoints(_ flow: WindowsAudioFlow) -> [DesktopCaptureDevice] {
         active(source.audioEndpoints(flow))
     }
 
-    private func active(_ endpoints: [WindowsAudioEndpoint]) -> [WindowsDevice] {
-        distinct(endpoints.filter { $0.state == WindowsAudioEndpoint.active }.map { WindowsDevice(id: $0.id, name: $0.name) })
+    private func active(_ endpoints: [WindowsAudioEndpoint]) -> [DesktopCaptureDevice] {
+        distinct(endpoints.filter { $0.state == WindowsAudioEndpoint.active }.map { DesktopCaptureDevice(id: $0.id, name: $0.name) })
     }
 
-    private func distinct(_ devices: [WindowsDevice]) -> [WindowsDevice] {
+    private func distinct(_ devices: [DesktopCaptureDevice]) -> [DesktopCaptureDevice] {
         var known: Set<String> = []
-        return devices.filter { !$0.id.isEmpty && known.insert($0.id).inserted }.map { WindowsDevice(id: $0.id, name: $0.name.isEmpty ? $0.id : $0.name) }
+        return devices.filter { !$0.id.isEmpty && known.insert($0.id).inserted }.map { DesktopCaptureDevice(id: $0.id, name: $0.name.isEmpty ? $0.id : $0.name) }
     }
 
-    private func selection(_ flow: WindowsAudioFlow) -> (devices: [WindowsDevice], chosen: WindowsDevice?) {
+    private func selection(_ flow: WindowsAudioFlow) -> (devices: [DesktopCaptureDevice], chosen: DesktopCaptureDevice?) {
         let listed = source.endpointsForCalls(flow), devices = active(listed.endpoints)
         return (devices, devices.first { $0.id == listed.preferredID } ?? devices.first)
     }

@@ -1,194 +1,26 @@
-import Foundation
-import SwiftSignalKit
-import TelegramCore
+import AppWiring
 import PlatformServices
-import LoomUI
-import TelegramTheme
-import UniqueGiftBackground
+import TelegramContext
 import ModelPreviewUI
-import ImageDecodeXPC
 import StoriesUI
 import GalleryUI
 import AIAssistantUI
 
-public final class MemoryPressureMonitor {
-    private var pressure: PlatformObservation?
-    private let isActive: () -> Bool
-    private let isOnScreen: () -> Bool
-    private let inactiveTrimDelay: Double
-    private let unusedReleaseDelay: Double
-    private var trimTimer: SwiftSignalKit.Timer?
-    private var secondaryReleaseTimer: SwiftSignalKit.Timer?
-    private var unusedReleaseTimer: SwiftSignalKit.Timer?
-    private var releasedWhileUnused = false
-    private var observers: [NSObjectProtocol] = []
-
-    public static func anyContentOnScreen() -> Bool {
-        if Platform.current.application.isHidden {
-            return false
-        }
-        if hasPictureInPicture {
-            return true
-        }
-        return Platform.current.application.openWindows.contains {
-            let state = Platform.current.application.windowState($0)
-            return state.isOrderedIn && state.canBecomeMain && state.isVisible
-        }
-    }
-
-    public init(isActive: @escaping () -> Bool = { Platform.current.application.isActive }, isOnScreen: @escaping () -> Bool = MemoryPressureMonitor.anyContentOnScreen, inactiveTrimDelay: Double = 20, unusedReleaseDelay: Double = 3 * 60, secondaryReleaseDelay: Double = 30, secondaryReleaseInterval: Double = 2 * 60) {
-        self.isActive = isActive
-        self.isOnScreen = isOnScreen
-        self.inactiveTrimDelay = inactiveTrimDelay
-        self.unusedReleaseDelay = unusedReleaseDelay
-        self.pressure = Platform.current.memoryPressure.observe(on: .main) { [weak self] level in
-            self?.handlePressure(level)
-        }
-
-        let center = NotificationCenter.default
-        self.observers.append(center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main) { [weak self] _ in
-            self?.becameInactive()
-        })
-        self.observers.append(center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: .main) { [weak self] _ in
-            self?.becameActive()
-        })
-        for event: PlatformApplicationEvent in [.didHide, .didUnhide, .didChangeOcclusionState, .windowDidChangeOcclusion, .windowDidMiniaturize, .windowDidDeminiaturize, .windowWillClose] {
-            self.observers.append(center.addObserver(forName: Platform.current.application.notification(event), object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.updateUnusedRelease()
-                }
+extension MemoryPressureMonitor {
+    convenience init() {
+        self.init(accounts: { appDelegate?.sharedApplicationContextValue?.sharedContext }, isOnScreen: {
+            let application = Platform.current.application
+            return !application.isHidden && (hasPictureInPicture || application.openWindows.contains {
+                let state = application.windowState($0)
+                return state.isOrderedIn && state.canBecomeMain && state.isVisible
             })
-        }
-        self.updateUnusedRelease()
-        self.scheduleSecondaryRelease(after: secondaryReleaseDelay, interval: secondaryReleaseInterval)
-    }
-
-    private var isUnused: Bool {
-        return !self.isActive() && !self.isOnScreen()
-    }
-
-    deinit {
-        self.pressure?.cancel()
-        self.trimTimer?.invalidate()
-        self.unusedReleaseTimer?.invalidate()
-        self.secondaryReleaseTimer?.invalidate()
-        for observer in self.observers {
-            NotificationCenter.default.removeObserver(observer)
-        }
-    }
-
-    private func handlePressure(_ level: PlatformMemoryPressureLevel) {
-        purgeImageCachesForMemoryPressure()
-        ImageDecodeClient.shared.purgeCache()
-        purgeStoryImageCache()
-        AIAssistantChats.releaseUnused()
-        UniqueGiftBackgroundCache.shared.removeAll()
-        UniqueGiftPatternGlyphs.shared.removeAll()
-        ModelPreviewStore.shared.purge()
-        MemoryPressureMonitor.clearDatabaseCaches()
-        URLCache.shared.removeAllCachedResponses()
-        let released = self.trimAllocator()
-        Logger.shared.log("Memory", "pressure \(level): caches purged, allocator released \(released / 1024) KB")
-    }
-
-    private func becameActive() {
-        self.trimTimer?.invalidate()
-        self.trimTimer = nil
-        self.updateUnusedRelease()
-        restoreReleasedBuiltinBackground()
-    }
-
-    private func becameInactive() {
-        self.trimTimer?.invalidate()
-        let timer = SwiftSignalKit.Timer(timeout: self.inactiveTrimDelay, repeat: false, completion: { [weak self] in
-            guard let self, !self.isActive() else {
-                return
-            }
-            MemoryPressureMonitor.releaseDatabasePages()
-            Queue.mainQueue().after(1.0, { [weak self] in
-                guard let self, !self.isActive() else {
-                    return
-                }
-                let released = self.trimAllocator()
-                Logger.shared.log("Memory", "inactive trim released \(released / 1024) KB")
-            })
-        }, queue: .mainQueue())
-        self.trimTimer = timer
-        timer.start()
-        self.updateUnusedRelease()
-    }
-
-    private func updateUnusedRelease() {
-        guard self.isUnused else {
-            self.unusedReleaseTimer?.invalidate()
-            self.unusedReleaseTimer = nil
-            self.releasedWhileUnused = false
-            return
-        }
-        guard !self.releasedWhileUnused, self.unusedReleaseTimer == nil else {
-            return
-        }
-        let releaseTimer = SwiftSignalKit.Timer(timeout: self.unusedReleaseDelay, repeat: false, completion: { [weak self] in
-            guard let self else {
-                return
-            }
-            self.unusedReleaseTimer = nil
-            guard self.isUnused else {
-                return
-            }
-            self.releasedWhileUnused = true
-            self.releaseUnused()
-        }, queue: .mainQueue())
-        self.unusedReleaseTimer = releaseTimer
-        releaseTimer.start()
-    }
-
-    private func releaseUnused() {
-        let images = LoomScopedImageCache.removeUnusedFromAll()
-        releaseUnusedBuiltinBackground()
-        UniqueGiftPatternGlyphs.shared.removeAll()
-        ModelPreviewStore.shared.purge()
-        AIAssistantChats.releaseUnused()
-        MemoryPressureMonitor.clearDatabaseCaches()
-        Queue.mainQueue().after(1.0, { [weak self] in
-            guard let self else {
-                return
-            }
-            let released = self.trimAllocator()
-            Logger.shared.log("Memory", "unused release: \(images / 1024) KB of cached images, allocator released \(released / 1024) KB")
+        }, purge: {
+            purgeStoryImageCache()
+            AIAssistantChats.releaseUnused()
+            ModelPreviewStore.shared.purge()
+        }, releaseUnused: {
+            ModelPreviewStore.shared.purge()
+            AIAssistantChats.releaseUnused()
         })
-    }
-
-    private func scheduleSecondaryRelease(after delay: Double, interval: Double) {
-        let timer = SwiftSignalKit.Timer(timeout: delay, repeat: false, completion: { [weak self] in
-            MemoryPressureMonitor.releaseSecondaryDatabasePages()
-            guard let self else {
-                return
-            }
-            let repeating = SwiftSignalKit.Timer(timeout: interval, repeat: true, completion: {
-                MemoryPressureMonitor.releaseSecondaryDatabasePages()
-            }, queue: .mainQueue())
-            self.secondaryReleaseTimer = repeating
-            repeating.start()
-        }, queue: .mainQueue())
-        self.secondaryReleaseTimer = timer
-        timer.start()
-    }
-
-    private static func releaseSecondaryDatabasePages() {
-        appDelegate?.sharedApplicationContextValue?.sharedContext.releaseDatabaseMemory(keepingPrimary: true)
-    }
-
-    private static func clearDatabaseCaches() {
-        appDelegate?.sharedApplicationContextValue?.sharedContext.clearDatabaseMemoryCaches()
-    }
-
-    private static func releaseDatabasePages() {
-        appDelegate?.sharedApplicationContextValue?.sharedContext.releaseDatabaseMemory()
-    }
-
-    @discardableResult
-    private func trimAllocator() -> Int {
-        return malloc_zone_pressure_relief(nil, 0)
     }
 }

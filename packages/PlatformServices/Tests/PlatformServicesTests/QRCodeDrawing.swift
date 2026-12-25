@@ -1,5 +1,5 @@
 import Foundation
-@testable import PlatformServices
+@_spi(QRCode) @testable import PlatformServices
 
 struct QRCodeDrawing {
     enum Part {

@@ -283,7 +283,7 @@ public final class NeuralMosaic {
     }
 
     @inline(__always)
-    private static func segmentRowRange(py: Float, ax: Float, ay: Float, length: Float, radius: Float, limit: Float, originX: Float, scale: Float, minX: Int, maxX: Int) -> Range<Int> {
+    static func segmentRowRange(py: Float, ax: Float, ay: Float, length: Float, radius: Float, limit: Float, originX: Float, scale: Float, minX: Int, maxX: Int) -> Range<Int> {
         guard length >= 1e-2 else { return minX ..< maxX }
         var lo = Float.infinity
         var hi = -Float.infinity

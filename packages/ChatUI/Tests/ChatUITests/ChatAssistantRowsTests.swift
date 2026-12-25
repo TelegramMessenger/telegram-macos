@@ -7,6 +7,7 @@ import SwiftSignalKit
 import ChatModeTypes
 import ChatCompactRows
 import InputDataUI
+import PlatformServices
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -75,6 +76,80 @@ private final class TestAssistantCard: ChatEmbeddedCard {
 }
 
 extension ChatHistoryMediaModeTests {
+    func testComposerOffersFilesAndPicturesBeforePastingATextToken() throws {
+        let shared = try sharedCardAccount()
+        let context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let frame = CGRect(x: 0, y: 0, width: 600, height: 420)
+        let window = UITestBootstrap.window(size: frame.size, deferred: false)
+        context.playbackWindow = window
+        defer { window.close() }
+        let contents = AssistantContents(.aiAssistant(title: "Assistant", status: ""))
+        var texts = [String](), previews = [[URL]]()
+        contents.tokenize = { texts.append($0); return $0 == "short" ? nil : "token" }
+        let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .customChatContents(contents: contents))
+        interaction.presentPreviewSender = { urls, _, _, _ in previews.append(urls) }
+        let chat = ChatControllerView(frame: frame, chatInteraction: interaction)
+        window.mount(chat.view)
+        let editor = chat.inputView.textView.view
+        XCTAssertTrue(editor.acceptsPastedImages)
+        let services = Platform.current, board = MemoryPasteboard()
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(services) }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pdf = Data("%PDF-1.7\n%%EOF".utf8)
+        let missing = file.appendingPathExtension("missing")
+        board.writeFileURLs([file])
+        XCTAssertEqual(editor.readEditorSelection(from: board), true)
+        XCTAssertEqual(previews, [[file]])
+        previews.removeAll()
+        board.writeFileURLs([file, missing, file])
+        board.setData(pdf, forType: .pdf)
+        board.setString("a caption", forType: .string)
+        editor.pasteSelection { XCTFail("Expected the existing files") }
+        XCTAssertEqual(previews, [[file, file]])
+        board.writeFileURLs([missing])
+        board.setData(pdf, forType: .pdf)
+        board.setString("a caption", forType: .string)
+        editor.pasteSelection { XCTFail("A rejected file must not paste its caption") }
+        XCTAssertEqual(previews.count, 1)
+        board.copy("a caption")
+        board.setData(pdf, forType: .pdf)
+        XCTAssertEqual(editor.readEditorSelection(from: board), true)
+        XCTAssertTrue(texts.isEmpty)
+        XCTAssertEqual(previews.count, 2)
+        let scan = try XCTUnwrap(previews.dropFirst().first?.first)
+        defer { try? FileManager.default.removeItem(at: scan) }
+        XCTAssertEqual(try Data(contentsOf: scan), pdf)
+        let gif = try XCTUnwrap(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="))
+        let imported = expectation(description: "GIF preview")
+        interaction.presentPreviewSender = { urls, _, _, _ in previews.append(urls); imported.fulfill() }
+        board.copy("GIF caption")
+        board.setData(gif, forType: PlatformPasteboardType("com.compuserve.gif"))
+        editor.pasteSelection { XCTFail("Expected an attachment") }
+        wait(for: [imported], timeout: 5)
+        XCTAssertTrue(texts.isEmpty)
+        XCTAssertEqual(previews.count, 3)
+        let picture = try XCTUnwrap(previews.last?.first)
+        defer { try? FileManager.default.removeItem(at: picture) }
+        XCTAssertEqual(try Data(contentsOf: picture), gif)
+        board.copy("plain text")
+        editor.pasteSelection { XCTFail("Expected a text token") }
+        XCTAssertEqual(chat.inputView.textView.string(), "token")
+        board.copy("short")
+        var plain = false
+        editor.pasteSelection { plain = true }
+        XCTAssertTrue(plain)
+        board.copy("Office text")
+        board.setData(pdf, forType: .pdf)
+        board.setData(Data(), forType: PlatformPasteboardType("com.microsoft.appbundleid"))
+        editor.pasteSelection { XCTFail("Expected a text token") }
+        XCTAssertEqual(texts, ["plain text", "short", "Office text"])
+        XCTAssertEqual(previews.count, 3)
+        editor.attributedText = NSAttributedString()
+    }
+
     func testAssistantCardsAreProjectedIntoTheHistoryAndReplacedWithTheirRow() throws {
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)

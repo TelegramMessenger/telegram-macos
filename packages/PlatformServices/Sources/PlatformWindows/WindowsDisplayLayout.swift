@@ -1,15 +1,26 @@
 import Foundation
 import PlatformServices
 
+extension WindowsRect {
+    var windowBounds: PlatformWindowBounds {
+        PlatformWindowBounds(left: Double(left), top: Double(top), right: Double(right), bottom: Double(bottom))
+    }
+}
+
+extension WindowsMonitor: PlatformMonitor {
+    package var identifier: String { devicePath }
+    package var windowBounds: PlatformWindowBounds { bounds.windowBounds }
+}
+
 /// Maps Windows monitors, in physical pixels with y down, to screens in logical pixels with y up from the bottom of the primary screen.
 public struct WindowsDisplayLayout: Equatable {
     public let screens: [PlatformScreen]
     private let monitors: [WindowsMonitor]
 
     public init(_ monitors: [WindowsMonitor]) {
-        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty }, by: \.self)
+        let monitors = WindowsMonitor.ordered(monitors, by: \.self)
         let origins = Self.origins(monitors)
-        let ids = Self.displayIDs(monitors)
+        let ids = WindowsMonitor.displayIDs(monitors)
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
         self.monitors = monitors
         screens = monitors.indices.map { index in
@@ -41,29 +52,7 @@ public struct WindowsDisplayLayout: Equatable {
     }
 
     private func index(for window: WindowsRect) -> Int? {
-        let bounds = PlatformWindowBounds(left: Double(window.left), top: Double(window.top), right: Double(window.right), bottom: Double(window.bottom))
-        let screens = monitors.map { PlatformWindowBounds(left: Double($0.bounds.left), top: Double($0.bounds.top), right: Double($0.bounds.right), bottom: Double($0.bounds.bottom)) }
-        return PlatformWindowBounds.screenIndex(for: bounds, in: screens)
-    }
-
-    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> WindowsMonitor) -> [Display] {
-        let sorted = displays.sorted {
-            let (a, b) = (monitor($0), monitor($1))
-            return (a.bounds.left, a.bounds.top, a.devicePath) < (b.bounds.left, b.bounds.top, b.devicePath)
-        }
-        guard let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).bounds.contains(x: 0, y: 0) }) else { return sorted }
-        return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
-    }
-
-    private static func displayIDs(_ monitors: [WindowsMonitor]) -> [UInt32] {
-        var ids = [UInt32](repeating: 0, count: monitors.count)
-        var used: Set<UInt32> = []
-        for index in monitors.indices.sorted(by: { monitors[$0].devicePath < monitors[$1].devicePath }) {
-            var id = monitors[index].devicePath.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
-            while !used.insert(id).inserted { id &+= 1 }
-            ids[index] = id
-        }
-        return ids
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors.map(\.windowBounds))
     }
 
     private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, topY: CGFloat) -> CGRect {

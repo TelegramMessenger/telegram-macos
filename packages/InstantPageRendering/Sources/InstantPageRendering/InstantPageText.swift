@@ -150,3 +150,9 @@ public struct InstantPageText {
         return result
     }
 }
+
+extension LoomTypesetter.Breaker {
+    func lineBreak(from start: Int, width: CGFloat) -> Int { suggestedCount(at: start, width: width) }
+    func clusterBreak(from start: Int, width: CGFloat) -> Int { clusterEnd(at: start, width: width) - start + 1 }
+    func line(_ range: NSRange) -> LoomShapedLine { line(at: range.location, count: range.length) }
+}

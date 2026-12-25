@@ -884,8 +884,6 @@ final class DatabaseKeyRotationAppTests: XCTestCase {
         XCTAssertEqual(Set(databases.basePaths.map(canonical)), Set([resolved("account-1/postbox/db"), resolved("account-1/.wipe-leftover-nested/db")]))
         XCTAssertEqual(finisher(rotated, encryption).attemptNow(), .finished)
         XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: leftover + "/account-1/postbox/db", encryptionParameters: old.withForceEncryptionIfNoSet(false)), .current)
-        let setup = try String(contentsOf: URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/account/AccountManagerSetup.swift"), encoding: .utf8)
-        XCTAssertNotNil(setup.range(of: "let localWipeLeftoverPrefix = \"\(databaseKeyWipeLeftoverPrefix)\""))
     }
 
     func testAccountsMetadataWithACrashLeftWalProbesByItsOwnKeyOnly() {

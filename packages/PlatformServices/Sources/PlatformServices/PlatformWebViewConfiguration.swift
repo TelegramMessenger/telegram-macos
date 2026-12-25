@@ -32,7 +32,7 @@ public protocol PlatformPaymentPage: AnyObject {
 }
 
 public extension PlatformApplication {
-    func restrictImageFormats(to types: [String]) -> Bool { false }
+    func restrictImageFormats(to types: [String]) -> Bool { true }
 }
 
 public struct PlatformWebNavigation {

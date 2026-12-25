@@ -8,6 +8,7 @@ import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
+import TelegramTheme
 
 protocol GroupCallPicture: AnyObject {
     var isNative: Bool { get }
@@ -132,26 +133,32 @@ public class GroupCallRoom {
     }
 
     func inviteMembers() {
-        actions.add((combineLatest(queue: .mainQueue(), session.invitationCapacity, session.members, session.invitedPeers) |> take(1)).start(next: { [weak self] capacity, members, invited in
+        actions.add((combineLatest(queue: .mainQueue(), session.invitationCapacity, session.members, session.invitedPeers) |> take(1)).start(next: { [weak self] freePlaces, members, invited in
             guard let self else { return }
-            guard capacity > 0 || !session.isConference else { return ask("conferenceFull", []) { _ in } }
-            let present = members?.participants.compactMap { $0.peer?.id } ?? []
-            pickPeople(excluding: Set(present + invited.map(\.id)), limit: session.isConference ? capacity : 1) { [weak self] people in
+            guard let limit = session.audience.pickerLimit(freePlaces: freePlaces) else { return ask("conferenceFull", []) { _ in } }
+            pickPeople(excluding: session.guests.inCall(members?.peerIds ?? []).union(invited.map(\.id)), limit: limit) { [weak self] people in
                 guard let self else { return }
-                guard !session.isConference, let person = people.first else { return invite(people) }
+                guard session.audience == .group, let person = people.first else { return invite(people) }
                 actions.add(session.admit(person) { [weak self] person, chat in
                     Signal { subscriber in
                         self?.ask("addToGroup", [.string(person.displayTitle), .string(chat.displayTitle)]) { subscriber.putNext($0.isTruthy) }
                         return EmptyDisposable
                     }
-                }.start(next: { [weak self] isIn in isIn ? self?.invite(people) : () }))
+                }.start(next: { [weak self] admission in
+                    if admission == .admitted { self?.invite(people) }
+                    if case let .refused(refusal) = admission { self?.ask("refused", [.string(refusal.rawValue)]) { _ in } }
+                }))
             }
         }))
     }
 
     func invite(_ peers: [PeerId], isVideo: Bool = false) {
-        let ids = conferenceInvitationPeerIds(peers), invited = ids.filter { session.invitePeer($0, isVideo: isVideo) }
-        if !invited.isEmpty { handle("membersInvited", [.bool(session.isConference)]) } else if !ids.isEmpty { handle("notice", ["inviteFailed"]) }
+        let ids = conferenceInvitationPeerIds(peers), people = session.guests.called(among: ids) { $0.namespace == Namespaces.Peer.CloudUser }
+        switch session.audience.outcome(picked: ids.count, invited: people.filter { session.invitePeer($0, isVideo: isVideo) }.count) {
+        case .invited: handle("membersInvited", [.bool(session.isConference)])
+        case .failed: handle("notice", ["inviteFailed"])
+        case nil: break
+        }
     }
 
     var enabledReactions: [AvailableReactions.Reaction] { reactions.filter(\.isEnabled) }
@@ -383,12 +390,50 @@ public class GroupCallRoom {
     }
 }
 
+extension PresentationGroupCallMembers {
+    var peerIds: [PeerId] { participants.compactMap { if case let .peer(id) = $0.id { id } else { nil } } }
+}
+
+private extension GroupCallAdmission.Refusal {
+    init(_ error: AddChannelMemberError) {
+        switch error {
+        case .restricted: self = .restricted
+        case .notMutualContact: self = .notMutualContact
+        case .limitExceeded: self = .limitExceeded
+        case .tooMuchJoined: self = .tooMuchJoined
+        case .kicked: self = .kicked
+        case .generic, .bot, .botDoesntSupportGroups, .tooMuchBots: self = .generic
+        }
+    }
+
+    init(_ error: AddGroupMemberError) {
+        switch error {
+        case .privacy: self = .restricted
+        case .notMutualContact: self = .notMutualContact
+        case .groupFull: self = .limitExceeded
+        case .tooManyChannels: self = .tooMuchJoined
+        case .generic: self = .generic
+        }
+    }
+}
+
 extension GroupCallSession {
+    var audience: GroupCallAudience { GroupCallAudience(isConference: isConference, isChannel: peer?.isBroadcast == true) }
+    var guests: GroupCallGuests<PeerId> { GroupCallGuests(audience: audience, account: account.peerId) }
+
     public var invitationCapacity: Signal<Int, NoError> {
         combineLatest(queue: .mainQueue(), members, invitedPeers) |> take(1) |> map { [configuration] members, invited in
-            let participants: [PeerId] = members?.participants.compactMap { if case let .peer(id) = $0.id { id } else { nil } } ?? []
-            return conferenceInvitationCapacity(limit: Int(configuration.getGeneralValue("conference_call_size_limit", orElse: 10)), participantCount: members?.totalCount ?? 1, participantPeerIds: participants, invitedPeerIds: invited.map(\.id))
+            conferenceInvitationCapacity(limit: Int(configuration.getGeneralValue("conference_call_size_limit", orElse: 10)), participantCount: members?.totalCount ?? 1, participantPeerIds: members?.peerIds ?? [], invitedPeerIds: invited.map(\.id))
         }
+    }
+
+    func inviteLink(_ link: GroupCallInviteLink) -> Signal<String?, NoError> {
+        guard link == .chat, let peerId else { return inviteLinks |> take(1) |> map { link == .speaker ? $0?.speakerLink : $0?.listenerLink } }
+        let kept = account.postbox.transaction { transaction -> ExportedInvitation? in
+            let cached = transaction.getPeerCachedData(peerId: peerId)
+            return (cached as? CachedChannelData)?.exportedInvitation ?? (cached as? CachedGroupData)?.exportedInvitation
+        }
+        return kept |> mapToSignal { [engine] in $0.map(Signal.single) ?? engine.peers.revokePersistentPeerExportedInvitation(peerId: peerId) } |> map { $0?.link }
     }
 
     public var sharedLink: Signal<(link: String, state: [String: Value]), NoError> {
@@ -398,19 +443,19 @@ extension GroupCallSession {
         }
     }
 
-    func admit(_ member: PeerId, ask: @escaping (Peer, Peer) -> Signal<Bool, NoError>) -> Signal<Bool, NoError> {
-        guard let chat = peerId else { return .single(true) }
+    func admit(_ member: PeerId, ask: @escaping (Peer, Peer) -> Signal<Bool, NoError>) -> Signal<GroupCallAdmission, NoError> {
+        guard let chat = peerId else { return .single(.admitted) }
         let peers = engine.peers, isChannel = chat.namespace == Namespaces.Peer.CloudChannel
         let isIn: Signal<Bool, NoError> = isChannel ? peers.fetchChannelParticipant(peerId: chat, participantId: member) |> map { if case let .member(_, _, _, ban, _, _)? = $0 { ban?.isMember != false } else { $0 != nil } }
             : account.postbox.peerView(id: chat) |> take(1) |> map { ($0.cachedData as? CachedGroupData)?.participants?.participants.contains { $0.peerId == member } == true }
         let names = account.postbox.transaction { ($0.getPeer(member), $0.getPeer(chat)) }
         return combineLatest(queue: .mainQueue(), isIn, names) |> mapToSignal { isIn, names in
-            guard !isIn else { return .single(true) }
-            guard let person = names.0, let group = names.1 else { return .single(false) }
+            if let known = GroupCallAdmission(isMember: isIn, mayAdd: names.1?.groupAccess.canAddMembers == true) { return .single(known) }
+            guard let person = names.0, let group = names.1 else { return .single(.refused(.generic)) }
             return ask(person, group) |> take(1) |> mapToSignal { isSure in
-                guard isSure else { return .single(false) }
-                return isChannel ? peers.addChannelMember(peerId: chat, memberId: member) |> map { _ in true } |> `catch` { _ in .single(false) }
-                    : peers.addGroupMember(peerId: chat, memberId: member) |> map { true } |> `catch` { _ in .single(false) }
+                guard isSure else { return .single(.declined) }
+                return isChannel ? peers.addChannelMember(peerId: chat, memberId: member) |> map { _ in .admitted } |> `catch` { .single(.refused(.init($0))) }
+                    : peers.addGroupMember(peerId: chat, memberId: member) |> map { .admitted } |> `catch` { .single(.refused(.init($0))) }
             } |> deliverOnMainQueue
         }
     }

@@ -5,7 +5,7 @@ func trimCurrencyEnd(frac) = reduce(range(count(frac)), -1, (acc, i) =>
     substring(frac, i, i + 1) != "0" && substring(frac, i, i + 1) != "." ? i : acc)
 
 func trimCurrency(s, digits) {
-    let dot = findIndex(range(count(s)), i => substring(s, i, i + 1) == ".")
+    let dot = indexOf(s, ".")
     let frac = dot < 0 ? "" : substring(s, dot + 1, min(count(s), dot + 1 + digits))
     let last = trimCurrencyEnd(frac)
     return dot < 0 ? s : last < 0 ? substring(s, 0, dot) : substring(s, 0, dot + 1) + substring(frac, 0, last + 1)
@@ -32,10 +32,26 @@ func balanceUsd(balance, isTon) = balance.usd ?? (isTon ? tonUsd(balance.amount 
 
 func txAmountText(row) = row.amount ?? (row.isTon == true ? tonAmountText(row.amountValue ?? 0, 2) : starsAmountText(row.amountValue ?? 0, row.amountNanos ?? 0))
 
-func txNegativeAmount(row) = row.amountValue != nil ? (row.amountValue < 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) < 0)) : row.negative == true
+func hasPositiveBalance(amount, nanos) = (amount ?? 0) > 0 || ((amount ?? 0) == 0 && (nanos ?? 0) > 0)
+
+func decimalSpans(s, size, weight, color) {
+    let i = indexOf(s, ".")
+    let base = weight == nil ? ["size": size, "color": color] : ["size": size, "weight": weight, "color": color]
+    return i < 0 ? [[...base, "text": s]] : [[...base, "text": substring(s, 0, i)], [...base, "text": substring(s, i), "size": size / 1.5]]
+}
+
+func transactionIcon(source) = [
+    "appStore": "theme:Icon_StarTransaction_Row_Stars",
+    "playMarket": "theme:Icon_StarTransaction_Row_Android",
+    "premiumBot": "theme:Icon_StarTransaction_Row_PremiumBot",
+    "apiLimitExtension": "theme:Icon_StarTransaction_Row_PaidBroadcast"
+][source] ?? "theme:Icon_StarTransaction_Row_Fragment"
+
 func txValueNegative(row) = row.amountValue != nil ? (row.amountValue < 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) < 0)) : row.negative == true
 func txValuePositive(row) = row.amountValue != nil ? (row.amountValue > 0 || (row.amountValue == 0 && (row.amountNanos ?? 0) > 0)) : row.positive == true
-func txOutgoingTon(row) = row.isTon == true && txNegativeAmount(row)
+func txOutgoingTon(row) = row.isTon == true && txValueNegative(row)
+func txSignedAmount(row) = (txValueNegative(row) ? "" : "+") + txAmountText(row)
+func txTint(row) = txValueNegative(row) ? "red" : "green"
 
 func transactionTitle(row) = row.source == "peer"
     ? (row.mediaPurchase == true ? l10n("Stars.Transaction.MediaPurchase") : (row.title ?? ""))
@@ -94,3 +110,53 @@ func transactionDetail(row, groupBroadcast) = giftTradeText(row)
     ?? (row.mediaPurchase == true
         ? (row.source == "peer" ? (row.title ?? "") : nil)
         : paymentSourceText(row, groupBroadcast) ?? transferText(row) ?? (txValuePositive(row) ? l10n(row.refund == true ? "Star.List.Refund" : "Stars.Transaction.TopUp") : ""))
+
+component SectionCard(title, trailing = 0) {
+    SectionGap()
+    Header(text: title)
+    Card(trailing: trailing) { content }
+}
+
+component ChartSection(title, chart, id) {
+    SectionGap()
+    Header(text: title)
+    StatsChart(chart: chart).id(id)
+}
+
+component SkeletonShape(width, height, radius) {
+    SkeletonBlock(radius: radius).frame(width: width, height: height)
+}
+
+component OverviewSkeleton() {
+    VStack(spacing: 7, alignment: .leading) {
+        SkeletonShape(width: 150, height: 16, radius: 6)
+        SkeletonShape(width: 96, height: 10, radius: 5)
+    }.padding(h: rowInset, top: 13, bottom: 14).frame(height: 61, alignment: .top).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
+}
+
+component OverviewSkeletonSection(title) {
+    SectionCard(title: title) {
+        ZStack(alignment: .bottomLeading) {
+            OverviewSkeleton()
+            RowSeparator()
+        }
+        OverviewSkeleton()
+    }
+}
+
+component TransactionsSkeletonSection() {
+    SectionCard(title: l10n("Monetization.TransactionsTitle")) {
+        for i in range(3) key i {
+            HStack(spacing: 10) {
+                SkeletonShape(width: 36, height: 36, radius: 18)
+                VStack(spacing: 7, alignment: .leading) {
+                    SkeletonShape(width: 120, height: 11, radius: 5.5)
+                    SkeletonShape(width: 72, height: 9, radius: 4.5)
+                }
+                Spacer()
+                SkeletonShape(width: 58, height: 11, radius: 5.5)
+            }.padding(h: rowInset).frame(height: 50).fillWidth()
+            if i < 2 { RowSeparator() }
+        }
+    }
+}

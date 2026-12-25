@@ -105,7 +105,7 @@ final class SurfaceAuditTests: XCTestCase {
 
     func testReleaseRequiresSignedOverrides() throws {
         let root = loom.deletingLastPathComponent().deletingLastPathComponent()
-        let files = ["Telegram-Mac/packages-integration/hooks/LoomUIActionsInstall.swift", "packages/InputDataUI/Sources/InputDataUI/LoomInterfaceActions.swift"]
+        let files = ["packages/AppWiring/Sources/AppWiring/LibraryWiring.swift", "packages/InputDataUI/Sources/InputDataUI/LoomInterfaceActions.swift"]
         let texts = files.compactMap { try? source(root.appendingPathComponent($0)) }
         guard texts.count == files.count else { throw XCTSkip("no app sources next to the package") }
         let text = texts.joined(separator: "\n")

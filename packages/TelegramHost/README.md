@@ -3,27 +3,31 @@
 Telegram off the Mac: the repository's own packages and `.loom` documents, with a thin start file for each platform ([#3284](https://github.com/TelegramMessenger/telegram-macos/issues/3284)).
 
 - `TelegramStart` is the start code that every platform shares. It opens the account database, installs the theme, the strings and the libraries of the documents, follows the chosen language and the night theme, shows the sign-in of `AuthUI` while nobody is signed in, and opens a screen by its id through `LoomScreens`. `AppLanguage`, `OpenAccounts` and `AccountPresence` in `TelegramContext` and `SignIn` in `AuthUI` are the same code that the Mac app runs. `AccountPresence` keeps the accounts connected and online, and `followServer` tells the start code about an ended session, a notice and new terms.
-- `TelegramDesktop` is the program for Linux and Windows, called `Telegram`. It reads the arguments and shows the window of `TelegramStart` with `LoomHostProgram` of Loom's desktop kit, which also installs `PlatformLinux` or `PlatformWindows`. On Windows it has no console, and without one its messages go nowhere.
+- `TelegramDesktop` is the program for Linux and Windows, and for the comparison on macOS, called `Telegram`. It reads the arguments and shows the window of `TelegramStart` with `LoomHostProgram` of Loom's desktop kit, which also installs `PlatformLinux` or `PlatformWindows`. On Windows it has no console, and without one its messages go nowhere. `StartSound` plays the app's sound through the PulseAudio or PipeWire of the desktop.
 
-A screen needs no code here. It opens when its package is a dependency of [`AppWiring`](../AppWiring), the wiring that this program and the Mac app share: the hooks of the packages, the theme of the documents, the app data `app.*` and the functions `ui.*`, `navigate.*` and `account.*` whose packages compile for Linux. Storage, Premium, business, invite permissions, chat export and shared media come from there. What only this program needs is in `StartLibraries.swift`. A button whose page or function isn't here yet shows a message instead of doing nothing. The documents of `PeerMediaUI` need a chat or a profile to call them, so `--open` can't show them yet. After the sign-in `MainWindow` shows the chat list on the left and the opened page on the right, with the shell (`MainShellCore`) and the columns (`WindowColumns`) of the Mac app. Calls and the settings list stay empty until their packages are linked here. Pages that read their data through `app.*`, such as `settings.notifications` and `settings.sessions`, open too. A page with a Swift part of its own, such as `settings.privacy`, stops the program until that part of its package compiles on Linux.
+A screen needs no code here. It opens when its package is a dependency of [`AppWiring`](../AppWiring), the wiring that this program and the Mac app share: the hooks of the packages, the theme of the documents, the app data `app.*` and the functions `ui.*`, `navigate.*` and `account.*` whose packages compile for Linux. Storage, Premium, business, invite permissions, chat export and shared media come from there. What only this program needs is in `StartLibraries.swift`. A button whose page or function isn't here yet shows a message instead of doing nothing. The documents of `PeerMediaUI` need a chat or a profile to call them, so `--open` can't show them yet. After the sign-in `MainWindow` shows the chat list on the left and the opened page on the right, with the shell (`MainShellCore`) and the columns (`WindowColumns`) of the Mac app. The Calls tab lists the stored calls. A call that a person starts shows its bar above the chat, where it can be muted and ended; its window, and calls that come in, follow when `LoomPresentedWindow` has a presenter here. The settings list stays empty until its package is linked here. Pages that read their data through `app.*`, such as `settings.notifications` and `settings.sessions`, open too. A page with a Swift part of its own, such as `settings.privacy`, stops the program until that part of its package compiles on Linux.
 
 `StartShared` and `StartContext` are the shared and the account context of this program. Almost everything in them comes from `SharedAccountCore` and `AccountContextCore` in `TelegramContext`, the base classes of the Mac app's contexts too.
 
 The account databases are encrypted. Their key is in the keyring of the desktop, on Windows in the credentials of the user. Without a keyring the key is in a file that only the user can read, and the program says so when it makes the file.
 
+With a passcode set in the privacy settings the databases stay closed at the start until it is entered (`StartLock`, the same screen and rules as on the Mac). "Log Out and Erase" on that screen deletes the key of the databases at once and starts Telegram again, which then empties the folder (`LocalWipe`, shared with the Mac). A folder given with `--root` is emptied only if it was empty when Telegram first used it (`telegram.folder` says so), and Telegram isn't started again there; in any other folder nothing is erased, and the screen says so.
+
 The media files are encrypted too. Their key is in the encrypted database of the account. A film, a picture or a ZIP that has to be readable for a moment lies in `temp/app` of the folder of the accounts. Only the user can open it, and the next start removes what is left there. The same is true of `tg-plain` in the temporary folder of the system, which holds the copies for other programs.
+
+`MemoryPressureMonitor` in `TelegramContext` gives memory back when the system is short of it or nobody uses the app.
 
 The program uses Telegram's test servers unless it gets `--production`.
 
 Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. Two keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program and Ctrl+M minimises the window.
 
-One copy runs for each folder. A second start with a `tg:` link hands it to the running copy and ends with 0 (`StartLinks`). The link is the first argument after the program's own options, as the desktop file passes it, or stands behind `--`, as the command in the Windows registry does. Nothing behind `--` is read as an option. Without a link the second start stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
+One copy runs for each folder. A second start with a `tg:` link hands it to the running copy and ends with 0 (`StartLinks`). The link is the first argument after the program's own options, as the desktop file passes it, or stands behind `--`, as the command in the Windows registry does. Nothing behind `--` is read as an option. Without a link the second start stops with a message. `StartFolder` keeps the links until the main window can open them, also while the passcode is asked for.
 
 It connects through the SOCKS5 proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
 
-`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
+`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` writes it with the values of the Mac app: a debug build is `DEBUG`, a release build `STABLE`.
 
 ## Build and run
 
@@ -51,3 +55,22 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 `TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), and the avatars and photos of an account to `ImageDecodeService` (`StartContext.loomImages`). The program never draws an animation or decodes a picture itself: where a helper is missing or can't lock itself down, they stay empty, and the next one tries again.
 
 The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.
+
+## Package for Linux
+
+```sh
+python3 -B tools/package-app/package.py --tree packages/TelegramHost Telegram-linux-x86_64
+```
+
+This makes the folder `Telegram-linux-x86_64` and `Telegram-linux-x86_64.tar.gz` beside it: the program with the helpers that `build.py` builds, the strings of every language, the animations, the data and the libraries, all as real files. Unpack it anywhere and start `Telegram`; the machine needs a glibc at least as new as that of the build machine, a Vulkan driver and fonts. `./add-to-menu` puts it into the menu of the desktop, for the place where the folder lies. [`package.py`](../../tools/package-app/README.md) stages the engine in `.build/engine`, or in the folder that `TELEGRAM_ENGINE` names, and runs `build.py`. `package.json` here names what else goes in.
+
+## On macOS
+
+The same program builds on macOS too, to compare gpui with Core Animation. It isn't the Mac app and ships nowhere: the Mac app stays on Core Animation and links none of this. `LOOM_PORTABLE=1`, which `build.py` sets, picks the portable part of each package, and `PlatformMac` serves the system.
+
+```sh
+python3 -B tools/engine/stage.py <folder>
+packages/TelegramHost/build.py --engine <folder> --services <Telegram.app>
+```
+
+`build.py` puts `Telegram gpui.app` in the build folder. `--services` takes the helper services of a Mac app of the same commit, without them photos, stickers and films stay empty. A release build signs in to the made-up account only with `--sample-account`. [`tools/render-compare`](../../tools/render-compare/README.md) builds both apps, opens them side by side and measures them.

@@ -1,24 +1,6 @@
 import Foundation
 import PlatformServices
 
-private final class LinuxCaptureInput: PlatformCaptureInput {
-    let uniqueID: String
-    let localizedName: String
-    let isConnected = true
-    let isSuspended = false
-    let capturesVideo: Bool
-    let capturesMuxedMedia = false
-
-    init(_ device: LinuxDevice, capturesVideo: Bool) {
-        (uniqueID, localizedName, self.capturesVideo) = (device.id, device.name, capturesVideo)
-    }
-}
-
-private struct LinuxDevice: Equatable {
-    let id: String
-    let name: String
-}
-
 private struct LinuxSoundDevice: Equatable {
     let card: UInt32
     let number: UInt32
@@ -29,8 +11,8 @@ private struct LinuxSoundDevice: Equatable {
 }
 
 private struct LinuxDevices: Equatable {
-    let cameras: [LinuxDevice]
-    let microphones: [LinuxDevice]
+    let cameras: [DesktopCaptureDevice]
+    let microphones: [DesktopCaptureDevice]
     let outputs: [PlatformAudioOutput]
 }
 
@@ -46,27 +28,21 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
         self.microphone = microphone
     }
 
-    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { LinuxCaptureInput($0, capturesVideo: true) } }
-    public var microphones: [PlatformCaptureInput] { sound("capture").map { LinuxCaptureInput($0.device, capturesVideo: false) } }
+    public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { DesktopCaptureInput($0, capturesVideo: true) } }
+    public var microphones: [PlatformCaptureInput] { sound("capture").map { DesktopCaptureInput($0.device, capturesVideo: false) } }
     public var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
     public var defaultMicrophone: PlatformCaptureInput? { microphones.first }
     public var audioOutputs: [PlatformAudioOutput] { sound("playback").map { PlatformAudioOutput(id: $0.number, uniqueID: $0.device.id, localizedName: $0.device.name) } }
     public var defaultAudioOutputID: String { audioOutputs.first?.uniqueID ?? "" }
 
     public func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
-        var isKnown = false
-        let watch = PlatformWatch<LinuxDevices>(queue: queue) { _ in
-            if isKnown { handler() }
-            isKnown = true
-        }
-        let read: () -> Void = { [weak watch, self] in watch?.refresh { $0(devices) } }
-        read()
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "linux-capture-devices", qos: .utility))
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(Int(interval * 200)))
-        timer.setEventHandler(handler: read)
-        timer.resume()
-        watch.follow(PlatformBlockObservation { timer.cancel() })
-        return watch
+        PlatformWatch.observeChanges(on: queue, read: { [self] in $0(self.devices) }, readFirst: true, follow: { refresh in
+            let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "linux-capture-devices", qos: .utility))
+            timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(Int(interval * 200)))
+            timer.setEventHandler(handler: refresh)
+            timer.resume()
+            return PlatformBlockObservation { timer.cancel() }
+        }, handler)
     }
 
     public func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
@@ -114,13 +90,13 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     private func text(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }
     private func line(_ url: URL) -> String? { text(url)?.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var listedCameras: [LinuxDevice] { cameraNodes.map(\.device) }
+    private var listedCameras: [DesktopCaptureDevice] { cameraNodes.map(\.device) }
 
     func videoNode(uniqueID: String) -> UInt32? {
         cameraNodes.first { $0.device.id == uniqueID }?.number
     }
 
-    private var cameraNodes: [(device: LinuxDevice, number: UInt32)] {
+    private var cameraNodes: [(device: DesktopCaptureDevice, number: UInt32)] {
         let folder = root.appendingPathComponent("sys/class/video4linux")
         let nodes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { name in
             name.hasPrefix("video") ? UInt32(name.dropFirst(5)) : nil
@@ -135,7 +111,7 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
             guard known.insert(id).inserted else { return nil }
             let parts = written.components(separatedBy: ": ")
             let name = parts.count == 2 && parts[0].hasPrefix(parts[1]) ? parts[0] : written
-            return (LinuxDevice(id: id, name: name.isEmpty ? "video\(number)" : name), number)
+            return (DesktopCaptureDevice(id: id, name: name.isEmpty ? "video\(number)" : name), number)
         }
     }
 
@@ -148,12 +124,12 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
         return line(node.appendingPathComponent("index")) == "0"
     }
 
-    private func sound(_ direction: String) -> [(number: UInt32, device: LinuxDevice)] {
+    private func sound(_ direction: String) -> [(number: UInt32, device: DesktopCaptureDevice)] {
         let found = soundDevices.filter { $0.directions.contains(direction) }.sorted { ($0.card, $0.number) < ($1.card, $1.number) }
         let counts = Dictionary(found.map { ($0.card, 1) }, uniquingKeysWith: +)
         return found.map { device in
             let name = counts[device.card] == 1 || device.name.isEmpty ? device.cardName : "\(device.cardName), \(device.name)"
-            return (device.card << 8 | device.number, LinuxDevice(id: "hw:CARD=\(device.cardID),DEV=\(device.number)", name: name))
+            return (device.card << 8 | device.number, DesktopCaptureDevice(id: "hw:CARD=\(device.cardID),DEV=\(device.number)", name: name))
         }
     }
 

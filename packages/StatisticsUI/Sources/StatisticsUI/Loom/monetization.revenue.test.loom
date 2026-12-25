@@ -160,3 +160,10 @@ test "ad proceeds dates use the Telegram language" {
     set(appLocale: ["language": "ru"])
     expect(contains(element("tx-proceeds").text, formatDate(1795262400, "medium", "ru") + " – " + formatDate(1795694400, "medium", "ru")))
 }
+
+test "a field that reports plain text keeps the withdrawal amount" {
+    set(amountEntry: true, withdrawalMinimum: 1, withdrawalMaximum: 500)
+    type("amount", "123")
+    expect(state("amount") == "123")
+    expect(element("withdraw-confirm").exists)
+}

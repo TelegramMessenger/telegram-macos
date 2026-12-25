@@ -66,7 +66,7 @@ extension ChatHistoryMediaModeTests {
                 let key = list.key(for: item), row = try XCTUnwrap(list.realizedRowElement(key: key)), rowRect = try XCTUnwrap(list.drawnRowRect(key: key))
                 var drawn = Set<String>()
                 row.forEachDescendant { el in
-                    guard expected.contains(el.style.id), el.rendered else { return }
+                    guard expected.contains(el.style.id), list.view.isRendered(el) else { return }
                     XCTAssertTrue(el.frame.width > 0 && el.frame.height > 0 && el.frame.maxY <= rowRect.height + 0.5)
                     drawn.insert(el.style.id)
                 }

@@ -2,7 +2,6 @@ import argparse
 import hashlib
 import json
 import os
-import platform
 import plistlib
 import re
 import runpy
@@ -19,7 +18,6 @@ official_inputs_list = root / "OfficialSkins.inputs.xcfilelist"
 loom = root.parent / "tools/loom/loom"
 info_plist = root.parent / "Telegram-Mac/Info.plist"
 contracts_file = root.parent / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
-prelude_file = root.parent / "packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom"
 parts = ("manifest.json", "theme.json", "style.json", "palette.json")
 palette_groups = {"loom": None, "native": "palette"}
 sides = ("day", "night")
@@ -258,23 +256,10 @@ def app_build():
     return str(plistlib.loads(info_plist.read_bytes())["CFBundleVersion"])
 
 
-def use_desktop_runner(env):
-    return not platform.mac_ver()[0] and not env.get("LOOM_BIN")
-
-
-def desktop_runner(env):
-    configured = env.get("LOOM_DESKTOP_BIN")
-    if configured:
-        path = Path(configured)
-        return path if path.is_file() and os.access(path, os.X_OK) else None
-    for candidate in (
-        root.parent / "packages/Loom/Devkit/desktop/.build/release/LoomDesktop",
-        root.parent / "packages/Loom/Devkit/desktop/.build/debug/LoomDesktop",
-    ):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
-    found = shutil.which("LoomDesktop")
-    return Path(found) if found else None
+def loom_command(*arguments):
+    if sys.platform == "win32":
+        return ["bash", str(loom), *arguments]
+    return [str(loom), *arguments]
 
 
 def test_contracts(folder=None, *, environment=None):
@@ -284,16 +269,7 @@ def test_contracts(folder=None, *, environment=None):
     if folder:
         env["LOOM_SKIN_SOURCE"] = str(folder.resolve())
     skin = folder.name if folder else "builtin"
-    if use_desktop_runner(env):
-        if folder is not None:
-            return [f"{skin}: named skin contract checks require LOOM_BIN (not yet supported in LoomDesktop mode)"]
-        runner = desktop_runner(env)
-        if runner is None:
-            return [f"{skin}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"]
-        command = [str(runner), "--contract-test", str(contracts_file), "--prelude", str(prelude_file)]
-    else:
-        command = [str(loom), "contract-test", "--json"]
-    check = subprocess.run(command, env=env, cwd=root.parent, capture_output=True, text=True)
+    check = subprocess.run(loom_command("contract-test", "--json"), env=env, cwd=root.parent, capture_output=True, text=True)
     try:
         report = json.loads(check.stdout)
     except ValueError:
@@ -320,7 +296,7 @@ def validate(folders):
         for folder in officials + [folder for folder in folders if folder.resolve() not in names]:
             (directory / (folder.name + ".tgskin")).write_bytes(pack(folder))
         for folder in folders:
-            command = [str(loom), "skin-check", str(directory / (folder.name + ".tgskin")), "--build", app_build()]
+            command = loom_command("skin-check", str(directory / (folder.name + ".tgskin")), "--build", app_build())
             if folder.resolve() not in names:
                 command.append("--user")
             result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -401,7 +377,7 @@ def tool_environment():
 def compile_official(directory, cache):
     environment = tool_environment()
     try:
-        binary = subprocess.run([str(loom), "--print-bin-path"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
+        binary = subprocess.run(loom_command("--print-bin-path"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
                                 env=environment).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
         reason = (getattr(error, "stderr", None) or str(error)).strip()

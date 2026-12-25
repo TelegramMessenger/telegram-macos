@@ -30,6 +30,10 @@ public struct ChatOpening {
     public var opened: (LoomScreenHost) -> Void = { _ in }
 }
 
+public extension AppAction where Input == (Message, MessageTextEntityType, String, () -> Void), Output == Any? {
+    static var galleryCaptionLink: Self { .init("gallery.captionLink") }
+}
+
 public extension AppAction where Input == ChatOpening, Output == Void {
     static var chatOpen: Self { .init("chat.open") }
 }

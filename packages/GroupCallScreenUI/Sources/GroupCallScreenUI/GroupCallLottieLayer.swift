@@ -18,7 +18,7 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
 
     init() {
         layer.contentsGravity = .resize
-#if canImport(AppKit)
+#if canImport(AppKit) && !LOOM_PORTABLE
         layer.actions = ["contents": NSNull(), "contentsScale": NSNull()]
 #endif
     }

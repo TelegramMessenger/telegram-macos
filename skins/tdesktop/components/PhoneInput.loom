@@ -1,0 +1,17 @@
+component PhoneInput(country, separator = 0.5) {
+    VStack(spacing: 0) {
+        HStack(spacing: 0) {
+            Text(country).font(size: 16).color(.text).lineLimit(1)
+            Spacer()
+            Image("theme:Icon_GeneralNext:grayIcon").flipsForRightToLeft().frame(width: 7, height: 12).accessibility(role: "none")
+        }.padding(leading: 10, trailing: 10).frame(height: 40).fillWidth().id("country")
+            .accessibility(l10n("Login.countryLabel"), role: "button", value: country)
+            .pressOpacity(1)
+            .onTap { emit("country") }
+            .onMenu { emit("country") }
+            .onLongPress { emit("country") }
+        Divider().frame(width: 280, height: separator)
+        content
+        Divider().frame(width: 280, height: separator)
+    }.frame(width: 280)
+}

@@ -138,6 +138,11 @@ final class PortableMovieWriterTests: XCTestCase {
 
     private func length(_ track: Boxes) -> Int { track.table("elst", width: 3).reduce(0) { $0 + $1[0] } }
 
+    private func lengthForFFmpeg(_ track: Boxes) throws -> Int {
+        let header = try XCTUnwrap(track.range("mdhd"))
+        return min(track.number(header.lowerBound + 16), track.table("stts", width: 2).reduce(0) { $0 + $1[0] * $1[1] })
+    }
+
     func testUnevenFramesKeepTheirTimesAndTheLastOneLastsUntilTheEnd() throws {
         let format = PlatformMovieFormat(width: 64, height: 48, look: .init(), videoKilobits: 700), times: [Int64] = [0, 20, 25, 300, 310]
         prepare = { $0.profile = 66 }
@@ -164,6 +169,26 @@ final class PortableMovieWriterTests: XCTestCase {
         let first = try XCTUnwrap(shown.first)
         XCTAssertEqual(shown.map { $0.decoded + $0.delay - first.decoded - first.delay }, (0 ..< 43).map { $0 * 3000 })
         XCTAssertEqual(length(try XCTUnwrap(file.tracks.first)), 1434, accuracy: 1)
+    }
+
+    func testUnevenReorderedFramesLastUntilTheEndWithAndWithoutSound() throws {
+        let times = (0 ..< 15).map { Int64($0) * 58 + [0, 17, 4, 25][$0 % 4] }
+        for soundRate in [nil, 48_000] as [Int?] {
+            prepare = { $0.holds = 4 }
+            let writer = try XCTUnwrap(self.writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: soundRate)))
+            for ticks in times {
+                XCTAssertEqual(append { writer.append(try! frame(), at: try! time(ticks)) }, .written)
+                if soundRate != nil { XCTAssertEqual(append { writer.append(sound: tone(4800, channels: 1)) }, .written) }
+            }
+            XCTAssertTrue(finish(writer, at: try time(900)))
+            let file = try movie(), track = try XCTUnwrap(file.tracks.first), samples = try track.samples()
+            XCTAssertEqual(file.tracks.count, soundRate == nil ? 1 : 2)
+            let shown = samples.map { $0.decoded + $0.delay }.sorted(), first = try XCTUnwrap(shown.first), last = try XCTUnwrap(shown.last)
+            XCTAssertEqual(shown.map { $0 - first }, times.map { $0 * 150 })
+            XCTAssertEqual(try lengthForFFmpeg(track), 135_000)
+            XCTAssertLessThan(last - first, Int64(try lengthForFFmpeg(track)))
+            XCTAssertEqual(length(track), 1500)
+        }
     }
 
     func testAnEncoderThatStartsToReorderLateIsWritten() throws {

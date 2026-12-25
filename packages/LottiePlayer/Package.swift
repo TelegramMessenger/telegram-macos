@@ -3,21 +3,15 @@
 import PackageDescription
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
-let native: [Target.Dependency] = [
-    .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-    .product(name: "MacVideoPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-]
-let windowTests: [Target.Dependency] = []
-let portableTests = ["LottieLoomLayerTests.swift"]
+let isPortable = Context.environment["LOOM_PORTABLE"] == "1"
 #else
-let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
-let platform: [Package.Dependency] = [.package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
-let native: [Target.Dependency] = [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")]
-let windowTests: [Target.Dependency] = ["LoomCompiler", "LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") }
-let portableTests: [String] = []
+let isPortable = true
 #endif
+let portableOnly = isPortable && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let platform: [Package.Dependency] = isPortable ? [.package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")] : [.package(name: "PlatformMac", path: "../PlatformMac")]
+let windowTests: [Target.Dependency] = isPortable ? ["LoomCompiler", "LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } : []
+let portableTests = isPortable ? [] : ["LottieLoomLayerTests.swift"]
+let native: [Target.Dependency] = isPortable ? [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")] : ["MacPixels", "MacVideoPixels"].map { .product(name: $0, package: "PlatformMac", condition: .when(platforms: [.macOS])) }
 
 let package = Package(
     name: "LottiePlayer",

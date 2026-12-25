@@ -47,4 +47,6 @@ test "new group reads limits from account.limits and initial peers from peers.li
     expect(selected[0].title == "Alice")
     expect(contains(state("headerTitle"), "1/"))
     expect(effectiveLimit() == 2)
+    handle("removeToken", args: [10])
+    expect(count(selected) == 0 && !isSelected("10") && contains(state("headerTitle"), "0/"))
 }

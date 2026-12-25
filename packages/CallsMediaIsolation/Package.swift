@@ -34,8 +34,10 @@ let webrtcDefines: KeyValuePairs<String, String> = [
 let settings: [CXXSetting] = [.unsafeFlags(headers.flatMap { ["-I", root + "/" + $0] })] + webrtcDefines.map { .define($0.key, to: $0.value) }
 
 #if os(macOS)
+let isMac = true
 let isPortable = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
+let isMac = false
 let isPortable = true
 #endif
 let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
@@ -45,8 +47,7 @@ let libraries = ["ffmpeg/build/ffmpeg/lib", "libopus/build/libopus/lib", "dav1d/
 let package = Package(
     name: "CallsMediaIsolation",
     platforms: [.macOS(.v10_13)],
-    products: [.library(name: "CallParts", targets: ["CallParts"])] + (isPortable ? [] : [
-        .library(name: "CallsRemoteVideoClient", targets: ["CallsRemoteVideoClient"]),
+    products: [.library(name: "CallParts", targets: ["CallParts"])] + (isMac ? [.library(name: "CallsRemoteVideoClient", targets: ["CallsRemoteVideoClient"])] : []) + (isPortable ? [] : [
         .library(name: "CallPartsServer", targets: ["CallPartsServer"]),
         .library(name: "CCallParts", targets: ["CCallParts"]),
         .library(name: "PartSamples", targets: ["PartSamples"]),
@@ -54,7 +55,9 @@ let package = Package(
     dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + (isPortable ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
     targets: [
         .target(name: "CallParts", dependencies: [services]),
-    ] + (isPortable ? [] : [
+    ] + (isMac ? [
+        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/Playout.mm", "audio/Mixer.mm", "audio/Proxy.mm", "audio/XpcTransport.mm", "remote/Proxy.mm", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
+    ] : []) + (isPortable ? [] : [
         .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I", projects + "ffmpeg/build/ffmpeg/include"])], linkerSettings: [
             .unsafeFlags(libraries), .linkedLibrary("avformat"), .linkedLibrary("avcodec"), .linkedLibrary("swresample"), .linkedLibrary("avutil"), .linkedLibrary("opus"), .linkedLibrary("dav1d"), .linkedLibrary("vpx"),
             .linkedLibrary("z"), .linkedLibrary("bz2"), .linkedLibrary("iconv"), .linkedLibrary("c++"),
@@ -63,21 +66,21 @@ let package = Package(
         .target(name: "CallPartsServer", dependencies: ["CallParts", "CCallParts", .product(name: "IsolatedXPC", package: "PlatformMac"), services]),
         .testTarget(name: "CallPartsTests", dependencies: ["CallParts", "CallPartsServer", "PartSamples", services], path: "tests/CallPartsTests"),
         .target(name: "PartSamples", path: "tests/PartSamples", cxxSettings: [.unsafeFlags(["-I", projects + "libopus/build/libopus/include"])], linkerSettings: [.unsafeFlags(libraries), .linkedLibrary("opus"), .linkedLibrary("c++"), .linkedFramework("AVFoundation")]),
-        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/Playout.mm", "audio/Mixer.mm", "audio/Proxy.mm", "audio/XpcTransport.mm", "remote/Proxy.mm", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
     ]),
     cxxLanguageStandard: .cxx20
 )
 
-#if os(Linux)
+#if !os(macOS)
 if let ffmpeg = ["arm64", "x64"].map({ projects + "ffmpeg/build/" + $0 }).first(where: { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }) {
     let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
     package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
     package.products += [.executable(name: "CallPartsService", targets: ["CallPartsService"])]
     package.targets += [
-        .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"])] + ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264", "z", "m"].map { .linkedLibrary($0) }),
+        .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"])] + ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264"].map { .linkedLibrary($0) }
+            + ["z", "m"].map { .linkedLibrary($0, .when(platforms: [.linux])) } + ["bcrypt", "ws2_32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "CallPartsServer", dependencies: ["CallParts", "CCallParts", process, services]),
         .executableTarget(name: "CallPartsService", dependencies: ["CallPartsServer"]),
-        .testTarget(name: "CallPartsProcessTests", dependencies: ["CallParts", "CallPartsServer", "CallPartsService", process, services], path: "tests/CallPartsProcessTests")
+        .testTarget(name: "CallPartsProcessTests", dependencies: ["CallParts", "CallPartsServer", "CallPartsService", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")], path: "tests/CallPartsProcessTests")
     ]
 }
 #endif

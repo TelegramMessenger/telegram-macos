@@ -87,7 +87,7 @@ package = Package(
             ] + (portableOnly ? [
                 .product(name: "ColorPalette", package: "ColorPalette"), .product(name: "InAppSettings", package: "InAppSettings"), .product(name: "LoomNavigation", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"),
-            ] : []), exclude: [portableOnly ? "LoomInputControlMeasureTests.swift" : "MessageFieldTests.swift"]),
+            ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
     ] + (portableOnly ? [] : [
         .testTarget(
             name: "InputTextViewTests",

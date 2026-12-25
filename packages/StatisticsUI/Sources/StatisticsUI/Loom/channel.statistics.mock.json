@@ -91,6 +91,28 @@
         }
       }
     },
+    "repeatedDayZoom": {
+      "state": {
+        "data": {
+          "ready": true,
+          "loading": false,
+          "overview": {},
+          "charts": {
+            "interactionsGraph": {"id": "interactionsGraph", "source": "chart:interactionsGraph#3", "state": "chart", "kind": "twoAxisStep", "x": [1795176000, 1795262400], "series": [{"id": "y0", "name": "Views", "color": "#007AFF", "values": [10, 20]}], "zoomable": true, "zoomed": false}
+          },
+          "posts": []
+        }
+      },
+      "libraries": {
+        "stats.chartDetail": {
+          "sequence": [
+            {"delayMs": 100, "value": {"id": "interactionsGraph", "source": "chart:interactionsGraph#3", "state": "chart", "kind": "twoAxisStep", "x": [1795176000, 1795176300], "series": [{"id": "y0", "name": "Views", "color": "#007AFF", "values": [10, 11]}], "zoomable": false, "zoomed": true}},
+            {"delayMs": 25, "value": {"id": "interactionsGraph", "source": "chart:interactionsGraph#3", "state": "chart", "kind": "twoAxisStep", "x": [1795262400, 1795262700], "series": [{"id": "y0", "name": "Views", "color": "#007AFF", "values": [20, 21]}], "zoomable": false, "zoomed": true}},
+            {"delayMs": 150, "value": {"id": "interactionsGraph", "source": "chart:interactionsGraph#3", "state": "chart", "kind": "twoAxisStep", "x": [1795176000, 1795176300], "series": [{"id": "y0", "name": "Views", "color": "#007AFF", "values": [30, 31]}], "zoomable": false, "zoomed": true}}
+          ]
+        }
+      }
+    },
     "loading": {
       "state": {
         "data": {

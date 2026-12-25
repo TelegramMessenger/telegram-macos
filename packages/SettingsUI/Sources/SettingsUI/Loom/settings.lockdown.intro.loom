@@ -4,6 +4,7 @@ meta button = "Lockdown.SettingsController.EnableOk"
 meta buttonState = "button"
 meta analytics = "app.feature_info"
 
+import intro from "./settings.intro.loom"
 import lockdown
 import theme
 import ui
@@ -29,16 +30,7 @@ on primary() {
 }
 on key(name) { if name == "return" { ui.done() } else { ui.pass() } }
 
-InfoSheet(bottom: 0, blocks: [
-    ["kind": "band"],
-    ["kind": "headline", "gap": 15],
-    ["kind": "text", "id": "description", "text": l10n("Lockdown.SettingsController.IntroText"), "color": "secondary", "size": 13, "top": 3, "bottom": 3],
-    ["kind": "gap", "gap": 20],
-    ["kind": "features"],
-    ["kind": "gap", "gap": 15],
-    ["kind": "footnote"],
-    ["kind": "gap", "gap": 20]
-]) {
+InfoSheet(bottom: 0, blocks: intro.blocks(l10n("Lockdown.SettingsController.IntroText"))) {
     slot custom(b) {
         if b.kind == "band" {
             ZStack(alignment: .topLeading) {
@@ -56,9 +48,7 @@ InfoSheet(bottom: 0, blocks: [
                     .onTap { ui.done() }
             }.fillWidth().accessibility(l10n("Lockdown.SettingsController.IntroTitle"))
         } else if b.kind == "headline" {
-            VStack(spacing: 0, alignment: .center) {
-                Label(text: l10n("Lockdown.SettingsController.IntroTitle"), role: .largeTitle).textAlign(.center).frame(maxWidth: 300).padding(top: 3, bottom: 3).id("title")
-            }.fillWidth().pixelCenter()
+            intro.Headline(text: l10n("Lockdown.SettingsController.IntroTitle"))
         } else if b.kind == "features" {
             VStack(spacing: 16, alignment: .leading) {
                 for f, index in slice(features(), 0, 3) key index {
@@ -68,15 +58,12 @@ InfoSheet(bottom: 0, blocks: [
                             if symbol != "" { Icon(name: symbol, role: .onColor).symbol(size: 15, weight: .semibold) }
                         }.frame(width: 30, height: 30).accessibility("", role: "none")
                         Spacer().frame(width: 10)
-                        VStack(spacing: 4, alignment: .leading) {
-                            Label(text: f.title, role: .headline)
-                            Label(text: f.text, role: .secondary).markdown("medium").selectable()
-                        }.grow()
+                        intro.FeatureText(title: f.title, text: f.text)
                     }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
                 }
             }.padding(h: pageInset).fillWidth().id("features")
         } else if b.kind == "footnote" {
-            Label(text: l10n("Lockdown.Intro.Footer"), role: .caption).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
+            intro.Footnote(text: l10n("Lockdown.Intro.Footer"))
         }
     }
 }

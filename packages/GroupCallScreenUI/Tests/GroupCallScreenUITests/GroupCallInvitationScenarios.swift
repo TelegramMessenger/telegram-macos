@@ -67,12 +67,12 @@ enum GroupCallInvitationScenarios {
         ("no peer", GroupCallInvitationRights()),
         ("no rights", rights { _ in }),
         ("add", rights { $0.canAddMembers = true }),
-        ("links", rights { $0.canMakeVoiceChat = true; $0.managesLinks = true }),
-        ("public links", rights { $0.canMakeVoiceChat = true; $0.managesLinks = true; $0.hasAddress = true }),
-        ("public supergroup", rights { $0.canAddMembers = true; $0.canMakeVoiceChat = true; $0.managesLinks = true; $0.hasAddress = true; $0.isSupergroup = true }),
-        ("unmuted supergroup", rights { $0.canAddMembers = true; $0.canMakeVoiceChat = true; $0.managesLinks = true; $0.hasAddress = true; $0.isSupergroup = true; $0.unmutedForAll = true }),
-        ("unmuted channel", rights { $0.canAddMembers = true; $0.canMakeVoiceChat = true; $0.managesLinks = true; $0.hasAddress = true; $0.unmutedForAll = true }),
-        ("links without voice rights", rights { $0.managesLinks = true; $0.hasAddress = true }),
+        ("links", rights { $0.canMakeVoiceChat = true }),
+        ("public links", rights { $0.canMakeVoiceChat = true; $0.hasAddress = true }),
+        ("public supergroup", rights { $0.canAddMembers = true; $0.canMakeVoiceChat = true; $0.hasAddress = true; $0.isSupergroup = true }),
+        ("unmuted supergroup", rights { $0.canAddMembers = true; $0.canMakeVoiceChat = true; $0.hasAddress = true; $0.isSupergroup = true; $0.unmutedForAll = true }),
+        ("unmuted channel", rights { $0.canAddMembers = true; $0.canMakeVoiceChat = true; $0.hasAddress = true; $0.unmutedForAll = true }),
+        ("address without voice rights", rights { $0.hasAddress = true }),
     ]
 
     static var all: [(name: String, facts: GroupCallInvitationFacts)] {
@@ -87,24 +87,16 @@ enum GroupCallInvitationScenarios {
         for (name, rights) in rightSets {
             for request in ["", "an"] {
                 let query = request.isEmpty ? "all" : "search"
-                var add = GroupCallInvitationFacts(kind: .add, request: request, members: members, people: contacts, global: request.isEmpty ? [] : found, inCall: inCall, invited: invited)
-                add.canAddMembers = rights.canAddMembers
-                add.rights = rights
-                out.append(("add, \(name), \(query)", add))
-                for isConference in [false, true] {
-                    var invite = GroupCallInvitationFacts(kind: .invite, isConference: isConference, request: request, people: request.isEmpty ? chats : [], global: request.isEmpty ? [] : found, inCall: inCall, invited: invited)
-                    invite.rights = rights
-                    out.append(("\(isConference ? "conference" : "invite"), \(name), \(query)", invite))
+                out.append(("add, \(name), \(query)", GroupCallInvitationFacts(audience: .group, request: request, members: members, people: contacts, global: request.isEmpty ? [] : found, inCall: inCall, invited: invited, rights: rights)))
+                for (kind, audience) in [("invite", GroupCallAudience.channel), ("conference", .conference)] {
+                    out.append(("\(kind), \(name), \(query)", GroupCallInvitationFacts(audience: audience, request: request, people: request.isEmpty ? chats : [], global: request.isEmpty ? [] : found, inCall: inCall, invited: invited, rights: rights)))
                 }
             }
         }
-        var lost = GroupCallInvitationFacts(kind: .add, members: members, people: contacts, inCall: inCall, invited: invited)
-        lost.rights = rights { $0.canAddMembers = true }
-        out.append(("add, the right was taken away while open", lost))
         for request in ["", "nobody"] {
-            for kind in [GroupCallInvitationFacts.Kind.add, .invite] {
-                var empty = GroupCallInvitationFacts(kind: kind, request: request)
-                empty.rights = rights { $0.managesLinks = request.isEmpty; $0.canMakeVoiceChat = request.isEmpty }
+            for (kind, audience) in [("add", GroupCallAudience.group), ("invite", .channel)] {
+                var empty = GroupCallInvitationFacts(audience: audience, request: request)
+                empty.rights = rights { $0.canMakeVoiceChat = request.isEmpty }
                 out.append(("\(kind) without people, \(request)", empty))
                 empty.rights = GroupCallInvitationRights()
                 out.append(("\(kind) without people and links, \(request)", empty))

@@ -1,5 +1,6 @@
 import PlatformServices
 import Foundation
+import AppWiring
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -12,9 +13,9 @@ import SettingsUI
 
 final class UNUserNotifications : PlatformNotificationsDelegate {
     
-    private let manager: SharedNotificationManager
-    private init(manager: SharedNotificationManager) {
-        self.manager = manager
+    private let manager: SharedNotificationManager, lock: AppLock
+    private init(_ manager: SharedNotificationManager, _ lock: AppLock) {
+        (self.manager, self.lock) = (manager, lock)
         Platform.current.notifications.delegate = self
         registerCategories()
     }
@@ -28,8 +29,8 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         Platform.current.notifications.setCategories([PlatformNotificationCategory(identifier: "reply", reply: reply)])
     }
     private(set) static var current: UNUserNotifications?
-    static func initialize(manager: SharedNotificationManager) {
-        current = UNUserNotifications(manager: manager)
+    static func initialize(manager: SharedNotificationManager, lock: AppLock) {
+        current = UNUserNotifications(manager, lock)
     }
 
     static func recurrentAuthorizationStatus(_ context: AccountContext) -> Signal<NotificationAuthorizationStatus, NoError> {
@@ -69,7 +70,7 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
     }
 
     private func activateNotification(userInfo:[String : Any], replyText: String? = nil) {
-        if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo, replyText: replyText) }) {
+        if lock.deferUntilUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo, replyText: replyText) }) {
             focusWindow(nil)
             return
         }
@@ -166,7 +167,7 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         case let .replied(text):
             activateNotification(userInfo: userInfo, replyText: text)
         case .dismissedWithButton:
-            guard !manager._lockedValue.passcodeLock else {
+            guard !lock.state.isPasscodeLocked else {
                 return
             }
             if let target = notificationReadTarget(userInfo), let account = manager.activeAccounts.accounts.first(where: { $0.0 == target.accountId })?.1 {

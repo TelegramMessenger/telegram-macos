@@ -5,12 +5,6 @@ import NetworkPrimitives
 import SettingsState
 import TelegramCore
 
-public extension ProxySettings {
-    func withUpdatedActiveServer(_ activeServer: ProxyServerSettings?) -> ProxySettings {
-        return ProxySettings(enabled: self.enabled, servers: servers, activeServer: activeServer, useForCalls: self.useForCalls)
-    }
-}
-
 private func proxyLinkValue(_ value: String) -> String {
     var allowed = CharacterSet.alphanumerics
     allowed.insert(charactersIn: "-._~")
