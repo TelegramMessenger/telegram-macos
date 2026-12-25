@@ -137,7 +137,6 @@ final class NotificationComposerTests: XCTestCase {
             data.notificationSettings = TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default)
             return data
         }
-        // (the chat is muted, the topic's own setting) -> the message notifies
         for (chatMuted, state, notifies) in [(true, PeerMuteState.unmuted, true), (true, .default, false), (true, .muted(until: now - 1), true), (true, .muted(until: now + 1), false),
                                              (false, .default, true), (false, .muted(until: .max), false), (false, .muted(until: now - 1), true)] as [(Bool, PeerMuteState, Bool)] {
             XCTAssertEqual(NotificationSource.messages([message], .root, data(state)).shouldNotify(message, presentation: presentation(muted: chatMuted), accountPeerId: me.id), notifies, "\(chatMuted) \(state)")

@@ -51,9 +51,7 @@ final class PeerMuteRulesTests: XCTestCase {
     func testTheClockDifferenceMovesTheEndOfAMute() {
         let until = now + 60
         XCTAssertTrue(PeerMuteRules.isMuted(PeerMuteState.muted(until: until), byDefault: false, serverNow: PeerMuteRules.serverNow(timeDifference: 0, localNow: Date(timeIntervalSince1970: TimeInterval(now)))))
-        // this computer is 60 seconds behind the server: its 12:00:00 is the server's 12:01:00
         XCTAssertFalse(PeerMuteRules.isMuted(PeerMuteState.muted(until: until), byDefault: false, serverNow: PeerMuteRules.serverNow(timeDifference: 60, localNow: Date(timeIntervalSince1970: TimeInterval(now)))))
-        // and 60 seconds ahead of it
         XCTAssertTrue(PeerMuteRules.isMuted(PeerMuteState.muted(until: until), byDefault: false, serverNow: PeerMuteRules.serverNow(timeDifference: -60, localNow: Date(timeIntervalSince1970: TimeInterval(now)))))
         XCTAssertEqual(PeerMuteRules.serverNow(timeDifference: 60.9, localNow: Date(timeIntervalSince1970: 100.5)), 161)
         XCTAssertEqual(PeerMuteRules.serverNow(timeDifference: .nan), 0)
@@ -61,7 +59,6 @@ final class PeerMuteRulesTests: XCTestCase {
 
     func testATopicOverridesItsChatAndAnUntouchedTopicFollowsIt() {
         let ended = PeerMuteState.muted(until: now - 1), running = PeerMuteState.muted(until: now + 100)
-        // (topic, chat, muted by default) -> muted
         let rows: [(PeerMuteState?, PeerMuteState?, Bool, Bool)] = [
             (.default, running, false, true), (nil, running, false, true), (.default, .default, true, true), (.default, .default, false, false),
             (.unmuted, running, false, false), (.unmuted, .default, true, false), (running, .unmuted, false, true), (running, nil, false, true),

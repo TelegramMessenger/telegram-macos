@@ -115,7 +115,8 @@ class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
     var meUrlDisplayPrefix: String { fatalError() }
     var meUrlHost: String { fatalError() }
     var layout: SplitViewState { fatalError() }
-    var timestamp: Int32 { fatalError() }
+    var clock: Int32 = 1_800_000_000
+    var timestamp: Int32 { clock }
     var contentSettings: ContentSettings { fatalError() }
     var isCurrent: Bool { fatalError() }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { fatalError() }

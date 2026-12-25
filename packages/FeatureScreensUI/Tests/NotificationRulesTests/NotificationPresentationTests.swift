@@ -122,7 +122,6 @@ final class NotificationPresentationTests: XCTestCase {
             let p = messageNotificationPresentation(peer: peer, globalSettings: global, peerSettings: ps)
             XCTAssertTrue(p.sound == sound && p.showPreview == show && p.muted == muted && !p.hideSender)
         }
-        // a channel that the account settings mute is muted for the banner, unless its own setting says otherwise or ran out
         var channelsMuted = GlobalNotificationSettingsSet.defaultSettings; channelsMuted.channels.enabled = false
         let broadcast = testChannel(7, broadcast: true), supergroup = testChannel(8, broadcast: false), now: Int32 = 1_800_000_000
         func settings(_ state: PeerMuteState) -> TelegramPeerNotificationSettings { TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default) }
@@ -130,7 +129,6 @@ final class NotificationPresentationTests: XCTestCase {
                                   (broadcast, settings(.muted(until: now + 1)), true), (supergroup, nil, false), (supergroup, settings(.muted(until: now + 1)), true)] as [(TelegramChannel, TelegramPeerNotificationSettings?, Bool)] {
             XCTAssertEqual(messageNotificationPresentation(peer: peer, globalSettings: channelsMuted, peerSettings: ps, serverNow: now).muted, muted, "\(peer.id) \(String(describing: ps?.muteState))")
         }
-        // the clock is the server's: a mute that ends 30 seconds from now is over once the server's clock is 60 seconds on
         XCTAssertTrue(messageNotificationPresentation(peer: broadcast, globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now).muted)
         XCTAssertFalse(messageNotificationPresentation(peer: broadcast, globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now + 60).muted)
         let reaction = reactionNotificationPresentation(settings: PeerReactionNotificationSettings(messages: .contacts, stories: .nobody, hideSender: .hide, sound: defaultCloudPeerNotificationSound))

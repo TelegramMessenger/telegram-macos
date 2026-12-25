@@ -28,7 +28,6 @@ public struct NotificationPresentation {
 }
 
 extension NotificationPresentation {
-    /// Muted for one message: its chat's answer, then the topic's own setting on top (PeerMuteRules).
     func isMuted(topic: PeerMuteState?) -> Bool { PeerMuteRules.isMuted(topic: PeerMuteRules.state(topic), chatMuted: muted, serverNow: serverNow) }
 }
 

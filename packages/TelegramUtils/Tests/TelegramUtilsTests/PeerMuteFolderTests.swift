@@ -26,8 +26,6 @@ final class PeerMuteFolderTests: XCTestCase {
             |> take(1) |> deliverOnMainQueue).start(next: { answers = $0; done.fulfill() })
         defer { request.dispose() }
         wait(for: [done], timeout: 10)
-        // the channels of the account are muted by its settings: a channel left on default is muted, one whose mute ran out is not,
-        // a group follows the groups setting (on), an empty folder counts as muted, a chat the database doesn't know has only its own setting
         XCTAssertEqual(answers, [true, false, false, true, true, false])
     }
 }

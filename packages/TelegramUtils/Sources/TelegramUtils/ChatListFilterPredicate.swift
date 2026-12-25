@@ -63,6 +63,10 @@ private func applyCommunityChatListSummaries(_ list: EngineChatList, account: Ac
     }
 }
 
+func forumTopicIsMuted(topic: TelegramPeerNotificationSettings, chat: PeerNotificationSettings?, peer: Peer, global: GlobalNotificationSettingsSet, serverNow: Int32) -> Bool {
+    PeerMuteRules.isMuted(topic: topic.muteState, chat: (chat as? TelegramPeerNotificationSettings)?.muteState, byDefault: PeerMuteRules.Defaults(global).isMuted(peer), serverNow: serverNow)
+}
+
 public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account) -> Signal<ChatListViewUpdate, NoError> {
     switch chatListLocation {
     case let .chatList(groupId):
@@ -94,9 +98,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             let serverNow = PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
             let items: [EngineChatList.Item] = view.items.compactMap { item in
                 guard let peer = view.peer, let data = item.info.get(MessageHistoryThreadData.self) else { return nil }
-                let chatSettings = view.peerNotificationSettings as? TelegramPeerNotificationSettings
-                let isMuted = PeerMuteRules.isMuted(topic: data.notificationSettings.muteState, chat: chatSettings?.muteState,
-                                                     byDefault: PeerMuteRules.Defaults(global).isMuted(peer), serverNow: serverNow)
+                let isMuted = forumTopicIsMuted(topic: data.notificationSettings, chat: view.peerNotificationSettings, peer: peer, global: global, serverNow: serverNow)
                 let readCounters = EnginePeerReadCounters(state: CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 1, maxOutgoingReadId: 1, maxKnownId: 1, count: data.incomingUnreadCount, markedUnread: false))]), isMuted: false)
                 return projectedChatListItem(
                     id: .forum(item.id),

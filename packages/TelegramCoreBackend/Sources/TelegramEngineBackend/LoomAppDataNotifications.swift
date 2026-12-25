@@ -317,7 +317,6 @@ enum LoomNotificationRecords {
     private static let exceptionShape = LoomShape.of(sorted: ["kind", "mute", "sound", "storyHideSender", "storyMute", "storySound"])
     static let reactionSources: [String: PeerReactionNotificationSettings.Sources] = ["everyone": .everyone, "contacts": .contacts, "nobody": .nobody]
     static func name(_ source: PeerReactionNotificationSettings.Sources) -> String { reactionSources.first { $0.value == source }?.key ?? "" }
-    /// How an exception's mute reads in the list: a mute that has run out reads as "unmuted", which is what the engine makes of it.
     static func mute(_ state: PeerMuteState, serverNow: Int32 = PeerMuteRules.serverNow()) -> (name: String, until: Int32?) {
         switch PeerMuteRules.state(state) {
         case .followDefault: return ("default", nil)

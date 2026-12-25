@@ -40,7 +40,7 @@ extension TelegramEngine {
                     if let channel = peer as? TelegramChannel, channel.participationStatus != .member { continue }
                     if let group = peer as? TelegramGroup, group.membership != .Member { continue }
                 }
-                badges[peerView.peerId] = PeerMuteRules.isMuted(peerView.notificationSettings, peer: peer, defaults: defaults, serverNow: serverNow) ? .muted(count) : .unmuted(count)
+                badges[peerView.peerId] = searchUnreadBadge(count: count, settings: peerView.notificationSettings, peer: peer, defaults: defaults, serverNow: serverNow)
             }
             return badges
         }
@@ -57,7 +57,7 @@ extension TelegramEngine {
             var unread: [PeerId: UnreadSearchBadge] = [:]
             for (peerView, item) in zip(peerViews, items) {
                 if let count = values.count(for: item), count > 0 {
-                    unread[peerView.peerId] = PeerMuteRules.isMuted(peerView.notificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow) ? .muted(count) : .unmuted(count)
+                    unread[peerView.peerId] = searchUnreadBadge(count: count, settings: peerView.notificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow)
                 }
             }
             return unread
@@ -129,4 +129,8 @@ private func searchPeerFolderFacts(_ transaction: Transaction, peer: Peer, peerI
 
 private func searchMuteDefaults(_ view: PostboxView?) -> PeerMuteRules.Defaults {
     PeerMuteRules.Defaults(((view as? PreferencesView)?.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) ?? .defaultSettings).effective)
+}
+
+func searchUnreadBadge(count: Int32, settings: PeerNotificationSettings?, peer: Peer?, defaults: PeerMuteRules.Defaults, serverNow: Int32) -> UnreadSearchBadge {
+    PeerMuteRules.isMuted(settings, peer: peer, defaults: defaults, serverNow: serverNow) ? .muted(count) : .unmuted(count)
 }
