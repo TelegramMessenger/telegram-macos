@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public enum CaptionOperation: UInt16, CaseIterable, Sendable {
     case beginLoad = 1, modelPart, finishLoad, open, append, finish, close, release
@@ -71,7 +72,10 @@ public enum CaptionRequest: Equatable, Sendable {
 
     public func encode() -> Data? {
         guard isValid else { return nil }
-        var writer = CaptionWireWriter()
+        return IsolatedWriter.write { write(to: &$0) }
+    }
+
+    func write(to writer: inout IsolatedWriter) {
         switch self {
         case let .beginLoad(recognizerBytes, voiceDetectorBytes, threads):
             writer.put(UInt32(recognizerBytes))
@@ -94,37 +98,29 @@ public enum CaptionRequest: Equatable, Sendable {
             writer.put(sequence)
         case let .close(stream): writer.put(stream)
         }
-        return writer.data
     }
 
     public init?(_ operation: CaptionOperation, _ data: Data) {
-        guard data.count <= operation.maximumRequestBytes else { return nil }
-        var reader = CaptionWireReader(data)
-        guard let request = Self.take(operation, from: &reader), reader.isAtEnd, request.isValid else { return nil }
+        guard data.count <= operation.maximumRequestBytes,
+              let request = IsolatedReader.read(data, { try Self.read(operation, from: &$0) }),
+              request.isValid else { return nil }
         self = request
     }
 
-    private static func take(_ operation: CaptionOperation, from reader: inout CaptionWireReader) -> CaptionRequest? {
+    static func read(_ operation: CaptionOperation, from reader: inout IsolatedReader) throws -> CaptionRequest {
         switch operation {
         case .beginLoad:
-            guard let recognizer = reader.take(UInt32.self), let voiceDetector = reader.take(UInt32.self), let threads = reader.take(Int32.self) else { return nil }
-            return .beginLoad(recognizerBytes: Int(recognizer), voiceDetectorBytes: Int(voiceDetector), threads: threads)
+            return .beginLoad(recognizerBytes: Int(try reader.integer(UInt32.self)), voiceDetectorBytes: Int(try reader.integer(UInt32.self)), threads: try reader.integer())
         case .modelPart:
-            guard let part = reader.take(UInt8.self).flatMap(ModelPart.init), let offset = reader.take(UInt32.self),
-                  let bytes = reader.takeData(limit: maximumPartBytes) else { return nil }
-            return .modelPart(part, offset: Int(offset), bytes: bytes)
+            return .modelPart(try reader.raw(), offset: Int(try reader.integer(UInt32.self)), bytes: try reader.bytes(maximum: maximumPartBytes))
         case .finishLoad: return .finishLoad
         case .open:
-            guard let stream = reader.take(Int64.self), let languages = reader.takeString(limit: LiveCaptionsXPCInterface.maximumLanguagesLength) else { return nil }
-            return .open(stream, languages: languages)
+            return .open(try reader.integer(), languages: try reader.string(maximum: LiveCaptionsXPCInterface.maximumLanguagesLength))
         case .append:
-            guard let stream = reader.take(Int64.self), let sequence = reader.take(UInt32.self),
-                  let samples = reader.takeData(limit: LiveCaptionsXPCInterface.maximumAppendSamples * MemoryLayout<Float>.size) else { return nil }
-            return .append(stream, sequence: sequence, samples: samples)
+            return .append(try reader.integer(), sequence: try reader.integer(), samples: try reader.bytes(maximum: LiveCaptionsXPCInterface.maximumAppendSamples * MemoryLayout<Float>.size))
         case .finish:
-            guard let stream = reader.take(Int64.self), let sequence = reader.take(UInt32.self) else { return nil }
-            return .finish(stream, sequence: sequence)
-        case .close: return reader.take(Int64.self).map { .close($0) }
+            return .finish(try reader.integer(), sequence: try reader.integer())
+        case .close: return .close(try reader.integer())
         case .release: return .release
         }
     }
@@ -157,54 +153,47 @@ public enum CaptionReply: Equatable, Sendable {
     }
 
     public func encode() -> Data? {
-        var writer = CaptionWireWriter()
-        switch self {
-        case .accepted: writer.put(UInt8(0))
-        case let .languages(codes):
-            writer.put(UInt8(1))
-            writer.put(UInt32(codes.count))
-            codes.forEach { writer.put($0) }
-        case let .transcript(stream, sequence, events):
+        if case let .transcript(stream, sequence, events) = self {
             guard let body = CaptionEventWire.encode(events) else { return nil }
-            writer.put(UInt8(2))
-            writer.put(stream)
-            writer.put(sequence)
-            writer.put(body)
-        case let .loadFailed(reason):
-            writer.put(UInt8(3))
-            writer.put(Self.shortened(reason))
-        case let .refused(refusal):
-            writer.put(UInt8(4))
-            writer.put(refusal.rawValue)
+            return IsolatedWriter.write { $0.put(UInt8(2)); $0.put(stream); $0.put(sequence); $0.put(body) }
         }
-        return writer.data
+        return IsolatedWriter.write { writer in
+            switch self {
+            case .accepted: writer.put(UInt8(0))
+            case let .languages(codes):
+                writer.put(UInt8(1))
+                writer.put(codes) { $0.put($1) }
+            case let .loadFailed(reason):
+                writer.put(UInt8(3))
+                writer.put(Self.shortened(reason))
+            case let .refused(refusal):
+                writer.put(UInt8(4))
+                writer.put(refusal.rawValue)
+            case .transcript: break
+            }
+        }
     }
 
     public init?(_ data: Data, answering request: CaptionRequest) {
-        guard data.count <= request.operation.maximumReplyBytes else { return nil }
-        var reader = CaptionWireReader(data)
-        guard let reply = Self.take(from: &reader), reader.isAtEnd, reply.answers(request) else { return nil }
+        guard data.count <= request.operation.maximumReplyBytes,
+              let reply = IsolatedReader.read(data, { try Self.read(from: &$0) }),
+              reply.answers(request) else { return nil }
         self = reply
     }
 
-    private static func take(from reader: inout CaptionWireReader) -> CaptionReply? {
-        switch reader.take(UInt8.self) {
+    private static func read(from reader: inout IsolatedReader) throws -> CaptionReply {
+        switch try reader.integer(UInt8.self) {
         case 0: return .accepted
-        case 1:
-            guard let count = reader.takeCount(limit: maximumLanguages, minimumBytes: 4) else { return nil }
-            var codes: [String] = []
-            for _ in 0 ..< count {
-                guard let code = reader.takeString(limit: maximumLanguageBytes) else { return nil }
-                codes.append(code)
-            }
-            return .languages(codes)
+        case 1: return .languages(try reader.array(maximum: maximumLanguages, minimumBytes: 4) { try $0.string(maximum: maximumLanguageBytes) })
         case 2:
-            guard let stream = reader.take(Int64.self), let sequence = reader.take(UInt32.self),
-                  let events = reader.takeData(limit: CaptionEventWire.maximumBytes).flatMap(CaptionEventWire.decode) else { return nil }
+            let stream: Int64 = try reader.integer(), sequence: UInt32 = try reader.integer()
+            guard let events = CaptionEventWire.decode(try reader.slice(maximum: CaptionEventWire.maximumBytes)) else {
+                throw IsolatedFailureCode.malformedInput
+            }
             return .transcript(stream, sequence: sequence, events: events)
-        case 3: return reader.takeString(limit: maximumReasonBytes).map { .loadFailed($0) }
-        case 4: return reader.take(UInt8.self).flatMap(CaptionRefusal.init).map { .refused($0) }
-        default: return nil
+        case 3: return .loadFailed(try reader.string(maximum: maximumReasonBytes))
+        case 4: return .refused(try reader.raw())
+        default: throw IsolatedFailureCode.malformedInput
         }
     }
 
