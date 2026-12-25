@@ -64,12 +64,15 @@ private func reactionsNotificationFocus(_ section: InAppSettingsSection.Notifica
 private func selectivePrivacyKind(for subSection: InAppSettingsSection.PrivacySubSection) -> SelectivePrivacySettingsKind? {
     switch subSection {
     case .phone: return .phoneNumber
+    case .last_seen: return .presence
     case .calls, .p2p: return .voiceCalls
     case .forwards: return .forwards
     case .profile_photos: return .profilePhoto
     case .bio: return .bio
     case .birthday: return .birthday
     case .gifts: return .gifts
+    case .voice: return .voiceMessages
+    case .invites: return .groupInvitations
     case .saved_music: return .savedMusic
     default: return nil
     }

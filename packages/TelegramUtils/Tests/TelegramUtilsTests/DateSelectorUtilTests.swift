@@ -1,5 +1,6 @@
 import Foundation
 import Localization
+import PlatformServices
 import TelegramCore
 import TelegramUtils
 import XCTest
@@ -18,6 +19,7 @@ final class DateSelectorUtilTests: XCTestCase {
             XCTAssertEqual(formatter.dateStyle, date)
             XCTAssertEqual(formatter.timeStyle, time)
             if let pattern { XCTAssertEqual(formatter.dateFormat, pattern) }
+            XCTAssertEqual(formatter.locale.identifier, SystemLanguage.formats.identifier)
         }
     }
 
@@ -32,13 +34,9 @@ final class DateSelectorUtilTests: XCTestCase {
             let day = DateFormatter()
             day.locale = Locale(identifier: appCurrentLanguage.languageCode)
             day.dateFormat = "MMM d, yyyy"
-            let relative = DateFormatter()
-            relative.locale = day.locale
-            relative.dateStyle = .short
-            relative.doesRelativeDateFormatting = true
             for date in [start.addingTimeInterval(-1), start, end.addingTimeInterval(-1), end] {
-                let expected = date >= start && date < end ? relative : day
-                XCTAssertEqual(DateSelectorUtil.formatDay(date), expected.string(from: date), identifier)
+                let expected = date >= start && date < end ? "Today" : day.string(from: date)
+                XCTAssertEqual(DateSelectorUtil.formatDay(date), expected, identifier)
             }
         }
     }
@@ -51,17 +49,13 @@ final class DateSelectorUtilTests: XCTestCase {
         defer { install("en") }
         let past = Date(timeIntervalSince1970: 1_600_000_000)
         let today = Date()
-        for code in ["en", "fr", "de", "en"] {
+        for (code, name) in [("en", "Today"), ("fr", "Aujourd’hui"), ("de", "Heute"), ("ru", "Сегодня"), ("ar", "اليوم"), ("ja", "今日"), ("en", "Today")] {
             install(code)
             let day = DateFormatter()
             day.locale = Locale(identifier: code)
             day.dateFormat = "MMM d, yyyy"
-            let relative = DateFormatter()
-            relative.locale = day.locale
-            relative.dateStyle = .short
-            relative.doesRelativeDateFormatting = true
             XCTAssertEqual(DateSelectorUtil.formatDay(past), day.string(from: past))
-            XCTAssertEqual(DateSelectorUtil.formatDay(today), relative.string(from: today))
+            XCTAssertEqual(DateSelectorUtil.formatDay(today).lowercased(), name.lowercased())
         }
     }
 }

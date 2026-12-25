@@ -7,18 +7,21 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 
 let package: Package
-if portableOnly {
+if portableOnly && engine.isEmpty {
 package = Package(
     name: "AvatarEditorUI",
     products: [.library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"])],
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
     targets: [
-        .target(name: "AvatarEditorUI", path: "Sources/AvatarEditorUI/FrameSequence"),
-        .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"], path: "Tests/AvatarEditorUITests/FrameSequence"),
+        .target(name: "AvatarEditorUI", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")], path: "Sources/AvatarEditorUI/FrameSequence"),
+        .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/AvatarEditorUITests/FrameSequence"),
     ]
 )
 } else {
+let macOnlyTests = ["AvatarBackgroundTests.swift", "AvatarVideoExportTests.swift"]
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -30,6 +33,8 @@ let deps: [(String, String)] = [
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
 ]
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
+let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]
 
 package = Package(
     name: "AvatarEditorUI",
@@ -40,7 +45,7 @@ package = Package(
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomAppKit", path: "../LoomAppKit"),
+    ] + macPackages + [
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
@@ -57,8 +62,7 @@ package = Package(
         .testTarget(name: "AvatarEditorUITests", dependencies: [
             "AvatarEditorUI",
             .product(name: "PlatformServices", package: "PlatformServices"),
-            .product(name: "LoomAppKit", package: "LoomAppKit"),
-        ]),
+        ] + macTests, exclude: portableOnly ? macOnlyTests : []),
     ]
 )
 }
