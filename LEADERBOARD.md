@@ -56,7 +56,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
 | 18 | [@scarexx](https://github.com/scarexx) | 2082 | Legend | 71 | 23 | 154 |
 | 19 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
-| 20 | [@korolevpavel](https://github.com/korolevpavel) | 1969 | Legend | 96 | 6 | 106 |
+| 20 | [@korolevpavel](https://github.com/korolevpavel) | 1973 | Legend | 97 | 6 | 106 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1763 | Legend | 48 | 19 | 18 |
 | 23 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
@@ -71,7 +71,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1376 | Legend | 43 | 11 | 314 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1290 | Legend | 29 | 12 | 31 |
 | 34 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
-| 35 | [@prorok210](https://github.com/prorok210) | 1254 | Legend | 31 | 14 | – |
+| 35 | [@prorok210](https://github.com/prorok210) | 1264 | Legend | 32 | 14 | – |
 | 36 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 37 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |
 | 38 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
