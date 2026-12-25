@@ -9,8 +9,11 @@ public struct TIFFPicture {
         case palette = 3
         case cmyk = 5
         case ycc = 6
+        case cieLab = 8
+        case iccLab = 9
 
-        var channels: Int { self == .rgb || self == .ycc ? 3 : self == .cmyk ? 4 : 1 }
+        var isLab: Bool { self == .cieLab || self == .iccLab }
+        var channels: Int { self == .rgb || self == .ycc || isLab ? 3 : self == .cmyk ? 4 : 1 }
     }
 
     private enum Alpha {
@@ -47,6 +50,7 @@ public struct TIFFPicture {
               model != .palette || bits <= 8,
               let formats = directory.values(.sampleFormat, atMost: 8, in: file), formats.allSatisfy({ [1, 2, 4].contains($0) }),
               let compression = value(.compression, 1).flatMap(TIFFCompression.init), let predictor = value(.predictor, 1),
+              !model.isLab || bits >= 8 && samples == 3 && compression != .jpeg,
               model != .ycc || compression == .jpeg, !compression.isFax || bits == 1 && samples == 1 && model.rawValue < 2,
               !compression.allowsPredictor || predictor == 1 || predictor == 2 && bits >= 8,
               let planar = value(.planarConfiguration, 1), (1 ... 2).contains(planar),
@@ -262,6 +266,7 @@ public struct TIFFPicture {
             })
         case .rgb, .ycc: colors = profile(levels).flatMap { $0.channels == 3 ? .profile($0) : nil } ?? .rgb
         case .cmyk: colors = .cmyk
+        case .cieLab, .iccLab: colors = .lab(TIFFLab(levels: levels, encoding: model == .cieLab ? .cie : .icc))
         }
         return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: model.channels, scale: scale)
     }
