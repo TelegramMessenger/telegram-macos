@@ -114,8 +114,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 75 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 76 | [@VolokhMike](https://github.com/VolokhMike) | 436 | Core | 8 | 5 | – |
 | 77 | [@jettsba](https://github.com/jettsba) | 430 | Core | 15 | 1 | – |
-| 78 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 79 | [@ballisarium](https://github.com/ballisarium) | 408 | Core | 16 | 1 | – |
+| 78 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
+| 79 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 80 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 81 | [@Zebatuq](https://github.com/Zebatuq) | 402 | Core | 14 | 0 | – |
 | 82 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
