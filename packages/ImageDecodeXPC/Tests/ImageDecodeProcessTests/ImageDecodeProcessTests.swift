@@ -346,6 +346,56 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    private func compressedBitmap(_ bits: Int, _ commands: [UInt8], width: Int = 3, height: Int = 2) -> Data {
+        let palette: [UInt8] = [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]
+        var file = bitmap(bits, commands, width: width, height: height, palette: palette)
+        file[30] = bits == 4 ? 2 : 1
+        file[34] = UInt8(commands.count)
+        return file
+    }
+
+    func testCompressedBitmapRowsAndSkippedPixels() throws {
+        let client = makeClient()
+        let (r, g, b, w) = (Self.red, Self.green, Self.blue, Self.white)
+        let samples: [(Data, [[UInt8]])] = [
+            (compressedBitmap(8, [3, 3, 0, 0, 0, 3, 0, 1, 2, 0, 0, 1]), [r, g, b, w, w, w]),
+            (compressedBitmap(4, [3, 0x32, 0, 0, 0, 3, 1, 0x2f, 0, 1]), [r, g, b, w, b, w]),
+            (compressedBitmap(8, [1, 1, 0, 2, 1, 1, 1, 2, 0, 1]), [r, r, b, g, r, r]),
+            (compressedBitmap(4, [1, 0x1f, 3, 0x23, 0, 0, 0, 1], width: 4, height: 1), [g, b, w, b]),
+            (compressedBitmap(4, [0, 5, 0x01, 0x23, 0x1f, 0, 1, 0x2f, 0, 1], width: 6, height: 1), [r, g, b, w, g, b])
+        ]
+        for (file, colors) in samples {
+            let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+            XCTAssertNil(probe.raster)
+            XCTAssertEqual(probe.typeIdentifier, "com.microsoft.bmp")
+            XCTAssertEqual(probe.frameCount, 1)
+            let image = try XCTUnwrap(decode(client, file, ImageDecodeOptions(thumbnail: false)).result?.raster)
+            XCTAssertEqual(image.pixels?.premultipliedRGBA, Data(colors.joined()))
+            let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 2)).result)
+            XCTAssertEqual(small.originalSize, probe.originalSize)
+            XCTAssertEqual([small.raster?.width, small.raster?.height], [2, 1])
+        }
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testCompressedBitmapBoundsAndRecovery() throws {
+        let client = makeClient()
+        var bytes = compressedBitmap(8, [3, 3, 0, 1])
+        bytes[34] = 2
+        var invalid = [bytes, compressedBitmap(8, [4, 1, 0, 1]), compressedBitmap(4, [1, 0xf0, 0, 1]),
+                       compressedBitmap(8, [0, 2, 3, 0, 0, 1]), compressedBitmap(4, [0, 2, 0, 2, 0, 1]),
+                       compressedBitmap(8, [0, 0, 0, 0, 1, 2, 0, 1])]
+        let commands: [UInt8] = [0, 3, 2, 0, 1, 0, 0, 0, 3, 3, 0, 1]
+        for end in 1 ..< commands.count { invalid.append(compressedBitmap(8, Array(commands.prefix(end)))) }
+        for file in invalid {
+            guard case .terminalFailure = decode(client, file) else { return XCTFail("Accepted invalid RLE") }
+            XCTAssertFalse(client.isPayloadPoisoned(file))
+        }
+        XCTAssertNil(decode(client, compressedBitmap(4, [0, 1], height: -2), ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNotNil(decode(client, compressedBitmap(8, commands)).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testBitmapLockdownPersistsInTheHelper() throws {
         let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
         let client = ImageDecodeClient(cachesResults: false) { service }
@@ -360,6 +410,9 @@ final class ImageDecodeProcessTests: XCTestCase {
             wait(for: [done], timeout: 10)
         }
         XCTAssertNil(decode(client, PictureSample.bmp).result)
+        let rle = compressedBitmap(8, [3, 1, 0, 1])
+        XCTAssertNil(decode(client, rle).result)
+        XCTAssertNil(decode(client, rle, ImageDecodeOptions(probeOnly: true)).result)
         XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
         XCTAssertEqual(backend.launches, 1)
     }
