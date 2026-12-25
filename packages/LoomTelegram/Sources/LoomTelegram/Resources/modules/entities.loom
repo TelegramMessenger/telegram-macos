@@ -59,29 +59,3 @@ func linkValue(text, e) = e.type == "textUrl" ? e.url
     : e.type == "date" ? e.date
     : e.type == "custom" ? e.value
     : linkText(text, e)
-
-func appendParagraph(result, line, breaks) {
-    let keep = result.text != "" && result.breaks < breaks
-    let start = result.end + 1
-    let removed = keep || result.end < 0 ? result.removed : result.removed + [result.end]
-    return ["end": start + utf16(line), "text": result.text + (keep ? "\n" : "") + line,
-        "removed": removed, "breaks": line == "" ? result.breaks + 1 : 0]
-}
-
-func mappedOffset(offset, removed) = offset - count(filter(removed, index => index < offset))
-
-func mappedEntity(entity, removed, limit) {
-    let start = entity.offset
-    let end = start + entity.length
-    let offset = mappedOffset(start, removed)
-    let length = mappedOffset(end, removed) - offset
-    return start == nil || start < 0 || end > limit || length <= 0 ? nil : [...entity, "offset": offset, "length": length]
-}
-
-func limitNewlines(value, list, breaks) {
-    let lines = split(value, "\n")
-    let result = reduce(lines, ["end": -1, "breaks": 0, "text": "", "removed": []], (acc, line) => appendParagraph(acc, line, breaks))
-    let limit = utf16(value)
-    let entities = count(result.removed) == 0 ? list : filter(map(list, item => mappedEntity(item, result.removed, limit)), item => item != nil)
-    return ["text": result.text, "entities": result.text == "" ? [] : entities]
-}

@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 import LoomCore
@@ -34,7 +35,7 @@ struct NewsPostFile {
     init(message: Message, file: TelegramMediaFile) {
         self.message = message
         self.file = file
-        sizeText = file.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? ""
+        sizeText = file.size.map { SystemLanguage.fileSize($0) } ?? ""
         var audio: (isVoice: Bool, duration: Int, title: String?, performer: String?)?
         for attribute in file.attributes {
             if case let .Audio(isVoice, duration, title, performer, _) = attribute {

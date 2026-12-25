@@ -1,7 +1,7 @@
 {
   "files_total": 0,
   "types_total": 0,
-  "portables_total": 9,
+  "portables_total": 6,
   "files": [],
   "types": [],
   "portables": [
@@ -10,9 +10,6 @@
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaDecodeService.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaProbe.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaThumbnail.swift",
-    "packages/SharedCore/Sources/LoomSignalBridge/Portable/MatrixRain.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgCanvas.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgColorPicture.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgShade.swift"
+    "packages/SharedCore/Sources/LoomSignalBridge/Portable/MatrixRain.swift"
   ]
 }

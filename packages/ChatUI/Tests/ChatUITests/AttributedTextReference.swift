@@ -15,7 +15,7 @@ import LoomCore
 import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import TelegramTheme
 
-private extension PlatformColor {
+extension PlatformColor {
     var textValue: Any {
         #if canImport(AppKit)
         return nsColor
@@ -45,6 +45,15 @@ extension NSAttributedString {
         let matches = (ink as? LoomColor) == color.cgColor && (font == nil || (face as? LoomFont) == font)
         #endif
         return matches && colored == range && (font == nil || typeset == range)
+    }
+
+    func ink(at location: Int) -> LoomColor? {
+        let value = attribute(.foregroundColor, at: location, effectiveRange: nil)
+        #if canImport(AppKit)
+        return (value as? NSColor)?.cgColor
+        #else
+        return value as? LoomColor
+        #endif
     }
 
     static func initialize(string:String?, color:PlatformColor? = nil, font:LoomFont? = .normal(.text)) -> NSAttributedString {

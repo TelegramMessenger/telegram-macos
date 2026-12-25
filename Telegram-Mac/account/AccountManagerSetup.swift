@@ -3,6 +3,7 @@ import Security
 import TelegramCore
 import Postbox
 import PasscodeCore
+import PlatformServices
 import BuildConfig
 #if !SHARE
 import WalletContext
@@ -58,10 +59,6 @@ func configureDatabasePasscodeTransactions() {
 }
 
 let databaseDeviceKeyService = "org.telegram.database.device-key.v1"
-
-func databaseDeviceKeyAccount(rootPath: String) -> String {
-    return "profile." + ((rootPath as NSString).standardizingPath as NSString).lastPathComponent
-}
 
 func databaseDeviceKeyTrustedPaths(bundleURL: URL) -> [String] {
     var application = bundleURL.standardizedFileURL
@@ -455,99 +452,6 @@ func databaseEnvelopeVerifiesDeviceKey(rootPath: String, status: AppEncryptionSt
     }
 }
 
-#if !SHARE
-func databaseKeyAfterUnlock(_ encryption: AppEncryptionParameters, unlocked: DeviceSpecificEncryptionParameters) -> DeviceSpecificEncryptionParameters {
-    guard unlocked.previousKey == nil, encryption.rotationRequested() else {
-        return unlocked
-    }
-    let began = encryption.beginRotation()
-    guard let rotated = encryption.decrypt() else {
-        Logger.shared.log("DatabaseKey", "rotation began: \(began), the envelope could not be read again; keeping the unlocked key")
-        return unlocked
-    }
-    let opensUnlocked = rotated.key == unlocked.key && rotated.salt == unlocked.salt
-    let keepsUnlocked = rotated.previousKey == unlocked.key && rotated.previousSalt == unlocked.salt
-    Logger.shared.log("DatabaseKey", "rotation began: \(began), rotating: \(keepsUnlocked)")
-    return opensUnlocked || keepsUnlocked ? rotated : unlocked
-}
-
-final class ColdStartLaunchFlow {
-    private let encryption: AppEncryptionParameters
-    private let openAccountsMetadata: () -> AppEncryptionStatus
-    private let launch: (DeviceSpecificEncryptionParameters) -> AppEncryptionStatus
-    private let passcodeAccepted: (String) -> Void
-    private var launched = false
-
-    init(encryption: AppEncryptionParameters, openAccountsMetadata: @escaping () -> AppEncryptionStatus, launch: @escaping (DeviceSpecificEncryptionParameters) -> AppEncryptionStatus, passcodeAccepted: @escaping (String) -> Void) {
-        self.encryption = encryption
-        self.openAccountsMetadata = openAccountsMetadata
-        self.launch = launch
-        self.passcodeAccepted = passcodeAccepted
-    }
-
-    private func launchOnce(_ unlocked: DeviceSpecificEncryptionParameters) -> AppEncryptionStatus {
-        guard !launched else { return .ok }
-        let status = launch(unlocked)
-        launched = status == .ok
-        return status
-    }
-
-    func launchWithoutPasscode() -> Bool {
-        guard !launched else { return true }
-        guard openAccountsMetadata() == .ok, !encryption.hasPasscode(), let unlocked = encryption.decrypt() else {
-            return false
-        }
-        return launchOnce(unlocked) == .ok
-    }
-
-    func initialStatus() -> AppEncryptionStatus {
-        guard !launched else { return .ok }
-        let metadata = openAccountsMetadata()
-        return metadata == .ok ? encryption.status() : metadata
-    }
-
-    func retry() -> AppEncryptionStatus {
-        guard !launched else { return .ok }
-        encryption.retryAccess()
-        let metadata = openAccountsMetadata()
-        guard metadata == .ok else {
-            return metadata
-        }
-        encryption.applyPasscode(AppEncryptionParameters.defaultKey())
-        let status = encryption.status()
-        guard status == .ok else {
-            return status
-        }
-        if !encryption.hasPasscode(), let unlocked = encryption.decrypt() {
-            return launchOnce(unlocked)
-        }
-        return encryption.passcodeState() == .set ? .wrongPasscode : .deviceKeyUnavailable
-    }
-
-    func passcodeState() -> AppPasscodeState {
-        return launched ? .notSet : encryption.passcodeState()
-    }
-
-    func check(_ passcode: String) -> AppEncryptionStatus {
-        guard !launched else { return .ok }
-        guard passcode != AppEncryptionParameters.defaultKey() else {
-            return .wrongPasscode
-        }
-        let metadata = openAccountsMetadata()
-        guard metadata == .ok else {
-            return metadata
-        }
-        encryption.applyPasscode(passcode)
-        if let unlocked = encryption.decrypt() {
-            passcodeAccepted(passcode)
-            return launchOnce(unlocked)
-        }
-        let status = encryption.status()
-        return status == .ok ? retry() : status
-    }
-}
-#endif
-
 enum ProfileDataFormat {
     static let current = 1
     static let markerName = ".data-format"
@@ -583,60 +487,12 @@ func parseProfileDataFormat(_ value: String) -> Int? {
     return format
 }
 
-private func readExactly(_ descriptor: Int32, count: Int) -> [UInt8]? {
-    guard count >= 0 else {
-        return nil
-    }
-    var buffer: [UInt8] = []
-    buffer.reserveCapacity(count)
-    var chunk = [UInt8](repeating: 0, count: count)
-    while buffer.count < count {
-        let wanted = count - buffer.count
-        let received = read(descriptor, &chunk, wanted)
-        if received < 0 && errno == EINTR {
-            continue
-        }
-        if received <= 0 || received > wanted {
-            return nil
-        }
-        buffer.append(contentsOf: chunk[0 ..< received])
-    }
-    return buffer
-}
-
-private func writeAll(_ descriptor: Int32, _ contents: Data) -> Bool {
-    var pending = [UInt8](contents)
-    while !pending.isEmpty {
-        let written = write(descriptor, pending, pending.count)
-        if written < 0 && errno == EINTR {
-            continue
-        }
-        if written <= 0 || written > pending.count {
-            return false
-        }
-        pending.removeFirst(written)
-    }
-    return true
+private func profileDataFormatFile(_ rootPath: String) -> URL {
+    return URL(fileURLWithPath: rootPath, isDirectory: true).appendingPathComponent(ProfileDataFormat.markerName, isDirectory: false)
 }
 
 func readProfileDataFormat(rootPath: String) -> Int? {
-    let path = (rootPath as NSString).appendingPathComponent(ProfileDataFormat.markerName)
-    let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-    guard descriptor >= 0 else {
-        return nil
-    }
-    defer { close(descriptor) }
-    var attributes = stat()
-    guard fstat(descriptor, &attributes) == 0, (attributes.st_mode & S_IFMT) == S_IFREG, attributes.st_size > 0, attributes.st_size <= 64 else {
-        return nil
-    }
-    guard let buffer = readExactly(descriptor, count: Int(attributes.st_size)) else {
-        return nil
-    }
-    guard let text = String(bytes: buffer, encoding: .utf8) else {
-        return nil
-    }
-    return parseProfileDataFormat(text)
+    return PlatformFiles.contents(profileDataFormatFile(rootPath), maximumLength: 64).flatMap { String(bytes: $0, encoding: .utf8) }.flatMap(parseProfileDataFormat)
 }
 
 func profileDataAccess(rootPath: String, supported: Int = ProfileDataFormat.current) -> ProfileDataAccess {
@@ -653,36 +509,20 @@ func recordProfileDataFormat(rootPath: String, format: Int = ProfileDataFormat.c
     if let current = readProfileDataFormat(rootPath: rootPath), current >= format {
         return true
     }
-    let path = (rootPath as NSString).appendingPathComponent(ProfileDataFormat.markerName)
-    let staging = path + ".staging-" + UUID().uuidString
-    let contents = Data("\(format)\n".utf8)
-    let descriptor = open(staging, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
-    guard descriptor >= 0 else {
+    let file = profileDataFormatFile(rootPath)
+    let staging = URL(fileURLWithPath: file.path + ".staging-" + UUID().uuidString)
+    guard PlatformFiles.create(staging, with: [UInt8]("\(format)\n".utf8)) else {
         return false
     }
-    var success = writeAll(descriptor, contents)
-    if success {
-        success = fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
-    }
-    close(descriptor)
-    if success, let current = readProfileDataFormat(rootPath: rootPath), current >= format {
-        unlink(staging)
+    if let current = readProfileDataFormat(rootPath: rootPath), current >= format {
+        PlatformFiles.remove(staging)
         return true
     }
-    if success {
-        success = rename(staging, path) == 0
-    }
-    if !success {
-        unlink(staging)
+    guard PlatformFiles.move(staging, over: file) else {
+        PlatformFiles.remove(staging)
         return false
     }
-    let directory = open(rootPath, O_RDONLY | O_CLOEXEC)
-    if directory >= 0 {
-        if fcntl(directory, F_FULLFSYNC) != 0 {
-            fsync(directory)
-        }
-        close(directory)
-    }
+    _ = PlatformFiles.synchronize(file.deletingLastPathComponent())
     return (readProfileDataFormat(rootPath: rootPath) ?? 0) >= format
 }
 
@@ -706,38 +546,6 @@ func olderApplicationCopies(_ candidates: [URL], running: URL, runningSource: St
         }
         return candidate < build
     }
-}
-#endif
-
-let localWipeMarkerName = ".local-wipe-pending"
-
-func localWipeMarkerContents(rootPath: String) -> Data {
-    return Data(("telegram.local-wipe.v1\n" + databaseDeviceKeyAccount(rootPath: rootPath) + "\n").utf8)
-}
-
-func localWipeMarkerExists(rootPath: String) -> Bool {
-    var attributes = stat()
-    return lstat((rootPath as NSString).appendingPathComponent(localWipeMarkerName), &attributes) == 0 || errno != ENOENT
-}
-
-#if !SHARE
-enum LocalWipeResult: Equatable {
-    case notPending
-    case invalidMarker(removed: Bool)
-    case wiped(deviceKeyDeleted: Bool)
-    case failed
-}
-
-let localWipeLeftoverPrefix = ".wipe-leftover-"
-
-func isLocalWipePending(rootPath: String) -> Bool {
-    let path = (rootPath as NSString).appendingPathComponent(localWipeMarkerName)
-    let expected = localWipeMarkerContents(rootPath: rootPath)
-    var attributes = stat()
-    guard lstat(path, &attributes) == 0, (attributes.st_mode & S_IFMT) == S_IFREG, attributes.st_size == off_t(expected.count) else {
-        return false
-    }
-    return (try? Data(contentsOf: URL(fileURLWithPath: path))) == expected
 }
 
 func openLocalWipeLock(rootPath: String) -> Int32 {
@@ -781,134 +589,18 @@ func releaseLocalWipeLock(_ descriptor: Int32) {
     }
 }
 
-private func synchronizeLocalWipeDirectory(_ path: String) -> Bool {
-    let descriptor = open(path, O_RDONLY | O_CLOEXEC)
-    guard descriptor >= 0 else {
+func eraseProfile(rootPath: String?) -> Bool {
+    guard let rootPath else { return false }
+    let lock = acquireLocalWipeLock(rootPath: rootPath)
+    guard writeLocalWipeMarker(rootPath: rootPath) else {
+        releaseLocalWipeLock(lock)
+        Logger.shared.log("LocalWipe", "marker could not be written, logout aborted")
         return false
     }
-    defer { close(descriptor) }
-    return fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
-}
-
-func writeLocalWipeMarker(rootPath: String) -> Bool {
-    let path = (rootPath as NSString).appendingPathComponent(localWipeMarkerName)
-    let staging = path + ".staging"
-    let contents = localWipeMarkerContents(rootPath: rootPath)
-    unlink(staging)
-    let descriptor = open(staging, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
-    guard descriptor >= 0 else {
-        return false
-    }
-    var success = writeAll(descriptor, contents)
-    if success {
-        success = fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
-    }
-    close(descriptor)
-    if success {
-        success = rename(staging, path) == 0
-    }
-    if !success {
-        unlink(staging)
-        return false
-    }
-    return synchronizeLocalWipeDirectory(rootPath) && isLocalWipePending(rootPath: rootPath)
-}
-
-private func localWipeEntryExists(_ path: String) -> Bool {
-    var attributes = stat()
-    return lstat(path, &attributes) == 0 || errno != ENOENT
-}
-
-private func makeLocalWipeDirectoriesWritable(_ path: String) {
-    var attributes = stat()
-    guard lstat(path, &attributes) == 0, (attributes.st_mode & S_IFMT) == S_IFDIR else {
-        return
-    }
-    _ = fchmodat(AT_FDCWD, path, (attributes.st_mode & 0o7777) | S_IRWXU, AT_SYMLINK_NOFOLLOW)
-    for entry in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
-        makeLocalWipeDirectoriesWritable((path as NSString).appendingPathComponent(entry))
-    }
-}
-
-private func removeLocalWipeItem(_ path: String) -> Bool {
-    if (try? FileManager.default.removeItem(atPath: path)) != nil || !localWipeEntryExists(path) {
-        return true
-    }
-    makeLocalWipeDirectoriesWritable(path)
-    return (try? FileManager.default.removeItem(atPath: path)) != nil || !localWipeEntryExists(path)
-}
-
-private func quarantineLocalWipeEntries(rootPath: String, removeFirst: Bool, where matches: (String) -> Bool) -> Bool {
-    var attempts = 0
-    while true {
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: rootPath) else {
-            return false
-        }
-        let remaining = entries.filter { !$0.hasPrefix(localWipeLeftoverPrefix) && matches($0) }
-        if remaining.isEmpty {
-            _ = synchronizeLocalWipeDirectory(rootPath)
-            return true
-        }
-        if attempts == 3 {
-            return false
-        }
-        attempts += 1
-        for entry in remaining {
-            let path = (rootPath as NSString).appendingPathComponent(entry)
-            if removeFirst && removeLocalWipeItem(path) {
-                continue
-            }
-            if rename(path, (rootPath as NSString).appendingPathComponent(localWipeLeftoverPrefix + UUID().uuidString)) == 0 {
-                continue
-            }
-            _ = removeLocalWipeItem(path)
-        }
-    }
-}
-
-private func truncateLocalWipeFiles(_ path: String) {
-    var attributes = stat()
-    guard lstat(path, &attributes) == 0 else {
-        return
-    }
-    switch attributes.st_mode & S_IFMT {
-    case S_IFDIR:
-        for entry in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
-            truncateLocalWipeFiles((path as NSString).appendingPathComponent(entry))
-        }
-    case S_IFREG:
-        guard attributes.st_nlink == 1, attributes.st_size > 0 else {
-            return
-        }
-        let descriptor = open(path, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else {
-            return
-        }
-        defer { close(descriptor) }
-        var opened = stat()
-        guard fstat(descriptor, &opened) == 0, (opened.st_mode & S_IFMT) == S_IFREG, opened.st_nlink == 1, opened.st_ino == attributes.st_ino, opened.st_dev == attributes.st_dev else {
-            return
-        }
-        _ = ftruncate(descriptor, 0)
-    default:
-        return
-    }
-}
-
-func removeLocalWipeLeftovers(rootPath: String) -> Int {
-    guard let entries = try? FileManager.default.contentsOfDirectory(atPath: rootPath) else {
-        return 0
-    }
-    var remaining = 0
-    for entry in entries where entry.hasPrefix(localWipeLeftoverPrefix) {
-        let path = (rootPath as NSString).appendingPathComponent(entry)
-        if removeLocalWipeItem(path) {
-            continue
-        }
-        truncateLocalWipeFiles(path)
-        remaining += 1
-    }
-    return remaining
+    let shredded = shredLocalDatabaseKey(rootPath: rootPath, deleteDeviceKey: deleteDatabaseDeviceKeyIfSupported)
+    if #available(macOS 10.15, *) { _ = try? resetWalletLocalSecrets() }
+    Logger.shared.log("LocalWipe", "marker written, key shredded: \(shredded)")
+    return true
 }
 
 func deleteDatabaseDeviceKeyIfSupported(rootPath: String) -> Bool {
@@ -916,33 +608,5 @@ func deleteDatabaseDeviceKeyIfSupported(rootPath: String) -> Bool {
         return true
     }
     return deleteDatabaseDeviceKey(rootPath: rootPath)
-}
-
-func shredLocalDatabaseKey(rootPath: String, deleteDeviceKey: (String) -> Bool = deleteDatabaseDeviceKeyIfSupported(rootPath:)) -> Bool {
-    let removed = quarantineLocalWipeEntries(rootPath: rootPath, removeFirst: true, where: { $0.hasPrefix(".tempkey") })
-    let deleted = deleteDeviceKey(rootPath)
-    return removed && deleted
-}
-
-func performPendingLocalWipe(rootPath: String, holdingLock: Bool = false, deleteDeviceKey: (String) -> Bool = deleteDatabaseDeviceKeyIfSupported(rootPath:)) -> LocalWipeResult {
-    let lock = holdingLock ? -1 : acquireLocalWipeLock(rootPath: rootPath)
-    defer { releaseLocalWipeLock(lock) }
-    let marker = (rootPath as NSString).appendingPathComponent(localWipeMarkerName)
-    guard isLocalWipePending(rootPath: rootPath) else {
-        guard localWipeEntryExists(marker) else {
-            return .notPending
-        }
-        return .invalidMarker(removed: removeLocalWipeItem(marker))
-    }
-    _ = quarantineLocalWipeEntries(rootPath: rootPath, removeFirst: true, where: { $0.hasPrefix(".tempkey") })
-    let deviceKeyDeleted = deleteDeviceKey(rootPath)
-    guard quarantineLocalWipeEntries(rootPath: rootPath, removeFirst: false, where: { $0 != localWipeMarkerName }) else {
-        return .failed
-    }
-    guard unlink(marker) == 0 || errno == ENOENT else {
-        return .failed
-    }
-    _ = synchronizeLocalWipeDirectory(rootPath)
-    return .wiped(deviceKeyDeleted: deviceKeyDeleted)
 }
 #endif

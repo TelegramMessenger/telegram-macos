@@ -1,4 +1,33 @@
 public final class AssistantLiveTranscript {
+    public final class Chunks<Chunk> {
+        private var deferred: [Chunk] = []
+        private var release: (() -> Void)?
+
+        public init() {}
+
+        deinit { release?() }
+
+        public func add(_ chunk: Chunk, process: (Chunk) -> Bool) {
+            if !deferred.isEmpty || !process(chunk) { deferred.append(chunk) }
+        }
+
+        public func resume(process: (Chunk) -> Bool) {
+            let items = deferred
+            deferred = []
+            for (index, item) in items.enumerated() where !process(item) {
+                deferred = Array(items[index...])
+                return
+            }
+            release?()
+            release = nil
+        }
+
+        public func finish(process: (Chunk) -> Bool, release: @escaping () -> Void) {
+            self.release = release
+            resume(process: process)
+        }
+    }
+
     public struct Line {
         public let id: Int32?
         let speaker: String

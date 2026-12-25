@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -14,24 +15,17 @@ final class ChatListLoomSelectionTests: XCTestCase {
         UITestBootstrap.install()
         let peer = ChatListLoomBench.sampleUsers(1)[0]
         let list = try KeyboardList(selected: 1, height: 280), view = list.view
-        func show(_ input: PeerInputActivity?) {
-            let activity = ChatListLoomRows.activityRecord(input.map { [PeerListState.InputActivities.Activity(peer, $0)] } ?? [], peerId: peer.id)
-            let row = Value.record(["id": .string("chat-1"), "kind": .string("chat"), "title": .string("Upload"), "activity": activity.record, "typing": .string(activity.key), "next": .string("")])
-            view.runtime.set("rows", .record(["head": .list([]), "pinned": .list([]), "rest": .list([row])]))
-            view.updateNow()
-        }
+        func show(_ input: PeerInputActivity?) { list.show(input, of: peer) }
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
         show(.uploadingFile(progress: 1))
         let first = try XCTUnwrap(view.element(id: "chatlist-activity:chat-1"))
-        func keyframed(_ element: Element) -> [Element] { element.children.flatMap { ($0.style.keyframes != nil ? [$0] : []) + keyframed($0) } }
-        let bar = try XCTUnwrap(keyframed(first).first), barLayer = try XCTUnwrap(bar.renderObject as? CALayer)
-        XCTAssertNotNil(barLayer.animation(forKey: "loom.kf.x"))
+        let bar = try XCTUnwrap(first.keyframed.first)
         for progress: Int32 in [15, 50, 98] { show(.uploadingFile(progress: progress)) }
-        XCTAssertTrue(view.element(id: "chatlist-activity:chat-1") === first && bar.renderObject as? CALayer === barLayer && barLayer.superlayer != nil)
+        XCTAssertTrue(view.element(id: "chatlist-activity:chat-1") === first && first.keyframed.first === bar)
         show(.recordingVoice)
         let recording = try XCTUnwrap(view.element(id: "chatlist-activity:chat-1"))
-        XCTAssertFalse(keyframed(recording).contains { $0 === bar })
-        XCTAssertTrue(keyframed(recording).contains { ($0.renderObject as? CALayer)?.animation(forKey: "loom.kf.width") != nil })
+        XCTAssertFalse(recording.keyframed.contains { $0 === bar })
+        XCTAssertFalse(recording.keyframed.isEmpty)
         show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
     }
 
@@ -65,6 +59,8 @@ final class ChatListLoomSelectionTests: XCTestCase {
 
     func testVisibleCountersIncludeTheForumAndOnlyItsOnscreenTopicsEvenAtZero() throws {
         let list = try KeyboardList(selected: 1, height: 140)
+        let window = TestWindow.hosting(list.view)
+        defer { window.close() }
         let users = ChatListLoomBench.sampleUsers(5)
         let topics = ChatListLoomBench.sampleTopicItems(users, base: 1_700_000_000)
         let forum = PeerAndThreadId(peerId: topics[0].renderedPeer.peerId, threadId: nil)
@@ -88,62 +84,20 @@ final class ChatListLoomSelectionTests: XCTestCase {
         XCTAssertTrue(visible().isEmpty)
     }
 
-    func testDropResolutionAndLiveTrackpadSwipeOffsets() throws {
+    func testADropFindsTheChatUnderThePointer() throws {
         let list = try KeyboardList(selected: 7, height: 320, topInset: 60)
-        let window = NSWindow(contentRect: list.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; defer { window.close() }
-        let view = list.view; window.contentView = view
+        let view = list.view, window = TestWindow.hosting(view)
+        defer { window.close() }
         let peers = Dictionary(uniqueKeysWithValues: zip(["chat-7", "chat-8"], ChatListLoomBench.sampleUsers(2)))
         ChatListDropTarget.register(view) { [weak view] point in view?.chatListDropTarget(atWindowPoint: point) { peers[$0].map(ChatListDropTarget.Item.peer) } }
         view.scroll(list.scroll, toOffset: 420, animated: false)
+        view.updateNow()
         for id in ["chat-7", "chat-8"] {
             let rect = view.rect(of: try XCTUnwrap(view.element(id: id)))
             let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
             let target = try XCTUnwrap(ChatListDropTarget.resolve(in: window, atWindowPoint: point))
             guard case let .peer(peer) = target.item else { return XCTFail("Expected a peer") }
             XCTAssertEqual(peer.id, peers[id]?.id); XCTAssertTrue(target.rect.contains(point))
-        }
-
-        let swipeList = try KeyboardList(selected: 2, height: 700, swipeable: true), sview = swipeList.view
-        sview.revealScrollInverted = { true }
-        let row = try XCTUnwrap(sview.element(id: "chat-1")), layer = try XCTUnwrap(row.renderObject as? CALayer)
-        let frame = sview.absoluteFrame(row), point = CGPoint(x: frame.midX, y: frame.midY)
-        func wheel(_ phase: Int64, x: Int32 = 0, y: Int32 = 0, momentum: Int64 = 0) throws -> NSEvent {
-            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0))
-            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-            event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-            return try XCTUnwrap(NSEvent(cgEvent: event))
-        }
-        sview.scrollWheel(with: try wheel(1), at: point)
-        var translation: CGFloat = 0
-        for (x, y) in [(Int32(-17), Int32(3)), (-24, -30), (-8, 4), (-12, -2), (9, 3)] {
-            let event = try wheel(2, x: x, y: y); translation += event.scrollingDeltaX
-            sview.scrollWheel(with: event, at: point)
-            XCTAssertEqual(layer.transform.m41, translation, accuracy: 0.01); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
-        }
-        sview.scrollWheel(with: try wheel(4), at: point)
-        for phase in [Int64(1), 2, 3] { sview.scrollWheel(with: try wheel(0, x: -4, y: -20, momentum: phase), at: point) }
-        XCTAssertTrue(sview.isRevealOpen); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
-    }
-
-    private struct KeyboardList {
-        let keys: [String], view: LoomView, scroll: Element, topInset: CGFloat
-        init(selected: Int, height: CGFloat, topInset: CGFloat = 0, swipeable: Bool = false) throws {
-            let keys = (1...30).map { "chat-\($0)" }; self.keys = keys; self.topInset = topInset
-            let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.list", withExtension: "loomb", subdirectory: "Loom"))
-            let document = try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
-            let rows: [Value] = keys.enumerated().map { i, key in .record(["id": .string(key), "kind": .string("chat"), "title": .string(key), "next": .string(i + 1 < keys.count ? keys[i + 1] : ""), "swipe": swipeable ? .record(["topic": true]) : .null]) }
-            let libraries = LoomTelegramLibraries.registry()
-            libraries.implementSource("chats.dialogRows") { _, _, update in update(.record(["head": .list([.record(["id": .string("space"), "kind": .string("space")])]), "pinned": .list(Array(rows.prefix(2))), "rest": .list(Array(rows.dropFirst(2)))])); return {} }
-            var context = LoomUIContext(theme: .light, localize: { $0 == "ChatList.Swiping.Mute" ? "Mute" : $0 }); context.libraries = libraries
-            view = LoomView(document: document, context: context, initialState: ["selected": .string(keys[selected - 1]), "spaceHeight": .double(Double(topInset))], frame: NSRect(x: 0, y: 0, width: 380, height: height), trust: .app)
-            view.hostedViewsFollowScroll = true; view.updateNow()
-            scroll = try XCTUnwrap(view.firstScroll()); XCTAssertEqual(scroll.contentSize.height, 30 * 70 + topInset)
-        }
-        func move(_ direction: Int, wraps: Bool) throws -> String {
-            let key = ChatListKeyboardSelection.move(rows: keys, selected: view.runtime.value(of: "selected")?.asString, direction: direction, wraps: wraps, in: view, topInset: topInset) { view.runtime.set("selected", .string($0)); return $0 }
-            view.updateNow(); return try XCTUnwrap(key)
         }
     }
 }

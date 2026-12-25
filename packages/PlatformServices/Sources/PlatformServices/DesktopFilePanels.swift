@@ -65,17 +65,20 @@ public final class DesktopFilePanel<Value>: PlatformPanel {
     }
 
     public func setCancelHandler(_ handler: @escaping () -> Void) {
+        var replacement: (() -> Void)? = handler
         let runNow: Bool = lock.withLock {
             if cancelledBeforeHandler {
                 cancelledBeforeHandler = false
                 return true
             }
             if finish != nil {
-                cancelHandler = handler
+                swap(&cancelHandler, &replacement)
             }
             return false
         }
-        if runNow { handler() }
+        withExtendedLifetime(replacement) {
+            if runNow { handler() }
+        }
     }
 
     public func cancel() {
@@ -88,7 +91,7 @@ public final class DesktopFilePanel<Value>: PlatformPanel {
             self.finish = nil
             let observations = self.observations
             self.observations = []
-            let onCancel = runCancelHandler ? self.cancelHandler : nil
+            let onCancel = self.cancelHandler
             if runCancelHandler, self.cancelHandler == nil {
                 self.cancelledBeforeHandler = true
             }
@@ -97,7 +100,9 @@ public final class DesktopFilePanel<Value>: PlatformPanel {
         }
         guard let finish = state.finish else { return }
         state.observations.forEach { $0.cancel() }
-        state.onCancel?()
+        withExtendedLifetime(state.onCancel) {
+            if runCancelHandler { state.onCancel?() }
+        }
         finish(self, outcome)
     }
 }

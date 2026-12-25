@@ -44,7 +44,12 @@ public enum FeatureFilePanelsHooks {
                 var directory: ObjCBool = false
                 return canChooseDirectories && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
             })
+            announceFailure(of: response, for: window)
         }
+    }
+
+    private static func announceFailure<Value>(of response: PlatformPanelResult<Value>, for window: PlatformWindow) {
+        if case .failed = response { LoomAppUI.toast(L.unscoped.unknownError, for: window) }
     }
 
     public static func selectFolder(for window: PlatformWindow, analyticsContext: AnalyticsContext? = nil, completion: @escaping (String) -> Void) {
@@ -53,6 +58,7 @@ public enum FeatureFilePanelsHooks {
             Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
         }) { response in
             if let path = response.value?.first?.path { completion(path) }
+            announceFailure(of: response, for: window)
         }
     }
 

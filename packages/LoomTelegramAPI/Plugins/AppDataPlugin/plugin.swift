@@ -58,6 +58,7 @@ struct AppDataPlugin: BuildToolPlugin {
         let python = try pythonExecutable(context: context)
         return [.buildCommand(displayName: "Generating typed Loom app data bindings", executable: python,
                               arguments: ["-X", "utf8", "-B", bindings, "--app-data", catalog, output],
+                              environment: ProcessInfo.processInfo.environment.filter { $0.key.caseInsensitiveCompare("SystemRoot") == .orderedSame },
                               inputFiles: [Path(bindings), Path(joining(tools, "loom_app_data.py")), Path(joining(tools, "l10n_generate.py")), Path(catalog)],
                               outputFiles: [Path(output)])]
     }

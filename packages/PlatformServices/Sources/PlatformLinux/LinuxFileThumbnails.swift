@@ -7,6 +7,10 @@ public enum LinuxThumbnailFlavor: String, CaseIterable {
     case extraLarge = "x-large"
     case doubleExtraLarge = "xx-large"
 
+    static func isReduced(_ pixels: Int) -> Bool {
+        allCases.contains { $0.pixels == pixels }
+    }
+
     public var pixels: Int {
         switch self {
         case .normal: return 128
@@ -44,7 +48,7 @@ final class LinuxFileThumbnails {
     private typealias Lookup = (uri: String, name: String, source: FileVersion)
 
     private enum Job: Hashable {
-        case read(uri: String, source: FileVersion, flavor: LinuxThumbnailFlavor, cachedAt: Date)
+        case read(uri: String, source: FileVersion, flavor: LinuxThumbnailFlavor, cacheFile: FileVersion)
         case service(LinuxThumbnailRequest, source: FileVersion)
     }
 
@@ -59,7 +63,7 @@ final class LinuxFileThumbnails {
 
     init(bus: LinuxThumbnailBus,
          directory: String = LinuxFileThumbnails.cacheDirectory(ProcessInfo.processInfo.environment, home: NSHomeDirectory()),
-         timeout: TimeInterval = 10,
+         timeout: TimeInterval = DesktopFileThumbnail.timeout,
          work: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.global(qos: .userInitiated).async(execute: $0) },
          deliver: @escaping (@escaping () -> Void) -> Void,
          schedule: @escaping Schedule = { DispatchQueue.global().asyncAfter(deadline: .now() + $0, execute: $1) }) {
@@ -78,23 +82,21 @@ final class LinuxFileThumbnails {
     }
 
     func thumbnail(forPath path: String?, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
-        let side = max(size.width, size.height)
-        guard size.width > 0, size.height > 0, side.isFinite, scale > 0, scale.isFinite, let path, let uri = Self.uri(forPath: path) else {
+        guard let target = DesktopFileThumbnail(size: size, scale: scale), let path, let uri = Self.uri(forPath: path) else {
             return deliver { completion(nil) }
         }
-        let pixels = Int(min(side * scale, 1024).rounded(.up))
         let deliver = self.deliver
         work { [self] in
             guard let source = Self.fileVersion(path) else { return deliver { completion(nil) } }
             let lookup: Lookup = (uri, LinuxThumbnailName.md5(uri) + ".png", source)
-            let fitting = LinuxThumbnailFlavor.allCases.filter { $0.pixels >= pixels }
+            let fitting = LinuxThumbnailFlavor.allCases.filter { $0.pixels >= target.pixels }
             let answer = { (image: PlatformImage?) in
                 let current = image.flatMap { Self.fileVersion(path) == source ? $0 : nil }
-                deliver { completion(current.flatMap { Self.fitted($0, side: side, scale: scale) }) }
+                deliver { completion(target.fitted(current, isReduced: LinuxThumbnailFlavor.isReduced)) }
             }
             cached(lookup, in: fitting) { [self] image in
                 if let image { return answer(image) }
-                let smaller = LinuxThumbnailFlavor.allCases.reversed().filter { $0.pixels < pixels }
+                let smaller = LinuxThumbnailFlavor.allCases.reversed().filter { $0.pixels < target.pixels }
                 guard let flavor = fitting.first, let mimeType = mimeType(path) else {
                     return cached(lookup, in: smaller, completion: answer)
                 }
@@ -102,15 +104,16 @@ final class LinuxFileThumbnails {
                 let request = LinuxThumbnailRequest(uri: uri, mimeType: mimeType, flavor: flavor)
                 let job = Job.service(request, source: source)
                 guard start(job, answer) else { return }
-                let pending = Pending { [self] in
+                let pending = DesktopThumbnailReply<Void> { [self] _ in
                     let finish = takeAnswers(job)
                     work { [self] in
                         guard Self.fileVersion(path) == source else { return finish(nil) }
                         cached(lookup, in: fitting + smaller, completion: finish)
                     }
                 }
-                schedule(timeout) { pending.finish() }
-                pending.keep(bus.createThumbnail(request) { pending.finish() })
+                let ready = { pending.finish(()) }
+                schedule(timeout, ready)
+                pending.keep(bus.createThumbnail(request, finished: ready))
             }
         }
     }
@@ -132,8 +135,8 @@ final class LinuxFileThumbnails {
         for index in startIndex..<flavors.count {
             let flavor = flavors[index]
             let path = "\(directory)/\(flavor.rawValue)/\(lookup.name)"
-            guard let date = Self.fileVersion(path)?.modified else { continue }
-            let job = Job.read(uri: lookup.uri, source: lookup.source, flavor: flavor, cachedAt: date)
+            guard let cacheFile = Self.fileVersion(path) else { continue }
+            let job = Job.read(uri: lookup.uri, source: lookup.source, flavor: flavor, cacheFile: cacheFile)
             let first = start(job) { [self] image in
                 if let image { return completion(image) }
                 cached(lookup, in: flavors, from: index + 1, completion: completion)
@@ -171,37 +174,5 @@ final class LinuxFileThumbnails {
               let modified = attributes[.modificationDate] as? Date else { return nil }
         func number(_ key: FileAttributeKey) -> UInt64? { (attributes[key] as? NSNumber)?.uint64Value }
         return FileVersion(modified: modified, device: number(.systemNumber), inode: number(.systemFileNumber), size: number(.size))
-    }
-
-    private static func fitted(_ image: PlatformImage, side: CGFloat, scale: CGFloat) -> PlatformImage? {
-        let longest = CGFloat(max(image.width, image.height))
-        guard longest > 0 else { return nil }
-        let isReduced = LinuxThumbnailFlavor.allCases.contains { CGFloat($0.pixels) == longest }
-        return PlatformImage(width: image.width, height: image.height, scale: isReduced ? longest / side : max(scale, longest / side), storage: image.storage)
-    }
-}
-
-private final class Pending {
-    private let lock = NSLock()
-    private var completion: (() -> Void)?
-    private var observation: PlatformObservation?
-
-    init(_ completion: @escaping () -> Void) { self.completion = completion }
-
-    func keep(_ observation: PlatformObservation) {
-        let isFinished = lock.withLock { () -> Bool in
-            if completion != nil { self.observation = observation }
-            return completion == nil
-        }
-        if isFinished { observation.cancel() }
-    }
-
-    func finish() {
-        let (completion, observation) = lock.withLock { () -> ((() -> Void)?, PlatformObservation?) in
-            defer { (self.completion, self.observation) = (nil, nil) }
-            return (self.completion, self.observation)
-        }
-        observation?.cancel()
-        completion?()
     }
 }

@@ -11,6 +11,20 @@ import TelegramMedia
 import TelegramUtils
 
 extension ChatController {
+    var refusedEditPlace: SubmittedEdit.Place { .init(account: context.peerId, location: chatLocation, mode: mode) }
+
+    func followRefusedEdits(_ page: LoomScreenController) {
+        guard mode != .preview else { return }
+        let isFree = combineLatest(page.viewOnStage, chatCoveringModalSignal(context)) |> map { $0 && !$1 }
+        let editIsClosed = chatInteraction.presentationUpdates |> map { $0.value.interfaceState.editState == nil } |> distinctUntilChanged
+        show(combineLatest(queue: .mainQueue(), isFree, RefusedEdits.shared.changes, editIsClosed)) { chat, update in
+            let state = chat.chatInteraction.presentation
+            guard update.0, chat.nextTransaction.with({ $0 == nil }), !chat.chatInteraction.isPreparingForwardSend, chat.chatInteraction.hiddenChatsFloor == nil, chat.chatInteraction.richTextDraft == nil, state.recordingState == nil, state.selectionState == nil,
+                  let message = RefusedEdits.shared.next(in: chat.refusedEditPlace, over: state.interfaceState) else { return }
+            chat.chatInteraction.beginEditingMessage(message)
+        }
+    }
+
     func installEditingActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
@@ -59,6 +73,7 @@ extension ChatController {
 
             let process:()->Void = { [weak self] in
                 if let message = message {
+                    let refused = RefusedEdits.shared.take(message.id, account: context.peerId)
                     self?.chatInteraction.update({ state in
                         var state = state
                         state = state.withEditMessage(message)
@@ -79,6 +94,7 @@ extension ChatController {
                                 return current
                             }
                         }
+                        if let refused { state = state.updatedInterfaceState(refused.reopened) }
                         if !context.isPremium && context.peerId != peerId {
                             state = state.updatedInterfaceState { interfaceState in
                                 var interfaceState = interfaceState

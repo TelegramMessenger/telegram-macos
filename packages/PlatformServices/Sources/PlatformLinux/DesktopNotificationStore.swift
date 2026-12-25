@@ -18,15 +18,7 @@ public struct DesktopNotificationStore {
         var supersededTickets: [UInt64] = []
     }
 
-    struct Key: Hashable {
-        let account: Int64?
-        let identifier: String
-
-        init(_ request: PlatformNotificationRequest) {
-            account = request.userInfo["accountId"] as? Int64
-            identifier = request.identifier
-        }
-    }
+    private typealias Key = DesktopNotifications.Key
 
     private static let pictures = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first.flatMap(startPictures)
 

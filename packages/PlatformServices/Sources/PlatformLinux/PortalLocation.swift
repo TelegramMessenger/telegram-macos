@@ -57,11 +57,7 @@ public final class PortalLocation: PlatformLocation {
         self.deliver = deliver
     }
 
-    public static func scheduleOnBackgroundQueue(_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
-        let work = DispatchWorkItem(block: action)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay, execute: work)
-        return PlatformBlockObservation { work.cancel() }
-    }
+    public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
     public func requestFix(accuracy: PlatformLocationAccuracy, completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) -> PlatformObservation {
         let request = PortalLocationRequest(bus: bus, schedule: schedule, deliver: deliver, completion: completion)
@@ -108,8 +104,14 @@ private final class PortalLocationRequest {
     }
 
     func cancel() {
-        lock.withLock { completion = nil }
-        end()
+        withExtendedLifetime(takeCompletion()) { _ = end() }
+    }
+
+    private func takeCompletion() -> ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? {
+        lock.withLock {
+            defer { completion = nil }
+            return completion
+        }
     }
 
     private func opened(_ handle: String?) {
@@ -193,13 +195,7 @@ private final class PortalLocationRequest {
 
     private func finish(_ result: Result<PlatformLocationFix, PlatformLocationError>, whileWaitingFor call: Call? = nil) {
         guard end(whileWaitingFor: call) else { return }
-        deliver { [self] in
-            let completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? = lock.withLock {
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(result)
-        }
+        deliver { [self] in takeCompletion()?(result) }
     }
 
     @discardableResult

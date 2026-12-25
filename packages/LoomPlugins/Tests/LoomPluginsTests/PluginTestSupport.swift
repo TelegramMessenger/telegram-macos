@@ -79,16 +79,12 @@ func pluginTestWindow(_ frame: CGRect, style: NSWindow.StyleMask = .titled) -> N
 func showPluginTestContent(_ view: LoomView, in window: NSWindow) { window.contentView = view }
 #else
 final class PluginTestWindow: LoomPlatformWindow, PlatformWindow {
-    let canBecomeKey = true
-    let visibleScreenFrame: CGRect? = nil
     let contentHost: PlatformHost? = nil
     let pointerLocation = CGPoint.zero
     let isExposed = true
     let hasSheet = false
 
     func hasFocus(in host: PlatformHost) -> Bool { false }
-    func orderFrontRegardless() { isVisible = true }
-    func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
     func convertToScreen(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: origin.x, dy: origin.y) }
     func convertFromScreen(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -origin.x, dy: -origin.y) }
     func host(at point: CGPoint) -> PlatformHost? { nil }

@@ -10,7 +10,11 @@ enum LoomTelegramResources {
         #if !DEBUG
         if ["app", "appex"].contains(Bundle.main.bundleURL.pathExtension) { return bundled }
         #endif
-        return [source.appendingPathComponent(folder ?? "").appendingPathComponent(name + "." + ext)] + bundled
+        let written = [source.appendingPathComponent(folder ?? "").appendingPathComponent(name + "." + ext)]
+        #if !DEBUG && !canImport(Darwin)
+        if layoutResources == nil { return bundled + written }
+        #endif
+        return written + bundled
     }
 
     static func normalized(_ text: String) -> String {

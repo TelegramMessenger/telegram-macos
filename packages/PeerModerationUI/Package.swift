@@ -19,8 +19,6 @@ let package: Package
 if portableOnly && !hasEngine {
 package = Package(name: "PeerModerationUI", products: [rulesProduct], targets: rules)
 } else {
-let chatPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "ChatUI", path: "../ChatUI")]
-let chatTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "ChatUI", package: "ChatUI")]
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("HostedRows", "../HostedRows"),
@@ -43,7 +41,8 @@ package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-    ] + chatPackages + deps.map { .package(name: $0.0, path: $0.1) },
+        .package(name: "ChatUI", path: "../ChatUI"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rules + [
         .target(
             name: "PeerModerationUI",
@@ -63,9 +62,9 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + chatTests,
-            path: "Tests/PeerModerationUITests",
-            exclude: portableOnly ? ["ChannelParticipantAvatarMenuTests.swift"] : []),
+                .product(name: "ChatUI", package: "ChatUI"),
+            ],
+            path: "Tests/PeerModerationUITests"),
     ]
 )
 }

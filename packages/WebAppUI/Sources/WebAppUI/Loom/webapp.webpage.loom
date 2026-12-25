@@ -141,6 +141,7 @@ func actionButton(button) = button == nil || !button.isVisible || (button.text ?
     "backgroundColor": button.backgroundColor != nil ? hexColor(button.backgroundColor) : "accent",
     "pressColor": button.backgroundColor != nil ? pressedColor(button.backgroundColor) : darker(.accent),
     "textColor": button.textColor != nil ? hexColor(button.textColor) : "accentText",
+    "isActive": button.isActive != false,
     "isLoading": button.isLoading,
     "isShining": button.isShining,
     "position": button.position ?? "bottom"
@@ -304,7 +305,7 @@ component WebpageActionButton(btn, id, isMain) {
     MiniAppButton(button: btn, id: id)
         .accessibility(btn.text, role: "button")
         .id(id)
-        .onTap { emit("tapButton", isMain) }
+        .onTap { if btn.isActive != false { emit("tapButton", isMain) } }
 }
 
 component WebpageButtons(view, hasMain, hasSecondary) {

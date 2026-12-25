@@ -12,6 +12,8 @@ func daysInMonth(year, month) = month == 2 ? (isLeapYear(year) ? 29 : 28) : (mon
 
 func monthKey(year, month) = year * 12 + month
 
+func pixel(value, scale) = floor(value * scale) / scale
+
 func dayParts(timestamp) {
     let parts = timestamp == nil ? nil : time.dateParts(timestamp)
     return parts == nil ? nil : [
@@ -25,12 +27,16 @@ func dayParts(timestamp) {
 
 func capitalizedName(name) = upper(substring(name, 0, 1)) + substring(name, 1)
 
+func monthLabel(timestamp, pattern, language) = capitalizedName(formatDate(timestamp + noon, ["pattern": pattern, "calendar": "gregorian"], language))
+
 func weekdaySymbols(language) = map(range(7), index => formatDate(time.dayStart(2023, 1, 1 + index) + noon, ["pattern": "EEE", "calendar": "gregorian"], language))
+
+func mondayFirst(symbols) = symbols == nil ? [] : slice(symbols, 1, count(symbols)) + slice(symbols, 0, 1)
 
 func grid(year, month, now, language) {
     let start = year == nil || month == nil || now == nil ? nil : time.dayStart(year, month, 1)
     return start == nil ? nil : [
-        "monthName": capitalizedName(formatDate(start + noon, ["pattern": "LLLL", "calendar": "gregorian"], language)),
+        "monthName": monthLabel(start, "LLLL", language),
         "yearName": formatDate(start + noon, ["pattern": "yyyy", "calendar": "gregorian"]),
         "weekday": time.dateParts(start).weekday,
         "symbols": weekdaySymbols(language),
@@ -45,7 +51,7 @@ func dateKey(year, month, day) = year * 10000 + month * 100 + day
 
 func monthTitle(grid, year) = grid == nil || year == nil ? nil : grid.monthName + " " + (hiddenYear(year) ? "—" : grid.yearName)
 
-func weekdays(symbols) = symbols == nil ? [] : map(slice(symbols, 1, count(symbols)) + slice(symbols, 0, 1), symbol => upper(symbol))
+func weekdays(symbols) = map(mondayFirst(symbols), symbol => upper(symbol))
 
 func years(today, options) = today == nil || options == nil || options.onlyFuture ? [] : (
     (options.canBeNoYear ? [["title": "—", "id": noYear]] : [])
@@ -92,33 +98,94 @@ func dayCell(day, year, month, number, today, options, limit) = day == nil ? nil
     "today": isToday(year, month, number, today)
 ]
 
-func weeks(grid, year, month, options, limit, fit) = grid == nil || year == nil || month == nil || grid.today == nil || options == nil ? [] : (
-    chunk(map(
-        range(fit ? 7 * ceil((((grid.weekday ?? 1) + 5) % 7 + count(grid.days)) / 7) : 42),
-        i => dayCell(grid.days[i - (((grid.weekday ?? 1) + 5) % 7)], year, month, i - (((grid.weekday ?? 1) + 5) % 7) + 1, grid.today, options, limit)
-    ), 7)
-)
+func weeks(grid, year, month, options, limit, fit) {
+    let lead = ((grid?.weekday ?? 1) + 5) % 7
+    let total = fit ? 7 * ceil((lead + count(grid?.days ?? [])) / 7) : 42
+    return grid == nil || year == nil || month == nil || grid.today == nil || options == nil ? []
+        : chunk(map(range(total), i => dayCell(grid.days[i - lead], year, month, i - lead + 1, grid.today, options, limit)), 7)
+}
 
-func yearRequest(year, targetMonth, today, options) = targetMonth == nil || today == nil || options == nil || options.onlyFuture ? nil : (
-    (hiddenYear(year ?? noYear) ? options.canBeNoYear : (year ?? noYear) >= options.lowYear && (year ?? noYear) <= today.year) ? [
-        "year": hiddenYear(year ?? noYear) ? noYear : (year ?? noYear),
-        "month": targetMonth,
-        "hidden": hiddenYear(year ?? noYear)
-    ] : nil
-)
+func yearRequest(year, targetMonth, today, options) {
+    let candidate = year ?? noYear
+    let hidden = hiddenYear(candidate)
+    return targetMonth == nil || today == nil || options == nil || options.onlyFuture ? nil
+        : (hidden ? options.canBeNoYear : candidate >= options.lowYear && candidate <= today.year)
+        ? ["year": hidden ? noYear : candidate, "month": targetMonth, "hidden": hidden] : nil
+}
 
-func yearSelection(request, dayNumber, targetDays, today, limit) = request == nil || dayNumber == nil || targetDays == nil || count(targetDays) == 0 || today == nil ? nil : (
-    !request.hidden && targetDays[min(dayNumber, count(targetDays)) - 1].date > (limit != nil && limit.date < today.date ? limit.date : today.date) ? [
-        "year": (limit != nil && limit.date < today.date ? limit : today).year,
-        "month": (limit != nil && limit.date < today.date ? limit : today).month,
-        "dayNumber": (limit != nil && limit.date < today.date ? limit : today).day,
-        "monthStart": (limit != nil && limit.date < today.date ? limit : today).monthStart,
-        "day": (limit != nil && limit.date < today.date ? limit : today).date
-    ] : [
-        "year": request.year,
-        "month": request.month,
-        "dayNumber": min(dayNumber, count(targetDays)),
-        "monthStart": targetDays[0].date,
-        "day": targetDays[min(dayNumber, count(targetDays)) - 1].date
-    ]
-)
+func yearSelection(request, dayNumber, targetDays, today, limit) {
+    let days = targetDays ?? []
+    let clamped = min(dayNumber ?? 0, count(days))
+    let chosen = clamped > 0 ? days[clamped - 1].date : nil
+    let cap = limit != nil && today != nil && limit.date < today.date ? limit : today
+    return request == nil || dayNumber == nil || count(days) == 0 || today == nil ? nil
+        : !request.hidden && chosen > cap.date
+        ? ["year": cap.year, "month": cap.month, "dayNumber": cap.day, "monthStart": cap.monthStart, "day": cap.date]
+        : ["year": request.year, "month": request.month, "dayNumber": clamped, "monthStart": days[0].date, "day": chosen]
+}
+
+func stepTarget(year, month, now, language, options, forward) {
+    let g = grid(year, month, now, language)
+    let target = forward ? next(year, month, g?.today, options) : previous(year, month, g?.today, options)
+    let targetGrid = target == nil ? nil : grid(target.year, target.month, now, language)
+    return targetGrid == nil || count(targetGrid.days) == 0 ? nil
+        : ["year": target.year, "month": target.month, "monthStart": targetGrid.days[0].date, "direction": forward ? "pushFromRight" : "pushFromLeft"]
+}
+
+func yearTarget(year, displayYear, displayMonth, currentMonth, dayNumber, now, language, options, limit) {
+    let g = grid(displayYear, displayMonth, now, language)
+    let request = yearRequest(year, displayMonth, g?.today, options)
+    let targetGrid = request == nil ? nil : grid(request.year, request.month, now, language)
+    let target = yearSelection(request, dayNumber, targetGrid?.days, g?.today, limit)
+    return target == nil ? nil : [...target, "direction": target.monthStart < currentMonth ? "pushFromLeft" : "pushFromRight"]
+}
+
+func wheelStep(delta, dy, precise) {
+    let next = delta - (precise ? dy : dy * 44)
+    let steps = abs(next) >= 44 ? (next > 0 ? 1 : -1) * floor(abs(next) / 44) : 0
+    return ["steps": steps, "delta": next - steps * 44]
+}
+
+func dayValue(today, selected) = join(filter([today ? l10n("Date.Today") : "", selected ? l10n("VoiceOver.Common.Selected") : ""], value => value != ""), ", ")
+
+component WeekDays(week, width, height) {
+    HStack(spacing: 0) {
+        for day, column in slice(week, 0, 7) key column {
+            ZStack { if day != nil { slot day(day) } }.pixelCenter().frame(width: width, height: height)
+        }
+    }
+}
+
+component MonthView(year, monthNumber, monthStart, now, language, options, limit = nil, fit = false, gridWidth, backingScale, transitionDirection, bottomPadding = 0) {
+    let g = grid(year, monthNumber, now, language)
+    let title = monthTitle(g, year)
+    let canStepBack = previous(year, monthNumber, g?.today, options) != nil
+    let canStepForward = next(year, monthNumber, g?.today, options) != nil
+    let width = pixel(gridWidth / 7, backingScale)
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 8) {
+                slot header(g, title)
+                Spacer()
+                ImageButton(image: canStepBack ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepBack).flipsForRightToLeft()
+                    .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button").onTap { emit("step", false) }
+                ImageButton(image: canStepForward ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepForward).flipsForRightToLeft()
+                    .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button").onTap { emit("step", true) }
+            }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
+            HStack(spacing: 0) {
+                for weekday, index in slice(weekdays(g?.symbols), 0, 7) key index {
+                    ZStack { Label(text: weekday, role: .small, tone: .secondary) }.pixelCenter().frame(width: width, height: 24)
+                }
+            }.padding(leading: 12)
+            ZStack(alignment: .topLeading) {
+                for shown in [monthStart] key shown {
+                    VStack(spacing: 0, alignment: .leading) {
+                        for week, index in slice(weeks(g, year, monthNumber, options, limit, fit), 0, 6) key index {
+                            slot week(week, index, width)
+                        }
+                    }.padding(leading: 12, top: 2, bottom: bottomPadding).id("month." + str(shown))
+                }
+            }.contentTransition(transitionDirection).clip().fillWidth()
+        }
+    }
+}

@@ -38,15 +38,15 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
             let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
             layer.noDelayBeforeplay = true
             layer.isPlayable = true
-            layer.testSetAnimation(animation, force: true)
+            layer.set(animation, force: true)
             pumpMainLoop()
             XCTAssertEqual(InlineStickerItemLayer.testCachedContextCount, baseline + 1)
 
-            layer.testSetAnimation(animation, force: true)
+            layer.set(animation, force: true)
             pumpMainLoop()
-            layer.testSetAnimation(animation, force: true)
+            layer.set(animation, force: true)
             pumpMainLoop()
-            layer.testSetAnimation(animation, force: true)
+            layer.set(animation, force: true)
             pumpMainLoop()
             XCTAssertEqual(InlineStickerItemLayer.testCachedContextCount, baseline + 1)
 
@@ -62,14 +62,14 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
         layer.noDelayBeforeplay = true
         layer.isPlayable = true
-        layer.testSetAnimation(animation, force: true)
+        layer.set(animation, force: true)
         pumpMainLoop()
         XCTAssertTrue(layer.testHasContextToken)
 
-        layer.testHandleWindowDetachedFrame()
+        layer.stopPlaybackPreservingAnimation()
         XCTAssertFalse(layer.testHasContextToken)
         XCTAssertEqual(InlineStickerItemLayer.testCachedContextCount, baseline)
-        XCTAssertTrue(layer.testHasAnimation)
+        XCTAssertNotNil(layer.animation)
 
         layer.isPlayable = false
         layer.isPlayable = true
@@ -85,13 +85,13 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         let preview = makeImage(red: 1.0)
         let finalFrame = makeImage(red: 0.1)
         let layer = InlineStickerItemLayer(testPlayPolicy: .onceEnd, size: CGSize(width: 24, height: 24))
-        layer.testPreview = preview
+        layer.preview = preview
         layer.contents = finalFrame
 
-        layer.testUpdateState(.finished)
+        layer.updateState(.finished)
         XCTAssertTrue((layer.contents as! LoomPixelImage?) === finalFrame)
 
-        layer.testUpdateState(.stoped)
+        layer.updateState(.stoped)
         XCTAssertTrue((layer.contents as! LoomPixelImage?) === preview)
     }
 
@@ -120,7 +120,7 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
             weakLayer = layer
             layer.noDelayBeforeplay = true
             layer.isPlayable = true
-            layer.testSetAnimation(animation, force: true)
+            layer.set(animation, force: true)
             pumpMainLoop()
             XCTAssertEqual(InlineStickerItemLayer.testCachedContextCount, baseline + 1)
 

@@ -131,7 +131,8 @@ final class PrivacyRulesTests: XCTestCase {
         let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: false,
                                    isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true) |> mapToSignal { result -> Signal<PrivacyRuleChanges, NoError> in
             guard case let .postbox(postbox) = result else { return .complete() }
-            return postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.globalPrivacySettings) { _ in PreferencesEntry(now) } }
+            let opened = combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize())
+            return opened |> mapToSignal { _ in postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.globalPrivacySettings) { _ in PreferencesEntry(now) } } }
             |> mapToSignal { _ in page.changes(["hideReadTime": true], in: TelegramEngine.EngineData(accountPeerId: self.id(1), postbox: postbox)) }
         }).start(next: {
             sent = $0

@@ -94,16 +94,6 @@ func canvasEvent(_ kind: PlatformEventKind, at point: CGPoint = .zero, in window
     #endif
 }
 
-func canvasWindow(_ width: CGFloat, _ height: CGFloat) -> Window {
-    #if os(macOS)
-    let window = Window(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    return window
-    #else
-    return Window(size: CGSize(width: width, height: height))
-    #endif
-}
-
 func canvasTextWidth(_ text: String, _ font: LoomFont, kern: CGFloat = 0) -> CGFloat {
     #if os(macOS)
     let attributes: [NSAttributedString.Key: Any] = kern == 0 ? [.font: font] : [.font: font, .kern: kern]

@@ -50,6 +50,21 @@ final class NewsListMotionTests: XCTestCase {
         XCTAssertEqual([-37.625, -37.5, 0, 37.5, 37.625].map(moves), [true, false, false, false, true])
     }
 
+    func testAClockOfLongStepsHidesTheMomentumOfAScroll() {
+        func speed(step: TimeInterval) -> CGFloat {
+            var speed = NewsScrollSpeed(), now: TimeInterval = 0
+            for frame in 0 ..< 72 {
+                let time = TimeInterval(frame) / 144
+                now = step > 0 ? (time / step).rounded(.down) * step : time
+                speed.sample(600 * CGFloat(time), at: now)
+            }
+            XCTAssertEqual(speed.hasMomentum(at: now), step == 0)
+            return speed.velocity(at: now)
+        }
+        XCTAssertEqual(speed(step: 0), 600, accuracy: 1)
+        XCTAssertEqual(speed(step: 0.015625), 267, accuracy: 1)
+    }
+
     func testARepublishWaitsForAFrameItsOwnCostAndTheSettling() {
         var pacing = NewsListPacing()
         XCTAssertEqual(pacing.republishDelay(at: 10), 1.0 / 60 - 10, accuracy: 1e-9)

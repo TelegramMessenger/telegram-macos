@@ -99,7 +99,7 @@ final class NewsFeedList {
     private lazy var teardownTimer = NewsDeadlineTimer { [weak self] in self?.tearDown() }
     private lazy var reliefTimer: NewsDeadlineTimer = NewsDeadlineTimer { [weak self] in
         guard let self else { return }
-        if let last = self.speed.sampledAt, ProcessInfo.processInfo.systemUptime - last < Self.reliefDelay {
+        if let last = self.speed.sampledAt, PlatformClock.now - last < Self.reliefDelay {
             self.reliefTimer.schedule(after: Self.reliefDelay)
             return
         }
@@ -172,7 +172,7 @@ final class NewsFeedList {
     var documentSize: NSSize { NSSize(width: frame.width, height: layout.totalHeight) }
     var count: Int { layout.items.count }
     private var listFrame: NewsListFrame { NewsListFrame(height: frame.height, topInset: insets.top, bottomInset: insets.bottom) }
-    private var currentVelocity: CGFloat { speed.velocity(at: ProcessInfo.processInfo.systemUptime) }
+    private var currentVelocity: CGFloat { speed.velocity(at: PlatformClock.now) }
 
     var frame: NSRect {
         var frame = surface.bounds
@@ -751,7 +751,7 @@ final class NewsFeedList {
     func merge(_ transition: NewsFeedUpdate, revealing revealed: AnyHashable? = nil) {
         if revealed == nil, !transition.changesRows, case .keep = transition.scroll { return }
         if revealed == nil, momentumMerges.holds(transition, moves: isMoving, touches: layout.touches(transition, shown: visibleRows())) {
-            momentumMerges.add(transition, at: ProcessInfo.processInfo.systemUptime)
+            momentumMerges.add(transition, at: PlatformClock.now)
             NewsFeedTrace.log("\(scrollId) merge waits for the scroll to settle, \(momentumMerges.count) waiting")
             momentumTimer.scheduleIfIdle(after: 0.1)
             return
@@ -774,14 +774,14 @@ final class NewsFeedList {
     }
 
     private var isMoving: Bool {
-        if speed.hasMomentum(at: ProcessInfo.processInfo.systemUptime) || isTouchedRecently { return true }
+        if speed.hasMomentum(at: PlatformClock.now) || isTouchedRecently { return true }
         guard let view, let scroll = feedScroll else { return false }
         return view.isGliding(scroll)
     }
 
     private var isTouchedRecently: Bool {
         guard let view, let scroll = feedScroll, view.isScrollTouched(scroll) else { return false }
-        return momentumMerges.isTouched(scrolledAt: speed.sampledAt, at: ProcessInfo.processInfo.systemUptime)
+        return momentumMerges.isTouched(scrolledAt: speed.sampledAt, at: PlatformClock.now)
     }
 
     private func applyMomentumMerges() {
@@ -1133,7 +1133,7 @@ final class NewsFeedList {
         }
         if sampling {
             let offset = documentOffset.y
-            if absorbsScrollShift { speed.shift(by: offset - lastOffset) } else { speed.sample(offset, at: ProcessInfo.processInfo.systemUptime) }
+            if absorbsScrollShift { speed.shift(by: offset - lastOffset) } else { speed.sample(offset, at: PlatformClock.now) }
         }
         if isHoldingWork {
             syncOffsetsIfNeeded()

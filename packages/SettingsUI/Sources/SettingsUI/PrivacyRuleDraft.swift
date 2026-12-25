@@ -108,7 +108,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary {
     public func attach(_ screen: LoomScreenController) { _ = screen.hostObject("profile.media") { media } }
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") else { return nil }
+        guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") ?? PrivacyRuleInput(arguments) else { return nil }
         let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let media = ProfileMedia(context: context)
         let kind = input.kind

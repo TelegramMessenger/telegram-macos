@@ -1,5 +1,9 @@
 # Contributing
 
+> **From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else becomes a draft until after the launch**: https://github.com/TelegramMessenger/telegram-macos/issues/1244
+>
+> **From 25 December 2026, 15:00 UTC, new code is written for the Mac, Linux and Windows at once.** One implementation holds the logic, and each system adds only the smallest step it needs. A request that adds something new for one system and leaves the others for later isn't taken, unless the thing exists only on that system, such as the Windows registry or a Linux desktop portal. Describe the architecture in the request: the shared part, the step for each system, and the existing code it extends or replaces.
+
 Every pull request must use the [pull request template](.github/pull_request_template.md) and include the following information. Complete every section before requesting review.
 
 **One open pull request per person in this repository**, also while it waits for our review (since 24 December 2026). Open the next one when it is merged or closed. Requests that were already open that day stay. Put small fixes that belong together into one request.
@@ -23,6 +27,15 @@ Describe the main change and the behavior it adds, fixes, or improves. Keep each
 ## Reason
 
 Explain why the change was made: the problem it solves or the need it addresses. Link a related issue if one exists.
+
+## Architecture
+
+New code works on the Mac, Linux and Windows from its first request. A few lines are enough:
+
+- **Shared part:** which file or type holds the logic, and which existing one does it extend or replace?
+- **Platform step:** what is left for each system, and why can't it be shared?
+- **Other systems:** how does it work on each of them? If it is for one system only, say what exists only there.
+- **Run on:** which systems you ran it on. If you have no machine for one of them, write the code for it anyway and say that it wasn't run; we test it.
 
 ## Screenshot/video result (before/after)
 

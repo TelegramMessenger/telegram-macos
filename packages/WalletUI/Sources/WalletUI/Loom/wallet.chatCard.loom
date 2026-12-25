@@ -1,3 +1,4 @@
+import g3d
 import motion
 import "./wallet.gram-format.loom"
 import "./wallet.chatCard.text.loom"
@@ -18,9 +19,8 @@ state awaiting = false
 state covered = false
 state sending = false
 state completes = false
-state diamondSpins = [0, 0]
-state diamondPushes = [0, 0]
-state diamondGeneration = 0
+state gem = gemRest()
+state gemLanding = nil
 state pending = false
 state turn = 0
 state turnMotion = nil
@@ -59,7 +59,10 @@ on resize(width, height, backingScale) {
     size = [width, height]
     scale = backingScale
 }
-on cover(isCovered) { covered = isCovered }
+on cover(isCovered) {
+    covered = isCovered
+    if isCovered { gem = gemDrop(gem) }
+}
 on amount(nanograms, decimalSeparator, groupingSeparator) {
     formatted = gramAmount(nanograms, decimalSeparator, groupingSeparator, 3)
     decimal = decimalSeparator
@@ -172,20 +175,31 @@ func stopMotion() {
     turnMotion = nil
 }
 
-on diamondMotion(rotation, time, energy) {
-    if rotation == nil || reduceMotion || awaiting { stopMotion() } else { motionStep(rotation, time, energy ?? 0, energy != nil) }
+on tick(dt) {
+    gem = gemTick(gem, gemFacts(), g3d.time(), dt)
+    emit("diamondMotion", gem.m.yaw, gem.m.time, gem.transfer == nil ? nil : gemTransferPose(gem.transfer, gem.m.time).energy)
 }
-on expanded(isExpanded) {
-    if isExpanded {
-        if turnAnimation != nil { turnAnimation = ["duration": 0.22, "turns": 0, "start": nil] }
-        turnMotion = nil
-    }
+on diamondMotion(rotation, time, energy) {
+    if reduceMotion || awaiting { stopMotion() } else { motionStep(rotation, time, energy ?? 0, energy != nil) }
+}
+func holdGem() {
+    gemLanding.cancel()
+    if arrival >= 0 { emit("arrivalInterrupted") }
+    gem = gemHold(gem, gemFacts())
+    if turnAnimation != nil { turnAnimation = ["duration": 0.22, "turns": 0, "start": nil] }
+    turnMotion = nil
+}
+func releaseGem(side) {
+    let power = gemStrength(gem, gemFacts())
+    gem = gemRelease(gem, gemFacts(), side)
+    if power > 0 { gemLanding = after(0.2) { if !gem.held && gemFacts().interactive && gemFacts().rendering { emit("diamondLanding", power) } } }
 }
 on transferState(isSending, isPending, animateCompletion) {
     sending = isSending
     completes = animateCompletion
     pending = isPending
     turnAnimation = isSending ? nil : ["duration": animateCompletion ? 1.8 : 0.22, "turns": animateCompletion ? 2 : 0, "start": nil]
+    syncGem()
 }
 on resetTransfer() {
     stopMotion()
@@ -194,6 +208,7 @@ on resetTransfer() {
     pending = false
     turn = 0
     awaiting = false
+    syncGem()
 }
 on awaitFlight(value, animated) {
     if awaiting != value {
@@ -203,12 +218,15 @@ on awaitFlight(value, animated) {
             awaiting = value
         }
         stopMotion()
+        if value { gem = gemDrop(gem) }
+        syncGem()
     }
 }
-on replaceDiamond() {
-    diamondGeneration = diamondGeneration + 1
+on diamondArrived(flown) {
+    emit("awaitFlight", false, false)
+    emit("transferState", true, pending, false)
+    gem = gemSpin(gemHandedOver(gem, flown), gemFacts(), 4.5, 0.7)
 }
-on diamondArrived() { diamondSpins = cardDiamondKick(diamondSpins, 4.5) }
 on setShimmer(visible, repeating, animated) {
     if arrival < 0 {
         if visible {
@@ -217,7 +235,7 @@ on setShimmer(visible, repeating, animated) {
                 shimmerRun += 1
                 shimmerEnd.cancel()
                 if !repeating {
-                    after(0.18) { if shimmer == "once" { diamondPushes = cardDiamondKick(diamondPushes, 1.5) } }
+                    after(0.18) { if shimmer == "once" { gem = gemPush(gem, gemFacts(), 1.5) } }
                     shimmerEnd = after(0.15 + shimmerDuration) { if shimmer == "once" { shimmer = "none"; hiding = false; emit("shimmerEnded") } }
                 }
             }
@@ -253,6 +271,7 @@ on arrive(t) {
     }
     beginArrival()
     arrival = max(0, t)
+    gem = gemReceiving(gem, gemFacts(), arrival, landingTime)
     if arrival >= landing && !arrivalLanded {
         arrivalLanded = true
         turnAnimation = ["duration": 1.8, "turns": 2, "start": nil]
@@ -260,6 +279,7 @@ on arrive(t) {
 }
 on arrived() {
     if arrival >= 0 {
+        gem = gemReceived(gem, arrival, landingTime)
         arrival = -1
         arrivalSets = nil
         arrivalLanded = false
@@ -321,9 +341,11 @@ component AddressText(m, tint) {
 
 component Texts(m) {
     ZStack(alignment: .topLeading) {
-        WalletChatCardAmount(integral: integral(), fractional: fractional(), unit: unit(), smooth: scale == 1)
-            .frame(width: m.amount.width, height: m.amount.height, alignment: .topLeading)
-            .offset(x: centered(m.amount), y: 62).geometry($amountBox).id("amount")
+        ZStack(alignment: .topLeading) {
+            WalletChatCardAmount(integral: integral(), fractional: fractional(), unit: unit(), smooth: scale == 1)
+                .frame(width: m.amount.width, height: m.amount.height, alignment: .topLeading)
+                .offset(x: centered(m.amount), y: 62).geometry($amountBox).id("amount")
+        }.frame(width: width(), height: height(), alignment: .topLeading).id("gramDiamondLens")
         CardText(text: upper(name), size: 12, style: "mono", ink: "#0BDBFF", smooth: scale == 1).lineLimit(1).pixelSnap(false)
             .frame(width: m.name.width, height: m.name.height, alignment: .topLeading)
             .offset(x: centered(m.name), y: 97).id("name")
@@ -352,30 +374,37 @@ component Arrival(m) {
     }.frame(width: width(), height: height(), alignment: .topLeading).id("arrival")
 }
 
-func diamondState() = cardDiamondState(["side": iconSide(), "width": diamondWidth, "appearance": "cool", "rendering": !awaiting && !covered, "interactive": !sending && !awaiting, "spin": diamondSpins, "push": diamondPushes, "sending": sending && !awaiting, "completes": completes && !awaiting])
+func gemFacts() = ["look": cardGem, "still": reduceMotion, "rendering": !awaiting && !covered, "interactive": !sending && !awaiting, "side": iconSide(), "reach": gemCanvas, "width": diamondWidth, "leftInset": 0, "tint": [0, 0, 0, 0]]
+func syncGem() { gem = gemSending(gem, gemFacts(), sending && !awaiting, completes && !awaiting) }
+func gemLeft() = px((width() - iconSide()) / 2)
+
+component GemTouch() {
+    HitArea(width: iconSide(), height: iconSide()).offset(x: gemLeft(), y: 3).pressOpacity(1).accessibility(role: "none")
+        .onPress { if pressed { holdGem() } else { releaseGem(x < iconSide() / 2 ? -1 : 1) } }
+        .onDrag { gem = gemDrag(gem, gemFacts(), dx, dy, vx) }.dragThreshold(0).id("gem")
+}
 
 component Card(m) {
-WalletCardFrame(width: width(), height: height(), radius: 20) {
-    ColorFill(color: "#0088FF") {}.frame(width: width(), height: height())
-    WalletCardSheen().frame(width: 380, height: 295).pixelSnap(false)
-        .rotation(turn * 180 / pi).offset(x: width() / 2 - 190, y: height() / 2 - 147.5)
-    Texts(m: m)
-    if arrival >= 0 {
-        Arrival(m: m)
-    } else if shimmer != "none" {
-        Shimmer(m: m)
-    }
     ZStack(alignment: .topLeading) {
-        for generation in [diamondGeneration] key generation {
-            if diamond {
-                CardDiamond(state: diamondState(), width: iconSide(), height: iconSide(), behind: ["amount"])
-                    .opacity(awaiting ? 0 : 1).id("diamond-\(generation)")
-            } else {
-                Media("walletGramDiamond", state: ["loops": sending]).frame(width: iconSide(), height: iconSide()).accessibility(role: "none").id("gram_animation")
+        WalletCardFrame(width: width(), height: height(), radius: 20) {
+            ColorFill(color: "#0088FF") {}.frame(width: width(), height: height())
+            WalletCardSheen().frame(width: 380, height: 295).pixelSnap(false)
+                .rotation(turn * 180 / pi).offset(x: width() / 2 - 190, y: height() / 2 - 147.5)
+            Texts(m: m)
+            if arrival >= 0 {
+                Arrival(m: m)
+            } else if shimmer != "none" {
+                Shimmer(m: m)
             }
+            ZStack(alignment: .topLeading) {
+                if !diamond { Media("walletGramDiamond", state: ["loops": sending]).accessibility(role: "none").frame(width: iconSide(), height: iconSide()).id("gram_animation") }
+            }.frame(width: iconSide(), height: iconSide()).offset(x: gemLeft(), y: diamond ? 3 : 14).id("chat_diamond")
         }
-    }.offset(x: px((width() - iconSide()) / 2), y: diamond ? 3 : 14).id("chat_diamond")
-}
+        if diamond {
+            CardGem(g: gem, f: gemFacts(), x: gemLeft() + iconSide() / 2, y: 3 + iconSide() / 2, behind: [0, 0, width(), height()], follows: turnAnimation != nil)
+            if gemFacts().interactive { GemTouch() }
+        }
+    }.frame(width: width(), height: height(), alignment: .topLeading)
 }
 
 Card(m: textSizes())

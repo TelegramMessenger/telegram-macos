@@ -1,12 +1,13 @@
-#if DEBUG
+#if DEBUG || SAMPLE_ACCOUNT
 import Foundation
 import InAppSettings
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 public enum OfflineAccountSeed {
-    private static var started = false
+    private static var started: String?
     private static let disposable = MetaDisposable()
 
     static let selfId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_001))
@@ -14,9 +15,9 @@ public enum OfflineAccountSeed {
     static let secondFriendId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
     static let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_100))
 
-    public static func run(_ fixtures: String, account: UnauthorizedAccount, accountManager: AccountManager<TelegramAccountManagerTypes>, folder: String?, pixelSize: @escaping (String) -> PixelDimensions? = { _ in nil }) {
-        guard !started else { return }
-        started = true
+    public static func run(_ fixtures: String, account: UnauthorizedAccount, accounts: OpenAccounts, accountManager: AccountManager<TelegramAccountManagerTypes>, folder: String?, pixelSize: @escaping (String) -> PixelDimensions? = { _ in nil }) {
+        guard started != fixtures else { return }
+        started = fixtures
         let deadProxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
         let proxy = updateProxySettingsInteractively(accountManager: accountManager, { _ in
             return ProxySettings(enabled: true, servers: [deadProxy], activeServer: deadProxy, useForCalls: false)
@@ -39,7 +40,15 @@ public enum OfflineAccountSeed {
         }
         disposable.set((proxy |> map { _ in } |> then(.complete() |> delay(1.5, queue: .mainQueue())) |> then(seed) |> then(populate) |> then(switchAccount)).start(completed: {
             NSLog("OfflineAccountSeed: switched to the offline account")
+            if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_ONLINE"] == "1" { disposable.set(stayOnline(accounts).start()) }
         }))
+    }
+
+    private static func stayOnline(_ accounts: OpenAccounts) -> Signal<Void, NoError> {
+        accounts.states |> mapToSignal { state in
+            guard let network = state.primary?.network else { return .complete() }
+            return network.connectionStatus |> deliverOnMainQueue |> filter { $0 != .online(proxyAddress: nil) } |> map { _ in Queue.mainQueue().after(0.1) { network.mockConnectionStatus = .online(proxyAddress: nil) } }
+        }
     }
 
     private struct Item {
@@ -81,6 +90,12 @@ public enum OfflineAccountSeed {
             var config = AppConfiguration.defaultValue
             config.data = .dictionary(["wallet_available": .bool(true), "news_feed": .string("enabled")])
             transaction.updatePreferencesEntry(key: PreferencesKeys.appConfiguration) { _ in PreferencesEntry(config) }
+            let folders = [(2, "People", ChatListFilterPeerCategories.nonContacts), (3, "Groups", .groups)].map { id, title, kind in
+                ChatListFilter.filter(id: Int32(id), title: ChatFolderTitle(text: title, entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(
+                    isShared: false, hasSharedLinks: false, categories: kind, excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
+            }
+            transaction.updatePreferencesEntry(key: PreferencesKeys.chatListFilters) { _ in PreferencesEntry(["filters": [.allChats] + folders]) }
+            transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.chatListSettings) { _ in PreferencesEntry(ChatListFoldersSettings(sidebar: true, interacted: true)) }
         }
         transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
         transaction.updatePeerChatListInclusion(friendId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
@@ -148,6 +163,21 @@ public enum OfflineAccountSeed {
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STORIES"] == "1" {
             populateStoryChats(transaction: transaction, timestamp: now)
         }
+        if let chats = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_CHATS"].flatMap(Int.init) { populateLongList(chats, transaction: transaction, timestamp: now - 3600) }
+    }
+
+    private static func populateLongList(_ count: Int, transaction: Transaction, timestamp: Int32) {
+        let words = "The samples are ready and the rig works again, so come over when you have a minute and bring the notes from last week".split(separator: " ")
+        let peers = (0 ..< count).map { user(PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_780_000 + Int64($0))), String(words[$0 % 23]).capitalized, "Number \($0)") }
+        func line(_ index: Int, from author: PeerId, in chat: PeerId, id: Int, date: Int) -> StoreMessage {
+            StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: Int32(id)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp - Int32(date), flags: author == selfId ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: words.prefix(3 + index * 7 % 21).joined(separator: " "), attributes: [], media: [])
+        }
+        transaction.updatePeersInternal(peers, update: { _, updated in updated })
+        peers.forEach { transaction.updatePeerChatListInclusion($0.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil)) }
+        defer { peers.forEach { transaction.closeHistoryRange(peerId: $0.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max) } }
+        _ = transaction.addMessages(peers.enumerated().map { line($0, from: $1.id, in: $1.id, id: 1, date: $0 * 60) }, location: .UpperHistoryBlock)
+        guard let long = peers.first else { return }
+        _ = transaction.addMessages((2 ... 1000).map { line($0, from: $0 % 3 == 0 ? selfId : long.id, in: long.id, id: $0, date: (1000 - $0) * 30) }, location: .UpperHistoryBlock)
     }
 
     private static func populateGroup(transaction: Transaction, timestamp: Int32) {

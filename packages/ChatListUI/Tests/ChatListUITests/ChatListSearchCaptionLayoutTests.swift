@@ -32,11 +32,11 @@ final class SearchCaptionTestContext: AccountContextProtocol, SharedAccountConte
     init(peerId: PeerId) { self.fixturePeerId = peerId }
     var peerId: PeerId { fixturePeerId }; var appConfiguration: AppConfiguration { .defaultValue }; var layout: SplitViewState { .single }; var baseSettings: BaseApplicationSettings { .defaultSettings }
     var account: Account { fatalError() }; var hostWindow: PlatformWindow { fatalError() }; var engine: TelegramEngine { fatalError() }; var myPeer: Peer? { fatalError() }
-    var isPremium: Bool { fatalError() }; var isSupport: Bool { fatalError() }; var isExternal: Bool { fatalError() }; var timeDifference: TimeInterval { fatalError() }
+    var isPremium: Bool { fatalError() }; var isSupport: Bool { fatalError() }; var isExternal: Bool { fatalError() }; var timeDifference: TimeInterval { 0 }
     var limitConfiguration: LimitsConfiguration { fatalError() }; var peerNameColors: PeerNameColors { fatalError() }; var meUrlPrefix: String { fatalError() }
     var meUrlDisplayPrefix: String { fatalError() }; var meUrlHost: String { fatalError() }; var timestamp: Int32 { fatalError() }; var contentSettings: ContentSettings { fatalError() }
     var isCurrent: Bool { fatalError() }; var recentlyUserPeerIds: Signal<[PeerId], NoError> { fatalError() }; var cancelGlobalSearch: ValuePromise<Bool> { fatalError() }
-    var bindings: AccountContextBindings { fatalError() }; var isFrozen: Bool { fatalError() }; var cloudThemeList: Signal<[TelegramTheme], NoError> { fatalError() }; var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
+    var bindings: AccountContextBindings { fatalError() }; var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { fatalError() }; var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
     var premiumLimits: PremiumLimitConfig { fatalError() }; var premiumOrder: PremiumPromoOrder { fatalError() }; var globalPeerHandler: Promise<ChatLocation?> { fatalError() }
     var globalForumId: ValuePromise<PeerId?> { fatalError() }; var globalLocationId: ChatLocation? { fatalError() }; var autoplayMedia: AutoplayMediaPreferences { fatalError() }
     var layoutValue: Signal<SplitViewState, NoError> { fatalError() }; var isInGlobalSearch: Bool { get { fatalError() } set { fatalError() } }; var stickerSettings: StickerSettings { fatalError() }

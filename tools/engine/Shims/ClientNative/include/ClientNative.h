@@ -23,6 +23,7 @@ bool pc_pbkdf2_sha512(const uint8_t *_Nonnull password, size_t password_length, 
 bool pc_aes_gcm_seal(const uint8_t *_Nonnull key, size_t key_length, const uint8_t *_Nonnull nonce, size_t nonce_length, const uint8_t *_Nonnull context, size_t context_length, uint8_t *_Nonnull data, size_t count, uint8_t *_Nonnull tag);
 bool pc_aes_gcm_open(const uint8_t *_Nonnull key, size_t key_length, const uint8_t *_Nonnull nonce, size_t nonce_length, const uint8_t *_Nonnull context, size_t context_length, uint8_t *_Nonnull data, size_t count, const uint8_t *_Nonnull tag);
 bool pc_hkdf_sha256(const uint8_t *_Nonnull key, size_t key_length, const uint8_t *_Nonnull salt, size_t salt_length, const uint8_t *_Nonnull info, size_t info_length, uint8_t *_Nonnull out, size_t count);
+bool pc_argon2id(const uint8_t *_Nonnull password, size_t password_length, const uint8_t *_Nonnull salt, size_t salt_length, uint32_t memory, uint32_t passes, uint32_t lanes, uint8_t *_Nonnull out, size_t count);
 void pc_wipe(uint8_t *_Nonnull data, size_t count);
 ptrdiff_t pc_big_combine(int32_t operation, const uint8_t *_Nonnull a, size_t a_length, const uint8_t *_Nonnull b, size_t b_length, const uint8_t *_Nullable modulus, size_t modulus_length, uint8_t *_Nonnull out, size_t capacity);
 bool pc_big_is_safe_prime(const uint8_t *_Nonnull data, size_t count);

@@ -1,3 +1,4 @@
+import AppWiring
 import ImageDecodeXPC
 import Cocoa
 import LoomAppKit; import Colors
@@ -366,7 +367,7 @@ private func localAgentGlobalSearch(_ context: AccountContext, _ query: String) 
 
 private func localAgentShowFolder(_ context: AccountContext, _ id: Int32?) {
     context.cancelGlobalSearch.set(true)
-    context.selectChatFilter(id)
+    context.mainShell?.selectChatFilter(id)
     focusAgentWindow(context)
 }
 
@@ -1150,12 +1151,13 @@ func activateAIAssistant(context: AccountContext) {
                 AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: own.id)
                 return
             }
+            guard let receiver = AIAssistantChats.receiver(of: chat) else { return }
             guard let key, key.account != context.peerId.toInt64() else {
-                AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: key?.conversation ?? AIAssistantConversation.mainId)
+                AIAssistantChats.shared(context: context).receive(text, widget: widget, file: file, conversation: receiver)
                 return
             }
             deliverToActiveAccount(context, accountPeerId: key.account) { id, account in
-                AIAssistantChatContents.deliver(text, widget: widget, file: file, account: id, peer: key.account, basePath: account.basePath, conversation: key.conversation)
+                AIAssistantChatContents.deliver(text, widget: widget, file: file, account: id, peer: key.account, basePath: account.basePath, conversation: receiver)
             }
         }
     }
@@ -1185,19 +1187,20 @@ func activateAIAssistant(context: AccountContext) {
     }
     LocalAgentActionService.shared.onGoalProgress = { [weak context] params in
         routeConversation(context, chat: params["chat"] as? String) { context, key in
-            guard let key, key.account == context.peerId.toInt64() else { return }
-            AIAssistantChats.shared(context: context).goalProgress(params, conversation: key.conversation)
+            guard let key, key.account == context.peerId.toInt64(), let receiver = AIAssistantChats.receiver(of: params["chat"] as? String, isProgress: true) else { return }
+            AIAssistantChats.shared(context: context).goalProgress(params, conversation: receiver)
         }
     }
     LocalAgentActionService.shared.onTaskProgress = { [weak context] params in
         routeConversation(context, chat: params["chat"] as? String) { context, key in
+            guard let receiver = AIAssistantChats.receiver(of: params["chat"] as? String, isProgress: true) else { return }
             if let key, key.account != context.peerId.toInt64() {
                 if let owner = agentBackgroundContexts[key.account] {
-                    AIAssistantChats.taskProgress(params, account: owner.account.id, conversation: key.conversation)
+                    AIAssistantChats.taskProgress(params, account: owner.account.id, conversation: receiver)
                 }
                 return
             }
-            AIAssistantChats.shared(context: context).taskProgress(params, conversation: key?.conversation ?? AIAssistantConversation.mainId)
+            AIAssistantChats.shared(context: context).taskProgress(params, conversation: receiver)
         }
     }
     TeleharnessUpdater.shared.watch(context: context)
@@ -1819,15 +1822,7 @@ private func aiAssistantModalTarget(_ _: any AccountContextProtocol, _ window: P
 func installAIAssistantHooks() {
     let service = AIAssistantService.shared
     DictatorReleaseLink.open = { context, link in
-        guard let context = context as? AccountContext else { return }
-        execute(inapp: inApp(for: link.nsstring, context: context, openInfo: { peerId, toChat, messageId, initialAction in
-            if toChat || messageId != nil || initialAction != nil {
-                context.openChat(.peer(peerId), focus: .init(messageId: messageId), action: initialAction)
-            } else {
-                PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId)
-            }
-            context.window.makeKeyAndOrderFront(nil)
-        }))
+        (context as? AccountContext)?.openLink(link, focuses: true)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { _ = LocalAgentLanguages.keyboardLanguages() }
     AIAssistantChats.pickEmoji = { context, view, select in
@@ -1936,7 +1931,7 @@ func installAIAssistantHooks() {
     }
     AIAssistantChats.notify = { context, conversation, title, body in
         guard UNUserNotifications.current != nil, ApiEnvironment.legacyContainerURL?.path != nil else { return }
-        let isLocked = appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked ?? true
+        let isLocked = appDelegate?.lock?.state.isLocked ?? true
         UNUserNotifications.current?.add(PlatformNotificationRequest(identifier: "ai-assistant-\(context.account.id.int64)-\(conversation)", title: isLocked ? appName : title,
                                                                      body: isLocked ? L.notification.lockedPreview : body, soundName: PlatformNotificationRequest.defaultSoundName,
                                                                      userInfo: ["accountId": context.account.id.int64, "ai.conversation": Int(conversation)]))
@@ -1955,7 +1950,7 @@ func installAIAssistantHooks() {
         return markdownInstantPage(context: context, text: text, documentURL: documentURL, link: AIAssistantMarkdown.pageLink)
     }
     AIAssistantChats.updateSidebar = { _, animated in
-        appDelegate?.enumerateApplicationContexts { $0.updateEntertainmentSidebar(animated: animated) }
+        appDelegate?.enumerateApplicationContexts { $0.panes.updateTrailing(animated: animated) }
     }
     func whenAssistantEnabled<T, R: Equatable>(_ context: any AccountContextProtocol, _ source: @escaping (AIAssistantChats) -> Signal<T, NoError>, empty: R, transform: @escaping (T) -> R) -> Signal<R, NoError> {
         (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> mapToSignal { _ in

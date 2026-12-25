@@ -51,7 +51,7 @@ if target == "Crashing":
 
 class ScriptTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(prefix="пакеты-")
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
         for name in ["First", "Second", "Broken", "Crashing"]:
@@ -68,14 +68,14 @@ class ScriptTests(unittest.TestCase):
             self.swift.chmod(0o755)
             self.prefix = str(self.swift)
         self.record("First", "Second")
-        for patch in [mock.patch.object(tool, "ROOT", self.root), mock.patch.dict(tool.os.environ)]:
+        for patch in [mock.patch.object(tool, "ROOT", self.root), mock.patch.object(tool.os, "environ", tool.os.environ.copy())]:
             patch.start()
             self.addCleanup(patch.stop)
         tool.os.environ.pop("GITHUB_STEP_SUMMARY", None)
         tool.os.environ.pop("TELEGRAM_ENGINE", None)
 
-    def record(self, *names, engine=()):
-        (self.root / tool.LIST).write_text(json.dumps({"packages": names, "engine": engine, "blocked": {"Camera": "needs a camera"}}))
+    def record(self, *names, engine=(), only={}):
+        (self.root / tool.LIST).write_text(json.dumps({"packages": names, "engine": engine, "only": only, "blocked": {"Camera": "needs a camera"}}))
 
     def run_tool(self, *arguments):
         output = io.StringIO()
@@ -89,7 +89,7 @@ class ScriptTests(unittest.TestCase):
     def test_builds_every_listed_package_through_the_prefix(self):
         code, output = self.run_tool()
         self.assertEqual(code, 0)
-        calls = (self.root / "calls").read_text().splitlines()
+        calls = (self.root / "calls").read_text(encoding="utf-8").splitlines()
         self.assertEqual([call.split(" --scratch-path")[0] for call in calls], [f"build --package-path {self.root / 'packages' / name}" for name in ["First", "Second"]])
         self.assertIn("2 of 2 packages build whole.", output)
         self.assertIn("- Camera: needs a camera", output)
@@ -115,6 +115,18 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn("SKIPPED", output)
         self.assertIn("2 of 2 packages build whole.", output)
 
+    def test_a_package_of_one_system_is_built_only_there(self):
+        self.record("Broken", "First", engine=["Second"], only={"Broken": "linux", "Second": "windows"})
+        tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
+        for platform, result, built, skipped in [("linux", 1, "First", "Second"), ("windows", 0, "Second", "Broken")]:
+            with mock.patch.object(tool, "PLATFORM", platform):
+                code, output = self.run_tool()
+                self.assertEqual(code, result)
+                self.assertRegex(output, rf"\| {built} \| \d+ \| built \|")
+                self.assertNotIn(f"Building {skipped}", output)
+                self.assertRegex(output, rf"Not made for {platform.capitalize()}, not built:\n\n- {skipped}\n")
+                self.assertEqual(self.run_tool("First")[0], 0)
+
     def test_a_failure_doesnt_hide_the_packages_after_it(self):
         self.record("Broken", "First")
         code, output = self.run_tool()
@@ -128,7 +140,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("crashed with exit code 139; building Crashing once more", output)
         self.assertIn("Failed: Broken.", output)
-        self.assertEqual(len((self.root / "calls").read_text().splitlines()), 3)
+        self.assertEqual(len((self.root / "calls").read_text(encoding="utf-8").splitlines()), 3)
 
     def test_a_named_package_can_be_tried_before_it_is_listed(self):
         self.assertEqual(self.run_tool("Broken")[0], 1)
@@ -157,11 +169,13 @@ class ScriptTests(unittest.TestCase):
 
 class ListTests(unittest.TestCase):
     def test_listed_packages_exist_and_ci_runs_for_each(self):
-        listed = json.loads((tool.ROOT / tool.LIST).read_text())
+        listed = json.loads((tool.ROOT / tool.LIST).read_text(encoding="utf-8"))
         names = listed["packages"]
         self.assertGreaterEqual(len(names), 15)
         self.assertEqual(names, sorted(set(names), key=str.lower))
         self.assertEqual(listed["engine"], sorted(listed["engine"], key=str.lower))
+        self.assertLessEqual(set(listed["only"]), set(tool.whole(listed)))
+        self.assertLessEqual(set(listed["only"].values()), {"linux", "windows"})
         every = [*tool.whole(listed), *listed["blocked"]]
         self.assertEqual(len(every), len(set(every)))
         for name in every:

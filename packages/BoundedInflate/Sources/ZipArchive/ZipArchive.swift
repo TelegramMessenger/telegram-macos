@@ -13,7 +13,7 @@ public enum ZipArchive {
 
     @discardableResult
     public static func write(_ paths: [URL], to destination: URL, progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }) throws -> Bool {
-        let files = ZipSource.files(in: paths)
+        guard let files = try ZipSource.files(in: paths, isCancelled: isCancelled) else { return false }
         var total = 0.0
         for file in files {
             guard !isCancelled() else { return false }
@@ -50,41 +50,73 @@ public enum ZipArchive {
 }
 
 struct ZipSource {
+    private static let systemFolders: Set = ["lost+found", ".Trashes", ".Spotlight-V100", ".fseventsd", ".DocumentRevisions-V100", ".TemporaryItems", ".Trash"]
+    private static let windowsSystemFolders: Set = ["system volume information", "$recycle.bin"]
+
     let path: String
     let name: String
+    var isInSystemFolder = false
 
-    static func files(in paths: [URL]) -> [ZipSource] {
-        paths.flatMap { url in
-            isDirectory(url.path) ? contents(of: url) : [ZipSource(path: target(of: url), name: url.lastPathComponent)]
-        }
-    }
-
-    #if os(Windows)
-    private static func target(of url: URL) -> String { url.followingLinks.path }
-
-    private static func contents(of directory: URL, named folder: String? = nil) -> [ZipSource] {
-        let folder = folder ?? directory.lastPathComponent.filter { $0 != ":" }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return names.flatMap { name -> [ZipSource] in
-            let url = directory.appendingPathComponent(name), name = folder + "/" + name
-            guard !isLink(url.path) else { return [] }
-            return isDirectory(url.path) ? contents(of: url, named: name) : [ZipSource(path: url.path, name: name)]
-        }
-    }
-    #else
-    private static func target(of url: URL) -> String { url.resolvingSymlinksInPath().path }
-
-    private static func contents(of directory: URL) -> [ZipSource] {
+    static func files(in paths: [URL], isCancelled: () -> Bool = { false }, isVolumeRoot: (String) -> Bool = ZipSource.isVolumeRoot) throws -> [ZipSource]? {
         var files: [ZipSource] = []
-        let names = FileManager.default.enumerator(atPath: directory.path + "/.")
-        while let name = names?.nextObject() as? String {
-            let path = directory.appendingPathComponent(name).path
-            guard !isLink(path), !isDirectory(path) else { continue }
-            files.append(ZipSource(path: path, name: (directory.lastPathComponent as NSString).appendingPathComponent(name)))
+        for url in paths {
+            if isDirectory(url.path) {
+                guard let contents = try contents(of: url, isCancelled: isCancelled, isVolumeRoot: isVolumeRoot) else { return nil }
+                files += contents
+            } else {
+                files.append(ZipSource(path: target(of: url), name: url.lastPathComponent))
+            }
         }
         return files
     }
-    #endif
+
+    private static func target(of url: URL) -> String {
+        #if os(Windows)
+        return url.followingLinks.path
+        #else
+        return url.resolvingSymlinksInPath().path
+        #endif
+    }
+
+    private static func contents(of directory: URL, isCancelled: () -> Bool, isVolumeRoot: (String) -> Bool) throws -> [ZipSource]? {
+        #if os(Windows)
+        let name = directory.lastPathComponent.filter { $0 != ":" }
+        #else
+        let name = directory.lastPathComponent
+        #endif
+        var files: [ZipSource] = [], pending = try ZipSource(path: directory.path, name: name).entries(isVolumeRoot)
+        while let entry = pending.popLast() {
+            guard !isCancelled() else { return nil }
+            if isLink(entry.path) { continue }
+            if !isDirectory(entry.path) {
+                files.append(entry)
+            } else {
+                do { pending += try entry.entries(isVolumeRoot) } catch where entry.isInSystemFolder { continue }
+            }
+        }
+        return files
+    }
+
+    private func entries(_ isVolumeRoot: (String) -> Bool) throws -> [ZipSource] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { throw ZipError.zipFail }
+        let (path, name) = (path.hasSuffix("/") ? path : path + "/", name.hasSuffix("/") ? name : name + "/")
+        return names.reversed().map { entry in
+            let isTrash = entry.hasPrefix(".Trash-") && entry.count > 7 && entry.dropFirst(7).allSatisfy { ("0" ... "9").contains($0) }
+            let isSystem = isTrash || Self.systemFolders.contains(entry) || Self.windowsSystemFolders.contains(entry.lowercased())
+            return ZipSource(path: path + entry, name: name + entry, isInSystemFolder: isInSystemFolder || isSystem && isVolumeRoot(path))
+        }
+    }
+
+    static func isVolumeRoot(_ path: String) -> Bool {
+        #if os(Windows)
+        return path.count == 3 && path.dropFirst().first == ":"
+        #else
+        let manager = FileManager.default
+        guard let folder = try? manager.attributesOfItem(atPath: path + "/."), let parent = try? manager.attributesOfItem(atPath: path + "/.."),
+              let device = folder[.systemNumber] as? NSNumber, let parentDevice = parent[.systemNumber] as? NSNumber else { return false }
+        return device != parentDevice || folder[.systemFileNumber] as? NSNumber == parent[.systemFileNumber] as? NSNumber
+        #endif
+    }
 
     static func isLink(_ path: String) -> Bool {
         #if os(Windows)

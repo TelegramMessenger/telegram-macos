@@ -12,14 +12,6 @@ import ThemeInk
 
 public typealias TelegramIconsTheme = ThemeIconStore<LoomPixelImage>
 
-private func themeAssetImage(_ name: String) -> LoomImage? {
-    #if SHARE
-    return LoomImageNames.named(name)
-    #else
-    return TelegramVectorIcons.named(name)
-    #endif
-}
-
 private func generateAvatarStarBadge(color: PlatformColor, large: Bool = false) -> LoomPixelImage {
     let star = (large ? TelegramThemeHooks.shared.image(.iconStarCurrencyBigSize) : TelegramThemeHooks.shared.image(.iconStarCurrency)).precomposed()
     let outline = (large ? TelegramThemeHooks.shared.image(.iconStarOutlineBigSize) : TelegramThemeHooks.shared.image(.iconStarOutline)).precomposed()
@@ -222,25 +214,24 @@ private let themeIconRecipes: [IconRecipe] = {
             (.chatNavigationBack, .iconChatNavigationBack), (.chatSearchUp, .iconSearchArrow), (.chatSendMessage, .iconSendMessage), (.chatActiveReplyMarkup, .iconReplyMarkupButton),
             (.generalSelect, .iconUsernameAvailability), (.chatVoiceRecording, .iconRecordingVoice), (.chatVideoRecording, .iconRecordVideoMessage), (.chatAttachCamera, .iconAttachCamera),
             (.chatAttachLocation, .iconAttachLocation), (.stickersAddFeatured, .iconGroupInfoAddMember), (.peerMediaDownloadFileStart, .iconMediaDownload), (.calendarBack, .iconNavigationBack),
-            (.chatSearchCancel, .iconChatSearchCancel), (.callSettings, .iconCallDeviceSettings), (.chatActionInfo, .iconChatActionInfo), (.dismissPinned, .iconChatSearchCancel),
+            (.chatActionInfo, .iconChatActionInfo),
             (.stickerPackDelete, .iconMessageActionPanelDelete), (.modalShare, .iconShareStickerPack), (.modalClose, .iconChatSearchCancel), (.instantViewShare, .iconShareStickerPack),
             (.instantViewActions, .iconChatActions), (.instantViewActionsActive, .iconChatActionsActive), (.instantViewSafari, .iconInstantViewSafari), (.instantViewBack, .iconInstantViewBack),
-            (.generalCheck, .iconCheck), (.previewSenderDeleteFile, .iconPreviewSenderDelete), (.proxyDeleteListItem, .iconMessageActionPanelDelete), (.proxyInfoListItem, .iconDetailedInfo),
+            (.generalCheck, .iconCheck), (.proxyDeleteListItem, .iconMessageActionPanelDelete), (.proxyInfoListItem, .iconDetailedInfo),
             (.proxyConnectedListItem, .iconUsernameAvailability), (.locationMapLocated, .iconMapLocate), (.wallet_qr, .iconWalletQR), (.login_qr_cap, .iconLoginQRCap),
-            (.chat_filter_add, .iconFilterAdd), (.chat_filter_bots, .iconFilterBots), (.chat_filter_channels, .iconFilterChannels), (.chat_filter_custom, .iconFilterCustom),
-            (.chat_filter_groups, .iconFilterGroups), (.chat_filter_muted, .iconFilterMuted), (.chat_filter_private_chats, .iconFilterPrivateChats), (.chat_filter_unmuted, .iconFilterUnmuted),
-            (.chat_filter_unread, .iconFilterUnread), (.chat_filter_non_contacts, .iconFilterNonContacts), (.group_invite_via_link, .iconInviteViaLink), (.tab_contacts_active, .iconTabContacts),
-            (.tab_calls_active, .iconTabRecentCalls), (.tab_chats_active, .iconTabChatList), (.tab_settings_active, .iconTabSettings), (.chat_quiz_explanation, .iconQuizExplanation),
+            (.chat_filter_add, .iconFilterAdd),
+            (.group_invite_via_link, .iconInviteViaLink), (.tab_contacts_active, .iconTabContacts),
+            (.chat_quiz_explanation, .iconQuizExplanation),
             (.chat_goto_message, .iconChatGoMessage), (.chat_pinned_message, .iconChatPinnedMessage), (.appearanceAddPlatformTheme, .iconAppearanceAddTheme),
         ]),
         (.palette(\.grayIcon), false, [
-            (.dialogMuteImage, .iconDialogMute), (.chatChannelViewsOutBubble, .iconChannelViews), (.chatSearchUpDisabled, .iconSearchArrow), (.chatRecord, .iconRecordVoice),
+            (.dialogMuteImage, .iconDialogMute), (.chatChannelViewsOutBubble, .iconChannelViews), (.chatSearchUpDisabled, .iconSearchArrow),
             (.mediaEmptyShared, .iconEmptySharedMedia), (.mediaEmptyMusic, .iconEmptySharedMusic), (.mediaEmptyLinks, .iconEmptySharedLinks), (.mediaEmptyFiles, .iconEmptySharedFiles), (.stickersAddedFeatured, .iconUsernameAvailability),
             (.stickersRemove, .iconInlineResultCancel), (.emptySearch, .iconEmptySearchResults), (.calendarBackDisabled, .iconNavigationBack), (.newChatCamera, .iconAttachCamera),
             (.recentDismiss, .iconSearchRemoveRecent), (.groupStickerNotFound, .iconGroupStickerNotFound), (.successModalProgress, .iconProgressWindowCheck), (.proxyNextWaitingListItem, .iconUsernameAvailability),
             (.locationMapLocate, .iconMapLocate), (.disableEmojiPrediction, .iconCallWindowClose), (.wallpaper_color_close, .iconGradientClose), (.wallpaper_color_add, .iconGradientAdd),
-            (.tab_contacts, .iconTabContacts), (.tab_calls, .iconTabRecentCalls), (.tab_chats, .iconTabChatList), (.tab_settings, .iconTabSettings),
-            (.channel_info_promo, .iconChannelPromoInfo), (.premium_lock_gray, .iconPremiumLock), (.premium_boarding_feature_next, .premiumBoardingFeatureNext), (.premium_emoji_lock, .iconEmojiLock),
+            (.tab_contacts, .iconTabContacts),
+            (.channel_info_promo, .iconChannelPromoInfo), (.premium_lock_gray, .iconPremiumLock), (.premium_boarding_feature_next, .premiumBoardingFeatureNext),
             (.general_chevron_down, .iconHorizontalChevron), (.msg_emoji_activities, .msgEmojiActivities), (.msg_emoji_angry, .msgEmojiAngry), (.msg_emoji_bath, .msgEmojiBath),
             (.msg_emoji_busy, .msgEmojiBusy), (.msg_emoji_dislike, .msgEmojiDislike), (.msg_emoji_food, .msgEmojiFood), (.msg_emoji_haha, .msgEmojiHaha),
             (.msg_emoji_heart, .msgEmojiHeart), (.msg_emoji_hi2, .msgEmojiHi2), (.msg_emoji_home, .msgEmojiHome), (.msg_emoji_like, .msgEmojiLike),
@@ -253,22 +244,22 @@ private let themeIconRecipes: [IconRecipe] = {
             (.reactions_show_more, .iconReactionsShowMore),
             (.chatReadMarkOverlayBubble1, .iconMessageCheckMark1), (.chatReadMarkOverlayBubble2, .iconMessageCheckmark2), (.chatChannelViewsOverlayBubble, .iconChannelViews), (.callInlineDecline, .iconCallDeclineInline),
             (.callInlineMuted, .iconCallMuteInline), (.callInlineUnmuted, .iconCallUnmutedInline), (.chatOverlaySendRecording, .iconChatOverlayRecordingSend), (.searchSaved, .iconSearchSaved),
-            (.archivedChats, .iconArchiveAvatar), (.chatSwiping_delete, .iconChatSwipingDelete), (.chatSwiping_pin, .iconChatSwipingPin), (.galleryPrev, .iconGalleryPrev),
+            (.chatSwiping_delete, .iconChatSwipingDelete), (.galleryPrev, .iconGalleryPrev),
             (.galleryNext, .iconGalleryNext), (.galleryMore, .iconGalleryMore), (.galleryShare, .iconGalleryShare), (.galleryFastSave, .iconGalleryFastSave),
             (.galleryRotate, .iconGalleryRotate), (.galleryZoomIn, .iconGalleryZoomIn), (.galleryZoomOut, .iconGalleryZoomOut), (.videoPlayerPlay, .iconVideoPlayerPlay),
             (.videoPlayerPause, .iconVideoPlayerPause), (.videoPlayerEnterFullScreen, .iconVideoPlayerEnterFullScreen), (.videoPlayerExitFullScreen, .iconVideoPlayerExitFullScreen), (.videoPlayerPIPIn, .iconVideoPlayerPIPIN),
             (.videoPlayerPIPOut, .iconVideoPlayerPIPOUT), (.videoPlayerRewind15Forward, .iconVideoPlayerRewind15Forward), (.videoPlayerRewind15Backward, .iconVideoPlayerRewind15Backward), (.videoPlayerVolume, .iconVideoPlayerVolume),
             (.videoPlayerVolumeOff, .iconVideoPlayerVolumeOff), (.videoPlayerClose, .iconVideoPlayerClose), (.streamingVideoDownload, .iconStreamingDownload), (.videoCompactFetching, .iconVideoCompactFetching),
-            (.compactStreamingFetchingCancel, .iconCompactStreamingFetchingCancel), (.wallpaper_color_rotate, .iconGradientRotate), (.wallpaper_color_play, .iconChatMusicPlay), (.chat_filter_bots_avatar, .iconFilterBots),
+            (.compactStreamingFetchingCancel, .iconCompactStreamingFetchingCancel), (.chat_filter_bots_avatar, .iconFilterBots),
             (.chat_filter_channels_avatar, .iconFilterChannels), (.chat_filter_muted_avatar, .iconFilterMuted), (.chat_filter_private_chats_avatar, .iconFilterPrivateChats), (.chat_filter_read_avatar, .iconFilterRead),
             (.chat_filter_large_groups_avatar, .iconFilterLargeGroups), (.chat_filter_non_contacts_avatar, .iconFilterNonContacts), (.chat_filter_archive_avatar, .iconFilterArchive), (.chat_filter_new_chats, .iconFilterNewChats),
-            (.chat_filter_existing_chats, .iconFilterExistingChats), (.profile_edit_photo, .iconProfileEditPhoto), (.chat_pinned_message_overlay_bubble, .iconChatPinnedMessage), (.extend_content_lock, .iconPremiumLock),
+            (.chat_filter_existing_chats, .iconFilterExistingChats), (.profile_edit_photo, .iconProfileEditPhoto), (.chat_pinned_message_overlay_bubble, .iconChatPinnedMessage),
             (.chat_hidden_author, .iconAuthorHidden), (.chat_my_notes, .iconMyNotes), (.livePhotoBadge, .iconLivePhotoBadge), (.galleryLivePhotoPlay, .iconGalleryLivePhotoPlay),
             (.galleryLivePhotoPlaying, .iconGalleryLivePhotoPlaying),
         ]),
         (.palette(\.text), false, [
-            (.chatSearch, .iconSearchChatMessages), (.chatActions, .iconChatActionsActive), (.chatActionUrl, .iconInlineBotUrl), (.glass_close, .iconPipClose),
-            (.editor_draw, .iconEditorPaint), (.editor_delete, .iconEditorDelete), (.editor_crop, .iconEditorCrop), (.playlist_next, .iconPlayListNext),
+            (.chatSearch, .iconSearchChatMessages), (.chatActions, .iconChatActionsActive), (.glass_close, .iconPipClose),
+            (.playlist_next, .iconPlayListNext),
             (.playlist_order_normal, .iconPlayListOrder), (.playlist_repeat_none, .iconPlayListRepeat), (.empty_chat_system, .iconEmptyChatSystem), (.empty_chat_dark, .iconEmptyChatDark),
             (.empty_chat_light, .iconEmptyChatLight), (.empty_chat_stickers_none, .iconEmptyChatStickersNone), (.empty_chat_stickers_mysets, .iconEmptyChatStickersMySets), (.empty_chat_stickers_allsets, .iconEmptyChatStickersAllSets),
             (.widget_peers_favorite, .iconWidgetPeersFavorite), (.widget_peers_recent, .iconWidgetPeersRecent), (.widget_peers_both, .iconWidgetPeersBoth), (.chatlist_arrow, .iconChatListArrow),
@@ -281,7 +272,7 @@ private let themeIconRecipes: [IconRecipe] = {
         ]),
         (.palette(\.accent), false, [
             (.proxyEnable, .iconProxyEnable), (.proxyEnabled, .iconProxyEnabled), (.proxyState, .iconProxyState), (.chat_share_message, .iconChannelShare),
-            (.channel_comments_overlay, .iconChannelCommentsBubble), (.fast_copy_link, .iconFastCopyLink), (.chat_gigagroup_info, .iconGigagroupInfo), (.playlist_order_reversed, .iconPlayListOrder),
+            (.channel_comments_overlay, .iconChannelCommentsBubble), (.fast_copy_link, .iconFastCopyLink), (.playlist_order_reversed, .iconPlayListOrder),
             (.playlist_order_random, .iconPlayListRandom), (.playlist_repeat_circle, .iconPlayListRepeat), (.playlist_repeat_one, .iconPlayListRepeatOne), (.empty_chat_system_active, .iconEmptyChatSystem),
             (.empty_chat_dark_active, .iconEmptyChatDark), (.empty_chat_light_active, .iconEmptyChatLight), (.empty_chat_stickers_none_active, .iconEmptyChatStickersNone), (.empty_chat_stickers_mysets_active, .iconEmptyChatStickersMySets),
             (.empty_chat_stickers_allsets_active, .iconEmptyChatStickersAllSets), (.widget_peers_favorite_active, .iconWidgetPeersFavorite), (.widget_peers_recent_active, .iconWidgetPeersRecent), (.widget_peers_both_active, .iconWidgetPeersBoth),
@@ -293,20 +284,19 @@ private let themeIconRecipes: [IconRecipe] = {
         ]),
         (.none, true, [
             (.errorImage, .iconMessageSentFailed), (.errorImageSelected, .iconDialogSendingError), (.chatFileThumb, .iconMessageFile), (.peerInfoAdmins, .iconChatAdmins),
-            (.peerInfoRecentActions, .iconProfileRecentLog), (.peerInfoPermissions, .iconChatPermissions), (.peerInfoBanned, .iconChatBanned), (.peerInfoMembers, .iconChatMembers),
-            (.peerInfoStarsBalance, .iconPeerInfoStarsBalance), (.peerInfoBalance, .iconPeerInfoBalance), (.peerInfoTonBalance, .iconPeerInfoTonBalance), (.peerInfoBotUsername, .iconPeerInfoBotUsername),
-            (.profile_channel_type, .iconProfileChannelType), (.profile_group_type, .iconProfileGroupType), (.profile_group_topics, .iconProfileTopics),
-            (.profile_group_discussion, .iconProfileDiscussion), (.profile_reactions, .iconPeerInfoReactions), (.profile_channel_color, .iconPeerInfoChannel), (.profile_channel_stats, .iconProfileChannelStats),
-            (.profile_removed, .iconProfileRemoved), (.profile_links, .iconProfileLinks), (.installed_stickers_archive, .iconInstalledStickersArchive), (.installed_stickers_custom_emoji, .iconInstalledStickersCustomEmoji),
+            (.peerInfoRecentActions, .iconProfileRecentLog), (.peerInfoMembers, .iconChatMembers),
+            (.peerInfoStarsBalance, .iconPeerInfoStarsBalance), (.peerInfoBalance, .iconPeerInfoBalance), (.peerInfoTonBalance, .iconPeerInfoTonBalance),
+            (.profile_channel_stats, .iconProfileChannelStats),
+            (.profile_removed, .iconProfileRemoved), (.installed_stickers_archive, .iconInstalledStickersArchive), (.installed_stickers_custom_emoji, .iconInstalledStickersCustomEmoji),
             (.installed_stickers_dynamic_order, .iconInstalledStickersDynamicOrder), (.installed_stickers_loop, .iconInstalledStickersLoop), (.installed_stickers_suggest, .iconInstalledStickersSuggest), (.installed_stickers_trending, .iconInstalledStickersTrending),
         ]),
         (.palette(\.accent), true, [
-            (.secretImage, .iconSecretChatLock), (.profile_requests, .iconProfileRequests), (.notification_sound_add, .iconNotificationAdd), (.account_add_account, .iconAccountAddAccount),
-            (.account_set_status, .iconAccountSetStatus), (.account_change_status, .iconAccountChangeStatus), (.contact_set_photo, .iconPhotoCameraPlus), (.contact_suggest_photo, .iconPhotoCameraSuggest),
+            (.secretImage, .iconSecretChatLock), (.notification_sound_add, .iconNotificationAdd), (.account_add_account, .iconAccountAddAccount),
+            (.account_set_status, .iconAccountSetStatus), (.account_change_status, .iconAccountChangeStatus), (.contact_set_photo, .iconPhotoCameraPlus),
             (.account_settings_set_password, .iconSettingsAddPassword), (.select_peer_create_channel, .iconCreateChannel), (.select_peer_create_group, .iconCreateGroup), (.create_new_message_general, .iconNewMessage),
         ]),
         (.none, false, [
-            (.chatMapPin, .iconMapPinned), (.twoStepVerificationCreateIntro, .iconTwoStepVerificationCreate),
+            (.chatMapPin, .iconMapPinned),
             (.appUpdate, .iconAppUpdate), (.deletedAccount, .iconDeletedAccount), (.chat_list_thumb_play, .iconChatListThumbPlay), (.chat_replies_avatar, .iconRepliesChat),
             (.installed_stickers_reactions, .iconInstalledStickersReaction), (.premium_required_forward, .iconPremiumRequiredForward),
         ]),
@@ -321,7 +311,7 @@ private let themeIconRecipes: [IconRecipe] = {
         ]),
         (.fixed(PlatformColor(0xffffff)), false, [
             (.gallery_pip_close, .iconPipClose), (.gallery_pip_muted, .iconPipMuted), (.gallery_pip_unmuted, .iconPipUnmuted), (.gallery_pip_out, .iconPipOut),
-            (.gallery_pip_pause, .iconPipPause), (.gallery_pip_play, .iconPipPlay), (.premium_plus, .iconPremiumPlus),
+            (.gallery_pip_pause, .iconPipPause), (.gallery_pip_play, .iconPipPlay),
         ]),
         (.palette(\.underSelectedColor), false, [
             (.passcodeTouchId, .iconTouchId), (.passcodeLogin, .iconPasscodeLogin), (.chatOverlayVoiceRecording, .iconRecordingVoice), (.chatOverlayVideoRecording, .iconRecordVideoMessage),
@@ -355,7 +345,7 @@ private let themeIconRecipes: [IconRecipe] = {
             (.dialogMuteImageSelected, .iconDialogMute), (.chatlist_arrow_active, .iconChatListArrow), (.story_chatlist_reply_active, .iconStoryReply),
         ]),
         (.palette(\.redUI), false, [
-            (.chatDeleteMessagesActive, .iconMessageActionPanelDelete), (.settingsLogout, .iconSettingsLogout), (.reactions_badge, .iconReactionBadge),
+            (.chatDeleteMessagesActive, .iconMessageActionPanelDelete), (.reactions_badge, .iconReactionBadge),
         ]),
     ]
     for (tint, flipV, entries) in assetGroups {
@@ -384,23 +374,20 @@ private let themeIconRecipes: [IconRecipe] = {
         (.channel_info_promo_bubble_incoming, .iconChannelPromoInfo, .palette(\.grayTextBubble_incoming), false, false, 1.0), (.channel_info_promo_bubble_outgoing, .iconChannelPromoInfo, .palette(\.grayTextBubble_outgoing), false, false, 1.0),
         (.playlist_prev, .iconPlayListNext, .palette(\.text), false, true, 1.0), (.chat_search_next, .iconSearchArrow, .palette(\.text), true, false, 1.0),
         (.storage_media_play, .iconPipPlay, .palette(\.underSelectedColor), false, false, 0.6), (.chatInstantView, .iconChatIV, .palette(\.webPreviewActivity), false, false, 1.0),
-        (.chatInstantViewBubble_incoming, .iconChatIV, .palette(\.webPreviewActivityBubble_incoming), false, false, 1.0), (.chatInstantViewBubble_outgoing, .iconChatIV, .palette(\.webPreviewActivityBubble_outgoing), false, false, 1.0),
     ]
     for (key, image, tint, flipV, flipH, zoom) in singleAssets {
         map[key] = .asset(image, tint, flipV: flipV, flipH: flipH, zoom: zoom)
     }
     let grayTabPairs: [(Key, Key, TelegramThemeImage)] = [
-        (.emojiRecentTab, .emojiRecentTabActive, .iconEmojiTabRecent), (.gif_recent, .gif_recent_active, .iconEmojiTabRecent), (.emojiSmileTab, .emojiSmileTabActive, .iconEmojiTabSmiles),
-        (.emojiNatureTab, .emojiNatureTabActive, .iconEmojiTabNature), (.emojiFoodTab, .emojiFoodTabActive, .iconEmojiTabFood),
-        (.emojiSportTab, .emojiSportTabActive, .iconEmojiTabSports), (.emojiCarTab, .emojiCarTabActive, .iconEmojiTabCar),
-        (.emojiObjectsTab, .emojiObjectsTabActive, .iconEmojiTabObjects), (.emojiSymbolsTab, .emojiSymbolsTabActive, .iconEmojiTabSymbols),
-        (.emojiFlagsTab, .emojiFlagsTabActive, .iconEmojiTabFlag), (.stickers_favorite, .stickers_favorite_active, .iconFaveStickers),
+        (.emojiRecentTab, .emojiRecentTabActive, .iconEmojiTabRecent), (.gif_recent, .gif_recent_active, .iconEmojiTabRecent),
+        (.stickers_favorite, .stickers_favorite_active, .iconFaveStickers),
         (.gif_trending, .gif_trending_active, .iconGifTrending),
     ]
     for (normal, active, image) in grayTabPairs {
         map[normal] = .asset(image, .alpha(\.grayIcon, 0.8))
         map[active] = .asset(image, .darkerGrayIcon)
     }
+    map[.emojiSmileTab] = .asset(.iconEmojiTabSmiles, .alpha(\.grayIcon, 0.8))
     let settingsPaired: [(Key, Key, TelegramThemeImage)] = [
         (.settingsAskQuestion, .settingsAskQuestionActive, .iconSettingsAskQuestion), (.settingsFaq, .settingsFaqActive, .iconSettingsFaq),
         (.settingsStories, .settingsStoriesActive, .iconSettingsStories), (.settingsGeneral, .settingsGeneralActive, .iconSettingsGeneral),
@@ -417,7 +404,7 @@ private let themeIconRecipes: [IconRecipe] = {
         map[active] = .settingsActive(image)
     }
     let settingsSolo: [(Key, TelegramThemeImage)] = [
-        (.settingsGiftPremium, .iconSettingsGiftPremium), (.settingsProfile, .iconSettingsProfile), (.settingsStars, .iconSettingsStars),
+        (.settingsProfile, .iconSettingsProfile), (.settingsStars, .iconSettingsStars),
         (.logoutOptionAddAccount, .iconLogoutOptionAddAccount), (.logoutOptionSetPasscode, .iconLogoutOptionSetPasscode), (.logoutOptionClearCache, .iconLogoutOptionClearCache),
         (.logoutOptionChangePhoneNumber, .iconLogoutOptionChangePhoneNumber), (.logoutOptionContactSupport, .iconLogoutOptionContactSupport), (.privacySettings_blocked, .iconPrivacySettingsBlocked),
         (.privacySettings_twoStep, .iconPrivacySettingsTwoStep), (.privacy_settings_autodelete, .iconPrivacySettingsAutoDelete),
@@ -428,8 +415,8 @@ private let themeIconRecipes: [IconRecipe] = {
         (.profile_message, .iconProfileMessage), (.profile_more, .iconProfileMore), (.profile_mute, .iconProfileMute), (.profile_unmute, .iconProfileUnmute),
         (.profile_search, .iconProfileSearch), (.profile_secret_chat, .iconProfileSecretChat), (.profile_block, .iconProfileBlock), (.profile_report, .iconProfileReport),
         (.profile_share, .iconProfileShare), (.profile_stats, .iconProfileStats), (.profile_unblock, .iconProfileUnblock), (.profile_translate, .iconProfileTranslate),
-        (.profile_join_channel, .iconProfileJoinChannel), (.profile_boost, .iconProfileBoost), (.profile_archive, .iconProfileArchive), (.stats_boost_boost, .iconBoostBoost),
-        (.stats_boost_giveaway, .iconBoostGift), (.stats_boost_info, .iconBoostInfo), (.profile_voice_chat, .iconProfileVoiceChat),
+        (.profile_join_channel, .iconProfileJoinChannel), (.profile_boost, .iconProfileBoost), (.profile_archive, .iconProfileArchive),
+        (.profile_voice_chat, .iconProfileVoiceChat),
     ]
     for (key, image) in profileIcons { map[key] = .profile(image) }
     let selections: [(Key, Key, Key, Key, Key, Key, KeyPath<ColorPalette, PlatformColor>)] = [
@@ -456,7 +443,6 @@ private let themeIconRecipes: [IconRecipe] = {
     map[.poll_square_unselected_outgoing] = .pollSquareUnselected(\.grayTextBubble_outgoing)
     let scrollers: [(Key, TelegramThemeImage, IconTint)] = [
         (.chatMention, .iconChatMention, .palette(\.text)),
-        (.chat_failed_scroller, .iconDialogSendingError, .palette(\.redUI)), (.chat_failed_scroller_active, .iconDialogSendingError, .palette(\.text)),
         (.chat_reactions_badge, .iconReactionButton, .palette(\.text)),
         (.chat_poll_votes_badge, .iconChatListPollBadge, .palette(\.text)),
     ]
@@ -467,11 +453,11 @@ private let themeIconRecipes: [IconRecipe] = {
     let toggleUnselected: IconRecipe = .custom { generateChatGroupToggleUnselected(foregroundColor: $0.grayIcon.withAlphaComponent(0.6), backgroundColor: PlatformColor.black.withAlphaComponent(0.01)) }
     let scrollUp: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text.cgColor) }
     let scrollDown: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text.cgColor, flipVertical: true) }
-    func verifyRecipe(active: Bool, left: Bool) -> IconRecipe {
+    func verifyRecipe(active: Bool) -> IconRecipe {
         .custom {
             let bg = active ? ($0.hasSubtleListSelection ? $0.onFillColor($0.listSelectionText) : $0.accentIcon) : $0.onFillColor($0.basicAccent)
             let fg = active ? ($0.hasSubtleListSelection ? $0.listSelectionText : $0.underSelectedColor) : $0.basicAccent
-            let image = TelegramThemeHooks.shared.image(left ? .iconVerifiedTelegram : .iconVerifyDialog).precomposed(fg.cgColor)
+            let image = TelegramThemeHooks.shared.image(.iconVerifyDialog).precomposed(fg.cgColor)
             return generateShapeImage(NSMakeSize(16, 16), fill: .circle(bg, inset: 4), icon: image, placement: .fill)
         }
     }
@@ -511,13 +497,9 @@ private let themeIconRecipes: [IconRecipe] = {
         .fake: .custom { generateFakeIconReversed(foregroundColor: $0.redUI, backgroundColor: .clear) },
         .fakeActive: .custom { generateFakeIconReversed(foregroundColor: $0.listSelectionText, backgroundColor: .clear) },
         .privacySettings_passcode: .custom { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(($0.parent.isMonochrome ? $0.grayIcon : $0.greenUI).cgColor, flipVertical: true)) },
-        .verifyDialog: verifyRecipe(active: false, left: false), .verifyDialogActive: verifyRecipe(active: true, left: false),
-        .verify_dialog_left: verifyRecipe(active: false, left: true), .verify_dialog_active_left: verifyRecipe(active: true, left: true),
+        .verifyDialog: verifyRecipe(active: false), .verifyDialogActive: verifyRecipe(active: true),
         .login_qr_empty_cap: .custom { _ in generateShapeImage(NSMakeSize(60, 60)) },
-        .profile_group_welcome: .custom { _ in themeAssetImage("Icon_GroupInfo_Welcome")!.precomposed(flipVertical: true) },
         .premium_lock: .custom { TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(PlatformColor.white.withAlphaComponent($0.accent.alphaComponent).cgColor) },
-        .premium_account: .custom { generatePremium(false, color: $0.accent) },
-        .premium_account_active: .custom { generatePremium(false, color: $0.listSelectionText) },
         .folder_invite_link: .custom { generateShapeImage(NSMakeSize(35, 35), fill: .circle($0.accent), icon: TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed($0.underSelectedColor.cgColor), placement: .focused(NSMakeSize(25, 25))) },
         .folder_invite_link_revoked: .custom { generateShapeImage(NSMakeSize(35, 35), fill: .circle($0.redUI), icon: TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed($0.underSelectedColor.cgColor), placement: .focused(NSMakeSize(25, 25))) },
         .chat_unsupported_papercut: .custom {
@@ -642,7 +624,6 @@ private extension ThemeFontFamily {
 }
 
 public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.enabled, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
-    
     TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, palette.grayIcon, { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
 }
 

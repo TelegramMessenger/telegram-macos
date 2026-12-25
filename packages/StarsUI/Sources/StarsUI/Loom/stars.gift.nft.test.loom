@@ -826,7 +826,7 @@ test "the header title, sale caption, prices and explorer links are built in the
     expect(buyPriceText(["currency": "ton", "value": 1234567891234]) == "1,234.56 TON")
     expect(buyPriceText(["currency": "ton", "value": 1]) == "0 TON")
     expect(buyPriceText(["currency": "stars", "value": 15000]) == "15 000 Stars")
-    expect(buyPriceText(["currency": "stars", "value": 1]) == "1 Stars")
+    expect(buyPriceText(["currency": "stars", "value": 1]) == "1 Star")
     expect(starsAmountText(12, 500000000) == "12.50")
     expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).label == "On sale for TON " + formatNumber(1.5))
     expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).pillHeight == 20)

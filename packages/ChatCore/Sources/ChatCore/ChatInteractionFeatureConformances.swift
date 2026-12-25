@@ -1,6 +1,6 @@
 import AppAnalytics
 import ChatPermissions
-import FeatureNavigation
+import FeatureNavigation; import InputDataUI; import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -65,3 +65,9 @@ extension ChatInteraction: LocationChatInteraction {
         }, invoke: invoke)
     }
 }
+
+public protocol ChatSession: ChatPane {
+    var chatInteraction: ChatInteraction { get }
+}
+
+public func chatSession(_ page: LoomScreenHost?) -> (any ChatSession)? { (page as? LoomScreenController)?.pageSession as? any ChatSession }

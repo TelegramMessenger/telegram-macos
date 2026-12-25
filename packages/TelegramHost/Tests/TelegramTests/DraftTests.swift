@@ -10,7 +10,7 @@ import XCTest
 @testable import TelegramStart
 
 final class DraftTests: XCTestCase {
-    private static var usedByTheHooks: TelegramStart?
+    private static var usedLater: (start: TelegramStart, logger: Logger)?
     private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
 
     private func reach(_ isReached: () -> Bool, line: UInt = #line) {
@@ -57,13 +57,13 @@ final class DraftTests: XCTestCase {
         Platform.install(Platform.headless(input: WindowInput.start()))
         _ = try LoomHostProgram(["--shot", folder.appendingPathComponent("shot.png").path], size: TelegramStart.size)
         let start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size) { _ in }
-        Self.usedByTheHooks = start
+        Self.usedLater = (start, .shared)
         start.start(sample: folder.path)
-        reach { start.context != nil }
-        let context = try XCTUnwrap(start.context)
+        reach { start.app?.context != nil }
+        let context = try XCTUnwrap(start.app?.context)
         XCTAssertTrue(start.open("chat.screen", state: ["peerId": .int(Int(friend.toInt64()))]))
-        reach { ChatController<StartContext>.binding(start.main?.pages.controller)?.isLoaded() == true }
-        let interaction = try XCTUnwrap(ChatController<StartContext>.binding(start.main?.pages.controller)).chatInteraction
+        reach { ChatController<StartContext>.binding(start.app?.main?.pages.controller)?.isLoaded() == true }
+        let interaction = try XCTUnwrap(ChatController<StartContext>.binding(start.app?.main?.pages.controller)).chatInteraction
         func change(_ change: (ChatInterfaceState) -> ChatInterfaceState) { interaction.update { $0.updatedInterfaceState(change) } }
         func type(_ text: String) { change { $0.withUpdatedInputState(.init(inputText: text)) } }
         func send(_ text: String) {
@@ -105,13 +105,14 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(messages(context, "sent while the database is busy"), 1)
 
         type("typed before the switch")
-        _ = start.shared.accountManager.transaction { $0.updateRecord(context.account.id) { _ in nil } }.start()
-        reach { start.context !== context }
+        _ = start.app?.shared.accountManager.transaction { $0.updateRecord(context.account.id) { _ in nil } }.start()
+        reach { start.app?.context !== context }
         XCTAssertEqual(stored(context).draft?.text, "typed before the switch")
 
-        XCTAssertNil(start.main)
+        XCTAssertNil(start.app?.main)
         let written = Atomic(value: false)
-        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 0.5) }.start(completed: { _ = written.swap(true) })
+        Postbox.sharedQueue.justDispatch { Thread.sleep(forTimeInterval: 0.2) }
+        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 0.2) }.start(completed: { _ = written.swap(true) })
         end()
         XCTAssertTrue(written.with { $0 })
         start.finish()

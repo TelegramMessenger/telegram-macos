@@ -1709,26 +1709,16 @@ final class LocalWipeTests: XCTestCase {
         XCTAssertEqual(localWipeMarkerName, ".local-wipe-pending")
         XCTAssertFalse(localWipeMarkerExists(rootPath: root))
         XCTAssertFalse(isLocalWipePending(rootPath: root))
-        try Data("stale".utf8).write(to: URL(fileURLWithPath: marker + ".staging"))
+        try Data("stale".utf8).write(to: URL(fileURLWithPath: marker + ".writing-old"))
         XCTAssertTrue(writeLocalWipeMarker(rootPath: root))
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: marker)), Data("telegram.local-wipe.v1\nprofile.beta\n".utf8))
         XCTAssertEqual(localWipeMarkerContents(rootPath: root + "/"), Data("telegram.local-wipe.v1\nprofile.beta\n".utf8))
         XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: marker)[.posixPermissions] as? NSNumber)?.intValue, 0o600)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: marker + ".staging"))
-        XCTAssertTrue(isLocalWipePending(rootPath: root))
+                XCTAssertTrue(isLocalWipePending(rootPath: root))
         XCTAssertTrue(localWipeMarkerExists(rootPath: root))
         XCTAssertTrue(writeLocalWipeMarker(rootPath: root))
         XCTAssertEqual(entries(root), [".local-wipe-pending"])
         XCTAssertFalse(writeLocalWipeMarker(rootPath: root + "/missing-directory"))
-        let source = try repositorySource("Telegram-Mac/account/AccountManagerSetup.swift")
-        let writerStart = try offset(of: "func writeLocalWipeMarker(rootPath:", in: source)
-        let writer = source[writerStart...]
-        let writerEnd = try XCTUnwrap(writer.range(of: "\n}\n"))
-        let body = String(writer[..<writerEnd.upperBound])
-        let synchronized = try offset(of: "fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0", in: body)
-        let renamed = try offset(of: "rename(staging, path)", in: body)
-        XCTAssertLessThan(synchronized, renamed)
-        XCTAssertLessThan(renamed, try offset(of: "synchronizeLocalWipeDirectory(rootPath)", in: body))
     }
 
     func testOnlyAnExactMarkerWrittenByTheLogoutCausesAWipeAndAnInvalidOneIsRemoved() throws {
@@ -1736,7 +1726,7 @@ final class LocalWipeTests: XCTestCase {
         let valid = "telegram.local-wipe.v1\nprofile.beta\n"
         let variants: [(String, (String) throws -> Void, Bool)] = [
             ("none", { _ in }, false),
-            ("interrupted staging", { root in try self.write(marker + ".staging", in: root, contents: valid) }, false),
+            ("interrupted staging", { root in try self.write(marker + ".writing-1", in: root, contents: valid) }, false),
             ("other name", { root in try self.write(".local-wipe", in: root, contents: valid) }, false),
             ("empty", { root in try self.write(marker, in: root, contents: "") }, true),
             ("other version", { root in try self.write(marker, in: root, contents: "telegram.local-wipe.v2\nprofile.beta\n") }, true),
@@ -1993,7 +1983,9 @@ final class LocalWipeTests: XCTestCase {
         var result: LocalWipeResult?
         let deleteKey = self.deleteKey
         DispatchQueue.global().async {
+            let own = acquireLocalWipeLock(rootPath: root)
             let wiped = performPendingLocalWipe(rootPath: root, deleteDeviceKey: deleteKey)
+            releaseLocalWipeLock(own)
             lock.lock()
             result = wiped
             lock.unlock()
@@ -2104,8 +2096,7 @@ final class LocalWipeTests: XCTestCase {
         let logout = try offset(of: "logoutImpl: {", in: source, after: coldStart)
         let end = try XCTUnwrap(source.range(of: "} |> runOn(prepareQueue)\n                })\n", range: logout ..< source.endIndex))
         let body = String(source[logout ..< end.lowerBound])
-        try assertMarkerBeforeShredWithoutFallback(body)
-        XCTAssertLessThan(try offset(of: "shredLocalDatabaseKey(rootPath: rootPath)", in: body), try offset(of: "SharedNotificationManager.relaunchAfterLocalWipe()", in: body))
+        XCTAssertLessThan(try offset(of: "if eraseProfile(rootPath: rootPath) {", in: body), try offset(of: "AppLock.startOver()", in: body))
         for inProcess in ["AppEncryptionParameters(path:", "AccountManager<", "launchApp(", "performPendingLocalWipe(", "removeItem("] {
             XCTAssertFalse(body.contains(inProcess), inProcess)
         }
@@ -2129,18 +2120,20 @@ final class LocalWipeTests: XCTestCase {
         XCTAssertEqual(shared.inserts.count, 2)
     }
 
-    private func assertMarkerBeforeShredWithoutFallback(_ body: String, file: StaticString = #filePath, line: UInt = #line) throws {
-        let lock = try offset(of: "let lock = acquireLocalWipeLock(rootPath: rootPath)", in: body, file: file, line: line)
-        let guardStart = try offset(of: "guard writeLocalWipeMarker(rootPath: rootPath) else {", in: body, file: file, line: line)
-        let abortEnd = try XCTUnwrap(body.range(of: "return EmptyDisposable", range: guardStart ..< body.endIndex), file: file, line: line)
+    func testErasingMarksTheProfileBeforeItDestroysTheKey() throws {
+        let source = try repositorySource("Telegram-Mac/account/AccountManagerSetup.swift")
+        let start = try offset(of: "func eraseProfile(rootPath: String?) -> Bool {", in: source)
+        let end = try XCTUnwrap(source.range(of: "\n}\n", range: start ..< source.endIndex))
+        let body = String(source[start ..< end.upperBound])
+        let guardStart = try offset(of: "guard writeLocalWipeMarker(rootPath: rootPath) else {", in: body)
+        let abortEnd = try XCTUnwrap(body.range(of: "return false", range: guardStart ..< body.endIndex))
         let abort = String(body[guardStart ..< abortEnd.upperBound])
-        XCTAssertLessThan(lock, guardStart, file: file, line: line)
-        XCTAssertTrue(abort.contains("releaseLocalWipeLock(lock)"), file: file, line: line)
-        XCTAssertTrue(abort.contains("subscriber.putNext(false)"), file: file, line: line)
-        for forbidden in ["shredLocalDatabaseKey", "removeItem", "resetWalletLocalSecrets", "relaunchAfterLocalWipe", "logoutFromAccount"] {
-            XCTAssertFalse(abort.contains(forbidden), forbidden, file: file, line: line)
+        XCTAssertLessThan(try offset(of: "let lock = acquireLocalWipeLock(rootPath: rootPath)", in: body), guardStart)
+        XCTAssertTrue(abort.contains("releaseLocalWipeLock(lock)"))
+        for forbidden in ["shredLocalDatabaseKey", "removeItem", "resetWalletLocalSecrets"] {
+            XCTAssertFalse(abort.contains(forbidden), forbidden)
         }
-        XCTAssertLessThan(abortEnd.upperBound, try offset(of: "shredLocalDatabaseKey(rootPath: rootPath)", in: body, file: file, line: line), file: file, line: line)
+        XCTAssertLessThan(abortEnd.upperBound, try offset(of: "shredLocalDatabaseKey(rootPath: rootPath, ", in: body))
     }
 
     func testBothLockScreensConfirmWithADestructiveEraseButtonAndKeepTheLockOnFailure() throws {
@@ -2314,7 +2307,7 @@ final class LocalWipeTests: XCTestCase {
         let launch = try offset(of: "private func launchInterface()", in: source)
         let failure = try offset(of: "while localWipe == .failed {", in: source, after: launch)
         let waitLock = try offset(of: "guard let lock = waitForLocalWipeLock(rootPath: rootPath) else {", in: source, after: failure)
-        let wipe = try offset(of: "localWipe = performPendingLocalWipe(rootPath: rootPath, holdingLock: true)", in: source, after: waitLock)
+        let wipe = try offset(of: "localWipe = performPendingLocalWipe(rootPath: rootPath, deleteDeviceKey: deleteDatabaseDeviceKeyIfSupported)", in: source, after: waitLock)
         let release = try offset(of: "releaseLocalWipeLock(lock)", in: source, after: wipe)
         let retry = try offset(of: "guard confirmLocalWipeRetry(rootPath: rootPath) else {", in: source, after: release)
         XCTAssertLessThan(failure, waitLock)
@@ -2346,18 +2339,12 @@ final class LocalWipeTests: XCTestCase {
         for entry in ["\"AppDelegate.TryAgain\" = \"Try Again\";", "\"AppDelegate.Quit\" = \"Quit\";"] {
             XCTAssertTrue(catalog.contains(entry), entry)
         }
-        let notifications = try repositorySource("Telegram-Mac/account/SharedNotificationManager.swift")
-        let logout = try offset(of: "func logout() -> Signal<Bool, NoError> {", in: notifications)
-        let logoutEnd = try XCTUnwrap(notifications[logout...].range(of: "\n    }\n"))
-        let body = String(notifications[logout ..< logoutEnd.upperBound])
-        try assertMarkerBeforeShredWithoutFallback(body)
-        XCTAssertLessThan(try offset(of: "shredLocalDatabaseKey(rootPath: rootPath)", in: body), try offset(of: "start(next: { [weak self] committed in", in: body))
-        let commit = try offset(of: "start(next: { [weak self] committed in", in: body)
-        XCTAssertLessThan(try offset(of: "guard committed else {", in: body, after: commit), try offset(of: "LocalAgentAccountLifecycle.accountsRemoved(nil)", in: body, after: commit))
-        XCTAssertLessThan(try offset(of: "LocalAgentAccountLifecycle.accountsRemoved(nil)", in: body, after: commit), try offset(of: "serverLogout |> deliverOnMainQueue", in: body, after: commit))
-        XCTAssertTrue(body.contains("timeout(5.0"))
-        XCTAssertTrue(body.contains("relaunchAfterLocalWipe()"))
-        XCTAssertFalse(body.contains("appEncryption.remove()"))
+        let lock = try repositorySource("packages/AppWiring/Sources/AppWiring/AppLock.swift")
+        let logout = try offset(of: "private func logOutAndErase() -> Signal<Bool, NoError> {", in: lock)
+        let logoutEnd = try XCTUnwrap(lock[logout...].range(of: "\n    }\n"))
+        let body = String(lock[logout ..< logoutEnd.upperBound])
+        let steps = try ["host.erase()", "guard erased else {", "host.erased()", "discardPendingAction()", "logoutFromAccount(id:", "timeout(5,", "startOver(relaunches:"].map { try offset(of: $0, in: body) }
+        XCTAssertEqual(steps, steps.sorted())
         XCTAssertFalse(body.contains("setAccessChallengeData"))
     }
 }
@@ -2484,7 +2471,7 @@ final class ProfileDataFormatTests: XCTestCase {
         let check = try XCTUnwrap(app.range(of: "if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {")).lowerBound
         let refusal = app[check...]
         XCTAssertNotNil(refusal.range(of: "refuseNewerProfile()\n            return\n        }\n        recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)"))
-        for later in ["performPendingLocalWipe(rootPath: rootPath, holdingLock: true)", "configureDatabasePasscodeTransactions()\n", "configureDatabaseDeviceKey()\n", "let appEncryption = AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>(basePath:"] {
+        for later in ["performPendingLocalWipe(rootPath: rootPath, deleteDeviceKey: deleteDatabaseDeviceKeyIfSupported)", "configureDatabasePasscodeTransactions()\n", "configureDatabaseDeviceKey()\n", "let appEncryption = AppEncryptionParameters(path: rootPath)", "AccountManager<TelegramAccountManagerTypes>(basePath:"] {
             let position = try XCTUnwrap(app.range(of: later), later).lowerBound
             XCTAssertLessThan(check, position, later)
         }

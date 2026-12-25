@@ -109,7 +109,7 @@ extension MediaPlayerStatus {
 }
 
 public class APItem: ValueEquatable {
-    public internal(set) var status = MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: 0, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused)
+    public internal(set) var status = MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: 0, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused)
     public internal(set) var state: APState = .waiting {
         didSet { changes.set(.single(state)) }
     }

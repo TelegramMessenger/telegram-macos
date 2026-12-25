@@ -25,7 +25,7 @@ final class AbandonedCopiesTests: XCTestCase {
 
     func testNothingIsRemovedThroughALink() throws {
         let link = folder.appendingPathComponent("link")
-        try files.createSymbolicLink(at: link, withDestinationURL: copies)
+        try createDirectoryLink(atPath: link.path, to: copies.path)
         removeAbandonedCopies(in: MediaBoxPlaintextLeaseStore(rootPath: link.path))
         XCTAssertTrue(files.fileExists(atPath: file.path))
     }

@@ -34,17 +34,6 @@ func amount() = text.number(amountText) ?? 0
 func inRange() = amount() >= minimum() && amount() <= maximum()
 func invalid() = !inRange() || amount() > balance()
 
-func firstPrefixWithMarker(text, marker, low, high) =
-    low == high ? low : narrowPrefix(text, marker, low, high, floor((low + high) / 2))
-
-func narrowPrefix(text, marker, low, high, middle) =
-    contains(substring(text, 0, middle), marker)
-        ? firstPrefixWithMarker(text, marker, low, middle)
-        : firstPrefixWithMarker(text, marker, middle + 1, high)
-
-func markerIndex(text, marker) =
-    contains(text, marker) ? firstPrefixWithMarker(text, marker, count(marker), count(text)) - count(marker) : -1
-
 on change(name) {
     if name == "revenue" || name == "configuredMinimum" || name == "configuredMaximum" {
         data = [
@@ -113,7 +102,7 @@ FillScreen(bottom: 0) {
             if !invalid() {
                 ButtonFrame(kind: .primary, shape: .capsule) {
                     let title = l10n("Fragment.Star.WithdrawInput", "#" + str(amount()))
-                    let logo = markerIndex(title, "#")
+                    let logo = indexOf(title, "#")
                     TintedRichLabel(spans: [["text": substring(title, 0, logo)], ["text": "🤡", "emoji": "lottie:star_currency_new"], ["text": " " + substring(title, logo + 1)]], font: 13, ink: "accentText", weight: "medium").lineLimit(1).accessibility(substring(title, 0, logo) + substring(title, logo + 1))
                 }.frame(height: 40).fillWidth().pressScale(1.03)
                     .onTap { emit("primary") }.id("withdraw").transition(.opacity)

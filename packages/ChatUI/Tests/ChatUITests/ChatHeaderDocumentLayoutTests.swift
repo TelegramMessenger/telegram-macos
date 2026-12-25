@@ -1,13 +1,17 @@
+#if canImport(AppKit)
+import AppKit
+#endif
 import XCTest
-import Cocoa
 import ChatCore
 import ColorPalette
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCompiler
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
+import LoomSignalBridge
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -34,7 +38,7 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
         let named = source.named.name("glyph", image: image)
         XCTAssertTrue(source.handles(named) && !source.appliesTransforms(named))
         _ = source.loadImage(named, size: imgSize, scale: 2, options: .init()) { actual, _ in XCTAssertTrue(actual === image) }
-        let update: (CGImage?, Bool) -> Void = { _, _ in }
+        let update: (LoomPixelImage?, Bool) -> Void = { _, _ in }
         for name in ["plain", "transformed"] {
             XCTAssertTrue(source.handles(name))
             _ = source.loadImage(name, size: imgSize, scale: 2, update: update)
@@ -63,8 +67,8 @@ private final class PanelImageProbe: LoomImageSource {
     var requests: [String] = []
     func handles(_ name: String) -> Bool { true }
     func appliesTransforms(_ name: String) -> Bool { name == "transformed" }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? { requests.append(name); return nil }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? { requests.append(name + "+options"); return nil }
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? { requests.append(name); return nil }
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? { requests.append(name + "+options"); return nil }
 }
 
 extension ChatHistoryMediaModeTests {
@@ -92,17 +96,17 @@ extension ChatHistoryMediaModeTests {
             let view = LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["width": .double(Double(width)), "panel": panel], frame: CGRect(x: 0, y: 0, width: width, height: 36), trust: .app)
             var events: [String] = []
             view.onEmit = { name, _ in events.append(name) }
-            let window = PreviewPointerWindow.host(view); defer { window.close() }
+            let window = TestWindow.hosting(view); defer { window.close() }
             view.layoutSubtreeIfNeeded()
-            func click(_ x: CGFloat, _ y: CGFloat) throws -> [String] {
+            func click(_ x: CGFloat, _ y: CGFloat) -> [String] {
                 events = []
-                try window.click(view, at: CGPoint(x: x, y: y))
+                window.click(view, at: CGPoint(x: x, y: y))
                 return events
             }
             for y: CGFloat in [1, 18, 35] {
-                for x in [-60, 0, 60] as [CGFloat] { XCTAssertEqual(try click(width / 2 + x, y), ["shareContact"], "\(width) \(x) \(y)") }
-                for x in [2, 24, width / 2 - 100] { XCTAssertEqual(try click(x, y), [], "\(width) \(x) \(y)") }
-                for x in [width - 40, width - 22, width - 2] { XCTAssertEqual(try click(x, y), ["dismiss"], "\(width) \(x) \(y)") }
+                for x in [-60, 0, 60] as [CGFloat] { XCTAssertEqual(click(width / 2 + x, y), ["shareContact"], "\(width) \(x) \(y)") }
+                for x in [2, 24, width / 2 - 100] { XCTAssertEqual(click(x, y), [], "\(width) \(x) \(y)") }
+                for x in [width - 40, width - 22, width - 2] { XCTAssertEqual(click(x, y), ["dismiss"], "\(width) \(x) \(y)") }
             }
         }
     }
@@ -127,13 +131,12 @@ extension ChatHistoryMediaModeTests {
 
     func testWorkingDotsKeepMovingAfterTheChatLeavesAndReturnsToItsWindow() throws {
         let (header, _) = try makeHeaderTitle(peerId: PeerId(1))
-        let window = NSWindow(contentRect: NSRect(x: -12000, y: -12000, width: 480, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(size: CGSize(width: 480, height: 60), deferred: false)
         defer { window.close() }
         func dots() -> Int? { header.view.runtime.value(of: "dots")?.asInt }
         func advances() -> Bool {
             let start = dots(), limit = Date(timeIntervalSinceNow: 3)
-            while dots() == start, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+            while dots() == start, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)); window.showChanges() }
             return dots() != start
         }
         window.contentView?.addSubview(header.view)
@@ -146,10 +149,10 @@ extension ChatHistoryMediaModeTests {
     func testHeaderTitleAvatarAnchorAndBadgeLayers() throws {
         let (header, title) = try makeHeaderTitle()
         let surface = header.view
-        let container = View(frame: NSRect(x: 0, y: 0, width: 480, height: 60))
+        let container = LoomHostView(frame: NSRect(x: 0, y: 0, width: 480, height: 60))
         container.addSubview(surface)
-        let window = NSWindow(contentRect: container.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false; window.contentView = container
+        let window = UITestBootstrap.window(size: container.frame.size, deferred: false)
+        window.show(container)
         defer { window.close() }
         var state = ChatHeaderTitleParts.empty.merging(["title": .string("Mock peer")])
         title.update(state)
@@ -159,7 +162,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(surface.nativeView(for: avatarEl) == nil && !surface.subviews.contains { $0 is LoomInteractionView })
         let anchor = try XCTUnwrap(title.avatarInteractionView as? LoomInteractionView)
         XCTAssertTrue(title.avatarImageInteractionView === anchor && anchor.frame == surface.rect(of: avatarEl) && anchor.frame.size == NSMakeSize(32, 32))
-        XCTAssertTrue(anchor.elementSnapshot == nil && (anchor.copy() as? NSView)?.layer?.contents == nil && anchor.accessibilityIsIgnored())
+        XCTAssertNil(anchor.elementSnapshot)
+        #if canImport(AppKit)
+        XCTAssertTrue((anchor.copy() as? LoomPlatformView)?.layer?.contents == nil && anchor.accessibilityIsIgnored())
+        #endif
         state["av"] = .record(["mode": .string("none")])
         title.update(state); surface.updateNow()
         XCTAssertTrue(title.avatarInteractionView == nil && anchor.superview == nil)
@@ -174,12 +180,19 @@ extension ChatHistoryMediaModeTests {
         badgeHeader.show(bar: ["pill": headerPill(w: 300)], height: 60, pill: [:])
         let view = badgeHeader.view, el = try XCTUnwrap(view.element(withId: "title|right"))
         let hosted = try XCTUnwrap(badgeTitle.hostedLayer(el) as? HeaderMediaSlot), first = try XCTUnwrap(hosted.content)
-        XCTAssertTrue(hosted.layer.superlayer === (el.renderObject as? CALayer) && first.layer.superlayer === hosted.layer && view.rect(of: el).size == rightSize && view.nativeView(for: el) == nil)
+        func isMounted() -> Bool {
+            #if canImport(AppKit)
+            return hosted.layer.superlayer != nil && hosted.layer.superlayer === (el.renderObject as? CALayer)
+            #else
+            return hosted.layer.superlayer != nil
+            #endif
+        }
+        XCTAssertTrue(isMounted() && first.layer.superlayer === hosted.layer && view.rect(of: el).size == rightSize && view.nativeView(for: el) == nil)
         badgeTitle.updateStatus(nil, animated: false)
         XCTAssertTrue(badgeTitle.rightStatusSize == nil && first.layer.superlayer == nil)
         badgeTitle.updateStatus(peer, animated: false)
         let replacement = try XCTUnwrap(hosted.content)
-        XCTAssertTrue(replacement !== first && replacement.layer.superlayer === hosted.layer && hosted.layer.superlayer === (el.renderObject as? CALayer))
+        XCTAssertTrue(replacement !== first && replacement.layer.superlayer === hosted.layer && isMounted())
         badgeTitle.updateStatus(nil, animated: false); badgeState["rightW"] = .int(0); badgeTitle.update(badgeState); view.updateNow()
         XCTAssertTrue(view.element(withId: "title|right") == nil && hosted.layer.superlayer == nil)
     }

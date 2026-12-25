@@ -72,6 +72,7 @@ let mediaPackages: [Package.Dependency] = [
     .package(name: "TelegramUtils", path: "../TelegramUtils"),
 ]
 
+let inlineRules: [Target.Dependency] = [.product(name: "SharedCore", package: "SharedCore")] + loom
 let package: Package
 if !portableOnly {
 package = Package(
@@ -83,10 +84,10 @@ package = Package(
     ],
     dependencies: mediaPackages + macPackages,
     targets: loopTargets + [
-        .target(name: "InlineResultRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")], path: "InlineResultRules"),
+        .target(name: "InlineResultRules", dependencies: inlineRules, path: "InlineResultRules"),
         .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
-        .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "SharedCore", package: "SharedCore")] + loom),
+        .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom),
         .target(name: "HLSStreaming", dependencies: [.product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")], path: "HLSStreaming"),
         .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")]),
         media,
@@ -117,20 +118,20 @@ let portableTargets: [Target] = [
     .target(name: "MediaPlaybackControls", dependencies: [platform],
             path: "Sources/AudioPlayerCore",
             exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
-            sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+            sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
     .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform, .product(name: "PlatformWindows", package: "PlatformServices")],
                 path: "Tests/TelegramMediaTests/AudioPlayerCore",
                 exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
-                sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+                sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
 ]
 let resultRules: [Target.Dependency] = engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")]
 let trimming: [Target.Dependency] = [signals, .product(name: "Colors", package: "Strings")] + loom
 let streaming: [Target.Dependency] = [.byName(name: "HLSPlayback")] + engineModules
 let engineTargets: [Target] = [
-    .target(name: "InlineResultRules", dependencies: resultRules, path: "InlineResultRules"),
+    .target(name: "InlineResultRules", dependencies: resultRules + loom, path: "InlineResultRules"),
     .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
     .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform] + trimming, path: "VideoTrimming"),
-    .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming"] + trimming),
+    .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", platform] + trimming),
     .target(name: "HLSStreaming", dependencies: ["InAppSettings"] + streaming, path: "HLSStreaming"),
     .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming"] + streaming),
 ]

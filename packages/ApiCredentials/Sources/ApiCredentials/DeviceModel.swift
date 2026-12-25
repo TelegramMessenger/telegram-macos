@@ -4,10 +4,9 @@ public extension ApiEnvironment {
     static let deviceModelMaxLength = 32
     static let deviceModelDidChange = Notification.Name("ApiEnvironmentDeviceModelDidChange")
     static var systemDeviceModel: String?
+    static var deviceModel: String? { customDeviceModel ?? systemDeviceModel }
 
-    private static var deviceModelURL: URL? {
-        return containerURL?.appendingPathComponent("device-model")
-    }
+    private static var deviceModelURL: URL? { containerURL?.appendingPathComponent("device-model") }
 
     static var customDeviceModel: String? {
         get {

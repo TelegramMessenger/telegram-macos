@@ -87,31 +87,45 @@ public final class LinuxPower: PlatformPower {
     static func battery(in directory: URL) -> PlatformBattery? {
         guard let supplies = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
         var packs: [[String: Substring]] = []
+        var sawUnreadable = false
         for supply in supplies {
-            guard let data = try? Data(contentsOf: supply.appendingPathComponent("uevent")) else { return nil }
+            guard let data = try? Data(contentsOf: supply.appendingPathComponent("uevent")) else {
+                sawUnreadable = true
+                continue
+            }
             var fields: [String: Substring] = [:]
             for line in String(decoding: data, as: UTF8.self).split(separator: "\n") where line.hasPrefix("POWER_SUPPLY_") {
                 let pair = line.dropFirst("POWER_SUPPLY_".count).split(separator: "=", maxSplits: 1)
                 if pair.count == 2 { fields[String(pair[0])] = pair[1] }
             }
-            guard let type = fields["TYPE"] else { return nil }
+            guard let type = fields["TYPE"] else {
+                sawUnreadable = true
+                continue
+            }
             if type == "Battery", fields["SCOPE"] != "Device", fields["PRESENT"] != "0" { packs.append(fields) }
         }
-        if packs.isEmpty { return .absent }
+        if packs.isEmpty { return sawUnreadable ? nil : .absent }
         if packs.count == 1, let capacity = packs[0]["CAPACITY"].flatMap({ Double($0) }) {
             return PlatformBattery(percent: capacity)
         }
         var remaining = 0.0, total = 0.0
         for pack in packs {
             func value(_ key: String) -> Double? { pack[key].flatMap({ Double($0) }) }
+            func minimum(_ unit: String) -> Double { value("\(unit)_EMPTY") ?? value("\(unit)_EMPTY_DESIGN") ?? 0 }
+            var estimate: (String, Double, Double)?
             func reading(_ threshold: String) -> (String, Double, Double)? {
                 for unit in ["ENERGY", "CHARGE"] {
-                    if let now = value("\(unit)_NOW"), let full = value("\(unit)_\(threshold)") { return (unit, now, full) }
+                    guard let full = value("\(unit)_\(threshold)") else { continue }
+                    if let now = value("\(unit)_NOW") { return (unit, now, full) }
+                    guard estimate == nil, pack["\(unit)_NOW"] == nil,
+                          let percent = value("CAPACITY"), (0...100).contains(percent) else { continue }
+                    let empty = minimum(unit)
+                    estimate = (unit, empty + (full - empty) * percent / 100, full)
                 }
                 return nil
             }
-            guard let (unit, now, full) = reading("FULL") ?? reading("FULL_DESIGN") else { return nil }
-            let empty = value("\(unit)_EMPTY") ?? value("\(unit)_EMPTY_DESIGN") ?? 0
+            guard let (unit, now, full) = reading("FULL") ?? reading("FULL_DESIGN") ?? estimate else { return nil }
+            let empty = minimum(unit)
             guard now >= 0, empty >= 0, full > empty else { return nil }
             let scale: Double
             if unit == "ENERGY" || packs.count == 1 {

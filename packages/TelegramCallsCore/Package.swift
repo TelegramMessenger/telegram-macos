@@ -38,25 +38,28 @@ let engineLinks: [LinkerSetting] = [
 ]
 
 #if os(macOS)
+let isMac = true
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
+let isMac = false
 let portableOnly = true
 #endif
 let conferenceHeaders = coreXprojects.appendingPathComponent("../submodules/telegram-ios/third-party/td/td/tde2e").standardized.path
 let engine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? ""
 let withoutEngine = portableOnly && engine.isEmpty
+let linksLibrary = portableOnly && !(isMac && !withoutEngine)
 let callsLibrary = portableOnly ? ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"] ?? "" : ""
 let engineDefines = ["WEBRTC_POSIX", "NDEBUG", "RTC_ENABLE_VP9", "RTC_ENABLE_H265", "WEBRTC_WITHOUT_RUST", "ABSL_ALLOCATOR_NOTHROW", "WEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS"]
 let engineSettings: [CXXSetting] = [.unsafeFlags((engineHeaders.map { "\(tgcalls)/\($0)" } + [conferenceHeaders]).map { "-I" + $0 })] + engineDefines.map { .define($0, to: "1") }
     + [.define("WEBRTC_MAC", to: "1", .when(platforms: [.macOS])), .define("WEBRTC_LINUX", to: "1", .when(platforms: [.linux]))]
-let macOnly: [Target.Dependency] = portableOnly ? [] : [.product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS]))]
+let macOnly: [Target.Dependency] = linksLibrary ? [] : [.product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS]))]
 let libraryLinks: [LinkerSetting] = [.linkedLibrary("call_engine")] + (callsLibrary.isEmpty ? [] : [
     .unsafeFlags(["-L" + callsLibrary]), .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", callsLibrary], .when(platforms: [.linux, .macOS])),
 ])
 let engineTargets: [Target] = [
-    portableOnly
+    linksLibrary
         ? .target(name: "CCallEngine", exclude: ["call_audio.cpp", "call_broadcast.cpp", "call_conference.cpp", "call_engine.cpp", "call_group.cpp", "call_session.cpp", "call_video.cpp", "darwin"], linkerSettings: libraryLinks)
-        : .target(name: "CCallEngine", dependencies: macOnly, cxxSettings: engineSettings),
+        : .target(name: "CCallEngine", dependencies: macOnly, cxxSettings: engineSettings, linkerSettings: portableOnly ? engineLinks : []),
     .target(name: "CallEngine", dependencies: ["CCallEngine", .product(name: "CallParts", package: "CallsMediaIsolation"), .product(name: "PlatformServices", package: "PlatformServices")]),
 ]
 let engineModules: [Target.Dependency] = withoutEngine ? [] : portableOnly
@@ -66,9 +69,8 @@ let engineModules: [Target.Dependency] = withoutEngine ? [] : portableOnly
 let wholeProducts: [Product] = withoutEngine ? [] : [
     .library(name: "TelegramCallsCore", targets: ["TelegramCallsCore"]),
 ]
-let systemDependencies: [Package.Dependency] = portableOnly
-    ? [.package(name: "TelegramEngine", path: engine)]
-    : [.package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"), .package(name: "PlatformMac", path: "../PlatformMac")]
+let systemDependencies: [Package.Dependency] = (linksLibrary ? [] : [.package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls")])
+    + (portableOnly ? [.package(name: "TelegramEngine", path: engine)] : [.package(name: "PlatformMac", path: "../PlatformMac")])
 let wholeDependencies: [Package.Dependency] = withoutEngine ? [] : systemDependencies + [
     .package(name: "SharedCore", path: "../SharedCore"),
     .package(name: "Loom", path: "../Loom"),
@@ -79,7 +81,7 @@ let wholeDependencies: [Package.Dependency] = withoutEngine ? [] : systemDepende
     .package(name: "TelegramUtils", path: "../TelegramUtils"),
 ]
 let macOnlyTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "MediaDecodeServer", package: "MediaDecodeXPC"), .product(name: "PlatformMac", package: "PlatformMac")]
-let macSettings: [SwiftSetting] = portableOnly ? [] : [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]
+let macSettings: [SwiftSetting] = linksLibrary ? [] : [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])]
 let wholeTargets: [Target] = withoutEngine ? [] : [
     .target(name: "CallSessions",
         dependencies: [

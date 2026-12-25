@@ -2,10 +2,6 @@ import stickers
 import navigate
 import ui
 
-let notices = [
-    "birthdayFlood": "Login.FloodWait", "birthdaySaved": "Birthday.Alert.Added", "walletUnavailable": "Account.ViewController.WalletUnavailable"
-]
-
 func prettySize(bytes) {
     let unit = bytes >= 1073741824 ? 3 : bytes >= 1048576 ? 2 : bytes >= 1024 ? 1 : 0
     let value = bytes / pow(1024, unit)
@@ -13,7 +9,7 @@ func prettySize(bytes) {
     return (value == floor(value) ? str(floor(value)) : str(floor(tenths / 10)) + "." + str(tenths % 10)) + " " + ["B", "KB", "MB", "GB"][unit]
 }
 
-func noticeText(kind, value) = kind == "toneSize" ? l10n("NotificationSound.Tones.SizeError", prettySize(value)) : l10n(notices[kind] ?? "UnknownError")
+func noticeText(kind, value) = kind == "toneSize" ? l10n("NotificationSound.Tones.SizeError", prettySize(value)) : l10n(kind == "walletUnavailable" ? "Account.ViewController.WalletUnavailable" : "UnknownError")
 
 on toast(kind) {
     ui.toast(noticeText(kind, nil))

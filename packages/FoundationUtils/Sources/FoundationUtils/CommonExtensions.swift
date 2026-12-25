@@ -1,7 +1,7 @@
 import Foundation
 
-public func freeSystemGigabytes() -> UInt64? {
-    let attrs = try? FileManager.default.attributesOfFileSystem(forPath: "/")
+public func freeSystemGigabytes(at path: String) -> UInt64? {
+    let attrs = try? FileManager.default.attributesOfFileSystem(forPath: path)
     
     if let freeBytes = attrs?[FileAttributeKey.systemFreeSize] as? UInt64 {
         return freeBytes / 1073741824

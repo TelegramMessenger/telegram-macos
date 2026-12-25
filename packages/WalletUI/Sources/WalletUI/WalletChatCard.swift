@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import Localization
 import LoomUI
-import InteractiveDiamond
 import SwiftSignalKit
 import PlatformServices; import FoundationUtils
 
@@ -18,7 +17,6 @@ public final class WalletChatCardView {
     private let showsCard: Bool
     private var shimmerCompletion: (() -> Void)?
     private var arrivalStartTime: CFTimeInterval?
-    private var gramDiamondView = InteractiveDiamondView(frame: CGRect(x: 0, y: 0, width: 64, height: 64))
 
     public init(frame: CGRect) {
         let document = LoomShaders.isAvailable ? Self.document : nil
@@ -31,24 +29,20 @@ public final class WalletChatCardView {
         guard showsCard else { return }
         view.runtime.libraries = LoomLibraries.standard
         view.hostedLayers = { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }
-        view.media = { [weak self] element, changed in
-            guard let self, element.style.image == WalletCardDiamond.name else { return nil }
-            self.gramDiamondView.onLanding = { [weak self] in self?.onDiamondLanding?($0) }
-            return WalletCardDiamond(self.gramDiamondView, expanded: { [weak self] isExpanded in
-                guard let self else { return }
-                if isExpanded, self.isArriving { self.onArrivalInterrupted?() }
-                self.send("expanded", [.bool(isExpanded)])
-            }, changed: changed)
-        }
-        view.onEmit = { [weak self] name, _ in
-            guard let self, name == "shimmerEnded" else { return }
-            let completion = self.shimmerCompletion
-            self.shimmerCompletion = nil
-            completion?()
+        view.onEmit = { [weak self] name, arguments in
+            switch name {
+            case "shimmerEnded":
+                let completion = self?.shimmerCompletion
+                self?.shimmerCompletion = nil
+                completion?()
+            case "diamondLanding": self?.onDiamondLanding?(CGFloat(arguments.first?.asDouble ?? 0))
+            case "arrivalInterrupted": self?.onArrivalInterrupted?()
+            default: break
+            }
         }
         view.onFrameSizeChange = { [weak self] _, _ in self?.layout() }
         view.onWindowChange = { [weak self] _ in self?.layout() }
-        view.runtime.set("diamond", .bool(WalletCardDiamond.isSupported))
+        view.runtime.set("diamond", .bool(walletDrawsDiamond))
         layout()
         view.updateNow()
     }
@@ -89,27 +83,20 @@ public final class WalletChatCardView {
     }
 
     public func transferDiamondTarget() -> (center: CGPoint, left: CGPoint, right: CGPoint)? {
-        guard WalletCardDiamond.isSupported, view.window != nil, view.bounds.width > 0, let width = view.runtime.value(of: "diamondWidth")?.asDouble else { return nil }
-        let host = gramDiamondView.slot.view
-        func point(_ offset: CGFloat) -> CGPoint { host.convert(CGPoint(x: host.bounds.midX + offset, y: host.bounds.midY), to: nil) }
+        guard walletDrawsDiamond, view.window != nil, let element = view.element(id: "chat_diamond"), let width = view.runtime.value(of: "diamondWidth")?.asDouble else { return nil }
+        let rect = view.rect(of: element)
+        func point(_ offset: CGFloat) -> CGPoint { view.convert(CGPoint(x: rect.midX + offset, y: rect.midY), to: nil) }
         return (point(0), point(-width / 2), point(width / 2))
     }
 
-    public func acceptTransferDiamond(_ slot: LoomViewSlot) {
-        guard WalletCardDiamond.isSupported, let diamond = slot.owner as? InteractiveDiamondView else { return }
-        gramDiamondView.onMotionUpdated = nil
-        gramDiamondView.isRenderingEnabled = false
-        gramDiamondView.slot.view.removeFromSuperview()
-        gramDiamondView = diamond
-        diamond.slot.view.alphaValue = 1
-        diamond.slot.view.isHidden = false
-        send("awaitFlight", [.bool(false), .bool(false)])
-        send("replaceDiamond")
-        send("transferState", [.bool(true), .bool(view.runtime.value(of: "pending")?.isTruthy == true), .bool(false)])
-        send("diamondArrived")
+    public func acceptTransferDiamond(_ motion: Value) {
+        send("diamondArrived", [motion])
     }
 
-    public var isDiamondExpanded: Bool { gramDiamondView.isExpanded }
+    public var isDiamondExpanded: Bool {
+        guard case let .record(gem)? = view.runtime.value(of: "gem") else { return false }
+        return gem["held"]?.isTruthy == true || gem["spring"]?.asList?.first?.asDouble != 1
+    }
 
     private var landingTime: Double {
         view.runtime.value(of: "landingTime")?.asDouble ?? 0
@@ -123,7 +110,6 @@ public final class WalletChatCardView {
     public func updateIncomingTransferAnimation(startTime: CFTimeInterval, at timestamp: CFTimeInterval) -> Double {
         if arrivalStartTime == nil {
             arrivalStartTime = startTime
-            gramDiamondView.beginReceivingTransfer(at: startTime, completionDelay: landingTime)
         }
         let time = max(0, timestamp - startTime)
         send("arrive", [.double(time)])
@@ -134,7 +120,6 @@ public final class WalletChatCardView {
         guard isArriving else { return }
         arrivalStartTime = nil
         send("arrived")
-        gramDiamondView.endReceivingTransfer()
     }
 
     public func updateShimmer(visible: Bool, repeating: Bool, animated: Bool, completion: (() -> Void)?) {

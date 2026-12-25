@@ -215,4 +215,8 @@ extension AnalyticsFlowJourney {
             scope?.removeObserver(self)
         }
     }
+
+    func retained(_ state: @autoclosure () -> [Bool]) -> Int {
+        scope?.policy.sync { (flow?.storedStepCount ?? 0) + state().filter { $0 }.count } ?? 0
+    }
 }

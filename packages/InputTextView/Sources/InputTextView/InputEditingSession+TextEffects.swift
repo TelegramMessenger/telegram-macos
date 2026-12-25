@@ -76,7 +76,7 @@ extension InputEditingSession {
         view.editorMount.view.convert(point, from: nil)
     }
 
-    public func observeTextChanges(_ block: @escaping () -> Void) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: Platform.textDidChange, object: inputView, queue: .main) { _ in block() }
+    public func observeTextChanges(_ block: @escaping () -> Void) -> PlatformObservation {
+        NotificationCenter.default.observe([Platform.textDidChange], object: inputView, block)
     }
 }

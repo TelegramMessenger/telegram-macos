@@ -107,6 +107,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
                                                                    languages: [LoomAppSpeechLanguage(language: "uz", bytes: 1024, state: .downloading(0.25), modelDownloading: true, downloadGivenUp: false, variants: ["uz-Latn", "uz-Cyrl"])],
                                                                    hasDownloads: true), ignoreRepeated: true)
     private var speechCommands: [LoomAppSpeechCommand] = []
+    private var lockdownCommands: [[String]] = []
 
     static let documentedKeys = [
         "app.calls_tab", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
@@ -149,7 +150,9 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             liteModeChanged: { [unowned self] in liteModeChanges += 1 },
             update: update.get(), updateAction: { [unowned self] in updateActions.append($0) }, features: features.get(),
             sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts,
-            speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) }
+            speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) },
+            lockdown: (.single((true, [("links", ["allow", "never"], "never", "allow")])), { [unowned self] in lockdownCommands.append(["enable"]) },
+                       { [unowned self] in lockdownCommands.append(["disable", $1, $2, $3]) }, { [unowned self] in lockdownCommands.append(["rule", $0, $1]) })
         ), hostObject: { _, _ in nil })
     }
 
@@ -179,7 +182,23 @@ final class LoomAppDataAppBackendTests: XCTestCase {
 
     func testFeaturesFollowTheApp() {
         let values = read(backend(), .features) { self.features.set(["assistantTab": true, "plugins": true, "loomDeveloper": true]) }
-        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true], ["assistantTab": true, "plugins": true, "loomDeveloper": true]])
+        #if os(macOS)
+        let forceTouch: Value = true
+        #else
+        let forceTouch: Value = false
+        #endif
+        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": forceTouch],
+                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": forceTouch]])
+    }
+
+    func testLockdownReadsAndCommandsReachTheApp() throws {
+        let backend = backend()
+        let rules: Value = [["id": "links", "supported": ["allow", "never"], "rule": "never", "defaultRule": "allow"]]
+        XCTAssertEqual(read(backend, .lockdown), [["enabled": true, "rules": rules]])
+        for (action, arguments) in [(.enableLockdown, []), (.disableLockdown, [["title": "Title", "text": "Text", "ok": "Off"]]), (.setLockdownRule, ["links", "ask"])] as [(LoomAppDataAction, [Value])] {
+            backend.perform(try XCTUnwrap(LoomActionRequest(action, arguments)), LoomCall(trust: .app) { _, _ in })
+        }
+        XCTAssertEqual(lockdownCommands, [["enable"], ["disable", "Title", "Text", "Off"], ["rule", "links", "ask"]])
     }
 
     func testShortcutsFollowSavesAndRegisteredCommands() throws {

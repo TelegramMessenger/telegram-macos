@@ -1,8 +1,11 @@
+import ColorPalette
 import Colors
 import Foundation
+import InputDataUI
 import LoomUI
 import PlatformServices
 import LoomCore
+import TelegramTheme
 import XCTest
 @testable import InlineStickerLayer
 
@@ -10,6 +13,19 @@ final class LoomNativeShimmerTests: XCTestCase {
     private func field(_ value: Value?, _ name: String) -> Value? {
         guard case let .record(fields)? = value else { return nil }
         return fields[name]
+    }
+
+    func testTheLayersFollowTheThemeOfTheApp() {
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in
+            telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false), animated: false)
+        }, liteMode: { .standart }, darkAppearance: { theme }))
+        var app = LoomTheme.dark
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { preconditionFailure() }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: app, localize: { $0 }) } }))
+        let layer = StickerShimmer(), size = CGSize(width: 60, height: 40)
+        XCTAssertEqual(layer.host?.theme.isDark, true)
+        app = .light
+        layer.update(backgroundColor: nil, data: nil, size: size, imageSize: size)
+        XCTAssertEqual(layer.host?.theme.isDark, false)
     }
 
     func testShimmerLayerHandsTheSweepAreaToTheDocument() throws {

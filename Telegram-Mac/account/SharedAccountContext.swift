@@ -27,25 +27,18 @@ import TelegramTheme
 #endif
 
 
-final class SharedAccountContext: SharedAccountCore {
+final class SharedAccountContext: SharedAccountContextBase {
     #if !SHARE
-    var peerCall: PeerCallScreen?
-    private let devicesContextValue = Atomic<DevicesContext?>(value: nil)
-    var devicesContext: DevicesContext {
-        return devicesContextValue.modify { current in
-            current ?? DevicesContext(accountManager)
-        }!
-    }
     override func baseSettingsChanged() {
         menuBarItem.show(baseSettings.statusBar)
         forceUpdateStatusBarIconByDockTile(sharedContext: self)
-        syncLiquidGlassWithLite()
+        super.baseSettingsChanged()
     }
 
-    override func batteryChanged() { syncLiquidGlassWithLite() }
-
-    private func syncLiquidGlassWithLite() {
-        LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur))
+    override var openWindows: [any AppAccountContext] {
+        var contexts: [any AppAccountContext] = []
+        appDelegate?.enumerateAccountContexts { contexts.append($0) }
+        return contexts
     }
     #endif
 
@@ -58,17 +51,14 @@ final class SharedAccountContext: SharedAccountCore {
 
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
     private lazy var menuBarItem = PlatformStatusItemMenu { [weak self] in self?.statusBarMenu() }
-    private var isLocked = false
 
     func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {
         let icon = image.map { LoomImage($0, size: $0.backingSize) } ?? TelegramThemeHooks.shared.image(.statusIcon)
         menuBarItem.item?.setImage(icon.identity, isTemplate: isTemplate || image == nil)
     }
 
-    func updateStatusBarLock(_ isLocked: Bool) { self.isLocked = isLocked }
-
     private func statusBarMenu() -> PlatformStatusMenu {
-        PlatformStatusMenu(self, primary: activeAccountsInfoValue?.primary, accounts: activeAccountsInfoValue?.accounts ?? [], photos: accountPhotos, isLocked: isLocked, isWindowShown: { mainWindow.isKeyWindow }) {
+        PlatformStatusMenu(self, primary: activeAccountsInfoValue?.primary, accounts: activeAccountsInfoValue?.accounts ?? [], photos: accountPhotos, isLocked: lock.state.isLocked, isWindowShown: { mainWindow.isKeyWindow }) {
             let window = mainWindow
             Platform.current.application.activate(ignoringOtherApps: true)
             window.deminiaturize(nil)
@@ -83,7 +73,7 @@ final class SharedAccountContext: SharedAccountCore {
         LoomSkinHost.chromeChanged = { [weak self] in
             guard let self else { return }
             let wasGlass = System.liquidGlass
-            self.syncLiquidGlassWithLite()
+            self.applyEffects()
             if System.liquidGlass != wasGlass {
                 telegramUpdateTheme(theme.new(), animated: false)
             }
@@ -169,128 +159,17 @@ final class SharedAccountContext: SharedAccountCore {
     }
     
     #if !SHARE
-    private let crossCallSession: Atomic<PCallSession?> = Atomic<PCallSession?>(value: nil)
-    
-    func getCrossAccountCallSession() -> PCallSession? {
-        return crossCallSession.with { $0 }
-    }
-    
-    private let crossGroupCall: Atomic<GroupCallContext?> = Atomic<GroupCallContext?>(value: nil)
-    
-    func getCrossAccountGroupCall() -> GroupCallContext? {
-        return crossGroupCall.with { $0 }
-    }
-
-    func closeCallWindowModals() {
-        if let window = peerCall?.window {
-            LoomModals.closeAll(in: window)
-        }
-        if let window = getCrossAccountGroupCall()?.window.window {
-            LoomModals.closeAll(in: window)
-        }
-    }
-   
-    #endif
-    
-    
-    #if !SHARE
     override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
         if let value = appDelegate?.supportAccountContextValue?.find(id) { return value.focus() }
         super.switchToAccount(id: id, action: action)
     }
-    #endif
 
-    #if !SHARE
     func openAccount(id: AccountRecordId) {
         _ = (activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
             if let account = value.accounts.first(where: { $0.0 == id })?.1 {
                 appDelegate?.supportAccountContextValue?.open(account: account)
             }
         })
-    }
-
-    var hasActiveCall: Bool {
-        getCrossAccountCallSession() != nil || getCrossAccountGroupCall() != nil
-    }
-
-    func dropCrossCall() {
-        _ = crossGroupCall.swap(nil)
-        _ = crossCallSession.swap(nil)
-    }
-
-    func removeCall(_ session: PCallSession) {
-        _ = crossCallSession.modify { callSlot($0, removing: session) }
-    }
-    
-    func endCurrentCall() -> Signal<Bool, NoError> {
-        if let groupCall = getCrossAccountGroupCall() {
-            return groupCall.leaveSignal() |> filter { $0 }
-        } else if let callSession = crossCallSession.swap(nil) {
-            return callSession.hangUpCurrentCall() |> filter { $0 } |> take(1)
-        }
-        return .single(true)
-    }
-    
-    private func showCallHeader(_ call: Any) {
-        appDelegate?.enumerateAccountContexts { $0.showNavigationCall(call) }
-    }
-
-    func showCall(with session: PCallSession) {
-        _ = crossCallSession.swap(session)
-        showCallHeader(session)
-    }
-    private let groupCallContextValue:Promise<GroupCallContext?> = Promise(nil)
-    var groupCallContext:Signal<GroupCallContext?, NoError> {
-        return groupCallContextValue.get()
-    }
-    func showGroupCall(with context: GroupCallContext) {
-        showCallHeader(context)
-        _ = crossGroupCall.swap(context)
-    }
-    
-    func updateCurrentGroupCallValue(_ value: GroupCallContext?) -> Void {
-        groupCallContextValue.set(.single(crossGroupCall.modify( { _ in return value } )))
-    }
-    
-    func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> {
-        if let groupCall = crossGroupCall.swap(nil) {
-            return groupCall.call.leave(terminateIfPossible: terminate) |> filter { $0 } |> take(1)
-        } else {
-            return .single(true)
-        }
-    }
-    
-    private let inlineAudioControllerValue = ValuePromise<APController?>(nil)
-    var inlineAudioController: Signal<APController?, NoError> {
-        inlineAudioControllerValue.get()
-    }
-
-    private let crossInlinePlayer: Atomic<InlineAudioPlayer?> = Atomic<InlineAudioPlayer?>(value: nil)
-
-    func getCrossInlinePlayer() -> InlineAudioPlayer? {
-        return crossInlinePlayer.with { $0 }
-    }
-    func endInlinePlayer(animated: Bool) -> Void {
-        let value = crossInlinePlayer.swap(nil)
-        inlineAudioControllerValue.set(nil)
-        value?.controller.stop()
-        appDelegate?.enumerateAccountContexts { accountContext in
-            accountContext.bindings.rootNavigation().hideHeader(.audio, animated: animated)
-        }
-    }
-    
-    func show(_ controller: APController, attachVisible: ((APController) -> Void)?) {
-        let object = InlineAudioPlayer(controller: controller, context: controller.context, attachVisible: attachVisible)
-        appDelegate?.enumerateAccountContexts { accountContext in
-            object.show(in: accountContext.bindings.rootNavigation())
-        }
-        let previous = crossInlinePlayer.swap(object)
-        inlineAudioControllerValue.set(object.controller)
-        previous?.controller.stop()
-    }
-    
-    func getAudioPlayer() -> APController? {
-        return getCrossInlinePlayer()?.controller
     }
     #endif
 }

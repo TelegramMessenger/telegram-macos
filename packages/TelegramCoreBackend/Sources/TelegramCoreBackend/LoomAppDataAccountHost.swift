@@ -18,12 +18,8 @@ extension LoomAppDataAccountHooks {
     private var additions: LoomWalletAndAssistant? { features as? LoomWalletAndAssistant }
     public var walletIcons: (LoomCall) -> WalletIcons? { get { additions?.wallet.walletIcons ?? { _ in nil } } nonmutating set { additions?.wallet.walletIcons = newValue } }
     public var aiUI: AIUI? { get { additions?.aiUI } nonmutating set { additions?.aiUI = newValue } }
-    public init(context: any AccountContextProtocol & LoomWalletAccount, present: @escaping ([Peer], LoomCall) -> Void,
-                visibility: Signal<LoomTelegramReadVisibility, NoError>, openPeer: @escaping (PeerId, LoomCall) -> Void,
-                openMessage: @escaping (MessageId, LoomCall) -> Void, openURL: @escaping (String, LoomCall) -> Void,
-                share: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
+    public init(wallet context: any AccountContextProtocol & LoomWalletAccount, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         self.init(context: context, visibility: visibility)
-        (self.present, self.openPeer, self.openMessage, self.openURL, self.share, self.block) = (present, openPeer, openMessage, openURL, share, block)
         features = LoomWalletAndAssistant()
     }
 }

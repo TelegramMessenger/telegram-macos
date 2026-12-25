@@ -10,7 +10,6 @@
     "HiddenChats",
     "HLSPlayback",
     "HotKey",
-    "ImageDecodePortable",
     "LinuxServices",
     "LockdownMode",
     "LoomApps",
@@ -29,11 +28,12 @@
   ],
   "engine": [
     "AppAnalytics",
+    "AppWiring",
     "AssistantStudio",
     "AuthUI",
     "BusinessUI",
-    "CallVideoLayer",
     "CallsUI",
+    "CallVideoLayer",
     "ChannelSettingsUI",
     "ChatCompactRows",
     "ChatCore",
@@ -49,6 +49,8 @@
     "DataUsageUI",
     "EntertainmentUI",
     "FeatureNavigation",
+    "FeatureScreensUI",
+    "GalleryUI",
     "GroupCallScreenUI",
     "HostedRows",
     "HTMLBubbles",
@@ -69,6 +71,7 @@
     "ModelPreviewUI",
     "NewsUI",
     "OnDeviceSpeech",
+    "PeerInfoUI",
     "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
@@ -92,13 +95,17 @@
     "TelegramTheme",
     "TelegramUtils",
     "ThemeSettings",
-    "UniqueGiftBackground"
+    "UniqueGiftBackground",
+    "WebAppUI"
   ],
   "partial": {
     "MediaDecodeXPC": {
       "needs": "core-xprojects/ffmpeg/build/*/include/libavformat/avformat.h",
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
     }
+  },
+  "only": {
+    "LinuxServices": "linux"
   },
   "blocked": {
     "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",

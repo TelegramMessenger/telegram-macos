@@ -18,52 +18,21 @@ struct GroupCallInvitationPerson {
     var presence: PeerPresence?
 }
 
-struct GroupCallInvitationRights: Equatable {
-    var hasPeer = false
-    var canAddMembers = false
-    var canMakeVoiceChat = false
-    var hasAddress = false
-    var isSupergroup = false
-    var unmutedForAll = false
-    var managesLinks = false
-
-    init() {}
-
-    init(peer: Peer?, unmutedForAll: Bool, managesLinks: Bool) {
-        hasPeer = peer != nil
-        canAddMembers = peer?.groupAccess.canAddMembers == true
-        canMakeVoiceChat = peer?.groupAccess.canMakeVoiceChat == true
-        hasAddress = peer?.addressName != nil
-        isSupergroup = peer?.isSupergroup == true
-        self.unmutedForAll = unmutedForAll
-        self.managesLinks = managesLinks
-    }
-
-    private var hasSpeakerLink: Bool { canMakeVoiceChat && !(isSupergroup && unmutedForAll) }
-
-    func linkCount(_ kind: GroupCallInvitationFacts.Kind) -> Int {
-        switch kind {
-        case .add: return hasPeer && (canMakeVoiceChat || canAddMembers) ? (hasSpeakerLink ? 2 : 1) : 0
-        case .invite: return managesLinks ? (hasAddress && hasSpeakerLink ? 2 : 1) : 0
-        }
+extension GroupCallInvitationRights {
+    init(peer: Peer?, unmutedForAll: Bool) {
+        self.init(hasPeer: peer != nil, canAddMembers: peer?.groupAccess.canAddMembers == true, canMakeVoiceChat: peer?.groupAccess.canMakeVoiceChat == true,
+                  hasAddress: peer?.addressName != nil, isSupergroup: peer?.isSupergroup == true, unmutedForAll: unmutedForAll)
     }
 }
 
 struct GroupCallInvitationFacts {
-    enum Kind {
-        case add
-        case invite
-    }
-
-    var kind: Kind
-    var isConference = false
+    var audience: GroupCallAudience
     var request = ""
     var members: [GroupCallInvitationPerson] = []
     var people: [GroupCallInvitationPerson] = []
     var global: [GroupCallInvitationPerson] = []
     var inCall: Set<PeerId> = []
     var invited: Set<PeerId> = []
-    var canAddMembers = false
     var rights = GroupCallInvitationRights()
 }
 
@@ -88,10 +57,8 @@ extension GroupCallInvitationFacts {
 
     func pickerFacts() -> (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage]) {
         (request: request, groups: [Self.memberGroup: rows(members), Self.peopleGroup: rows(people), Self.globalGroup: rows(global)],
-         fields: ["kind": .string(kind == .add ? "add" : "invite"), "isConference": .bool(isConference), "canAddMembers": .bool(canAddMembers),
-                  "hasPeer": .bool(rights.hasPeer), "mayAdd": .bool(rights.canAddMembers), "canMakeVoiceChat": .bool(rights.canMakeVoiceChat),
-                  "hasAddress": .bool(rights.hasAddress), "isSupergroup": .bool(rights.isSupergroup), "unmutedForAll": .bool(rights.unmutedForAll),
-                  "managesLinks": .bool(rights.managesLinks), "linkColor": .string(LoomColorHex.clampedSRGB(theme.colors.accent, omittingOpaqueAlpha: true))],
+         fields: ["kind": .string(audience == .group ? "add" : "invite"), "isConference": .bool(audience == .conference), "canAddMembers": .bool(rights.canAddMembers),
+                  "links": .list(rights.copiedLinks(for: audience).map { .string($0.rawValue) }), "linkColor": .string(LoomColorHex.clampedSRGB(theme.colors.accent, omittingOpaqueAlpha: true))],
          icons: ["link": GroupCallTheme.invite_link, "listener": GroupCallTheme.invite_listener, "speaker": GroupCallTheme.invite_speaker])
     }
 }
@@ -125,17 +92,16 @@ private func addMembersFacts(_ data: GroupCallUIController.UIData, context: any 
     }
     let call = combineLatest(members, data.call.invitedPeers, getPeerView(peerId: peerId, postbox: account.postbox), isUnmutedForAllSignal(data.call))
     return combineLatest(queue: .mainQueue(), groupMembers, contacts, globalSearch, call) |> map { groupMembers, contacts, global, call in
-        var facts = GroupCallInvitationFacts(kind: .add, request: request, members: groupMembers, people: contacts, global: people(global))
-        facts.inCall = Set(call.0.participants.compactMap { if case let .peer(id) = $0.id { return id }; return nil })
+        var facts = GroupCallInvitationFacts(audience: .group, request: request, members: groupMembers, people: contacts, global: people(global))
+        facts.inCall = data.call.guests.inCall(call.0.peerIds)
         facts.invited = Set(call.1.map(\.id))
-        facts.canAddMembers = call.2?.groupAccess.canAddMembers == true
-        facts.rights = GroupCallInvitationRights(peer: peer, unmutedForAll: call.3, managesLinks: true)
+        facts.rights = GroupCallInvitationRights(peer: call.2, unmutedForAll: call.3)
         return facts
     }
 }
 
-private func inviteMembersFacts(_ data: GroupCallUIController.UIData, isConference: Bool, request: String) -> Signal<GroupCallInvitationFacts, NoError> {
-    let account = data.call.account, peer = data.call.peer
+private func inviteMembersFacts(_ data: GroupCallUIController.UIData, request: String) -> Signal<GroupCallInvitationFacts, NoError> {
+    let account = data.call.account, audience = data.call.audience
     let members = data.call.members |> filter { $0 != nil } |> map { $0! }
     let dialogs: Signal<[Peer], NoError> = request.isEmpty
         ? account.viewTracker.tailChatListView(groupId: .root, count: 100) |> map { value in
@@ -143,123 +109,98 @@ private func inviteMembersFacts(_ data: GroupCallUIController.UIData, isConferen
         }
         : .single([])
     let globalSearch: Signal<[Peer], NoError> = request.isEmpty ? .single([]) : remotePeerSearch(data.call.engine, query: request)
-    let managesLinks: Signal<Bool, NoError> = data.call.peerId.map { account.viewTracker.peerView($0) |> map { peerViewMainPeer($0)?.groupAccess.canMakeVoiceChat ?? false } } ?? .single(true)
-    let call = combineLatest(members, data.call.invitedPeers, managesLinks, isUnmutedForAllSignal(data.call))
+    let chat: Signal<Peer?, NoError> = data.call.peerId.map { account.viewTracker.peerView($0) |> map { peerViewMainPeer($0) } } ?? .single(nil)
+    let call = combineLatest(members, data.call.invitedPeers, chat, isUnmutedForAllSignal(data.call))
     return combineLatest(dialogs, globalSearch, call, FeatureHiddenChatsHooks.context(for: account).visibility) |> map { dialogs, global, call, visibility in
-        var facts = GroupCallInvitationFacts(kind: .invite, isConference: isConference, request: request)
+        var facts = GroupCallInvitationFacts(audience: audience, request: request)
         facts.people = people(dialogs.filter { visibility.isVisible($0.id) })
         facts.global = people(global.filter { visibility.isVisible($0.id) })
-        facts.inCall = Set(call.0.participants.compactMap { $0.peer?.id })
+        facts.inCall = data.call.guests.inCall(call.0.peerIds)
         facts.invited = Set(call.1.map(\.id))
-        facts.rights = GroupCallInvitationRights(peer: peer, unmutedForAll: call.3, managesLinks: call.2)
+        facts.rights = GroupCallInvitationRights(peer: call.2, unmutedForAll: call.3)
         return facts
     }
 }
 
 private func currentRights(_ call: PresentationGroupCall) -> Signal<GroupCallInvitationRights, NoError> {
     let peer: Signal<Peer?, NoError> = call.peerId.map { peerId in call.account.postbox.transaction { $0.getPeer(peerId) } } ?? .single(nil)
-    return combineLatest(queue: .mainQueue(), peer, isUnmutedForAllSignal(call)) |> take(1) |> map { peer, unmutedForAll in
-        GroupCallInvitationRights(peer: peer, unmutedForAll: unmutedForAll, managesLinks: call.peerId == nil || peer?.groupAccess.canMakeVoiceChat == true)
-    }
+    return combineLatest(queue: .mainQueue(), peer, isUnmutedForAllSignal(call)) |> take(1) |> map { GroupCallInvitationRights(peer: $0, unmutedForAll: $1) }
 }
 
 func GroupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow) -> Signal<([PeerId], Bool), NoError> {
-    guard data.call.isConference else { return groupCallAddmembers(data, window: window, conferenceLimit: nil) }
-    return data.call.invitationCapacity |> mapToSignal { remaining in
-        guard remaining > 0 else { GroupCallNotices.show("conferenceFull", for: window); return .complete() }
-        return groupCallAddmembers(data, window: window, conferenceLimit: Int32(remaining))
+    data.call.invitationCapacity |> mapToSignal { freePlaces in
+        guard let limit = data.call.audience.pickerLimit(freePlaces: freePlaces) else { GroupCallNotices.show("conferenceFull", for: window); return .complete() }
+        return groupCallAddmembers(data, window: window, limit: Int32(limit))
     }
 }
 
-private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow, conferenceLimit: Int32?) -> Signal<([PeerId], Bool), NoError> {
-    let isAdd = !data.call.isConference && data.call.peer?.isChannel != true
-    let purpose = data.call.isConference ? "groupCall.conference" : (data.call.peer?.isChannel == true ? "groupCall.channel" : "groupCall.add")
-    let limit: Int32 = data.call.isConference ? (conferenceLimit ?? 1) : (data.call.peer?.isChannel == true ? 100 : 1)
-    let call = data.call, kind: GroupCallInvitationFacts.Kind = isAdd ? .add : .invite
-    let account = call.account, context = call.accountContext
-    let callPeerId = data.call.peerId, isConference = data.call.isConference, peer = data.call.peer, links = data.call.inviteLinks |> take(1)
+private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: PlatformWindow, limit: Int32) -> Signal<([PeerId], Bool), NoError> {
+    let call = data.call, audience = call.audience, account = call.account, context = call.accountContext
 
     func enqueueLink(_ text: String, to peerIds: [PeerId]) {
         let message = EnqueueMessage.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         for peerId in peerIds { _ = enqueueMessages(account: account, peerId: peerId, messages: [message]).start() }
     }
 
-    func copyLink(_ index: Int, for window: PlatformWindow) {
-        if let peer, peer.addressName == nil {
-            guard let callPeerId else { return }
-            _ = pendingToast(permanentExportedInvitation(context: context, peerId: callPeerId), for: window).start(next: { [weak window] link in
-                if let window, case let .link(url, _, _, _, _, _, _, _, _, _, _, _, _)? = link {
-                    Platform.current.pasteboard.copy(url)
-                    GroupCallNotices.show("linkCopied", for: window)
-                }
-            })
-        } else {
-            _ = pendingToast(links, for: window).start(next: { [weak window] links in
-                guard let links, let window else { return }
-                if index == 0 { Platform.current.pasteboard.copy(links.listenerLink) }
-                else if let speakerLink = links.speakerLink { Platform.current.pasteboard.copy(speakerLink) }
-                GroupCallNotices.show("linkCopied", for: window)
-            })
-        }
-    }
-
-    let confirmation: ([PeerId]) -> Signal<Bool, NoError> = { [weak window, weak data] peerIds in
-        if isAdd {
-            guard let peerId = peerIds.first else { return .single(false) }
-            return call.admit(peerId) { [weak window] user, chat in
-                Signal { subscriber in
-                    guard let window, chat.groupAccess.canAddMembers else { subscriber.putNext(false); return EmptyDisposable }
-                    var accepted = false
-                    GroupCallNotices.show("addToGroup", [.string(user.displayTitle), .string(chat.displayTitle)], for: window, onResult: { accepted = $0.isTruthy }, onClose: { subscriber.putNext(accepted) })
-                    return EmptyDisposable
-                }
-            }
-        }
-        if isConference { return .single(true) }
-        guard let call = data?.call else { return .single(false) }
-        return combineLatest(queue: .mainQueue(), links, isUnmutedForAllSignal(call)) |> mapToSignal { [weak window] links, isUnmutedForAll in
-            Signal { [weak window] subscriber in
-                guard let links else { subscriber.putNext(false); subscriber.putCompletion(); return EmptyDisposable }
-                if let window, let peer {
-                    let facts: Value = .record(["canManage": .bool(peer.groupAccess.canMakeVoiceChat), "public": .bool(peer.addressName != nil), "supergroup": .bool(peer.isSupergroup), "unmutedForAll": .bool(isUnmutedForAll)])
-                    GroupCallNotices.show("sendLinks", [facts], for: window, onResult: { answer in
-                        guard answer != .null else { return }
-                        enqueueLink(answer == "speaker" ? (links.speakerLink ?? links.listenerLink) : links.listenerLink, to: peerIds)
-                        subscriber.putNext(true)
-                        subscriber.putCompletion()
-                    })
-                } else {
-                    enqueueLink(links.listenerLink, to: peerIds)
-                    subscriber.putNext(true)
-                    subscriber.putCompletion()
-                }
+    let admit: (PeerId) -> Signal<Bool, NoError> = { [weak window] peerId in
+        call.admit(peerId) { [weak window] user, chat in
+            Signal { subscriber in
+                guard let window else { subscriber.putNext(false); return EmptyDisposable }
+                var accepted = false
+                GroupCallNotices.show("addToGroup", [.string(user.displayTitle), .string(chat.displayTitle)], for: window, onResult: { accepted = $0.isTruthy }, onClose: { subscriber.putNext(accepted) })
                 return EmptyDisposable
             }
+        } |> map { [weak window] admission in
+            if case let .refused(refusal) = admission, let window { GroupCallNotices.show("refused", [.string(refusal.rawValue)], for: window) }
+            return admission == .admitted
+        }
+    }
+    let sendLinks: ([PeerId]) -> Signal<Bool, NoError> = { [weak window] peerIds in
+        currentRights(call) |> mapToSignal { [weak window] rights -> Signal<GroupCallInviteLink, NoError> in
+            guard rights.links.contains(.speaker) else { return .single(rights.links[0]) }
+            return Signal { [weak window] subscriber in
+                if let window { GroupCallNotices.show("sendLinks", for: window, onResult: { $0.asString.flatMap(GroupCallInviteLink.init).map(subscriber.putNext) }) }
+                return EmptyDisposable
+            }
+        } |> mapToSignal { link in
+            call.inviteLink(link) |> mapToSignal { $0 == nil && link == .speaker ? call.inviteLink(.listener) : .single($0) }
+        } |> deliverOnMainQueue |> map { [weak window] text in
+            if let text { enqueueLink(text, to: peerIds) } else if let window { GroupCallNotices.show("linkFailed", for: window) }
+            return text != nil
+        }
+    }
+    let confirmation: ([PeerId]) -> Signal<Bool, NoError> = { peerIds in
+        switch audience {
+        case .group: peerIds.first.map(admit) ?? .single(false)
+        case .channel: sendLinks(peerIds)
+        case .conference: .single(true)
         }
     }
     let factsProvider: (String) -> Signal<(request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage]), NoError> = { request in
-        (isAdd ? addMembersFacts(data, context: context, request: request) : inviteMembersFacts(data, isConference: isConference, request: request)) |> map { $0.pickerFacts() }
+        (audience == .group ? addMembersFacts(data, context: context, request: request) : inviteMembersFacts(data, request: request)) |> map { $0.pickerFacts() }
     }
     let linkInvation: (Int) -> Void = { [weak window] index in
-        _ = currentRights(call).start(next: { rights in
-            guard let window, index < rights.linkCount(kind) else { return }
-            copyLink(index, for: window)
+        guard let window else { return }
+        let link = currentRights(call) |> mapToSignal { rights -> Signal<String?, NoError> in
+            let links = rights.copiedLinks(for: audience)
+            return links.indices.contains(index) ? call.inviteLink(links[index]) : .single(nil)
+        }
+        _ = pendingToast(link, for: window).start(next: { [weak window] link in
+            if let link { Platform.current.pasteboard.copy(link) }
+            if let window { GroupCallNotices.show("linkCopied", [.bool(link != nil)], for: window) }
         })
-    }
-    let performPeerAction: (PeerId, Int) -> Void = { [weak window] peerId, index in
-        guard isConference, call.isConference, (0...1).contains(index), let window else { return }
-        _ = call.invitePeer(peerId, isVideo: index == 0)
-        LoomModals.closeAll(in: window)
     }
     return Signal { subscriber in
         var selected = false
+        let finish: ([PeerId], Bool) -> Void = { selected = true; subscriber.putNext(($0, $1)); subscriber.putCompletion() }
         let native: [String: Any] = [
             "facts": factsProvider, "limit": limit, "title": "", "dark": true,
-            "confirmation": confirmation, "linkInvation": linkInvation, "performPeerAction": performPeerAction,
-            "onResult": { (ids: [PeerId]) in selected = true; subscriber.putNext((ids, false)); subscriber.putCompletion() },
+            "confirmation": confirmation, "linkInvation": linkInvation,
+            "performPeerAction": { (peerId: PeerId, index: Int) in if audience == .conference { finish([peerId], index == 0) } },
+            "onResult": { (ids: [PeerId]) in finish(ids, false) },
             "onClose": { if !selected { subscriber.putCompletion() } }
         ]
-        let modal = LoomScreens.present("app.peer_picker", context: context, state: ["purpose": .string(purpose)], native: native, window: window)
+        let modal = LoomScreens.present("app.peer_picker", context: context, state: ["purpose": .string(audience.pickerPurpose)], native: native, window: window)
         if modal == nil { subscriber.putCompletion(); return EmptyDisposable }
         return ActionDisposable { Queue.mainQueue().async { modal?.close() } }
     } |> runOn(Queue.mainQueue())

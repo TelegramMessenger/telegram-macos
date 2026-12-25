@@ -146,7 +146,7 @@ final class WindowsSystemProxyTests: XCTestCase {
 
     func testAProxyThatCannotBeUsedIsNotADirectConnection() {
         for proxy in ["10.0.0.1:8080", "[::1]:1080", "http=10.0.0.1:8080;https=10.0.0.1:8443", "http://10.0.0.1:8080", "PROXY 10.0.0.1:8080", "PROXY 10.0.0.1:8080; DIRECT",
-                      "PROXY", "SOCKS4 127.0.0.1:1080", "SOCKS5 no-port; DIRECT", "socks=no-port", "HTTPS proxy.example.com:443; DIRECT"] {
+                      "PROXY", "SOCKS4 127.0.0.1:1080", "SOCKS5 proxy:0; DIRECT", "socks=proxy:0", "HTTPS proxy.example.com:443; DIRECT"] {
             XCTAssertEqual(WindowsSystemProxy.parseProxyString(proxy), .unavailable, proxy)
         }
         for proxy in ["", " ; ", "DIRECT", "direct;", "DIRECT; PROXY 10.0.0.1:8080", "http=10.0.0.1:8080", "ftp=10.0.0.1:21"] {
@@ -197,18 +197,38 @@ final class WindowsSystemProxyTests: XCTestCase {
             .direct
         )
         XCTAssertEqual(
-            WindowsSystemProxy.parseProxyString("SOCKS5 invalid-endpoint; SOCKS 127.0.0.1:1080"),
+            WindowsSystemProxy.parseProxyString("SOCKS5 proxy:0; SOCKS 127.0.0.1:1080"),
             .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080))
         )
     }
 
-    func testInvalidEndpointsRejected() {
-        XCTAssertNil(WindowsSystemProxy.parseEndpoint("127.0.0.1"))
-        XCTAssertNil(WindowsSystemProxy.parseEndpoint("127.0.0.1:0"))
-        XCTAssertNil(WindowsSystemProxy.parseEndpoint("127.0.0.1:70000"))
-        XCTAssertNil(WindowsSystemProxy.parseEndpoint("::1:1080"))
-        XCTAssertNil(WindowsSystemProxy.parseEndpoint("[]:1080"))
-        XCTAssertNil(WindowsSystemProxy.parseEndpoint("http://127.0.0.1:8080"))
+    func testASocksProxyIsReadByTheRulesOfLinux() {
+        let addresses: [(String, String, UInt16)] = [
+            ("10.0.0.5", "10.0.0.5", 1080), ("proxy.example", "proxy.example", 1080), ("[::1]", "::1", 1080), ("socks5://[2001:db8::1]/", "2001:db8::1", 1080),
+            ("[::ffff:10.0.0.5]:9050", "::ffff:10.0.0.5", 9050), ("10.0.0.5:9050/", "10.0.0.5", 9050), ("name:word@10.0.0.5:9050", "10.0.0.5", 9050),
+        ]
+        for (text, host, port) in addresses {
+            let endpoint = SystemProxyResolution.socks5(SystemProxyEndpoint(host: host, port: port))
+            XCTAssertEqual(WindowsSystemProxy(host: FakeWindowsSystemProxyHost(currentUserConfig: SystemProxySettings(proxy: "socks=" + text))).resolve(for: telegramURL), endpoint, text)
+            XCTAssertEqual(WindowsSystemProxy.parseProxyString("SOCKS " + text), endpoint, text)
+        }
+        for text in ["", "127.0.0.1:", "127.0.0.1:0", "127.0.0.1:70000", "::1:1080", "[]:1080", "[proxy]:1080", "[1:2:3]:1080", "[1:2:3:4::5:6:7:8]:1080", "[::1]1080", "http://127.0.0.1:8080", "proxy\u{1}:1080"] {
+            XCTAssertEqual(WindowsSystemProxy.parseProxyString("socks=" + text), .unavailable, text)
+        }
+    }
+
+    func testAnAddressIsReadByTheRulesOfLinux() {
+        func resolution(_ address: String, _ proxy: String = "socks=10.0.0.5") -> SystemProxyResolution {
+            let settings = SystemProxySettings(proxy: proxy, proxyBypass: "https://chat.example.org;files.example.org:443;<local>")
+            return WindowsSystemProxy(host: FakeWindowsSystemProxyHost(currentUserConfig: settings)).resolve(for: URL(string: address)!)
+        }
+        for address in ["wss://chat.example.org/", "wss://files.example.org/", "https://FILES.example.org./", "https://[0::1]/", "mailto:name@example.org"] {
+            XCTAssertEqual(resolution(address), .direct, address)
+        }
+        for address in ["wss://other.example.org/", "ws://files.example.org/", "https://[::2]/"] {
+            XCTAssertEqual(resolution(address), .socks5(SystemProxyEndpoint(host: "10.0.0.5", port: 1080)), address)
+        }
+        XCTAssertEqual(resolution("wss://other.example.org/", "https=10.0.0.1:8443"), .unavailable)
     }
 
     func testPACResolutionWithAutoConfigURLAndWPAD() {

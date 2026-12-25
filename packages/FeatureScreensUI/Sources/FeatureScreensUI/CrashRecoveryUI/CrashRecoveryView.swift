@@ -8,7 +8,7 @@ import Localization
 private func loadRecoveryDocument() -> Document? {
     let packageName = "FeatureScreensUI_FeatureScreensUI"
     for bundle in [Bundle.main, Bundle(for: CrashRecoveryView.self)] {
-        if let packageURL = bundle.url(forResource: packageName, withExtension: "bundle"), let package = Bundle(url: packageURL),
+        if let packageURL = ["bundle", "resources"].lazy.compactMap({ bundle.url(forResource: packageName, withExtension: $0) }).first, let package = Bundle(url: packageURL),
            let resource = package.url(forResource: "recovery.window", withExtension: "loomb", subdirectory: "Loom"),
            let data = try? Data(contentsOf: resource),
            let document = try? Document(data: data) { return document }

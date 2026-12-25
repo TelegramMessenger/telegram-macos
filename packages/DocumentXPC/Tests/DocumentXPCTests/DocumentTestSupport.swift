@@ -5,7 +5,6 @@ import AppKit
 import BoundedMemory
 import IOSurface
 import PlatformRasterMac
-import SQLite3
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -96,16 +95,6 @@ extension DocumentMarkdownText {
 extension XCTestCase {
     var repoRoot: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    func withExclusiveSQLiteLock(file: URL, mode: String = "IMMEDIATE", _ body: (_ release: () -> Void) throws -> Void) throws {
-        var database: OpaquePointer?
-        XCTAssertEqual(sqlite3_open(file.appendingPathExtension("sqlite3").path, &database), SQLITE_OK)
-        XCTAssertEqual(sqlite3_exec(database, "BEGIN \(mode)", nil, nil, nil), SQLITE_OK)
-        var released = false
-        let release = { guard !released else { return }; released = true; XCTAssertEqual(sqlite3_exec(database, "ROLLBACK", nil, nil, nil), SQLITE_OK) }
-        defer { if !released { _ = sqlite3_exec(database, "ROLLBACK", nil, nil, nil) }; sqlite3_close(database) }
-        try body(release)
     }
 
     func makeTestPDF(width: CGFloat = 24, height: CGFloat = 16, pages: Int = 1, draw: (CGContext, Int) -> Void = { _, _ in }) throws -> Data {

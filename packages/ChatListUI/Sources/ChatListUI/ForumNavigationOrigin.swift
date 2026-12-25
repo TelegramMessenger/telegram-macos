@@ -1,3 +1,4 @@
+import ChatModeTypes
 import AppAnalytics
 import InputDataUI
 import Foundation; import LoomCore; import PlatformServices
@@ -39,7 +40,7 @@ final class ForumNavigationOrigin {
 
     func bind(_ controller: LoomScreenHost) {
         guard let context else { return }
-        if let chat = (controller as? LoomScreenController)?.pageSession as? ChatListChatController {
+        if let chat = (controller as? LoomScreenController)?.pageSession as? any ChatPane {
             chat.inheritAnalyticsContext(context)
         } else {
             let previous = controller[attachment: ForumControllerOriginKey.self]

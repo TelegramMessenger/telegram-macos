@@ -1,10 +1,37 @@
 import Foundation
 import ImageDecodeValidation
 
+extension ImageDecodeWorkingSet {
+    static let flateFactor = 1032
+
+    func measure(factor: Int, _ inflate: (_ limit: Int) -> (length: Int, consumed: Int, complete: Bool)) throws -> (length: Int, consumed: Int, complete: Bool) {
+        let limit = remainingBytes / factor, measured = inflate(limit)
+        guard !measured.complete || measured.length <= limit else { throw Failure.limit }
+        return measured
+    }
+
+    public func reserve(structuresOf scan: ImageDecodePDFStreamScan, in data: Data, inflate: (_ structure: ImageDecodePDFStreamScan.Structure, _ limit: Int) -> (length: Int, consumed: Int, complete: Bool)) throws {
+        let parsedObjectFactor = 256
+        var structureEnd = 0
+        for structure in scan.structures {
+            guard structure.start >= structureEnd else { throw Failure.limit }
+            switch structure.filter {
+            case .none: continue
+            case .other: throw Failure.limit
+            case .flate:
+                let measured = try measure(factor: parsedObjectFactor) { inflate(structure, $0) }
+                structureEnd = structure.start + measured.consumed
+                guard !scan.hides(within: structure.start ..< structureEnd) else { throw Failure.limit }
+                let expanded = measured.complete ? measured.length : max(measured.length, ImageDecodePDFStreamScan.encodedBytes(structure, in: data) * Self.flateFactor)
+                try reserve(expanded * parsedObjectFactor + 4096)
+            }
+        }
+    }
+}
+
 public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Reader.Content == Data {
     private typealias Match = ImageDecodePDFPageMatch<Reader>
-    private static var flateFactor: Int { 1032 }
-    private static var parsedObjectFactor: Int { 256 }
+    private static var flateFactor: Int { ImageDecodeWorkingSet.flateFactor }
 
     private let reader: Reader
     private let workingSet: ImageDecodeWorkingSet
@@ -15,7 +42,6 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     private var contentIdentities = Set<UInt>()
     private var streams = Set<UInt>()
     public private(set) var contentStreams: [Reader.Stream] = []
-    private var structureEnd = 0
     private var objects = 0
 
     public init(reader: Reader, workingSet: ImageDecodeWorkingSet, inputBytes: Int) {
@@ -25,19 +51,7 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     }
 
     public func reserve(structuresOf scan: ImageDecodePDFStreamScan, in data: Data) throws {
-        for structure in scan.structures {
-            guard structure.start >= structureEnd else { throw ImageDecodeWorkingSet.Failure.limit }
-            switch structure.filter {
-            case .none: continue
-            case .other: throw ImageDecodeWorkingSet.Failure.limit
-            case .flate:
-                let measured = try measure(data, offset: structure.start, factor: Self.parsedObjectFactor)
-                structureEnd = structure.start + measured.consumed
-                guard !scan.hides(within: structure.start ..< structureEnd) else { throw ImageDecodeWorkingSet.Failure.limit }
-                let expanded = measured.complete ? measured.length : max(measured.length, ImageDecodePDFStreamScan.encodedBytes(structure, in: data) * Self.flateFactor)
-                try workingSet.reserve(expanded * Self.parsedObjectFactor + 4096)
-            }
-        }
+        try workingSet.reserve(structuresOf: scan, in: data) { reader.measure(data, offset: $0.start, limit: $1) }
     }
 
     public func reserve(page: Reader.Dictionary, encodedStreams: [UInt: Data]) throws {
@@ -60,11 +74,8 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
         try visit(stream, depth: 0, content: false, inlineBytes: contentBytes)
     }
 
-    private func measure(_ data: Data, offset: Int = 0, factor: Int = 2) throws -> (length: Int, consumed: Int, complete: Bool) {
-        let limit = workingSet.remainingBytes / factor
-        let measured = reader.measure(data, offset: offset, limit: limit)
-        guard !measured.complete || measured.length <= limit else { throw ImageDecodeWorkingSet.Failure.limit }
-        return measured
+    private func measure(_ data: Data) throws -> (length: Int, consumed: Int, complete: Bool) {
+        try workingSet.measure(factor: 2) { reader.measure(data, offset: 0, limit: $0) }
     }
 
     private func visit(_ value: Reader.Value?, depth: Int, content: Bool) throws {
@@ -116,7 +127,13 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
         if image {
             guard let width = integer(dictionary, "Width", alternate: "W"), let height = integer(dictionary, "Height", alternate: "H"),
                   (1 ... 65536).contains(width), (1 ... 65536).contains(height) else { throw ImageDecodeWorkingSet.Failure.limit }
-            let depth = integer(dictionary, "BitsPerComponent", alternate: "BPC") ?? 8
+            let depth: Int
+            if let value = pair(dictionary, "BitsPerComponent", alternate: "BPC") {
+                guard case let .integer(number) = value else { throw ImageDecodeWorkingSet.Failure.limit }
+                depth = number
+            } else {
+                depth = 8
+            }
             guard (1 ... 32).contains(depth) else { throw ImageDecodeWorkingSet.Failure.limit }
             rasterBytes = ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: false, bitsPerComponent: depth)
             try workingSet.reserve(rasterBytes)
@@ -164,8 +181,12 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
         }
     }
 
+    private func pair(_ dictionary: Reader.Dictionary, _ key: String, alternate: String) -> Reader.Value? {
+        reader.value(dictionary, key) ?? reader.value(dictionary, alternate)
+    }
+
     private func decodeParameters(_ dictionary: Reader.Dictionary, index: Int) throws -> Reader.Dictionary? {
-        guard let value = reader.value(dictionary, "DecodeParms") ?? reader.value(dictionary, "DP") else { return nil }
+        guard let value = pair(dictionary, "DecodeParms", alternate: "DP") else { return nil }
         switch value {
         case .null, .missing: return nil
         case let .dictionary(parameters) where index == 0: return parameters
@@ -191,7 +212,8 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     }
 
     private func integer(_ dictionary: Reader.Dictionary, _ key: String, alternate: String) -> Int? {
-        return reader.integer(dictionary, key) ?? reader.integer(dictionary, alternate)
+        guard case let .integer(value)? = pair(dictionary, key, alternate: alternate) else { return nil }
+        return value
     }
 
     private func name(_ value: Reader.Value?) -> String? {
@@ -200,10 +222,9 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     }
 
     private func filters(_ dictionary: Reader.Dictionary) throws -> [String] {
-        let value = reader.value(dictionary, "Filter"), short = reader.value(dictionary, "F")
-        if let name = name(value) ?? name(short) { return [name] }
-        guard let list = value ?? short else { return [] }
-        guard case let .array(names) = list, reader.count(names) <= 8 else { throw ImageDecodeWorkingSet.Failure.limit }
+        guard let value = pair(dictionary, "Filter", alternate: "F") else { return [] }
+        if let name = name(value) { return [name] }
+        guard case let .array(names) = value, reader.count(names) <= 8 else { throw ImageDecodeWorkingSet.Failure.limit }
         return try (0 ..< reader.count(names)).map { index in
             guard let name = name(reader.value(names, index)) else { throw ImageDecodeWorkingSet.Failure.limit }
             return name

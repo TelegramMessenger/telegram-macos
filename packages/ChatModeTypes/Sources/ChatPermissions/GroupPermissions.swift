@@ -49,6 +49,10 @@ public extension TelegramChannel {
         let flags = defaultFlags.union(self.bannedRights?.flags ?? [])
         return flags.intersection(sendingRightsFlags) != sendingRightsFlags
     }
+
+    func canWrite(in topic: MessageHistoryThreadData) -> Bool {
+        return !topic.isClosed || topic.isOwnedByMe || hasPermission(.manageTopics)
+    }
 }
 
 public func checkMediaPermission(_ media: Media, for peer: Peer?, cachedData: CachedPeerData? = nil) -> String? {
@@ -122,7 +126,7 @@ public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRights
 
 public extension Peer {
     func canSendMessage(_ isThreadMode: Bool = false, media: Media? = nil, threadData: MessageHistoryThreadData? = nil, cachedData: CachedPeerData? = nil) -> Bool {
-        if self.id == RepliesPeerIds.current {
+        if self.id == RepliesPeerIds.current || self.id == RepliesPeerIds.verificationCodes {
             return false
         }
         if let channel = self as? TelegramChannel {
@@ -134,10 +138,8 @@ public extension Peer {
                 }
             } else if case .group = channel.info {
                 
-                if let data = threadData {
-                    if data.isClosed, channel.adminRights == nil && !channel.flags.contains(.isCreator) && !data.isOwnedByMe {
-                        return false
-                    }
+                if let threadData, !channel.canWrite(in: threadData) {
+                    return false
                 }
                 
                 let ignoreDefault = canBypassChatRestrictions(cachedData)
@@ -148,17 +150,8 @@ public extension Peer {
                     return channel.hasPermission(.sendText, ignoreDefault: ignoreDefault)
                 }
                 
-                switch channel.participationStatus {
-                case .member:
-                    return canSend()
-                case .left:
-                    if isThreadMode {
-                        return canSend()
-                    }
-                    return false
-                case .kicked:
-                    return false
-                }
+                let status = channel.participationStatus
+                return (status == .member || status == .left && isThreadMode) && canSend()
             }
         } else if let group = self as? TelegramGroup {
             if let media = media {
@@ -166,14 +159,7 @@ public extension Peer {
             }
             return group.membership == .Member && !group.hasBannedPermission(.banSendText)
         } else if let secret = self as? TelegramSecretChat {
-            switch secret.embeddedState {
-            case .terminated:
-                return false
-            case .handshake:
-                return false
-            default:
-                return true
-            }
+            return secret.embeddedState == .active
         }
         
         return true

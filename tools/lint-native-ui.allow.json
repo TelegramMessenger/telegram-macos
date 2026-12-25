@@ -40,7 +40,6 @@
     {"extends": "AVPlayerView", "patterns": ["view-subclass"], "reason": "system video player"},
     {"extends": "WKWebView", "patterns": ["view-subclass"], "reason": "web content is a native slot"},
     {"path": "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift", "patterns": ["cg-drawing", "appkit-import"], "reason": "Metal particle renderer of the lockdown slide-to-confirm: rasterizes the caption into the texture the burn shader samples"},
-    {"class": "ModelPreviewSceneView", "patterns": ["view-subclass"], "reason": "SceneKit 3D model viewer placed as a native slot: an SCNView rendering the shared model on the GPU, with its own orbit, pan and zoom camera"},
     {"path": "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift", "patterns": ["cg-drawing"], "reason": "image processing: reads the duck rig still's alpha off the main thread and erodes it into the frost mask the bubble document's backdrop takes, not UI drawing"},
     {"class": "HLSVideoNativeContentView", "patterns": ["view-subclass"], "reason": "HLS video player surface"},
     {"path": "packages/GalleryUI/Sources/GalleryUI/MGalleryItem.swift", "patterns": ["layer-animation"], "reason": "gallery photo surface: the decoded image cross-fades over its preview on the media layer"},

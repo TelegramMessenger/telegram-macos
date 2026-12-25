@@ -3,7 +3,8 @@ import Foundation
 import LoomWireBytes
 
 public struct PortableIcon {
-    private static let png: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+    public static let png: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+    private static let maximumEntries = 4096
     public static let icoSignature: [UInt8] = [0, 0, 1, 0]
     private let data: Data
 
@@ -13,16 +14,23 @@ public struct PortableIcon {
     }
 
     public var count: Int {
-        guard data.starts(with: Self.icoSignature) else { return 1 }
-        guard data.count >= 6 else { return 0 }
-        let count = Int(LoomWireBytes.word(data, at: data.startIndex + 4, as: UInt16.self))
-        return 6 + count * 16 <= data.count ? count : 0
+        data.starts(with: Self.icoSignature) ? validFrames().count : 1
     }
 
     public func preview(fitting size: CGSize?, pixelLimit: Int, frameIndex: Int? = nil) -> DocumentImagePreview? {
-        if let frameIndex, !(0 ..< count).contains(frameIndex) { return nil }
-        guard data.starts(with: Self.icoSignature) else { return IconPNG(Array(data), pixelLimit: pixelLimit)?.preview(size) }
-        guard let entry = frame(fitting: size, requested: frameIndex), entry.width * entry.height <= pixelLimit else { return nil }
+        guard data.starts(with: Self.icoSignature) else {
+            if let frameIndex, frameIndex != 0 { return nil }
+            return IconPNG(Array(data), pixelLimit: pixelLimit)?.preview(size)
+        }
+        var frames = validFrames()
+        let entry: Frame?
+        if let frameIndex {
+            frames.sort { $0.rank(for: nil) < $1.rank(for: nil) }
+            entry = frames.indices.contains(frameIndex) ? frames[frameIndex] : nil
+        } else {
+            entry = frames.min { $0.rank(for: size) < $1.rank(for: size) }
+        }
+        guard let entry, entry.width * entry.height <= pixelLimit else { return nil }
         let bytes = data[entry.range]
         if bytes.starts(with: Self.png) {
             return IconPNG(Array(bytes), pixelLimit: pixelLimit, frame: entry.size)?.preview(size)
@@ -44,12 +52,36 @@ public struct PortableIcon {
         }
     }
 
-    private func frame(fitting size: CGSize?, requested: Int?) -> Frame? {
-        let count = self.count
-        guard count > 0 else { return nil }
+    private struct Layout {
+        let depth, colors, row, maskRow, palette, pixels, mask: Int
+        let hasMask: Bool
+
+        init?(_ bytes: Data, header: Int, width: Int, height: Int) {
+            let start = bytes.startIndex
+            func word(_ offset: Int) -> Int { Int(LoomWireBytes.word(bytes, at: start + offset, as: UInt32.self)) }
+            guard bytes.count >= 40, word(4) == width, word(8) == height * 2, header != 40 || word(16) == 0,
+                  LoomWireBytes.word(bytes, at: start + 12, as: UInt16.self) == 1 else { return nil }
+            depth = Int(LoomWireBytes.word(bytes, at: start + 14, as: UInt16.self))
+            guard [1, 4, 8, 24, 32].contains(depth) else { return nil }
+            let maximumColors = depth <= 8 ? 1 << depth : 0
+            colors = word(32) == 0 ? maximumColors : word(32)
+            guard colors <= maximumColors else { return nil }
+            row = (width * depth + 31) / 32 * 4
+            maskRow = (width + 31) / 32 * 4
+            palette = start + header
+            pixels = palette + colors * 4
+            mask = pixels + row * height
+            hasMask = mask + maskRow * height <= bytes.endIndex
+            guard hasMask || (depth == 32 && mask == bytes.endIndex) else { return nil }
+        }
+    }
+
+    private func validFrames() -> [Frame] {
+        guard data.count >= 6 else { return [] }
         let start = data.startIndex
-        let directory = 6 + count * 16
-        var best: Frame?
+        let rawCount = Int(LoomWireBytes.word(data, at: start + 4, as: UInt16.self))
+        guard rawCount > 0, rawCount <= Self.maximumEntries, 6 + rawCount * 16 <= data.count else { return [] }
+        let directory = 6 + rawCount * 16
         var frames: [Frame] = []
         for offset in stride(from: start + 6, to: start + directory, by: 16) {
             let length = Int(LoomWireBytes.word(data, at: offset + 8, as: UInt32.self))
@@ -62,23 +94,18 @@ public struct PortableIcon {
             let range = index ..< index + length
             let header = Int(LoomWireBytes.word(data, at: index, as: UInt32.self))
             let alpha: Alpha
-            if header == 40 || data[index ..< index + 8].elementsEqual(Self.png) {
+            if data[index ..< index + 8].elementsEqual(Self.png) {
+                alpha = .automatic
+            } else if header == 40 {
+                guard Layout(data[range], header: header, width: width, height: height) != nil else { continue }
                 alpha = .automatic
             } else {
                 guard let mode = extendedBitmap(data[range], header: header, width: width, height: height) else { continue }
                 alpha = mode
             }
-            let frame = Frame(width: width, height: height, depth: depth, range: range, header: header, alpha: alpha)
-            if requested != nil {
-                frames.append(frame)
-            } else if best.map({ frame.rank(for: size) < $0.rank(for: size) }) ?? true {
-                best = frame
-            }
+            frames.append(Frame(width: width, height: height, depth: depth, range: range, header: header, alpha: alpha))
         }
-        guard let requested else { return best }
-        guard frames.count == count else { return nil }
-        frames.sort { $0.rank(for: nil) < $1.rank(for: nil) }
-        return frames[requested]
+        return frames
     }
 
     private func extendedBitmap(_ bytes: Data, header: Int, width: Int, height: Int) -> Alpha? {
@@ -104,30 +131,20 @@ public struct PortableIcon {
 
     private func bitmap(_ bytes: Data, frame: Frame, fitting size: CGSize?) -> DocumentImagePreview? {
         let width = frame.width, height = frame.height
-        let start = bytes.startIndex
-        func word(_ offset: Int) -> Int { Int(LoomWireBytes.word(bytes, at: start + offset, as: UInt32.self)) }
-        guard word(4) == width, word(8) == height * 2, frame.header != 40 || word(16) == 0,
-              LoomWireBytes.word(bytes, at: start + 12, as: UInt16.self) == 1 else { return nil }
-        let depth = Int(LoomWireBytes.word(bytes, at: start + 14, as: UInt16.self))
-        guard [1, 4, 8, 24, 32].contains(depth) else { return nil }
-        let maximumColors = depth <= 8 ? 1 << depth : 0
-        let colors = word(32) == 0 ? maximumColors : word(32)
-        guard colors <= maximumColors else { return nil }
-        let row = (width * depth + 31) / 32 * 4, maskRow = (width + 31) / 32 * 4
-        let palette = start + frame.header, pixels = palette + colors * 4, mask = pixels + row * height
-        guard mask <= bytes.endIndex else { return nil }
+        guard let layout = Layout(bytes, header: frame.header, width: width, height: height) else { return nil }
+        let depth = layout.depth, colors = layout.colors, palette = layout.palette, pixels = layout.pixels, mask = layout.mask
         let alpha = frame.alpha == .explicit || (frame.alpha == .automatic && depth == 32 && stride(from: pixels + 3, to: mask, by: 4).contains { bytes[$0] != 0 })
-        guard mask + maskRow * height <= bytes.endIndex || (alpha && mask == bytes.endIndex) else { return nil }
+        guard alpha || layout.hasMask else { return nil }
         var result = IconPixels(width: width, height: height)
         for y in 0 ..< height {
             for x in 0 ..< width {
-                var position = pixels + y * row + x * depth / 8
+                var position = pixels + y * layout.row + x * depth / 8
                 if colors > 0 {
                     let entry = IconPixels.sample(bytes[position], x: x, depth: depth)
                     guard entry < colors else { return nil }
                     position = palette + entry * 4
                 }
-                let opacity = alpha ? bytes[position + 3] : (IconPixels.sample(bytes[mask + y * maskRow + x / 8], x: x, depth: 1) == 0 ? 255 : 0)
+                let opacity = alpha ? bytes[position + 3] : (IconPixels.sample(bytes[mask + y * layout.maskRow + x / 8], x: x, depth: 1) == 0 ? 255 : 0)
                 result.set(bytes[position + 2], bytes[position + 1], bytes[position], opacity, at: (height - 1 - y) * width + x)
             }
         }

@@ -1,0 +1,65 @@
+import AppWiring
+import Foundation
+import HiddenChats
+import LoomNavigation
+import LoomUI
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import TelegramUtils
+import XCTest
+
+final class ContextWiringTests: WiringTestCase {
+    private let first = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), second = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6))
+
+    private func updateHidden(_ context: WiredAccount, _ change: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) {
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId, change).start()
+    }
+
+    func testAHiddenChatLeavesTheRecentOnesUntilItIsShownAgain() throws {
+        let context = try account()
+        var listed: [PeerId] = []
+        let disposable = (context.recentlyUserPeerIds |> deliverOnMainQueue).start(next: { listed = $0 })
+        defer { disposable.dispose() }
+        context.addRecentlyUsedPeer(peerId: first)
+        context.addRecentlyUsedPeer(peerId: second)
+        waitUntil("Both chats are recent") { listed == [second, first] }
+
+        updateHidden(context) { $0.adding([self.first]) }
+        waitUntil("The hidden chat leaves the list") { listed == [second] }
+        XCTAssertEqual(context.visibleRecentlyPeerUsed, [second])
+        XCTAssertEqual(context.recentlyPeerUsed, [second, first])
+
+        updateHidden(context) { $0.removing([self.first]) }
+        waitUntil("The chat comes back") { listed == [second, first] }
+        XCTAssertEqual(context.visibleRecentlyPeerUsed, [second, first])
+    }
+
+    func testAClosedAccountProtectsNoPartOfTheWindow() throws {
+        let context = try account(), system = CaptureSystem(), view = LoomHostView(frame: CGRect(x: 10, y: 20, width: 30, height: 40))
+        window.system = system
+        window.contentView?.addSubview(view)
+        _ = context.captureExclusionManager.addExclusion(for: window, view: view)
+        waitUntil("The region is protected") { system.regions.last??.size == view.frame.size }
+        context.cleanup()
+        waitUntil("The region is released") { system.regions.last == .some(nil) }
+    }
+
+    func testATestAccountUsesTheRepliesOfTheTestServer() throws {
+        _ = try account()
+        XCTAssertEqual(repliesPeerId, test_repliesPeerId)
+    }
+}
+
+private final class CaptureSystem: LoomWindowSystem {
+    private(set) var regions: [CGRect?] = []
+    func isOccluded(_ window: LoomViewWindow) -> Bool? { nil }
+    func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
+    func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
+    func titleChanged(of window: LoomViewWindow) {}
+    func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
+    func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool {
+        regions.append(rect)
+        return true
+    }
+}

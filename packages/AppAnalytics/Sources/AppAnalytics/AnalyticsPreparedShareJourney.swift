@@ -118,9 +118,7 @@ public final class AnalyticsPreparedShareJourney: AnalyticsFlowJourney {
         stage = nil
     }
 
-    var retainedStateCount: Int {
-        return scope?.policy.sync { (flow?.storedStepCount ?? 0) + (stage == nil ? 0 : 1) } ?? 0
-    }
+    var retainedStateCount: Int { retained([stage != nil]) }
 
     deinit {
         discard()

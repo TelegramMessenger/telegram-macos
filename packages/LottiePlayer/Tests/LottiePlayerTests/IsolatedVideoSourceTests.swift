@@ -22,14 +22,22 @@ final class IsolatedVideoSourceTests: XCTestCase {
 
     private func count(_ kind: MediaDecodeCommand.Kind) -> Int { lock.withLock { commands.filter { $0 == kind }.count } }
 
+    private static func encoded(_ reply: MediaDecodeReply) -> Data {
+        #if canImport(MacVideoPixels)
+        return reply.data
+        #else
+        return MediaDecodeFrames.message(reply).data
+        #endif
+    }
+
     private func open(busy: Int, isCancelled: @escaping () -> Bool = { false }) {
         helpers.handle(IsolatedHelper.mediaDecode.name) { [self] request, answer in
             guard let kind = MediaDecodeCommand.Kind(request.operation) else { return answer(.failure(.malformedInput)) }
             lock.withLock { commands.append(kind) }
             switch kind {
-            case .open: answer(.reply(MediaDecodeReply(.opened, info: [64, 48, 0, 0, 1, 1, 0, Int64(bitPattern: 1.0.bitPattern)] + Array(repeating: 0, count: 8)).data))
-            case .read: answer(.reply(MediaDecodeReply(count(.read) > busy ? .ended : .busy).data))
-            default: answer(.reply(MediaDecodeReply(.done).data))
+            case .open: answer(.reply(Self.encoded(MediaDecodeReply(.opened, info: [64, 48, 0, 0, 1, 1, 0, Int64(bitPattern: 1.0.bitPattern)] + Array(repeating: 0, count: 8)))))
+            case .read: answer(.reply(Self.encoded(MediaDecodeReply(count(.read) > busy ? .ended : .busy))))
+            default: answer(.reply(Self.encoded(MediaDecodeReply(.done))))
             }
         }
         let answered = expectation(description: "answered")
@@ -51,6 +59,7 @@ final class IsolatedVideoSourceTests: XCTestCase {
     func testACancelledOpenStopsAskingForTheFirstPicture() {
         open(busy: .max) { [self] in count(.read) > 3 }
         let asked = count(.read)
+        XCTAssertGreaterThan(asked, 3)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
         XCTAssertEqual(count(.read), asked)
     }
