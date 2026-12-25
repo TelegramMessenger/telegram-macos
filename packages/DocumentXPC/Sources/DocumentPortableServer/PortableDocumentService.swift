@@ -26,6 +26,7 @@ public enum PortableDocumentService {
         switch document.kind {
         case .warmUp: return .success(Data())
         case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html || format.sourceFormat == .rtf: return parse(.text(data, format, lockdown))
+        case .text(.sanitizedRTFD, nil) where data.starts(with: "rtfd".utf8): return parse(.text(data, .sanitizedRTFD, nil))
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
         case .native(.contact): return parse(.contact(data))
         case .native(.phone):
