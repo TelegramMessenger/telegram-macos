@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 9495 | Legend | 136 | 100 | 218 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 9504 | Legend | 137 | 100 | 218 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9404 | Legend | 712 | 98 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7770 | Legend | 371 | 88 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7233 | Legend | 332 | 59 | 3431 |
