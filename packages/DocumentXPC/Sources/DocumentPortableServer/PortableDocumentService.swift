@@ -31,6 +31,7 @@ public enum PortableDocumentService {
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
+        case .native(.preparedSVG): return PortableDocumentPicture.preparedSVG(data)
         case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data)
         case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
@@ -79,13 +80,21 @@ public enum PortableDocumentService {
     private static func icon(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
         var failure = IsolatedFailureCode.malformedInput
+        let pixelLimit = PortableDocumentPicture.maximumPreviewPixels
         previews.favicon = { input, size in
-            guard let icon = PortableIcon(input.data) else {
-                failure = .unsupportedInput
-                return nil
+            if let icon = PortableIcon(input.data) {
+                return icon.preview(fitting: size, pixelLimit: pixelLimit)
             }
-            let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
-            return icon.preview(fitting: size, pixelLimit: limit / 4)
+            if PortableDocumentPicture.isMarkup(input.data) {
+                switch PortableDocumentPicture.iconSVG(input, fitting: size, pixelLimit: pixelLimit) {
+                case let .success(preview): return preview
+                case let .failure(code):
+                    failure = code
+                    return nil
+                }
+            }
+            failure = .unsupportedInput
+            return nil
         }
         guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
         return .success(reply)
