@@ -59,8 +59,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 21 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1934 | Legend | 39 | 20 | – |
-| 23 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 24 | [@Breakdownx](https://github.com/Breakdownx) | 1868 | Legend | 53 | 20 | 18 |
+| 23 | [@Breakdownx](https://github.com/Breakdownx) | 1893 | Legend | 54 | 20 | 18 |
+| 24 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1801 | Legend | 52 | 18 | 31 |
 | 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1776 | Legend | 68 | 11 | 314 |
 | 27 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
