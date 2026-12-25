@@ -101,3 +101,9 @@ test "A lifted subject shows over a dim, reports when shown and goes away" {
     advance(300)
     expect(state("subject") == nil)
 }
+
+test "The chip grows from 0.9 and ends at its own size, so nothing jumps when the keyframes end" {
+    expect(count(chipScales()) == 31)
+    expect(abs(chipScales()[0] - 0.9) < 0.000001 && abs(chipScales()[30] - 1) < 0.000001)
+    expect(chipScales()[10] > chipScales()[5] && chipScales()[30] > chipScales()[29] && chipScales()[15] < 1)
+}

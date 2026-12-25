@@ -192,6 +192,7 @@ ZStack(alignment: .topLeading) {
                     if previousIcon != nil {
                         TintedMedia(name: "forumTopic:out:" + previousIcon.spec, ink: previousIcon.ink)
                             .frame(width: 30, height: 30)
+                            .opacity(0)
                             .keyframes(opacity: [1, 0], duration: iconDuration, curve: "easeOut", restart: iconAppearRun)
                             .accessibility(role: "none")
                     }
