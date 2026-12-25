@@ -102,9 +102,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@larrymandes](https://github.com/larrymandes) | 573 | Core | 30 | 2 | 29 |
 | 64 | [@SrlDnk](https://github.com/SrlDnk) | 547 | Core | 18 | 4 | – |
 | 65 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 66 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 67 | [@vexi1es](https://github.com/vexi1es) | 524 | Core | 13 | 4 | – |
-| 68 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
+| 66 | [@DemidPT](https://github.com/DemidPT) | 525 | Core | 9 | 7 | – |
+| 67 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 68 | [@vexi1es](https://github.com/vexi1es) | 524 | Core | 13 | 4 | – |
 | 69 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 70 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 71 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
@@ -117,10 +117,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 79 | [@VolokhMike](https://github.com/VolokhMike) | 398 | Core | 7 | 5 | – |
 | 80 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 81 | [@ballisarium](https://github.com/ballisarium) | 370 | Core | 15 | 1 | – |
-| 82 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 83 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 84 | [@Zebatuq](https://github.com/Zebatuq) | 349 | Core | 12 | 0 | – |
+| 81 | [@Zebatuq](https://github.com/Zebatuq) | 387 | Core | 13 | 0 | – |
+| 82 | [@ballisarium](https://github.com/ballisarium) | 370 | Core | 15 | 1 | – |
+| 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 85 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 86 | [@expl9dE](https://github.com/expl9dE) | 300 | Core | 20 | 0 | 3 |
 | 87 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
