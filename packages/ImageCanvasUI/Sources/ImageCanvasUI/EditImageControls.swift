@@ -120,11 +120,7 @@ public struct EditedImageData : Equatable {
         return layers
     }
 
-    #if os(macOS)
-    private static var exportQueue: Queue { resourcesQueue }
-    #else
     private static let exportQueue = Queue(name: "EditedPhotos", qos: .utility)
-    #endif
 
     private static func onDeepStack(_ render: @escaping () -> LoomPixelImage?) -> LoomPixelImage? {
         guard !Thread.isMainThread else { return render() }
