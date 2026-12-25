@@ -38,16 +38,20 @@ extension ChatController {
                     return
                 }
                 let selectionAction = self.chatInteraction.captureDeferredSendAction()
-                FeatureFilePanelsHooks.pickImage(for: window, analyticsContext: analyticsContext, completion: { [weak self] image in
+                FeatureFilePanelsHooks.pickImage(for: window, analyticsContext: analyticsContext, completion: { [weak self] picture in
                     guard let self else {
                         journey?.discard()
                         return
                     }
                     guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                    if let image = image?.cgImage {
+                    if let picture {
                         journey?.preparing()
                         let preparedAction = self.chatInteraction.captureDeferredSendAction()
-                        let signal = putToTemp(image: image) |> deliverOnMainQueue
+                        let file = switch picture {
+                        case let .image(image): putToTemp(image: image)
+                        case let .photo(data): putToTemp(imageData: data)
+                        }
+                        let signal = file |> deliverOnMainQueue
                         _ = (analyticsContext ?? Analytics.shared.unresolvedContext()).preservingPresentation(signal).start(next: { [weak self] path in
                             guard let self else {
                                 journey?.discard()
@@ -65,7 +69,7 @@ extension ChatController {
 
         chatInteraction.attachLocation = { [weak self] morphRegion in
             guard let `self` = self else {return}
-            ChatNavigationHooks.shared.showLocationPicker(self.chatInteraction, morphRegion)
+            self.chatInteraction.showLocationPicker(morphRegion: morphRegion)
         }
 
         chatInteraction.attachAudio = { [weak self] morphRegion in

@@ -54,7 +54,7 @@ final class ChatAudioFileTranscriptionTests: XCTestCase {
 
     func testNativeClipSourceFeedsOnlySelectedSamples() throws {
         let data = try recording(seconds: 4)
-        let source = ChatDictationRecordingSource(audio: .clip(data, trimRange: 1 ..< 3))
+        let source = ChatDictationRecordingSource(audio: .clip(data, trimRange: 1 ..< 3), sampleRate: 48_000)
         let done = expectation(description: "native clip decoded")
         let frames = Atomic(value: 0)
         source.onEnded = { done.fulfill() }

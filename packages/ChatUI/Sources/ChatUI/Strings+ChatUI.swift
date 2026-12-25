@@ -93,6 +93,10 @@ enum L {
         static func videoProccessingMessageTime(_ p1: String) -> String { Localization.translate(key: "Chat.VideoProccessing.MessageTime", hash: 0x84168f3ca7b6ca16, [p1]) }
     }
 
+    enum chatExport {
+        static var menuTitle: String { Localization.translate(key: "ChatExport.MenuTitle", hash: 0x58cf351eb677733e) }
+    }
+
     enum chatHTML {
         static var rowItemNetworkWarning: String { Localization.translate(key: "ChatHTML.RowItem.NetworkWarning", hash: 0x9a11646750f4843a) }
     }

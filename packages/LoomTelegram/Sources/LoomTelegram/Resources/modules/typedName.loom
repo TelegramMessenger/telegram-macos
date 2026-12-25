@@ -1,0 +1,13 @@
+func personLimit() = 64
+func titleLimit() = 128
+
+func person(first, last) {
+    let given = trim(first ?? "")
+    let family = trim(last ?? "")
+    return given == "" ? ["first": family, "last": ""] : ["first": given, "last": family]
+}
+
+func title(text) {
+    let name = trim(text ?? "")
+    return utf16(name) > titleLimit() ? "" : name
+}

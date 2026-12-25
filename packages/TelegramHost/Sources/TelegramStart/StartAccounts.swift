@@ -3,6 +3,7 @@ import AppWiring
 import BuildConfig
 import EncryptionProvider
 import Foundation
+import LottiePlayer
 import MTProtoRustEngine
 import PlatformServices
 import Postbox
@@ -71,13 +72,20 @@ final class StartFolder {
 enum StartAccounts {
     struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
 
+    static func accessChallenge(_ key: AppEncryptionParameters) -> AccountManagerAccessChallenge {
+        AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in
+            let challenge: PostboxAccessChallengeData = key.hasPasscode() ? .plaintextPassword(value: "") : .none
+            return challenge
+        }, finishInitialization: {})
+    }
+
     static func open(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
         let root = folder.url.path, key = folder.key
         initializeAccountManagement()
-        MediaRenderHooks.install(MediaRenderHooks())
         prepareAccountMedia()
+        startLottieCacheCleaner()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in key.hasPasscode() ? .plaintextPassword(value: "") : .none }, finishInitialization: {}), encryptionParameters: encryption)
+                                                                  accessChallenge: accessChallenge(key), encryptionParameters: encryption)
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName
         let network = NetworkInitializationArguments(
@@ -92,6 +100,7 @@ enum StartAccounts {
         shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, upgrading: { [weak shared] in shared?.showUpgrade($0, $1) }, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
+        shared.connectSpeech()
         shared.followDeviceName()
         return shared
     }

@@ -26,21 +26,27 @@ public enum PlatformUserVerificationError: Error, Hashable {
 
 public protocol PlatformUserVerification: AnyObject {
     var biometry: PlatformBiometry { get }
+    var isAvailable: Bool { get }
     func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation
 }
 
-package final class PlatformBiometryState {
-    private let read: (@escaping (PlatformBiometry) -> Void) -> Void
+public extension PlatformUserVerification {
+    var isAvailable: Bool { biometry.isAvailable }
+}
+
+package final class PlatformVerificationState<State> {
+    private let read: (@escaping (State) -> Void) -> Void
     private let lock = NSLock()
-    private var known = PlatformBiometry.none
+    private var known: State
     private var isRefreshing = false
 
-    package init(read: @escaping (@escaping (PlatformBiometry) -> Void) -> Void) {
+    package init(_ initial: State, read: @escaping (@escaping (State) -> Void) -> Void) {
+        known = initial
         self.read = read
         refresh()
     }
 
-    package var current: PlatformBiometry {
+    package var current: State {
         refresh()
         return lock.withLock { known }
     }
@@ -51,9 +57,9 @@ package final class PlatformBiometryState {
             return !isRefreshing
         }
         guard starts else { return }
-        read { [weak self] biometry in
+        read { [weak self] state in
             guard let self else { return }
-            self.lock.withLock { (self.known, self.isRefreshing) = (biometry, false) }
+            self.lock.withLock { (self.known, self.isRefreshing) = (state, false) }
         }
     }
 }

@@ -1,78 +1,17 @@
 import AppWiring
+import FeatureScreensUI
+import Foundation
+import LoomCore
+import LoomTelegramAPI
+import LoomUI
 import PlatformServices
-import ChatHistoryModel
-import ChatUI
-import ChatModeTypes
-import Postbox
+import SceneEffects
 import SettingsUI
 import SwiftSignalKit
-import LoomTelegramAPI
-import TelegramCore
-import ThemeSettings
-import Foundation
-import FeatureScreensUI
-import InlineStickerLayer
-import InputDataUI
-import InputView
-import LoomCore
-import LoomUI
-import SceneEffects
-#if !APP_STORE
-import Sparkle
-#endif
-import TelegramContext
 import TelegramCoreBackend
-import TelegramMedia
-import TelegramTheme
 import TelegramUtils
 
-extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
-
-final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
-    private let callback: ([PeerId]) -> Signal<Never, NoError>
-    let autoDeletionTimeout: Int32
-    init(_ context: AccountContext, currentValue: Int32, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {
-        self.autoDeletionTimeout = currentValue
-        self.callback = callback
-        super.init(context)
-    }
-
-    override var hasCaptionView: Bool {
-        return false
-    }
-    override var blockCaptionView: Bool { true }
-    override var hasFolders: Bool { false }
-    override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        return callback(peerIds) |> castError(String.self)
-    }
-
-    override var alwaysEnableDone: Bool {
-        return true
-    }
-    override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo)
-    }
-}
-
 func installSettingsUIHooks() {
-    var hooks = AppHooks.settings(appUpdateState: {
-        #if APP_STORE
-        return nil
-        #else
-        return appUpdateStateSignal |> map { state in
-            switch state.loadingState {
-            case .loading:
-                return .record(["status": "downloading", "percent": .int(state.loadingState.downloadPercent)])
-            case let .readyToInstall(item), let .unarchiving(item):
-                return .record(["status": "version", "displayVersion": .string(item.displayVersionString), "buildVersion": .string(item.versionString)])
-            case .failed:
-                return .record(["status": "failed"])
-            default:
-                return .record(["status": "idle"])
-            }
-        }
-        #endif
-    })
     HiddenSpaceRevealTransition.makeEffect = { host, point, cellSize in
         guard let view = (host as? LoomHost)?.appKitView else { return nil }
         let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
@@ -81,23 +20,25 @@ func installSettingsUIHooks() {
             view?.addSubview(cover)
         }, { effect.start(backdrop: $0, firstFrame: $1, completion: $2) }, effect.cancel)
     }
-    hooks.makeStatusOverlayEffect = { context, name, width, height in
-        let parts = name.split(separator: ":"), size = CGSize(width: width, height: height)
-        guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
-        switch parts[0] {
-        case "sticker":
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size)
-        case "effect":
-            let frame = CGRect(origin: .zero, size: size)
-            return CustomReactionEffect(frame: frame, context: context, fileId: fileId).map(CustomReactionOverlay.init)
+}
+
+func loomAppUpdateState() -> Signal<Value?, NoError>? {
+    #if APP_STORE
+    return nil
+    #else
+    return appUpdateStateSignal |> map { state in
+        switch state.loadingState {
+        case .loading:
+            return .record(["status": "downloading", "percent": .int(state.loadingState.downloadPercent)])
+        case let .readyToInstall(item), let .unarchiving(item):
+            return .record(["status": "version", "displayVersion": .string(item.displayVersionString), "buildVersion": .string(item.versionString)])
+        case .failed:
+            return .record(["status": "failed"])
         default:
-            return nil
+            return .record(["status": "idle"])
         }
     }
-    hooks.makeAvatarVideoLayer = SettingsRootAvatarVideoLayer.init
-    hooks.importWallpaperImage = { importWallpaperImage(postbox: $0.postbox, data: $1) }
-    SettingsHooks.install(hooks)
-    installSelectColorHooks()
+    #endif
 }
 
 private var keyboardShortcutsMenuSync: Disposable?
@@ -150,64 +91,3 @@ func loomAppUpdateAction(_ action: LoomAppDataAction) {
     }
 }
 #endif
-
-func nightSolarTimes(_ latitude: Double, _ longitude: Double) -> Value {
-    guard let sun = SunTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) else { return .null }
-    return ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))]
-}
-
-func locateNightSchedule(_ call: LoomCall, apply: @escaping (AutoNightSchedule) -> Void) {
-    let schedule = requestUserLocation() |> take(1) |> mapToSignal { result -> Signal<AutoNightSchedule, UserLocationError> in
-        switch result {
-        case let .success(point):
-            return reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude)
-                |> castError(UserLocationError.self)
-                |> map { .sunrise(latitude: point.latitude, longitude: point.longitude, localizedGeo: $0?.city) }
-        }
-    }
-    call.complete(schedule, value: { apply($0); return .null })
-}
-
-private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer, LoomLayerProvider {
-    private let player: MediaPlayer
-    private let surface = MediaPlayerSurface()
-    private weak var host: PlatformHost?
-    private var isPlaying = false
-    let playsMedia = true
-    let playbackVisibleAncestorID: String?
-    var nativeContent: LoomHostLayer { surface.layer }
-
-    init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
-        playbackVisibleAncestorID = visibleAncestorID
-        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-        player.actionAtEnd = .loop(nil)
-        player.attachPlayerSurface(surface)
-        if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }
-    }
-
-    func attached(to host: LoomHost?) {
-        self.host = host as? PlatformHost
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        surface.bounds = CGRect(origin: .zero, size: size)
-    }
-
-    func seekToStart() { player.seek(timestamp: 0) }
-
-    func setPlayable(_ playable: Bool) {
-        let shouldPlay = playable && host?.hostWindow?.isKeyWindow == true
-        guard shouldPlay != isPlaying else { return }
-        isPlaying = shouldPlay
-        if shouldPlay {
-            player.play()
-        } else {
-            player.pause()
-        }
-    }
-}
-
-extension InlineStickerItemLayer: @retroactive LoomOverlayEffect {
-    public var layer: CALayer { self }
-    public func play(finished: @escaping () -> Void) {}
-}

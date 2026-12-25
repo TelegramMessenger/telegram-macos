@@ -23,7 +23,6 @@ public extension ChatUIHooks {
             LoomAppDataAccountBackend.topicSnapshot(items, peer: peer, monochrome: monochrome, title: { $0.displayTitle }, pin: { $0.chatListIndex.pinningIndex }, media: media)
         }
         sponsoredHistory = { [sponsoredHistory] in data($0)?.sponsoredHistory($1) ?? sponsoredHistory($0, $1) }
-        inlineResults = { [inlineResults] in data($0)?.inlineResults ?? inlineResults($0) }
         draftMessages = { [draftMessages] in data($0)?.draftMessages() ?? draftMessages($0) }
     }
 }

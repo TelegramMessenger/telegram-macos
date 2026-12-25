@@ -5,6 +5,7 @@ meta analytics = "auth.signup"
 
 import ui
 import auth
+import typedName from "telegram:typedName"
 
 state data = ["ready": false, "locked": false, "error": nil] from auth.step("signup")
 state first = ""
@@ -50,8 +51,9 @@ on photoPicked(path, preview) {
 
 on submit() {
     if !data.locked {
-        if first != "" {
-            auth.submitSignup(first, last, photo)
+        let name = typedName.person(first, last)
+        if name.first != "" {
+            auth.submitSignup(name.first, name.last, photo)
         } else {
             ui.shake("first")
         }
@@ -80,10 +82,10 @@ VStack(spacing: 0) {
         AuthField(lines: 2) {
             TextInput(text: $first, placeholder: l10n("Contacts.FirstName.Placeholder"))
                 .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 15)
-                .id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
+                .limit(typedName.personLimit()).id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
             TextInput(text: $last, placeholder: l10n("Contacts.LastName.Placeholder"))
                 .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 49)
-                .id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
+                .limit(typedName.personLimit()).id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
         }.margin(top: 20)
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != nil)

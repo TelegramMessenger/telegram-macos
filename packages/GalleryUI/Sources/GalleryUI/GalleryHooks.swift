@@ -46,7 +46,6 @@ public struct GalleryHooks {
     public static func install(_ hooks: GalleryHooks) {
         assert(Thread.isMainThread, "GalleryHooks.install must be called on the main thread")
         _shared = hooks
-        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
         AppActions.register(.galleryOpen) { openGallery(context: $0, $1.0, from: $1.1, $1.2) }
     }
 

@@ -127,7 +127,7 @@ public final class ChatInputView {
     public weak var dictationEnhance: ChatDictationEnhanceLoom?
 
     private let rtfAttachmentsDisposable = MetaDisposable()
-    private var pasteCoordinator: (any ChatInputDocumentPasteCoordinator)?
+    private var pasteCoordinator: ChatDocumentPasteCoordinator?
     private let accessoryDisposable = MetaDisposable()
     private var pluginAccessory: ChatPluginHooks.InputAccessory? { container.pluginAccessory }
     private var pluginAccessoryPeer: PeerId?
@@ -1135,7 +1135,7 @@ public final class ChatInputView {
                 return true
             }
         }
-        guard ChatInputPanelHooks.shared.processPasteboard(pasteboard, interaction, window) else { return true }
+        guard InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: interaction, window: window) else { return true }
         if let string = pasteboard.string(forType: .string) {
             interaction.update { current in
                 if let disabled = current.interfaceState.effectiveComposeDisableUrlPreview, disabled.lowercased() == string.lowercased() {
@@ -1157,8 +1157,8 @@ public final class ChatInputView {
             interaction.appendText(decoded.unique(isPremium: interaction.interactionContext.isPremium).textInputState())
             return true
         }
-        if let imported = ChatInputPanelHooks.shared.pasteboardRichText(pasteboard) {
-            if pasteCoordinator == nil { pasteCoordinator = ChatInputPanelHooks.shared.makeDocumentPasteCoordinator() }
+        if let imported = InputPasteboardParser.richText(pasteboard) {
+            if pasteCoordinator == nil { pasteCoordinator = ChatDocumentPasteCoordinator() }
             pasteCoordinator?.paste(imported, interaction: interaction) { [weak self, weak interaction] paste, insert in
                 guard let self, let interaction else { return }
                 let attachments = paste.attachments

@@ -26,6 +26,7 @@ public enum WindowsServices {
     @discardableResult
     public static func install(directory: URL? = nil, options: Options = Options()) -> Bool {
         guard Platform.isHeadless, Platform.current !== installed else { return false }
+        WindowsTimeZone.start()
         ProcessIsolatedBackend.install(directory: directory) { base(isolatedHelpers: $0, options: options) }
         Platform.installAudio(options.audio ?? WindowsAudio())
         Platform.installSystemProxy(options.systemProxy ?? WindowsSystemProxy.system)

@@ -214,7 +214,7 @@ FillScreen(bottom: 0) {
         SectionGap().frame(height: 10)
         if community.title != nil {
             Card {
-                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse")
+                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse", controlled: true)
             }
             Footer(text: l10n("CommunityView.ShowAsOneChatInfo"))
             if community.admin {

@@ -100,3 +100,22 @@ test "reselecting public keeps the existing address and saves the forwarding cha
     handle("done")
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": false, "joinToSend": nil, "approve": nil]], count: 1)
 }
+
+test "a pasted link or name is checked as the name in it" {
+    set(data: ["ready": true, "kind": "broadcast", "addressName": "harbour", "prefix": "t.me/", "freeLimit": 10, "premiumLimit": 20, "usernames": []], selected: "public")
+    handle("typed", args: ["https://t.me/ada_news/"])
+    expect(username == "ada_news")
+    expectCall("peers.checkPublicName", args: ["ada_news", ""], count: 1)
+    handle("typed", args: [" @ada_news"])
+    expect(username == "ada_news")
+    handle("typed", args: ["https://t.me/harbour"])
+    expect(username == "harbour" && updatedAddressName() == nil && doneEnabled())
+    expectCall("ui.request", args: [["step", "edit_username"]], count: 2)
+}
+
+test "a refused link says why" {
+    expect(validationText(["name": "ada", "status": "invalid", "format": "tooShort"]) == "Usernames must have at least 5 characters.")
+    expect(validationText(["name": "ada", "status": "invalid", "format": ""]) == "This username is invalid.")
+    expect(validationText(["name": "ada", "status": "taken", "format": ""]) == "This username is already taken.")
+    expect(validationText(["name": "ada", "status": "purchaseAvailable", "format": ""]) == "This link is already taken.")
+}

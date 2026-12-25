@@ -60,13 +60,13 @@ final class WalletLoomPublisher {
 
 @available(macOS 10.15, *)
 extension LoomLibraries {
-    static func walletNavigation(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, peer: Peer, media: WalletCardMedia) -> LoomLibraries {
+    static func walletNavigation(context: any AccountContextProtocol, wallet: WalletContext, peer: Peer, media: WalletCardMedia) -> LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
-        libraries.bind.app.openWallet { _ in showWallet(context: context, environment: environment, walletContext: wallet, for: context.window) }
-        libraries.bind.app.walletSend { _ in showWalletSendMoney(context: context, environment: environment, walletContext: wallet, peer: peer) }
+        libraries.bind.app.openWallet { _ in showWallet(context: context, walletContext: wallet, for: context.window) }
+        libraries.bind.app.walletSend { _ in showWalletSendMoney(context: context, walletContext: wallet, peer: peer) }
         libraries.bind.app.walletReceive { _ in
             guard let address = media.address, !address.isEmpty else { return }
-            LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address), "isOwnWallet": .bool(peer.id == context.peerId)], native: ["environment": environment, "wallet": wallet])
+            LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address), "isOwnWallet": .bool(peer.id == context.peerId)], native: ["wallet": wallet])
         }
         return libraries
     }

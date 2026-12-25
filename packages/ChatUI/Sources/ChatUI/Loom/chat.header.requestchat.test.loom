@@ -28,7 +28,7 @@ test "paired markers are removed" {
 
 test "RTL and unmatched markers preserve visible text" {
     set(width: 240, panel: ["markedTitle": "**مرحبا** 👨‍👩‍👧‍👦 **끝", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
-    expect(element("request").text == "مرحبا 👨‍👩‍👧‍👦 끝")
+    expect(element("request").text == "مرحبا 👨‍👩‍👧‍👦 **끝")
     tap("request")
     expectEvent("requestChat", args: [""])
     tap("dismiss")
@@ -62,9 +62,9 @@ test "the long marked request keeps its unshortened text" {
     expectEvent("dismiss", args: [])
 }
 
-test "a trailing unmatched marker is removed" {
+test "a trailing unmatched marker stays" {
     set(width: 240, panel: ["markedTitle": "Start **", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "wrappedHeight": 36])
-    expect(element("request").text == "Start ")
+    expect(element("request").text == "Start **")
     tap("request")
     expectEvent("requestChat", args: [""])
     tap("dismiss")
@@ -107,4 +107,13 @@ test "A raw channel request chooses the channel phrase and preserves names" {
     tap("request")
     expectCall("ui.info", args: ["You received this message because you requested to join Science 👩‍🔬 on " + formatDate(1767225600, "dateTimeSeconds") + "."])
     expectEvent("requestChat", args: [""])
+}
+
+test "names with stars and brackets stay whole and bold" {
+    set(width: 380, panel: ["requester": "A ** B", "chat": "[Club] **", "isChannel": false, "timestamp": 1767225600, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("request").text == "A ** B is an admin of [Club] **, a group you requested to join.")
+    expect(headerRequestData(panel, width).spans[0] == ["text": "A ** B", "weight": "medium"])
+    expect(headerRequestData(panel, width).spans[2] == ["text": "[Club] **", "weight": "medium"])
+    set(panel: [...panel, "requester": "{{chat}}"])
+    expect(element("request").text == "{{chat}} is an admin of [Club] **, a group you requested to join.")
 }

@@ -9,6 +9,14 @@ public enum StartFilms {
         Platform.makeCameraSurface = { FilmLayer() }
         return PortableFilms { FilmLayer() }
     }
+
+    public static func shareSurface() -> PlatformShareSurface {
+        let view = LoomHostView(), film = FilmLayer()
+        film.setAspectFill(false)
+        film.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        view.layer?.addSublayer(film)
+        return (view, film)
+    }
 }
 
 final class FilmLayer: SimpleLayer, PlatformVideoSurface {

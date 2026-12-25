@@ -48,7 +48,7 @@ struct ChatReadMark {
 extension ChatController {
     func followReading(_ page: LoomScreenController) {
         guard mode != .preview else { return }
-        let isLocked = ChatUIHooks.shared.appIsLocked() ?? .single(false)
+        let isLocked = context.sharedContext.lockStates |> map(\.isScreenLocked) |> distinctUntilChanged
         let hidesUnread = chatInteraction.hiddenChatsFloor == nil ? .single(false) : HiddenChatsContext.context(for: context.account).hasUnread(peerId: chatLocation.peerId)
         let canRead = combineLatest(queue: .mainQueue(), isLocked, page.isKeyWindow.get(), chatCoveringModalSignal(context), hidesUnread)
             |> map { !$0 && $1 && !$2 && !$3 } |> distinctUntilChanged
@@ -158,7 +158,7 @@ extension ChatController {
 
     func visibleMessageIdsForReading(_ messageIds: Set<MessageId>) -> Set<MessageId> {
         let history = genericView.history
-        guard interactiveReadEnabled, context.window.isKeyWindow, ChatUIHooks.shared.appIsLockedValue() != true, !history.isAnimateScrolling else { return [] }
+        guard interactiveReadEnabled, context.window.isKeyWindow, !context.sharedContext.lockState.isLocked, !history.isAnimateScrolling else { return [] }
         let visible = historyMessages().filter { history.visibleHeight(of: $0) > 0 }.flatMap(\.messages)
         return Set(visible.map(\.id).filter { $0.namespace == Namespaces.Message.Cloud && messageIds.contains($0) })
     }

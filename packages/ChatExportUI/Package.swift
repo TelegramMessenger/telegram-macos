@@ -29,6 +29,7 @@ let chatExport: Target = .target(
     name: "ChatExport",
     dependencies: [
         "ExportArchive",
+        .product(name: "ChatPermissions", package: "ChatModeTypes"),
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "PlatformServices", package: "PlatformServices"),
     ],

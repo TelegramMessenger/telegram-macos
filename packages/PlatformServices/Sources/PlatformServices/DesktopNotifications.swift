@@ -12,6 +12,15 @@ open class DesktopNotifications: PlatformNotifications {
         }
     }
 
+    package static func replyResponse(_ text: String?) -> PlatformNotificationResponse? {
+        text.flatMap { $0.utf8.count <= 16_384 && $0.contains(where: { !$0.isWhitespace }) ? .replied($0) : nil }
+    }
+    package static func writePicture(_ image: PlatformImage, to file: URL, createDirectory: Bool = false) -> Bool {
+        guard let png = PlatformPNG.notification(image) else { return false }
+        if createDirectory, (try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)) == nil { return false }
+        return (try? png.write(to: file, options: .atomic)) != nil
+    }
+
     private final class Work: @unchecked Sendable {
         let body: () -> Void
         init(_ body: @escaping () -> Void) { self.body = body }
@@ -78,3 +87,9 @@ open class DesktopNotifications: PlatformNotifications {
         }
     }
 }
+
+package protocol DesktopNotificationQueue: DesktopNotifications {}
+package extension DesktopNotificationQueue {
+    func onQueue(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (Self) -> Void) { run(ifReleased: fallback) { ($0 as? Self).map(body) } }
+}
+extension DesktopNotifications: DesktopNotificationQueue {}

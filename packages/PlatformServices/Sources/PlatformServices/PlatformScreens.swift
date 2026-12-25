@@ -52,6 +52,10 @@ package protocol PlatformMonitor {
 }
 
 package extension PlatformMonitor {
+    static func clampedRefreshRate(_ refreshRate: Double) -> Int {
+        refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
+    }
+
     static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> Self) -> [Display] {
         let sorted = displays.filter { !monitor($0).windowBounds.isEmpty }.sorted {
             let (a, b) = (monitor($0), monitor($1))
@@ -83,8 +87,8 @@ public protocol PlatformScreens: AnyObject {
 }
 
 public extension PlatformScreens {
-    var captureAvailable: Bool { false }
-    func requestCaptureAccess() -> Bool { false }
+    var captureAvailable: Bool { Platform.current.screenSharing != nil }
+    func requestCaptureAccess() -> Bool { captureAvailable }
     var showsCaptureIndicator: Bool { false }
     var primary: PlatformScreen? { all.first }
 

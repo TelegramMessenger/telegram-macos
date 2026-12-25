@@ -28,7 +28,6 @@ import InstantPageUI
 import StoriesUI
 import EntertainmentUI
 import WebAppUI
-import StatisticsUI
 import LockdownDialogs
 import AvatarEditorUI
 import WalletUI
@@ -36,7 +35,6 @@ import HTMLBubbles
 import TelegramTheme
 import TelegramUtils
 import ChatHistoryModel
-import ColorPalette
 import WalletContext
 import InputView
 
@@ -66,12 +64,6 @@ func registerWalletAction<Input>(_ action: AppAction<Input, Void>, _ handler: @e
     }
 }
 
-func isExternalChatOpen(_ context: AccountContext) -> Bool {
-    var isOpen = false
-    appDelegate?.supportAccountContextValue?.enumerateExternalChatContext { if $0 === context { isOpen = true } }
-    return isOpen
-}
-
 @available(macOS 10.15, *)
 func refreshedWalletBalance(_ wallet: WalletContext) -> Signal<Int64?, NoError> {
     Signal { subscriber in
@@ -99,14 +91,10 @@ private enum AppActionHandlers {
         if #available(macOS 10.15, *) { return (context as! AccountContext).walletContext != nil }
         return false
     }
-
-    static func downloadAndApplyCloudTheme(_ context: any AccountContextProtocol, _ input: (TelegramTheme, ColorPalette?, Bool)) -> Signal<Never, Void> {
-        Telegram.downloadAndApplyCloudTheme(context: context as! AccountContext, theme: input.0, palette: input.1, install: input.2)
-    }
 }
 
 func installAppActions() {
-    AppHooks.install { appDelegate?.currentApplicationContext?.context }
+    AppHooks.install(account: { appDelegate?.currentApplicationContext?.context }, appUpdateState: loomAppUpdateState)
     var navigation = AppHooks.featureNavigation
     navigation.isEmptyChatController = isEmptyChatPane
     navigation.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }
@@ -130,13 +118,9 @@ func installAppActions() {
         guard let context = account as? AccountContext, let main = MainShellSession.binding(context.bindings.mainController()) else { return false }
         return main.hasNewsTab
     }
-    AppActions.register(.notificationAuthorizationStatus) { context, _ in
-        UNUserNotifications.recurrentAuthorizationStatus(context as! AccountContext)
-    }
     sweepExportStaging()
     installWalletAppActions()
     installCallsAppActions()
-    installGroupCallScreenAppActions()
     installPeerInfoAppActions()
     installSettingsAppActions()
     installCallsCoreAppActions()
@@ -146,11 +130,6 @@ func installAppActions() {
 }
 
 private func installChatListAppActions() {
-    AppActions.register(.chatListOpenPeerInNewWindow) { context, peerId in
-        let context = context.concrete
-        confirmLockdownChat(context: context, peerId: peerId) { appDelegate?.supportAccountContextValue?.openChat(peerId: peerId, parent: context) }
-    }
-    AppActions.register(.featureExternalContext) { appDelegate?.supportAccountContextValue?.getExternalContext(peerId: $1, accountId: $0.account.id) }
     AppActions.register(.chatListCrashReportCard) { context, _ in makeChatListCrashReportCard(context) }
 }
 
@@ -161,7 +140,7 @@ private func installStarsAppActions() {
         registerForAccount(.starsCanMakeOnchainGiftOffer, whenUnavailable: false) { WalletUI.canMakeStarGiftOnchainOffer(context: $0, gift: $1, hooks: walletOnchainGiftHooks) }
         registerForAccount(.starsOpenMarketplaceWallet) { context, window in
             if context.walletContext != nil {
-                WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: window)
+                WalletUI.showWallet(context: context, walletContext: context.walletContext, for: window)
             } else {
                 context.showStars(currency: .ton, in: window)
             }
@@ -177,41 +156,18 @@ private func installStarsAppActions() {
         registerForAccount(.starsGiftMoveToGiftsAction, whenUnavailable: nil) { context, input in
             guard case let .address(address) = input.1.owner, let walletContext = context.walletContext, WalletContext.isSelfTransfer(recipient: address, walletAddress: giftWalletAddress(context)) else { return nil }
             let gift = input.1
-            return { WalletUI.walletMoveCollectibleToGifts(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
+            return { WalletUI.walletMoveCollectibleToGifts(context: context, walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
         }
     }
 }
 
 private func installBrowserAppActions() {
-    AppActions.register(.browserOpenInvoice) { presentBrowserInvoice(context: $0, invoice: $1.0, slug: $1.1, window: $1.2, analyticsContext: $1.3, completion: $1.4) }
     registerForAccount(.browserUploadStory) { context, input in
         let (source, botPeer, text, window) = input
         _ = (Sender.generateMedia(for: .init(path: source), account: context.account, isSecretRelated: false, isUniquelyReferencedTemporaryFile: false) |> deliverOnMainQueue).startStandalone(next: { media, _ in
             LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(text ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(media, .init(botPeer)))], window: window)
         })
     }
-
-}
-
-private func presentBrowserInvoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice, slug: String, window: PlatformWindow, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
-    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-    let lifetime = origin.beginPresentation()
-    let deliverResult: (String) -> Void = { status in
-        let delivery = origin.beginPresentation()
-        defer { delivery.end() }
-        completion(status)
-    }
-    let purchase: ModalPresentable? = invoice.currency == XTR
-        ? LoomScreens.modal("stars.purchase", context: context, native: ["invoice": invoice, "source": BotPaymentInvoiceSource.slug(slug), "type": invoice.subscriptionPeriod != nil ? StarPurchaseType.botSubscription(invoice) : StarPurchaseType.bot, "analyticsContext": origin, "completion": { (status: StarPurchaseCompletionStatus) in deliverResult(status.rawValue) }])
-        : LoomScreens.modal("payments.checkout", context: context, state: ["slug": .string(slug)], native: ["invoice": invoice, "analyticsContext": origin], onResult: { deliverResult($0.text) })
-    guard let controller = purchase else {
-        deliverResult(StarPurchaseCompletionStatus.failed.rawValue)
-        lifetime.end()
-        return
-    }
-    let onDeinit = controller.onDeinit
-    controller.onDeinit = { onDeinit?(); lifetime.end() }
-    LoomScreens.present(controller, for: window)
 }
 
 private func installCallsCoreAppActions() {
@@ -231,7 +187,7 @@ private func installSettingsAppActions() {
     }
     AppActions.register(.featureHasWallet, AppActionHandlers.hasWallet)
     registerForAccount(.settingsShowWallet) { context, input in
-        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0 ?? context.window, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
+        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, walletContext: context.walletContext, for: input.0 ?? context.window, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
     }
     AppActions.register(.settingsWalletBalance) { context, _ in
         guard #available(macOS 10.15, *), let walletContext = (context as! AccountContext).walletContext else { return .single(nil) }
@@ -240,23 +196,18 @@ private func installSettingsAppActions() {
             return state.balance.currentValue
         } |> distinctUntilChanged
     }
-    AppActions.register(.settingsDownloadAndApplyCloudTheme, AppActionHandlers.downloadAndApplyCloudTheme)
 }
 
 private func installPeerInfoAppActions() {
     if #available(macOS 10.15, *) {
-        registerWalletAction(.peerInfoSendMoney) { showWalletSendMoney(context: $0, environment: makeAppWalletUIEnvironment($0), walletContext: $1, peer: $2.0, analyticsContext: $2.1) }
+        registerWalletAction(.peerInfoSendMoney) { showWalletSendMoney(context: $0, walletContext: $1, peer: $2.0, analyticsContext: $2.1) }
         registerForAccount(.peerInfoPreloadPeerCard) { preloadWalletPeerCard(context: $0, card: $1) }
-        registerWalletAction(.peerInfoShowPeerBalance) { showWalletPeerBalance(context: $0, environment: makeAppWalletUIEnvironment($0), walletContext: $1, peer: $2.0, morphSource: $2.1, analyticsContext: $2.2) }
+        registerWalletAction(.peerInfoShowPeerBalance) { showWalletPeerBalance(context: $0, walletContext: $1, peer: $2.0, morphSource: $2.1, analyticsContext: $2.2) }
     } else {
         AppActions.register(.peerInfoSendMoney) { _, _ in }
         AppActions.register(.peerInfoPreloadPeerCard) { _, _ in }
         AppActions.register(.peerInfoShowPeerBalance) { _, _ in }
     }
-}
-
-private func installGroupCallScreenAppActions() {
-    AppActions.register(.groupCallIsExternalChatOpen) { context, _ in isExternalChatOpen(context.concrete) }
 }
 
 private func installCallsAppActions() {
@@ -273,7 +224,6 @@ private func installCallsAppActions() {
 }
 
 let walletOnchainGiftHooks = WalletOnchainGiftHooks(
-    restrictsCollectibleTrading: { StarsHooks.shared.restrictGiftResaleToStars },
     offerCard: { message in
         guard let card = StarGiftOnchainOfferCard(message: message) else { return nil }
         return WalletGiftOfferCard(offer: card.offer, messageId: card.messageId, allows: { decision, timestamp in
@@ -298,28 +248,19 @@ let walletOnchainGiftHooks = WalletOnchainGiftHooks(
     }
 )
 
-func makeAppWalletUIEnvironment(_ context: AccountContext) -> WalletAccountEnvironment {
-    WalletAccountEnvironment(context: context, hooks: .init(
-        restrictsCollectibleTrading: { StarsHooks.shared.restrictGiftResaleToStars },
-        openChat: { context.pushChat($0) },
-        openGift: { LoomScreens.present("stars.gift.nft", context: context, native: ["gift": StarGift.unique($0), "source": StarGiftNftSource.previewWear(.init(context.myPeer!), $0)]) },
-        openGiftListing: { LoomScreens.present("stars.gift.nft", context: context, native: ["gift": StarGift.unique($0), "source": StarGiftNftSource.quickLook(nil, $0)]) },
-        prepareOnrampNavigation: { url in
-            let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, _, messageId, initialAction in
-                context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction)
-            })
-            guard case .followResolvedName = link else { return nil }
-            return { execute(inapp: link, window: context.window) }
-        },
-        webFilePhoto: { chatMessageWebFilePhoto(account: $0, photo: $1, scale: $2, useActualDimensions: $3) }
-    ))
-}
-
 private func installWalletAppActions() {
     if #available(macOS 10.15, *) {
         WalletUIHooks.install(.init(submit: LoomAppDataAccountBackend.submitTransfer,
             walletContext: { ($0 as? AccountContext)?.walletContext },
-            makeEnvironment: { makeAppWalletUIEnvironment($0 as! AccountContext) },
+            restrictsTrading: { StarsHooks.shared.restrictGiftResaleToStars },
+            onrampNavigation: { context, url in
+                guard let context = context as? AccountContext else { return nil }
+                let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, _, messageId, initialAction in
+                    context.pushChat(peerId, focus: .init(messageId: messageId), action: initialAction)
+                })
+                guard case .followResolvedName = link else { return nil }
+                return { execute(inapp: link, window: context.window) }
+            },
             syncPasscodeCredential: syncPasscodeCredential(code:rootPath:),
             authenticateBiometrics: authenticateWalletBiometricsPrompt(namespace:lifetime:reason:completion:)
         ))

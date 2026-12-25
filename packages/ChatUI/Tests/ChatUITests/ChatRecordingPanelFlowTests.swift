@@ -46,7 +46,7 @@ private final class ScriptedDictation: ChatDictationEngine, ChatVoiceTranscripti
 
 extension ChatHistoryMediaModeTests {
     struct Stage {
-        let window: TestWindow, host: ChatInputDocumentHost, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder
+        let window: TestWindow, host: ChatInputDocumentHost, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder, context: LoomMediaTestContext
         var level: Double? { panel.overlayScreen?.value(of: "level")?.asDouble }
         func trim(isEnd: Bool, from: Double, to: Double) {
             panel.updateTimeline("drag", ["isEnd": .bool(isEnd), "from": .double(from), "to": .double(to), "ended": true, "w": 300])
@@ -93,7 +93,7 @@ extension ChatHistoryMediaModeTests {
         content.addSubview(host.view)
         panel.screen.attach(to: host, role: "recording")
         panel.setWindow(window)
-        let stage = Stage(window: window, host: host, panel: panel, recorder: recorder)
+        let stage = Stage(window: window, host: host, panel: panel, recorder: recorder, context: context)
         try stage.compose(width: 480)
         defer { panel.setWindow(nil); window.close() }
         stage.settle()
@@ -122,6 +122,28 @@ extension ChatHistoryMediaModeTests {
                 stage.settle()
                 XCTAssertEqual(counts().sent, accepted ? 1 : 0)
             }
+        }
+    }
+
+    func testALockedAppPausesTheRecordingAndTakesItsControlsUntilTheUnlock() throws {
+        try recording { stage, counts in
+            func lock(_ locked: Bool) {
+                var state = AppLockState()
+                state.isPasscodeLocked = locked
+                stage.context.locks.set(state)
+                stage.settle()
+            }
+            try stage.point(at: 0)
+            lock(true)
+            XCTAssertNil(stage.panel.overlayScreen)
+            stage.release()
+            stage.panel.setWindow(stage.window)
+            XCTAssertNil(stage.panel.overlayScreen, "the composer doesn't bring the controls back")
+            XCTAssertEqual(counts().sent, 0)
+            lock(false)
+            XCTAssertNotNil(stage.panel.overlayScreen)
+            XCTAssertTrue(stage.panel.isPaused)
+            XCTAssertEqual(counts().cleared, 0, "the recording is kept")
         }
     }
 
@@ -200,7 +222,7 @@ extension ChatHistoryMediaModeTests {
             return aura[key]
         }
         glow.setListening(true, animated: true)
-        XCTAssertEqual(drawn("w")?.asDouble, field.frame.width + 60)
+        XCTAssertEqual(drawn("w")?.asDouble, Double(field.frame.width) + 60.0)
         XCTAssertEqual(drawn("o")?.asDouble, 1)
         XCTAssertFalse(drawn("fpaths")?.asList?.first?.asString?.isEmpty ?? true)
         glow.setListening(false, animated: true)

@@ -44,7 +44,7 @@ extension WidgetEngineInput: WidgetWireValue {
 
     private static func read(_ reader: inout IsolatedReader) throws -> Self {
         typealias Limits = WidgetEngineLimits
-        switch try reader.tag(Tag.self) {
+        switch try reader.raw(Tag.self) {
         case .open: return .open(features: try reader.string(maximum: Limits.field), backend: try reader.string(maximum: Limits.name))
         case .prewarm: return .message(.prewarm)
         case .start: return .message(.start(html: try reader.string(maximum: Limits.page), config: try WidgetEngineConfiguration(&reader)))

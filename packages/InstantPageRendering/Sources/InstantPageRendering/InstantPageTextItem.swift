@@ -5,6 +5,7 @@ import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
 import ChatInputText
+import MessageTypes
 import LoomCore; import LoomUI
 
 public struct InstantPageTextMarkedItem {
@@ -90,7 +91,6 @@ public final class InstantPageTextLine {
     }
 }
 
-
 public final class InstantPageTextItem {
     public var codeHighlight: InstantPageCodeHighlight<LoomShapedLine>?
     public let text: InstantPageText
@@ -146,7 +146,6 @@ public final class InstantPageTextItem {
     }
 }
 
-
 public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem? = nil, boundingWidth: CGFloat? = nil, inlineButtonMaxWidth: CGFloat? = nil, isInsideTableCell: Bool = false) -> InstantPageText {
     func renderChild(_ text: RichText, url: InstantPageUrlItem?) -> InstantPageText {
         return instantPageText(text, styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
@@ -166,30 +165,53 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         return renderChild(text, url: childURL ?? url)
     }
 
-    switch text {
+    switch RichTextMeaning.of(text) {
     case .empty:
         return InstantPageText()
-    case let .plain(string):
+    case let .text(string):
         return InstantPageText(styleStack.span(string, url: url))
-    case let .bold(text): return styled(text, .bold)
-    case let .italic(text): return styled(text, .italic)
-    case let .underline(text): return styled(text, .underline)
-    case let .strikethrough(text): return styled(text, .strikethrough)
-    case let .fixed(text): return styled(text, .fontFixed(true))
-    case let .url(text, url, webpageId): return styled(text, .link(webpageId != nil), url: InstantPageUrlItem(url: url, webpageId: webpageId))
-    case let .email(text, email): return styled(text, .bold, url: InstantPageUrlItem(url: "mailto:\(email)", webpageId: nil), secondStyle: .underline)
-    case let .concat(texts):
+    case let .parts(texts):
         var string = InstantPageText()
         for text in texts {
             let substring = instantPageText(text, styleStack: styleStack, url: url, boundingWidth: boundingWidth, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
             string.append(substring)
         }
         return string
-    case let .subscript(text): return styled(text, .subscript)
-    case let .superscript(text): return styled(text, .superscript)
-    case let .marked(text): return styled(text, .marker)
-    case let .phone(text, phone): return styled(text, .bold, url: InstantPageUrlItem(url: "tel:\(phone)", webpageId: nil), secondStyle: .underline)
-    case let .image(id, dimensions):
+    case let .styled(style, inner):
+        switch style {
+        case .bold: return styled(inner, .bold)
+        case .italic: return styled(inner, .italic)
+        case .underline: return styled(inner, .underline)
+        case .strikethrough: return styled(inner, .strikethrough)
+        case .fixed: return styled(inner, .fontFixed(true))
+        case .subscript: return styled(inner, .subscript)
+        case .superscript: return styled(inner, .superscript)
+        case .marked: return styled(inner, .marker)
+        case .spoiler:
+            var rendered = renderChild(inner, url: url)
+            rendered.update { $0.spoiler = true }
+            return rendered
+        }
+    case let .linked(link, inner):
+        switch link {
+        case let .url(target, webpageId):
+            return styled(inner, .link(webpageId != nil), url: InstantPageUrlItem(url: target, webpageId: webpageId))
+        case .email, .phone:
+            return styled(inner, .bold, url: InstantPageUrlItem(url: link.target ?? "", webpageId: nil), secondStyle: .underline)
+        case let .tonAddress(address):
+            return styled(inner, .link(false), url: InstantPageUrlItem(url: link.target ?? address, webpageId: nil, tonAddress: address))
+        case .user, .detectedURL, .detectedEmail, .detectedPhone, .detectedMention, .detectedHashtag, .detectedBotCommand, .detectedCashtag:
+            return styled(inner, .link(false), url: InstantPageUrlItem(url: link.target ?? "", webpageId: nil))
+        case .bankCard:
+            return styled(inner, .link(false))
+        case .date:
+            return renderChild(inner, url: url)
+        }
+    case let .transparent(inner):
+        return renderChild(inner, url: url)
+    case let .anchored(name, inner, isEmpty):
+        return styled(isEmpty ? .plain("\u{200b}") : inner, .anchor(name, isEmpty))
+    case let .atom(.image(id, dimensions)):
         if let formula = styleStack.media[id] as? InstantPageStoredFormula {
             let span = styleStack.span(formula.latex)
             let color = span.color ?? .black
@@ -207,15 +229,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         span.face.spacer = .init(width: dimensions.width, ascent: 0.0, descent: 0.0)
         span.image = (id.id, dimensions)
         return InstantPageText(span)
-    case let .anchor(text, name):
-        var empty = false
-        var text = text
-        if case .empty = text {
-            empty = true
-            text = .plain("\u{200b}")
-        }
-        return styled(text, .anchor(name, empty))
-    case .formula(latex: let latex):
+    case let .atom(.formula(latex)):
         let span = styleStack.span(latex, url: url)
         let textColor = span.color ?? .black
         let fontSize = span.font?.pointSize ?? 16.0
@@ -223,37 +237,14 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
             return InstantPageText(span)
         }
         return formulaText(attachment, styleStack: styleStack, url: url)
-    case let .textAutoUrl(text), let .textMention(text), let .textHashtag(text), let .textBotCommand(text), let .textCashtag(text):
-        return styled(text, .link(false), url: InstantPageUrlItem(url: text.plainText, webpageId: nil))
-    case let .textAutoEmail(text):
-        return styled(text, .link(false), url: InstantPageUrlItem(url: "mailto:\(text.plainText)", webpageId: nil))
-    case let .textAutoPhone(text):
-        return styled(text, .link(false), url: InstantPageUrlItem(url: "tel:\(text.plainText)", webpageId: nil))
-    case let .textTonAddress(text):
-        var components = URLComponents(string: "https://t.me/sendgrams")!
-        components.queryItems = [URLQueryItem(name: "to", value: text.plainText)]
-        return styled(text, .link(false), url: InstantPageUrlItem(url: components.string!, webpageId: nil, tonAddress: text.plainText))
-    case let .textMentionName(text, peerId):
-        guard peerId > 0, peerId < (1 << 52) else {
-            return renderChild(text, url: nil)
-        }
-        return styled(text, .link(false), url: InstantPageUrlItem(url: "tg://user?id=\(peerId)", webpageId: nil))
-    case let .textBankCard(text):
-        return styled(text, .link(false))
-    case let .textSpoiler(text):
-        var inner = renderChild(text, url: url)
-        inner.update { $0.spoiler = true }
-        return inner
-    case let .textCustomEmoji(fileId, alt):
+    case let .atom(.customEmoji(fileId, alt)):
         var span = styleStack.span(" ", url: url)
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
         let itemSize = font.ascender - font.descender + 4.0 * font.pointSize / 17.0
         span.face.spacer = .init(width: itemSize, ascent: font.ascender, descent: font.descender)
         span.emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: alt)
         return InstantPageText(span)
-    case .textDate(text: let text, date: _, format: _):
-        return renderChild(text, url: url)
-    case let .textButton(button):
+    case let .atom(.button(button)):
         let presentation: InstantPageInlineButtonPresentation = button.isLink ? .plain : .pill
         let labelString: InstantPageText
         do {

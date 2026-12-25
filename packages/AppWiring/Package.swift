@@ -24,7 +24,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
 ]
 
-let testDependencies: [Target.Dependency] = ["ChatCore", "ChatHistoryModel", "ChatModeTypes", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) }
+let testDependencies: [Target.Dependency] = ["AppAnalytics", "AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "AppWiring",
@@ -36,7 +36,7 @@ let package = Package(
             .product(name: "WindowChrome", package: "LoomAppKit"),
             .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatInputText", package: "InputView"), .product(name: "HiddenSpace", package: "HiddenChats"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "InputView", package: "InputView"),
             .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "Loom3D", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
-            .product(name: "ModelPreviewCore", package: "ModelPreviewUI"), .product(name: "PeerMediaPaging", package: "PeerMediaUI"),
+            .product(name: "ModelPreviewCore", package: "ModelPreviewUI"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"), .product(name: "TranslationLanguages", package: "OnDeviceSpeech"),
         ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
     ] + (portableOnly ? [

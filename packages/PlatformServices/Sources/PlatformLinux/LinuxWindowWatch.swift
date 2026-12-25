@@ -26,41 +26,9 @@ public final class LinuxWindowWatch: DesktopWindowWatch<Double> {
         }
     }
 
-    public enum LifecycleEvent: Equatable {
-        case focus(Bool)
-        case map(focused: Bool)
-        case unmap
-        case minimize(Bool, focused: Bool)
-        case occlude(Bool)
-        case scale(Double)
-        case close
-    }
-
     public init(_ initial: Snapshot = Snapshot(focused: false, mapped: false), detach: (() -> Void)? = nil) {
         super.init(initial: initial.raw, detach: detach)
     }
 
     public func update(_ snapshot: Snapshot) { commit(snapshot.raw) }
-
-    public func apply(_ event: LifecycleEvent) {
-        guard !isClosed else { return }
-        let base = latestSnapshot
-        switch event {
-        case let .focus(isFocused):
-            update(Snapshot(focused: isFocused, mapped: base.shown, minimized: base.minimized, occluded: base.occluded, scale: base.scale))
-        case let .map(focused):
-            update(Snapshot(focused: focused, mapped: true, minimized: false, occluded: base.occluded, scale: base.scale))
-        case .unmap:
-            update(Snapshot(focused: false, mapped: false, minimized: base.minimized, occluded: base.occluded, scale: base.scale))
-        case let .minimize(minimized, focused):
-            update(Snapshot(focused: minimized ? false : focused, mapped: base.shown, minimized: minimized, occluded: base.occluded, scale: base.scale))
-        case let .occlude(occluded):
-            update(Snapshot(focused: base.focused, mapped: base.shown, minimized: base.minimized, occluded: occluded, scale: base.scale))
-        case let .scale(scale):
-            guard scale.isFinite && scale > 0 else { return }
-            update(Snapshot(focused: base.focused, mapped: base.shown, minimized: base.minimized, occluded: base.occluded, scale: scale))
-        case .close:
-            close()
-        }
-    }
 }

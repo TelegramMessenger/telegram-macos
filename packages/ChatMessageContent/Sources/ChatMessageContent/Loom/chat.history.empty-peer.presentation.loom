@@ -1,3 +1,5 @@
+import markdown from "telegram:markdown"
+
 state output = nil
 
 func compactWelcomeEditor() = profileFieldLayout == 1
@@ -6,13 +8,10 @@ func part(text, style) = ["text": text, "style": style]
 func medium(text) = part(text, "medium")
 func heading(title, body) = [medium(title), part("\n\n", "gap"), part(body, "body")]
 
-func strongPieces(item) {
-    let pieces = split(item.text, "**") ?? [item.text]
-    let closed = count(pieces) % 2 == 1 ? count(pieces) : count(pieces) - 1
-    return filter(map(range(count(pieces)), i => mergeRecord(item, ["text": pieces[i], "strong": i % 2 == 1 && i < closed])), piece => piece.text != "")
-}
+func strongParts(parts) = reduce(parts, [], (acc, item) => acc + markdown.bold([item], ["base": ["strong": false], "bold": ["strong": true]]))
 
-func strongParts(parts) = reduce(parts, [], (acc, item) => acc + strongPieces(item))
+func premiumParts(name) = map(strongParts([medium(l10n("Chat.Empty.PremiumRequiredState", "{{name}}"))]),
+    item => [...item, "text": replace(item.text, "{{name}}", name)])
 
 func textCard(text) = ["parts": [medium(text)]]
 func centeredCard(text) = mergeRecord(textCard(text), ["firstLineOnly": false])
@@ -110,7 +109,7 @@ func profileCard(p) =
     p.description != nil && p.description != "" ? botCard(p) :
     p.managed ? managedBot(p) :
     p.description != nil ? botCard(p) :
-    p.requiresPremium && !p.premium ? ["variant": "premium", "parts": strongParts([medium(l10n("Chat.Empty.PremiumRequiredState", p.name))]), "detectLinks": true] :
+    p.requiresPremium && !p.premium ? ["variant": "premium", "parts": premiumParts(p.name ?? ""), "detectLinks": true] :
     p.intro != nil ? introCard(p) : [:]
 
 on profile(p) {

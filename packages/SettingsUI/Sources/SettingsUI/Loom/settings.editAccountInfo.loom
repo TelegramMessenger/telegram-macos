@@ -17,6 +17,7 @@ import account
 import ui
 import app
 import "./settings.namecolors.loom"
+import typedName from "telegram:typedName"
 
 state sidebar = nil from settingsRoot.state()
 state layout = 0
@@ -164,20 +165,21 @@ on saveBio() {
 
 on done() {
     if canSave {
+        let name = typedName.person(firstName, lastName)
         if utf16(about) > data.aboutLimit {
             ui.shake("about")
             if !data.premium { account.profileLimit("about", utf16(about)) }
-        } else if trim(firstName) == "" {
+        } else if name.first == "" {
             ui.shake("first_name")
         } else {
-            let namesChanged = firstName != data.firstName || lastName != data.lastName
+            let namesChanged = name != typedName.person(data.firstName, data.lastName)
             let aboutChanged = data.aboutKnown ? about != data.about : aboutEdited
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
                 canSave = false
                 bar = profileBar()
                 try {
-                    await account.updateProfile(namesChanged ? firstName : nil, namesChanged ? lastName : nil, aboutChanged ? about : nil)
+                    await account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil)
                     let unchanged = firstName == submitted.firstName && lastName == submitted.lastName && about == submitted.about
                     ui.success(1.5)
                     if unchanged && visible {

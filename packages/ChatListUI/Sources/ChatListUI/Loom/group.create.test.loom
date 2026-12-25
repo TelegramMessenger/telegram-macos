@@ -4,6 +4,12 @@ test "missing owner" {
     expect(state("name") == "")
 }
 
+test "a group's name loses the spaces around it" {
+    set(name: " Friends ", requiresUsername: false)
+    handle("done")
+    expectCall("peers.createGroup", args: ["Friends", peerIds, autoremove, "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
 test "no members" {
     set(suggestedMembers: [["user": ["firstName": "Me"]]])
     handle("change", args: ["suggestedMembers"])
@@ -183,4 +189,14 @@ test "revoking a link reveals the username field and photo menu removes a photo"
     expectCall("ui.menu", count: 1)
     handle("photoMenu", args: ["remove"])
     expect(state("photo") == "")
+}
+
+test "a pasted link or name is checked as the name in it" {
+    scenario("usernameEmpty")
+    type("username", "https://t.me/ada_news")
+    expect(username == "ada_news")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 1)
+    set(username: "")
+    type("username", "@abcdefghijklmnopqrstuvwxyz_12345")
+    expect(username == "abcdefghijklmnopqrstuvwxyz_12345")
 }

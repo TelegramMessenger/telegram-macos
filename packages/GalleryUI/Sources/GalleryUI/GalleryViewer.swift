@@ -14,6 +14,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import ChatModeTypes
+import ChatPermissions
 import ChatHistoryModel
 import LocalAnimations
 import TelegramMediaImages
@@ -234,7 +235,6 @@ public class GalleryViewer {
     private let analyticsOrigin: GalleryAnalyticsContext
     public var accountId: AccountRecordId { context.account.id }
     private let indexDisposable = MetaDisposable()
-    private let messagesActionDisposable = MetaDisposable()
     public let interactions = GalleryInteractions()
     public let contentInteractions: (any GalleryContentInteractions)?
     public var cachedPeerData: CachedPeerData?
@@ -822,52 +822,12 @@ public class GalleryViewer {
     
     private func deleteMessages(_ messages: [Message]) {
         guard let first = messages.first, let peer = coreMessageMainPeer(first) else { return }
-        let messageIds = messages.map(\.id)
-        let chatMode = self.chatMode ?? .history
-        let chatLocation = self.chatLocation ?? .peer(context.peerId)
-        let adminsPromise = ValuePromise<[RenderedChannelParticipant]>([])
-        let (adminsDisposable, _) = context.peerChannelMemberCategoriesContextsManager.admins(peerId: first.id.peerId, updated: { state in
-            if case .loading = state.loadingState, state.list.isEmpty {
-                adminsPromise.set([])
-            } else {
-                adminsPromise.set(state.list)
-            }
-        })
-        let actionDisposables = DisposableSet()
-        actionDisposables.add(adminsDisposable)
-        messagesActionDisposable.set(actionDisposables)
-        actionDisposables.add((adminsPromise.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
-            guard let self else { return }
-            let context = self.context
-            guard let deletion = GalleryDeletion(messages.map { message in
-                GalleryDeletion.Message(
-                    canDelete: canDeleteMessage(message, account: context.account, chatLocation: chatLocation, mode: chatMode) && !isRichSharedMediaItem(message),
-                    canDeleteForEveryone: canDeleteForEveryoneMessage(message, context: context),
-                    mustDeleteForEveryone: mustDeleteForEveryoneMessage(message),
-                    isProtectedIncoming: message.effectiveAuthor?.id != context.peerId && !context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser)
-            }, isSavedMessages: peer.id == context.peerId) else { return }
-            let delete: (InteractiveMessagesDeletionType) -> Void = { [weak self] type in
-                guard let self else { return }
-                let scope = type == .forEveryone ? L.chat.confirmDeleteScopeForEveryone : L.chat.confirmDeleteScopeForMe
-                confirmLockdownDestructiveAction(for: self.window, scope: .extended, title: L.chat.confirmDeleteMessages1(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: L.confirm.delete) { [weak self] confirmed in
-                    if confirmed, let self {
-                        _ = self.context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                    }
-                }
-            }
-            if deletion.offersEveryone {
-                let option = peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone
-                LoomAppUI.ask("", title: L.chat.confirmDeleteMessages1(messages.count), ok: L.confirm.delete, option: option, checked: true, for: self.window) { [weak self] answer in
-                    guard self != nil, answer.ok else { return }
-                    delete(answer.checked ? .forEveryone : .forLocalPeer)
-                }
-            } else {
-                LoomAppUI.ask(deletion.mustDeleteForEveryone ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, for: self.window) { [weak self] answer in
-                    guard self != nil, answer.ok else { return }
-                    delete(.forLocalPeer)
-                }
-            }
-        }))
+        let context = self.context, mode = chatMode ?? .history, location = chatLocation ?? .peer(context.peerId)
+        guard messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: location, mode: mode) && !isRichSharedMediaItem($0) }) else { return }
+        let deletion = MessageDeletion(messages, context: context)
+        confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .extended, for: window, type: deletion.type) { [weak self] type in
+            _ = self?.context.engine.messages.deleteMessagesInteractively(messageIds: messages.map(\.id), type: type).start()
+        }
     }
 
     private func updateMainPhoto() {
@@ -1161,7 +1121,7 @@ public class GalleryViewer {
         Analytics.shared.screens.hideStandalone(owner: self)
         analyticsOrigin.end()
         removeCaptureExclusion()
-        [indexDisposable, disposable, operationDisposable, readyDispose, messagesActionDisposable].forEach { $0.dispose() }
+        [indexDisposable, disposable, operationDisposable, readyDispose].forEach { $0.dispose() }
         window.removeAllHandlers(for: self)
         contentInteractions?.remove_timeCodeInitializer()
     }

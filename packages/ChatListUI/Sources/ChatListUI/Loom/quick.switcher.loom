@@ -14,10 +14,12 @@ import ui
 import peers
 import chats
 import navigate
+import names from "telegram:names"
+import usernames from "telegram:usernames"
 
 state mode = "quick"
 state query = ""
-state list = ["ready": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(query, mode == "accounts")
+state list = ["ready": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(usernames.searched(query), mode == "accounts")
 state forum = ""
 state forumGeneration = 0
 state topicReply = nil from chats.topics(["peer": forum, "generation": forumGeneration])
@@ -34,7 +36,7 @@ func distinctPeers(peers) {
     let places = groupBy(range(count(peers)), i => peers[i].peerId ?? "nil")
     return filter(peers, (p, i) => places[p.peerId ?? "nil"][0] == i)
 }
-func accountPeers() = sortBy(filter(list.peers, p => query == "" || contains(lower(p.title), lower(query))), p => p.primary ? 0 : 1)
+func accountPeers() = sortBy(names.matching(list.peers, "title", query), p => p.primary ? 0 : 1)
 func searchPeers() = savedMatch(query) && list.me != nil ? [list.me] + list.peers : list.peers
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()
 func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLimit + 1
@@ -57,7 +59,7 @@ func listItems() {
 }
 func inForum() = forum != "" && topics != nil && topics.ready && topics.peer == forum && topics.generation == forumGeneration
 func newestTopics() = reverse(topics.items)
-func visibleTopics() = query == "" ? newestTopics() : filter(newestTopics(), t => contains(lower(t.title), lower(query)))
+func visibleTopics() = names.matching(newestTopics(), "title", query)
 func rows() = inForum() ? visibleTopics() : filter(peerItems(), item => selectable(item))
 func current() = inForum() ? topicHighlighted : highlighted
 func firstId(items) = count(items) > 0 ? items[0].id : ""

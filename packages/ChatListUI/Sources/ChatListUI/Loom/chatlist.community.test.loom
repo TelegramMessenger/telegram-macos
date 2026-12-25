@@ -404,13 +404,17 @@ test "A skin's title buttons move back to the title row and give search the full
 }
 
 test "Peer search matches titles case-insensitively and typed in the Russian layout" {
-    expect(titleMatches("Design Community", ""))
-    expect(titleMatches("Design Community", "COMM"))
-    expect(titleMatches("Design Community", "сщььгтшен"))
-    expect(!titleMatches("Design Community", "news"))
-    set(searching: true, query: "des")
+    set(searching: true, query: "")
     set(matches: ["loading": false, "completed": true, "messages": [],
         "peers": [["avatar": "peer:1", "id": "1", "title": "Design Community"], ["avatar": "peer:2", "id": "2", "title": "News"]]])
+    set(query: "des")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
+    set(query: "COMM")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
+    set(query: "community ")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
+    set(query: "сщььгтшен")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
     expect(element("peer-1").exists && !element("peer-2").exists)
 }
 

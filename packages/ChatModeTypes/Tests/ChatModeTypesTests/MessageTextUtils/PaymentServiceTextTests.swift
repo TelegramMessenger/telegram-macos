@@ -1,6 +1,7 @@
 import Localization
 import Postbox
 import TelegramCore
+import TelegramUtils
 import XCTest
 @testable import ChatModeTypes
 
@@ -23,6 +24,10 @@ final class PaymentServiceTextTests: XCTestCase {
         let text = serviceMessageText(message, accountPeerId: account.id).0
         XCTAssertTrue(text.hasPrefix("You refunded "), text)
         XCTAssertTrue(text.hasSuffix(" to Ada"), text)
+    }
+
+    func testPaidStarsCarryTheMarkOfTheStarIcon() {
+        XCTAssertEqual(paymentServiceAmount(42, currency: XTR), XTR + "42")
     }
 
     private func applyStrings(_ entries: [LocalizationEntry]) {

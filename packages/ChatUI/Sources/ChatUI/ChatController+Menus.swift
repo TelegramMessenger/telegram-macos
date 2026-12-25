@@ -1,5 +1,6 @@
 import ChatModeTypes
 import ChatCore
+import ChatPermissions
 import Foundation
 import LoomUI; import PlatformServices
 import Postbox
@@ -201,7 +202,7 @@ extension ChatController {
             isLiveStream = peer.isChannel || peer.flags.contains(.isGigagroup)
         }
         let kind: String = peer.isGroup ? "group" : peer.isChannel ? "channel" : peer.isSupergroup ? "supergroup" : "chat"
-        let canExport = self.chatInteraction.hiddenChatsFloor == nil && ChatNavigationHooks.shared.canExportChat(peer, peerView.cachedData)
+        let canExport = self.chatInteraction.hiddenChatsFloor == nil && !chatExportIsRestricted(peer: peer, cachedData: peerView.cachedData)
         let paidMessages = chatInteraction.presentation.sendPaidMessageStars != nil
         let canManageTimer = peer.canManageDestructTimer && context.peerId != peer.id
         var record: [String: Value] = [
@@ -212,7 +213,7 @@ extension ChatController {
             "bot": .bool(peer.isBot),
             "servicePeer": .bool(isServicePeer(peer)),
             "paidMessages": .bool(paidMessages),
-            "exportTitle": canExport ? Value.string(ChatNavigationHooks.shared.chatExportMenuTitle()) : Value.null,
+            "exportTitle": canExport ? Value.string(L.chatExport.menuTitle) : Value.null,
             "clearHistory": .bool(peer.canClearHistory || canManageTimer),
             "kind": .string(kind),
         ]

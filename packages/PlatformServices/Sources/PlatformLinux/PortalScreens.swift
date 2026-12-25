@@ -54,7 +54,7 @@ public struct LinuxMonitor: Equatable {
             self.workArea = geometry
         }
         self.scale = scale.isFinite && scale > 0 ? scale : 1
-        self.framesPerSecond = refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
+        self.framesPerSecond = LinuxMonitor.clampedRefreshRate(refreshRate)
         self.isPrimary = isPrimary
         self.color = color
     }
@@ -65,7 +65,7 @@ extension LinuxMonitor: PlatformMonitor {
     package var windowBounds: PlatformWindowBounds { geometry.windowBounds }
 }
 
-public struct LinuxDisplayLayout: Equatable {
+public struct LinuxDisplayLayout: DesktopDisplayLayout {
     public let screens: [PlatformScreen]
     private let monitors: [LinuxMonitor]
 
@@ -80,15 +80,11 @@ public struct LinuxDisplayLayout: Equatable {
     }
 
     public func screen(for window: LinuxRect) -> PlatformScreen? {
-        index(for: window).map { screens[$0] }
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { screens[$0] }
     }
 
     public func frame(of window: LinuxRect) -> CGRect? {
-        index(for: window).map { _ in Self.frame(window, primary: monitors[0]) }
-    }
-
-    private func index(for window: LinuxRect) -> Int? {
-        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors.map(\.windowBounds))
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { _ in Self.frame(window, primary: monitors[0]) }
     }
 
     private static func frame(_ rect: LinuxRect, primary: LinuxMonitor) -> CGRect {
@@ -105,20 +101,8 @@ public typealias LinuxScreens = PlatformScreensStore<LinuxDisplayLayout>
 
 public extension PlatformScreensStore where Layout == LinuxDisplayLayout {
     convenience init(source: LinuxDisplaySource, windows: LinuxWindowSource? = nil) {
-        self.init(
-            initial: LinuxDisplayLayout([]),
-            readLayout: { LinuxDisplayLayout(source.currentMonitors()) },
-            readScreens: { $0.screens },
-            readWindow: { number, layout in windows?.info(number: number, in: layout) },
-            observeChanges: source.observeDisplayChanges
-        )
-    }
-
-    func screen(for window: LinuxRect) -> PlatformScreen? {
-        currentLayout().screen(for: window)
-    }
-
-    func frame(of window: LinuxRect) -> CGRect? {
-        currentLayout().frame(of: window)
+        self.init(initial: LinuxDisplayLayout([]), readLayout: { LinuxDisplayLayout(source.currentMonitors()) }, readWindow: { number, layout in
+            windows.flatMap { source in PlatformWindowInfo.lookup(number: number, read: source.window, handle: \.window.handle) { $0.info(in: layout) } }
+        }, observeChanges: source.observeDisplayChanges)
     }
 }

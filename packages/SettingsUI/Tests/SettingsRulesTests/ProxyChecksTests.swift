@@ -88,6 +88,11 @@ final class ProxyChecksTests: XCTestCase {
         }
         XCTAssertEqual([socks, relay, plain].map { record($0)?["availability"] }, ["available", "unavailable", "checking"])
         XCTAssertEqual([socks, relay, plain].map { record($0)?["failure"] }, [.null, "ProxySettings.Error.Certificate", .null])
+        _ = plan.update(settings([socks], active: relay), waits)
+        let page = proxyServersRecord(plan.settings, plan.connection, id: \.host, status: plan.status, failure: plan.failure).record
+        XCTAssertEqual(page?["saved"]?.asList?.map { $0.record?["id"] }, ["socks.example.com"])
+        XCTAssertEqual(page?["active"]?.record?["failure"], "ProxySettings.Error.Certificate")
+        XCTAssertEqual(page?["active"]?.record?["network"], "connecting")
     }
 
     func testEveryReasonHasItsOwnTextThatNamesTheServer() throws {

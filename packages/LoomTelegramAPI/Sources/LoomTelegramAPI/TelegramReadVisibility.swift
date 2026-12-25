@@ -6,6 +6,10 @@ public struct TelegramReadVisibility: Equatable {
     public static let invalidated: Value = ["status": "visibilityChanged"]
     public static let cleared: Value = ["status": "visibilityReloading"]
 
+    static func isSentinel(_ value: Value) -> Bool {
+        value == suspended || value == invalidated || value == cleared
+    }
+
     public let hiddenPeerIds: Set<String>
     public let isPrivate: Bool
 

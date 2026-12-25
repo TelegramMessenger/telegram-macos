@@ -35,7 +35,7 @@ extension ChatServiceContent {
             let invoice = paymentMessage?.anyMedia as? TelegramMediaInvoice
             let invoicePeer = paymentMessage.flatMap { $0.peers[$0.id.peerId] }
             let plan = ChatServicePresentation.record("paymentSent", [
-                "amount": .string(MessageTextHooks.shared.formatAmount(totalAmount, currency)), "currency": .string(currency),
+                "amount": .string(paymentServiceAmount(totalAmount, currency: currency)), "currency": .string(currency),
                 "peer": coreMessageMainPeer(message).map { .string($0.displayTitle) } ?? .null,
                 "invoicePeer": invoicePeer.map { .string($0.displayTitle) } ?? .null,
                 "hasInvoice": .bool(invoice != nil), "title": invoice.map { .string($0.title) } ?? .null,

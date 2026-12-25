@@ -86,6 +86,8 @@ final class PortableLayerHostsTests: XCTestCase {
     func testAnOverlayKeepsItsMarginAroundTheHost() throws {
         let host = makeWindow(), overlay = try XCTUnwrap(Hosts.current.overlayWindow(over: host, margin: 20))
         XCTAssertEqual(overlay.frame, CGRect(x: 10, y: 20, width: 240, height: 140))
+        host.mouseLocationOutsideOfEventStream = CGPoint(x: 5, y: 6)
+        XCTAssertEqual(overlay.pointerLocation, CGPoint(x: 25, y: 26))
         host.setFrame(CGRect(x: 60, y: 70, width: 300, height: 200), display: false)
         overlay.followHost()
         XCTAssertEqual(overlay.frame, CGRect(x: 40, y: 50, width: 340, height: 240))
