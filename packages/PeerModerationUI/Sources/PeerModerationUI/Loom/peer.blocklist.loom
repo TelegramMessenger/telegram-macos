@@ -5,6 +5,7 @@ meta search = "searching"
 meta barButtons = "bar"
 
 import peers
+import peerInfo from "./peer.presence.loom"
 import account
 import app
 import navigate
@@ -26,16 +27,10 @@ state data = ["ready": false, "channel": false, "loading": true, "canBan": false
 state now = 0 from time.now(60000)
 state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
-func peerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : peer.title
-func memberPresence(peer) = peer.presence == nil ? nil
-    : peer.presence.status == "online" || peer.presence.status == "offline" ? ["status": "present", "timestamp": peer.presence.at]
-    : peer.presence.status == "recently" ? ["status": "recently", "lastActivity": peer.presence.at]
-    : peer.presence.status == "longAgo" ? ["status": "none"]
-    : ["status": peer.presence.status]
-func memberStatus(m) = m.bannedBy != nil ? ["restrictedBy": peerTitle(m.bannedBy), "blocked": m.blocked]
+func memberStatus(m) = m.bannedBy != nil ? ["restrictedBy": peerInfo.title(m.bannedBy), "blocked": m.blocked]
     : m.botAccess != nil ? ["botAccess": m.botAccess]
-    : memberPresence(m.peer) == nil ? nil : ["presence": memberPresence(m.peer)]
-func memberRow(m) = ["id": m.peer.id, "avatar": m.peer.avatar, "title": peerTitle(m.peer), "status": memberStatus(m), "editable": m.invitedAt != nil, "invitedAt": m.invitedAt]
+    : peerInfo.presence(m.peer, false) == nil ? nil : ["presence": peerInfo.presence(m.peer, false)]
+func memberRow(m) = ["id": m.peer.id, "avatar": m.peer.avatar, "title": peerInfo.title(m.peer), "status": memberStatus(m), "editable": m.invitedAt != nil, "invitedAt": m.invitedAt]
 func isChannel() = chat == nil ? false : chat.isChannel
 func members() = banned == nil ? [] : banned.members
 func loadingMembers() = banned == nil ? true : searching && query != "" ? false : banned.loading && count(banned.members) == 0
