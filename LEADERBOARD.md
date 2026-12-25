@@ -123,10 +123,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 85 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 86 | [@expl9dE](https://github.com/expl9dE) | 310 | Core | 21 | 0 | 3 |
-| 87 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 88 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 89 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 90 | [@Igor-bite](https://github.com/Igor-bite) | 264 | Regular | 5 | 2 | – |
+| 87 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
+| 88 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 89 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
+| 90 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 91 | [@howdeploy](https://github.com/howdeploy) | 254 | Regular | 6 | 2 | – |
 | 92 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 93 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
