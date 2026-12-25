@@ -110,8 +110,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@vexi1es](https://github.com/vexi1es) | 562 | Core | 14 | 4 | – |
 | 72 | [@niikmynick](https://github.com/niikmynick) | 535 | Core | 14 | 5 | – |
 | 73 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 74 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 75 | [@Tomato1337](https://github.com/Tomato1337) | 516 | Core | 12 | 7 | – |
+| 74 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
+| 75 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 76 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 77 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 78 | [@jettsba](https://github.com/jettsba) | 470 | Core | 17 | 1 | – |
