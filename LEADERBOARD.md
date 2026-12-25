@@ -52,7 +52,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@set-night](https://github.com/set-night) | 2028 | Legend | 71 | 10 | 334 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 15 | [@CBEPX](https://github.com/CBEPX) | 1876 | Legend | 29 | 18 | 12 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 1850 | Legend | 44 | 18 | 57 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 18 | [@fizicore](https://github.com/fizicore) | 1721 | Legend | 33 | 19 | 51 |
 | 19 | [@Breakdownx](https://github.com/Breakdownx) | 1575 | Legend | 39 | 19 | 18 |
