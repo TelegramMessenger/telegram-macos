@@ -35,61 +35,43 @@ final class WindowsRestart {
         guard CreatePipe(&readEnd, &output, nil, 0), let readEnd, let output else {
             throw CocoaError(.executableNotLoadable)
         }
+        defer { CloseHandle(readEnd) }
         guard SetHandleInformation(output, HANDLE_FLAG_INHERIT, 0) else {
-            CloseHandle(readEnd)
             CloseHandle(output)
             throw CocoaError(.executableNotLoadable)
         }
         guard SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) else {
-            CloseHandle(readEnd)
             CloseHandle(output)
             throw CocoaError(.executableNotLoadable)
         }
         var system = [WCHAR](repeating: 0, count: 32768)
         let systemLength = GetSystemDirectoryW(&system, DWORD(system.count))
         guard systemLength > 0, Int(systemLength) < system.count else {
-            CloseHandle(readEnd)
             CloseHandle(output)
             throw CocoaError(.executableNotLoadable)
         }
         let systemDirectory = String(decoding: system.prefix(Int(systemLength)), as: UTF16.self)
         let commandParts = Self.command(program: program, systemDirectory: systemDirectory)
         var command = Array(commandParts.arguments.utf16) + [0]
-        let handles = [readEnd]
-        var attributeSize: SIZE_T = 0
-        _ = InitializeProcThreadAttributeList(nil, 1, 0, &attributeSize)
-        guard attributeSize > 0, let byteCount = Int(exactly: attributeSize), byteCount <= 1 << 20 else {
-            CloseHandle(readEnd)
+        let nullPath = Array("NUL".utf16) + [0]
+        guard let nullOutput = CreateFileW(nullPath, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil),
+              nullOutput != INVALID_HANDLE_VALUE else {
             CloseHandle(output)
             throw CocoaError(.executableNotLoadable)
         }
-        let wordCount = (byteCount + 7) / 8
-        var attributes = [UInt64](repeating: 0, count: wordCount)
-        var startup = STARTUPINFOEXW()
-        startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
-        startup.StartupInfo.dwFlags = DWORD(STARTF_USESTDHANDLES)
-        startup.StartupInfo.hStdInput = readEnd
-        startup.StartupInfo.hStdOutput = nil
-        startup.StartupInfo.hStdError = nil
-        var info = PROCESS_INFORMATION()
-        let started: Bool = attributes.withUnsafeMutableBytes { raw in
-            guard let base = raw.baseAddress else { return false }
-            let list = OpaquePointer(base)
-            guard InitializeProcThreadAttributeList(list, 1, 0, &attributeSize) else { return false }
-            defer { DeleteProcThreadAttributeList(list) }
-            let bytes = handles.count * MemoryLayout<HANDLE>.stride
-            let updated = handles.withUnsafeBytes { values in
-                UpdateProcThreadAttribute(list, 0, DWORD_PTR(0x00020002), values.baseAddress.map { UnsafeMutableRawPointer(mutating: $0) }, SIZE_T(bytes), nil, nil)
-            }
-            guard updated else { return false }
-            startup.lpAttributeList = list
-            return command.withUnsafeMutableBufferPointer { command in
-                CreateProcessW(nil, command.baseAddress, nil, nil, true,
-                               DWORD(EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW), nil, nil,
-                               &startup.StartupInfo, &info)
-            }
+        defer { CloseHandle(nullOutput) }
+        guard SetHandleInformation(nullOutput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) else {
+            CloseHandle(output)
+            throw CocoaError(.executableNotLoadable)
         }
-        CloseHandle(readEnd)
+        var startup = STARTUPINFOW()
+        startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
+        startup.dwFlags = DWORD(STARTF_USESTDHANDLES)
+        startup.hStdInput = readEnd
+        startup.hStdOutput = nullOutput
+        startup.hStdError = nullOutput
+        var info = PROCESS_INFORMATION()
+        let started = CreateProcessW(nil, &command, nil, nil, true, DWORD(CREATE_NO_WINDOW), nil, nil, &startup, &info)
         guard started, let process = info.hProcess else {
             if let thread = info.hThread { CloseHandle(thread) }
             CloseHandle(output)
