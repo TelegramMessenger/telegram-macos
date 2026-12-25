@@ -2,8 +2,8 @@ import DocumentRecords
 import Foundation
 import LoomWireBytes
 
-struct IconPNG {
-    let width, height: Int
+public struct IconPNG {
+    public let width, height: Int
     private let depth, channels: Int
     private let color: UInt8
     private let interlaced: Bool
@@ -11,7 +11,7 @@ struct IconPNG {
     private var transparency: [UInt8] = []
     private var compressed: [UInt8] = []
 
-    init?(_ bytes: [UInt8], pixelLimit: Int, frame: CGSize? = nil) {
+    public init?(_ bytes: [UInt8], pixelLimit: Int, frame: CGSize? = nil) {
         func word(_ index: Int) -> Int {
             bytes[index ..< index + 4].reduce(0) { $0 << 8 | Int($1) }
         }
@@ -81,7 +81,7 @@ struct IconPNG {
         (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)
     ]
 
-    func preview(_ size: CGSize?) -> DocumentImagePreview? {
+    public func preview(_ size: CGSize?) -> DocumentImagePreview? {
         let bits = channels * depth
         let layout = interlaced ? Self.adam7 : [(0, 0, 1, 1)]
         let passes = layout.compactMap { x, y, dx, dy -> Pass? in

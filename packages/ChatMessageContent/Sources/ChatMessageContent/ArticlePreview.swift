@@ -595,7 +595,7 @@ private extension ArticlePreview {
             "plainInk": attachment.labelString.spans.first?.color?.articleColor ?? .null, "labelWidth": .double(width), "labelHeight": .double(attachment.size.height),
             "labelPad": .double(attachment.horizontalPadding), "ascent": .double(attachment.ascent),
             "inkY": ink.isEmpty || ink.isInfinite ? .null : .double(ink.midY), "strike": .list(strike),
-            "icon": icon.flatMap { _ in attachment.icon }.map { .string("articleAction.\($0)") } ?? .null,
+            "icon": icon.flatMap { _ in attachment.icon }.map { .string("articleAction.\($0.rawValue)") } ?? .null,
             "iconWidth": .double(CGFloat(icon?.width ?? 0) / System.backingScale), "iconHeight": .double(CGFloat(icon?.height ?? 0) / System.backingScale),
             "emoji": emojiFacts(ArticleEmojiInk.button(attachment, frame: frame, inline: inline, theme: theme), owner: id)
         ])

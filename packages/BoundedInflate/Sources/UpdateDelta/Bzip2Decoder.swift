@@ -8,7 +8,6 @@ public struct Bzip2Decoder {
     private static let endMagic: UInt64 = 0x177245385090
     private static let groupLength = 50
     private static let maximumSelectors = 18002
-    private static let maximumCodeLength = 20
 
     private var bits: BitReader
     private var blockCapacity = 0

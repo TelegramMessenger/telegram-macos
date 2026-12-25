@@ -77,7 +77,7 @@ public enum LoomArtwork {
     }
 
     public static func image(of host: LoomLayerHost, space: LoomColorSpace) -> LoomPixelImage? {
-        #if canImport(QuartzCore)
+        #if canImport(QuartzCore) && !LOOM_PORTABLE
         return LoomLayerSnapshot.image(of: host, space: space)
         #else
         return host.view.snapshotImage(scale: host.scale)

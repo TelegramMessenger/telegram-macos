@@ -163,6 +163,10 @@ public final class ChatInteraction {
         }
     }
 
+    private func open(_ url: String, confirm: Bool = false) {
+        ChatHistoryLink.executeLink(ChatHistoryLink.inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
+    }
+
     private func cancelMessageWaits() {
         let works = messageWaits.values
         messageWaits.removeAll()
@@ -173,7 +177,7 @@ public final class ChatInteraction {
         let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
             { action in report(messageId, action) }
         }
-        if let destination, let execute = ChatHistoryUIHooks.shared.executeTrackedMessageLink {
+        if let destination, let execute = ChatHistoryLink.executeTrackedMessageLink {
             execute(link, destination)
         } else {
             LinkHooks.shared.openLink(link)
@@ -1399,7 +1403,7 @@ public final class ChatInteraction {
                 switch button.action {
                 case let .url(url):
 
-                    ChatInterfaceHooks.shared.executeConfirmedUrl(strongSelf, url)
+                    strongSelf.open(url, confirm: true)
 
                 case .text:
                     let count = chatPaidMessageTextCount(ChatTextInputState(inputText: button.title))
@@ -1444,10 +1448,10 @@ public final class ChatInteraction {
                         switch result {
                         case let .accepted(url):
                             if let url {
-                                ChatInterfaceHooks.shared.executeUrl(strongSelf, url)
+                                strongSelf.open(url)
                             }
                         case .default:
-                            ChatInterfaceHooks.shared.executeConfirmedUrl(strongSelf, url)
+                            strongSelf.open(url, confirm: true)
                         case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
                             context.confirmLogin(.init(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: .message(id: callbackTargetMessageId, buttonId: buttonId), matchCodes: matchCodes, userIdHint: userIdHint))
                         }

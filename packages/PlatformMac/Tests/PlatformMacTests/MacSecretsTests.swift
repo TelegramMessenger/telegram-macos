@@ -66,4 +66,25 @@ final class MacSecretsTests: XCTestCase {
         status = errSecItemNotFound
         XCTAssertNoThrow(try secrets.remove(service: "s", account: "a"))
     }
+
+    func testServicesAreListedByPrefix() throws {
+        XCTAssertEqual(try secrets.services(prefix: "w."), [])
+        copied = (errSecSuccess, [[kSecAttrService as String: "w.b"], [kSecAttrService as String: "w.a"], [kSecAttrService as String: "w.b"], [kSecAttrService as String: "wx.a"], [kSecAttrAccount as String: "a"]])
+        XCTAssertEqual(try secrets.services(prefix: "w."), ["w.a", "w.b"])
+        let expected: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true]
+        XCTAssertEqual(queries[1].query as NSDictionary, expected as NSDictionary)
+        copied = (errSecInteractionNotAllowed, nil)
+        assertThrows(.failed, try secrets.services(prefix: "w."))
+        copied = (errSecSuccess, nil)
+        assertThrows(.failed, try secrets.services(prefix: "w."))
+    }
+
+    func testAFailureInTheMiddleOfARemovalIsAnError() {
+        copied = (errSecSuccess, [[kSecAttrService as String: "w.a", kSecAttrAccount as String: "a"]])
+        status = errSecInteractionNotAllowed
+        assertThrows(.failed, try secrets.removeAll(servicePrefix: "w."))
+        status = errSecSuccess
+        assertThrows(.failed, try secrets.removeAll(servicePrefix: "w."))
+        XCTAssertEqual(queries.map(\.kind), ["copy", "copy", "delete", "copy", "copy", "delete", "copy"])
+    }
 }

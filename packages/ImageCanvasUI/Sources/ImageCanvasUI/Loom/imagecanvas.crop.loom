@@ -1,0 +1,15 @@
+let ratios = ["square": 1, "2x3": 3 / 2, "3x5": 5 / 3, "3x4": 4 / 3, "4x5": 5 / 4, "5x7": 7 / 5, "9x16": 16 / 9, "16x9": 9 / 16]
+
+func rect(x, y, ww, hh) = ["x": x, "y": y, "w": ww, "h": hh]
+
+func inside(px, py, x, y, ww, hh) = px >= x && px < x + ww && py >= y && py < y + hh
+
+func corner(px, py, hr) = inside(px, py, hr.x - 2, hr.y - 2, 20, 20) ? "tl"
+    : (inside(px, py, hr.x + hr.w - 18, hr.y - 2, 20, 20) ? "tr"
+    : (inside(px, py, hr.x - 2, hr.y + hr.h - 18, 20, 20) ? "bl"
+    : (inside(px, py, hr.x + hr.w - 18, hr.y + hr.h - 18, 20, 20) ? "br" : "")))
+
+func resized(c, prev, cx, cy, ww, hh) = c == "tl" ? rect(cx, cy, (ww - cx) - (ww - (prev.x + prev.w)), (hh - cy) - (hh - (prev.y + prev.h)))
+    : (c == "tr" ? rect(prev.x, cy, ww - prev.x - (ww - cx), (hh - cy) - (hh - (prev.y + prev.h)))
+    : (c == "bl" ? rect(cx, prev.y, (ww - cx) - (ww - (prev.x + prev.w)), hh - prev.y - (hh - cy))
+    : rect(prev.x, prev.y, ww - prev.x - (ww - cx), hh - prev.y - (hh - cy))))

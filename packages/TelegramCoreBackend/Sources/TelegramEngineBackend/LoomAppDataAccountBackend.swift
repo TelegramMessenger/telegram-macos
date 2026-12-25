@@ -749,10 +749,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 if case .online = state { return .single(state) }
                 return .single(state) |> delay(1, queue: .mainQueue())
             }
-            return combineLatest(queue: .mainQueue(), network, updating) |> map { state, busy in
+            return combineLatest(queue: .mainQueue(), network, updating) |> map { [network = engine.account.network] state, busy in
                 let connecting: (Bool) -> Value = { ["state": "connecting", "proxy": .bool($0)] }, updating: Value = ["state": "updating"]
                 switch state {
-                case .online: return LoomAppDataUpdate(busy ? updating : .null)
+                case .online: return LoomAppDataUpdate(busy && network.mockConnectionStatus == nil ? updating : .null)
                 case let .updating(proxy): return LoomAppDataUpdate(busy ? updating : connecting(proxy != nil))
                 case let .connecting(proxy, _): return LoomAppDataUpdate(connecting(proxy != nil))
                 case .waitingForNetwork: return LoomAppDataUpdate(["state": "waitingForNetwork"])

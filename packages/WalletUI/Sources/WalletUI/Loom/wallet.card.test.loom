@@ -100,7 +100,7 @@ test "reduced motion shows the plain address at once" {
 }
 
 test "a gift style derives the palette, the wave and the diamond tint like the native card" {
-    set(size: [370, 220], scale: 2, diamond: true)
+    set(size: [370, 220], scale: 2, diamond: true, reduceMotion: false)
     handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 0.2, [85, 165]])
     expect(state("wave") == "forward")
     expect(abs(state("radius") - 204.15049) < 0.001)
@@ -109,9 +109,9 @@ test "a gift style derives the palette, the wave and the diamond tint like the n
     expect(state("base") == "#D25129")
     expect(state("edge")[0] != "#000000")
     expect(state("tintAmounts")[0] == 0 && state("tintAmounts")[1] == 0.7)
-    expect(diamondState().spin == [-4.6, 1])
+    expect(state("gem").m.spin == -4.6 && state("gem").m.spinDecay == 0.7)
     handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 0.4, [85, 165]])
-    expect(diamondState().spin == [-4.6, 1])
+    expect(state("gem").m.spin == -4.6 && state("gem").m.spinDecay == 0.7)
     handle("style", args: [nil, ["inner": 16758385, "outer": 9380402], 1, [85, 165]])
     expect(state("wave") == "idle")
     expect(state("accent") == "#FDB8A4")
@@ -422,18 +422,15 @@ test "the gift pattern takes the style's pattern colour as its tint and keeps th
 
 test "a fast spinning diamond sways the card and a still one lets it rest" {
     set(size: [370, 220], diamond: true, reduceMotion: false)
-    handle("diamondMotion", args: [0, 100])
+    handle("spinning", args: [0, 100])
     expect(state("spinRate") == 0 && !swayMoving())
-    handle("diamondMotion", args: [1, 100.1])
+    handle("spinning", args: [1, 100.1])
     expect(abs(state("spinRate") - 3) < 0.000001)
     expect(swayMoving())
     expect(abs(swayRoll(0, 3, 1 / 60.0) - 0.0006758) < 0.00001)
     expect(swayRoll(0.0538, 100, 10) <= 0.054 && swayRoll(0.00005, 0, 1 / 60.0) == 0)
-    handle("diamondMotion", args: [nil, 100.2])
-    expect(state("spinRate") == 0 && !swayMoving())
     set(reduceMotion: true)
-    handle("diamondMotion", args: [2, 100.3])
-    expect(state("spinRate") == 0)
+    expect(!swayMoving())
 }
 
 test "the tilt rests while a sticker is held or selected and freezes once the card is scrolled away" {
@@ -467,16 +464,77 @@ test "the card formats its fiat value and name from raw facts" {
 }
 
 test "the gem tilts only while the card is open, draws until it is collapsed and takes clicks only at rest" {
-    set(size: [370, 220], collapse: 0, enabled: true)
-    expect(abs(diamondState().tilt - 0.11344640137963143) < 0.000000001 && diamondState().rendering && diamondState().interactive)
+    set(size: [370, 220], collapse: 0, enabled: true, reduceMotion: false, aim: [1, -0.5])
+    expect(abs(gemFacts().tilt + 0.5 * 0.11344640137963143 * 2.8) < 0.000000001 && abs(gemFacts().lean - 0.11344640137963143 * 2.6) < 0.000000001)
+    expect(gemFacts().rendering && gemFacts().interactive && element("gem").exists)
     set(enabled: false)
-    expect(diamondState().tilt > 0 && !diamondState().interactive)
+    expect(gemFacts().tilt != 0 && !gemFacts().interactive && !element("gem").exists)
     set(enabled: true, collapse: 0.001)
-    expect(diamondState().tilt == 0 && diamondState().rendering && !diamondState().interactive)
+    expect(gemFacts().tilt == 0 && gemFacts().rendering && !gemFacts().interactive)
     set(collapse: 0.3)
-    expect(diamondState().tilt == 0 && diamondState().rendering)
+    expect(gemFacts().tilt == 0 && gemFacts().rendering)
     set(collapse: 1)
-    expect(diamondState().tilt == 0 && !diamondState().rendering)
+    expect(gemFacts().tilt == 0 && !gemFacts().rendering)
+    expect(aimAt(true, 370, 55) == [1, -0.5] && aimAt(false, 370, 55) == [0, 0])
+}
+
+test "a held gem grows over the money, follows the drag and settles back" {
+    set(size: [370, 220], collapse: 0, enabled: true, reduceMotion: false)
+    expect(gemCanvasSide(gemRest(), gemFacts()) == 96 && gemPlace(gemRest(), gemFacts())[0] == 0)
+    set(gem: gemHold(gemRest(), gemFacts()))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 2))
+    expect(state("gem").held && abs(state("gem").spring[0] - 2.6) < 0.001 && gemStrength(state("gem"), gemFacts()) > 0.999)
+    expect(gemCanvasSide(state("gem"), gemFacts()) == 220 && gemPlace(state("gem"), gemFacts())[0] > 0)
+    set(gem: gemRest())
+    set(gem: gemHold(state("gem"), gemFacts()))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 0.5))
+    set(gem: gemDrag(state("gem"), gemFacts(), 24, 0, 0))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 1))
+    expect(abs(gemTotal(state("gem").m) - 24 * 3.141592653589793 / 100) < 0.12)
+    set(gem: gemRelease(state("gem"), gemFacts(), 1))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 3))
+    expect(!state("gem").held && state("gem").spring[0] == 1 && gemStrength(state("gem"), gemFacts()) == 0)
+}
+
+test "tilt, hold, drag, release, spin and push move the gem by the numbers of the Metal stone it replaced" {
+    set(size: [370, 220], collapse: 0, enabled: true, reduceMotion: false, aim: [0.4, -0.3])
+    set(gem: gemMove(gemRest(), gemFacts(), 0.5))
+    set(gem: gemMove(gemHold(state("gem"), gemFacts()), gemFacts(), 0.8))
+    set(gem: gemMove(gemDrag(state("gem"), gemFacts(), 24, 10, 0), gemFacts(), 0.85))
+    expect(abs(gemTotal(state("gem").m) - 0.3625) < 0.0002)
+    set(gem: gemMove(gemRelease([...state("gem"), "drag": [...state("gem").drag, "far": 99]], gemFacts(), 1), gemFacts(), 2.85))
+    expect(abs(gemTotal(state("gem").m) - 5.8757) < 0.0002)
+    set(gem: gemMove(gemSpin(state("gem"), gemFacts(), 4.6, 0.7), gemFacts(), 3.35))
+    expect(abs(gemTotal(state("gem").m) - 7.9302) < 0.0002)
+    set(gem: gemMove(gemPush(state("gem"), gemFacts(), 1.5), gemFacts(), 4.35))
+    expect(abs(gemTotal(state("gem").m) - 9.5819) < 0.0002)
+}
+
+test "taps spin the gem faster and faster towards the side they hit" {
+    set(size: [370, 220], collapse: 0, enabled: true, reduceMotion: false)
+    set(gem: gemHold(gemRest(), gemFacts()))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 0.1))
+    set(gem: gemRelease(state("gem"), gemFacts(), -1))
+    expect(state("gem").m.spin == -5 && state("gem").taps == 1 && state("gem").m.spinDecay == 1.1)
+    set(gem: gemHold(state("gem"), gemFacts()))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 0.1))
+    set(gem: gemRelease(state("gem"), gemFacts(), 1))
+    expect(state("gem").m.spin < -9 && state("gem").taps == 2)
+    set(gem: gemHold(gemRest(), gemFacts()))
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 0.4))
+    set(gem: gemRelease(state("gem"), gemFacts(), 1))
+    expect(state("gem").m.spin == 0 && state("gem").taps == 0)
+}
+
+test "the gem keeps its place through a pause and stands still with reduced motion" {
+    set(size: [370, 220], collapse: 0, enabled: true, reduceMotion: false)
+    set(gem: gemRest())
+    set(gem: gemMove(state("gem"), gemFacts(), state("gem").m.time + 1))
+    expect(gemTick(state("gem"), gemFacts(), state("gem").origin + state("gem").m.time + 60, 1 / 60.0).m.time - state("gem").m.time < 0.06)
+    set(reduceMotion: true)
+    set(gem: gemStill(gemHold(gemRest(), gemFacts()), gemFacts()))
+    expect(state("gem").spring[0] == 2.6 && state("gem").m.yaw == 0)
+    expect(gemStill(gemRelease(state("gem"), gemFacts(), 1), gemFacts()).spring[0] == 1)
 }
 
 test "the card takes stickers only while it is open and shows a wallet" {

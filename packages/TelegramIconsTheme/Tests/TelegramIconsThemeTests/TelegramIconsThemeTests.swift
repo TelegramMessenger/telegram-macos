@@ -43,8 +43,8 @@ final class TelegramIconsThemeTests: XCTestCase {
 
     func testAnIconMayReadAnotherIconWhileItResolves() {
         var theme: Theme!
-        theme = Theme(scale: 1) { key, _ in key == .chatSearchCancel ? theme[.chatSearch] : Picture() }
-        XCTAssertTrue(theme[.chatSearchCancel] === theme[.chatSearch])
+        theme = Theme(scale: 1) { key, _ in key == .chatSearchUp ? theme[.chatSearch] : Picture() }
+        XCTAssertTrue(theme[.chatSearchUp] === theme[.chatSearch])
     }
 
     func testConcurrentFirstReadsAgreeOnOneImage() {

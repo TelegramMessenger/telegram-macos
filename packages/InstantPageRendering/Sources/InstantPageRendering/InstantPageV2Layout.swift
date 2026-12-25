@@ -1022,7 +1022,7 @@ private func layoutAuthorDateV2(
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
     let stringForDate: (Int32) -> String = { d in
-        DateFormatter.localizedString(from: Date(timeIntervalSince1970: Double(d)), dateStyle: .long, timeStyle: .none)
+        SystemLanguage.string(from: Date(timeIntervalSince1970: Double(d)), dateStyle: .long)
     }
 
     var text: RichText?

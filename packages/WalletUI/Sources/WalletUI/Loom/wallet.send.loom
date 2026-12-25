@@ -403,7 +403,6 @@ func amountSeed() {
     amountPlan = rmIdle(amountTargets(amountForm(), layout), amountTotalWidth(amountForm(), layout))
     amountPlanText = amountText
     amountPlanMode = mode
-    amountRefract(amountText)
 }
 
 func hasRate() = data.rate != nil && data.rate > 0
@@ -487,10 +486,6 @@ func amountSettle() {
     }
 }
 
-func amountRefract(text) {
-    app.refractDiamond(amountDiamond(amountForm(), amountLayout(text, locale.decimalSeparator, locale.groupingSeparator, metrics), text))
-}
-
 func amountPlace(text) {
     amountText = text
     amountSel = [count(text), count(text)]
@@ -501,7 +496,6 @@ func amountPlace(text) {
 func amountShow(text) {
     amountPlace(text)
     amountRestart()
-    amountRefract(text)
 }
 
 func belowMinimum(amount, minimum) = !isStaking() && amount > 0 && amount < minimum
@@ -523,7 +517,6 @@ func amountCommit(edit, inserted) {
     amountPulseStart()
     if mode == "gram" { walletAmount.spinDiamond(amountSpin(inserted), 0.7) }
     amountRestart()
-    amountRefract(text)
 }
 
 func amountReplaceRange(start, length, raw) {

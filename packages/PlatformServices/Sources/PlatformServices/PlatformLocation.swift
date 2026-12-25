@@ -120,3 +120,73 @@ public final class HeadlessLocation: PlatformLocation {
         return PlatformBlockObservation { work.cancel() }
     }
 }
+
+package final class PendingLocationRequest<Value>: PlatformObservation {
+    private var started = false
+    private let onMain: (@escaping () -> Void) -> Void
+    private let lock = NSLock()
+    private var completion: ((Value) -> Void)?
+    private var observations: [PlatformObservation]? = []
+
+    package init(onMain: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }, completion: @escaping (Value) -> Void) {
+        self.onMain = onMain
+        self.completion = completion
+    }
+
+    deinit {
+        cancel()
+    }
+
+    package var isActive: Bool {
+        lock.withLock { observations != nil }
+    }
+
+    package func beginNextStage() -> Bool {
+        lock.withLock {
+            guard observations != nil, !started else { return false }
+            started = true
+            return true
+        }
+    }
+
+    @discardableResult
+    package func keep(_ observation: PlatformObservation) -> Bool {
+        let active: Bool = lock.withLock {
+            observations?.append(observation)
+            return observations != nil
+        }
+        if !active {
+            observation.cancel()
+        }
+        return active
+    }
+
+    package func cancel() {
+        _ = end()
+        _ = takeCompletion()
+    }
+
+    package func finish(_ value: Value) {
+        guard end() else { return }
+        onMain { [weak self] in
+            self?.takeCompletion()?(value)
+        }
+    }
+
+    private func takeCompletion() -> ((Value) -> Void)? {
+        lock.withLock {
+            defer { completion = nil }
+            return completion
+        }
+    }
+
+    private func end() -> Bool {
+        let ended: [PlatformObservation]? = lock.withLock {
+            defer { observations = nil }
+            return observations
+        }
+        guard let ended else { return false }
+        ended.forEach { $0.cancel() }
+        return true
+    }
+}

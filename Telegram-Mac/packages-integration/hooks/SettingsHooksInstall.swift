@@ -1,3 +1,4 @@
+import AppWiring
 import PlatformServices
 import ChatHistoryModel
 import ChatUI
@@ -37,15 +38,14 @@ extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {
         self.update(entries: entries, presentation: presentation)
     }
 }
-extension inAppLink: AboutInAppLink {}
-extension inAppLink: SettingsSearchInAppLinkValue {
-    var settingsSearchInAppLink: SettingsSearchInAppLink {
+extension inAppLink: @retroactive AboutInAppLink {}
+extension inAppLink: @retroactive SettingsSearchInAppLinkValue {
+    public var settingsSearchInAppLink: SettingsSearchInAppLink {
         guard case let .instantView(link, webpage, anchor) = self else { return .other }
         return .instantView(link: link, webpage: webpage, anchor: anchor)
     }
 }
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
-extension ChatController: @retroactive SettingsChatController {}
 
 final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
     private let callback: ([PeerId]) -> Signal<Never, NoError>
@@ -74,7 +74,7 @@ final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPick
 }
 
 func installSettingsUIHooks() {
-    var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(generateThemePreview(for: $0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { url in
+    var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { url in
         if let link = url as? inAppLink { execute(inapp: link) }
     }, resolveInstantViewUrl: { account, url in
         resolveInstantViewUrl(account: account, url: url) |> map { $0 as SettingsSearchInAppLinkValue }
@@ -107,7 +107,7 @@ func installSettingsUIHooks() {
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: editing ? .editor : .theme)
     }
-    hooks.makeRevealEffect = { host, point, cellSize in
+    HiddenSpaceRevealTransition.makeEffect = { host, point, cellSize in
         guard let view = (host as? LoomHost)?.appKitView else { return nil }
         let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
         return (effect.snapshot, { [weak view] cover in

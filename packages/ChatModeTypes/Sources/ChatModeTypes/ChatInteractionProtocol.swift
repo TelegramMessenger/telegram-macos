@@ -34,7 +34,12 @@ public protocol ChatInteractionProtocol: AnyObject {
     var stickerPresentationUpdates: Signal<ChatStickerPresentation, NoError> { get }
 }
 
-public protocol ChatPane: AnyObject { var openChat: any ChatInteractionProtocol { get } }
+public protocol ChatPane: AnyObject {
+    var openChat: any ChatInteractionProtocol { get }
+    var chatLocation: ChatLocation { get }
+    var mode: ChatMode { get }
+    func inheritAnalyticsContext(_ context: AnalyticsContext)
+}
 
 public protocol LocationChatInteraction: ChatInteractionProtocol {
     func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?)

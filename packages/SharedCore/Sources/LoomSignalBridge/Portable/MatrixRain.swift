@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import LoomUI
 
 final class MatrixRain {
     private typealias Place = (first: Int, second: Int, part: Float)
@@ -9,9 +10,9 @@ final class MatrixRain {
         let texels: [UInt16]
 
         init?(_ image: LoomPixelImage, channel: Int) {
-            guard image.width == image.height, image.width.nonzeroBitCount == 1, image.width <= 4096 else { return nil }
-            side = image.width
-            texels = (0 ..< side).flatMap { column in (0 ..< image.width).map { MatrixRain.linear[Int(image.pixels[$0 * image.bytesPerRow + column * 4 + channel])] } }
+            guard image.width == image.height, image.width.nonzeroBitCount == 1, image.width <= 4096, let pixels = LoomBitmap.packedRows(image) else { return nil }
+            let side = image.width
+            (self.side, texels) = (side, (0 ..< side).flatMap { column in (0 ..< side).map { MatrixRain.linear[Int(pixels[($0 * side + column) * 4 + channel])] } })
         }
 
         func place(_ coordinate: Float) -> Place {
@@ -100,7 +101,7 @@ final class MatrixRain {
                 (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]) = (color, color, color, UInt8(truncatingIfNeeded: Self.nearest(alpha * alpha * 255)))
             }
         }
-        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels)
+        return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: width * 4, space: LoomRasterSpace.sRGB)
     }
 
     private func arrange(_ width: Int, _ height: Int) {

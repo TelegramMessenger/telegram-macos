@@ -396,95 +396,10 @@ private struct RasterPaint {
 
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
-    private func fillGradientRange(into words: inout MutableSpan<UInt32>, rowStart: Int, range: Range<Int>, square: Float, packedSpan: Span<UInt32>) {
-        let cx = SIMD8<Float>(repeating: center.x), sx = SIMD8<Float>(repeating: slope.x), sq = SIMD8<Float>(repeating: square)
-        var x = range.lowerBound, xf = SIMD8<Float>(repeating: Float(x)) + Self.offsets8
-        while x + 8 <= range.upperBound {
-            let t = Self.stepsFor(xf, centerX: cx, slopeX: sx, sq: sq)
-            let d = rowStart + x
-            words[d] = packedSpan[Int(t[0])]; words[d + 1] = packedSpan[Int(t[1])]
-            words[d + 2] = packedSpan[Int(t[2])]; words[d + 3] = packedSpan[Int(t[3])]
-            words[d + 4] = packedSpan[Int(t[4])]; words[d + 5] = packedSpan[Int(t[5])]
-            words[d + 6] = packedSpan[Int(t[6])]; words[d + 7] = packedSpan[Int(t[7])]
-            x += 8; xf += Self.step8
-        }
-        while x < range.upperBound {
-            words[rowStart + x] = packedSpan[stepIndex(x, square: square)]
-            x += 1
-        }
-    }
-
-    @available(macOS 26.0, *)
-    private func fillGradientMirrored(into words: inout MutableSpan<UInt32>, rowStart: Int, range: Range<Int>, sumX: Int, square: Float, packedSpan: Span<UInt32>) {
-        let mirLo = max(range.lowerBound, sumX + 1 - range.upperBound)
-        let mirHi = min(range.upperBound, (sumX + 1) >> 1)
-        if mirLo >= mirHi {
-            fillGradientRange(into: &words, rowStart: rowStart, range: range, square: square, packedSpan: packedSpan)
-            return
-        }
-        if range.lowerBound < mirLo { fillGradientRange(into: &words, rowStart: rowStart, range: range.lowerBound ..< mirLo, square: square, packedSpan: packedSpan) }
-        let cx = SIMD8<Float>(repeating: center.x), sx = SIMD8<Float>(repeating: slope.x), sq = SIMD8<Float>(repeating: square)
-        var x = mirLo, xf = SIMD8<Float>(repeating: Float(x)) + Self.offsets8
-        while x + 8 <= mirHi {
-            let t = Self.stepsFor(xf, centerX: cx, slopeX: sx, sq: sq)
-            let d = rowStart + x, m = rowStart + sumX - x
-            let p0 = packedSpan[Int(t[0])], p1 = packedSpan[Int(t[1])], p2 = packedSpan[Int(t[2])], p3 = packedSpan[Int(t[3])]
-            let p4 = packedSpan[Int(t[4])], p5 = packedSpan[Int(t[5])], p6 = packedSpan[Int(t[6])], p7 = packedSpan[Int(t[7])]
-            words[d] = p0; words[m] = p0; words[d + 1] = p1; words[m - 1] = p1
-            words[d + 2] = p2; words[m - 2] = p2; words[d + 3] = p3; words[m - 3] = p3
-            words[d + 4] = p4; words[m - 4] = p4; words[d + 5] = p5; words[m - 5] = p5
-            words[d + 6] = p6; words[m - 6] = p6; words[d + 7] = p7; words[m - 7] = p7
-            x += 8; xf += Self.step8
-        }
-        while x < mirHi {
-            let p = packedSpan[stepIndex(x, square: square)]
-            words[rowStart + x] = p; words[rowStart + sumX - x] = p
-            x += 1
-        }
-        let midEnd = sumX + 1 - mirHi
-        if mirHi < midEnd { fillGradientRange(into: &words, rowStart: rowStart, range: mirHi ..< midEnd, square: square, packedSpan: packedSpan) }
-        let rightStart = sumX + 1 - mirLo
-        if rightStart < range.upperBound { fillGradientRange(into: &words, rowStart: rowStart, range: rightStart ..< range.upperBound, square: square, packedSpan: packedSpan) }
-    }
-
-    @available(macOS 26.0, *)
     private func blendMaskedRange(into words: inout MutableSpan<UInt32>, rowStart: Int, active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, maskSpan: Span<Float>, rampSpan: Span<SIMD4<Float>>) {
-        for x in active.lowerBound ..< inner.lowerBound {
-            let m = maskSpan[x]
-            if m > 0 { words[rowStart + x] = blendPixel(words[rowStart + x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
-        }
-        if isSolid || square >= 1 {
-            let sample = isSolid ? rampSpan[0] : rampSpan[Self.steps]
-            if sample != .zero {
-                for x in inner {
-                    let m = maskSpan[x]
-                    if m > 0 { words[rowStart + x] = Self.blendSample(words[rowStart + x], sample: sample, coverage: m) }
-                }
-            }
-        } else {
-            let cx = SIMD4<Float>(repeating: center.x), sx = SIMD4<Float>(repeating: slope.x), sq = SIMD4<Float>(repeating: square)
-            var x = inner.lowerBound, xf = SIMD4<Float>(repeating: Float(x)) + Self.offsets4
-            while x + 4 <= inner.upperBound {
-                let m0 = maskSpan[x], m1 = maskSpan[x + 1], m2 = maskSpan[x + 2], m3 = maskSpan[x + 3]
-                if m0 > 0 || m1 > 0 || m2 > 0 || m3 > 0 {
-                    let t = Self.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
-                    let d = rowStart + x
-                    if m0 > 0 { words[d] = Self.blendSample(words[d], sample: rampSpan[Int(t[0])], coverage: m0) }
-                    if m1 > 0 { words[d + 1] = Self.blendSample(words[d + 1], sample: rampSpan[Int(t[1])], coverage: m1) }
-                    if m2 > 0 { words[d + 2] = Self.blendSample(words[d + 2], sample: rampSpan[Int(t[2])], coverage: m2) }
-                    if m3 > 0 { words[d + 3] = Self.blendSample(words[d + 3], sample: rampSpan[Int(t[3])], coverage: m3) }
-                }
-                x += 4; xf += Self.step4
-            }
-            while x < inner.upperBound {
-                let m = maskSpan[x]
-                if m > 0 { words[rowStart + x] = Self.blendSample(words[rowStart + x], sample: rampSpan[stepIndex(x, square: square)], coverage: m) }
-                x += 1
-            }
-        }
-        for x in inner.upperBound ..< active.upperBound {
-            let m = maskSpan[x]
-            if m > 0 { words[rowStart + x] = blendPixel(words[rowStart + x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
+        forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
+                            shape: shape, mask: { maskSpan[$0] }, ramp: { rampSpan[$0] }) { x, sample, coverage in
+            words[rowStart + x] = Self.blendSample(words[rowStart + x], sample: sample, coverage: coverage)
         }
     }
 
@@ -529,36 +444,13 @@ private struct RasterPaint {
         for x in columns.lowerBound ..< inner.lowerBound {
             words[rowStart + x] = blendPixel(words[rowStart + x], x: x, coverage: vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square)
         }
-        if isSolid {
-            let fill = packed[0], skip = skipInner.clamped(to: inner)
-            for x in inner.lowerBound ..< skip.lowerBound { words[rowStart + x] = fill }
-            for x in skip.upperBound ..< inner.upperBound { words[rowStart + x] = fill }
-        } else if square >= 1 {
-            let edge = packed[Self.steps]
-            for x in inner { words[rowStart + x] = edge }
+        if !isSolid, square < 1, let srcRow = mirroredRow(for: row, inner: inner, spans: opaqueSpans) {
+            let source = srcRow * rowWords
+            for x in inner { words[rowStart + x] = words[source + x] }
         } else {
-            var copied = false
-            if let sumY = symSumY, let spans = opaqueSpans {
-                let mr = sumY - row
-                if mr >= 0 && mr < row {
-                    let prev = spans[mr]
-                    if prev.lowerBound <= inner.lowerBound && prev.upperBound >= inner.upperBound {
-                        let srcRow = mr * rowWords
-                        for x in inner { words[rowStart + x] = words[srcRow + x] }
-                        copied = true
-                    }
-                }
-            }
-            if !copied {
-                let packedSpan = packed.span, edge = packedSpan[Self.steps]
-                let ell = ellipseRange(within: inner, square: square)
-                for x in inner.lowerBound ..< ell.lowerBound { words[rowStart + x] = edge }
-                if let sumX = symSumX {
-                    fillGradientMirrored(into: &words, rowStart: rowStart, range: ell, sumX: sumX, square: square, packedSpan: packedSpan)
-                } else {
-                    fillGradientRange(into: &words, rowStart: rowStart, range: ell, square: square, packedSpan: packedSpan)
-                }
-                for x in ell.upperBound ..< inner.upperBound { words[rowStart + x] = edge }
+            let packedSpan = packed.span
+            fillInterior(inner, skipInner: skipInner, isSolid: isSolid, square: square, color: { packedSpan[$0] }) { x, pixel in
+                words[rowStart + x] = pixel
             }
         }
         for x in inner.upperBound ..< columns.upperBound {
@@ -567,87 +459,120 @@ private struct RasterPaint {
     }
     #endif
 
-    private func fillGradientLine(into line: inout [UInt32], range: Range<Int>, square: Float) {
+    private func mirroredRow(for row: Int, inner: Range<Int>, spans: [Range<Int>]?) -> Int? {
+        guard let sumY = symSumY, let spans = spans else { return nil }
+        let source = sumY - row
+        guard source >= 0, source < row else { return nil }
+        let previous = spans[source]
+        return previous.lowerBound <= inner.lowerBound && previous.upperBound >= inner.upperBound ? source : nil
+    }
+
+    @inline(__always)
+    private func fillInterior(_ inner: Range<Int>, skipInner: Range<Int>, isSolid: Bool, square: Float,
+                              color: (Int) -> UInt32, write: (Int, UInt32) -> Void) {
+        if isSolid {
+            let fill = color(0), skip = skipInner.clamped(to: inner)
+            for x in inner.lowerBound ..< skip.lowerBound { write(x, fill) }
+            for x in skip.upperBound ..< inner.upperBound { write(x, fill) }
+            return
+        }
+        let edge = color(Self.steps)
+        guard square < 1 else {
+            for x in inner { write(x, edge) }
+            return
+        }
+        let range = ellipseRange(within: inner, square: square)
+        for x in inner.lowerBound ..< range.lowerBound { write(x, edge) }
+        for x in range.upperBound ..< inner.upperBound { write(x, edge) }
+
+        guard let sumX = symSumX else {
+            sampleGradient(range, square: square, color: color, write: write)
+            return
+        }
+        let lo = max(range.lowerBound, sumX + 1 - range.upperBound)
+        let hi = min(range.upperBound, (sumX + 1) >> 1)
+        guard lo < hi else {
+            sampleGradient(range, square: square, color: color, write: write)
+            return
+        }
+        sampleGradient(range.lowerBound ..< lo, square: square, color: color, write: write)
+        sampleGradient(lo ..< hi, square: square, color: color) { x, pixel in
+            write(x, pixel)
+            write(sumX - x, pixel)
+        }
+        sampleGradient(hi ..< (sumX + 1 - hi), square: square, color: color, write: write)
+        sampleGradient((sumX + 1 - lo) ..< range.upperBound, square: square, color: color, write: write)
+    }
+
+    @inline(__always)
+    private func sampleGradient(_ range: Range<Int>, square: Float, color: (Int) -> UInt32, write: (Int, UInt32) -> Void) {
+        guard !range.isEmpty else { return }
         let cx = SIMD8<Float>(repeating: center.x), sx = SIMD8<Float>(repeating: slope.x), sq = SIMD8<Float>(repeating: square)
         var x = range.lowerBound, xf = SIMD8<Float>(repeating: Float(x)) + Self.offsets8
         while x + 8 <= range.upperBound {
             let t = Self.stepsFor(xf, centerX: cx, slopeX: sx, sq: sq)
-            line[x] = packed[Int(t[0])]; line[x + 1] = packed[Int(t[1])]
-            line[x + 2] = packed[Int(t[2])]; line[x + 3] = packed[Int(t[3])]
-            line[x + 4] = packed[Int(t[4])]; line[x + 5] = packed[Int(t[5])]
-            line[x + 6] = packed[Int(t[6])]; line[x + 7] = packed[Int(t[7])]
+            write(x, color(Int(t[0])))
+            write(x + 1, color(Int(t[1])))
+            write(x + 2, color(Int(t[2])))
+            write(x + 3, color(Int(t[3])))
+            write(x + 4, color(Int(t[4])))
+            write(x + 5, color(Int(t[5])))
+            write(x + 6, color(Int(t[6])))
+            write(x + 7, color(Int(t[7])))
             x += 8; xf += Self.step8
         }
         while x < range.upperBound {
-            line[x] = packed[stepIndex(x, square: square)]
+            write(x, color(stepIndex(x, square: square)))
             x += 1
         }
-    }
-
-    private func fillGradientMirroredLine(into line: inout [UInt32], range: Range<Int>, sumX: Int, square: Float) {
-        let mirLo = max(range.lowerBound, sumX + 1 - range.upperBound)
-        let mirHi = min(range.upperBound, (sumX + 1) >> 1)
-        if mirLo >= mirHi { fillGradientLine(into: &line, range: range, square: square); return }
-        if range.lowerBound < mirLo { fillGradientLine(into: &line, range: range.lowerBound ..< mirLo, square: square) }
-        let cx = SIMD8<Float>(repeating: center.x), sx = SIMD8<Float>(repeating: slope.x), sq = SIMD8<Float>(repeating: square)
-        var x = mirLo, xf = SIMD8<Float>(repeating: Float(x)) + Self.offsets8
-        while x + 8 <= mirHi {
-            let t = Self.stepsFor(xf, centerX: cx, slopeX: sx, sq: sq), m = sumX - x
-            let p0 = packed[Int(t[0])], p1 = packed[Int(t[1])], p2 = packed[Int(t[2])], p3 = packed[Int(t[3])]
-            let p4 = packed[Int(t[4])], p5 = packed[Int(t[5])], p6 = packed[Int(t[6])], p7 = packed[Int(t[7])]
-            line[x] = p0; line[m] = p0; line[x + 1] = p1; line[m - 1] = p1
-            line[x + 2] = p2; line[m - 2] = p2; line[x + 3] = p3; line[m - 3] = p3
-            line[x + 4] = p4; line[m - 4] = p4; line[x + 5] = p5; line[m - 5] = p5
-            line[x + 6] = p6; line[m - 6] = p6; line[x + 7] = p7; line[m - 7] = p7
-            x += 8; xf += Self.step8
-        }
-        while x < mirHi {
-            let p = packed[stepIndex(x, square: square)]
-            line[x] = p; line[sumX - x] = p
-            x += 1
-        }
-        let midEnd = sumX + 1 - mirHi
-        if mirHi < midEnd { fillGradientLine(into: &line, range: mirHi ..< midEnd, square: square) }
-        let rightStart = sumX + 1 - mirLo
-        if rightStart < range.upperBound { fillGradientLine(into: &line, range: rightStart ..< range.upperBound, square: square) }
     }
 
     private func blendMaskedRangeLine(into line: inout [UInt32], active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, mask: [Float]) {
+        forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
+                            shape: shape, mask: { mask[$0] }, ramp: { ramp[$0] }) { x, sample, coverage in
+            line[x] = Self.blendSample(line[x], sample: sample, coverage: coverage)
+        }
+    }
+
+    @inline(__always)
+    private func forEachMaskedSample(active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool,
+                                     square: Float, shape: RoundedRow, mask: (Int) -> Float,
+                                     ramp: (Int) -> SIMD4<Float>, _ blend: (Int, SIMD4<Float>, Float) -> Void) {
         for x in active.lowerBound ..< inner.lowerBound {
-            let m = mask[x]
-            if m > 0 { line[x] = blendPixel(line[x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
+            let m = mask(x)
+            if m > 0 { blend(x, isSolid ? ramp(0) : ramp(stepIndex(x, square: square)), m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
         }
         if isSolid || square >= 1 {
-            let sample = isSolid ? ramp[0] : ramp[Self.steps]
+            let sample = isSolid ? ramp(0) : ramp(Self.steps)
             if sample != .zero {
                 for x in inner {
-                    let m = mask[x]
-                    if m > 0 { line[x] = Self.blendSample(line[x], sample: sample, coverage: m) }
+                    let m = mask(x)
+                    if m > 0 { blend(x, sample, m) }
                 }
             }
         } else {
             let cx = SIMD4<Float>(repeating: center.x), sx = SIMD4<Float>(repeating: slope.x), sq = SIMD4<Float>(repeating: square)
             var x = inner.lowerBound, xf = SIMD4<Float>(repeating: Float(x)) + Self.offsets4
             while x + 4 <= inner.upperBound {
-                let m0 = mask[x], m1 = mask[x + 1], m2 = mask[x + 2], m3 = mask[x + 3]
+                let m0 = mask(x), m1 = mask(x + 1), m2 = mask(x + 2), m3 = mask(x + 3)
                 if m0 > 0 || m1 > 0 || m2 > 0 || m3 > 0 {
                     let t = Self.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
-                    if m0 > 0 { line[x] = Self.blendSample(line[x], sample: ramp[Int(t[0])], coverage: m0) }
-                    if m1 > 0 { line[x + 1] = Self.blendSample(line[x + 1], sample: ramp[Int(t[1])], coverage: m1) }
-                    if m2 > 0 { line[x + 2] = Self.blendSample(line[x + 2], sample: ramp[Int(t[2])], coverage: m2) }
-                    if m3 > 0 { line[x + 3] = Self.blendSample(line[x + 3], sample: ramp[Int(t[3])], coverage: m3) }
+                    if m0 > 0 { blend(x, ramp(Int(t[0])), m0) }
+                    if m1 > 0 { blend(x + 1, ramp(Int(t[1])), m1) }
+                    if m2 > 0 { blend(x + 2, ramp(Int(t[2])), m2) }
+                    if m3 > 0 { blend(x + 3, ramp(Int(t[3])), m3) }
                 }
                 x += 4; xf += Self.step4
             }
             while x < inner.upperBound {
-                let m = mask[x]
-                if m > 0 { line[x] = Self.blendSample(line[x], sample: ramp[stepIndex(x, square: square)], coverage: m) }
+                let m = mask(x)
+                if m > 0 { blend(x, ramp(stepIndex(x, square: square)), m) }
                 x += 1
             }
         }
         for x in inner.upperBound ..< active.upperBound {
-            let m = mask[x]
-            if m > 0 { line[x] = blendPixel(line[x], x: x, coverage: m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square) }
+            let m = mask(x)
+            if m > 0 { blend(x, isSolid ? ramp(0) : ramp(stepIndex(x, square: square)), m * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
         }
     }
 
@@ -690,22 +615,8 @@ private struct RasterPaint {
         for x in columns.lowerBound ..< inner.lowerBound {
             line[x] = blendPixel(line[x], x: x, coverage: vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square)
         }
-        if isSolid {
-            let fill = packed[0], skip = skipInner.clamped(to: inner)
-            for x in inner.lowerBound ..< skip.lowerBound { line[x] = fill }
-            for x in skip.upperBound ..< inner.upperBound { line[x] = fill }
-        } else if square >= 1 {
-            let edge = packed[Self.steps]
-            for x in inner { line[x] = edge }
-        } else {
-            let edge = packed[Self.steps], ell = ellipseRange(within: inner, square: square)
-            for x in inner.lowerBound ..< ell.lowerBound { line[x] = edge }
-            if let sumX = symSumX {
-                fillGradientMirroredLine(into: &line, range: ell, sumX: sumX, square: square)
-            } else {
-                fillGradientLine(into: &line, range: ell, square: square)
-            }
-            for x in ell.upperBound ..< inner.upperBound { line[x] = edge }
+        fillInterior(inner, skipInner: skipInner, isSolid: isSolid, square: square, color: { packed[$0] }) { x, pixel in
+            line[x] = pixel
         }
         for x in inner.upperBound ..< columns.upperBound {
             line[x] = blendPixel(line[x], x: x, coverage: vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right), isSolid: isSolid, square: square)
@@ -823,71 +734,55 @@ private struct PlacedGlyph {
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
     func blendDirectGradient(into words: inout MutableSpan<UInt32>, rowStart: Int, row: Int, centerX: Float, slopeX: Float, square: Float, rampSpan: Span<SIMD4<Float>>) {
-        let tap = rows.taps[row - rows.pixels.lowerBound]
-        guard tap.count > 0 else { return }
-        let columnCount = columns.count, blocks = colBlocks, fullBlocks = columnCount >> 2, tail = columnCount & 3
-        let baseOffset = (tap.start - firstRow) * blocks, wStart = tap.offset, dstBase = columns.lowerBound
         let sSpan = samples4.span, wSpan = rows.weights.span
-        let alpha4 = SIMD4<Float>(repeating: alpha), cx = SIMD4<Float>(repeating: centerX), sx = SIMD4<Float>(repeating: slopeX), sq = SIMD4<Float>(repeating: square)
-        var xf = SIMD4<Float>(repeating: Float(dstBase)) + Self.offsets4
-        for cb in 0 ..< fullBlocks {
-            var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + cb
-            for k in 0 ..< tap.count { sum4 += sSpan[rowOff] * wSpan[wStart + k]; rowOff += blocks }
-            let m = sum4 * alpha4
-            if m[0] > 0 || m[1] > 0 || m[2] > 0 || m[3] > 0 {
-                let t = RasterPaint.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
-                let d = rowStart + dstBase + (cb << 2)
-                if m[0] > 0 { words[d] = RasterPaint.blendSample(words[d], sample: rampSpan[Int(t[0])], coverage: m[0]) }
-                if m[1] > 0 { words[d + 1] = RasterPaint.blendSample(words[d + 1], sample: rampSpan[Int(t[1])], coverage: m[1]) }
-                if m[2] > 0 { words[d + 2] = RasterPaint.blendSample(words[d + 2], sample: rampSpan[Int(t[2])], coverage: m[2]) }
-                if m[3] > 0 { words[d + 3] = RasterPaint.blendSample(words[d + 3], sample: rampSpan[Int(t[3])], coverage: m[3]) }
-            }
-            xf += Self.step4
-        }
-        if tail > 0 {
-            var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + fullBlocks
-            for k in 0 ..< tap.count { sum4 += sSpan[rowOff] * wSpan[wStart + k]; rowOff += blocks }
-            let m = sum4 * alpha4, xBase = dstBase + (fullBlocks << 2)
-            for i in 0 ..< tail where m[i] > 0 {
-                let dx = (Float(xBase + i) + 0.5 - centerX) * slopeX
-                let step = Int(min(1, (dx * dx + square).squareRoot()) * Self.gradientSteps + 0.5)
-                let d = rowStart + xBase + i
-                words[d] = RasterPaint.blendSample(words[d], sample: rampSpan[step], coverage: m[i])
-            }
+        forEachGradientSample(row: row, centerX: centerX, slopeX: slopeX, square: square,
+                              sample: { sSpan[$0] }, weight: { wSpan[$0] }) { x, step, coverage in
+            let d = rowStart + x
+            words[d] = RasterPaint.blendSample(words[d], sample: rampSpan[step], coverage: coverage)
         }
     }
     #endif
 
     func blendDirectGradientLine(into line: inout [UInt32], row: Int, centerX: Float, slopeX: Float, square: Float, ramp: [SIMD4<Float>]) {
+        let vWeights = rows.weights
+        forEachGradientSample(row: row, centerX: centerX, slopeX: slopeX, square: square,
+                              sample: { samples4[$0] }, weight: { vWeights[$0] }) { x, step, coverage in
+            line[x] = RasterPaint.blendSample(line[x], sample: ramp[step], coverage: coverage)
+        }
+    }
+
+    @inline(__always)
+    private func forEachGradientSample(row: Int, centerX: Float, slopeX: Float, square: Float,
+                                       sample: (Int) -> SIMD4<Float>, weight: (Int) -> Float,
+                                       _ blend: (Int, Int, Float) -> Void) {
         let tap = rows.taps[row - rows.pixels.lowerBound]
         guard tap.count > 0 else { return }
         let columnCount = columns.count, blocks = colBlocks, fullBlocks = columnCount >> 2, tail = columnCount & 3
         let baseOffset = (tap.start - firstRow) * blocks, wStart = tap.offset, dstBase = columns.lowerBound
-        let vWeights = rows.weights
         let alpha4 = SIMD4<Float>(repeating: alpha), cx = SIMD4<Float>(repeating: centerX), sx = SIMD4<Float>(repeating: slopeX), sq = SIMD4<Float>(repeating: square)
         var xf = SIMD4<Float>(repeating: Float(dstBase)) + Self.offsets4
         for cb in 0 ..< fullBlocks {
             var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + cb
-            for k in 0 ..< tap.count { sum4 += samples4[rowOff] * vWeights[wStart + k]; rowOff += blocks }
+            for k in 0 ..< tap.count { sum4 += sample(rowOff) * weight(wStart + k); rowOff += blocks }
             let m = sum4 * alpha4
             if m[0] > 0 || m[1] > 0 || m[2] > 0 || m[3] > 0 {
                 let t = RasterPaint.stepsFor4(xf, centerX: cx, slopeX: sx, sq: sq)
                 let x = dstBase + (cb << 2)
-                if m[0] > 0 { line[x] = RasterPaint.blendSample(line[x], sample: ramp[Int(t[0])], coverage: m[0]) }
-                if m[1] > 0 { line[x + 1] = RasterPaint.blendSample(line[x + 1], sample: ramp[Int(t[1])], coverage: m[1]) }
-                if m[2] > 0 { line[x + 2] = RasterPaint.blendSample(line[x + 2], sample: ramp[Int(t[2])], coverage: m[2]) }
-                if m[3] > 0 { line[x + 3] = RasterPaint.blendSample(line[x + 3], sample: ramp[Int(t[3])], coverage: m[3]) }
+                if m[0] > 0 { blend(x, Int(t[0]), m[0]) }
+                if m[1] > 0 { blend(x + 1, Int(t[1]), m[1]) }
+                if m[2] > 0 { blend(x + 2, Int(t[2]), m[2]) }
+                if m[3] > 0 { blend(x + 3, Int(t[3]), m[3]) }
             }
             xf += Self.step4
         }
         if tail > 0 {
             var sum4 = SIMD4<Float>.zero, rowOff = baseOffset + fullBlocks
-            for k in 0 ..< tap.count { sum4 += samples4[rowOff] * vWeights[wStart + k]; rowOff += blocks }
+            for k in 0 ..< tap.count { sum4 += sample(rowOff) * weight(wStart + k); rowOff += blocks }
             let m = sum4 * alpha4, xBase = dstBase + (fullBlocks << 2)
             for i in 0 ..< tail where m[i] > 0 {
                 let dx = (Float(xBase + i) + 0.5 - centerX) * slopeX
                 let step = Int(min(1, (dx * dx + square).squareRoot()) * Self.gradientSteps + 0.5)
-                line[xBase + i] = RasterPaint.blendSample(line[xBase + i], sample: ramp[step], coverage: m[i])
+                blend(xBase + i, step, m[i])
             }
         }
     }

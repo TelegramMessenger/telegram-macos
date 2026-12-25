@@ -3,9 +3,6 @@ import ChatCore
 import ChatMessageContent
 import TelegramTheme
 import InputDataUI
-#if os(macOS)
-import InteractiveDiamond
-#endif
 
 private let installChatMessageContentHooksOnce: Void = {
     ChatMessageContentHooks.shared = ChatMessageContentHooks(
@@ -20,14 +17,6 @@ func installChatMessageContentHooksIfNeeded() {
 }
 
 extension ChatLoomMediaView: ChatMediaHostView {}
-
-#if os(macOS)
-extension InteractiveDiamondView: @retroactive ChatWalletTransferDiamond {
-    public func fly(width: CGFloat, rotationSpeed: Float, isDark: Bool, matchesCard: Bool) {
-        updateWalletTransfer(width: width, rotationSpeed: rotationSpeed, completion: false, isDark: isDark, appearance: matchesCard ? .cool : .blue)
-    }
-}
-#endif
 
 extension ChatUnsupportedPapercutLayout {
     func frostedPanels(in rect: CGRect, offsetBy offset: CGPoint) -> [ChatFrostedPanel] {

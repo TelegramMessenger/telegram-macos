@@ -1,6 +1,8 @@
 meta background = "clear"
 meta structuralAnimation = 0
 
+import crop from "./imagecanvas.crop.loom"
+
 state w = 100.0
 state h = 100.0
 state rx = 0.0
@@ -20,8 +22,7 @@ state itemDrag = nil
 state placed = nil
 state preset = "original"
 
-func rect(x, y, ww, hh) = ["x": x, "y": y, "w": ww, "h": hh]
-let cropRatios = ["square": 1, "2x3": 3 / 2, "3x5": 5 / 3, "3x4": 4 / 3, "4x5": 5 / 4, "5x7": 7 / 5, "9x16": 16 / 9, "16x9": 9 / 16]
+func rect(x, y, ww, hh) = crop.rect(x, y, ww, hh)
 
 func rotatedAspect(a) {
     let sides = split(a, "x")
@@ -29,13 +30,13 @@ func rotatedAspect(a) {
 }
 
 func ratio(a, W, H) {
-    let inverse = cropRatios[rotatedAspect(a)]
-    return a == "original" ? H / W : (cropRatios[a] ?? (inverse == nil ? 0 : 1 / inverse))
+    let inverse = crop.ratios[rotatedAspect(a)]
+    return a == "original" ? H / W : (crop.ratios[a] ?? (inverse == nil ? 0 : 1 / inverse))
 }
 
 func presetForSize(W, H) {
     if W <= 0 || H <= 0 { return "none" }
-    return first(keys(cropRatios), key => cropRatios[key] == H / W) ?? "original"
+    return first(keys(crop.ratios), key => crop.ratios[key] == H / W) ?? "original"
 }
 
 func lockedRect(r, corner, prev, W, H, k) {
@@ -76,21 +77,10 @@ func scrimCutout() {
     return circle ? cutout(w, h, hr.x + hr.w / 2, hr.y + hr.h / 2, hr.w / 2, hr.h / 2) : ""
 }
 
-func inside(px, py, x, y, ww, hh) = px >= x && px < x + ww && py >= y && py < y + hh
-
 func grabbed(px, py) {
-    let hr = highlighted()
-    return inside(px, py, hr.x - 2, hr.y - 2, 20, 20) ? "tl"
-        : (inside(px, py, hr.x + hr.w - 18, hr.y - 2, 20, 20) ? "tr"
-        : (inside(px, py, hr.x - 2, hr.y + hr.h - 18, 20, 20) ? "bl"
-        : (inside(px, py, hr.x + hr.w - 18, hr.y + hr.h - 18, 20, 20) ? "br"
-        : (inside(px, py, rx, ry, rw, rh) ? "move" : "none"))))
+    let hit = crop.corner(px, py, highlighted())
+    return hit != "" ? hit : (crop.inside(px, py, rx, ry, rw, rh) ? "move" : "none")
 }
-
-func resized(c, prev, cx, cy) = c == "tl" ? rect(cx, cy, (w - cx) - (w - (prev.x + prev.w)), (h - cy) - (h - (prev.y + prev.h)))
-    : (c == "tr" ? rect(prev.x, cy, w - prev.x - (w - cx), (h - cy) - (h - (prev.y + prev.h)))
-    : (c == "bl" ? rect(cx, prev.y, (w - cx) - (w - (prev.x + prev.w)), h - prev.y - (h - cy))
-    : rect(prev.x, prev.y, w - prev.x - (w - cx), h - prev.y - (h - cy))))
 
 func fittedWidth(pw, ph, mw, mh) {
     let fw = pw > mw ? mw : pw
@@ -314,7 +304,7 @@ on cropDrag(dx, dy, ended, x, y) {
             let prev = rect(rx, ry, rw, rh)
             let target = drag.mode == "move"
                 ? rect(drag.ox - (drag.px - ceil(x + dx - 2)), drag.oy - (drag.py - ceil(y + dy - 2)), rw, rh)
-                : resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h))
+                : crop.resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h), w, h)
             let corner = drag.mode == "move" ? "" : drag.mode
             emit("commitRect", applyRect(target, corner, prev, w, h, aspect, false), false)
         }
@@ -322,7 +312,7 @@ on cropDrag(dx, dy, ended, x, y) {
 }
 
 on cropDoubleTap(x, y) {
-    if inside(x - 2, y - 2, rx, ry, rw, rh) {
+    if crop.inside(x - 2, y - 2, rx, ry, rw, rh) {
         emit("setRect", 0, 0, w, h, aspect, true)
     }
 }

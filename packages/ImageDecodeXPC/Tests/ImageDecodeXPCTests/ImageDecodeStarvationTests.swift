@@ -39,6 +39,52 @@ final class ImageDecodeStarvationTests: XCTestCase {
             XCTAssertEqual(service.connectionCount, 1)
         }
     }
+
+    func testCancellingHeadAdmissionWaiterAdmitsSmallerWaiterBehindIt() {
+        let heldFirstData = Data(repeating: 1, count: 35 << 20)
+        let heldSecondData = Data(repeating: 2, count: 35 << 20)
+        let blockerData = Data(repeating: 3, count: 59 << 20)
+        let options = ImageDecodeOptions(maxPixelSize: 64, probeOnly: true)
+        withFakeClient(FakeImageDecodeService(workers: 3, holding: true)) { client, service in
+            client.payloadKeyForData = { UInt64($0.first ?? 0) }
+            let heldFirstDone = expectation(description: "first held")
+            let heldSecondDone = expectation(description: "second held")
+            let blockerDone = expectation(description: "blocker cancelled")
+            let smallDone = expectation(description: "small admitted")
+            let heldFirst = client.decodeWithRetry(heldFirstData, options: options) {
+                XCTAssertNotNil($0)
+                heldFirstDone.fulfill()
+            }
+            let heldSecond = client.decodeWithRetry(heldSecondData, options: options) {
+                XCTAssertNotNil($0)
+                heldSecondDone.fulfill()
+            }
+            waitUntil(timeout: 5) { service.callCount == 2 }
+            XCTAssertEqual(service.callCount, 2)
+            let blocker = client.decodeWithRetry(blockerData, options: options) {
+                XCTAssertNil($0)
+                blockerDone.fulfill()
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+            let small = client.decodeWithRetry(Data([4]), options: options) {
+                XCTAssertNotNil($0)
+                smallDone.fulfill()
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+            XCTAssertEqual(client.admittedRequestCount, 2)
+            XCTAssertEqual(service.callCount, 2)
+            blocker.cancel()
+            wait(for: [blockerDone], timeout: 5)
+            waitUntil(timeout: 2) { service.callCount == 3 }
+            XCTAssertEqual(service.callCount, 3)
+            XCTAssertEqual(service.receivedInputs.last, 4)
+            service.releaseHeld()
+            wait(for: [heldFirstDone, heldSecondDone, smallDone], timeout: 5)
+            XCTAssertEqual(client.admittedRequestCount, 0)
+            XCTAssertEqual(client.admittedRequestBytes, 0)
+            withExtendedLifetime((heldFirst, heldSecond, blocker, small)) {}
+        }
+    }
 }
 
 private extension ImageDecodeClient {

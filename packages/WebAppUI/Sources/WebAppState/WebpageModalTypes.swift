@@ -22,13 +22,14 @@ public struct WebpageModalState: Equatable {
         public var backgroundColor: String?
         public var textColor: String?
         public var isVisible: Bool
+        public var isActive: Bool
         public var isLoading: Bool
         public var isShining: Bool
         public var position: Position?
 
-        public init(priority: Priority, text: String? = nil, backgroundColor: String?, textColor: String?, isVisible: Bool, isLoading: Bool, isShining: Bool, position: Position? = nil) {
+        public init(priority: Priority, text: String? = nil, backgroundColor: String?, textColor: String?, isVisible: Bool, isActive: Bool = true, isLoading: Bool, isShining: Bool, position: Position? = nil) {
             self.priority = priority; self.text = text; self.backgroundColor = backgroundColor; self.textColor = textColor
-            self.isVisible = isVisible; self.isLoading = isLoading; self.isShining = isShining; self.position = position
+            self.isVisible = isVisible; self.isActive = isActive; self.isLoading = isLoading; self.isShining = isShining; self.position = position
         }
     }
 

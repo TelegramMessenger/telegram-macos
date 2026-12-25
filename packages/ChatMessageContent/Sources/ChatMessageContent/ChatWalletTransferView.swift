@@ -383,9 +383,9 @@ public final class ChatWalletTransferSurface {
         return (view.point(target.center, fromHost: nil), hypot(right.x - left.x, right.y - left.y))
     }
 
-    func acceptTransferDiamond(_ diamond: any ChatWalletTransferDiamond) {
+    func acceptTransferDiamond(_ motion: Value) {
         isAwaitingTransferFlight = false
-        cardView.acceptTransferDiamond(LoomViewSlot(diamond.slot.view, owner: diamond))
+        cardView.acceptTransferDiamond(motion)
         badge.hidden = false
         updateTransferAppearance(previousStatus: .pending, animated: true)
         animateTransferFlightLanding()

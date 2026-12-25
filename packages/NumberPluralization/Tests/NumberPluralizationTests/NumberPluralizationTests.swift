@@ -47,7 +47,13 @@ final class NumberPluralizationTests: XCTestCase {
             ("sl", [0, 1, 2, 3, 4, 5, 101, 102, 104, 105], [.other, .one, .two, .few, .few, .other, .one, .two, .few, .other]),
             ("pl", [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 112, -1, -10], [.many, .one, .few, .few, .many, .many, .many, .many, .many, .few, .many, .many, .other, .many]),
             ("gd", [0, 1, 2, 3, 10, 11, 12, 13, 19, 20], [.other, .one, .two, .few, .few, .one, .two, .few, .few, .other]),
-            ("gv", [0, 1, 2, 3, 11, 12, 20, 21, 30, 40], [.one, .one, .one, .other, .one, .one, .one, .one, .other, .one]),
+            ("gv", [0, 1, 2, 3, 11, 12, 20, 21, 30, 40], [.few, .one, .two, .other, .one, .two, .few, .one, .other, .few]),
+            ("kw", [0, 1, 2, 3, 22, 23, 41, 42, 81, 100, 1_000, 20_000, 40_000, 100_000, 1_000_000], [.zero, .one, .two, .few, .two, .few, .many, .two, .many, .other, .two, .two, .two, .two, .other]),
+            ("fil", [0, 1, 2, 3, 4, 6, 9, 13, 14, 16, 19, 20], [.one, .one, .one, .one, .other, .other, .other, .one, .other, .other, .other, .one]),
+            ("tl", [4, 8], [.other, .one]),
+            ("gl", [1, 2, 999_999, 1_000_000, 2_000_000], [.one, .other, .other, .many, .many]),
+            ("scn", [1, 1_000_000], [.one, .many]),
+            ("prg", [0, 1, 9, 10, 11, 19, 20, 21], [.zero, .one, .other, .zero, .zero, .zero, .zero, .one]),
             ("ro", [0, 1, 2, 19, 20, 100, 101, 119, 120], [.few, .one, .few, .few, .other, .other, .few, .few, .other]),
             ("mo", [2, 20], [.few, .other]),
             ("ga", [0, 1, 2, 3, 6, 7, 10, 11], [.other, .one, .two, .few, .few, .many, .many, .other]),
@@ -68,7 +74,7 @@ final class NumberPluralizationTests: XCTestCase {
     }
 
     func testEveryLanguageHasOneRule() {
-        XCTAssertEqual(PluralRule.ofLanguage.count, 179)
+        XCTAssertEqual(PluralRule.ofLanguage.count, 181)
         XCTAssertEqual(numberPluralizationForm(0, 1), .other)
     }
 }

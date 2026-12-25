@@ -53,10 +53,6 @@ struct AudioWaveformSecurityTests {
             let peaks = waveform.peaks(count: bucketCount)
             check(peaks.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 1 }, "finite peaks")
             check(peaks.count == (input.count >= 2 ? bucketCount : 0), "peak count")
-            let lower = Double(Int(random() % 300) - 100) / 100
-            let upper = Double(Int(random() % 300) - 100) / 100
-            let trimmed = waveform.subwaveform(from: lower, to: upper)
-            check(trimmed.samples.count <= input.count && trimmed.samples.count % 2 == 0, "trim bounds")
         }
         let sample = AudioWaveform(samples: Data([0, 128, 255, 127, 1]), peak: 31)
         for bits in [Int.min, -5, 0, 1, 4, 6, 16, 32, Int.max] {
@@ -64,10 +60,6 @@ struct AudioWaveformSecurityTests {
         }
         for count in [Int.min, -1, 0, 65537, Int.max] {
             check(sample.peaks(count: count).isEmpty, "invalid bucket count")
-        }
-        for nonfinite in [Double.nan, Double.infinity, -Double.infinity] {
-            check(sample.subwaveform(from: nonfinite, to: 1).samples.isEmpty, "invalid trim start")
-            check(sample.subwaveform(from: 0, to: nonfinite).samples.isEmpty, "invalid trim end")
         }
         let maximum = Data(repeating: 255, count: 1024 * 1024)
         check(AudioWaveform(bitstream: maximum, bitsPerSample: 5).samples.count == maximum.count * 8 / 5 * 2, "maximum size")

@@ -1,14 +1,19 @@
+import AppWiring
+import BuildConfig
 import ChatListUI
 import ChatUI
 import Foundation
+import InputDataUI
 import LoomDesktop
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 @testable import TelegramStart
+import TelegramUtils
 import XCTest
 
 final class StartChatWindowsTests: XCTestCase {
@@ -33,26 +38,43 @@ final class StartChatWindowsTests: XCTestCase {
         let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in })
         Self.started = start
         start.start(sample: folder.path)
-        XCTAssertTrue(wait { start.context != nil }, "the account is not open")
-        let main = try XCTUnwrap(start.context)
+        let app = try XCTUnwrap(start.app)
+        XCTAssertTrue(wait { app.context != nil }, "the account is not open")
+        let main = try XCTUnwrap(app.context), id = main.account.id
 
         LoomPresentedWindow.presenter = nil
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
-        XCTAssertNil(start.chats.context(peerId: Self.friend, accountId: main.account.id))
+        XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
 
         let presenter = Presenter()
         LoomPresentedWindow.presenter = presenter
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
-        let own = try XCTUnwrap(start.chats.context(peerId: Self.friend, accountId: main.account.id)), window = try XCTUnwrap(own.hostWindow as? PortableWindow)
+        let own = try XCTUnwrap(app.chats.context(peerId: Self.friend, accountId: id)), window = try XCTUnwrap(own.hostWindow as? PortableWindow)
         XCTAssertFalse(window === start.window)
-        XCTAssertTrue(wait { presenter.shown == [ObjectIdentifier(window)] && window.title.contains(" @ ") }, window.title)
+        XCTAssertTrue(StartContext.current === main)
+        XCTAssertTrue(wait { presenter.shown == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
         XCTAssertEqual(ChatController<StartContext>.binding(own.bindings.rootNavigation().controller)?.chatLocation.peerId, Self.friend)
         XCTAssertEqual(own.bindings.rootNavigation().view.frame.size, CGSize(width: 500, height: 600))
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
 
+        try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
+
         window.close()
-        XCTAssertTrue(presenter.shown.isEmpty)
-        XCTAssertNil(start.chats.context(peerId: Self.friend, accountId: main.account.id))
+        XCTAssertFalse(presenter.shown.contains(ObjectIdentifier(window)))
+        XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
+    }
+
+    private func checkTheLock(of shared: StartShared, over windows: [PortableWindow], titled window: PortableWindow) throws {
+        let title = window.title
+        XCTAssertTrue(wait { shared.lock.isResolved })
+        XCTAssertTrue(shared.appEncryptionValue.change("1234"))
+        _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
+        let isCovered = { windows.map { LoomModals.controllers(in: $0).contains { shared.lock.isLockScreen($0) } } }
+        XCTAssertEqual(isCovered(), [false, false])
+        XCTAssertEqual(window.perform(shortcut: "lock_passcode"), .invoked)
+        XCTAssertTrue(wait { isCovered() == [true, true] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(isCovered())")
+        XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") }, window.title)
+        XCTAssertNotEqual(window.title, title)
     }
 
     private func runAlone(_ test: String) throws {

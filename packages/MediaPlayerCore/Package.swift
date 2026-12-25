@@ -22,12 +22,13 @@ let audio: [Target] = [
 ]
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let isPortable = Context.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = isPortable && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
 let nativeTests: [String] = []
-let nativeExclusions = ["Portable"]
-let portableDependencies: [Target.Dependency] = []
+let nativeExclusions = isPortable ? [] : ["Portable"]
+let portableDependencies: [Target.Dependency] = isPortable ? [.product(name: "LoomCore", package: "Loom")] : []
 #else
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = []

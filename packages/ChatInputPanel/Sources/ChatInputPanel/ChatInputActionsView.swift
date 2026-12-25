@@ -185,9 +185,9 @@ final class ChatInputActionsModel {
 
     func showEntertainment(hovering: Bool = false) {
         guard shown("entertainments") != nil, let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
-        let anchor = region.view.convert(region.rect, to: nil)
+        let content = window?.contentHost, anchor = region.view.rect(region.rect, toHost: content)
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
-            above: window?.contentHost.map { $0.bounds.height - anchor.maxY },
+            above: content.map { $0.isFlipped ? anchor.minY : $0.bounds.height - anchor.maxY },
             windowHeight: chatInteraction.interactionContext.window.frame.height, hover: hovering,
             custom: chatInteraction.mode.customChatContents != nil, sidebar: ChatInputUIHooks.shared.isEntertainmentSidebarVisible(window)
         ).loomValue], document: document, cache: false)

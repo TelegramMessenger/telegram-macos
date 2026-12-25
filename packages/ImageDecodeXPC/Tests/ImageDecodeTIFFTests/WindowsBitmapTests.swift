@@ -10,22 +10,22 @@ final class WindowsBitmapTests: XCTestCase {
     private static func u16(_ v: Int) -> [UInt8] { [UInt8(truncatingIfNeeded: v), UInt8(truncatingIfNeeded: v >> 8)] }
     private static func u32(_ v: UInt32) -> [UInt8] { [UInt8(v & 0xff), UInt8((v >> 8) & 0xff), UInt8((v >> 16) & 0xff), UInt8((v >> 24) & 0xff)] }
     private static func i32(_ v: Int32) -> [UInt8] { u32(UInt32(bitPattern: v)) }
+    private static func join(_ parts: [UInt8]...) -> [UInt8] { parts.flatMap { $0 } }
 
     private static func os2v1(width: Int, height: Int, bits: Int, palette: [UInt8] = [], rows: [UInt8]) -> [UInt8] {
         let off = 14 + 12 + palette.count
-        return [0x42, 0x4d] + u32(UInt32(off + rows.count)) + u32(0) + u32(UInt32(off))
-            + u32(12) + u16(width) + u16(height) + u16(1) + u16(bits) + palette + rows
+        return join([0x42, 0x4d], u32(UInt32(off + rows.count)), u32(0), u32(UInt32(off)),
+                    u32(12), u16(width), u16(height), u16(1), u16(bits), palette, rows)
     }
 
     private static func os2v2(info: Int, width: Int32, height: Int32, bits: Int, compression: UInt32 = 0,
                               clrUsed: UInt32 = 0, palette: [UInt8] = [], rows: [UInt8]) -> [UInt8] {
         let off = 14 + info + palette.count
-        var dib = u32(UInt32(info)) + i32(width) + i32(height) + u16(1) + u16(bits)
+        var dib = join(u32(UInt32(info)), i32(width), i32(height), u16(1), u16(bits))
         if info > 16 {
-            dib += u32(compression) + u32(UInt32(rows.count)) + u32(0) + u32(0) + u32(clrUsed) + u32(0)
-            dib += [UInt8](repeating: 0, count: info - 40)
+            dib += join(u32(compression), u32(UInt32(rows.count)), u32(0), u32(0), u32(clrUsed), u32(0), [UInt8](repeating: 0, count: info - 40))
         }
-        return [0x42, 0x4d] + u32(UInt32(off + rows.count)) + u32(0) + u32(UInt32(off)) + dib + palette + rows
+        return join([0x42, 0x4d], u32(UInt32(off + rows.count)), u32(0), u32(UInt32(off)), dib, palette, rows)
     }
 
     private static func bmp(info: Int, width: Int32, height: Int32, bits: Int, compression: UInt32 = 0,
@@ -34,16 +34,16 @@ final class WindowsBitmapTests: XCTestCase {
                             fileSize: UInt32? = nil, sizeImage: UInt32? = nil, reserved: UInt32 = 0) -> [UInt8] {
         let extraMasks = info == 40 ? masks.count * 4 : 0
         let off = 14 + info + extraMasks + palette.count
-        var dib = u32(UInt32(info)) + i32(width) + i32(height) + u16(1) + u16(bits) + u32(compression)
-            + u32(sizeImage ?? UInt32(rows.count)) + u32(0) + u32(0) + u32(clrUsed ?? UInt32(palette.count / 4)) + u32(0)
+        var dib = join(u32(UInt32(info)), i32(width), i32(height), u16(1), u16(bits), u32(compression),
+                       u32(sizeImage ?? UInt32(rows.count)), u32(0), u32(0), u32(clrUsed ?? UInt32(palette.count / 4)), u32(0))
         if info >= 52 {
-            dib += u32(masks.count > 0 ? masks[0] : 0) + u32(masks.count > 1 ? masks[1] : 0) + u32(masks.count > 2 ? masks[2] : 0)
+            dib += (0 ..< 3).flatMap { u32(masks.count > $0 ? masks[$0] : 0) }
         }
         if info >= 56 { dib += u32(masks.count > 3 ? masks[3] : 0) }
         if info >= 108 { dib += u32(csType) + [UInt8](repeating: 0, count: 48) }
         if info >= 124 { dib += [UInt8](repeating: 0, count: 16) }
         let totalSize = fileSize ?? UInt32(off + rows.count)
-        var file = [0x42, 0x4d] + u32(totalSize) + u32(reserved) + u32(UInt32(off)) + dib
+        var file = join([0x42, 0x4d], u32(totalSize), u32(reserved), u32(UInt32(off)), dib)
         if info == 40 { for m in masks { file += u32(m) } }
         return file + palette + rows
     }
@@ -53,8 +53,8 @@ final class WindowsBitmapTests: XCTestCase {
               let result = bitmap.premultipliedBGRA(width: width ?? bitmap.width, height: height ?? bitmap.height, isCancelled: { false }) else {
             return nil
         }
-        let pixels = stride(from: 0, to: result.pixels.count, by: 4).map {
-            [result.pixels[$0 + 2], result.pixels[$0 + 1], result.pixels[$0], result.pixels[$0 + 3]]
+        let pixels = stride(from: 0, to: result.pixels.count, by: 4).map { (at: Int) -> [UInt8] in
+            [result.pixels[at + 2], result.pixels[at + 1], result.pixels[at], result.pixels[at + 3]]
         }
         return (pixels, result.opaque)
     }

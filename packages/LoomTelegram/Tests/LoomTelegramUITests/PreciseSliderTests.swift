@@ -90,10 +90,9 @@ final class PreciseSliderTests: WindowTestCase {
         view.updateNow()
         let values = got()
         XCTAssertEqual(values.count, 3)
-        XCTAssertEqual(values[0], Double(Float(0.3)), accuracy: 0.003)
+        XCTAssertEqual(values[0], 0.3, accuracy: 0.003)
         XCTAssertEqual(values[1], 1)
-        XCTAssertEqual(values[2], Double(Float(0.6)), accuracy: 0.003)
-        XCTAssertEqual(values[0], Double(Float(values[0])), "values carry LinearProgressControl's Float precision")
+        XCTAssertEqual(values[2], 0.6, accuracy: 0.003)
     }
 
     func testBoundSliderStillMovesOnMouseDown() throws {

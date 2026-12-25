@@ -323,48 +323,6 @@ public final class NeuralRaster {
         return (seg1, seg2)
     }
 
-    @inline(__always)
-    private static func segmentRowRange(py: Float, ax: Float, ay: Float, length: Float, radius: Float, limit: Float, originX: Float, scale: Float, minX: Int, maxX: Int) -> Range<Int> {
-        guard length >= 1e-2 else { return minX ..< maxX }
-        var lo = Float.infinity
-        var hi = -Float.infinity
-        let py2 = py * py
-        if py2 <= limit {
-            let s = (limit - py2).squareRoot()
-            lo = -s
-            hi = s
-        }
-        let dy1 = py - ay
-        let dy12 = dy1 * dy1
-        if dy12 <= limit {
-            let s = (limit - dy12).squareRoot()
-            lo = min(lo, ax - s)
-            hi = max(hi, ax + s)
-        }
-        let boxMinX = min(0, ax) - radius
-        let boxMaxX = max(0, ax) + radius
-        let spanY = abs(ax) * (radius / length)
-        if py >= min(0, ay) - spanY && py <= max(0, ay) + spanY {
-            if abs(ay) > 1e-4 * length {
-                let mid = py * ax / ay
-                let half = radius * length / abs(ay)
-                let sLo = max(boxMinX, mid - half)
-                let sHi = min(boxMaxX, mid + half)
-                if sLo <= sHi {
-                    lo = min(lo, sLo)
-                    hi = max(hi, sHi)
-                }
-            } else if py >= min(0, ay) - radius && py <= max(0, ay) + radius {
-                lo = min(lo, boxMinX)
-                hi = max(hi, boxMaxX)
-            }
-        }
-        guard lo <= hi else { return minX ..< minX }
-        let ix0 = max(minX, Int(floor((originX + lo) * scale)) - 1)
-        let ix1 = min(maxX, Int(ceil((originX + hi) * scale)) + 1)
-        return ix0 ..< max(ix0, ix1)
-    }
-
     private static func addCore(_ core: SIMD4<Float>, _ target: Box, _ grid: Grid, columns: inout [Float], to light: inout [Float]) {
         let width = target.maxX - target.minX
         ensureF(&columns, count: width)
@@ -449,7 +407,7 @@ public final class NeuralRaster {
         let hue = spectral && info.w > 0 ? hue(info.w * 6.283) : nil
         for y in target.minY ..< target.maxY {
             let py = grid.place(y) - segment.y
-            let range = segmentRowRange(py: py, ax: ax, ay: ay, length: segLen, radius: radius, limit: limit, originX: segment.x, scale: grid.scale, minX: target.minX, maxX: target.maxX)
+            let range = NeuralMosaic.segmentRowRange(py: py, ax: ax, ay: ay, length: segLen, radius: radius, limit: limit, originX: segment.x, scale: grid.scale, minX: target.minX, maxX: target.maxX)
             guard !range.isEmpty else { continue }
             let start = grid.start(of: y), pyAy = py * ay
             for x in range {

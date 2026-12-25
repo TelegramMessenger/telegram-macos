@@ -2,7 +2,7 @@
 import PackageDescription
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 #else
 let portableOnly = true
 #endif
@@ -14,14 +14,14 @@ let package = Package(
         .library(name: "Svg", targets: ["Svg"]),
         .library(name: "SvgPlayback", targets: ["SvgPlayback"]),
     ],
-    dependencies: portableOnly ? [] : [
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")] + (portableOnly ? [] : [
         .package(name: "PlatformMac", path: "../PlatformMac"),
-    ],
+    ]),
     targets: [
-        .target(name: "Svg", dependencies: ["SvgPlayback"] + (portableOnly ? [] : [
+        .target(name: "Svg", dependencies: ["SvgPlayback", .product(name: "PathRaster", package: "PlatformServices")] + (portableOnly ? [] : [
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-        ]), exclude: portableOnly ? [] : ["Portable"]),
-        .testTarget(name: "SvgTests", dependencies: ["Svg", "SvgPlayback"], exclude: portableOnly ? [] : ["Portable"]),
+        ])),
+        .testTarget(name: "SvgTests", dependencies: ["Svg", "SvgPlayback"]),
         .target(name: "SvgPlayback"),
         .testTarget(name: "SvgPlaybackTests", dependencies: ["SvgPlayback"]),
     ]

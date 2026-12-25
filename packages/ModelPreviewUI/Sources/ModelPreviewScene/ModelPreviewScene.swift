@@ -55,7 +55,7 @@ public final class ModelPreviewScene {
         if plain >= 0 { materials.append(.init(color: .one, metalness: 0, roughness: 1, texture: -1, lighting: .blinn, isDoubleSided: false)) }
         solid = ModelPreviewPayload(meshes: data.meshes.map { mesh in
             .init(positions: mesh.positions.enumerated().map { ($0.element - data.center[$0.offset % 3]) * unit }, normals: mesh.normals,
-                  texcoords: isClear ? mesh.texcoords.enumerated().map { $0.offset % 2 == 0 ? $0.element : 1 - $0.element } : mesh.texcoords,
+                  texcoords: mesh.texcoords.enumerated().map { $0.offset % 2 == 0 ? $0.element : 1 - $0.element },
                   indices: mesh.indices, material: mesh.material < 0 ? plain : mesh.material)
         }, materials: materials, textures: data.textures.map { .init(width: $0.width, height: $0.height, pixels: $0.pixels) }).encoded()
     }

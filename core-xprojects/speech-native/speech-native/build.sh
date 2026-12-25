@@ -116,7 +116,7 @@ if [ "$(uname -s)" != Darwin ]; then
     if [ "$LIBRARY" = telegram_speech.lib ]; then
         LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_sp/g' "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
     else
-        cp "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
+        "$REPOSITORY_ROOT/core-xprojects/keep-c-functions.sh" "$ENGINE_CARGO_DIR/target/$RUST_TARGET/release/$LIBRARY" "$BUILD_DIR/$LIBRARY" '^(tinyasr|tinylid|telegram_speech)_'
     fi
     echo "speech-native artifacts updated in $BUILD_DIR"
     exit 0

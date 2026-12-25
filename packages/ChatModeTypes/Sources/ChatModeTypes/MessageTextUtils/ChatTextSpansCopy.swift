@@ -1,5 +1,6 @@
 import Foundation
 import ChatInputText
+import LoomCore
 import LoomUI; import PlatformServices; import FoundationUtils
 import TelegramCore
 
@@ -241,7 +242,7 @@ private struct CopyCells {
         let text = NSMutableString(string: fragment)
         let replaced = emojis.filter(\.replaces).sorted { $0.range.lowerBound < $1.range.lowerBound }
         for emoji in replaced.reversed() {
-            text.replaceCharacters(in: NSRange(location: emoji.range.lowerBound, length: emoji.range.count), with: emoji.text)
+            text.replaceExactly(in: NSRange(location: emoji.range.lowerBound, length: emoji.range.count), with: emoji.text)
         }
         func moved(_ position: Int) -> Int {
             position + replaced.filter { $0.range.upperBound <= position }.reduce(0) { $0 + ($1.text as NSString).length - $1.range.count }

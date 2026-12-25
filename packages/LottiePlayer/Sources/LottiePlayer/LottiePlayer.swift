@@ -1366,6 +1366,9 @@ public protocol RenderContainer : AnyObject {
 
 public extension RenderContainer {
     var hasTerminalFailure: Bool { return false }
+    func cacheFrame(_ current: RenderedFrame) {}
+    func markFinished() {}
+    func setColor(_ color: PlatformColor, keyPath: String) {}
     func setOnFrameAvailable(_ callback: (() -> Void)?) -> Bool { return false }
     func renderResult(at frame: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderFrameResult {
         if let frame = render(at: frame, frames: frames, previousFrame: previousFrame) { return .value(frame) }
@@ -1394,15 +1397,6 @@ private final class WebPRenderer : RenderContainer {
         } else {
             return nil
         }
-    }
-    func cacheFrame(_ current: RenderedFrame) {
-        
-    }
-    func markFinished() {
-        
-    }
-    func setColor(_ color: PlatformColor, keyPath: String) {
-        
     }
     var endFrame: Int32 {
         return Int32(decoder.frameCount)
@@ -1485,7 +1479,6 @@ final class WebmExportRenderer: RenderContainer {
         reader.releaseDecoder()
     }
 
-    func setColor(_ color: PlatformColor, keyPath: String) {}
     var endFrame: Int32 { end.detected.with { $0 } ?? 180 }
     var startFrame: Int32 { 0 }
     var fps: Int { reader.fps }
@@ -1597,9 +1590,6 @@ final class WebmRenderer : RenderContainer {
             fileSupplyment.markFinished()
             _ = self.decoder.swap(nil)
         }
-    }
-    func setColor(_ color: PlatformColor, keyPath: String) {
-
     }
     var endFrame: Int32 {
         return self.end.detected.with { $0 } ?? Int32(180)

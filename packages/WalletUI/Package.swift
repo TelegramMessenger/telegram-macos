@@ -54,7 +54,7 @@ package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "WalletContext", package: "WalletContext", condition: nil),
                 .product(name: "WalletEngineFFI", package: "WalletEngine"),
-                .product(name: "SceneEffects", package: "SceneEffects", condition: nil), .product(name: "InteractiveDiamond", package: "SceneEffects"),
+                .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
                 .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "LoomCore", package: "Loom"),

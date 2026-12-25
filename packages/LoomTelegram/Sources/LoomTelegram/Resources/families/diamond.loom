@@ -46,7 +46,7 @@ func gramDiamondFree(m, step, speed) {
     return [...m, "release": release, "yawVelocity": m.yawVelocity * decay,
         "targetYaw": m.targetYaw + m.yawVelocity * (1 - decay) / 4.2 + spinTravel + travel,
         "yaw": m.yaw + spinTravel + travel, "spin": abs(faded) < 0.002 ? 0 : faded,
-        "tap": tapped == nil ? nil : tapped.tap, "targetPitch": gramDiamondPitch + gramDiamondSway(m, m.time + step)]
+        "tap": tapped == nil ? nil : tapped.tap, "targetPitch": gramDiamondPitch + (m.tilt ?? 0) + gramDiamondSway(m, m.time + step)]
 }
 
 func gramDiamondSway(m, t) = (m.sway ?? 0) == 0 ? 0 : m.sway * (0.17 * sin(1.1855148 * t + 1.3) + 0.10 * sin(0.7059730 * t + 4.1))
@@ -126,7 +126,7 @@ func gramDiamondRelease(m, now, velocityX, cancelled) {
     return !m.dragging ? m : !cancelled && abs(velocityX) > 600 ? gramDiamondBurst(flung, false) : released
 }
 
-func gramDiamondSwayPitch(m, t) = gramDiamondPitch + m.sway * (0.1698107 * sin(1.1855148 * t + 1.2091917) + 0.0999606 * sin(0.7059730 * t + 4.0459460))
+func gramDiamondSwayPitch(m, t) = gramDiamondPitch + (m.tilt ?? 0) + m.sway * (0.1698107 * sin(1.1855148 * t + 1.2091917) + 0.0999606 * sin(0.7059730 * t + 4.0459460))
 
 func gramDiamondSwayRate(m, t) = m.sway * (0.2013131 * cos(1.1855148 * t + 1.2091917) + 0.0705695 * cos(0.7059730 * t + 4.0459460))
 
@@ -200,8 +200,6 @@ func gramDiamondWidthScale(yaw, pitch) {
 
 func gramDiamondHighlightTime(t) = max(0, t) + 4 * gramDiamondDecay * (1 - gramDiamondExp(-max(0, t) / gramDiamondDecay))
 
-func gramDiamondParticleTime(t) = max(0, t) + 2.2 * (1 - gramDiamondExp(-max(0, t)))
-
 func gramDiamondAngularSpeed(m) {
     let ahead = gramDiamondStep(m, 0.008333333333333333)
     let turn = atan2(sin(ahead.yaw - m.yaw), cos(ahead.yaw - m.yaw))
@@ -218,9 +216,28 @@ func gramDiamondBurstSlots(bursts) {
 
 func gramDiamondNow(m, now) = gramDiamondBusy(m) ? gramDiamondAdvance(m, now - m.time) : gramDiamondCoast(m, now - m.time)
 
+let gramDiamondLoose = ["from": 0, "at": -1, "holding": false, "value": 0]
+func gramDiamondGrip(g, now) {
+    let elapsed = max(0, now - g.at)
+    let t = min(1, elapsed / 0.46)
+    let s = t * t * (3 - 2 * t)
+    let settle = 1 - gramDiamondExp(-5.6 * s) * (cos(6.2 * s) + 5.6 / 6.2 * sin(6.2 * s))
+    return g.at < 0 ? 0 : (g.holding ? (t >= 1 ? 1 : g.from + (1 - g.from) * settle) : (elapsed >= 1.96 ? 0 : g.from * gramDiamondExp(-4.2 * elapsed) * cos(7 * elapsed)))
+}
+func gramDiamondGripping(g, now) = g.at >= 0 && now - g.at < (g.holding ? 0.46 : 1.96)
+func gramDiamondGripped(g, holding, now, still) = ["from": still ? (holding ? 1 : 0) : g.value, "at": still ? -1 : now, "holding": holding, "value": still ? (holding ? 1 : 0) : g.value]
+func gramDiamondLens(strength, canvas, zoom, light, rect, mask) = ["strength": strength, "radius": 0.96 * 1.12 * canvas / 2 * 0.948985 * zoom / 1.52, "light": light, "mask": mask,
+    "center": [0, -0.12 * zoom / 1.52 * canvas / 2], "rect": rect]
+func gramDiamondFlash(flash, from, to, span, time) {
+    let half = floor((to.yaw + to.turns * gramDiamondTurn) * 2 / gramDiamondTurn)
+    let turned = abs(to.yaw + to.turns * gramDiamondTurn - from.yaw - from.turns * gramDiamondTurn)
+    let shines = half != floor((from.yaw + from.turns * gramDiamondTurn) * 2 / gramDiamondTurn) && time - flash[1] >= 0.08 && random(half * 31 + flash[0]) < (turned / max(span, 0.0001) >= gramDiamondTurn ? 0.05 : 0.6)
+    return shines ? [flash[0] + 1, time] : flash
+}
+
 let gramDiamondStars = ["on": true, "zoom": 1, "opacity": 1, "emission": 1, "fade": 0.5, "burst": 1, "steady": true]
 
-component GramDiamondView(m, shown, width, height, origin = 0, appearance = 0, reduced = false, backdrop = [0, 0, 0, 1], tickFps = 0, zoom = 0.72, stars = gramDiamondStars, mode = "entrance", paused = false, lens = nil) {
+component GramDiamondView(m, shown, width, height, origin = 0, appearance = 0, reduced = false, backdrop = [0, 0, 0, 1], tickFps = 0, zoom = 0.72, stars = gramDiamondStars, mode = "entrance", paused = false, lens = nil, tint = [0, 0, 0, 0], flash = nil) {
     let entrance = mode == "entrance"
     let reference = mode == "reference"
     let halfHeight = 1.52 / zoom * max(1, height / max(width, 1))
@@ -228,18 +245,18 @@ component GramDiamondView(m, shown, width, height, origin = 0, appearance = 0, r
     let slots = gramDiamondBurstSlots(m.bursts)
     Scene3D(camera: .perspective(fov: fov, position: [0, 0, 6], target: [0, 0, 0], shift: [0, 0.12 / halfHeight]), background: "clear", shadows: false, ticks: !reduced && !paused, tickFps: tickFps, idleFps: 60, paused: paused) {
         if !reduced && stars.on {
-            Sprites3D("gramDiamondStars", [-origin, entrance ? 0 : 1, 0, 0], [stars.zoom, 0, 0, 240], [1, stars.opacity, stars.emission, max(0.001, stars.fade)], [appearance, 0, stars.burst, stars.steady ? 0 : 1], backdrop, slots[0], slots[1], instances: 672, place: "gramDiamondStarsPlace", depth: .back)
+            Sprites3D("gramDiamondStars", [-origin, entrance ? 0 : 1, 0, 0], [stars.zoom, 0, 0, 240], [stars.gain ?? 1, stars.opacity, stars.emission, max(0.001, stars.fade)], [appearance, 0, stars.burst, stars.steady ? 0 : 1], backdrop, slots[0], slots[1], instances: 672, place: "gramDiamondStarsPlace", depth: .back)
         }
         Group {
             Group {
                 Mesh(geometry: gramDiamondGeometry).rotation([0, shown.yaw * 57.29577951308232, 0]).animation(duration: shown.ease, curve: "linear")
-                    .material(.shader("gramDiamond", args: [[origin, 0.72, 1, 0], [appearance, 0, 0, 0], [0, 0, 0, 0], [entrance ? 1 : 0, reference ? 1 : 0, reduced ? 1 : 0, 0],
+                    .material(.shader("gramDiamond", args: [[origin, 0.72, 1, 0], [appearance, 0, 0, 0], tint, [entrance ? 1 : 0, reference ? 1 : 0, reduced ? 1 : 0, 0],
                         lens == nil ? [0, 0, 0, 0] : lens.rect, lens == nil ? [0, 0, 0, 0] : [lens.strength, shown.yaw, lens.radius, lens.light ? 1 : 0],
-                        lens == nil ? [0, 0, 0, 0] : [lens.center[0], lens.center[1], 1, 0]], textures: lens == nil ? [] : [["element": "gramDiamondLens"]]))
+                        lens == nil ? [0, 0, 0, 0] : [lens.center[0], lens.center[1], lens.mask ?? false ? 0 : 1, 0]], textures: lens == nil ? [] : [["element": "gramDiamondLens"]]))
             }.rotation([shown.pitch * 57.29577951308232, 0, 0]).animation(duration: shown.ease, curve: "linear")
         }.scale([shown.stretch, 1, 1]).animation(duration: shown.turnEase ?? shown.ease, curve: shown.turnCurve ?? "linear")
         if !reduced {
-            Sprites3D("gramDiamondSparkles", [shown.yaw, shown.pitch, entrance ? shown.highlight : shown.time, 1], [halfHeight, shown.stretch, 0, shown.speed], [reference ? 1 : 0, shown.time, 0, 0], [appearance, 0, 0, 0], [0, 0, 0, 0], instances: reference ? 23 : 8, place: "gramDiamondSparklesPlace", depth: .front)
+            Sprites3D("gramDiamondSparkles", [shown.yaw, shown.pitch, entrance ? shown.highlight : shown.time, 1], [halfHeight, shown.stretch, 0, shown.speed], [reference ? 1 : 0, shown.time, flash ?? 0, flash == nil ? 0 : 1], [appearance, 0, 0, 0], tint, instances: reference ? 23 : 8, place: "gramDiamondSparklesPlace", depth: .front)
                 .animation(duration: shown.ease, curve: "linear")
         }
     }.frame(width: width, height: height).accessibility(role: "none")
@@ -1446,8 +1463,10 @@ LOOM_PLACE(gramDiamondSparklesPlace) {
     float stretch = u.args[1].y;
     float shift = u.args[1].z;
     float speed = u.args[1].w;
-    bool white = u.args[3].x > 0.5 && u.args[3].x < 1.5;
-    float frame = fmod(max(0.0, time * 60.0), 180.0);
+    bool turning = u.args[2].w > 0.5;
+    float flash = u.args[2].y - u.args[2].z;
+    bool white = u.args[3].x > 0.5 && u.args[3].x < 1.5 && !turning;
+    float frame = turning ? clamp((flash - 0.08) * 60.0, 0.0, 33.0) : fmod(max(0.0, time * 60.0), 180.0);
     float whiteFrame = frame * 121.0 / 180.0;
     float scale = frame < 33.0 ? 1.0 - sparkleEase(frame / 33.0, float2(0.333, 0.0), float2(0.833, 0.833)) : (frame < 129.0 ? 0.0 : sparkleEase((frame - 129.0) / 50.0, float2(0.167, 0.167), float2(0.4, 1.0)));
     float morph = frame < 18.0 ? sparkleEase(frame / 18.0, float2(0.167, 0.167), float2(0.667, 1.0)) : (frame < 151.0 ? 1.0 : 1.0 - sparkleEase((frame - 151.0) / 28.0, float2(0.167, 0.167), float2(0.4, 1.0)));
@@ -1462,6 +1481,7 @@ LOOM_PLACE(gramDiamondSparklesPlace) {
         inner = 1.0;
         halo = whiteKeys(f, false);
     }
+    if (turning) { scale *= smoothstep(0.0, 0.08, flash); }
     float sx = sin(pitch);
     float cx = cos(pitch);
     float sy = sin(yaw);
@@ -1478,7 +1498,7 @@ LOOM_PLACE(gramDiamondSparklesPlace) {
         if (facing > bestFacing) { bestFacing = facing; faceAngle = angle; }
     }
     float limit = 3.14159265 * 12.0 / 180.0;
-    float visibility = smoothstep(0.0, 1.0, 1.0 - acos(clamp(bestFacing, -1.0, 1.0)) / limit) * smoothstep(0.0, 1.0, (2.0 * limit / max(abs(speed), 0.001) - 0.06) / 0.34);
+    float visibility = smoothstep(0.0, 1.0, 1.0 - acos(clamp(bestFacing, -1.0, 1.0)) / limit) * (turning ? 1.0 : smoothstep(0.0, 1.0, (2.0 * limit / max(abs(speed), 0.001) - 0.06) / 0.34));
     int index = int(instance.index);
     if (u.args[2].x > 0.5 && index >= 1) { return gdHighlight(index, model, u.args[2].y, enabled, halfHeight, stretch, shift, u.size); }
     float3 local = sparkleAnchors[index];

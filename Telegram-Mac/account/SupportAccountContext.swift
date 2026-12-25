@@ -99,12 +99,7 @@ final class SupportAccountContext {
         chat.subscriptions.add((themeSignal |> deliverOnMainQueue).start(next: { [weak windowControls] theme in
             windowControls?.apply(theme.colors)
         }))
-        window.set(shortcut: "lock_passcode", with: chat.navigation, priority: .supreme) { _ -> KeyHandlerResult in
-            appDelegate?.sharedApplicationContextValue?.notificationManager.updatePasslock()
-            return .invoked
-        }
-    }, account: { appDelegate?.accountContext(for: $0) }, peer: { ChatController.binding($0)?.chatLocation.peerId },
-       entertainment: { EntertainmentPanel.screen(context: $0) }, isLocked: { appDelegate?.isPasscodeLocked ?? .single(false) })
+    }, account: { appDelegate?.accountContext(for: $0) })
 
     func open(account: Account) {
         let folders = chatListFilterPreferences(engine: TelegramEngine(account: account))

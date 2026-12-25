@@ -100,24 +100,16 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     }
 
     func testAnMP4StickerHasFramesAndASize() throws {
-        let movie = try file(MediaDecodeProcessTests.movie, "mp4")
-        let size = try XCTUnwrap(media.sizeAndDuration(path: movie))
-        let reader = try reader(movie, fps: 30)
+        let movie = try file(MediaDecodeProcessTests.movie, "mp4"), reader = try reader(movie, fps: 30)
         let first = try XCTUnwrap(reader.image(at: 0))
-        XCTAssertEqual([CGFloat(first.width), CGFloat(first.height)], [size.size.width, size.size.height])
-        XCTAssertEqual(reader.frameCount, max(1, Int(size.duration * 30)))
+        XCTAssertEqual([first.width, first.height], [16, 8])
         XCTAssertEqual(bytes(preview(movie)), bytes(first))
-        let film = try XCTUnwrap(media.sizeAndDuration(path: try film()))
-        XCTAssertEqual(film.size, CGSize(width: 16, height: 16))
-        XCTAssertEqual(film.duration, 1, accuracy: 1e-6)
     }
 
     func testATurnedOrStretchedFilmIsShownAsItIsMeantToBeSeen() throws {
         let films: [(matrix: [Double], pixels: [Int32], shown: [Int])] = [([0, 1, -1, 0], [1, 1], [8, 16]), ([1, 0, 0, 1], [2, 1], [32, 8])]
         for film in films {
             let path = try file(MediaDecodeProcessTests.movie(film.matrix, pixels: film.pixels), "mp4")
-            let size = try XCTUnwrap(media.sizeAndDuration(path: path)).size
-            XCTAssertEqual([Int(size.width), Int(size.height)], film.shown)
             for image in [preview(path), try reader(path, fps: 30).image(at: 0)] { XCTAssertEqual(image.map { [$0.width, $0.height] }, film.shown) }
         }
     }
@@ -126,7 +118,6 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
         for path in ["/nowhere/sticker.webm", try file(Data(repeating: 7, count: 4096), "webm")] {
             XCTAssertNil(preview(path))
             XCTAssertNil(media.makeFrameReader(path: path, pathExtension: "webm", targetFps: 30))
-            XCTAssertNil(media.sizeAndDuration(path: path))
         }
         XCTAssertNil(media.makeFrameReader(path: sticker, pathExtension: "webm", targetFps: 0))
     }
@@ -147,11 +138,9 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
             XCTAssertTrue(writer.append(try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(photo(index, width, height))))), atFrame: index))
         }
         XCTAssertTrue(writer.finish(frameCount: 45))
-        let size = try XCTUnwrap(media.sizeAndDuration(path: url.path))
-        XCTAssertEqual([size.size.width, size.size.height], [128, 96])
-        XCTAssertEqual(size.duration, 1.5, accuracy: 0.001)
         let reader = try XCTUnwrap(media.makeFrameReader(path: url.path, pathExtension: "mp4", targetFps: 30))
         XCTAssertEqual(reader.frameCount, 45)
+        XCTAssertEqual(reader.image(at: 0).map { [$0.width, $0.height] }, [128, 96])
         for index in 0 ..< 45 {
             let seen = try XCTUnwrap(bytes(reader.image(at: index)))
             func error(_ other: Int) -> Double { zip(seen, photo(other, width, height)).reduce(0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(seen.count) }

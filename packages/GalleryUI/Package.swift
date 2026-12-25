@@ -43,10 +43,9 @@ let galleryPlayerTests: Target = .testTarget(
         + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]))
 
 let package: Package
-if !portableOnly {
+if !portableOnly || !engine.isEmpty {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
-    ("PlatformMac", "../PlatformMac"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -67,58 +66,66 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
+let macPackages: [Package.Dependency] = portableOnly ? [] : ["LoomAppKit", "PlatformMac"].map { .package(name: $0, path: "../" + $0) }
+let named: [Package.Dependency] = deps.map { .package(name: $0.0, path: $0.1) }
+let shared: [Target.Dependency] = deps.map { .product(name: $0.0, package: $0.0) }
+let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]
+let screens: [Target] = [
+    galleryRules,
+    galleryRulesTests,
+    galleryPlayer,
+    galleryPlayerTests,
+    .target(
+        name: "GalleryUI",
+        dependencies: [
+            "GalleryPlayer",
+            "GalleryRules",
+            "GalleryRecognition",
+            .product(name: "LockdownDialogs", package: "LockdownMode"),
+            .product(name: "LockdownMode", package: "LockdownMode"),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomGeometry", package: "Loom"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            "FilePreviewRules",
+        ] + shared,
+        path: "Sources/GalleryUI",
+        exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(
+        name: "GalleryUITests",
+        dependencies: [
+            "GalleryPlayer",
+            "GalleryUI",
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramContext", package: "TelegramContext"),
+            .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+            .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+            .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"),
+            .product(name: "LoomGeometry", package: "Loom"),
+        ] + macTests,
+        path: "Tests/GalleryUITests"),
+    .target(name: "FilePreviewRules"),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
+]
+
 package = Package(
     name: "GalleryUI",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "GalleryUI", targets: ["GalleryUI"]),
+        .library(name: "GalleryPlayer", targets: ["GalleryPlayer"]),
+        .library(name: "GalleryRules", targets: ["GalleryRules"]),
     ],
     dependencies: [
-        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: recognition + recognitionScreen + [
-        galleryRules,
-        galleryRulesTests,
-        galleryPlayer,
-        galleryPlayerTests,
-        .target(
-            name: "GalleryUI",
-            dependencies: [
-                "GalleryPlayer",
-                "GalleryRules",
-                "GalleryRecognition",
-                .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "LockdownMode", package: "LockdownMode"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomGeometry", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
-                "FilePreviewRules",
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/GalleryUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(
-            name: "GalleryUITests",
-            dependencies: [
-                "GalleryPlayer",
-                "GalleryUI",
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-                .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomAppKit", package: "LoomAppKit"),
-                .product(name: "LoomGeometry", package: "Loom"),
-            ],
-            path: "Tests/GalleryUITests"),
-        .target(name: "FilePreviewRules"),
-        .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
-    ]
+    ] + macPackages + named,
+    targets: recognition + recognitionScreen + screens
 )
 } else {
 package = Package(name: "GalleryUI", targets: recognition + [
@@ -127,24 +134,14 @@ package = Package(name: "GalleryUI", targets: recognition + [
     .target(name: "FilePreviewRules"),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
-if engine.isEmpty {
-    galleryRules.dependencies = []
-    galleryRules.exclude = [
-        "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift",
-        "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",
-    ]
-    galleryRulesTests.dependencies = ["GalleryRules"]
-    galleryRulesTests.exclude = [
-        "FramePreviewSourceTests.swift", "GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift",
-        "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
-    ]
-} else {
-    package.products = ["GalleryPlayer", "GalleryRules"].map { .library(name: $0, targets: [$0]) }
-    package.dependencies = (["Loom", "PlatformServices"] + playerLibraries).map { .package(name: $0, path: "../" + $0) }
-    package.targets += [galleryPlayer, galleryPlayerTests]
-}
-}
-if portableOnly && !engine.isEmpty {
-    package.dependencies += ["DocumentXPC", "InputDataUI", "LoomTelegram", "OnDeviceSpeech", "TelegramTheme"].map { .package(name: $0, path: "../" + $0) }
-    package.targets += recognitionScreen
+galleryRules.dependencies = []
+galleryRules.exclude = [
+    "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift",
+    "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",
+]
+galleryRulesTests.dependencies = ["GalleryRules"]
+galleryRulesTests.exclude = [
+    "FramePreviewSourceTests.swift", "GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift",
+    "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
+]
 }

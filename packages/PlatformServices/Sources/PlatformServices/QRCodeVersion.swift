@@ -1,4 +1,4 @@
-struct QRCodeVersion {
+@_spi(QRCode) public struct QRCodeVersion {
     private static let checkLengths = [
         [10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
         [7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
@@ -11,16 +11,16 @@ struct QRCodeVersion {
         [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
         [1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
     ]
-    private static let formats = (0 ..< 32).map { format in
+    public static let formats = (0 ..< 32).map { format in
         (0 ..< 5).reversed().reduce(format << 10) { $0 >> ($1 + 10) & 1 == 1 ? $0 ^ 0x537 << $1 : $0 } ^ format << 10 ^ 0x5412
     }
     private static let maximumDistance = 3
 
-    let number: Int
-    let size: Int
-    let centers: [Int]
+    public let number: Int
+    public let size: Int
+    public let centers: [Int]
 
-    init?(_ number: Int) {
+    public init?(_ number: Int) {
         guard (1 ... 40).contains(number) else { return nil }
         let size = number * 4 + 17, count = number == 1 ? 0 : number / 7 + 2
         let step = (number * 8 + count * 3 + 5) / max(1, count * 4 - 4) * 2
@@ -28,7 +28,7 @@ struct QRCodeVersion {
         centers = (0 ..< count).map { $0 == 0 ? 6 : size - 7 - (count - 1 - $0) * step }
     }
 
-    func blocks(_ level: Int) -> (count: Int, checkLength: Int) { (Self.blockCounts[level][number - 1], Self.checkLengths[level][number - 1]) }
+    public func blocks(_ level: Int) -> (count: Int, checkLength: Int) { (Self.blockCounts[level][number - 1], Self.checkLengths[level][number - 1]) }
 
     func isCorner(_ x: Int, _ y: Int) -> Bool { x < 9 && y < 9 || x < 9 && y >= size - 9 || x >= size - 9 && y < 9 }
 
@@ -89,7 +89,7 @@ struct QRCodeVersion {
         return near[x] && near[y] && !isCorner(x, y)
     }
 
-    private static func isMasked(_ x: Int, _ y: Int, _ mask: Int) -> Bool {
+    public static func isMasked(_ x: Int, _ y: Int, _ mask: Int) -> Bool {
         switch mask {
         case 0: return (x + y) % 2 == 0
         case 1: return y % 2 == 0

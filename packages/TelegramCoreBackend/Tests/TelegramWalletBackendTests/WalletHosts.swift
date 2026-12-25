@@ -106,7 +106,6 @@ final class TestDraft: LoomTransferDraft {
     func dismiss() {}
     func prepareTransfer() {}
     func launchTransfer(fly: Bool) {}
-    func refract(_ value: Value) {}
 }
 
 final class TestDashboard: LoomWalletDashboard {

@@ -54,7 +54,6 @@ let databaseKeyDatabaseFileName = "db_sqlite"
 let accountsMetadataDirectoryName = "accounts-metadata"
 let databaseKeyExportDirectoryName = databaseKeyDatabaseFileName + "-reencrypt"
 let databaseKeyMigrationFailuresName = ".database-key-migration-failures"
-let databaseKeyWipeLeftoverPrefix = ".wipe-leftover-"
 let databaseKeySystemLibraryDirectoryName = "Library"
 let databaseKeyWalPendingCode: Int32 = 5
 
@@ -132,7 +131,7 @@ func databaseKeyDatabases(rootPath: String) -> DatabaseKeyDatabases {
                 continue
             }
             if values?.isDirectory == true {
-                if isProfileRoot && enumerator.level == 1 && (name == accountsMetadataDirectoryName || name == databaseKeySystemLibraryDirectoryName || name.hasPrefix(databaseKeyWipeLeftoverPrefix)) {
+                if isProfileRoot && enumerator.level == 1 && (name == accountsMetadataDirectoryName || name == databaseKeySystemLibraryDirectoryName || name.hasPrefix(localWipeLeftoverPrefix)) {
                     enumerator.skipDescendants()
                 } else if name == databaseKeyExportDirectoryName {
                     enumerator.skipDescendants()
