@@ -28,10 +28,11 @@ struct TIFFCMYK {
               reader.integer(start + 8, 2) == 0x0403,
               let side = reader.integer(start + 10, 1), (2 ... 33).contains(side) else { return nil }
         let wide = type == "mft2"
+        let header = wide ? 52 : 48
+        guard length >= header else { return nil }
         let inputs = wide ? reader.integer(start + 48, 2) ?? 0 : 256
         let outputs = wide ? reader.integer(start + 50, 2) ?? 0 : 256
         let points = side * side * side * side * 3
-        let header = wide ? 52 : 48
         guard (2 ... 4096).contains(inputs), (2 ... 4096).contains(outputs),
               header + (4 * inputs + points + 3 * outputs) * (wide ? 2 : 1) <= length else { return nil }
 

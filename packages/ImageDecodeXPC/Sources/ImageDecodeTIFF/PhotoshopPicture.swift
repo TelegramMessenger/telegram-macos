@@ -127,7 +127,9 @@ public struct PhotoshopPicture: RowPicture {
         case .cmyk: colors = .cmyk(self.profile.flatMap { TIFFCMYK(bytes[$0], levels: levels) })
         case .lab: colors = .lab(TIFFLab(levels: levels))
         }
-        return TIFFPainter(colors: colors, blend: hasAlpha ? .overWhite : .opaque, samples: samples, channels: mode.channels, scale: scale)
+        var blend: TIFFPainter.Blend = hasAlpha ? .overWhite : .opaque
+        if hasAlpha, case .cmyk(.some) = colors { blend = .associated }
+        return TIFFPainter(colors: colors, blend: blend, samples: samples, channels: mode.channels, scale: scale)
     }
 
     private struct Reader {

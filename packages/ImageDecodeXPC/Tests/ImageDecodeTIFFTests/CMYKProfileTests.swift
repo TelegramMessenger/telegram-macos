@@ -76,6 +76,28 @@ final class CMYKProfileTests: XCTestCase {
         XCTAssertEqual(try pixels(tiff), expected + [0, 0, 0, 0])
     }
 
+    func testPhotoshopRemovesTheWhiteMatteBeforeApplyingTheInkTable() throws {
+        let white: [UInt8] = [255, 255, 255]
+        let planes = [white, white, white, [255, 127, 255], [128, 128, 0]]
+        let writer = PhotoshopWriter(width: 3, height: 1, mode: 4, planes: planes, resources: [(1039, profile(2)), (1053, [0, 0, 0, 0])])
+        let picture = try XCTUnwrap(PhotoshopPicture(writer.file))
+        let row = picture.premultipliedBGRA(width: 3, height: 1, isTurned: false, isCancelled: { false })
+        let ink = Array(lab.prefix(3)) + Array(lab[12 ..< 15])
+        let opaque = try pixels(TIFFWriter(2, 1, samples: 3, photometric: 9, cells: [ink]))
+        XCTAssertEqual(row, opaque.map { UInt8((Int($0) * 128 + 127) / 255) } + [0, 0, 0, 0])
+    }
+
+    func testRelativeIntentUsesItsOwnTableOrFallsBackToPerceptual() throws {
+        var icc = profile(1)
+        let expected = try pictures(icc, depth: 8)
+        icc[67] = 1
+        XCTAssertEqual(try pictures(icc, depth: 8), expected)
+        icc[132 ..< 136] = Array("A2B1".utf8)[...]
+        XCTAssertEqual(try pictures(icc, depth: 8), expected)
+        icc[67] = 0
+        XCTAssertEqual(try pictures(icc, depth: 8), try pictures(nil, depth: 8))
+    }
+
     func testUnreadableOrUnsupportedTablesKeepTheUntaggedInkMix() throws {
         let expected = try pictures(nil, depth: 8)
         let valid = profile(2)
