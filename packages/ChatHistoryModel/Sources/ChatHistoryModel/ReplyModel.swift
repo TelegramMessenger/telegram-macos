@@ -217,14 +217,14 @@ public class ReplyModel: ChatAccessoryModel {
             } else if let quote {
                 let quoteText = messageReplyQuoteText(quote)
                 if quoteText.text.isEmpty, let media = quote.media {
-                    let preview = chatListPreviewText(account: context.account, for: Message(media, stableId: 0, messageId: replyMessageId), isPremium: context.isPremium, isReplied: true)
+                    let preview = chatListPreviewText(context: context, for: Message(media, stableId: 0, messageId: replyMessageId), isPremium: context.isPremium, isReplied: true)
                     text = ChatTextSpans(preview: preview, color: enabled, keepsFaces: false)
                 } else {
                     text = replyQuote(quoteText)
                 }
             } else {
                 let subject = innerSubject ?? parent?.replyAttribute?.innerSubject
-                var preview = chatListPreviewText(account: context.account, for: message, isPremium: context.isPremium, isReplied: true, innerSubject: subject)
+                var preview = chatListPreviewText(context: context, for: message, isPremium: context.isPremium, isReplied: true, innerSubject: subject)
                 if let poll = message.media.first as? TelegramMediaPoll {
                     let isIncoming = parent?.isIncoming(context.account, presentation.app.bubbled) ?? true
                     if case .pollOption = subject {

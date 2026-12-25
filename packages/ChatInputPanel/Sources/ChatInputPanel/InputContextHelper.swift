@@ -406,7 +406,7 @@ final class InputContextLoomRecordCache {
             }, first)
         case .setupQuickReplies: suggestion = .replies
         case let .shortcut(item):
-            let preview = chatListPreviewText(account: context.account, for: item.topMessage._asMessage())
+            let preview = chatListPreviewText(context: context, for: item.topMessage._asMessage())
             peer = context.myPeer
             suggestion = .shortcut(item.shortcut, preview.text, ChatTextSpans(preview: preview).displayRecords(emojis: &emojis), Int(item.totalCount))
         case let .sticker(row):
@@ -458,7 +458,7 @@ final class InputContextLoomRecordCache {
             if let channel = main as? TelegramChannel, case .broadcast = channel.info { peer = channel }
             else if main is TelegramChannel || main is TelegramGroup, context.peerId != author.id { color = Int(author.id.id._internalGetInt64Value()) }
             let text = pullText(from: message).string as String
-            let detail = (text.isEmpty ? serviceMessageText(message, account: context.account).0 : text).previewPrefix(lines: 1)
+            let detail = (text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1)
             suggestion = .message(peer?.displayTitle ?? "", detail, color, Int(message.timestamp), timeDifference, LoomDateSettings.value)
         }
         return Record(value: suggestion.record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) }), peer: peer, emojis: emojis, widget: widget)

@@ -1,5 +1,6 @@
 import Foundation
 import PreviewRanges
+import TelegramContext
 import TelegramCore
 import Postbox
 import LoomCore
@@ -289,17 +290,17 @@ public struct ChatListPreviewText: Equatable {
     }
 }
 
-public func chatListPreviewText(account: Account, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    chatListPreviewText(accountPeerId: account.peerId, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isPremium: isPremium, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isPremium: isPremium, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
 }
 
-func chatListPreviewText(accountPeerId: PeerId, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium _: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    var preview = chatListPreviewBody(accountPeerId: accountPeerId, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium _: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    var preview = chatListPreviewBody(accountPeerId: accountPeerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
     preview.normalizeMarkOrder()
     return preview
 }
 
-private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, messagesCount: Int, renderedPeer: EngineRenderedPeer?, draft: EngineChatList.Draft?, folder: Bool, applyUserName: Bool, isReplied: Bool, notifications: Bool, innerSubject: EngineMessageReplyInnerSubject?) -> ChatListPreviewText {
+private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountContextProtocol)?, for message: Message?, messagesCount: Int, renderedPeer: EngineRenderedPeer?, draft: EngineChatList.Draft?, folder: Bool, applyUserName: Bool, isReplied: Bool, notifications: Bool, innerSubject: EngineMessageReplyInnerSubject?) -> ChatListPreviewText {
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
         var body = ChatListPreviewText(draft.text)
@@ -403,7 +404,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             result.embedEmoji(list.entities, associatedMedia: message.associatedMedia, offset: result.length - list.text.utf16.count)
         }
     } else if let action = actionMedia {
-        let service = serviceMessageText(message, accountPeerId: accountPeerId, isReplied: isReplied)
+        let service = serviceMessageText(message, accountPeerId: accountPeerId, context: context, isReplied: isReplied)
         let gramTransferText = isReplied || folder ? nil : incomingGramTransferPreviewText(message, accountPeerId: accountPeerId, includeDiamond: notifications)
         result = ChatListPreviewText(gramTransferText ?? service.0)
         result.removeBoldMarkers()

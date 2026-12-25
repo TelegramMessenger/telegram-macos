@@ -11,7 +11,7 @@ extension ServiceTextContext {
         var entities: [MessageTextEntity] = []
         switch action {
         case let .paymentSent(currency, totalAmount, _,  _, _):
-            text = L.chat.listServicePaymentSent(MessageTextHooks.shared.formatAmount(totalAmount, currency))
+            text = L.chat.listServicePaymentSent(paymentServiceAmount(totalAmount, currency: currency))
         case let .giftPremium(currency, amount, _, _, _, _, _):
             text = premiumGiftServiceText(amount: premiumGiftServiceAmount(amount, currency: currency),
                                           sender: authorName, sentByAccount: authorId == accountPeerId)
@@ -84,6 +84,10 @@ extension ServiceTextContext {
         }
         return (text, entities)
     }
+}
+
+public func paymentServiceAmount(_ amount: Int64, currency: String) -> String {
+    currency == XTR ? "\(XTR)\(amount)" : formatCurrencyAmount(amount, currency: currency)
 }
 
 func premiumGiftServiceAmount(_ amount: Int64, currency: String) -> String {

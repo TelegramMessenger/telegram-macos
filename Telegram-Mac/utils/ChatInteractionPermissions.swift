@@ -11,7 +11,6 @@ func installLockdownChatNavigation() {
 
 func installMessageTextUtilsHooks() {
     presentSlowModeTooltip = { region, text, updateText in LoomTooltip.show(at: region, text: text, updateText: updateText) }
-    installMessageTextHooks(.init(currentContext: { appDelegate?.currentContext }, formatAmount: { $1 == "XTR" ? "XTR\($0)" : formatCurrencyAmount($0, currency: $1) }))
 }
 
 func installInstantPageUIHooks() {

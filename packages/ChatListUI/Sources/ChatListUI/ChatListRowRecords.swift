@@ -316,7 +316,7 @@ enum ChatListLoomRows {
             authorPrefix = ""
         }
         main.append(authorPrefix, color: primary)
-        let text = chatListPreviewText(account: context.account, for: message, draft: draft, isPremium: context.isPremium)
+        let text = chatListPreviewText(context: context, for: message, draft: draft, isPremium: context.isPremium)
         let preview = topicPreviewText(ChatListLockdownPreview.text(text, message: message, draft: draft))
         if case let .spans(spans) = previewSpans(preview) { main.append(spans, emojiPrefix: fastTrack ? ShiftedTopicInlineMedia.prefix : nil) }
 
@@ -839,7 +839,7 @@ enum ChatListLoomRows {
         } else if draft == nil, !isSecret, let message, let direct = directPreview(message), theme.chatList.grayTextColor == colors.grayText {
             preview = direct
         } else {
-            let text = chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, isPremium: context.isPremium)
+            let text = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, isPremium: context.isPremium)
             preview = previewSpans(previewText(ChatListLockdownPreview.text(text, message: message, draft: draft)))
         }
 
@@ -993,7 +993,7 @@ enum ChatListLoomRows {
             date = dates.label(Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
         }
         let caption = item.draft.flatMap { draftCaption($0) }
-        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
+        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
         let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
@@ -1044,7 +1044,7 @@ enum ChatListLoomRows {
         var peers: [Value] = []
         if group.items.count == 1 {
             let topMessage = group.topMessage?._asMessage()
-            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: topMessage, messagesCount: 1, folder: true), message: topMessage)))
+            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: topMessage, messagesCount: 1, folder: true), message: topMessage)))
         } else {
             peers = group.items.compactMap { item in
                 guard let title = item.peer.chatMainPeer?._asPeer().compactDisplayTitle else { return nil }

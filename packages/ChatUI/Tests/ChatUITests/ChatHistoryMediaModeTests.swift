@@ -93,6 +93,19 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.emojis.isEmpty)
     }
 
+    func testCopyRequestExpiresByTheConfigurationOfItsAccount() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            defer { context.appConfiguration = .defaultValue }
+            let request = TelegramMediaAction(action: .copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true))
+            let message = cardMessage(chat: peer, media: [request]).withUpdatedTimestamp(context.timestamp - 3600)
+            func texts() -> [String] { [chatListPreviewText(context: context, for: message).text, serviceMessageText(message, context: context).0] }
+            XCTAssertEqual(texts().filter { $0.contains("would like to disable sharing") }.count, 2)
+            context.appConfiguration.data = .dictionary(["no_forwards_request_expire_period": .number(60)])
+            XCTAssertEqual(texts(), Array(repeating: "Sharing request has expired", count: 2))
+        }
+    }
+
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
@@ -302,7 +315,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var isSupport: Bool { false }
     var isExternal: Bool { true }
     var timeDifference: TimeInterval { 0 }
-    var appConfiguration: AppConfiguration { .defaultValue }
+    var appConfiguration = AppConfiguration.defaultValue
     var limitConfiguration: LimitsConfiguration { .defaultValue }
     var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }

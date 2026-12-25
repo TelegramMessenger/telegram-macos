@@ -1,6 +1,7 @@
 import TelegramCore
 import Postbox
 import CurrencyFormat
+import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
@@ -31,6 +32,7 @@ struct ServiceTextContext {
     let authorId: PeerId?
     let authorName: String
     let isReplied: Bool
+    var context: (any AccountContextProtocol)?
 
     func text(for action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         switch action {
@@ -54,11 +56,11 @@ struct ServiceTextContext {
     }
 }
 
-public func serviceMessageText(_ message:Message, account:Account, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
-    serviceMessageText(message, accountPeerId: account.peerId, isReplied: isReplied)
+public func serviceMessageText(_ message: Message, context: any AccountContextProtocol) -> (String, [MessageTextEntity], [MediaId : Media]) {
+    serviceMessageText(message, accountPeerId: context.account.peerId, context: context)
 }
 
-func serviceMessageText(_ message: Message, accountPeerId: PeerId, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
+func serviceMessageText(_ message: Message, accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
     let media = message.extendedMedia
     if let media = media as? TelegramMediaExpiredContent {
         let text: String
@@ -85,7 +87,7 @@ func serviceMessageText(_ message: Message, accountPeerId: PeerId, isReplied: Bo
             authorName = displayTitle
         }
     }
-    let context = ServiceTextContext(message: message, peer: peer, accountPeerId: accountPeerId, authorId: message.author?.id, authorName: authorName, isReplied: isReplied)
+    let context = ServiceTextContext(message: message, peer: peer, accountPeerId: accountPeerId, authorId: message.author?.id, authorName: authorName, isReplied: isReplied, context: context)
     let (text, entities) = context.text(for: action.action)
     return (text, entities, [:])
 }

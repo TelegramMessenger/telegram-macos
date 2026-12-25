@@ -80,7 +80,7 @@ final class ChatInputAccessoryPreview: ChatAccessoryModel {
         let label = ChatTextSpans(plan["label"]?.asString ?? "", color: plan["secondary"]?.isTruthy == true ? theme.colors.grayText : theme.colors.text, font: .normal(.text))
         let body: ChatTextSpans
         if plan["single"]?.isTruthy == true, let source {
-            let preview = chatListPreviewText(account: context.account, for: source, isPremium: context.isPremium, isReplied: true)
+            let preview = chatListPreviewText(context: context, for: source, isPremium: context.isPremium, isReplied: true)
             let text = ChatTextSpans(preview: preview, keepsFaces: edit == nil)
             body = plan["label"]?.asString == "" ? text : label.appending(text)
         } else if let glyph = plan["glyph"]?.asString {

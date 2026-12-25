@@ -99,7 +99,6 @@ extension ServiceTextContext {
             let name = authorId == accountPeerId ? L.chat.serviceYou : authorName
             text = copyProtectionServiceText(authorName: name, sharingDisabled: newValue)
         case .copyProtectionRequest(hasExpired: let hasExpired, previousValue: _, newValue: let newValue):
-            let context = MessageTextHooks.shared.currentContext()
             let timestamp = context?.timestamp ?? Int32(Date().timeIntervalSince1970)
             
             let expirePeriod = context?.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400) ?? 86400
