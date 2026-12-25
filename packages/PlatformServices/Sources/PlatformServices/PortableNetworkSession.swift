@@ -121,8 +121,12 @@ private final class SessionRules: URLSessionDataDelegate, URLSessionWebSocketDel
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard isRunning(task), let source = response.url, let next = SessionRedirect.next(from: source, request),
-              let answer = handlers.redirect(next), let target = answer.url, SessionRedirect.allows(source, target) else { return completionHandler(nil) }
+        guard isRunning(task), task.state == .running else { return }
+        guard let source = response.url, let next = SessionRedirect.next(from: source, request),
+              let answer = handlers.redirect(next), let target = answer.url, SessionRedirect.allows(source, target) else {
+            _ = handlers.respond(response)
+            return stop(task, .cancelled)
+        }
         completionHandler(answer)
     }
 
