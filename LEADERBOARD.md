@@ -133,9 +133,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 246 | Regular | 8 | 2 | – |
 | 95 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 96 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 97 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 98 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 194 | Regular | 6 | 1 | – |
+| 97 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 219 | Regular | 7 | 1 | – |
+| 98 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 99 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 100 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
 | 101 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 102 | [@Kapuletti27](https://github.com/Kapuletti27) | 171 | Regular | 6 | 1 | – |
