@@ -42,6 +42,7 @@
     "TelegramContext",
     "TelegramLinks",
     "TelegramMediaResources",
+    "TelegramTheme",
     "TelegramUtils",
     "ThemeSettings",
     "UniqueGiftBackground"
