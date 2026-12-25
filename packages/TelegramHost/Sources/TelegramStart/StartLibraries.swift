@@ -61,7 +61,6 @@ final class StartLibraries {
         self.window = window
         AppHooks.install { StartContext.current }
         SettingsHooks.install(AppHooks.settings())
-        SelectColorHooks.install(.placeholder)
         data = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: "Telegram", channel: "portable", liquidGlass: false) },

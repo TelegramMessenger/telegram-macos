@@ -7,6 +7,15 @@ final class SystemProxyFollowerTests: XCTestCase {
         private(set) var asked: [URL] = []
         private var waiting: [Int: (SystemProxyResolution) -> Void] = [:]
         var openQuestions: Int { waiting.count }
+        private var changed: (() -> Void)?
+        private(set) var isFollowed = false
+
+        func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? {
+            (self.changed, isFollowed) = (changed, true)
+            return PlatformBlockObservation { [weak self] in self?.isFollowed = false }
+        }
+
+        func change() { changed?() }
 
         func currentSettings() -> SystemProxySettings { SystemProxySettings() }
         func resolve(for url: URL) -> SystemProxyResolution { .unavailable }
@@ -302,6 +311,81 @@ final class SystemProxyFollowerTests: XCTestCase {
         on { network.report(6) }
         XCTAssertEqual(service.asked.count, 3)
         XCTAssertEqual(routes, [.waiting])
+    }
+
+    func testAProxyTurnedOnOrOffInTheSystemIsAskedAboutOnceItsSettingsRest() {
+        observe()
+        reply(0, .direct)
+        let started = clock.started
+        on { service.change() }
+        on { service.change() }
+        XCTAssertEqual(clock.started, started + 1)
+        XCTAssertEqual(clock.delays, [0.5])
+        XCTAssertEqual(service.asked.count, 1)
+        on { clock.fire(0.5) }
+        reply(1, .socks5(office))
+        on { service.change() }
+        on { clock.fire(0.5) }
+        reply(2, .direct)
+        XCTAssertEqual(routes, [.waiting, .direct, .socks5(office), .direct])
+        XCTAssertEqual(service.asked.count, 3)
+        XCTAssertEqual(clock.delays, [])
+    }
+
+    func testChangedSettingsReplaceTheNextRetryAndStartThePausesAgain() {
+        observe()
+        reply(0, .unavailable)
+        on { clock.fire(5) }
+        reply(1, .unavailable)
+        XCTAssertEqual(clock.delays, [10])
+        on { service.change() }
+        on { clock.fire(0.5) }
+        XCTAssertEqual(clock.delays, [])
+        reply(2, .unavailable)
+        XCTAssertEqual(clock.delays, [5])
+    }
+
+    func testChangedSettingsWithoutANetworkWaitForIt() {
+        observe()
+        reply(0, .direct)
+        on { service.change() }
+        on { network.report(nil, isConnected: false) }
+        XCTAssertEqual(clock.delays, [])
+        on { service.change() }
+        XCTAssertEqual(clock.delays, [])
+        on { network.report(1) }
+        XCTAssertEqual(service.asked.count, 2)
+    }
+
+    func testAnotherNetworkAsksForTheChangedSettingsToo() {
+        observe()
+        reply(0, .direct)
+        on { service.change() }
+        on { network.report(2) }
+        XCTAssertEqual(clock.delays, [])
+        XCTAssertEqual(service.asked.count, 2)
+    }
+
+    func testChangedSettingsAreFollowedOnlyWhileSomeoneNeedsTheAnswer() {
+        settle()
+        XCTAssertFalse(service.isFollowed)
+        observe()
+        XCTAssertTrue(service.isFollowed)
+        reply(0, .direct)
+        on { service.change() }
+        follower.setEnabled(false)
+        settle()
+        XCTAssertFalse(service.isFollowed)
+        on { service.change() }
+        XCTAssertEqual(clock.delays, [])
+        follower.setEnabled(true)
+        settle()
+        XCTAssertTrue(service.isFollowed)
+        observation?.cancel()
+        settle()
+        XCTAssertFalse(service.isFollowed)
+        on { service.change() }
+        XCTAssertEqual(clock.delays, [])
     }
 
     func testTheSwitchAsksOnlyWhenItChangesAndSomeoneNeedsTheAnswer() {

@@ -24,6 +24,7 @@ public final class SystemProxyFollower {
         public var firstAnswer: TimeInterval = 5
         public var retries: [TimeInterval] = [5, 10, 20, 40, 80, 160, 300]
         public var openQuestions = 3
+        public var settling: TimeInterval = 0.5
 
         public init() {}
     }
@@ -39,7 +40,7 @@ public final class SystemProxyFollower {
     private var proxyInUse: SystemProxyEndpoint?
     private var openQuestions: Set<UInt64> = [], lastQuestion: UInt64 = 0, asksAgain = false, failures = 0
     private var hasWayOut = false, address: Data?
-    private var networkChanges, firstAnswerLimit, retry: PlatformObservation?
+    private var networkChanges, settingsChanges, firstAnswerLimit, settling, retry: PlatformObservation?
 
     public init(service: PlatformSystemProxy, network: PlatformNetwork, url: URL, settings: UserDefaults = .settings, limits: Limits = Limits(),
                 queue: DispatchQueue = DispatchQueue(label: "org.telegram.SystemProxyFollower", qos: .userInitiated), schedule: Schedule? = nil) {
@@ -53,7 +54,7 @@ public final class SystemProxyFollower {
         status = SystemProxyStatus(isEnabled: isEnabled, answer: nil, route: isEnabled ? .waiting : .direct)
     }
 
-    deinit { [networkChanges, firstAnswerLimit, retry].forEach { $0?.cancel() } }
+    deinit { [networkChanges, settingsChanges, firstAnswerLimit, settling, retry].forEach { $0?.cancel() } }
 
     static func route(for answer: SystemProxyResolution, using proxy: SystemProxyEndpoint?) -> SystemProxyRoute {
         switch answer {
@@ -106,6 +107,7 @@ public final class SystemProxyFollower {
     private func start() {
         (hasWayOut, address, failures) = (false, nil, 0)
         limitTheWait()
+        settingsChanges = service.observeSettings { [weak self, queue] in queue.async { [weak self] in self?.settingsChanged() } }
         networkChanges = network.observePath(on: queue) { [weak self] in self?.follow($0) }
     }
 
@@ -115,14 +117,14 @@ public final class SystemProxyFollower {
     }
 
     private func stop() {
-        networkChanges?.cancel()
-        networkChanges = nil
+        for changes in [networkChanges, settingsChanges] { changes?.cancel() }
+        (networkChanges, settingsChanges) = (nil, nil)
         dropQuestions()
     }
 
     private func dropQuestions() {
-        for timer in [firstAnswerLimit, retry] { timer?.cancel() }
-        (firstAnswerLimit, retry) = (nil, nil)
+        for timer in [firstAnswerLimit, settling, retry] { timer?.cancel() }
+        (firstAnswerLimit, settling, retry) = (nil, nil, nil)
         lastQuestion += 1
         asksAgain = false
     }
@@ -133,6 +135,17 @@ public final class SystemProxyFollower {
         (hasWayOut, address) = (path.hasWayOut, path.address ?? address)
         guard hasWayOut else { return dropQuestions() }
         guard isBack || isAnother else { return }
+        askAnew()
+    }
+
+    private func settingsChanged() {
+        guard status.isEnabled, !observers.isEmpty, hasWayOut, settling == nil else { return }
+        settling = schedule(limits.settling) { [weak self] in self?.askAnew() }
+    }
+
+    private func askAnew() {
+        settling?.cancel()
+        settling = nil
         failures = 0
         ask()
     }

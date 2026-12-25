@@ -60,6 +60,7 @@ public extension AppHooks {
         }))
         installStars()
         installProfilePhotos()
+        installSelectColors()
         DateSelectorAppActions.install()
         InactiveChannelsAppActions.install()
         ReportAppActions.install()

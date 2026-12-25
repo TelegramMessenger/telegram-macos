@@ -6,22 +6,9 @@ meta analytics = "stars.about"
 requires account
 
 import ui
+import markdown from "telegram:markdown"
 
 on primary() { ui.done() }
-
-func promoAppParts(text) {
-    let open = indexOf(text, "[")
-    let close = open < 0 ? -1 : indexOf(text, "](", open)
-    let end = close < 0 ? -1 : indexOf(text, ")", close)
-    return end < 0 ? (text == "" ? [] : [["text": text]])
-        : (open > 0 ? [["text": substring(text, 0, open)]] : [])
-            + [["text": substring(text, open + 1, close), "target": substring(text, close + 2, end)]]
-            + promoAppParts(substring(text, end + 1))
-}
-
-func promoAppSpans(parts) = map(parts, part => part.target == nil
-    ? part.text
-    : ["text": part.text, "weight": "regular", "link": part.target])
 
 component PromoOption(id, icon, title, info, hasLink = false) {
     HStack(spacing: 0, alignment: .top) {
@@ -31,7 +18,7 @@ component PromoOption(id, icon, title, info, hasLink = false) {
         VStack(spacing: 5, alignment: .leading) {
             Label(text: title, role: .headline)
             if hasLink {
-                RichLabel(spans: promoAppSpans(promoAppParts(info)), role: .headline, tone: .secondary).accessibility(role: "")
+                RichLabel(spans: markdown.spans(info, ["link": ["weight": "regular"]]), role: .headline, tone: .secondary).accessibility(role: "")
                     .selectable().onLink { ui.open("stars.app_examples", [:], "modal") }.id("examples")
             } else {
                 Label(text: info, role: .primary, tone: .secondary)

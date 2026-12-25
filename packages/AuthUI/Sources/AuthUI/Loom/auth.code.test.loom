@@ -9,3 +9,11 @@ test "a locked challenge ignores the submit button" {
     set(data: ["ready": true, "locked": true, "kind": "sms", "length": 5])
     expect(element("next").disabled)
 }
+
+test "the number is bold and Edit is a link, while an e-mail pattern keeps its stars" {
+    set(data: ["ready": true, "locked": false, "kind": "sms", "length": 5, "number": "+1 415 555 0100"])
+    expect(first(where(infoSpans(), "text", "+1 415 555 0100")) == ["text": "+1 415 555 0100", "size": 15, "weight": "medium"])
+    expect(last(infoSpans()) == ["text": "Edit", "size": 13.5, "weight": "regular", "color": "link", "link": "edit"])
+    set(data: ["ready": true, "locked": false, "kind": "email", "length": 5, "emailPattern": "a**b**@example.com"])
+    expect(count(infoSpans()) == 1 && contains(infoSpans()[0].text, "a**b**@example.com"))
+}
