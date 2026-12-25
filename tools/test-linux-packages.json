@@ -41,6 +41,7 @@
     "LocalAnimations",
     "Localization",
     "LoomAppKit",
+    "LottiePlayer",
     "MediaRecorder",
     "OnDeviceSpeech",
     "PeerMediaUI",
