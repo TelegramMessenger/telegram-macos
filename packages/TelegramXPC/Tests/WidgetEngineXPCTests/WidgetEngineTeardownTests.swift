@@ -1,4 +1,6 @@
 import XCTest
+import PlatformServices
+import WidgetEngineContract
 import WidgetSandbox
 import WidgetSandboxProtocol
 @testable import WidgetEngineXPC
@@ -28,6 +30,7 @@ final class WidgetEngineTeardownTests: XCTestCase {
     private var helper: StubWidgetEngine!, recovery: WidgetEngineRecovery!
 
     override func setUp() { helper = StubWidgetEngine(); recovery = WidgetEngineRecovery() }
+    override func tearDown() { SandboxEngine.remoteChannelFactory = nil }
     private var scope: String { backend.rawValue }
 
     private func run(_ html: String, completesTask: Bool) -> Widget {
@@ -119,5 +122,65 @@ final class WidgetEngineTeardownTests: XCTestCase {
         let settled = expectation(description: "past timeout")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.16) { settled.fulfill() }
         wait(for: [settled], timeout: 2); XCTAssertEqual(ch.timeoutWakeups, 0)
+    }
+
+    func testSilentOperationsHaveAWholeRequestDeadline() {
+        let server = StubWidgetEngine()
+        server.answersPings = true
+        server.answersOperations = false
+        let channel = WidgetEngineXPCChannel(channels: server.rig.channels, features: [])
+        channel.requestTimeout = 0.5
+        var morphed: Bool?, evaluated = false
+        channel.morph(html: "<p>x</p>") { morphed = $0 }
+        channel.evaluateTrusted("return 1") { _ in evaluated = true }
+        pumpMain(6) { morphed != nil && evaluated }
+        XCTAssertEqual(morphed, false)
+        XCTAssertTrue(evaluated)
+        channel.close()
+    }
+
+    private func connect(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
+        let rig = WidgetEngineRig { _, channel in
+            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
+        }
+        let channels = rig.channels, recovery = WidgetEngineRecovery()
+        SandboxEngine.remoteChannelFactory = {
+            let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
+            channel.openTimeout = 0.5
+            return channel
+        }
+    }
+
+    func testHostileEngineMessagesEndTheWidget() throws {
+        let hostile: [(String, (IsolatedChannel) -> Void)] = [
+            ("unknown kind", { $0.send(999) }),
+            ("truncated event", { $0.send(WidgetEngineEvent.log("log", text: "x").encoded.kind, Data([1])) }),
+            ("trailing bytes", { $0.send(WidgetEngineEvent.loaded.encoded.kind, Data([0])) }),
+            ("unexpected surface", { $0.send(WidgetEngineEvent.loaded.encoded.kind, attachments: IsolatedAttachments(surfaces: [NSObject()])) }),
+            ("query without a reply", { $0.send(WidgetEngineEvent.query, WidgetEngineWire.encode(text: "{}")) }),
+            ("event as a call", { $0.call(WidgetEngineEvent.loaded.encoded.kind) { _ in } }),
+            ("query without text", { $0.call(WidgetEngineEvent.query, WidgetEngineWire.encode(text: nil)) { _ in } }),
+            ("oversized stats", { $0.send(WidgetEngineEvent.stats(Data(count: 520)).encoded.kind, WidgetEngineEvent.stats(Data(count: 520)).encoded.body) }),
+        ]
+        for (name, attack) in hostile {
+            connect { channel, message in
+                guard let reply = message.reply else { return }
+                reply(WidgetEngineWire.encode(text: nil))
+                attack(channel)
+            }
+            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
+            defer { host.destroy() }
+            pumpMain { host.diagnostics.dead != nil }
+            XCTAssertNotNil(host.diagnostics.dead, name)
+            XCTAssertFalse(host.diagnostics.loaded, name)
+        }
+
+        for answer in [Data(), Data([2]), WidgetEngineWire.encode(flag: true) + Data([0]), WidgetEngineWire.encode(text: String(repeating: "x", count: 5000))] {
+            connect { $1.reply?(answer) }
+            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
+            defer { host.destroy() }
+            pumpMain { host.diagnostics.dead != nil }
+            XCTAssertLessThanOrEqual(try XCTUnwrap(host.diagnostics.dead).utf8.count, 4096)
+        }
     }
 }

@@ -107,4 +107,18 @@ final class WidgetEngineRecoveryTests: XCTestCase {
         for generation: UInt64 in 601 ..< 609 { openSession(budget, scope: "svc|nova", generation: generation, html: "<div>\(generation)</div>", startTask: false).failed() }
         XCTAssertEqual(budget.recordedFailures, 8); XCTAssertFalse(budget.allowsConnection)
     }
+
+    func testCrashedContentIsQuarantinedBeforeAnotherStart() {
+        let recovery = WidgetEngineRecovery()
+        for generation: UInt64 in [101, 102] {
+            let session = WidgetEngineRecoverySession(scope: "culprit", recovery: recovery)
+            session.opened(generation: generation)
+            XCTAssertTrue(session.start("crashing content"))
+            session.taskStarted()
+            session.failed()
+        }
+        let next = WidgetEngineRecoverySession(scope: "culprit", recovery: recovery)
+        XCTAssertFalse(next.start("crashing content"))
+        XCTAssertTrue(next.start("healthy content"))
+    }
 }

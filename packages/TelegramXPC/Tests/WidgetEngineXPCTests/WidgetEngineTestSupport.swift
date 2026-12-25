@@ -4,7 +4,6 @@ import WidgetEngineContract
 import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
-@testable import WidgetEngineServer
 @testable import WidgetEngineXPC
 
 func pumpMain(_ seconds: TimeInterval = 5, until condition: () -> Bool) {
@@ -40,10 +39,6 @@ final class WidgetEngineRig {
         let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
         channels = WidgetServiceHelper.channels { service }
         helpers.handleChannels(WidgetServiceHelper.name) { WidgetServiceHelper.host(accept: accept) }
-    }
-
-    convenience init(_ service: WidgetEngineService) {
-        self.init { $0 == .engine ? service.engine(on: $1) : service.validator(on: $1) }
     }
 
     func crash() { helpers.crash(WidgetServiceHelper.name) }

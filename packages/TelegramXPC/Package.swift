@@ -343,20 +343,35 @@ let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+var hasWidgetClient = false
+#if os(Linux)
+let widgetSandbox = root.appendingPathComponent("third-party/widget-sandbox").path
+hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
+    || (try? String(contentsOfFile: widgetSandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") == true
+#endif
+
 if portableOnly {
-    let macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
-                   "WidgetEngineServer", "WidgetEngineXPC", "WidgetEngineXPCTests", "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
+    var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
+                   "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"] + withoutLottie
+    var macPackages: [String?] = ["PlatformMac", "twidget"]
+    if !hasWidgetClient {
+        macOnly += ["WidgetEngineXPC", "WidgetEngineXPCTests"]
+        macPackages += ["WidgetRenderXPC", "WidgetSandbox"]
+    }
     package.dependencies.removeAll {
         guard case let .fileSystem(name, _) = $0.kind else { return false }
-        return ["PlatformMac", "WidgetRenderXPC", "WidgetSandbox", "twidget"].contains(name)
+        return macPackages.contains(name)
     }
     package.products.removeAll { macOnly.contains($0.name) || $0.name.hasSuffix("ServiceRunner") }
     package.products += ["AudioDecodeService", "CodeHighlightService"].map { .executable(name: $0, targets: [$0 + "Runner"]) }
     package.targets.removeAll { macOnly.contains($0.name) }
+    for target in package.targets where target.name == "WidgetEngineXPCTests" {
+        target.exclude = ["CallbackAdmissionTests.swift", "WidgetEngineServiceRig.swift", "WidgetEngineXPCTests.swift", "WidgetIsolatedHelperTests.swift"]
+    }
     for target in package.targets {
         target.dependencies.removeAll {
             switch $0 {
-            case let .productItem(_, package, _, _): return package == "PlatformMac"
+            case let .productItem(name, package, _, _): return package == "PlatformMac" || name == "WidgetSandboxNova"
             case let .targetItem(name, _), let .byNameItem(name, _): return macOnly.contains(name)
             @unknown default: return false
             }
