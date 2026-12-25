@@ -252,6 +252,7 @@ public final class ChunkMediaPlayerV2 {
     private let minimumPlayableDuration: Double
     private var didSetSourceSeek: Bool = false
     private var partsStateDisposable: Disposable?
+    private var sleepObservation: PlatformObservation?
     private var updateTimer: Foundation.Timer?
     private var updateTimerIsFast: Bool = false
     
@@ -316,6 +317,18 @@ public final class ChunkMediaPlayerV2 {
         sampleSynchronizer?.setRate(0.0, atSeconds: 0.0)
         self.updateTimerState()
 
+        self.sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
+            let stop = { [weak self] in
+                guard let self, self.isSoundEnabled, self.isPlaying else { return }
+                self.pause()
+            }
+            if Thread.isMainThread {
+                stop()
+            } else {
+                DispatchQueue.main.async(execute: stop)
+            }
+        }
+
         self.partsStateDisposable = (self.source.partsState
         |> deliverOnMainQueue).startStrict(next: { [weak self] partsState in
             guard let self else {
@@ -330,6 +343,7 @@ public final class ChunkMediaPlayerV2 {
     deinit {
         guard self.isolatedDirectPlayer == nil else { return }
         let _ = self.renderGeneration.swap(-1)
+        self.sleepObservation?.cancel()
         self.partsStateDisposable?.dispose()
         self.updateTimer?.invalidate()
         self.audioQueue?.stopRequestingMediaData()

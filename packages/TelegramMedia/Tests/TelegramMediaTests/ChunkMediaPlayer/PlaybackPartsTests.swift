@@ -1,4 +1,6 @@
 import MediaDecodeXPC
+import MediaPlayerCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import XCTest
@@ -173,5 +175,81 @@ final class PlaybackPartsTests: XCTestCase {
         wait(for: [ready], timeout: 2); queue.sync { reader = nil }
         guard case .endOfStream? = result else { return XCTFail("Expected .endOfStream, got \(String(describing: result))") }
         XCTAssertEqual(closed, 1); XCTAssertFalse(hasAudio)
+    }
+
+    func testChunkPlayerPausesOnSleepOnlyWhenSoundIsEnabledAndCancelsOnDeinit() {
+        final class SleepWorkspace: PlatformWorkspace {
+            private let lock = NSLock()
+            private var handlers: [UUID: (PlatformWorkspaceEvent, () -> Void)] = [:]
+
+            func count(_ event: PlatformWorkspaceEvent) -> Int {
+                lock.withLock { handlers.values.filter { $0.0 == event }.count }
+            }
+
+            func fire(_ event: PlatformWorkspaceEvent) {
+                let list = lock.withLock { handlers.values.filter { $0.0 == event }.map(\.1) }
+                list.forEach { $0() }
+            }
+
+            func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
+            var frontmostApplication: PlatformRunningApplication? { nil }
+            func open(_ url: URL) -> Bool { false }
+            func open(_ urls: [URL], withApplicationAt application: URL) {}
+            func openFile(_ path: String) -> Bool { false }
+            func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
+            func activateFileViewerSelecting(_ urls: [URL]) {}
+            func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { nil }
+            func urlForApplication(toOpen url: URL) -> URL? { nil }
+            func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { nil }
+            func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { nil }
+            func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
+            func markDownloaded(_ file: URL) {}
+            func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
+            func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+                let id = UUID()
+                lock.withLock { handlers[id] = (event, handler) }
+                return PlatformBlockObservation { [weak self] in
+                    _ = self?.lock.withLock { self?.handlers.removeValue(forKey: id) }
+                }
+            }
+        }
+
+        let previous = Platform.current
+        let workspace = SleepWorkspace()
+        Platform.install(Platform.headless(workspace: workspace, audio: UnavailableAudio()))
+        defer { Platform.install(previous) }
+
+        var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: true, playerSurface: .init())
+        var soundingStatus: MediaPlayerPlaybackStatus?
+        let soundingWatch = sounding!.status.start(next: { soundingStatus = $0.status })
+        defer { soundingWatch.dispose() }
+        sounding?.play()
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: true))
+        XCTAssertEqual(workspace.count(.willSleep), 1)
+        workspace.fire(.willSleep)
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: false))
+
+        sounding?.play()
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: true))
+        let bgSleep = expectation(description: "background chunk sleep")
+        DispatchQueue.global().async {
+            workspace.fire(.willSleep)
+            DispatchQueue.main.async { bgSleep.fulfill() }
+        }
+        wait(for: [bgSleep], timeout: 5)
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: false))
+        sounding = nil
+        XCTAssertEqual(workspace.count(.willSleep), 0)
+
+        var muted: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: .init())
+        var mutedStatus: MediaPlayerPlaybackStatus?
+        let mutedWatch = muted!.status.start(next: { mutedStatus = $0.status })
+        defer { mutedWatch.dispose() }
+        muted?.play()
+        XCTAssertEqual(mutedStatus, .buffering(initial: false, whilePlaying: true))
+        workspace.fire(.willSleep)
+        XCTAssertEqual(mutedStatus, .buffering(initial: false, whilePlaying: true))
+        muted = nil
+        XCTAssertEqual(workspace.count(.willSleep), 0)
     }
 }
