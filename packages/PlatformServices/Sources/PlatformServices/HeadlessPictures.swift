@@ -625,7 +625,7 @@ extension PlatformPixels {
         return true
     }
 
-    func converted(to target: PlatformColorSpace) -> PlatformPixels? {
+    public func converted(to target: PlatformColorSpace) -> PlatformPixels? {
         if colorSpace == target { return self }
         var result = Data()
         guard forEachBatch(in: target, { result.append(contentsOf: $0) }) else { return nil }
