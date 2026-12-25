@@ -1,5 +1,6 @@
 import ChatCore
 import EntertainmentUI
+import FeatureNavigation
 import Foundation
 import InputDataUI
 import MediaRecorder
@@ -20,6 +21,7 @@ import TelegramScreenBackend
 
 public enum AppHooks {
     public static func install() {
+        FeatureNavigationHooks.install(featureNavigationHooks())
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         PollResultsHooks.install(pollResultsHooks())

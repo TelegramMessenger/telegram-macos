@@ -23,6 +23,7 @@
   "AppWiring -> QrStudioUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> StarsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> PremiumUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
+  "AppWiring -> PreviewSenderUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "TelegramStart -> AppWiring": "Links the wiring it shares with the Mac app (#1244)",
   "CallsUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "ChatUI -> TelegramEngineBackend": "Reads its account data itself instead of through a copy of the same closures in every app",
