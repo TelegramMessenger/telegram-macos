@@ -1,5 +1,5 @@
 {
-  "total": 329,
+  "total": 330,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -20,6 +20,7 @@
     "DocumentXPC",
     "FeatureNavigation",
     "FoundationUtils",
+    "GroupCallScreenUI",
     "HLSPlayback",
     "HiddenChats",
     "HostedRows",
@@ -118,6 +119,7 @@
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "NotificationRules"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],
     "GalleryUI": ["FilePreviewRules", "GalleryRecognitionModel", "GalleryRules"],
+    "GroupCallScreenUI": ["GroupCallScreenUI"],
     "HLSPlayback": ["HLSPlayback"],
     "HTMLBubbles": ["HTMLBubblePolicy"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
