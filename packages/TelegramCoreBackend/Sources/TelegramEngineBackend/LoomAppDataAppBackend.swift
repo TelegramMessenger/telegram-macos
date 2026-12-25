@@ -101,7 +101,7 @@ public struct LoomAppDataAppHooks {
             (self.clear, self.link, self.draft, self.parse) = (clear, link, draft, parse)
         }
     }
-    public let proxy: Proxy?
+    public let proxy: Proxy?, systemProxy: SystemProxyFollower?
     public typealias SkinCatalog = (@escaping (Value) -> Void) -> () -> Void
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts
     public let speech: Signal<LoomAppSpeech, NoError>, speechCommand: (LoomAppSpeechCommand) -> Void
@@ -115,7 +115,7 @@ public struct LoomAppDataAppHooks {
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
                 update: Signal<LoomAppUpdate, NoError> = .never(), updateAction: @escaping (LoomAppDataAction) -> Void = { _ in },
                 features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, shortcuts: Shortcuts = .shared,
-                proxy: @autoclosure () -> Proxy? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
+                proxy: @autoclosure () -> Proxy? = nil, systemProxy: SystemProxyFollower? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
                 speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
                 passlocked: Signal<Bool, NoError> = .single(false),
                 lockdown: Lockdown = (.never(), {}, { _, _, _, _ in }, { _, _ in }),
@@ -126,7 +126,7 @@ public struct LoomAppDataAppHooks {
         (self.liteModeChanged, self.update, self.updateAction) = (liteModeChanged, update, updateAction)
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
-        self.passlocked = passlocked
+        (self.passlocked, self.systemProxy) = (passlocked, systemProxy)
         (self.proxy, self.skins, self.lockdown, self.confirmSlider, self.passcodeMeasure, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, confirmSlider, passcodeMeasure, modelViewer)
     }
 }
@@ -192,6 +192,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             let shortcuts = hooks.shortcuts
             signal = shortcuts.changes |> deliverOnMainQueue |> map { _ in LoomAppDataAppBackend.shortcutsRecord(shortcuts.settings, shortcuts.commands) }
         case .speech: signal = hooks.speech |> map(Self.speechRecord)
+        case .systemProxy: signal = hooks.systemProxy.map(Self.usesSystemProxy) ?? .single(.null)
         case .passlocked: signal = hooks.passlocked |> distinctUntilChanged |> map(Value.bool)
         case .lockdown: signal = hooks.lockdown.state |> map(Self.lockdownRecord)
         case .update:
@@ -202,6 +203,12 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             return {}
         }
         return (signal |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
+    }
+    private static func usesSystemProxy(_ follower: SystemProxyFollower) -> AppValueSignal {
+        Signal { subscriber in
+            let observation = follower.observeSwitch { subscriber.putNext(.bool($0)) }
+            return ActionDisposable { observation.cancel() }
+        }
     }
     public func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         switch requestAction.fields {
@@ -227,6 +234,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .editProxy(let inputId):
             let id = inputId, server = hooks.proxy?.resolve(call, id)
             if id.isEmpty || server != nil { hooks.proxy?.edit(call, server, false) }
+        case .useSystemProxy(let on): hooks.systemProxy?.setEnabled(on)
         case .enableProxy, .disableProxy, .proxyForCalls, .connectProxy, .removeProxy, .saveProxy:
             let selected: ProxyServerSettings? = switch requestAction.fields {
             case .connectProxy(let key), .removeProxy(let key): hooks.proxy?.resolve(call, key)

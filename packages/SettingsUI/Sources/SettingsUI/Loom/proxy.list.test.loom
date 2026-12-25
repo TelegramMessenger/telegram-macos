@@ -38,6 +38,77 @@ test "the enable row turns the proxy off and on" {
     expectCall("proxy.enable")
 }
 
+test "the system proxy has no row where the app never asks for it" {
+    set(measureButtons: true)
+    expect(element("disable").exists && element("enable").exists && !element("system").exists)
+    set(measureButtons: false)
+    expect(element("enable").exists && !element("system").exists)
+}
+
+test "the system proxy is in use while no server is" {
+    scenario("system")
+    set(measureButtons: true)
+    expect(choice() == "system" && element("system").frame.y > element("disable").frame.y && element("system").frame.y < element("enable").frame.y)
+    tap("system")
+    expectCall("proxy.useSystem", count: 0)
+    tap("disable")
+    expectCall("proxy.useSystem", args: [false], count: 1)
+    tap("enable")
+    expectCall("proxy.enable", count: 1)
+    expectCall("proxy.useSystem", count: 1)
+    expectCall("proxy.disable", count: 0)
+}
+
+test "without any proxy the system proxy can be chosen" {
+    scenario("systemOff")
+    set(measureButtons: true)
+    expect(choice() == "disable")
+    tap("disable")
+    expectCall("proxy.useSystem", count: 0)
+    tap("system")
+    expectCall("proxy.useSystem", args: [true], count: 1)
+    expectCall("proxy.disable", count: 0)
+}
+
+test "the system proxy takes over from the server in use" {
+    scenario("systemUnused")
+    set(measureButtons: true)
+    expect(choice() == "enable")
+    tap("enable")
+    expectCall("proxy.enable", count: 0)
+    tap("system")
+    expectCall("proxy.disable", count: 1)
+    expectCall("proxy.useSystem", count: 0)
+}
+
+test "no proxy turns off the server and the system proxy" {
+    scenario("systemUnused")
+    set(measureButtons: true)
+    tap("disable")
+    expectCall("proxy.useSystem", args: [false], count: 1)
+    expectCall("proxy.disable", count: 1)
+}
+
+test "a custom proxy without a saved server opens the editor" {
+    scenario("empty")
+    set(measureButtons: true)
+    tap("enable")
+    expectCall("proxy.edit", args: [""], count: 1)
+    expectCall("proxy.enable", count: 0)
+}
+
+test "the switch of the system proxy works while no server is in use" {
+    scenario("system")
+    set(measureButtons: false)
+    tap("system")
+    expectCall("proxy.useSystem", args: [false], count: 1)
+    set(system: false)
+    tap("system")
+    expectCall("proxy.useSystem", args: [true], count: 1)
+    set(settings: ["enabled": true, "selectedKind": "socks5", "serverCount": 1, "calls": true])
+    tap("system")
+    expectCall("proxy.useSystem", count: 2)
+}
 
 test "Proxy row commands dispatch the selected server only" {
     handle("proxyAction", args: [["id": "p1", "edit": true]])

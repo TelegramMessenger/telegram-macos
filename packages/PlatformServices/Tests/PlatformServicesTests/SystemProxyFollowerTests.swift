@@ -422,6 +422,28 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertEqual(routes, [.waiting])
     }
 
+    func testWhoWatchesOnlyTheSwitchNeverAsksTheSystem() {
+        var switches: [Bool] = []
+        let watching = follower.observeSwitch { [unowned self] isEnabled in
+            dispatchPrecondition(condition: .onQueue(queue))
+            switches.append(isEnabled)
+        }
+        settle()
+        for isEnabled in [true, false, false, true] { follower.setEnabled(isEnabled) }
+        settle()
+        XCTAssertEqual(switches, [true, false, true])
+        XCTAssertTrue(service.asked.isEmpty)
+        XCTAssertFalse(network.isFollowed || service.isFollowed)
+        observe()
+        reply(0, .socks5(office))
+        XCTAssertEqual(switches, [true, false, true], "an answer of the system doesn't touch the switch")
+        watching.cancel()
+        follower.setEnabled(false)
+        settle()
+        XCTAssertEqual(switches, [true, false, true])
+        XCTAssertEqual(routes, [.waiting, .socks5(office), .direct])
+    }
+
     func testTheSwitchIsOnByDefaultAndSaved() {
         XCTAssertTrue(SystemProxyFollower.isEnabled(in: settings))
         observe()
