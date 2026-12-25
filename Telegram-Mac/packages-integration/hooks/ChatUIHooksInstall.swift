@@ -1,4 +1,5 @@
 import LoomUI
+import FeatureNavigation
 import ImageDecodeXPC
 import AppAnalytics
 import TelegramContext
@@ -309,7 +310,7 @@ private func openSuggestedPhotoEditor(context: any AccountContextProtocol, image
 
 private func setPeerPhotoFromPanel(context: any AccountContextProtocol, peerId: PeerId) {
     let context = context as! AccountContext
-    filePanel(with: photoExts + videoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { paths in
+    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: false, for: context.window, completion: { paths in
         guard let path = paths?.first else { return }
         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
             editAvatar(context: context, peerId: peerId, path: path, image: image)
@@ -488,13 +489,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         guard loadingReports.insert(opaqueId).inserted else { return }
         reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
     }
-    hooks.selectChannelOwner = { context, peer, title, status in
-        let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
-        return LoomPeerPicker.present(window: context.window, context: context, title: title, status: status, source: .channelOwner(peerId: peer.id, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants), limit: 1) |> map { selected in
-            selected.first.map { id in (id, participants.with { $0[id]?.participant }) }
-        }
-    }
-    hooks.selectSpecificPeer = LoomPeerPicker.selectSpecificPeer(context:peerType:messageId:buttonId:maxQuantity:)
     hooks.showChatGalleryWithContext = { showChatGallery(context: $0, message: $1, $2, $3, type: galleryAppearType($4), reversed: $5, chatMode: $6, chatLocation: $7, contextHolder: $8, cachedPeerData: $9, analyticsContext: $10) }
     hooks.showPhotosGallery = { showPhotosGallery(context: $0, peerId: $1, firstStableId: $2, ChatController.binding($3)?.genericView.bubblesView) }
     hooks.showInstantViewGallery = { showInstantViewGallery(context: $0, medias: $1.map(galleryInstantMedia), firstIndex: $2, firstStableId: $3, parent: $4, $5, $6) }

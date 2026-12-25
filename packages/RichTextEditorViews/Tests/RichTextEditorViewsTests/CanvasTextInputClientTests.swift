@@ -34,6 +34,7 @@ final class CanvasTextInputClientTests: AppKitTestCase {
         XCTAssertNotNil(v.view.attributedSubstring(forProposedRange: proposed, actualRange: nil))
     }
 
+    #if os(macOS)
     func test_characterIndex_roundTripsKnownCaret() {
         let v = twoParagraphCanvas()
         let w = hostInWindow(v)
@@ -59,4 +60,5 @@ final class CanvasTextInputClientTests: AppKitTestCase {
         XCTAssertNotEqual(screenRect.origin, viewRect.origin)
         XCTAssertEqual(screenRect.size.height, viewRect.size.height, accuracy: 0.5)
     }
+    #endif
 }

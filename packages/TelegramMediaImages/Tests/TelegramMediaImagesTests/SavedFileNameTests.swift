@@ -1,4 +1,5 @@
 import XCTest
+import TelegramMediaResources
 @testable import TelegramMediaImages
 
 final class SavedFileNameTests: XCTestCase {

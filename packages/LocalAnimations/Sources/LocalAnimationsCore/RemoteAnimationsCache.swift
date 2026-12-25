@@ -43,8 +43,9 @@ public final class RemoteAnimationsCache {
         guard self.prepareDirectory() else { return false }
         let temporary = (self.directory as NSString).appendingPathComponent(".\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: temporary, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
-        if rename(temporary, self.path(sha256: sha256)) != 0 {
-            unlink(temporary)
+        let files = Platform.current.regularFiles
+        if !files.moveFile(temporary, replacing: self.path(sha256: sha256)) {
+            files.removeFile(temporary)
             return false
         }
         return true

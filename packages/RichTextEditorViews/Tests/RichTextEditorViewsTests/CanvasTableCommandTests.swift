@@ -1,5 +1,9 @@
 import XCTest
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
 import LoomCore
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -253,6 +257,7 @@ final class CanvasTableCommandTests: AppKitTestCase {
             "bordered": .bool(true), "compact": .bool(false),
         ]))
 
+        #if os(macOS)
         let cp = try menuCanvas(.rows(0...0))
         var requests: [RichTextEditorMenuRequest] = []
         cp.menuPresenter = { requests.append($0) }
@@ -264,6 +269,7 @@ final class CanvasTableCommandTests: AppKitTestCase {
         req.pick("compact")
         XCTAssertNil(cp.tableSelection)
         XCTAssertEqual(cp.activeTable()?.box.compact, true)
+        #endif
 
         for (sel, id) in [
             (TableStructuralSelection.columns(1...2), "alignRight"),

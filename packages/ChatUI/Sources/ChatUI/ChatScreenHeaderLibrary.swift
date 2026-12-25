@@ -112,7 +112,8 @@ enum ChatScreenHeaderLibrary {
         switch plan["panel"]?.asString {
         case "paid":
             guard let fee, let peer = interfaceState.peer else { return nil }
-            value = .removePaidMessages(peer, fee)
+            let payer = interfaceState.removePaidMessageFeeData?.peer
+            value = .removePaidMessages(payer: payer ?? EnginePeer(peer), amount: fee, isDirectMessages: payer != nil)
         case "restart":
             value = .restartTopic
         case "photo":
@@ -224,9 +225,9 @@ extension ChatControllerView {
         header.applySearchResponder()
     }
 
-    func mountHeader(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
+    func mountHeader(_ screen: LoomRecord, animated: Bool) {
         guard let bar = screen.rect("bar") else { return }
         bubblesView.updateLayout(frame: bar, plan: screen.record("head"))
-        header.updateLayout(screen["widths"]?.asList ?? [], transition: transition)
+        header.updateLayout(screen["widths"]?.asList ?? [], animated: animated)
     }
 }

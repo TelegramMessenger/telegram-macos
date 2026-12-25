@@ -1,0 +1,57 @@
+import XCTest
+@testable import LocalAnimations
+
+final class RemoteAnimationsTests: XCTestCase {
+    private var caches = URL(fileURLWithPath: NSTemporaryDirectory())
+
+    override func setUpWithError() throws {
+        caches = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("remote-animations-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: caches)
+    }
+
+    private func manifest() throws -> RemoteAnimationManifest {
+        let json = """
+        {"version": 1, "channelId": 7, "username": "test", "entries": [{"name": "Duck", "remote": true, "messageId": 3, "size": 5,
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}]}
+        """
+        return try JSONDecoder().decode(RemoteAnimationManifest.self, from: Data(json.utf8))
+    }
+
+    private func store(_ text: String) throws {
+        let folder = caches.appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "telegram")/remote-animations")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = try XCTUnwrap(manifest().entries.first).sha256
+        try Data(text.utf8).write(to: folder.appendingPathComponent("\(name).tgs"))
+    }
+
+    func testThePackageFindsItsManifest() throws {
+        let manifest = try XCTUnwrap(RemoteAnimationManifest.bundled)
+        XCTAssertFalse(manifest.downloads.isEmpty)
+        XCTAssertNotNil(manifest.channelPeerId)
+        XCTAssertTrue(RemoteAnimations(manifest: manifest, cachesDirectory: caches.path).isEnabled)
+    }
+
+    func testAnAnimationInTheCacheIsDelivered() throws {
+        try store("hello")
+        let animations = RemoteAnimations(manifest: try manifest(), cachesDirectory: caches.path)
+        let delivered = expectation(description: "delivered")
+        let disposable = animations.availableData(name: "Duck", ext: "tgs").start(next: { data in
+            XCTAssertEqual(data, Data("hello".utf8))
+            delivered.fulfill()
+        })
+        wait(for: [delivered], timeout: 10)
+        disposable.dispose()
+        XCTAssertEqual(animations.verifiedData(name: "Duck", ext: "tgs"), Data("hello".utf8))
+    }
+
+    func testADamagedAnimationIsNotUsed() throws {
+        try store("jello")
+        let animations = RemoteAnimations(manifest: try manifest(), cachesDirectory: caches.path)
+        XCTAssertNil(animations.verifiedData(name: "Duck", ext: "tgs"))
+        XCTAssertNil(animations.verifiedData(name: "Other", ext: "tgs"))
+    }
+}

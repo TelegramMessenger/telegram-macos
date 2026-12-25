@@ -291,7 +291,7 @@ package enum ChatDictationEngineFactory {
         return ChatInputDictationText.resolveLanguage([selection], preferred: systemPreferences, supported: supportedIdentifiers)
     }
 
-    package static var systemPreferences: [String] { Locale.preferredLanguages + [Locale.current.identifier] }
+    package static var systemPreferences: [String] { SystemLanguage.preferredLanguages + [SystemLanguage.formats.identifier] }
 
     package static func automaticPreferences(chatLanguage: String?, suggestedLanguages: [String] = []) -> [String] {
         return suggestedLanguages + ChatInputDictationText.preferences(chatLanguage: chatLanguage, system: systemPreferences)

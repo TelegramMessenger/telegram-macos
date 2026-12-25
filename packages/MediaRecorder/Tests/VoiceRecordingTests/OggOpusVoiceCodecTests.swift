@@ -1,33 +1,8 @@
 import Foundation
 import PlatformServices
+import VoiceFixtures
 @testable import VoiceRecording
 import XCTest
-
-private struct PlainPackets: OpusPacketCodec {
-    let version = "libopus 1.6.1"
-
-    func makeEncoder() -> OpusPacketEncoder? { PlainPacketEncoder([Int16](repeating: 0, count: 312)) }
-    func makeDecoder() -> OpusPacketDecoder? { PlainPacketDecoder() }
-}
-
-private final class PlainPacketEncoder: OpusPacketEncoder {
-    let lookahead = 312
-    private var held: [Int16]
-
-    init(_ held: [Int16]) { self.held = held }
-
-    func encode(_ samples: [Int16]) -> [UInt8]? {
-        let all = held + samples
-        held = Array(all.suffix(lookahead))
-        return [UInt8](recorderPCM16Data(Array(all.prefix(samples.count))))
-    }
-
-    func copy() -> OpusPacketEncoder? { PlainPacketEncoder(held) }
-}
-
-private final class PlainPacketDecoder: OpusPacketDecoder {
-    func decode(_ packet: [UInt8]) -> [Int16]? { packet.count == voiceFrameSamples * 2 ? pcm16Samples(packet) : nil }
-}
 
 final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
     private let ogg = OggOpusVoiceCodec(packets: PlainPackets(), serial: { 1 })

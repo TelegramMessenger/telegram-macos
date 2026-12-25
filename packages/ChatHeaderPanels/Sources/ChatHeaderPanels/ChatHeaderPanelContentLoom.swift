@@ -2,6 +2,7 @@ import Foundation
 import InputDataUI
 import InlineStickerLayer
 import LoomTelegram
+import Localization
 import Strings
 import ChatCore
 import ChatHistoryModel
@@ -83,6 +84,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     private var translation: ChatLiveTranslateContext.State.Result?
     private var motion = LoomRecord()
     private var replies: [ReplyLayerBinding] = []
+    private var replyLook: (theme: AnyObject, language: AnyObject)?
     private var protected = false
     private var width: CGFloat = 0
     private var tasks: Bool { chatInteraction.mode.customChatContents != nil }
@@ -132,6 +134,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
 
     private func bindReply(_ key: Int) {
         guard let current, let images = images as? ChatHeaderPanelContentImages else { return }
+        replyLook = (theme, appCurrentLanguage)
         let ink = theme.colors.text
         let node = ReplyModel(message: nil, replyMessageId: current.messageId, context: chatInteraction.interactionContext,
             replyMessage: current.message, isPinned: true, presentation: .init(background: .clear, colors: .init(main: ink),
@@ -145,7 +148,10 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     }
 
     override func initialRecord(_ state: ChatHeaderState) -> Value { stateRecord() }
-    override func stateRecord() -> Value { content() ?? .record(["items": .list([])]) }
+    override func stateRecord() -> Value {
+        if let key = replies.last?.slot, replyLook?.theme !== theme || replyLook?.language !== appCurrentLanguage { bindReply(key) }
+        return content() ?? .record(["items": .list([])])
+    }
 
     func resize(_ width: CGFloat) {
         self.width = width
@@ -174,12 +180,6 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     func updateCopyProtection(_ enabled: Bool) {
         guard protected != enabled else { return }
         protected = enabled
-        push(stateRecord())
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        prepare(headerState, animated: false)
-        if let key = replies.last?.slot { bindReply(key) }
         push(stateRecord())
     }
 
@@ -249,11 +249,6 @@ final class ChatBotAdContent: ChatMediaPanel {
         source?.emojis = Self.emojis(message)
         update(message: message, images: source, context: chatInteraction.interactionContext)
         if let ad = message.adAttribute { chatInteraction.markAdAsSeen(ad.opaqueId) }
-    }
-
-    override func updateLocalizationAndTheme(theme: PresentationTheme) {
-        super.updateLocalizationAndTheme(theme: theme)
-        if headerState.botAd != nil { push(stateRecord()) }
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {

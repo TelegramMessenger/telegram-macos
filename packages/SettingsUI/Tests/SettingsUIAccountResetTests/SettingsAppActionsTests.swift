@@ -30,7 +30,6 @@ final class SettingsAppActionsTests: XCTestCase {
         XCTAssertEqual((.settingsOpenInstantView as AppAction<(String, TelegramMediaWebpage, String?), Void>).name, "settings.openInstantView")
         XCTAssertEqual((.settingsCachedInstantPage as AppAction<String, Signal<SettingsCachedInstantPage?, NoError>>).name, "settings.cachedInstantPage")
         XCTAssertEqual((.settingsUpdateCachedInstantPage as AppAction<(String, TelegramMediaWebpage?), Signal<Void, NoError>>).name, "settings.updateCachedInstantPage")
-        XCTAssertEqual((.settingsSelectPrivacyPeers as AppAction<(PlatformWindow, String, Bool, Bool, Set<PeerId>), Signal<[PeerId], NoError>>).name, "settings.selectPrivacyPeers")
         XCTAssertEqual((.settingsDownloadAndApplyCloudTheme as AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>>).name, "settings.downloadAndApplyCloudTheme")
         XCTAssertEqual((.settingsInAppLink as AppAction<NSString, AppearanceInAppLink>).name, "settings.inAppLink")
         XCTAssertEqual((.settingsCloudThemes as AppAction<Void, Signal<CloudThemesCachedData, NoError>>).name, "settings.cloudThemes")

@@ -7,6 +7,10 @@ import Postbox
 import TelegramCore
 @testable import InstantPageUI
 
+extension Value {
+    var asRecord: LoomRecord? { if case let .record(record) = self { record } else { nil } }
+}
+
 final class InstantPageLoomScreensTests: XCTestCase {
     func testRawBlocksKeepTheirPlaceAndTheDocumentDerivesTheArticle() throws {
         let none = InstantPageCaption(text: .empty, credit: .empty)

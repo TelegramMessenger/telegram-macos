@@ -11,6 +11,7 @@ import InAppSettings
 import InputDataUI
 import LoomCore
 import TelegramContext
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -255,7 +256,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         let selectedMembers = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue |> mapToSignal { [self] cachedData -> Signal<[PeerId], NoError> in
             let excluded = (cachedData as? CachedChannelData).map { Array($0.peerIds) } ?? (cachedData as? CachedGroupData).map { Array($0.peerIds) } ?? []
             let openInviteLinks: ((Int) -> Void)? = canInviteByLink ? { [weak self] _ in self?.showInviteLinks() } : nil
-            return PeerInfoUIHooks.shared.selectAddMembers(context, L.peerInfo.addMember, excluded, peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirm, openInviteLinks)
+            return LoomPeerPicker.present(window: context.window, context: context, title: L.peerInfo.addMember, source: .contacts(settings: [.contacts, .remote], excludePeerIds: excluded, linkInvation: openInviteLinks), limit: peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirmation: confirm)
         }
         let notice = self.notice
         addMemberDisposable.set((selectedMembers |> deliverOnMainQueue |> mapToSignal(add)).start(next: { errors in

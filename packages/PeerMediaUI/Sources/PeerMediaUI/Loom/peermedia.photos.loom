@@ -29,6 +29,7 @@ state verificationCountry = "" from account.config("verify_age_country")
 state data = ["ready": false, "loading": true, "query": "", "external": false, "selected": nil, "embedded": false, "section": nil, "items": []] from media.shared(session)
 state pending = ""
 state paintSelected = false
+state dateRows = nil
 state dateSections = nil
 state scrollStamp = nil
 state dateShown = false
@@ -120,10 +121,12 @@ on liveScroll(phase, y, id, t) {
         if y <= 0 || count(data.items) == 0 {
             dateShown = false
         } else {
-            let rows = gridRows()
             let grid = grid()
-            if dateSections == nil { dateSections = sectionOffsets(rows, grid.line) }
-            let stamp = topPhoto(rows, dateSections, grid.line, max(0, y - 7))
+            if dateSections == nil {
+                dateRows = gridRows()
+                dateSections = sectionOffsets(dateRows, grid.line)
+            }
+            let stamp = topPhoto(dateRows, dateSections, grid.line, max(0, y - 7))
             if stamp != scrollStamp { scrollStamp = stamp }
             if dateShown != (stamp != nil) { dateShown = stamp != nil }
             debounce("scrollDate", 1) { dateShown = false }

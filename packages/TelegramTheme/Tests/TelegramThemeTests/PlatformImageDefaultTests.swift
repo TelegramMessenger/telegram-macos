@@ -3,6 +3,16 @@ import XCTest
 @testable import TelegramTheme
 
 final class PlatformImageDefaultTests: XCTestCase {
+    #if !os(macOS)
+    override func setUp() {
+        LoomPictureBackends.current = ThemeInkBackend()
+    }
+
+    override func tearDown() {
+        LoomPictureBackends.current = nil
+    }
+    #endif
+
     func testTheDefaultConversionKeepsTheIconPixels() throws {
         let icon = try XCTUnwrap(TelegramVectorIcons.image(named: "Icon_SearchField"))
         let image = TelegramThemeHooks.platformImage(icon)

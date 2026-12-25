@@ -1,6 +1,7 @@
 import Foundation
 import LoomGLTF
 import ModelPreviewMessages
+import ModelPreviewReaders
 import PlatformServices
 
 extension ModelPreviewGLTF {
@@ -35,8 +36,7 @@ private final class ImportSession {
             guard input?.append(body) == true else { return nil }
             guard let data = input?.complete else { return Data() }
             input = nil
-            guard GLTFImporter.isGLB(data) == (request.format == "glb"),
-                  let payload = try? ModelPreviewGLTF.payload(data: data, limits: request.trust.limits) else { return nil }
+            guard let payload = Self.payload(data, format: request.format, limits: request.trust.limits) else { return nil }
             output = payload.encoded()
             guard output.count <= request.trust.maximumReplyBytes else { return nil }
         case ModelPreviewRequest.download:
@@ -48,5 +48,14 @@ private final class ImportSession {
         let page = ModelPreviewPages.page(output, at: offset)
         offset += min(ModelPreviewPages.size, output.count - offset)
         return page
+    }
+
+    private static func payload(_ data: Data, format: String, limits: ModelPreviewLimits) -> ModelPreviewPayload? {
+        if ModelPreviewTrust.gltfFormats.contains(format) {
+            guard GLTFImporter.isGLB(data) == (format == "glb") else { return nil }
+            return try? ModelPreviewGLTF.payload(data: data, limits: limits)
+        }
+        let resources = ModelReaderResources(texture: { image, _ in ModelPreviewGLTF.texture(image, limits: limits) })
+        return try? ModelReader.payload(from: data, format: format, limits: limits, resources: resources)
     }
 }

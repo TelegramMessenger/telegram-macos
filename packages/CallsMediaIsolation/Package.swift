@@ -69,12 +69,12 @@ let package = Package(
 )
 
 #if os(Linux)
-if ProcessInfo.processInfo.environment["MEDIA_DECODE_FFMPEG"] == "1" {
+if let ffmpeg = ["arm64", "x64"].map({ projects + "ffmpeg/build/" + $0 }).first(where: { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }) {
     let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
     package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
     package.products += [.executable(name: "CallPartsService", targets: ["CallPartsService"])]
     package.targets += [
-        .target(name: "CCallParts", linkerSettings: ["avformat", "avcodec", "avutil"].map { .linkedLibrary($0) }),
+        .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"])] + ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264", "z", "m"].map { .linkedLibrary($0) }),
         .target(name: "CallPartsServer", dependencies: ["CallParts", "CCallParts", process, services]),
         .executableTarget(name: "CallPartsService", dependencies: ["CallPartsServer"]),
         .testTarget(name: "CallPartsProcessTests", dependencies: ["CallParts", "CallPartsServer", "CallPartsService", process, services], path: "tests/CallPartsProcessTests")
