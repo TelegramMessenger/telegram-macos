@@ -25,9 +25,7 @@ import ChatUI
 import InputDataUI
 import InputView
 import LocalAnimations
-import ImageDecodeXPC
 import LockdownDialogs
-import LockdownMode
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
@@ -261,19 +259,6 @@ enum LoomAppDataInstall {
         #endif
     }
 
-    private static func lockdownState() -> Signal<LoomAppLockdown, NoError> {
-        let current: () -> LoomAppLockdown = {
-            (enabled: LockdownMode.isEnabled, categories: LockdownMode.Category.allCases.map { category in
-                (id: category.rawValue, supported: category.supportedRules.map(\.rawValue), rule: LockdownMode.rule(for: category).rawValue, defaultRule: category.defaultRule.rawValue)
-            })
-        }
-        return Signal { subscriber in
-            subscriber.putNext(current())
-            let observer = LockdownMode.observe { _ in subscriber.putNext(current()) }
-            return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
-        } |> runOn(.mainQueue())
-    }
-
     private static func app() -> LoomAppDataAppBackend? {
         if let appBackend { return appBackend }
         guard let accountManager = appDelegate?.sharedApplicationContextValue?.sharedContext.accountManager else { return nil }
@@ -292,21 +277,8 @@ enum LoomAppDataInstall {
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
             proxy: .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit, ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: AppCall.window($0)) }),
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: appDelegate?.passlock ?? .single(false), lockdown: lockdownState(),
-            lockdownCommand: { command, call in
-                switch command {
-                case .enable:
-                    LockdownMode.isEnabled = true
-                    if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
-                case let .disable(title, text, ok):
-                    guard let window = AppCall.window(call) else { return }
-                    disableLockdownMode(for: window, title: title, information: text, action: ok)
-                case let .setRule(id, ruleName):
-                    guard let category = LockdownMode.Category(rawValue: id), let rule = LockdownMode.Rule(rawValue: ruleName) else { return }
-                    LockdownMode.setRule(rule, for: category)
-                    if category == .rareImageFormats && LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
-                }
-            }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
+            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: appDelegate?.passlock ?? .single(false), lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
+            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
         ))
         appBackend = backend; return backend
     }

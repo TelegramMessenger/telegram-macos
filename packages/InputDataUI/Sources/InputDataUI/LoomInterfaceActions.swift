@@ -196,7 +196,7 @@ public enum LoomInterfaceActions {
             let onResult: ((Value) -> Void)? = args.count > 3 ? args[3].asString.map { event in { call.send(event, [$0]) } } : nil
             if let context = host.account(call) {
                 LoomScreens.open(id, context: context, state: state, presentation: presentation, trust: screen.trust, navigation: screen.navigationController, onResult: onResult)
-            } else if let controller = LoomScreens.controller(id, environment: screen.environment, account: screen.account, state: state, trust: screen.trust, onResult: onResult) as? LoomScreenHost {
+            } else if let controller = LoomScreens.controller(id, environment: screen.environment, account: screen.account, state: state, trust: screen.trust, onResult: onResult) {
                 _ = LoomScreens.present(controller, presentation: presentation, push: { screen.navigationController?.push($0) }, show: { if let win = host.window(call) { LoomScreens.present($0, for: win) } })
             }
         }
