@@ -1,5 +1,8 @@
 import FeatureNavigation
 import InputDataUI
+import LoomCore
+import LoomUI
+import PlatformServices
 import TelegramContext
 import TelegramTheme
 
@@ -26,5 +29,16 @@ public enum PremiumLoomScreens {
         }
         AppActions.register(.featureFileSizeLimitExceed) { fileSizeLimitExceed(context: $0, fileSize: $1) }
         AppActions.register(.featureShowFileLimit) { showFileLimit(context: $0, fileSize: $1) }
+    }
+
+    public static func install(_ libraries: LoomLibraries, window: @escaping (LoomCall) -> PlatformWindow?, account: @escaping (LoomCall) -> (any AccountContextProtocol)?) {
+        libraries.implementAction("navigate.premium") { args, call in
+            guard let context = account(call), let window = window(call) else { return }
+            let source = PremiumLogEventsSource(loomName: args.first?.text ?? "")
+            let presentation = args.count > 2 && args[2].text == "dark" ? TelegramThemeHooks.shared.darkAppearance() : theme
+            let anchor = args.count > 3 ? args[3].text : nil
+            let controller = LoomScreens.controller("premium.boarding", context: context, state: ["openFeatures": .bool(args.count > 1 && args[1].isTruthy)], native: ["source": source, "theme": presentation, "analytics": call.ownerScreen?.analyticsContext as Any])
+            prem(with: controller, for: window, morphSource: anchor.map { id in { [weak view = call.origin as? LoomView] in view?.interactionView(id: id) } })
+        }
     }
 }

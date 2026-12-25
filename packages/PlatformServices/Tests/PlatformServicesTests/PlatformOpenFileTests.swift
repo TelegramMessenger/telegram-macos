@@ -123,13 +123,21 @@ final class PlatformOpenFileTests: XCTestCase {
         XCTAssertTrue(WriteFile(handle, bytes, DWORD(bytes.count), &count, nil))
     }
 
+    private func open(_ url: URL, _ access: Int32) throws -> HANDLE {
+        guard let handle = CreateFileW(Array(url.path.utf16) + [0], DWORD(access), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+                                       DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT), nil),
+              handle != INVALID_HANDLE_VALUE else { throw CocoaError(.fileWriteUnknown) }
+        return handle
+    }
+
     private func makeJunction(_ folder: URL, to target: URL) throws {
-        let handle = CreateFileW(Array(folder.path.utf16) + [0], DWORD(FILE_WRITE_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
-                                 DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT), nil)
-        guard handle != INVALID_HANDLE_VALUE else { throw CocoaError(.fileWriteUnknown) }
-        defer { CloseHandle(handle) }
         let path = Array(("\\??\\" + target.path.replacingOccurrences(of: "/", with: "\\")).utf16), length = UInt16(path.count * 2)
-        let words: [UInt16] = [0x0003, 0xa000, length + 12, 0, 0, length, length + 2, 0] + path + [0, 0]
+        try setReparsePoint(folder, [0x0003, 0xa000, length + 12, 0, 0, length, length + 2, 0] + path + [0, 0])
+    }
+
+    private func setReparsePoint(_ url: URL, _ words: [UInt16]) throws {
+        let handle = try open(url, FILE_WRITE_ATTRIBUTES)
+        defer { CloseHandle(handle) }
         var bytes = words.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8($0 >> 8)] }, count: DWORD = 0
         let setReparsePoint: DWORD = 0x0009_00a4
         guard DeviceIoControl(handle, setReparsePoint, &bytes, DWORD(bytes.count), nil, 0, &count, nil) else { throw CocoaError(.fileWriteUnknown) }
@@ -143,6 +151,38 @@ final class PlatformOpenFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: junction.appendingPathComponent("file")), Data([1]))
         XCTAssertThrowsError(try files.openFolder(junction.path)) { XCTAssertEqual(($0 as? POSIXError)?.code, .EACCES) }
         XCTAssertNil(try XCTUnwrap(try members(try files.openFolder(root.path))["junction"]))
+        XCTAssertNil(files.readFile(junction, member: "file", maximumBytes: 9))
+        XCTAssertFalse(files.isOwnedDirectory(junction.path))
+        XCTAssertNil(files.withLockedDirectory(junction.path) {})
+        try FileManager.default.removeItem(at: target)
+        XCTAssertThrowsError(try files.openFolder(junction.path)) { XCTAssertEqual(($0 as? POSIXError)?.code, .EACCES) }
+    }
+
+    func testATagThatIsNotALinkIsLeftToWindows() throws {
+        let file = try write([1], "file")
+        try setReparsePoint(file, [0x0042, 0, 4, 0] + (1 ... 10))
+        XCTAssertFalse(files.isLink(file.path))
+        XCTAssertThrowsError(try files.openFile(file.path)) { XCTAssertEqual(($0 as? POSIXError)?.code, .EIO) }
+    }
+
+    func testAFileOpenedForDeletionElsewhereIsReadAndMayMoveMeanwhile() throws {
+        let url = try write([1, 2, 3], "package/file"), folder = url.deletingLastPathComponent(), moved = root.appendingPathComponent("moved")
+        let other = try open(url, DELETE)
+        defer { CloseHandle(other) }
+        XCTAssertEqual(files.readFile(url, maximumBytes: 9)?.bytes, [1, 2, 3])
+        XCTAssertEqual(files.readFile(url.path) { 1 ..< $0 }?.bytes, [2, 3])
+        XCTAssertNil(files.append([4], to: url.path))
+        let file = try files.openFile(url.path)
+        XCTAssertEqual(try members(try files.openFolder(folder.path))["file"]??.read(upTo: 9), Data([1, 2, 3]))
+        try FileManager.default.moveItem(at: url, to: moved)
+        try Data([9]).write(to: url)
+        XCTAssertEqual(try file.read(upTo: 1), Data([1]))
+        try FileManager.default.removeItem(at: moved)
+        XCTAssertEqual(try file.read(upTo: 9), Data([2, 3]))
+        XCTAssertEqual(try files.openFile(url.path).read(upTo: 9), Data([9]))
+        let holder = try open(folder, DELETE)
+        defer { CloseHandle(holder) }
+        XCTAssertThrowsError(try files.openFolder(folder.path))
     }
 
     func testAFolderTurnedIntoAJunctionWhileListedDoesNotLeadOutside() throws {

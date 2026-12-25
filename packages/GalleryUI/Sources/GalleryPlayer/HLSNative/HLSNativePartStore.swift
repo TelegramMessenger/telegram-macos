@@ -4,8 +4,12 @@ import SwiftSignalKit
 import TelegramMedia
 import TelegramCore
 import Postbox
+#if canImport(AVFoundation)
 import TelegramMediaPlayer
+#endif
 import HLSPlayback
+
+typealias HLSPartTimingReader = (_ path: String, _ completion: @escaping (IsolatedMediaTiming?) -> Void) -> Void
 
 final class HLSNativePartStore: HLSNativePartMaker {
     private static let readTimeout: Double = 10.0
@@ -13,14 +17,16 @@ final class HLSNativePartStore: HLSNativePartMaker {
     private let engine: TelegramEngine
     private let files: [HLSNativeQualityFile]
     private let queue = Queue(name: "HLSNativePartStore")
+    private let readTiming: HLSPartTimingReader
 
     private var parts: [HLSSegmentKey: ChunkMediaPlayerPart] = [:]
     private var pendingDisposal: [TempBoxFile] = []
     private var makeDisposables: [HLSSegmentKey: Disposable] = [:]
 
-    init(engine: TelegramEngine, files: [HLSNativeQualityFile]) {
+    init(engine: TelegramEngine, files: [HLSNativeQualityFile], readTiming: @escaping HLSPartTimingReader) {
         self.engine = engine
         self.files = files
+        self.readTiming = readTiming
     }
 
     deinit {
@@ -36,6 +42,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
         let resource = EngineMediaResource(qualityFile.file.media.resource)
         let size = qualityFile.size
         let queue = self.queue
+        let readTiming = self.readTiming
 
         let initData: Signal<Data?, NoError>
         if let initRange = request.initRange {
@@ -77,7 +84,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
                     subscriber.putCompletion()
                     return
                 }
-                isolatedMediaTiming(path: tempFile.path, fragment: true) { trackTiming in
+                readTiming(tempFile.path) { trackTiming in
                     guard !isCancelled.with({ $0 }) else {
                         TempBox.shared.dispose(tempFile)
                         return

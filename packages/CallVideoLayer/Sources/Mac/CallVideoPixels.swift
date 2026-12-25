@@ -1,12 +1,10 @@
-import LoomUI
-import LoomCore
-import InputDataUI
 import Foundation
+import LoomCore
+import PlatformMac
 import TgVoipWebrtc
-import SwiftSignalKit
 import MetalEngine
 import Metal
-import CallEngine
+import CallParts
 import YuvConversion
 
 private func copyI420BufferToNV12Buffer(buffer: CallPicture.Planes, layout: CallVideoFrame.I420Layout, pixelBuffer: CVPixelBuffer) -> Bool {
@@ -60,12 +58,6 @@ public final class VideoSourceOutput: CallVideoOutput<MTLTexture, CVMetalTexture
         self.textureCache = textureCache
         super.init(frame: frame, textureLayout: textureLayout, dataBuffer: dataBuffer, textureReferences: textureReferences)
     }
-}
-
-public protocol VideoSource: AnyObject {
-    typealias Output = VideoSourceOutput
-    var currentOutput: Output? { get }
-    func addOnUpdated(_ f: @escaping () -> Void) -> Disposable
 }
 
 private func makeTextures(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, colorFormat: MTLPixelFormat, textureCache: CVMetalTextureCache) -> (layout: VideoSourceOutput.TextureLayout, references: [CVMetalTexture])? {
@@ -172,109 +164,40 @@ struct CallVideoPixels {
     }
 }
 
-private final class AdaptedCallVideoSource: VideoSource {
-    private let queue: Queue
-    private var onUpdatedListeners = Bag<() -> Void>()
-    private(set) var currentOutput: Output?
-    
+final class CallVideoOutputMaker {
+    private let pool = CallVideoPixelPool()
     private var textureCache: CVMetalTextureCache?
-    private var pixelBufferPoolState: QueueLocalObject<CallVideoPixelPool>
-    
-    private var videoFrameDisposable: Disposable?
-    private let listenerCount = Atomic<Int>(value: 0)
-    
-    init(videoStreamSignal: Signal<CallPicture, NoError>) {
-        let queue = Queue(name: "AdaptedCallVideoSource")
-        self.queue = queue
-        let pixelBufferPoolState = QueueLocalObject(queue: queue, generate: { CallVideoPixelPool() })
-        self.pixelBufferPoolState = pixelBufferPoolState
-        
-        CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &self.textureCache)
-        
-        self.videoFrameDisposable = (CallVideoTuning.isOptimized ? videoStreamSignal : videoStreamSignal |> deliverOnMainQueue).start(next: { [weak self] picture in
-            guard let self else { return }
-            let textureCache = self.textureCache
-            if CallVideoTuning.isOptimized && self.listenerCount.with({ $0 }) == 0 { return }
-            
-            queue.async { [weak self] in
-                if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 { return }
-                guard let pixels = pixelBufferPoolState.unsafeGet()?.pixels(of: picture, copies: textureCache != nil),
-                      let result = VideoSourceOutput.presentation(for: pixels.frame, hardware: {
-                    guard let textureCache, let buffer = pixels.buffer else { return nil }
-                    return makeTextures(frame: pixels.frame, pixelBuffer: buffer, colorFormat: pixels.colorFormat, textureCache: textureCache)
-                }, pixels: { pixels.software }) else { return }
-                let output: VideoSourceOutput
-                if case .software = result.layout {
-                    output = VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.DataBuffer())
-                } else {
-                    guard let pixelBuffer = pixels.buffer else { return }
-                    output = VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: result.references, textureCache: textureCache)
-                }
-                
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if CallVideoTuning.isOptimized && self.onUpdatedListeners.isEmpty { return }
-                    self.currentOutput = output
-                    for onUpdated in self.onUpdatedListeners.copyItems() {
-                        onUpdated()
-                    }
-                }
-            }
-        })
-    }
-    
-    func addOnUpdated(_ f: @escaping () -> Void) -> Disposable {
-        let index = self.onUpdatedListeners.add(f)
-        let _ = self.listenerCount.modify { $0 + 1 }
-        
-        return ActionDisposable { [weak self] in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.onUpdatedListeners.remove(index)
-                let count = self.listenerCount.modify { max(0, $0 - 1) }
-                if count == 0 && CallVideoTuning.isOptimized {
-                    self.releaseOutputs()
-                }
-            }
+
+    init() { CVMetalTextureCacheCreate(nil, nil, MetalEngine.shared.device, nil, &textureCache) }
+
+    func output(of picture: CallPicture) -> VideoSourceOutput? {
+        guard let pixels = pool.pixels(of: picture, copies: textureCache != nil),
+              let result = VideoSourceOutput.presentation(for: pixels.frame, hardware: {
+                  guard let textureCache, let buffer = pixels.buffer else { return nil }
+                  return makeTextures(frame: pixels.frame, pixelBuffer: buffer, colorFormat: pixels.colorFormat, textureCache: textureCache)
+              }, pixels: { pixels.software }) else { return nil }
+        if case .software = result.layout { return VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.DataBuffer()) }
+        return pixels.buffer.map {
+            VideoSourceOutput(frame: pixels.frame, textureLayout: result.layout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: $0), textureReferences: result.references, textureCache: textureCache)
         }
     }
-    
-    private func releaseOutputs() {
-        self.currentOutput = nil
-        let pixelBufferPoolState = self.pixelBufferPoolState
-        let textureCache = self.textureCache
-        self.queue.async {
-            pixelBufferPoolState.unsafeGet()?.clear()
-            if let textureCache {
-                CVMetalTextureCacheFlush(textureCache, 0)
-            }
-        }
-    }
-    
-    deinit {
-        self.videoFrameDisposable?.dispose()
+
+    func clear() {
+        pool.clear()
+        if let textureCache { CVMetalTextureCacheFlush(textureCache, 0) }
     }
 }
 
-public func MetalVideoMakeSource(videoStreamSignal: Signal<CallPicture, NoError>) -> VideoSource {
-    return AdaptedCallVideoSource(videoStreamSignal: videoStreamSignal)
-}
+typealias CallPictureMaker = CallVideoPictureMaker<CallPicture, CallVideoPixels, LoomPixelImage>
 
-private let callVideoDocument: Document = {
-    guard let document = try? LoomScreenSource.bundled(id: "call.video", bundle: .module).bundledDocument() else {
-        preconditionFailure("Missing call video document")
+extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoPixels, Picture == LoomPixelImage {
+    static func platform() -> CallPictureMaker {
+        let pool = CallVideoPixelPool()
+        var converters: [CallVideoPictureSize: MacVideoPictures] = [:]
+        return CallPictureMaker(source: { pool.pixels(of: $0) }, frame: { $0.frame }, picture: { pixels, size in
+            guard let buffer = pixels.buffer else { return pixels.software.flatMap { CallVideoFrame(pixelLayout: pixels.frame.pixelLayout)?.render($0) }?.cgImage }
+            if converters[size] == nil { converters[size] = MacVideoPictures(width: size.width, height: size.height) }
+            return converters[size]?.picture(of: buffer)
+        }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } })
     }
-    return document
-}()
-
-public func MetalVideoMakeView(_ video: LoomHostedLayer) -> LoomView {
-    let view = LoomView(document: callVideoDocument, frame: NSMakeRect(0, 0, 300, 300), layers: { _ in video }, trust: .app, rendersInitially: false)
-    view.passesThroughNonInteractive = true
-    return view
-}
-
-public func MetalVideoMakeVideo(videoSource: VideoSource) -> MetalCallVideo {
-    let video = MetalCallVideo()
-    video.video = videoSource
-    return video
 }

@@ -38,6 +38,7 @@ extension ChatController {
                 let present = present.withUpdatedChatLocation(location).updatedInterfaceState { composerAfterTopicSwitch(current: $0, stored: stored, carriesComposer: carriesComposer) }
                 return carriesComposer ? present : present.withoutSelectionState()
             }
+            self.chatInteraction.didLoadDraft(carriesComposer ? nil : self.chatInteraction.presentation.interfaceState)
         }))
     }
 

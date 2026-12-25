@@ -32,6 +32,8 @@ extension ImageDecodeLimits {
     static let maximumCarriedBytes = IsolatedInlineBulk.maximumBytes
     static let surfaceAttachments = IsolatedAttachmentCount.none
     static func alignedRow(_ bytes: Int) -> Int { bytes }
-    static func acceptsProfile(_: Data) -> Bool { false }
+    static func acceptsProfile(_ profile: Data) -> Bool {
+        profile == PlatformColorSpace.sRGB.portableProfile || profile == PlatformColorSpace.displayP3.portableProfile
+    }
 }
 #endif

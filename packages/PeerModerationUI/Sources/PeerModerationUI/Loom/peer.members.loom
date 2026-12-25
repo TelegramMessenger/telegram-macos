@@ -141,9 +141,8 @@ on picked(choice) {
 
 let memberHeight = max(46, pickerRowHeight)
 
-component Members(section) {
-    let rows = sectionRows(section)
-    LazySection(items: rows, height: memberHeight, inset: editing ? 100 : 62, token: count(contactRows()) + count(otherRows())) {
+component Members(section, rows, total) {
+    LazySection(items: rows, height: memberHeight, inset: editing ? 100 : 62, token: total) {
         slot row(r, i) {
             let label = r.rank ?? (r.role == "owner" ? l10n("Chat.OwnerBadge") : r.role == "admin" ? l10n("Chat.AdminBadge") : "")
             let color = r.role == "owner" ? "#976fff" : r.role == "admin" ? "green" : ""
@@ -155,8 +154,8 @@ component Members(section) {
     }
 }
 
-func directoryRows(text) {
-    let rows = contactRows() + otherRows()
+func directoryRows(text) = matchingRows(contactRows() + otherRows(), text)
+func matchingRows(rows, text) {
     let q = lower(trim(text))
     return q == "" ? rows : filter(rows, r => contains(lower(r.title), q))
 }
@@ -172,7 +171,8 @@ if profileMediaList == 1 {
                         SwitchRow(title: l10n("ChannelMembers.Group.HideMembers"), on: data.membersHidden, id: "hideMembers")
                         Footer(text: l10n("ChannelMembers.Group.HideMembers.Info"))
                     }
-                    let directory = directoryRows(query)
+                    let everyone = contactRows() + otherRows()
+                    let directory = matchingRows(everyone, query)
                     if !data.ready {
                         LoadingRow()
                     } else if count(directory) == 0 {
@@ -223,16 +223,19 @@ if profileMediaList == 1 {
                 if data.isChannel { Footer(text: l10n("ChannelMembers.MembersListDesc")) }
                 SectionGap()
             }
-            if count(contactRows()) > 0 {
+            let contacts = contactRows()
+            let others = otherRows()
+            let total = count(contacts) + count(others)
+            if count(contacts) > 0 {
                 Header(text: l10n(data.isChannel ? "ChannelMembers.Contacts" : "ChannelMembers.Group.Contacts"))
-                Members(section: "contacts")
-                if count(otherRows()) > 0 {
+                Members(section: "contacts", rows: contacts, total: total)
+                if count(others) > 0 {
                     SectionGap()
                     Header(text: l10n(data.isChannel ? "ChannelMembers.OtherMembers" : "ChannelMembers.Group.OtherMembers"))
                 }
             }
-            if count(otherRows()) > 0 {
-                Members(section: "others")
+            if count(others) > 0 {
+                Members(section: "others", rows: others, total: total)
             }
             SectionGap()
         }

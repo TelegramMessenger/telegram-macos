@@ -1,20 +1,28 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramMediaPlayer
 import MediaPlayerCore
 import TelegramMedia
 import RangeSet
 import TelegramCore
+import TelegramMediaImages
+import FoundationUtils
 import InAppSettings
 
-final class ChunkedNativeMediaPlayer: UniversalVideoContentView {
+func galleryBufferingStatus(postbox: Postbox, reference: FileMediaReference) -> Signal<(RangeSet<Int64>, Int64)?, NoError> {
+    let size = reference.media.resource.size ?? 0
+    return postbox.mediaBox.resourceRangesStatus(reference.media.resource)
+        |> map { ranges -> (RangeSet<Int64>, Int64)? in (ranges, size) }
+        |> deliverOnMainQueue
+}
+
+final class NativeMediaPlayer: UniversalVideoContentView {
     var duration: Double {
         return reference.media.duration ?? 0
     }
-
+    
     let view = MediaPlayerView()
-    private let mediaPlayer: ChunkMediaPlayerV2
+    private let mediaPlayer: MediaPlayer
     private let postbox: Postbox
     private let reference: FileMediaReference
 
@@ -22,29 +30,14 @@ final class ChunkedNativeMediaPlayer: UniversalVideoContentView {
         self.postbox = postbox
         self.reference = reference
         view.preventsCapture = preventsCapture
-        self.mediaPlayer = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
-            source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
-                postbox: postbox,
-                size: reference.media.size ?? 0,
-                reference: reference.resourceReference(reference.media.resource),
-                userLocation: reference.userLocation,
-                userContentType: reference.userContentType,
-                statsCategory: statsCategoryForFileWithAttributes(reference.media.attributes),
-                fetchAutomatically: fetchAutomatically
-            )),
-            video: true,
-            enableSound: true,
-            baseRate: FastSettings.playingVideoRate,
-            volume: FastSettings.volumeRate,
-            playerNode: view
-        )
+        mediaPlayer = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
+        mediaPlayer.attachPlayerView(view)
     }
 
     var status: Signal<MediaPlayerStatus, NoError> {
         return mediaPlayer.status
     }
-
+    
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
         galleryBufferingStatus(postbox: postbox, reference: reference)
     }
@@ -52,17 +45,17 @@ final class ChunkedNativeMediaPlayer: UniversalVideoContentView {
     func play() {
         mediaPlayer.play()
     }
-
+    
     func pause() {
         mediaPlayer.pause()
     }
-
+    
     func togglePlayPause() {
-        mediaPlayer.togglePlayPause(faded: false)
+        mediaPlayer.togglePlayPause()
     }
-
+    
     func seek(_ timestamp: Double) {
-        mediaPlayer.seek(timestamp: timestamp, play: nil)
+        mediaPlayer.seek(timestamp: timestamp)
     }
 
     func seek(_ timestamp: Double, play: Bool) {
@@ -70,14 +63,14 @@ final class ChunkedNativeMediaPlayer: UniversalVideoContentView {
     }
 
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {
-        mediaPlayer.actionAtEnd = value.chunkAction
+        mediaPlayer.actionAtEnd = value
     }
-
+    
     func setBaseRate(_ baseRate: Double) {
         self.mediaPlayer.setBaseRate(baseRate)
     }
-
+    
     func setVolume(_ value: Float) {
-        self.mediaPlayer.setVolume(volume: value)
+        self.mediaPlayer.setVolume(value)
     }
 }

@@ -12,6 +12,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"), 
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(
@@ -33,6 +34,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), 
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
     ]
 )

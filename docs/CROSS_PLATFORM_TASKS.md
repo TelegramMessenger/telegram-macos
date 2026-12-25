@@ -514,7 +514,7 @@ AvatarVideoFrameSequence selects input frames and output timestamps for a trimme
 
 VideoSourceOutput exposes Metal textures for bi-planar and BGRA frames. Consumers that only need layout, mirroring and frame dimensions should not require a GPU.
 
-**Files** [`packages/CallVideoLayer/Sources/VideoSource.swift`](../packages/CallVideoLayer/Sources/VideoSource.swift), [`packages/CallVideoLayer/Sources/MetalVideoRenderView.swift`](../packages/CallVideoLayer/Sources/MetalVideoRenderView.swift)
+**Files** [`packages/CallVideoLayer/Sources/CallVideoStream.swift`](../packages/CallVideoLayer/Sources/CallVideoStream.swift), [`packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift`](../packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift)
 
 **Acceptance criteria**
 

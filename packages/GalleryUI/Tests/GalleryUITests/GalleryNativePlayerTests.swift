@@ -4,6 +4,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
+@testable import GalleryPlayer
 @testable import GalleryUI
 
 final class GalleryNativePlayerTests: XCTestCase {

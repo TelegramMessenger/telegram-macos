@@ -56,11 +56,7 @@ let services = ["DocumentService", "DocumentFastService", "DocumentRecognitionSe
 let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 let macOnly: Set<String> = ["DocumentNative", "DocumentServer", "DocumentXPCTests"]
-#if os(Linux)
 let wallpaperDependencies: [Target.Dependency] = [.product(name: "BoundedInflateNative", package: "BoundedInflate")]
-#else
-let wallpaperDependencies: [Target.Dependency] = []
-#endif
 package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
