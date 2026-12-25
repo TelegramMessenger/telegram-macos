@@ -374,7 +374,14 @@ final class ImageDecodeProcessTests: XCTestCase {
             XCTAssertEqual(probe.typeIdentifier, type)
             XCTAssertEqual(probe.originalSize, size)
             XCTAssertEqual(probe.orientation, orientation)
-            guard case .terminalFailure = decode(client, data) else { return XCTFail("\(type) has no pixels yet") }
+            #if canImport(ImageDecodeHEIFTiles)
+            let picture = try XCTUnwrap(decode(client, data).result?.raster, type)
+            XCTAssertEqual([picture.width, picture.height], orientation > 4 ? [Int(size.height), Int(size.width)] : [Int(size.width), Int(size.height)], type)
+            let small = try XCTUnwrap(decode(client, data, ImageDecodeOptions(maxPixelSize: 96, thumbnail: true)).result?.raster, type)
+            XCTAssertEqual([small.width, small.height], orientation > 4 ? [72, 96] : [96, 64], type)
+            #else
+            guard case .terminalFailure = decode(client, data) else { return XCTFail("\(type) is only measured without FFmpeg") }
+            #endif
         }
         for (data, isAllowed) in [(photo, true), (other, false)] {
             let request = ImageDecodeRequest(data, options: ImageDecodeOptions(probeOnly: true), restrictsFormats: true)

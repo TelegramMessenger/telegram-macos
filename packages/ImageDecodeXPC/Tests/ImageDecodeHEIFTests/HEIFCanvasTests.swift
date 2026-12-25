@@ -73,10 +73,24 @@ final class HEIFCanvasTests: XCTestCase {
         }
         let wide = try written(Array("nclx".utf8) + [0, 12, 0, 13, 0, 1, 0])
         XCTAssertEqual(wide.colorSpace, .displayP3)
-        let pixel = wide.premultipliedBGRA(width: 1, height: 1, isTurned: false, isCancelled: { false }) { _ in planes(63, 102, 240, width: 2, height: 2, matrix: 6, isFullRange: true) }
-        XCTAssertEqual(pixel.map { [Int($0[2]), Int($0[1]), Int($0[0])] }, [255, 1, 0])
+        func pixel(_ picture: HEIFPicture, _ level: Int, _ blue: Int, _ red: Int) -> [Int]? {
+            picture.premultipliedBGRA(width: 1, height: 1, isTurned: false, isCancelled: { false }) { _ in planes(level, blue, red, width: 2, height: 2, matrix: 6, isFullRange: true) }
+                .map { [Int($0[2]), Int($0[1]), Int($0[0])] }
+        }
+        let standard = try written(Array("nclx".utf8) + [0, 1, 0, 13, 0, 6, 0x80]), narrow = try written(Array("nclx".utf8) + [0, 12, 0, 13, 0, 6, 0x80])
+        XCTAssertEqual(pixel(standard, 180, 100, 170), [239, 160, 130])
+        let matched = try XCTUnwrap(pixel(narrow, 180, 100, 170))
+        XCTAssertTrue(zip(matched, [253, 155, 124]).allSatisfy { abs($0 - $1) <= 1 }, "\(matched)")
+        XCTAssertEqual(pixel(wide, 63, 102, 240), [255, 0, 0])
         XCTAssertEqual(try written(Array("nclx".utf8) + [0, 1, 0, 13, 0, 6, 0x80]).colorSpace, .sRGB)
         XCTAssertEqual(try written(Array("prof".utf8) + [1, 2, 3]).colorSpace, .profile(Data([1, 2, 3])))
+    }
+
+    func testHalvedColourSamplesSitOnTheEvenRowsAndColumns() throws {
+        let picture = try XCTUnwrap(HEIFPicture(HEIFWriter.single(width: 4, height: 4).written()))
+        let planes = HEIFPlanes(width: 4, height: 4, chromaWidth: 2, chromaHeight: 2, luma: [UInt8](repeating: 0, count: 16), blue: [0, 100, 200, 60], red: [0, 0, 0, 0], matrix: 0, isFullRange: true)
+        let drawn = try XCTUnwrap(picture.premultipliedBGRA(width: 4, height: 4, isTurned: false, isCancelled: { false }) { _ in planes })
+        XCTAssertEqual(stride(from: 0, to: 64, by: 4).map { Int(drawn[$0]) }, [0, 50, 100, 100, 100, 90, 80, 80, 200, 130, 60, 60, 200, 130, 60, 60])
     }
 
     func testTheAlphaPictureMultipliesTheColours() throws {

@@ -4,6 +4,8 @@ import ImageDecodeValidation
 
 public struct HEIFTile {
     public let isAV1: Bool
+    public let width: Int
+    public let height: Int
     public let configuration: [UInt8]
     public let data: [UInt8]
 }
@@ -91,7 +93,7 @@ private struct HEIFStrip {
             let coded = layer.pictures[next * layer.columns + column]
             var data: [UInt8] = []
             for extent in coded.data { data += bytes[extent] }
-            guard let planes = decode(HEIFTile(isAV1: layer.codec == .av1, configuration: Array(bytes[coded.configuration]), data: data)),
+            guard let planes = decode(HEIFTile(isAV1: layer.codec == .av1, width: layer.cell.width, height: layer.cell.height, configuration: Array(bytes[coded.configuration]), data: data)),
                   planes.width >= layer.cell.width, planes.height >= layer.cell.height else { return false }
             tiles.append(planes)
             conversions.append(HEIFConversion(matrix: layer.color.matrix.flatMap { $0 == 2 ? nil : $0 } ?? planes.matrix, isFullRange: layer.color.isFullRange ?? planes.isFullRange))
@@ -103,19 +105,18 @@ private struct HEIFStrip {
 
 extension HEIFPlanes {
     fileprivate func chroma(_ plane: [UInt8], _ x: Int, _ y: Int) -> Int {
-        var left = x, right = x, top = y, bottom = y, weight = 4
+        var left = x, right = x, top = y, bottom = y
         if chromaWidth < width {
             left = x / 2
             right = min(chromaWidth - 1, left + (x & 1))
         }
         if chromaHeight < height {
             top = y / 2
-            bottom = min(chromaHeight - 1, max(0, top + (y & 1 == 0 ? -1 : 1)))
-            weight = 3
+            bottom = min(chromaHeight - 1, top + (y & 1))
         }
         let upper = Int(plane[top * chromaWidth + left]) + Int(plane[top * chromaWidth + right])
         let lower = Int(plane[bottom * chromaWidth + left]) + Int(plane[bottom * chromaWidth + right])
-        return (upper * weight + lower * (4 - weight) + 4) >> 3
+        return (upper + lower + 2) >> 2
     }
 }
 
@@ -123,6 +124,14 @@ extension HEIFPicture {
     public var colorSpace: HEIFColorSpace {
         if let profile = colour.color.profile { return .profile(Data(bytes[profile])) }
         return colour.color.primaries == 12 ? .displayP3 : .sRGB
+    }
+
+    private var profile: TIFFProfile? {
+        switch colorSpace {
+        case .sRGB: return nil
+        case .displayP3: return TIFFProfile.displayP3
+        case let .profile(data): return TIFFProfile(ArraySlice(data), levels: 256).flatMap { $0.channels == 3 ? $0 : nil }
+        }
     }
 
     public var decodingBytes: Int {
@@ -135,6 +144,7 @@ extension HEIFPicture {
         var scaler = TIFFScaler(from: (area.width, area.height), to: (targetWidth, targetHeight))
         var picture = HEIFStrip(colour), mask = alpha.map(HEIFStrip.init)
         var row = [UInt8](repeating: 0, count: area.width * 4)
+        let managed = profile
         for line in area.y ..< area.y + area.height {
             if line & 63 == 0, isCancelled() { return nil }
             guard picture.load(line, bytes, isCancelled: isCancelled, decode: decode),
@@ -142,12 +152,16 @@ extension HEIFPicture {
             for index in 0 ..< area.width {
                 let x = area.x + index, column = x / colour.cell.width, localX = x % colour.cell.width, localY = line % colour.cell.height
                 let planes = picture.tiles[column], conversion = picture.conversions[column], luma = Int(planes.luma[localY * planes.width + localX])
-                let color: (red: UInt8, green: UInt8, blue: UInt8)
+                var color: (red: UInt8, green: UInt8, blue: UInt8)
                 if planes.blue.isEmpty {
                     let gray = conversion.gray(luma)
                     color = (gray, gray, gray)
                 } else {
                     color = conversion.color(luma, planes.chroma(planes.blue, localX, localY), planes.chroma(planes.red, localX, localY))
+                }
+                if let managed = managed {
+                    let matched = managed.color(Int(color.red), Int(color.green), Int(color.blue))
+                    color = (matched.x, matched.y, matched.z)
                 }
                 var opacity = 255
                 if let mask = mask {

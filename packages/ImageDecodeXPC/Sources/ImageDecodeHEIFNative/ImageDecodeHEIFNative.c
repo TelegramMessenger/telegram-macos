@@ -1,0 +1,130 @@
+#include "ImageDecodeHEIFNative.h"
+
+#include <libavcodec/avcodec.h>
+#include <libavutil/common.h>
+#include <libavutil/log.h>
+#include <libavutil/mem.h>
+#include <libavutil/pixdesc.h>
+#include <limits.h>
+#include <string.h>
+
+struct ImageDecodeHEIFDecoder {
+    AVCodecContext *context;
+    AVPacket *packet;
+    AVFrame *frame;
+};
+
+void image_decode_heif_close(ImageDecodeHEIFDecoder *decoder) {
+    if (!decoder) {
+        return;
+    }
+    av_frame_free(&decoder->frame);
+    av_packet_free(&decoder->packet);
+    avcodec_free_context(&decoder->context);
+    av_free(decoder);
+}
+
+ImageDecodeHEIFDecoder *image_decode_heif_open(bool av1, const uint8_t *configuration, size_t configurationSize, int64_t maximumPixels) {
+    av_log_set_level(AV_LOG_QUIET);
+    const AVCodec *codec = avcodec_find_decoder_by_name(av1 ? "libdav1d" : "hevc");
+    if (!codec || configurationSize == 0 || configurationSize > 1 << 16) {
+        return NULL;
+    }
+    ImageDecodeHEIFDecoder *decoder = av_mallocz(sizeof(*decoder));
+    if (!decoder) {
+        return NULL;
+    }
+    decoder->context = avcodec_alloc_context3(codec);
+    decoder->packet = av_packet_alloc();
+    decoder->frame = av_frame_alloc();
+    if (decoder->context && decoder->packet && decoder->frame) {
+        decoder->context->extradata = av_mallocz(configurationSize + AV_INPUT_BUFFER_PADDING_SIZE);
+        if (decoder->context->extradata) {
+            memcpy(decoder->context->extradata, configuration, configurationSize);
+            decoder->context->extradata_size = (int)configurationSize;
+            decoder->context->thread_count = 1;
+            decoder->context->max_pixels = maximumPixels;
+            decoder->context->err_recognition = AV_EF_CRCCHECK | AV_EF_BITSTREAM | AV_EF_BUFFER | AV_EF_EXPLODE;
+            if (avcodec_open2(decoder->context, codec, NULL) >= 0) {
+                return decoder;
+            }
+        }
+    }
+    image_decode_heif_close(decoder);
+    return NULL;
+}
+
+static bool describe(const AVFrame *frame, ImageDecodeHEIFPicture *picture) {
+    const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(frame->format);
+    const uint64_t refused = AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_FLOAT;
+    if (!format || (format->flags & refused) || frame->width <= 0 || frame->height <= 0 || format->comp[0].depth < 8 || format->comp[0].depth > 12) {
+        return false;
+    }
+    const bool gray = format->nb_components < 3;
+    if (!gray && !(format->flags & AV_PIX_FMT_FLAG_PLANAR)) {
+        return false;
+    }
+    picture->width = frame->width;
+    picture->height = frame->height;
+    picture->chromaWidth = gray ? 0 : AV_CEIL_RSHIFT(frame->width, format->log2_chroma_w);
+    picture->chromaHeight = gray ? 0 : AV_CEIL_RSHIFT(frame->height, format->log2_chroma_h);
+    const bool direct = (format->flags & AV_PIX_FMT_FLAG_RGB) != 0;
+    picture->matrix = direct ? AVCOL_SPC_RGB : frame->colorspace;
+    picture->fullRange = direct || frame->color_range == AVCOL_RANGE_JPEG;
+    return true;
+}
+
+bool image_decode_heif_decode(ImageDecodeHEIFDecoder *decoder, const uint8_t *data, size_t size, ImageDecodeHEIFPicture *picture) {
+    if (!size || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE) {
+        return false;
+    }
+    av_frame_unref(decoder->frame);
+    avcodec_flush_buffers(decoder->context);
+    if (av_new_packet(decoder->packet, (int)size) < 0) {
+        return false;
+    }
+    memcpy(decoder->packet->data, data, size);
+    const int sent = avcodec_send_packet(decoder->context, decoder->packet);
+    av_packet_unref(decoder->packet);
+    if (sent < 0 || avcodec_send_packet(decoder->context, NULL) < 0 || avcodec_receive_frame(decoder->context, decoder->frame) < 0) {
+        return false;
+    }
+    return describe(decoder->frame, picture);
+}
+
+static bool copyPlane(const AVFrame *frame, int plane, int width, int height, int depth, uint8_t *destination, size_t size) {
+    if (size != (size_t)width * (size_t)height || !frame->data[plane]) {
+        return false;
+    }
+    for (int y = 0; y < height; y++) {
+        const uint8_t *line = frame->data[plane] + (ptrdiff_t)y * frame->linesize[plane];
+        uint8_t *output = destination + (size_t)y * (size_t)width;
+        if (depth == 8) {
+            memcpy(output, line, width);
+            continue;
+        }
+        for (int x = 0; x < width; x++) {
+            uint16_t value;
+            memcpy(&value, line + 2 * x, 2);
+            const int rounded = (value + (1 << (depth - 9))) >> (depth - 8);
+            output[x] = rounded > 255 ? 255 : rounded;
+        }
+    }
+    return true;
+}
+
+bool image_decode_heif_copy(const ImageDecodeHEIFDecoder *decoder, uint8_t *luma, size_t lumaSize, uint8_t *blue, size_t blueSize, uint8_t *red, size_t redSize) {
+    ImageDecodeHEIFPicture picture;
+    if (!describe(decoder->frame, &picture)) {
+        return false;
+    }
+    const int depth = av_pix_fmt_desc_get(decoder->frame->format)->comp[0].depth;
+    if (!copyPlane(decoder->frame, 0, picture.width, picture.height, depth, luma, lumaSize)) {
+        return false;
+    }
+    if (!picture.chromaWidth) {
+        return blueSize == 0 && redSize == 0;
+    }
+    return copyPlane(decoder->frame, 1, picture.chromaWidth, picture.chromaHeight, depth, blue, blueSize)
+        && copyPlane(decoder->frame, 2, picture.chromaWidth, picture.chromaHeight, depth, red, redSize);
+}

@@ -1,6 +1,9 @@
 import Foundation
 import ImageDecodeCore
 import ImageDecodeHEIF
+#if canImport(ImageDecodeHEIFTiles)
+import ImageDecodeHEIFTiles
+#endif
 import ImageDecodeTIFF
 import ImageDecodeTransport
 import PlatformServices
@@ -49,7 +52,7 @@ enum PortableImageDecodeService {
                 return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
             }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
-            if request.options.format == .automatic, HEIFPicture.hasHeader(request.source) { return try heif(request, workingSet: workingSet) }
+            if request.options.format == .automatic, HEIFPicture.hasHeader(request.source) { return try heif(request, workingSet: workingSet, isCancelled: isCancelled) }
             return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
         case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
@@ -164,14 +167,33 @@ enum PortableImageDecodeService {
         return reply
     }
 
-    private static func heif(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+    private static func heif(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         let options = request.options
-        guard options.probeOnly, options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
+        guard options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
         try workingSet.reserve(request.source.count)
         guard let picture = HEIFPicture([UInt8](request.source)),
               !ImageDecodeImageIOPolicy.formatsRestricted || ImageDecodeImageIOPolicy.allowedTypes.contains(picture.type),
-              ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) != nil else { return nil }
-        return described(picture.type, width: picture.width, height: picture.height, orientation: picture.orientation)
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(picture.type, width: picture.width, height: picture.height, orientation: picture.orientation)
+        if options.probeOnly { return reply }
+        #if canImport(ImageDecodeHEIFTiles)
+        let ratio = min(1, Double(maximum) / Double(max(picture.width, picture.height)))
+        let width = max(1, Int(Double(picture.width) * ratio)), height = max(1, Int(Double(picture.height) * ratio))
+        let isThumbnail = options.thumbnail || max(picture.width, picture.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: picture.width, height: picture.height)
+        let isTurned = isThumbnail && options.transform && picture.orientation > 1
+        try workingSet.reserve(picture.decodingBytes + width * height * (isTurned ? 16 : 12))
+        let tiles = HEIFTileDecoder()
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, decode: tiles.decode) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
+        reply.rowBytes = reply.pixelWidth * 4
+        reply.pixels = Data(pixels)
+        reply.opaque = !picture.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+        #else
+        return nil
+        #endif
     }
 
     private static func outline(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
