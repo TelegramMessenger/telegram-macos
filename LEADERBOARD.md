@@ -124,11 +124,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 85 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 357 | Core | 10 | 2 | 3 |
 | 86 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 87 | [@expl9dE](https://github.com/expl9dE) | 310 | Core | 21 | 0 | 3 |
-| 88 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
-| 89 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
-| 90 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 91 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 92 | [@howdeploy](https://github.com/howdeploy) | 282 | Regular | 8 | 2 | – |
+| 88 | [@howdeploy](https://github.com/howdeploy) | 307 | Core | 9 | 2 | – |
+| 89 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
+| 90 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
+| 91 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
+| 92 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 93 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 258 | Regular | 10 | 2 | – |
 | 95 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
