@@ -120,7 +120,10 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
             switch kind {
             case .cut where isEditable && selects: name = "cut:"
             case .copy where selects: name = "copy:"
-            case .paste where isEditable && (Platform.current.pasteboard.string(forType: .string) != nil || Platform.current.pasteboard.canReadImage): name = "paste:"
+            case .paste where isEditable:
+                let board = Platform.current.pasteboard
+                guard board.hasString || host.acceptsPastedImages && (board.canReadImage || board.availableType(from: [.fileURL]) != nil) else { return nil }
+                name = "paste:"
             case .selectAll where !editor.string.isEmpty: name = "selectAll:"
             default: return nil
             }

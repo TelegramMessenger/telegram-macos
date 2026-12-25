@@ -135,6 +135,60 @@ final class PortableDeliveryTests: XCTestCase {
         XCTAssertEqual(input.keys, [returnKey])
     }
 
+    func testPasteMenuAndFocusedCommandOfferFilesToTheEditor() throws {
+        final class Host: PlatformTextEditorHost {
+            var acceptsPastedImages = true
+            var paste: PlatformTextCommand?
+            var files = [[URL]]()
+            func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+                paste = commands.first { $0.kind == .paste }
+                return true
+            }
+            func pasteSelection(native: () -> Void) {
+                let urls = Platform.current.pasteboard.pasteboardItems.compactMap(\.fileURL)
+                if acceptsPastedImages, !urls.isEmpty { files.append(urls) } else { native() }
+            }
+        }
+        let services = Platform.current, board = MemoryPasteboard()
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(services) }
+        let host = Host(), window = makeWindow()
+        defer { window.close() }
+        let editor = PortableTextEditor(size: window.root.bounds.size, attributes: [:], rules: host)
+        editor.host = host
+        editor.view.frame = window.root.bounds
+        window.root.addSubview(editor.view)
+        func pasteCommand() -> PlatformTextCommand? {
+            host.paste = nil
+            _ = window.send(Event(.secondaryDown, in: window))
+            return host.paste
+        }
+        let files = ["a.txt", "b.txt"].map { FileManager.default.temporaryDirectory.appendingPathComponent($0) }
+        XCTAssertTrue(board.writeFileURLs(files))
+        let paste = pasteCommand()
+        XCTAssertNotNil(paste)
+        paste?.perform()
+        let input = try XCTUnwrap(window.focusedTextInput?.documentTextInput)
+        XCTAssertTrue(input.performCommand("paste:"))
+        XCTAssertEqual(host.files, [files, files])
+        XCTAssertEqual(editor.string, "")
+        host.acceptsPastedImages = false
+        XCTAssertNil(pasteCommand())
+        board.clearContents()
+        board.setData(Data([1]), forType: .png)
+        XCTAssertNil(pasteCommand())
+        host.acceptsPastedImages = true
+        XCTAssertNotNil(pasteCommand())
+        host.acceptsPastedImages = false
+        board.setString("plain", forType: .string)
+        try XCTUnwrap(pasteCommand()).perform()
+        XCTAssertEqual(editor.string, "plain")
+        editor.isEditable = false
+        XCTAssertNil(pasteCommand())
+        _ = input.performCommand("paste:")
+        XCTAssertEqual(editor.string, "plain")
+    }
+
     func testCopyTakesTheSelectionThatHasTheFocus() throws {
         let window = makeWindow(), view = try makeView(in: window.root), input = TextInput(), board = Platform.current.pasteboard
         view.documentTextInput = input
