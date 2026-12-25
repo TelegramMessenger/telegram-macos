@@ -1,9 +1,12 @@
+#if canImport(AppKit)
 import AppKit
+import LoomAppKit
+#endif
 import OnDeviceSpeech
 import ColorPalette
 import InAppSettings
 import InputDataUI
-import LoomAppKit; import Colors
+import Colors
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -17,17 +20,21 @@ import XCTest
 
 final class GroupCallCompactionTests: XCTestCase {
     private static let setupOnce: Void = {
+#if canImport(AppKit)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
+#endif
         System.updateScaleFactor(2)
-        let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
-        let img = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
+        let pixel = LoomRaster.image(in: CGRect(x: 0, y: 0, width: 4, height: 4), scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
+        let img = LoomImage(pixel, size: CGSize(width: 4, height: 4))
+#if canImport(AppKit)
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
             let named = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
             named.setName(name)
         }
+#endif
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(img) },
+            image: { _ in img },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

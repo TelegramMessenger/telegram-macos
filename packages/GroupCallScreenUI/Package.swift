@@ -102,5 +102,8 @@ if portableOnly {
                 return true
             } + ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
         }
+        for target in package.targets where target.name == "GroupCallScreenUITests" {
+            target.exclude = ["GroupVideoCoverageTests.swift", "PushToTalk"]
+        }
     }
 }

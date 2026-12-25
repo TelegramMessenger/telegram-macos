@@ -1,10 +1,13 @@
+#if canImport(AppKit)
 import AppKit
+import LoomAppKit
+#endif
 import ColorPalette
 import FeatureNavigation
 import Foundation
 import Postbox
 import RepliesPeerIds
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import TelegramCore
 import TelegramIconsTheme
 import TelegramTheme
@@ -15,11 +18,13 @@ import XCTest
 
 enum GroupCallInvitationScenarios {
     static let installTheme: Void = {
+#if canImport(AppKit)
         _ = NSApplication.shared
-        let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
-        let image = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
+#endif
+        let pixel = LoomRaster.image(in: CGRect(x: 0, y: 0, width: 4, height: 4), scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
+        let image = LoomImage(pixel, size: CGSize(width: 4, height: 4))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(image) },
+            image: { _ in image },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
