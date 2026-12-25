@@ -465,7 +465,14 @@ final class DocumentProcessTests: XCTestCase {
         try source.write(to: file)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try source.write(to: folder.appendingPathComponent("TXT.rtf"))
-        for url in [file, folder] {
+        let flat = scratch.appendingPathComponent("flat.rtfd")
+        var data = Data("rtfd".utf8)
+        data.append(contentsOf: [0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0])
+        data.append(contentsOf: "TXT.rtf".utf8)
+        data.append(contentsOf: [UInt8(source.count + 8), 0, 0, 0, 1, 0, 0, 0, UInt8(source.count), 0, 0, 0])
+        data.append(source)
+        try data.write(to: flat)
+        for url in [file, folder, flat] {
             var shown: DocumentAttributedText?
             let preview: (data: Data, ext: String)? = answer { done in
                 DocumentFilePreview.prepareDocument(at: url, client: client, pdf: { content in
@@ -944,6 +951,20 @@ final class DocumentProcessTests: XCTestCase {
         let recovered = try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(DocumentFaviconInput(data: split, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true))))).get()
         XCTAssertNotNil(DocumentWire.decode(DocumentImagePreview.self, data: recovered))
         XCTAssertEqual(running(.documentFast).count, 1)
+    }
+
+    func testMalformedFlatRTFDIsRejectedWithoutReplacingTheHelper() throws {
+        let request = DocumentRequest(.text(.sanitizedRTFD, nil), data: Data("rtfd".utf8))
+        for helper in IsolatedHelper.documentHelpers {
+            let service = service(helper)
+            XCTAssertEqual(try outcome(service, request), .failure(.rejected(.malformedInput)))
+            let processes = running(helper)
+            XCTAssertEqual(processes.count, 1)
+            let next = client(service)
+            XCTAssertNotNil(html(next, "<p>next</p>"))
+            XCTAssertEqual(running(helper), processes)
+        }
+        XCTAssertNil(poison)
     }
 
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
