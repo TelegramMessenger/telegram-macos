@@ -9,7 +9,10 @@ public struct AppAction<Input, Output> {
 }
 
 public enum AppActions {
+    public static var missing: (String) -> Void = { _ in }
     private static var handlers: [String: Any] = [:]
+
+    public static var names: [String] { handlers.keys.sorted() }
 
     public static func register<Input, Output>(_ action: AppAction<Input, Output>, _ handler: @escaping (any AccountContextProtocol, Input) -> Output) {
         assert(Thread.isMainThread)
@@ -26,7 +29,11 @@ public enum AppActions {
 
     @discardableResult
     public static func perform<Input, Output>(_ action: AppAction<Input, Output>, _ context: any AccountContextProtocol, _ input: Input) -> Output? {
-        (handlers[action.name] as? (any AccountContextProtocol, Input) -> Output)?(context, input)
+        guard let handler = handlers[action.name] as? (any AccountContextProtocol, Input) -> Output else {
+            missing(action.name)
+            return nil
+        }
+        return handler(context, input)
     }
 
     @discardableResult

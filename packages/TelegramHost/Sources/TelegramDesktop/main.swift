@@ -32,6 +32,7 @@ let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .user
 let folder = take("--root").map { URL(fileURLWithPath: $0) } ?? home
 let screen = take("--open")
 let sample = take("--sample")
+let pages = take("--pages")
 let peer = take("--peer").flatMap(Int.init)
 let production = takeFlag("--production")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
@@ -49,6 +50,9 @@ do {
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
+        #if DEBUG
+        try pages.map { try start.openEveryPage(of: URL(fileURLWithPath: $0)) }
+        #endif
     } else if let screen {
         guard start.open(screen) else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "\(screen) can't be opened"]) }
     } else {
