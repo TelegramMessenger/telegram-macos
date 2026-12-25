@@ -628,9 +628,14 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func reconcile(_ decision: Decision) {
-        guard glide == nil, tracking == nil, decision.mode.tracking == nil, decision.mode.navigating == nil, engine.rowCount > 0 else { return }
+        guard tracking == nil, decision.mode.tracking == nil, engine.rowCount > 0 else { return }
         guard case .none = decision.navigation else { return }
-        guard let offsets = loomOffsets(), abs(offsets.model - decision.offsetPx) > 1 else { return }
+        if let glide {
+            guard model.surface?.surfaceKeepsGliding == false else { return }
+            startGlide(id: glide.id, target: decision.offsetPx, duration: max(0, glide.duration - (PlatformClock.now - glide.startedAt)), timing: .easeOut)
+            return
+        }
+        guard decision.mode.navigating == nil, let offsets = loomOffsets(), abs(offsets.model - decision.offsetPx) > 1 else { return }
         model.moveEngineOffset(decision, animated: false)
     }
 

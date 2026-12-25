@@ -60,6 +60,7 @@ public protocol ChatLoomHistorySurface: AnyObject {
     func surfaceReload(items: [HostedRowItem])
     var surfaceAppliesScrollUpdates: Bool { get }
     var surfaceSyncsWidthLayout: Bool { get }
+    var surfaceKeepsGliding: Bool { get }
     var surfaceLayoutGeneration: Int? { get }
     func surfaceScrollsHorizontally(atWindowPoint windowPoint: NSPoint) -> Bool
     func surfaceHistoryDetached()
@@ -73,6 +74,7 @@ public protocol ChatLoomHistorySurface: AnyObject {
 public extension ChatLoomHistorySurface {
     var surfaceAppliesScrollUpdates: Bool { false }
     var surfaceSyncsWidthLayout: Bool { false }
+    var surfaceKeepsGliding: Bool { true }
     func surfaceDidEndLiveResize() {}
     func surfaceFreezeScroll() {}
     var surfaceLayoutGeneration: Int? { nil }
