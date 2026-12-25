@@ -70,6 +70,17 @@ final class PlatformMemoryPressureTests: XCTestCase {
         XCTAssertEqual(reported(), [.critical])
     }
 
+    func testReleasingTheMemoryHandlerCanCancelTheSameObserver() {
+        let stopped = expectation(description: "Stopped observing memory")
+        weak var observation: PlatformMemoryShortages?
+        let observer = PlatformMemoryShortages(queue: queue) { [token = PlatformBlockObservation { observation?.cancel() }] _ in
+            token.cancel()
+        }
+        observation = observer
+        queue.async { observer.cancel(); stopped.fulfill() }
+        wait(for: [stopped], timeout: 3)
+    }
+
     func testACancelledObserverIsNotCalledForAnEventOnItsWay() {
         queue.suspend()
         shortages.report(.critical)

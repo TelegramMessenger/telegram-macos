@@ -76,6 +76,29 @@ final class DesktopFilePanelsTests: XCTestCase {
         XCTAssertEqual(cancelled, 1)
     }
 
+    func testReleasingADialogCanCancelItsPanel() {
+        for replace in [false, true] {
+            let done = expectation(description: "Dialog finished")
+            let panel = DesktopFilePanel<String> { _, result in
+                XCTAssertEqual(describe(result), replace ? "cancelled" : "chosen")
+                done.fulfill()
+            }
+            weak var owner = panel
+            panel.setCancelHandler { [session = PlatformBlockObservation { owner?.cancel() }] in
+                XCTFail("The retired handler ran")
+                session.cancel()
+            }
+            DispatchQueue.global().async {
+                if replace {
+                    panel.setCancelHandler {}
+                } else {
+                    panel.complete(.chosen("chosen"))
+                }
+            }
+            wait(for: [done], timeout: 3)
+        }
+    }
+
     func testCancelRacingCompletionCompletesExactlyOnce() {
         for _ in 0..<500 {
             let registry = makeRegistry()

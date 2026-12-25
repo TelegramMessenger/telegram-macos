@@ -72,6 +72,23 @@ final class ArchiverContextTests: XCTestCase {
         XCTAssertEqual(finish(source), .fail(.zipFail))
     }
 
+    #if !os(Windows)
+    func testAFolderThatCannotBeListedEndsWithAFailureAndCanBeSentLater() throws {
+        try XCTSkipIf(geteuid() == 0, "root reads every folder")
+        let manager = FileManager.default, picked = root.appendingPathComponent("picked"), closed = picked.appendingPathComponent("closed")
+        try manager.createDirectory(at: closed, withIntermediateDirectories: true)
+        try Data([1]).write(to: picked.appendingPathComponent("file"))
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: closed.path) }
+        let source = ArchiveSource.resource(LocalFileArchiveMediaResource(randomId: 6, path: picked.path))
+        XCTAssertEqual(finish(source), .fail(.zipFail))
+        context.remove(source)
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: closed.path)
+        guard case let .done(url)? = finish(source) else { return XCTFail("the archive did not finish") }
+        try? manager.removeItem(at: url)
+    }
+    #endif
+
     func testARemoveWithoutARunDoesNotCancelTheNextRun() throws {
         let source = try source(2)
         context.remove(source)

@@ -12,6 +12,9 @@ import TelegramUtils
 import LoomCore
 import LoomUI
 
+extension AIAssistantConversation: AssistantListedChat {}
+extension LocalAgentGroup: AssistantListedGroup {}
+
 public final class AIAssistantChats {
     private static var instances: [AccountRecordId: AIAssistantChats] = [:]
 
@@ -35,8 +38,7 @@ public final class AIAssistantChats {
 
     public static func activateNotification(account: Int64, conversation: Int32) -> Bool {
         guard let chats = existing(AccountRecordId(rawValue: account)) else { return false }
-        chats.launch.markSettled()
-        chats.show(chats.contents(conversation))
+        chats.open(conversation)
         return true
     }
 
@@ -75,6 +77,16 @@ public final class AIAssistantChats {
     public static func taskProgress(_ params: [String: Any], account: AccountRecordId, conversation: Int32) {
         assert(Thread.isMainThread)
         existing(account)?.taskProgress(params, conversation: conversation)
+    }
+
+    public static func receiver(of chatKey: String?, isProgress: Bool = false) -> Int32? {
+        assert(Thread.isMainThread)
+        guard let chatKey, let key = AIAssistantConversation.parse(chatKey: chatKey) else { return AIAssistantConversation.mainId }
+        guard let chats = instances.values.first(where: { $0.context.peerId.toInt64() == key.account }) else {
+            guard AIAssistantConversation.isTemporary(chatKey: chatKey) else { return key.conversation }
+            return isProgress ? nil : AIAssistantConversation.mainId
+        }
+        return chats.list.receiver(of: chatKey, account: key.account, isProgress: isProgress)
     }
 
     static func directory(_ basePath: String) -> URL {
@@ -121,6 +133,7 @@ public final class AIAssistantChats {
         AIDuckRig.reducesMotion = { Platform.current.accessibility.reduceMotion }
         self.context = context
         self.store = AIAssistantConversations(directory: AIAssistantChats.directory(context.account.basePath))
+        self.groupList = AssistantGroupList(removals: Set(UserDefaults.standard.array(forKey: AIAssistantChats.groupRemovalsKey(context)) as? [Int] ?? []))
         AIAssistantMediaCache.removeLeftoverCopies(directory: AIAssistantChats.directory(context.account.basePath), mediaBox: context.account.postbox.mediaBox)
         storageObserver = NotificationCenter.default.addObserver(forName: LocalAgentPasscodeGate.didChange, object: nil, queue: .main) { [weak self] _ in
             guard let self, !LocalAgentPasscodeGate.shared.isLocked, self.store.reloadIfUnavailable() else { return }
@@ -134,6 +147,7 @@ public final class AIAssistantChats {
         loadGroups()
         loadHooks()
         connectionDisposable.set((AIAssistantService.shared.connection |> map { $0.isOnline } |> distinctUntilChanged |> filter { $0 } |> deliverOnMainQueue).start(next: { [weak self] _ in
+            self?.groupList.connected()
             self?.loadGroups()
             self?.loadHooks()
         }))
@@ -265,7 +279,7 @@ public final class AIAssistantChats {
         guard !launch.settled else { return }
         let showing = loadedContents.all.contains { $0.viewers > 0 }
         guard launch.settle(current: store.current, showing: showing) else { return }
-        store.select(freshChat(project: nil))
+        selectFreshChat()
         changed()
     }
 
@@ -299,19 +313,50 @@ public final class AIAssistantChats {
         instances.values.forEach { $0.releaseIdle(force: true) }
     }
 
-    private func removeConversation(_ id: Int32, conversation: AIAssistantConversation?, stopIfAnswering: Bool = false) {
+    private var list: AssistantChatList<AIAssistantConversation> {
+        AssistantChatList(store.conversations, current: store.current, places: { self.places(of: $0) }, isBlank: { self.isBlank($0) }, isEmpty: { self.isEmpty($0) })
+    }
+
+    private func places(of id: Int32) -> Set<AssistantPlace> {
+        guard let contents = loadedContents.peek(id) else { return [] }
+        let belongsToPanel = contents.floatingWindow != nil && contents.floatingWindow !== contents.editorWindow
+        return AssistantPlace.places(of: id, viewers: contents.viewers - contents.parkedViewers, isInEditor: contents.isInEditor, isInPanel: floating?.isShowing(contents) == true, belongsToPanel: belongsToPanel)
+    }
+
+    @discardableResult
+    private func apply(_ edits: [AssistantChatEdit]) -> Int32? {
+        var opened: Int32?
+        for edit in edits {
+            switch edit {
+            case let .remove(id):
+                removeConversation(id)
+            case let .startOver(id):
+                if !isEmpty(id) { contents(id).clearHistory() }
+                if AIAssistantEmbeddedChat.forget(id, account: context.account.id.int64) { resetTitle(id) }
+                opened = id
+                if edits.count > 1 { changed() }
+            case let .create(project):
+                guard store.nextFreeId != nil else { return nil }
+                opened = store.create(project: project).id
+                changed()
+            }
+        }
+        return opened
+    }
+
+    private func removeConversation(_ id: Int32) {
+        let conversation = store.conversation(id)
         if let removed = loadedContents.remove(id) {
-            if stopIfAnswering, removed.isAnswering { removed.stopAnswering() }
+            if conversation?.isTemporary == true, removed.isAnswering { removed.stopAnswering() }
             removed.removeAllFiles()
         } else if let conversation, !conversation.isMain {
             AIAssistantChats.resetHarness(chatKey: conversation.chatKey(account: context.peerId.toInt64()), agent: conversation.agent, group: conversation.group)
         }
         forgetStored(id)
         store.delete(id)
-    }
-
-    private func discard(_ conversation: AIAssistantConversation) {
-        removeConversation(conversation.id, conversation: conversation)
+        if tabPick == id { tabPick = nil }
+        floating?.forget(id)
+        AIAssistantEmbeddedChat.forget(id, account: context.account.id.int64)
     }
 
     public func confirm(_ confirmation: LocalAgentConfirmation, mainChat: () -> AIAssistantChatContents? = { nil }, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) -> Bool {
@@ -429,6 +474,7 @@ public final class AIAssistantChats {
         if params["progress"] == nil { tasksPipe.putNext(()) }
     }
 
+    func has(_ contents: AIAssistantChatContents) -> Bool { loadedContents.peek(contents.conversationId) === contents }
     func isBusy(_ id: Int32) -> Bool { loadedContents.peek(id)?.isBusy ?? false }
     func isUsingTools(ids: Set<Int32>) -> Bool { ids.contains { loadedContents.peek($0)?.isUsingTools ?? false } }
 
@@ -436,8 +482,8 @@ public final class AIAssistantChats {
         (ids.contains { loadedContents.peek($0)?.isBusy ?? false }, ids.reduce(0) { $0 + (store.conversation($1)?.unread ?? 0) })
     }
 
-    func changed() {
-        discardLeftTemporaryChats()
+    func changed(leaving place: AssistantPlace? = nil) {
+        apply(list.leftTemporary(in: place))
         changesPipe.putNext(())
         publishAgents()
         publishGroups()
@@ -498,7 +544,7 @@ public final class AIAssistantChats {
 
     public func open(_ id: Int32, animated: Bool = true) {
         select(id)
-        changed()
+        changed(leaving: .window)
         show(contents(id), animated: animated)
     }
 
@@ -519,133 +565,94 @@ public final class AIAssistantChats {
             pruneAfterProbe = true
             return false
         }
-        let empty = store.conversations.filter { $0.isDisposable && $0.id != store.current && isBlank($0.id) }.sorted { $0.updated > $1.updated }
-        var keep = Set<String>()
-        var pruned = false
-        for conversation in empty {
-            let project = conversation.project ?? ""
-            if keep.contains(project) {
-                discard(conversation)
-                pruned = true
-            } else if store.conversation(store.current).map({ isEmpty($0.id) && $0.isDisposable && ($0.project ?? "") == project }) == true {
-                discard(conversation)
-                pruned = true
-            } else {
-                keep.insert(project)
-            }
-        }
-        return pruned
+        let spare = list.spare()
+        apply(spare)
+        return !spare.isEmpty
     }
 
     public func newChat(project: String? = nil) {
         guard checkStorage() else { return }
-        open(freshChat(project: project))
+        let fresh = freshChat(project: project, in: .window)
+        if fresh == nil { storeFull() }
+        open(fresh ?? store.current)
     }
 
     public func newTemporaryChat() {
         guard checkStorage() else { return }
-        guard let id = makeTemporaryChat() else {
+        guard let id = makeTemporaryChat(in: .window) else {
             storeFull()
             return
         }
         open(id)
     }
 
-    func makeTemporaryChat() -> Int32? {
-        discardTemporaryChats(keeping: [])
+    func makeTemporaryChat(in place: AssistantPlace) -> Int32? {
+        apply(list.leftTemporary(in: place, replacesCurrent: true))
         return store.createTemporary()?.id
     }
 
     func leaveTemporaryChat(_ id: Int32) {
-        guard store.conversation(id)?.isTemporary == true else { return }
-        if store.current == id { store.select(freshChat(project: nil)) }
+        guard store.conversation(id)?.isTemporary == true, places(of: id).isEmpty else { return }
+        if store.current == id { selectFreshChat() }
         changed()
     }
 
-    private func discardLeftTemporaryChats() {
-        let shown = Set(store.temporary.filter { conversation in
-            conversation.id == store.current || loadedContents.peek(conversation.id).map { floating?.isShowing($0) == true } == true
-        }.map(\.id))
-        discardTemporaryChats(keeping: shown)
+    private func selectFreshChat() {
+        store.select(freshChat(project: nil, in: nil) ?? fallbackChat)
     }
 
-    private func discardTemporaryChats(keeping: Set<Int32>) {
-        for conversation in store.temporary where !keeping.contains(conversation.id) {
-            removeConversation(conversation.id, conversation: conversation, stopIfAnswering: true)
-        }
-    }
+    var fallbackChat: Int32 { store.isStorageAvailable ? AIAssistantConversation.mainId : store.current }
 
-    func freshChat(project: String?) -> Int32 {
+    func freshChat(project: String?, in place: AssistantPlace?, shared: Bool = true) -> Int32? {
         launch.markSettled()
-        guard store.isStorageAvailable else { return store.current }
-        let empty = store.conversations.filter { $0.isDisposable && isBlank($0.id) }.sorted { $0.updated > $1.updated }
-        let reuse = empty.first(where: { $0.project == project })
-        for extra in empty where extra.id != reuse?.id { discard(extra) }
-        if let reuse {
-            if !isEmpty(reuse.id) { contents(reuse.id).clearHistory() }
-            return reuse.id
-        }
-        let conversation = store.create(project: project)
-        changed()
-        return conversation.id
+        guard store.isStorageAvailable else { return nil }
+        return apply(list.fresh(project: project, in: place, shared: shared))
     }
 
-    var floating: (isShowing: (AIAssistantChatContents) -> Bool, show: (Int32?) -> Void, toggle: () -> Void, menu: () -> (data: Value, peers: [Int64], pick: (Value) -> Void)?, isAuto: () -> Bool)?
+    var floating: (isShowing: (AIAssistantChatContents) -> Bool, show: (Int32?) -> Void, forget: (Int32) -> Void, toggle: () -> Void, menu: () -> (data: Value, peers: [Int64], pick: (Value) -> Void)?, isAuto: () -> Bool)?
 
     private func headerOffersNewChat(_ contents: AIAssistantChatContents) -> Bool {
+        if contents.embeddedNewChat != nil { return false }
         if contents.floatingWindow != nil || floating?.isShowing(contents) == true, floating?.menu != nil { return true }
         return contents.switchHint == nil
     }
 
     func headerMenuItems(for contents: AIAssistantChatContents) -> [ContextMenuItem] {
-        if let newChat = contents.embeddedNewChat {
-            var items: [ContextMenuItem] = [ContextMenuItem(L.aiAssistant.chatsNewChat, handler: newChat, itemImage: "menu_edit")]
-            if !contents.isEmpty || contents.holdsCopyKeptAside {
-                items.append(contentsOf: [ContextMenuItem.separator(), clearChatItem(contents)])
-            }
-            return items
-        }
         let conversation = store.conversation(contents.conversationId)
-        var items: [ContextMenuItem] = []
-        if !headerOffersNewChat(contents), conversation.map({ $0.isMain || $0.isDisposable || $0.isTemporary }) ?? true {
-            items.append(ContextMenuItem(L.aiAssistant.chatsNewChat, handler: { [weak self] in
-                guard let self else { return }
-                if let floating = self.floating, floating.isShowing(contents) {
-                    let id = self.freshChat(project: conversation?.project)
-                    self.select(id)
-                    self.changed()
-                    floating.show(id)
-                } else {
-                    self.newChat(project: conversation?.project)
-                }
-            }, itemImage: "menu_edit"))
+        let menu = AssistantChatMenu(isEmbedded: contents.isInEditor, hasNewChatButton: headerOffersNewChat(contents), hasRecoverableRequest: contents.hasRecoverableRequest, hasSomethingToClear: !contents.isEmpty || contents.holdsCopyKeptAside)
+        return menu.entries(for: conversation).flatMap { entry -> [ContextMenuItem] in
+            switch entry {
+            case .newChat: return [ContextMenuItem(L.aiAssistant.chatsNewChat, handler: { [weak self] in self?.newChat(from: contents, project: conversation?.project) }, itemImage: "menu_edit")]
+            case .newTemporaryChat: return [ContextMenuItem(AIAssistantChats.newTemporaryChatTitle, handler: { [weak self] in self?.newTemporaryChat(from: contents) }, itemImage: "menu_secret_chat")]
+            case .shortcuts: return shortcuts.menuItems(contents)
+            case .recoverRequest: return [ContextMenuItem(L.aiAssistant.chatsRecoverSavedRequest, handler: { [weak contents] in contents?.recoverSavedRequest() }, itemImage: "menu_edit")]
+            case .clearChat: return [clearChatItem(contents)]
+            case .separator: return [ContextMenuItem.separator()]
+            }
         }
-        if conversation.map({ $0.isMain || $0.isDisposable }) ?? true {
-            items.append(ContextMenuItem(AIAssistantChats.newTemporaryChatTitle, handler: { [weak self] in
-                guard let self else { return }
-                if let floating = self.floating, floating.isShowing(contents) {
-                    guard let id = self.makeTemporaryChat() else {
-                        self.storeFull()
-                        return
-                    }
-                    self.changed()
-                    floating.show(id)
-                } else {
-                    self.newTemporaryChat()
-                }
-            }, itemImage: "menu_secret_chat"))
+    }
+
+    private func newChat(from contents: AIAssistantChatContents, project: String?) {
+        if contents.isInEditor, let newChat = contents.embeddedNewChat { return newChat() }
+        guard let floating, floating.isShowing(contents) else { return newChat(project: project) }
+        guard let id = freshChat(project: project, in: .panel) else { return storeFull() }
+        select(id)
+        changed()
+        floating.show(id)
+    }
+
+    func leaveEditor(in window: AssistantWindow) {
+        for contents in loadedContents.all where contents.editorWindow === window {
+            contents.editorWindow = nil
+            if contents.floatingWindow === window { contents.floatingWindow = nil }
         }
-        if !items.isEmpty { items.append(ContextMenuItem.separator()) }
-        items.append(contentsOf: shortcuts.menuItems(contents))
-        if contents.hasRecoverableRequest {
-            items.append(ContextMenuItem(L.aiAssistant.chatsRecoverSavedRequest, handler: { [weak contents] in
-                contents?.recoverSavedRequest()
-            }, itemImage: "menu_edit"))
-        }
-        if !contents.isEmpty || contents.holdsCopyKeptAside {
-            items.append(contentsOf: [ContextMenuItem.separator(), clearChatItem(contents)])
-        }
-        return items
+    }
+
+    private func newTemporaryChat(from contents: AIAssistantChatContents) {
+        guard let floating, floating.isShowing(contents) else { return newTemporaryChat() }
+        guard let id = makeTemporaryChat(in: .panel) else { return storeFull() }
+        changed()
+        floating.show(id)
     }
 
     private func clearChatItem(_ contents: AIAssistantChatContents) -> ContextMenuItem {
@@ -661,7 +668,7 @@ public final class AIAssistantChats {
     }
 
     private var agentPeers: [Int: Peer] = [:]
-    private var loadingAgentPeers = false
+    private var agentPeersReload = AssistantReload()
     private let agentPeersDisposable = MetaDisposable()
 
     func agentPeer(_ id: Int) -> Peer? {
@@ -702,20 +709,22 @@ public final class AIAssistantChats {
     }
 
     func loadAgentPeers() {
-        guard !loadingAgentPeers else {
-            return
-        }
-        loadingAgentPeers = true
+        guard agentPeersReload.start() else { return }
         let engine = context.engine
         agentPeersDisposable.set((AIAssistantService.shared.perform { $0.agents() } |> map { engine.agentPeers($0) } |> deliverOnMainQueue).start(next: { [weak self] peers in
-            self?.loadingAgentPeers = false
             self?.agentPeersLoaded(peers)
+            self?.agentPeersLoadEnded()
         }, error: { [weak self] _ in
-            self?.loadingAgentPeers = false
+            self?.agentPeersLoadEnded()
         }))
     }
 
+    private func agentPeersLoadEnded() {
+        if agentPeersReload.ended() { loadAgentPeers() }
+    }
+
     private func setAgentPeer(_ agent: LocalAgentCustomAgent) {
+        agentPeersReload.changed()
         let peer = AIAgentPeers.agentPeer(agent, postbox: context.account.postbox)
         if agentPeers[agent.id].map({ !$0.isEqual(peer) }) ?? true {
             agentPeers[agent.id] = peer
@@ -749,12 +758,9 @@ public final class AIAssistantChats {
     }
 
     public func openAgent(_ agent: LocalAgentCustomAgent) {
-        setAgentPeer(agent)
+        agentChanged(agent)
         Logger.shared.log("AIAssistant", "open agent \(agent.id): conversation \(store.conversation(agent: agent.id).map { String($0.id) } ?? "new"), hook \(AIAssistantChats.open != nil)")
         if let existing = store.conversation(agent: agent.id) {
-            if existing.title != agent.name {
-                rename(existing.id, title: agent.name)
-            }
             open(existing.id)
             return
         }
@@ -762,18 +768,16 @@ public final class AIAssistantChats {
             storeFull()
             return
         }
-        let conversation = store.create(title: agent.name, agent: agent.id)
-        changed()
-        show(contents(conversation.id))
+        open(store.create(title: agent.name, agent: agent.id).id)
     }
 
     public func openAgent(_ agent: LocalAgentCustomAgent, draft: String) {
-        setAgentPeer(agent)
+        agentChanged(agent)
         guard let target = agentContents(id: agent.id, name: agent.name) else {
             return
         }
         select(target.conversationId)
-        changed()
+        changed(leaving: .window)
         if let openWithDraft = AIAssistantChats.openWithDraft {
             pickForTab(target.conversationId)
             openWithDraft(context, target, draft)
@@ -876,10 +880,7 @@ public final class AIAssistantChats {
         agentPeers[id] = nil
         AIAssistantCallListener.agentRemoved(id)
         if let existing = store.conversation(agent: id) { delete(existing.id) }
-        if !removedGroups.isEmpty {
-            groups?.removeAll { removedGroups.contains($0.id) }
-            unbindGroups { removedGroups.contains($0) }
-        }
+        apply(groupList.removed(removedGroups, chats: store.conversations))
         loadGroups()
     }
 
@@ -919,10 +920,13 @@ public final class AIAssistantChats {
     }
 
     public func delete(_ id: Int32) {
-        let wasCurrent = store.current == id
-        removeConversation(id, conversation: store.conversation(id))
+        let emptied = list.emptied(byRemoving: id)
+        let newEditorChat = loadedContents.peek(id)?.embeddedNewChat
+        removeConversation(id)
         changed()
-        if wasCurrent { AIAssistantChats.open?(context, current, true) }
+        if emptied.contains(.window) { AIAssistantChats.open?(context, current, true) }
+        if emptied.contains(.panel) { floating?.show(nil) }
+        if emptied.contains(.editor(id)) { newEditorChat?() }
     }
 
     static func resetHarness(chatKey: String, agent: Int?, group: Int?) {
@@ -986,20 +990,22 @@ public final class AIAssistantChats {
         hookActions.add((AIAssistantService.shared.perform(change) |> deliverOnMainQueue).start(next: { _ in finished(nil) }, error: finished))
     }
 
-    public private(set) var groups: [LocalAgentGroup]?
+    private var groupList: AssistantGroupList<LocalAgentGroup> {
+        didSet {
+            guard oldValue.removals != groupList.removals else { return }
+            UserDefaults.standard.set(groupList.removals.isEmpty ? nil : groupList.removals.sorted(), forKey: AIAssistantChats.groupRemovalsKey(context))
+        }
+    }
+    public var groups: [LocalAgentGroup]? { groupList.groups }
     private let groupsDisposable = MetaDisposable()
     private let groupActions = DisposableSet()
     private var groupPeers: [Int32: (key: String, peer: Peer)] = [:]
 
     private let connectionDisposable = MetaDisposable()
     private let hooksVersionDisposable = MetaDisposable()
-    private var groupsRetry = 0
-    private var groupsRetryScheduled = false
-    private static let groupsRetryLimit = 6
 
     public func loadGroups() {
         groupsDisposable.set((AIAssistantService.shared.perform { $0.groups() } |> deliverOnMainQueue).start(next: { [weak self] groups in
-            self?.groupsRetry = 0
             self?.groupsLoaded(groups)
         }, error: { [weak self] _ in
             self?.retryGroups()
@@ -1007,39 +1013,32 @@ public final class AIAssistantChats {
     }
 
     private func retryGroups() {
-        guard !groupsRetryScheduled, groupsRetry < AIAssistantChats.groupsRetryLimit else { return }
-        groupsRetryScheduled = true
-        let delay = Double(min(60, 2 << groupsRetry))
-        groupsRetry += 1
-        Queue.mainQueue().after(delay) { [weak self] in
-            self?.groupsRetryScheduled = false
+        guard let pause = groupList.failed() else { return }
+        Queue.mainQueue().after(pause) { [weak self] in
+            self?.groupList.retries()
             self?.loadGroups()
         }
     }
 
-    private var pendingGroupRemovalsKey: String { "ai_assistant_pending_group_removals_\(context.peerId.toInt64())" }
+    private static func groupRemovalsKey(_ context: any AccountContextProtocol) -> String { "ai_assistant_pending_group_removals_\(context.peerId.toInt64())" }
 
-    private var pendingGroupRemovals: Set<Int> {
-        get { Set((UserDefaults.standard.array(forKey: pendingGroupRemovalsKey) as? [Int]) ?? []) }
-        set { UserDefaults.standard.set(newValue.isEmpty ? nil : Array(newValue).sorted(), forKey: pendingGroupRemovalsKey) }
+    func groupsLoaded(_ loaded: [LocalAgentGroup]) {
+        updateGroups { $0.loaded(loaded, chats: store.conversations) }
     }
 
-    func groupsLoaded(_ loaded: [LocalAgentGroup], complete: Bool = true) {
-        let pending = pendingGroupRemovals
-        if complete, !pending.isEmpty {
-            retryGroupRemovals(pending.filter { id in loaded.contains { $0.id == id } }, done: pending.filter { id in !loaded.contains { $0.id == id } })
-        }
-        let list = loaded.filter { !pending.contains($0.id) }
+    func groupSaved(_ group: LocalAgentGroup) {
+        updateGroups { $0.saved(group) }
+        loadGroups()
+    }
+
+    private func updateGroups(_ update: (inout AssistantGroupList<LocalAgentGroup>) -> [AssistantGroupEdit]) {
         let before = store.conversations
         let previous = groups
-        groups = list
-        if complete { AIAssistantChats.knownGroups = list }
-        for group in list where store.conversation(group: group.id).map({ $0.groupCreated != AIAssistantConversation.stamp(group.created) || $0.title != group.name }) ?? true {
-            if store.groupConversation(group: group.id, created: group.created, title: group.name) == nil { break }
-        }
-        if complete { unbindGroups { id in !list.contains { $0.id == id } } }
-        guard previous != list || before != store.conversations else { return }
-        if complete { AIAssistantChats.backgroundAccounts.keys.forEach(AIAssistantChats.publishBackground) }
+        let edits = update(&groupList)
+        if groupList.isWhole { AIAssistantChats.knownGroups = groups }
+        apply(edits)
+        guard previous != groups || before != store.conversations else { return }
+        if groupList.isWhole { AIAssistantChats.backgroundAccounts.keys.forEach(AIAssistantChats.publishBackground) }
         changed()
         for conversation in store.conversations where conversation.group != nil {
             loadedContents.peek(conversation.id)?.titleChanged()
@@ -1047,41 +1046,33 @@ public final class AIAssistantChats {
         }
     }
 
-    private func unbindGroups(_ gone: (Int) -> Bool) {
-        let account = context.peerId.toInt64()
-        var unbound = false
-        for conversation in store.conversations {
-            guard let group = conversation.group, gone(group) else { continue }
-            store.update(conversation.id) {
-                $0.group = nil
-                $0.groupCreated = nil
+    private func apply(_ edits: [AssistantGroupEdit]) {
+        var hasLeft = false
+        for edit in edits {
+            switch edit {
+            case let .removeAgain(id):
+                removeGroupAgain(id)
+            case let .join(id):
+                guard let group = groups?.first(where: { $0.id == id }) else { continue }
+                _ = store.groupConversation(group: id, created: group.created, title: group.name)
+            case let .leave(id):
+                guard let conversation = store.conversation(id) else { continue }
+                store.update(id) { ($0.group, $0.groupCreated) = (nil, nil) }
+                AIAssistantChats.resetHarness(chatKey: conversation.chatKey(account: context.peerId.toInt64()), agent: nil, group: conversation.group)
+                loadedContents.peek(id)?.titleChanged()
+                hasLeft = true
             }
-            AIAssistantChats.resetHarness(chatKey: conversation.chatKey(account: account), agent: nil, group: group)
-            loadedContents.peek(conversation.id)?.titleChanged()
-            unbound = true
         }
-        if unbound { changed() }
+        if hasLeft { changed() }
     }
 
-    private func retryGroupRemovals(_ ids: Set<Int>, done: Set<Int>) {
-        pendingGroupRemovals = pendingGroupRemovals.subtracting(done)
-        for id in ids {
-            groupActions.add((AIAssistantService.shared.perform { $0.removeGroup(id: id) } |> deliverOnMainQueue).start(error: { [weak self] error in
-                if case let .agent(message) = error, message == AIAssistantChats.missingGroupError(id) {
-                    self?.pendingGroupRemovals.remove(id)
-                }
-            }, completed: { [weak self] in self?.pendingGroupRemovals.remove(id) }))
-        }
+    private func removeGroupAgain(_ id: Int) {
+        groupActions.add((AIAssistantService.shared.perform { $0.removeGroup(id: id) } |> deliverOnMainQueue).start(error: { [weak self] error in
+            if case let .agent(message) = error, message == AIAssistantChats.missingGroupError(id) { self?.groupList.removalEnded(id) }
+        }, completed: { [weak self] in self?.groupList.removalEnded(id) }))
     }
 
     static func missingGroupError(_ id: Int) -> String { "no group #\(id)" }
-
-    func groupSaved(_ group: LocalAgentGroup) {
-        var list = groups ?? []
-        if let index = list.firstIndex(where: { $0.id == group.id }) { list[index] = group } else { list.append(group) }
-        groupsLoaded(list, complete: groups != nil)
-        loadGroups()
-    }
 
     public func group(for conversation: AIAssistantConversation) -> LocalAgentGroup? {
         conversation.group.flatMap { id in groups?.first { $0.id == id && AIAssistantConversation.stamp($0.created) == conversation.groupCreated } }
@@ -1123,7 +1114,6 @@ public final class AIAssistantChats {
     public func renameGroup(_ id: Int32, name: String) {
         guard let group = store.conversation(id)?.group else { return }
         groupActions.add((AIAssistantService.shared.perform { $0.saveGroup(id: group, name: name) } |> deliverOnMainQueue).start(next: { [weak self] saved in
-            self?.rename(id, title: saved.name)
             self?.groupSaved(saved)
         }, error: { [weak self] error in
             if let self { LoomAppUI.info(AIAssistantChatContents.describe(error), plain: true, for: self.context.window) }
@@ -1137,12 +1127,12 @@ public final class AIAssistantChats {
         }
         let finish: () -> Void = { [weak self] in
             guard let self else { return }
-            self.groups?.removeAll { $0.id == group }
-            self.delete(id)
+            if let chat = self.list.same(as: conversation) { self.delete(chat.id) }
+            self.apply(self.groupList.removed([group], chats: self.store.conversations))
             self.loadGroups()
             completion(true)
         }
-        if let groups, self.group(for: conversation) == nil, !groups.contains(where: { $0.id == group }) {
+        if groupList.isGone(group) {
             finish()
             return
         }
@@ -1159,7 +1149,7 @@ public final class AIAssistantChats {
             guard let self else { return }
             switch error {
             case .unavailable, .transport:
-                self.pendingGroupRemovals.insert(group)
+                self.groupList.removalWaits(group)
                 finish()
             default:
                 LoomAppUI.info(AIAssistantChatContents.describe(error), plain: true, for: self.context.window)

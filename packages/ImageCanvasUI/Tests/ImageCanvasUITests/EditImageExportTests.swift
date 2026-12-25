@@ -56,6 +56,59 @@ final class EditImageExportTests: XCTestCase {
         }
     }
 
+    private final class Media: PlatformVideoMedia {
+        var open: (URL, Int, Int) -> PlatformVideoFrameFile? = { _, _, _ in nil }
+
+        func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)? { nil }
+        func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage? { nil }
+        func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? { nil }
+        func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
+            SteppedVideoFrameWriter(url: url, size: size, fps: fps) { width, height, _ in open(url, width, height) }
+        }
+        func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage? { nil }
+    }
+
+    func testAFilmHasItsFramesInOrderAndAnUnfinishedOneLeavesNoFile() throws {
+        let previous = Platform.current, media = Media()
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(videoMedia: media))
+        var file: URL?, written: [(red: UInt8, seconds: Double)] = [], end: Double?
+        media.open = { url, width, height in
+            XCTAssertEqual([width, height], [4, 2])
+            XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: Data([1])))
+            (file, written, end) = (url, [], nil)
+            return PlatformVideoFrameFile(prepare: { image, time in
+                guard let red = image.pixels?.premultipliedRGBA.first else { return nil }
+                return {
+                    written.append((red, time.seconds))
+                    return .written
+                }
+            }, finish: {
+                end = $0.seconds
+                $1(true)
+            }, cancel: {})
+        }
+        func film(_ count: Int, stopsAt: Int = .max, breaksAt: Int = .max) throws -> URL? {
+            let pictures = try (0 ..< count).map { index in
+                try XCTUnwrap(PlatformImage(width: 4, height: 2, pixels: PlatformPixels(premultipliedRGBA: Data((0 ..< 8).flatMap { _ in [UInt8(index), 0, 0, 255] })))?.cgImage)
+            }
+            return editImageCanvasWriteVideo(size: CGSize(width: 4, height: 2), frameCount: count, isCancelled: { written.count >= stopsAt },
+                                             prepare: { Array($0) }, render: { $0 == breaksAt ? nil : pictures[$0] })
+        }
+        let saved = try XCTUnwrap(film(20))
+        defer { try? FileManager.default.removeItem(at: saved) }
+        XCTAssertEqual(saved, file)
+        XCTAssertEqual(written.map { Int($0.red) }, Array(0 ..< 20))
+        XCTAssertEqual(written.map(\.seconds), (0 ..< 20).map { Double($0) / 30 })
+        XCTAssertEqual(try XCTUnwrap(end), 20 / 30.0, accuracy: 1e-9)
+        for (stopsAt, breaksAt) in [(1, Int.max), (Int.max, 10)] {
+            XCTAssertNil(try film(20, stopsAt: stopsAt, breaksAt: breaksAt))
+            XCTAssertLessThan(written.count, 20)
+            XCTAssertNil(end)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(file).path))
+        }
+    }
+
     func testExportToAMissingDirectoryFails() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         XCTAssertNil(try editImageExportToTemp(canvasBitmap(24, 12), directory: directory))

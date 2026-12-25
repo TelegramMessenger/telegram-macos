@@ -44,7 +44,7 @@ final class LinuxFileThumbnails {
     private typealias Lookup = (uri: String, name: String, source: FileVersion)
 
     private enum Job: Hashable {
-        case read(uri: String, source: FileVersion, flavor: LinuxThumbnailFlavor, cachedAt: Date)
+        case read(uri: String, source: FileVersion, flavor: LinuxThumbnailFlavor, cacheFile: FileVersion)
         case service(LinuxThumbnailRequest, source: FileVersion)
     }
 
@@ -132,8 +132,8 @@ final class LinuxFileThumbnails {
         for index in startIndex..<flavors.count {
             let flavor = flavors[index]
             let path = "\(directory)/\(flavor.rawValue)/\(lookup.name)"
-            guard let date = Self.fileVersion(path)?.modified else { continue }
-            let job = Job.read(uri: lookup.uri, source: lookup.source, flavor: flavor, cachedAt: date)
+            guard let cacheFile = Self.fileVersion(path) else { continue }
+            let job = Job.read(uri: lookup.uri, source: lookup.source, flavor: flavor, cacheFile: cacheFile)
             let first = start(job) { [self] image in
                 if let image { return completion(image) }
                 cached(lookup, in: flavors, from: index + 1, completion: completion)

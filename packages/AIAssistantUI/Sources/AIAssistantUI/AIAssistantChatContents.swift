@@ -106,6 +106,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private let postbox: Postbox
     private let mainWindow: () -> AssistantWindow?
     weak var floatingWindow: AssistantWindow?
+    weak var editorWindow: AssistantWindow?
     public var embeddedNewChat: (() -> Void)?
 
     func window() -> AssistantWindow? { floatingWindow ?? mainWindow() }
@@ -1752,8 +1753,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public private(set) var viewers = 0
-    private var parkedViewers = 0
+    private(set) var parkedViewers = 0
     public var isViewed: Bool { viewers > parkedViewers }
+    var isInEditor: Bool { editorWindow.map { $0.isVisible || ($0 as? MainCapableWindow)?.isMiniaturized == true } == true }
     public private(set) var maxReadIndex: MessageIndex?
     private let unreadAnchorPipe = ValuePipe<MessageIndex>()
     var onViewed: (() -> Void)?

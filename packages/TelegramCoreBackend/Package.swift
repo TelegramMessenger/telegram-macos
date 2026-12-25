@@ -109,6 +109,8 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
     ]
 #if os(Linux)
 let securityKeys: [Target.Dependency] = ["PlatformLinux", "SecurityKeyFixtures"].map { .product(name: $0, package: "PlatformServices") }
+#elseif os(Windows)
+let securityKeys: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 #else
 let securityKeys: [Target.Dependency] = []
 #endif

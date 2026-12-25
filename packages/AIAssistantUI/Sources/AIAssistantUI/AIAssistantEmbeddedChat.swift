@@ -12,24 +12,36 @@ public enum AIAssistantEmbeddedChat {
         "ai_floating_conversation_\(account)_" + key
     }
 
+    static func conversation(key: String, title: String, chats: AIAssistantChats, place: AssistantPlace?) -> Int32 {
+        let storeKey = conversationStoreKey(key, account: chats.context.account.id.int64)
+        let stored = (UserDefaults.standard.object(forKey: storeKey) as? Int).flatMap(Int32.init(exactly:)).flatMap { chats.store.conversation($0)?.id }
+        guard let id = stored ?? chats.freshChat(project: nil, in: place, shared: false) else { return AIAssistantConversation.mainId }
+        UserDefaults.standard.set(Int(id), forKey: storeKey)
+        if chats.store.conversation(id)?.title == AIAssistantConversations.defaultTitle { chats.rename(id, title: title) }
+        return id
+    }
+
+    @discardableResult
+    static func forget(_ id: Int32, account: Int64) -> Bool {
+        let prefix = conversationStoreKey("", account: account)
+        let keys = UserDefaults.standard.dictionaryRepresentation().filter { $0.key.hasPrefix(prefix) && $0.value as? Int == Int(id) }.map(\.key)
+        keys.forEach(UserDefaults.standard.removeObject)
+        return !keys.isEmpty
+    }
+
     public static func contents(context: any AccountContextProtocol, window: AssistantWindow, key: String, title: String, place: String, attachment: AIAssistantAttachment, newChat: @escaping () -> Void, greeting: String? = nil) -> AIAssistantChatContents {
         let chats = AIAssistantChats.shared(context: context)
+        chats.leaveEditor(in: window)
         chats.settleLaunchChat()
-        let storeKey = conversationStoreKey(key, account: context.account.id.int64)
-        let stored = UserDefaults.standard.object(forKey: storeKey) as? Int
-        let id = stored.map(Int32.init).flatMap { chats.store.conversation($0)?.id } ?? chats.freshChat(project: nil)
-        UserDefaults.standard.set(Int(id), forKey: storeKey)
+        let id = conversation(key: key, title: title, chats: chats, place: nil)
         let contents = chats.contents(id)
         contents.place = place
-        if chats.store.conversation(id)?.title == AIAssistantConversations.defaultTitle {
-            chats.rename(id, title: title)
-        }
-        contents.floatingWindow = window
+        (contents.floatingWindow, contents.editorWindow) = (window, window)
         contents.attachment = attachment
         if let greeting { contents.greetIfEmpty(greeting) }
         contents.embeddedNewChat = {
-            let fresh = chats.freshChat(project: nil)
-            UserDefaults.standard.set(Int(fresh), forKey: storeKey)
+            let fresh = chats.freshChat(project: nil, in: .editor(id), shared: false)
+            if let fresh { UserDefaults.standard.set(Int(fresh), forKey: conversationStoreKey(key, account: context.account.id.int64)) } else { chats.storeFull() }
             newChat()
         }
         return contents

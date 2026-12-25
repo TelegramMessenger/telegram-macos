@@ -44,6 +44,7 @@ public enum ModelPreviewLoomScreens {
     }
 
     public static func register() {
+        Platform.modelPreview = Platform.modelPreview ?? LoomModelPreview()
         LoomNativeSlots.register("model.preview.bubble") { (_: Void) in
             let bubble = ModelPreviewBubbleView()
             return LoomViewSlot(bubble.view, owner: bubble)

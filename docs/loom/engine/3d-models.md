@@ -75,6 +75,15 @@ Every decode rejects:
 - **Limits:** every reader counts vertices, triangles, meshes, joints, keyframes and nesting against `ModelPreviewLimits` while it reads, and ends in a `ModelReaderError`. `ModelPreviewImporter` gives them the files next to the model and a texture decoder (ImageIO).
 - **Texture downscaling:** textures exceeding `limits.maxTextureDimension` are downscaled to bounded RGBA8 bitmaps inside the XPC process before encoding.
 
+## Chat previews (`ModelPreviewScene`)
+
+The preview of a model in a chat and in the viewer is the document `model.scene.loom` on every platform. It holds the camera, the three lightings, the sky of physically based materials and the turntable.
+
+- **Picture in the bubble:** `ModelPreviewScene.picture` draws it with `SceneDriver3D` on the CPU, on any queue and without a window.
+- **Live view:** `LoomModelPreview` gives `ModelPreviewUI` a `LoomView` with the same document, so camera and lights are the same.
+- **Payload:** positions are scaled to one unit around the center. Models with a transparent material are drawn in a scene without linear light, because only that one blends.
+- **Wireframe:** `ModelPreviewPayload.wireframe` turns triangles into frames of one to two pixels, at most 100,000 of them.
+
 ## glTF 2.0 (`LoomGLTF`)
 
 `LoomGLTF` is a pure-Swift importer (`GLTFImporter.payload(from:options:)`) that turns a `.glb` or `.gltf` into the same `ModelPreviewPayload` as the USDZ path, so everything after the XPC boundary (validation, `Model3DAsset`, GPU skinning, instancing, culling, attachments, events) is shared. It depends only on `LoomModelPayload` plus ImageIO for textures, and runs inside `ModelPreviewService` (`ModelPreviewImporter.importGLTF`). `ModelPreviewFormat.importExtensions` (what the service and the app-bundle loader accept) includes `glb`/`gltf`; chat file previews (`supportedExtensions`) are unchanged.

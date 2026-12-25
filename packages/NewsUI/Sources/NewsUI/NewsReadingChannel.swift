@@ -276,14 +276,14 @@ final class NewsReadingChannel {
     }
 
     private func moveChannels(_ view: LoomView, scroll: Element, to target: CGFloat, duration: Double) {
-        apply(motion.move(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, duration: NewsMorphMotion.reducesMotion ? 0 : duration, at: ProcessInfo.processInfo.systemUptime), view, scroll: scroll)
+        apply(motion.move(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, duration: NewsMorphMotion.reducesMotion ? 0 : duration, at: PlatformClock.now), view, scroll: scroll)
     }
 
     private func trackChannels(_ view: LoomView, scroll: Element, to target: CGFloat) {
         if NewsFeedTrace.enabled, abs(target - scroll.scrollOffset.y) > scroll.frame.height / 2 {
             NewsFeedTrace.log(String(format: "reading sidebar follow far: target %.1f offset %.1f version %d", target, scroll.scrollOffset.y, runs?.version ?? -1))
         }
-        apply(motion.track(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, animated: !NewsMorphMotion.reducesMotion, at: ProcessInfo.processInfo.systemUptime), view, scroll: scroll)
+        apply(motion.track(to: target, from: scroll.scrollOffset.y, height: scroll.frame.height, animated: !NewsMorphMotion.reducesMotion, at: PlatformClock.now), view, scroll: scroll)
     }
 
     private func apply(_ step: NewsReadingMotion.Step, _ view: LoomView, scroll: Element) {
@@ -305,7 +305,7 @@ final class NewsReadingChannel {
     }
 
     private func startMotion(_ view: LoomView) {
-        if !motionFrames.isRunning { motion.begin(at: ProcessInfo.processInfo.systemUptime) }
+        if !motionFrames.isRunning { motion.begin(at: PlatformClock.now) }
         motionFrames.start(on: view) { [weak self, weak view] time in
             guard let self, let view else { return false }
             return self.stepMotion(view, at: time)

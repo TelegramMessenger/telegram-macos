@@ -7,7 +7,8 @@ final class WindowsMemoryPressureTests: XCTestCase {
         var status: WindowsMemoryStatus?
         var changed: (() -> Void)?
 
-        func currentMemoryStatus() -> WindowsMemoryStatus? { status }
+        var reads = 0
+        func currentMemoryStatus() -> WindowsMemoryStatus? { reads += 1; return status }
 
         func observeLowMemory(_ handler: @escaping () -> Void) -> PlatformObservation {
             changed = handler
@@ -87,6 +88,7 @@ final class WindowsMemoryPressureTests: XCTestCase {
         source.status = memory(low: true, available: 0)
         changed?()
         poll?()
+        XCTAssertEqual(source.reads, 0)
         XCTAssertEqual(reported(), [])
     }
 }

@@ -4,6 +4,7 @@ import LoomWireBytes
 
 public struct PortableIcon {
     private static let png: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10]
+    private static let maximumEntries = 4096
     public static let icoSignature: [UInt8] = [0, 0, 1, 0]
     private let data: Data
 
@@ -13,16 +14,23 @@ public struct PortableIcon {
     }
 
     public var count: Int {
-        guard data.starts(with: Self.icoSignature) else { return 1 }
-        guard data.count >= 6 else { return 0 }
-        let count = Int(LoomWireBytes.word(data, at: data.startIndex + 4, as: UInt16.self))
-        return 6 + count * 16 <= data.count ? count : 0
+        data.starts(with: Self.icoSignature) ? validFrames().count : 1
     }
 
     public func preview(fitting size: CGSize?, pixelLimit: Int, frameIndex: Int? = nil) -> DocumentImagePreview? {
-        if let frameIndex, !(0 ..< count).contains(frameIndex) { return nil }
-        guard data.starts(with: Self.icoSignature) else { return IconPNG(Array(data), pixelLimit: pixelLimit)?.preview(size) }
-        guard let entry = frame(fitting: size, requested: frameIndex), entry.width * entry.height <= pixelLimit else { return nil }
+        guard data.starts(with: Self.icoSignature) else {
+            if let frameIndex, frameIndex != 0 { return nil }
+            return IconPNG(Array(data), pixelLimit: pixelLimit)?.preview(size)
+        }
+        var frames = validFrames()
+        let entry: Frame?
+        if let frameIndex {
+            frames.sort { $0.rank(for: nil) < $1.rank(for: nil) }
+            entry = frames.indices.contains(frameIndex) ? frames[frameIndex] : nil
+        } else {
+            entry = frames.min { $0.rank(for: size) < $1.rank(for: size) }
+        }
+        guard let entry, entry.width * entry.height <= pixelLimit else { return nil }
         let bytes = data[entry.range]
         if bytes.starts(with: Self.png) {
             return IconPNG(Array(bytes), pixelLimit: pixelLimit, frame: entry.size)?.preview(size)
@@ -44,12 +52,12 @@ public struct PortableIcon {
         }
     }
 
-    private func frame(fitting size: CGSize?, requested: Int?) -> Frame? {
-        let count = self.count
-        guard count > 0 else { return nil }
+    private func validFrames() -> [Frame] {
+        guard data.count >= 6 else { return [] }
         let start = data.startIndex
-        let directory = 6 + count * 16
-        var best: Frame?
+        let rawCount = Int(LoomWireBytes.word(data, at: start + 4, as: UInt16.self))
+        guard rawCount > 0, rawCount <= Self.maximumEntries, 6 + rawCount * 16 <= data.count else { return [] }
+        let directory = 6 + rawCount * 16
         var frames: [Frame] = []
         for offset in stride(from: start + 6, to: start + directory, by: 16) {
             let length = Int(LoomWireBytes.word(data, at: offset + 8, as: UInt32.self))
@@ -62,23 +70,33 @@ public struct PortableIcon {
             let range = index ..< index + length
             let header = Int(LoomWireBytes.word(data, at: index, as: UInt32.self))
             let alpha: Alpha
-            if header == 40 || data[index ..< index + 8].elementsEqual(Self.png) {
+            if data[index ..< index + 8].elementsEqual(Self.png) {
+                alpha = .automatic
+            } else if header == 40 {
+                guard classicBitmap(data[range], width: width, height: height) else { continue }
                 alpha = .automatic
             } else {
                 guard let mode = extendedBitmap(data[range], header: header, width: width, height: height) else { continue }
                 alpha = mode
             }
-            let frame = Frame(width: width, height: height, depth: depth, range: range, header: header, alpha: alpha)
-            if requested != nil {
-                frames.append(frame)
-            } else if best.map({ frame.rank(for: size) < $0.rank(for: size) }) ?? true {
-                best = frame
-            }
+            frames.append(Frame(width: width, height: height, depth: depth, range: range, header: header, alpha: alpha))
         }
-        guard let requested else { return best }
-        guard frames.count == count else { return nil }
-        frames.sort { $0.rank(for: nil) < $1.rank(for: nil) }
-        return frames[requested]
+        return frames
+    }
+
+    private func classicBitmap(_ bytes: Data, width: Int, height: Int) -> Bool {
+        guard bytes.count >= 40 else { return false }
+        let start = bytes.startIndex
+        func word(_ offset: Int) -> Int { Int(LoomWireBytes.word(bytes, at: start + offset, as: UInt32.self)) }
+        guard word(4) == width, word(8) == height * 2, word(16) == 0,
+              LoomWireBytes.word(bytes, at: start + 12, as: UInt16.self) == 1 else { return false }
+        let depth = Int(LoomWireBytes.word(bytes, at: start + 14, as: UInt16.self))
+        guard [1, 4, 8, 24, 32].contains(depth) else { return false }
+        let maximumColors = depth <= 8 ? 1 << depth : 0
+        let colors = word(32) == 0 ? maximumColors : word(32)
+        guard colors <= maximumColors else { return false }
+        let row = (width * depth + 31) / 32 * 4
+        return start + 40 + colors * 4 + row * height <= bytes.endIndex
     }
 
     private func extendedBitmap(_ bytes: Data, header: Int, width: Int, height: Int) -> Alpha? {

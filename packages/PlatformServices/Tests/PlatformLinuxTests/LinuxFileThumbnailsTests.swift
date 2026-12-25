@@ -70,6 +70,26 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertTrue(bus.requests.isEmpty)
     }
 
+    func testReplacedCacheEntryWithSameDateDoesNotJoinOldDecode() throws {
+        try store(.normal, width: 128, height: 64)
+        let path = try XCTUnwrap(bus.pictures.keys.first)
+        let date = [FileAttributeKey.modificationDate: Date(timeIntervalSince1970: 1_700_000_001)]
+        try FileManager.default.setAttributes(date, ofItemAtPath: path)
+        var heights: [Int?] = []
+        bus.onDecode = { [unowned self] in
+            self.bus.onDecode = nil
+            do {
+                try self.store(.normal, width: 128, height: 96)
+                try FileManager.default.setAttributes(date, ofItemAtPath: path)
+            } catch { return XCTFail(String(describing: error)) }
+            self.load(side: 64, scale: 2) { heights.append($0?.height) }
+        }
+        XCTAssertEqual(request(side: 64, scale: 2)?.height, 64)
+        XCTAssertEqual(heights, [96])
+        XCTAssertEqual(bus.decoded, ["normal:128", "normal:128"])
+        XCTAssertTrue(bus.requests.isEmpty)
+    }
+
     private func subsecondEdit() throws -> () throws -> Void {
         let edit = { try self.setModified(1_700_000_000.875) }
         let original = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
@@ -299,7 +319,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         let directory = URL(fileURLWithPath: "\(cache)/\(flavor.rawValue)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let path = directory.appendingPathComponent(LinuxThumbnailName.md5(uri) + ".png")
-        try Data().write(to: path)
+        try Data().write(to: path, options: .atomic)
         bus.pictures[path.path] = change(LinuxThumbnailPicture(image: Self.image(width, height), uri: uri, modificationTime: modified))
     }
 
@@ -336,7 +356,7 @@ private final class ThumbnailBus: LinuxThumbnailBus {
 
     func decodeThumbnail(at path: String, maximumPixels: Int) -> LinuxThumbnailPicture? {
         decoded.append("\(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent):\(maximumPixels)")
-        onDecode?()
+        defer { onDecode?() }
         return pictures[path]
     }
 

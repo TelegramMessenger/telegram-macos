@@ -133,7 +133,7 @@ public struct ProxyForm {
     }
 }
 
-public func proxyServerRecord(_ server: ProxyServerSettings, id: String, settings: ProxySettings, network: String, status: ProxyServerStatus?) -> Value {
+public func proxyServerRecord(_ server: ProxyServerSettings, id: String, settings: ProxySettings, network: String, status: ProxyServerStatus?, failure: ProxyFailure? = nil) -> Value {
     let availability: Value, active = server == settings.effectiveActiveServer
     var seconds = Value.null
     switch status {
@@ -145,6 +145,7 @@ public func proxyServerRecord(_ server: ProxyServerSettings, id: String, setting
     return [
         "id": .string(id), "kind": .string(server.loomKind), "host": .string(server.host), "port": .int(Int(server.port)), "address": .string(server.webProxyAddress ?? ""),
         "availability": availability, "seconds": seconds, "selected": .bool(server == settings.activeServer), "active": .bool(active), "network": active ? .string(network) : .null,
+        "failure": failure.map { .string($0.textKey) } ?? .null,
     ]
 }
 
