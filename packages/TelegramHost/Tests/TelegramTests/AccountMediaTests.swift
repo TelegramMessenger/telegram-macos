@@ -1,5 +1,7 @@
 import ApiCredentials
 import AppWiring
+@testable import FeatureNavigation
+@testable import FeatureScreensUI
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
@@ -196,6 +198,93 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(hasFailed)
         XCTAssertEqual(film.size, Int64(try Data(contentsOf: Self.film).count))
         XCTAssertEqual(size(ofPicture: film.previewRepresentations.first.flatMap { read($0.resource).value }), CGSize(width: 128, height: 96))
+    }
+
+    private func shareSample() throws -> (StartContext, LoomPixelImage) {
+        try needs("ImageDecodeService")
+        StartChat.install()
+        let picture = try XCTUnwrap(LoomPixelImage(width: 64, height: 64, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 64)))
+        return (showAccount(), picture)
+    }
+
+    private func queued(_ part: ShareDeliveryPart?, in context: StartContext) throws -> Message {
+        let id = try XCTUnwrap(part?.messageIds.first)
+        let message = Self.outcome(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))).value ?? nil
+        return try XCTUnwrap(message?._asMessage())
+    }
+
+    func testInviteAndStudioPicturesGoToTheOutboxOnceWithASeparateComment() throws {
+        let (context, picture) = try shareSample()
+        let png = try XCTUnwrap(Platform.current.pngData(picture)), jpeg = try XCTUnwrap(Platform.current.jpegData(picture, quality: 0.92))
+        let price = [Self.friend: StarsAmount(value: 3, nanos: 0)]
+        for image in [png, jpeg] {
+            var resources = Set<MediaResourceId>()
+            let request = ShareImage(data: image, link: "https://t.me/+sample")
+            let picker = try XCTUnwrap(ShareHost(.init(account: context, native: ["image": request])))
+            let share = try XCTUnwrap(picker.share as? ShareImageObject)
+            let results = try XCTUnwrap(Self.outcome(share.performWithResults(to: [Self.friend, context.peerId, Self.friend], threadId: nil, comment: .init(inputText: "Invite"), sendPaidMessageStars: price, analyticsContext: nil)).value)
+            XCTAssertEqual(results.map(\.peerId), [Self.friend, context.peerId])
+            for result in results {
+                XCTAssertEqual(result.status, .accepted)
+                let comment = try queued(result.comment, in: context), message = try queued(result.content, in: context)
+                XCTAssertEqual(comment.text, "Invite")
+                XCTAssertEqual(message.text, "")
+                for part in [comment, message] {
+                    XCTAssertEqual(part.id.peerId, result.peerId)
+                    XCTAssertEqual(part.attributes.compactMap { ($0 as? PaidStarsMessageAttribute)?.stars }.first, price[result.peerId])
+                }
+                let photo = try XCTUnwrap(message.media.first as? TelegramMediaImage)
+                let representation = try XCTUnwrap(photo.representations.first)
+                XCTAssertTrue(resources.insert(representation.resource.id).inserted)
+                XCTAssertEqual(size(ofPicture: read(representation.resource, 3).value), CGSize(width: 64, height: 64))
+            }
+        }
+    }
+
+    func testAnUnreadablePictureDoesNotQueueTheCommentAlone() throws {
+        try needs("ImageDecodeService")
+        StartChat.install()
+        let share = ShareImageObject(showAccount(), image: Data([1]), link: "https://t.me/+sample")
+        let result = Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: .init(inputText: "Unsent"), sendPaidMessageStars: [:], analyticsContext: nil))
+        guard case .ended = result else { return XCTFail("The picker accepted an unreadable picture") }
+        XCTAssertNil(message("Unsent"))
+    }
+
+    func testPluginSendsTheCaptionWithItsPhotoAndCanAlsoSendTextAlone() throws {
+        let (context, picture) = try shareSample()
+        let small = try XCTUnwrap(LoomPixelImage(width: 32, height: 32, bytesPerRow: 128, pixels: .init(repeating: 255, count: 128 * 32)))
+        for preview in [nil, picture, small] {
+            let image = try preview.map { try XCTUnwrap(Platform.current.pngData($0)) }
+            let share = ShareImageObject(context, png: image, caption: "Note", preview: preview, selected: nil)
+            let results = try XCTUnwrap(Self.outcome(share.performWithResults(to: [context.peerId], threadId: nil, comment: .init(inputText: "Edited"), sendPaidMessageStars: [:], analyticsContext: nil)).value, "Width: \(preview?.width ?? 0)")
+            let result = try XCTUnwrap(results.first)
+            XCTAssertNil(result.comment)
+            XCTAssertEqual(result.content.status, .accepted)
+            XCTAssertEqual(result.content.messageIds.count, 1)
+            guard let preview else { continue }
+            let message = try queued(result.content, in: context)
+            XCTAssertEqual(message.text, "Edited")
+            if preview.width == 32 {
+                let file = try XCTUnwrap(message.media.first as? TelegramMediaFile)
+                XCTAssertEqual(file.mimeType, "image/png")
+                XCTAssertEqual(read(file.resource, 3).value, image)
+            } else {
+                XCTAssertTrue(message.media.first is TelegramMediaImage)
+            }
+        }
+    }
+
+    func testImageSharingCountsTheMessagesAfterReplacingEmojis() throws {
+        StartChat.install()
+        let context = showAccount()
+        let share = ShareImageObject(context, image: Data([1]), link: "https://t.me/+sample")
+        let text = ShareImageObject(context, png: nil, caption: "Note", preview: nil, selected: nil)
+        XCTAssertEqual(text.outgoingMessageCount(comment: .init(inputText: "   ")), 0)
+        XCTAssertEqual(text.outgoingMessageCount(comment: .init(inputText: "Note")), 1)
+        XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: "   ")), 1)
+        let long = String(repeating: "a", count: 4089)
+        XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile:")), 2)
+        XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile!")), 3)
     }
 
     func testPicturesSentAsFilesGetTheirPreview() throws {

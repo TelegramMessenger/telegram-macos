@@ -35,7 +35,6 @@ import ImageCanvasUI
 import ModelPreviewUI
 import WalletUI
 import TelegramHelpers
-import QrStudioUI
 import AvatarEditorUI
 import HTMLBubbles
 import TelegramTheme
@@ -140,7 +139,6 @@ func installAppActions() {
         UNUserNotifications.recurrentAuthorizationStatus(context as! AccountContext)
     }
     sweepExportStaging()
-    installQrStudioAppActions()
     registerForAccount(.imageCanvasMakeStickerPicker, whenUnavailable: nil) { context, _ in ImageCanvasStickerPickerImpl(context: context) }
     installPreviewSenderAppActions()
     installWalletAppActions()
@@ -419,11 +417,5 @@ private func installPreviewSenderAppActions() {
             interactions.sendAnimatedEmoji = sendAnimatedEmoji
             panel.update(with: interactions, chatInteraction: chatInteraction as! ChatInteraction)
         })
-    }
-}
-
-private func installQrStudioAppActions() {
-    registerForAccount(.qrStudioShareImage) { context, input in
-        LoomScreens.present("share.modal", context: context, native: ["share": LoomShareObject(context, path: input.0, link: input.1)], window: input.2)
     }
 }

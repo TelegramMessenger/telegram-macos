@@ -67,7 +67,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
             if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
-            commentAssistant = ShareUIHooks.shared.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
+            commentAssistant = ShareUIHooks.installed?.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
         }
     }
 
@@ -76,6 +76,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         let share: ShareObject
         if let object: ShareObject = arguments.native("share") { share = object }
         else if let request: ShareRequest = arguments.native("request") { share = shareObject(request, context: context, origin: arguments.native("analyticsContext")) }
+        else if let picture: ShareImage = arguments.native("image") { share = ShareImageObject(context, image: picture.data, link: picture.link) }
         else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
         else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: arguments.state["emptyOnClose"]?.isTruthy == true) }
         else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }

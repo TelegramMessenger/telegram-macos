@@ -19,7 +19,7 @@ final class LibraryWiringTests: WiringTestCase {
 
     func testEveryActionOfTheAppIsDeclaredAndInstalled() {
         let names = [
-            "account.personalChannels", "account.setPersonalChannel", "app.analyticsScreen", "app.chatListMenu", "app.copyImage", "app.fiat", "app.grams", "app.levelHaptic", "app.saveImage",
+            "account.personalChannels", "account.setPersonalChannel", "app.analyticsScreen", "app.chatListMenu", "app.copyImage", "app.fiat", "app.grams", "app.levelHaptic", "app.saveImage", "app.shareImage",
             "navigate.accountsLimit", "navigate.addAccount", "navigate.addTon", "navigate.back", "navigate.boost", "navigate.businessLink", "navigate.businessMessage", "navigate.export", "navigate.giftStore",
             "navigate.giveaway", "navigate.mediaLimit", "navigate.passcode", "navigate.postStats", "navigate.premium", "navigate.quickReply", "navigate.quickSwitcher", "navigate.savedChat", "navigate.storage",
             "navigate.switchAccount", "navigate.upgradedChat", "peers.get", "ui.checkSecret", "ui.confetti", "ui.confirmDestructive", "ui.focusVisible", "ui.pickCalendarDay", "ui.pickDate", "ui.pickDay",

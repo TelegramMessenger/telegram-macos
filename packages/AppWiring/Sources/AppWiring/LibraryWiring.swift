@@ -210,6 +210,13 @@ public enum AppLibrary {
             let cancel = renderImage(args, call) { image in call.reply(.bool(image.map { Platform.current.pasteboard.write(fileURLs: [], images: [PlatformImage($0)]) } ?? false)) }
             call.onCancel { cancel() }
         }
+        accountAction("app.shareImage") { context, args, call in
+            guard args.count == 4, let window = window(call), let link = args[3].asString, link.utf8.count <= 4096 else { return }
+            _ = renderImage(args, call) { image in
+                guard let image, let data = Platform.current.pngData(image) else { return }
+                ShareImage.present(data, link: link, context: context, window: window)
+            }
+        }
         libraries.implementAction("app.saveImage") { args, call in
             guard args.count == 4, let window = window(call), let fileName = args[3].asString, !fileName.isEmpty, fileName.utf8.count <= 255 else { return }
             _ = renderImage(args, call) { image in

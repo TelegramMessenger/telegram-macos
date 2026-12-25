@@ -2,7 +2,6 @@ import AppWiring
 import AIAssistantUI
 import AssistantStudio
 import AudioDecodeXPC
-import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
 import ChatUI
@@ -802,9 +801,9 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 completion(false)
                 return
             }
-            LoomShareObject.preselection(context, request: request) { [weak context, weak pluginRuntime] selected in
+            ShareImageObject.preselection(context, request: request) { [weak context, weak pluginRuntime] selected in
                 guard let context, pluginRuntime?.available == true,
-                      let modal = LoomScreens.modal("share.modal", context: context, native: ["share": LoomShareObject(context, request: request, selected: selected), "completion": completion]) else {
+                      let modal = LoomScreens.modal("share.modal", context: context, native: ["share": ShareImageObject(context, request: request, selected: selected), "completion": completion]) else {
                     completion(false)
                     return
                 }
@@ -1471,24 +1470,9 @@ private final class TelegramStudioPresenter: AssistantStudioPresenter {
     }
 }
 
-final class LoomShareObject: ShareObject, ShareObjectPrefill {
-    private let qrPath: String?
-    private let link: String
-    private let plugin: LoomPluginShareRequest?
-    private let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-
-    init(_ context: AccountContext, path: String, link: String) {
-        qrPath = path
-        self.link = link
-        plugin = nil
-        super.init(context)
-    }
-
-    init(_ context: AccountContext, request: LoomPluginShareRequest, selected: PeerId? = nil) {
-        qrPath = nil
-        link = ""
-        plugin = request
-        super.init(context, defaultSelectedIds: selected.map { [$0] } ?? [])
+private extension ShareImageObject {
+    convenience init(_ context: AccountContext, request: LoomPluginShareRequest, selected: PeerId? = nil) {
+        self.init(context, png: request.image, caption: request.caption, preview: request.preview, selected: selected)
     }
 
     static func preselection(_ context: AccountContext, request: LoomPluginShareRequest, completion: @escaping (PeerId?) -> Void) {
@@ -1497,7 +1481,7 @@ final class LoomShareObject: ShareObject, ShareObjectPrefill {
             return
         }
         let peerId = PeerId(namespace: ._internalFromInt32Value(parsed.namespace), id: ._internalFromInt64Value(parsed.id))
-        let probe = LoomShareObject(context, request: request)
+        let probe = ShareImageObject(context, request: request)
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { found in
             guard let found, probe.possibilityPerformTo(found._asPeer()) else {
                 completion(nil)
@@ -1505,62 +1489,6 @@ final class LoomShareObject: ShareObject, ShareObjectPrefill {
             }
             completion(peerId)
         })
-    }
-
-    var initialComment: String { plugin?.caption ?? "" }
-    var previewImage: CGImage? { plugin?.preview }
-    override var messagesCount: Int { 1 }
-    override var hasLink: Bool { !link.isEmpty }
-    override func shareLink() { if hasLink { Platform.current.pasteboard.copy(link) } }
-
-    override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        guard !excludePeerIds.contains(peer.id), peer.id.namespace != Namespaces.Peer.SecretChat else { return false }
-        if let plugin, plugin.image == nil { return peer.canSendMessage(false) }
-        return peer.canSendMessage(false, media: photo)
-    }
-
-    override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        let context = self.context
-        let threadIds = self.threadIds
-        let silent = withoutSound
-        let atDate = scheduleDate, repeatPeriod = scheduleRepeatPeriod
-        let caption = comment ?? ChatTextInputState()
-        let media: Signal<Media?, NoError>
-        let isQR = qrPath != nil
-        var path = qrPath
-        if let image = plugin?.image {
-            let temporary = NSTemporaryDirectory() + "tg_plugin_share_\(UUID().uuidString).png"
-            guard FileManager.default.createFile(atPath: temporary, contents: image) else { return .fail(L.unscoped.unknownError) }
-            path = temporary
-        }
-        if let path {
-            media = Sender.generateMedia(for: MediaSenderContainer(path: path, isFile: false), account: context.account, isSecretRelated: false)
-                |> take(1) |> map { media, _ in
-                    if !isQR, media is TelegramMediaImage { try? FileManager.default.removeItem(atPath: path) }
-                    return media
-                }
-        } else {
-            guard !caption.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .fail(L.unscoped.unknownError) }
-            media = .single(nil)
-        }
-        return media
-            |> mapToSignal { media -> Signal<Never, NoError> in
-                let signals = peerIds.map { peerId -> Signal<[MessageId?], NoError> in
-                    let threadId = threadIds[peerId] ?? threadId
-                    let stars = sendPaidMessageStars[peerId]
-                    return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> mapToSignal { peer -> Signal<[MessageId?], NoError> in
-                        let replyId = makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer?._asPeer().isMonoForum ?? false)
-                        func sendText() -> Signal<[MessageId?], NoError> {
-                            Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars)
-                        }
-                        guard let media else { return sendText() }
-                        let send = Sender.enqueue(media: [media], caption: isQR ? ChatTextInputState() : caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars)
-                        return isQR && !caption.inputText.isEmpty ? (sendText() |> then(send)) : send
-                    }
-                }
-                return combineLatest(signals) |> ignoreValues
-            }
-            |> castError(String.self)
     }
 }
 

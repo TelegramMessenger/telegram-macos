@@ -70,13 +70,6 @@ let telegramLoomLibraries: LoomLibraries = {
         }
         LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked])
     }
-    libraries.implementAction("app.shareImage") { args, call in
-        guard args.count == 4, let context = account(call), let window = window(call), let text = args[3].asString, text.utf8.count <= 4096 else { return }
-        _ = AppLibrary.renderImage(args, call) { image in
-            guard let file = image.flatMap(AppLibrary.writePNG), let share = LoomScreens.modal("share.modal", context: context, native: ["share": LoomShareObject(context, path: file.path, link: text)]) else { return }
-            LoomScreens.present(share, for: window)
-        }
-    }
     accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
     accountAction("navigate.forward") { context, args, call in
         let parts = args[0].text.split(separator: ":").map(String.init)
