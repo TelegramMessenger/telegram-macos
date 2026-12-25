@@ -45,7 +45,7 @@ jobs:
       - run: python3 -B buildbox/test_verify_x86_64_loading.py FocusDeploymentTests -v
       - name: Initialize Loom and Dictator for project checks
         if: always()
-        run: git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom tools/agent-harness
+        run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom tools/agent-harness
       - name: Project checks
         if: always()
         run: |
@@ -106,7 +106,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+      - run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom
       - run: tools/loom/loom check packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom
       - run: tools/loom/loom test chatlist.list --json
       - name: Capture the same folder with and without the Focus explanation
