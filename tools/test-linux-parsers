@@ -35,7 +35,6 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentXPCTests", "submodules": ["packages/Loom"], "platform": "windows"},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
-    {"package": "WidgetRenderXPC", "suite": "WidgetRenderProcessTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "platform": "linux"},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},

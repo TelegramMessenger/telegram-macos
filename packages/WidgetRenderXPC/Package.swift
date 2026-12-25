@@ -103,16 +103,17 @@ if portableOnly {
     package.dependencies.removeAll { ["PlatformMac", "twidget"].contains($0.name) }
     package.products.removeAll { $0.name == "WidgetRenderServer" }
     package.targets.removeAll { ["WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
-    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/"
-    let isMissing = { (submodule: String) in
-        FileManager.default.fileExists(atPath: folder + submodule) && !FileManager.default.fileExists(atPath: folder + submodule + "/Package.swift")
-    }
-    if ["../Loom", "../../third-party/widget-sandbox"].contains(where: isMissing) {
-        package.dependencies.removeAll { ["Loom", "WidgetSandbox"].contains($0.name) }
-        package.products.removeAll { $0.name == "WidgetRenderXPC" }
-        package.targets.removeAll { $0.name == "WidgetRenderXPC" }
-    } else {
+    var hasClient = false
 #if os(Linux)
+    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/"
+    let loom = folder + "../Loom"
+    let sandbox = folder + "../../third-party/widget-sandbox"
+    let lacksLoom = FileManager.default.fileExists(atPath: loom) && !FileManager.default.fileExists(atPath: loom + "/Package.swift")
+    let lacksSandbox = FileManager.default.fileExists(atPath: sandbox)
+        && (try? String(contentsOfFile: sandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") != true
+    hasClient = !lacksLoom && !lacksSandbox
+#endif
+    if hasClient {
         package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
         let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
         let shared: [Target.Dependency] = ["WidgetRenderContract", process, .product(name: "PlatformServices", package: "PlatformServices")]
@@ -123,6 +124,9 @@ if portableOnly {
                 dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")],
                 path: "Tests/WidgetRenderProcessTests"),
         ]
-#endif
+    } else {
+        package.dependencies.removeAll { ["Loom", "WidgetSandbox"].contains($0.name) }
+        package.products.removeAll { $0.name == "WidgetRenderXPC" }
+        package.targets.removeAll { $0.name == "WidgetRenderXPC" }
     }
 }
