@@ -38,6 +38,6 @@ let package = Package(
         ]),
         .executableTarget(name: "TelegramLinux", dependencies: ["TelegramStart", .product(name: "LoomDesktopHost", package: "LoomDesktop")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath=$ORIGIN", "-Xlinker", "-rpath=" + hostLibrary], .when(platforms: [.linux]))]),
-        .testTarget(name: "TelegramTests", dependencies: ["TelegramLinux", "TelegramStart", .product(name: "SharedCore", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "TelegramTests", dependencies: ["TelegramLinux", "TelegramStart", .product(name: "SharedCore", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramUtils", package: "TelegramUtils")]),
     ]
 )

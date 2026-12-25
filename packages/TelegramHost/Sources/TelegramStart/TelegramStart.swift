@@ -38,6 +38,7 @@ public final class TelegramStart {
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         window = PortableWindow(size: size)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
+        navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared.accountManager, window: window)
         WindowChrome.install()
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }

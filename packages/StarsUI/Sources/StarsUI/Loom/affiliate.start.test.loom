@@ -54,7 +54,7 @@ test "high rounded commission" {
     set(data: [
         "duration": 3, "ending": false, "hasProgram": true,
         "minCommission": 895, "minDuration": 2147483647, "ready": true
-    ])
+    ], maximumConfig: 900)
     handle("change", args: ["data"])
     expect(state("bar").title == "Affiliate.Update")
     handle("done")
@@ -67,7 +67,7 @@ test "ending program" {
     set(data: [
         "duration": 3, "ending": true, "hasProgram": true,
         "minCommission": 900, "minDuration": 2147483647, "ready": true
-    ])
+    ], maximumConfig: 900)
     handle("change", args: ["data"])
     expect(state("bar").title == "Affiliate.Update")
     handle("done")
@@ -99,7 +99,7 @@ test "server value above the slider range" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 900, 36])
+    expectCall("peers.setStarRefProgram", args: ["", 800, 36])
 }
 
 test "an edited commission uses the existing lower bound" {
@@ -109,6 +109,24 @@ test "an edited commission uses the existing lower bound" {
     expectCall("ui.confirmTable", count: 1)
     handle("applyConfirmed")
     expectCall("peers.setStarRefProgram", args: ["", 200, 12])
+}
+
+test "the commission stays between the limits of the server" {
+    set(data: ["ready": true, "minCommission": 0, "hasProgram": false, "duration": 3, "minDuration": 0, "ending": false])
+    expect(permille() == 100 && percent() == 10)
+    handle("update", args: ["commission", 1])
+    expect(permille() == 800 && percent() == 80)
+    handle("update", args: ["commission", 0])
+    expect(permille() == 10)
+    set(minimumConfig: 1, maximumConfig: 500)
+    expect(permille() == 10)
+    handle("update", args: ["commission", 1])
+    handle("done")
+    handle("applyConfirmed")
+    expectCall("peers.setStarRefProgram", args: ["", 500, 3], count: 1)
+    set(minimumConfig: 50)
+    handle("update", args: ["commission", 0])
+    expect(permille() == 50)
 }
 
 test "existing programs opens the list" {
@@ -150,7 +168,7 @@ test "a commission change keeps a lifetime program lifetime" {
     handle("update", args: ["commission", 0.5])
     handle("done")
     handle("applyConfirmed")
-    expectCall("peers.setStarRefProgram", args: ["", 455, nil], count: 1)
+    expectCall("peers.setStarRefProgram", args: ["", 405, nil], count: 1)
 }
 
 test "an ending program delays a new start" {

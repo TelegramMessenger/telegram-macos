@@ -58,6 +58,16 @@ public enum PlatformMediaRead<Value> {
 public protocol PlatformMediaPictureReader: AnyObject {
     func seek(to time: PlatformVideoTime) -> Bool
     func read() -> PlatformMediaRead<PlatformMediaPicture>
+    func read(notBefore time: PlatformVideoTime) -> PlatformMediaRead<PlatformMediaPicture>
+}
+
+public extension PlatformMediaPictureReader {
+    func read(notBefore time: PlatformVideoTime) -> PlatformMediaRead<PlatformMediaPicture> {
+        while true {
+            let result = read()
+            guard case let .next(picture) = result, picture.time.seconds < time.seconds else { return result }
+        }
+    }
 }
 
 public protocol PlatformMediaSoundReader: AnyObject {

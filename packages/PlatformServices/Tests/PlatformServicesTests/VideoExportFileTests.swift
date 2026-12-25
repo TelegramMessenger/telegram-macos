@@ -1,5 +1,5 @@
-@testable import CanvasMetrics
 import Foundation
+@testable import PlatformServices
 import XCTest
 
 final class VideoExportFileTests: XCTestCase {
@@ -162,6 +162,21 @@ final class VideoExportFileTests: XCTestCase {
         XCTAssertNil(makeFile(reserved: -1))
     }
 
+    func testAHeaderThatDoesNotFitGoesToTheEndWhenThatIsAllowed() throws {
+        let video = try XCTUnwrap(VideoExportTrackFormat.h264(width: 640, height: 360, timescale: 90000, configuration: Self.videoConfiguration))
+        for (reserved, names) in [(65536, ["ftyp", "moov", "free", "free", "mdat"]), (64, ["ftyp", "free", "free", "mdat", "moov"]), (8, ["ftyp", "free", "free", "mdat", "moov"])] {
+            let file = try XCTUnwrap(VideoExportFile(path: path, reservedHeaderSize: Int64(reserved), video: video, audio: nil, allowsHeaderAtEnd: true))
+            let packets = reorderedExport.filter { $0.stream == .video }
+            for packet in packets { XCTAssertTrue(write(packet, to: file)) }
+            XCTAssertTrue(file.finish())
+            let boxes = Boxes([UInt8](try Data(contentsOf: URL(fileURLWithPath: path))))
+            XCTAssertEqual(boxes.names, names)
+            for (sample, packet) in zip(try XCTUnwrap(boxes.tracks.first).samples(), packets) {
+                XCTAssertEqual(Array(boxes.bytes[sample.position ..< sample.position + sample.size]), content(packet))
+            }
+        }
+    }
+
     func testTimesThatNoPlayerCanFollowFail() throws {
         let first = Packet(.video, 3000, 3000, 3000, true, 10)
         let refused: [Packet] = [
@@ -284,7 +299,7 @@ final class VideoExportFileTests: XCTestCase {
     }
 }
 
-private struct Boxes {
+struct Boxes {
     private static let containers: Set<String> = ["trak", "mdia", "minf", "stbl", "edts"]
 
     let bytes: [UInt8]
@@ -322,7 +337,7 @@ private struct Boxes {
 
     func body(_ name: String) -> [UInt8] { range(name).map { Array(bytes[$0]) } ?? [] }
 
-    private func table(_ name: String, width: Int, headerSize: Int = 8) -> [[Int]] {
+    func table(_ name: String, width: Int, headerSize: Int = 8) -> [[Int]] {
         guard let range = range(name) else { return [] }
         return stride(from: range.lowerBound + headerSize, to: range.upperBound, by: width * 4).map { row in (0 ..< width).map { number(row + $0 * 4) } }
     }

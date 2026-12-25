@@ -15,10 +15,10 @@ public struct VideoExportTimeline {
 
     public var isResolved: Bool { reorderDepth != nil }
 
-    public mutating func resolve(presentationTimes: [Int64]) {
+    public mutating func resolve(presentationTimes: [Int64], minimumDepth: Int = 0) {
         guard reorderDepth == nil else { return }
         let sorted = presentationTimes.sorted()
-        reorderDepth = presentationTimes.enumerated().map { $0.offset - (sorted.firstIndex(of: $0.element) ?? 0) }.reduce(0, max)
+        reorderDepth = presentationTimes.enumerated().map { $0.offset - (sorted.firstIndex(of: $0.element) ?? 0) }.reduce(minimumDepth, max)
         firstTime = sorted.first ?? 0
     }
 

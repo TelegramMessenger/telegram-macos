@@ -29,6 +29,7 @@
   "engine": [
     "AuthUI",
     "ChatExportUI",
+    "ChatModeTypes",
     "DataUsageUI",
     "ImageCanvasUI",
     "InAppSettings",
@@ -37,12 +38,14 @@
     "LoomAppKit",
     "PeerModerationUI",
     "PollResultsUI",
+    "PremiumUI",
     "SharedCore",
     "TelegramContext",
     "TelegramLinks",
     "TelegramMediaResources",
     "TelegramUtils",
-    "ThemeSettings"
+    "ThemeSettings",
+    "UniqueGiftBackground"
   ],
   "blocked": {
     "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",

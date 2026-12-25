@@ -65,6 +65,15 @@ final class IsolatedProcessTests: XCTestCase {
         assertReleased(from: before)
     }
 
+    func testRepliesAroundTheSizeOfOneTransferArriveWhole() throws {
+        let service = checks().makeService()
+        let part = 256 << 10
+        for count in [1, part - 37, part - 36, part - 35, part, part + 1, 2 * part - 36, 2 * part, IsolatedFixture.largeReplyBytes] {
+            let payload = Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) })
+            XCTAssertEqual(try service.submitAndWait(IsolatedFixture.large, payload: payload, timeout: 10), payload, "\(count)")
+        }
+    }
+
     func testTheHelperReachesNoFileNetworkOrProcess() throws {
         let secret = scratch.appendingPathComponent("private.txt")
         try Data("private".utf8).write(to: secret)

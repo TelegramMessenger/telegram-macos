@@ -58,6 +58,7 @@ public final class VideoExportFile {
     private let output: VideoExportOutput
     private let reservedStart: Int64
     private let reservedSize: Int
+    private let allowsHeaderAtEnd: Bool
     private var tracks: [VideoExportTrack]
     private var waiting: [[VideoExportPacket]]
     private var lastDecodeTimes: [Int64?]
@@ -66,11 +67,12 @@ public final class VideoExportFile {
     private var writtenSize: Int64
     private var isOpen = true
 
-    public init?(path: String, reservedHeaderSize: Int64, video: VideoExportTrackFormat, audio: VideoExportTrackFormat?) {
+    public init?(path: String, reservedHeaderSize: Int64, video: VideoExportTrackFormat, audio: VideoExportTrackFormat?, allowsHeaderAtEnd: Bool = false) {
         let fileType = VideoExportBoxes.fileType()
         let mediaPrefix = VideoExportBoxes.mediaPrefix(byteCount: 0)
         guard (0 ... Int64(Int32.max)).contains(reservedHeaderSize), video.isVideo, audio?.isVideo != true, let output = VideoExportOutput(path: path) else { return nil }
         self.output = output
+        self.allowsHeaderAtEnd = allowsHeaderAtEnd
         reservedStart = Int64(fileType.count)
         reservedSize = Int(reservedHeaderSize)
         headerSize = reservedStart + reservedHeaderSize + Int64(mediaPrefix.count)
@@ -78,7 +80,11 @@ public final class VideoExportFile {
         tracks = ([video] + (audio.map { [$0] } ?? [])).map(VideoExportTrack.init)
         waiting = tracks.map { _ in [] }
         lastDecodeTimes = tracks.map { _ in nil }
-        guard output.write(fileType, at: 0), output.write(mediaPrefix, at: reservedStart + reservedHeaderSize) else { return nil }
+        guard output.write(fileType, at: 0), output.write(mediaPrefix, at: reservedStart + reservedHeaderSize) else {
+            _ = output.close()
+            try? FileManager.default.removeItem(atPath: path)
+            return nil
+        }
     }
 
     public func write(_ packet: VideoExportPacket, to stream: Stream) -> Bool {
@@ -97,11 +103,12 @@ public final class VideoExportFile {
     public func finish() -> Bool {
         guard isOpen, writeChunks(isLast: true), flush() else { return fail() }
         let movie = VideoExportBoxes.movie(tracks: tracks)
-        guard movie.count + 8 <= reservedSize, tracks.allSatisfy({ (0 ... Int64(UInt32.max)).contains($0.endMilliseconds) }) else { return fail() }
+        let fits = movie.count + 8 <= reservedSize
+        guard fits || allowsHeaderAtEnd && reservedSize >= 8, tracks.allSatisfy({ (0 ... Int64(UInt32.max)).contains($0.endMilliseconds) }) else { return fail() }
         isOpen = false
         return output.write(VideoExportBoxes.mediaPrefix(byteCount: writtenSize - headerSize), at: reservedStart + Int64(reservedSize))
-            && output.write(VideoExportBoxes.freeSpace(size: reservedSize - movie.count), at: reservedStart + Int64(movie.count))
-            && output.write(movie, at: reservedStart)
+            && output.write(VideoExportBoxes.freeSpace(size: reservedSize - (fits ? movie.count : 0)), at: reservedStart + Int64(fits ? movie.count : 0))
+            && output.write(movie, at: fits ? reservedStart : writtenSize)
             && output.close()
     }
 
@@ -172,7 +179,8 @@ private final class VideoExportOutput {
     }
 
     func close() -> Bool {
-        (try? handle.synchronize()) != nil && (try? handle.close()) != nil
+        let isSaved = (try? handle.synchronize()) != nil
+        return (try? handle.close()) != nil && isSaved
     }
     #else
     private var descriptor: Int32
