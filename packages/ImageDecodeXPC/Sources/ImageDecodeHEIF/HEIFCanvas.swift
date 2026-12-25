@@ -8,6 +8,9 @@ public struct HEIFTile {
     public let height: Int
     public let configuration: [UInt8]
     public let data: [UInt8]
+
+    public static func aligned(_ side: Int) -> Int { (side + 63) / 64 * 64 }
+    public static func largestCoded(_ side: Int) -> Int { aligned(max(side, 160)) }
 }
 
 public struct HEIFPlanes {
@@ -94,7 +97,7 @@ private struct HEIFStrip {
             var data: [UInt8] = []
             for extent in coded.data { data += bytes[extent] }
             guard let planes = decode(HEIFTile(isAV1: layer.codec == .av1, width: layer.cell.width, height: layer.cell.height, configuration: Array(bytes[coded.configuration]), data: data)),
-                  planes.width >= layer.cell.width, planes.height >= layer.cell.height else { return false }
+                  planes.width == layer.cell.width, planes.height == layer.cell.height else { return false }
             tiles.append(planes)
             conversions.append(HEIFConversion(matrix: layer.color.matrix.flatMap { $0 == 2 ? nil : $0 } ?? planes.matrix, isFullRange: layer.color.isFullRange ?? planes.isFullRange))
         }
@@ -121,6 +124,9 @@ extension HEIFPlanes {
 }
 
 extension HEIFPicture {
+    static let decoderBytesPerPixel = 12
+    static let decoderBytes = 8 * 1024 * 1024
+
     public var colorSpace: HEIFColorSpace {
         if let profile = colour.color.profile { return .profile(Data(bytes[profile])) }
         return colour.color.primaries == 12 ? .displayP3 : .sRGB
@@ -136,7 +142,10 @@ extension HEIFPicture {
 
     public var decodingBytes: Int {
         let layers = [colour] + (alpha.map { [$0] } ?? [])
-        return layers.reduce(area.width * 4) { $0 + ($1.columns * 3 + 8) * $1.cell.width * $1.cell.height }
+        let kept = layers.reduce(0) { $0 + $1.columns * $1.cell.width * $1.cell.height * 3 }
+        let frame = layers.map { HEIFTile.largestCoded($0.cell.width) * HEIFTile.largestCoded($0.cell.height) }.max() ?? 0
+        let coded = layers.flatMap(\.pictures).map { $0.data.reduce(0) { $0 + $1.count } }.max() ?? 0
+        return area.width * 4 + kept + frame * Self.decoderBytesPerPixel + coded * 2 + Self.decoderBytes
     }
 
     public func premultipliedBGRA(width targetWidth: Int, height targetHeight: Int, isTurned: Bool, isCancelled: () -> Bool, decode: (HEIFTile) -> HEIFPlanes?) -> [UInt8]? {

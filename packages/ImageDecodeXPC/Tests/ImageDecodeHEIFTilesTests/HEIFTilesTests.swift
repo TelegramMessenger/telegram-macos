@@ -1,5 +1,5 @@
 import Foundation
-import ImageDecodeHEIF
+@testable import ImageDecodeHEIF
 import ImageDecodeHEIFTiles
 import XCTest
 
@@ -25,6 +25,28 @@ final class HEIFTilesTests: XCTestCase {
                 let size = picture.orientation > 4 ? "\(picture.height)x\(picture.width)" : "\(picture.width)x\(picture.height)"
                 try Data(turned).write(to: URL(fileURLWithPath: path).appendingPathComponent("\(name).turned.\(size).bgra"))
             }
+        }
+    }
+
+    func testAPictureLargerThanItsDeclaredCellIsRefused() throws {
+        for name in ["small-cell.heic", "small-cell.avif"] {
+            let picture = try XCTUnwrap(HEIFPicture(try sample(name)), name)
+            XCTAssertEqual([picture.width, picture.height], [64, 64], name)
+            XCTAssertNil(pixels(picture, width: 64, height: 64, isTurned: false), name)
+        }
+    }
+
+    func testTheLimitOfOneCellSizeIsNotKeptForAnother() throws {
+        let decoder = HEIFTileDecoder()
+        for name in ["small-cell.avif", "small-cell.heic"] {
+            let picture = try XCTUnwrap(HEIFPicture(try sample(name)), name)
+            let layer = picture.colour, coded = layer.pictures[0]
+            func tile(_ width: Int, _ height: Int) -> HEIFTile {
+                HEIFTile(isAV1: layer.codec == .av1, width: width, height: height, configuration: Array(picture.bytes[coded.configuration]), data: coded.data.flatMap { picture.bytes[$0] })
+            }
+            XCTAssertNil(decoder.decode(tile(64, 64)), name)
+            XCTAssertNotNil(decoder.decode(tile(1024, 768)), name)
+            XCTAssertNil(decoder.decode(tile(64, 64)), name)
         }
     }
 

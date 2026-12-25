@@ -31,6 +31,20 @@ final class HEIFCanvasTests: XCTestCase {
         XCTAssertEqual(Array(pixels.prefix(4)), [10, 10, 10, 255])
     }
 
+    func testPlanesLargerThanTheCellAreRefused() throws {
+        let picture = try XCTUnwrap(HEIFPicture(numbered(columns: 2, rows: 1, width: 8, height: 4, side: 4).written()))
+        XCTAssertNotNil(drawn(picture, width: 8, height: 4, side: 4))
+        XCTAssertNil(drawn(picture, width: 8, height: 4, side: 6))
+        XCTAssertNil(picture.premultipliedBGRA(width: 8, height: 4, isTurned: false, isCancelled: { false }) { _ in planes(1, width: 4, height: 6) })
+    }
+
+    func testTheReservationCoversARowOfCellsAndOneAlignedFrame() throws {
+        var writer = HEIFWriter.tiles(columns: 4, rows: 256, width: 4096, height: 256)
+        writer.properties[0] = HEIFWriter.size(1024, 1)
+        let picture = try XCTUnwrap(HEIFPicture(writer.written()))
+        XCTAssertGreaterThanOrEqual(picture.decodingBytes, 4 * 1024 * 1 * 3 + 1024 * 64 * 12)
+    }
+
     func testTheCutComesBeforeTheTurnAndTheTurnOnlyWhenAsked() throws {
         var writer = numbered(columns: 2, rows: 1, width: 8, height: 4, side: 4)
         writer.properties += [HEIFWriter.aperture(4, 2), ("irot", [3])]

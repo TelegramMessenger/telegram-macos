@@ -64,7 +64,7 @@ void image_decode_heif_close(ImageDecodeHEIFDecoder *decoder) {
     av_free(decoder);
 }
 
-ImageDecodeHEIFDecoder *image_decode_heif_open(bool av1, const uint8_t *configuration, size_t configurationSize, int64_t maximumPixels) {
+ImageDecodeHEIFDecoder *image_decode_heif_open(bool av1, const uint8_t *configuration, size_t configurationSize, int32_t maximumWidth, int32_t maximumHeight) {
     av_log_set_level(AV_LOG_QUIET);
     const AVCodec *codec = av1 ? &ff_libdav1d_decoder : &ff_hevc_decoder;
     if (configurationSize == 0 || configurationSize > 1 << 16) {
@@ -83,9 +83,10 @@ ImageDecodeHEIFDecoder *image_decode_heif_open(bool av1, const uint8_t *configur
             memcpy(decoder->context->extradata, configuration, configurationSize);
             decoder->context->extradata_size = (int)configurationSize;
             decoder->context->thread_count = 1;
-            decoder->context->max_pixels = maximumPixels;
+            decoder->context->max_pixels = (int64_t)maximumWidth * maximumHeight;
             decoder->context->err_recognition = AV_EF_CRCCHECK | AV_EF_BITSTREAM | AV_EF_BUFFER | AV_EF_EXPLODE;
-            if (avcodec_open2(decoder->context, codec, NULL) >= 0) {
+            if (avcodec_open2(decoder->context, codec, NULL) >= 0
+                && (av1 || (decoder->context->coded_width <= maximumWidth && decoder->context->coded_height <= maximumHeight))) {
                 return decoder;
             }
         }
@@ -153,18 +154,20 @@ static bool copyPlane(const AVFrame *frame, int plane, int width, int height, in
     return true;
 }
 
-bool image_decode_heif_copy(const ImageDecodeHEIFDecoder *decoder, uint8_t *luma, size_t lumaSize, uint8_t *blue, size_t blueSize, uint8_t *red, size_t redSize) {
+bool image_decode_heif_copy(const ImageDecodeHEIFDecoder *decoder, int32_t width, int32_t height, uint8_t *luma, size_t lumaSize, uint8_t *blue, size_t blueSize, uint8_t *red, size_t redSize) {
     ImageDecodeHEIFPicture picture;
-    if (!describe(decoder->frame, &picture)) {
+    if (!describe(decoder->frame, &picture) || width <= 0 || height <= 0 || width > picture.width || height > picture.height) {
         return false;
     }
-    const int depth = av_pix_fmt_desc_get(decoder->frame->format)->comp[0].depth;
-    if (!copyPlane(decoder->frame, 0, picture.width, picture.height, depth, luma, lumaSize)) {
+    const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(decoder->frame->format);
+    const int depth = format->comp[0].depth;
+    const int chromaWidth = AV_CEIL_RSHIFT(width, format->log2_chroma_w), chromaHeight = AV_CEIL_RSHIFT(height, format->log2_chroma_h);
+    if (!copyPlane(decoder->frame, 0, width, height, depth, luma, lumaSize)) {
         return false;
     }
     if (!picture.chromaWidth) {
         return blueSize == 0 && redSize == 0;
     }
-    return copyPlane(decoder->frame, 1, picture.chromaWidth, picture.chromaHeight, depth, blue, blueSize)
-        && copyPlane(decoder->frame, 2, picture.chromaWidth, picture.chromaHeight, depth, red, redSize);
+    return copyPlane(decoder->frame, 1, chromaWidth, chromaHeight, depth, blue, blueSize)
+        && copyPlane(decoder->frame, 2, chromaWidth, chromaHeight, depth, red, redSize);
 }

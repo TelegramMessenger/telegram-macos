@@ -170,7 +170,7 @@ enum PortableImageDecodeService {
     private static func heif(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         let options = request.options
         guard options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
-        try workingSet.reserve(request.source.count)
+        try workingSet.reserve(request.source.count * 3)
         guard let picture = HEIFPicture([UInt8](request.source)),
               !ImageDecodeImageIOPolicy.formatsRestricted || ImageDecodeImageIOPolicy.allowedTypes.contains(picture.type),
               let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
