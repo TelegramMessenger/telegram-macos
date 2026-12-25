@@ -102,6 +102,9 @@
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
     }
   },
+  "only": {
+    "LinuxServices": "linux"
+  },
   "blocked": {
     "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
