@@ -1,5 +1,0 @@
-component WalletStickerBaseCut(side, backingScale) {
-    ZStack(alignment: .topLeading) { content }.frame(width: side, height: side, alignment: .topLeading).pixelSnap(false)
-        .alphaMorphology(radius: 10 / backingScale, blur: 1 / backingScale, threshold: 0.8, softness: 0.05, color: "#FFFFFF")
-        .shadow(color: "#000000", radius: side * 0.009, x: 0, y: side * 0.008, opacity: 0.34, path: false)
-}

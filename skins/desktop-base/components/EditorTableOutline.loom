@@ -1,5 +1,0 @@
-component EditorTableOutline(width, height, topLeading, topTrailing, bottomTrailing, lineWidth) {
-    Rect().frame(width: width, height: height)
-        .cornerRadius(topLeading: topLeading, topTrailing: topTrailing, bottomLeading: 0, bottomTrailing: bottomTrailing)
-        .border(.editorTableSelection, width: lineWidth)
-}

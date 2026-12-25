@@ -708,13 +708,13 @@ Two `badgeText` overloads choose between an empty label, a space and a number be
 
 ## 29. Render the auto-delete badge backdrop in the skin
 
-`ChatListTimerBadge` draws a crop of the avatar and applies a blur and color matrix in Swift. Both versions of the contract request that bitmap by a private image prefix.
+`ChatListTimerBadge` draws a crop of the avatar and applies a blur and color matrix in Swift. The contract requests that bitmap by a private image prefix.
 
-**Files** [`packages/ChatListUI/Sources/ChatListUI/ChatListTimerBadge.swift`](../packages/ChatListUI/Sources/ChatListUI/ChatListTimerBadge.swift), [`packages/ChatListUI/Sources/ChatListUI/ChatListLoomRowsImages.swift`](../packages/ChatListUI/Sources/ChatListUI/ChatListLoomRowsImages.swift), [`packages/LoomTelegram/Sources/LoomTelegram/Resources/families/chatList.loom`](../packages/LoomTelegram/Sources/LoomTelegram/Resources/families/chatList.loom), [`skins/desktop-base/components/ChatListTimerBadge.loom`](../skins/desktop-base/components/ChatListTimerBadge.loom)
+**Files** [`packages/ChatListUI/Sources/ChatListUI/ChatListTimerBadge.swift`](../packages/ChatListUI/Sources/ChatListUI/ChatListTimerBadge.swift), [`packages/ChatListUI/Sources/ChatListUI/ChatListLoomRowsImages.swift`](../packages/ChatListUI/Sources/ChatListUI/ChatListLoomRowsImages.swift), [`packages/LoomTelegram/Sources/LoomTelegram/Resources/families/chatList.loom`](../packages/LoomTelegram/Sources/LoomTelegram/Resources/families/chatList.loom)
 
 **Acceptance criteria**
 
-- [ ] Use the avatar resource and shared Loom effects inside the badge contract. Update desktop-base and remove `ChatListTimerBadge.swift` and the `chatlist-timer:` image provider. Keep effects out of the core row.
+- [ ] Use the avatar resource and shared Loom effects inside the badge contract. Remove `ChatListTimerBadge.swift` and the `chatlist-timer:` image provider. Keep effects out of the core row.
 - [ ] Compare bright, dark and missing avatars, then replace an avatar while scrolling. Check crop, orientation and label contrast at both scales in day and night. Run `tools/skins/verify`.
 - [ ] Remove the 1 `cg-drawing` hit in `ChatListTimerBadge.swift` in `python3 -B tools/lint-native-ui --all`. Keep skin coverage at zero.
 

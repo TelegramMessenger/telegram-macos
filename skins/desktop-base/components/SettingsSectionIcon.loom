@@ -1,9 +1,0 @@
-component SettingsSectionIcon(image, name, iconSize = 0, imageColumn = nil) {
-    if iconSize > 0 {
-        Icon(name: name, size: iconSize).margin(trailing: 10)
-    } else if imageColumn == nil {
-        Icon(name: name).padding(trailing: 10)
-    } else {
-        HStack(spacing: 0) { Icon(name: name); Spacer() }.frame(width: imageColumn)
-    }
-}

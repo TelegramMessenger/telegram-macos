@@ -1,4 +1,0 @@
-component FolderTabButton(id, label, selected = false, pending = false) {
-    Button { content }.spacing(0).frame(height: 40).pressOpacity(selected ? 1 : 0.8).busy(pending)
-        .id(id).accessibility(label, role: "radioButton", value: selected)
-}

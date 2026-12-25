@@ -1,8 +1,0 @@
-component GiftBuilderDismiss(chromeInk, buttonTint, buttonAppearance) {
-    ButtonFrame {
-        ZStack {
-            TemplateIcon(name: "icon.navigationBack", ink: chromeInk, width: 18, height: 18)
-        }.frame(width: 36, height: 36).pixelCenter()
-    }.frame(width: 36, height: 36).glass(radius: 18, tint: buttonTint, appearance: buttonAppearance).pressScale(1.03).onTap { emit("giftBuilderDismissTap") }
-        .accessibility(l10n("VoiceOver.Common.Back"), role: "button").id("dismiss")
-}

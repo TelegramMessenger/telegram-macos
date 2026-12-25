@@ -1,4 +1,0 @@
-component GiftCraftDemoTip() {
-    TintedLabel(text: l10n("StarGift.Craft.DemoInfo"), font: 13, ink: "#FFFFFF").textAlign(.center).frame(maxWidth: 260)
-        .padding(h: 14, v: 10).glass(radius: 14, appearance: "dark").onTap { emit("demoTipTap") }.id("craft.demoTip")
-}

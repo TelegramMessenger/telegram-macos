@@ -1,8 +1,0 @@
-component StarReactionSendButton(value, inlineStar) {
-    ButtonFrame {
-        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: pageInset)
-    }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
-        .cornerRadius(20, curve: "continuous").pressScale(1.03)
-        .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")
-        .onTap { emit("primary") }.id("send").margin(h: 10)
-}

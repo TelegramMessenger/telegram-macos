@@ -1,4 +1,0 @@
-component ProfileIdentityText(text, size, weight, ink, lines = 1, align = "natural", pill = nil) {
-    Text(spans: [pill == nil ? ["text": text] : ["text": text, "background": pill, "pill": true]])
-        .fontSize(size).fontWeight(weight).fontDesign(.app).color(ink).lineLimit(pill == nil ? lines : 1).textAlign(pill == nil ? align : "center")
-}

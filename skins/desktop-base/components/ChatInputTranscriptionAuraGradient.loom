@@ -1,9 +1,0 @@
-component ChatInputTranscriptionAuraGradient(a, name) {
-    Rect()
-        .frame(width: a.side, height: a.side)
-        .margin(leading: a.sx, top: a.sy)
-        .gradient(type: "conic", colors: a.colors, locations: a.locs, center: [0.5, 0.5], startAngle: 0)
-        .keyframes(gradientColors: a.flow ? a.cflow : [a.colors, a.colors], duration: 9, repeat: true, curve: "linear")
-        .accessibility(role: "none")
-        .id(name + ".conic")
-}

@@ -1,7 +1,0 @@
-component ModerationBoxStrip(title, open, chevron) {
-    HStack(spacing: 6, alignment: .center) {
-        Label(text: title, role: .row, tone: .accent).lineLimit(1)
-        Glyph(name: chevron, color: .accent)
-        Spacer()
-    }.padding(h: 24).frame(height: 46).fillWidth().pixelCenter("round").background(.highlight).pressOpacity(0.8)
-}

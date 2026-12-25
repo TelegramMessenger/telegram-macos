@@ -1,3 +1,0 @@
-component ChatBannerCard(fill, stroke, press) {
-    ChatListCard(fill: fill, stroke: stroke) { content }.pressOpacity(1).pressColor(press)
-}

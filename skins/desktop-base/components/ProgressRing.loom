@@ -1,6 +1,0 @@
-component ProgressRing(size, lineWidth = 2, track = 0.14) {
-    ZStack(alignment: .center) {
-        Rect().frame(width: size, height: size).cornerRadius(size / 2).border(color(.accent, track), lineWidth)
-        InfiniteProgress(nil, lineWidth: lineWidth).color(.accent).frame(width: size, height: size)
-    }
-}

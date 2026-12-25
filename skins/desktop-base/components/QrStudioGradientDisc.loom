@@ -1,6 +1,0 @@
-component QrStudioGradientDisc(colors, size) {
-    let gradient = count(colors) == 2
-        ? ["colors": colors, "start": [0.5, 0], "end": [0.5, 1]]
-        : ["colors": colors, "type": "wallpaper", "phase": 0]
-    Rect().gradient(gradient).frame(width: size, height: size).cornerRadius(size / 2).clip()
-}

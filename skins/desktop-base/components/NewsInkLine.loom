@@ -1,5 +1,0 @@
-component NewsInkLine(path, width, within, at) {
-    Rect().frame(width: width, height: 14)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95)], band: 180, duration: 2.0, within: within, at: at)
-        .mask { Path(path).border("white", 1.5).frame(width: width, height: 14) }
-}

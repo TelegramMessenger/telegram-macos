@@ -1,4 +1,0 @@
-component PremiumFeaturesBottomFade(width, height) {
-    Rect().frame(width: width, height: 24).gradient(colors: [color("background", opacity: 0), color("background", opacity: 1)], angle: 90)
-        .offset(y: height - 24).accessibility(role: "none")
-}

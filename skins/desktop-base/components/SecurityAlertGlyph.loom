@@ -1,3 +1,0 @@
-component SecurityAlertGlyph() {
-    Image("exclamationmark.shield.fill").font(size: 76, weight: .semibold).color("#F2683A")
-}

@@ -1,7 +1,0 @@
-component StarsTransactionSegments(tabs, id, transactionMode) {
-    HStack(spacing: 0) {
-        Segments(titles: tabs, selected: transactionMode, overlapping: true)
-            .onChange { emit("transactionSegmentsChange", tabs, newValue) }
-            .id(id)
-    }.padding(16).accessibility(l10n("Star.List.Transactions.Header"), role: "groupWithChildren")
-}

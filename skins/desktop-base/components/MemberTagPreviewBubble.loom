@@ -1,8 +1,0 @@
-component MemberTagPreviewBubble(highlighted = false) {
-    ZStack(alignment: .topLeading) {
-        Rect().gradient(colors: ["surface@0.5", "surface"], angle: 0, stops: [0, 0.25]).frame(width: 150, height: 72)
-            .cornerRadius(topTrailing: 15, bottomTrailing: 15)
-        Rect().gradient(colors: ["grayIcon@0", "grayIcon@0.2"], angle: 0, stops: [0, 50 / 140]).frame(width: 140, height: 8).cornerRadius(4).offset(x: 0, y: 31)
-        Rect().gradient(colors: ["grayIcon@0", "grayIcon@0.2"], angle: 0, stops: [0, 50 / 70]).frame(width: 70, height: 8).cornerRadius(4).offset(x: 0, y: 51)
-    }.frame(width: 150, height: 72)
-}

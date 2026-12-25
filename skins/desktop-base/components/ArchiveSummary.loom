@@ -1,7 +1,0 @@
-component ArchiveSummary(title, badge = "") {
-    HStack(spacing: 0, alignment: .center) {
-        Icon(name: "theme:Icon_FilterArchive:secondary", size: 24).margin(trailing: 4)
-        Label(text: title, role: .calloutStrong, tone: .secondary).lineLimit(1).margin(trailing: 2)
-        Icon(name: "theme:Icon_Peer_Music_Chevron:secondary").flipsForRightToLeft().frame(width: 9, height: 16)
-    }.justify(.center).pixelCenter("floor").padding(leading: 2).frame(height: 30).fillWidth().background("card@0.4").border(.separator, 1).cornerRadius(10)
-}

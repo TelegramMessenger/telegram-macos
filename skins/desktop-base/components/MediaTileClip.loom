@@ -1,3 +1,0 @@
-component MediaTileClip(corners) {
-    ZStack(alignment: .topLeading) { content }.cornerRadius(topLeading: corners[0], topTrailing: corners[1], bottomLeading: corners[2], bottomTrailing: corners[3]).clip()
-}

@@ -1,7 +1,0 @@
-component PinnedThumbnail(it, ns, pinnedPreviewLeftInset, partImage) {
-    Group {
-        if it.thumbImage != nil && it.thumbImage != "" {
-            Picture(name: partImage).frame(width: 30, height: 30).cornerRadius(it.thumbRound ? 15 : 2).margin(leading: pinnedPreviewLeftInset, top: 4)
-        }
-    }
-}

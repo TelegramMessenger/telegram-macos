@@ -1,3 +1,0 @@
-component TextFieldFrame(focused = false, error = false, composer = false, placeholder = "", filled = false, inline = false, rich = false) {
-    slot input("surface", placeholder) {}
-}

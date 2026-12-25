@@ -1,7 +1,0 @@
-component MusicProgress(position, clock = nil, ranges = [], compact = false, palette = nil) {
-    Slider(position, lineWidth: compact ? 2 : 4)
-        .linear(compact ? ["align": "center", "round": false, "live": false, "ranges": []] : ["align": "center", "round": true, "live": false, "fetchingColor": color(palette == nil ? .text : .white, opacity: 0.16), "ranges": ranges])
-        .background(compact ? .clear : color(palette == nil ? .text : .white, opacity: 0.19)).tint(palette == nil ? color(light: "#176ca5", dark: "#1f82c3") : (palette.control ?? "#f2f8ff"))
-        .playback(clock)
-        .onChange { if !compact { emit("seek", newValue) } }
-}

@@ -1,3 +1,0 @@
-component UnsupportedMediaNote(text) {
-    Text(text).font(size: 12, weight: .italic).color(.listGray)
-}

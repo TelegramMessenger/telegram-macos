@@ -1,8 +1,0 @@
-component StepControl(value, steps, markers = [], variant = "row") {
-    if variant == "accessible" {
-        StepSlider(value: value, steps: steps, markers: markers).accessibility(role: "slider")
-    } else {
-        StepSlider(value: value, steps: steps, markers: markers)
-            .padding(h: variant == "quota" ? 28 : (variant == "inline" ? 0 : rowInset), v: variant == "inline" ? 0 : 12).fillWidth()
-    }
-}

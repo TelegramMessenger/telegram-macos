@@ -1,7 +1,0 @@
-component TonBalanceText(prefix, amount) {
-    Text {
-        Span(prefix)
-        Span("🤡").emoji("lottie:ton_logo").color(.accent)
-        Span(" " + amount)
-    }.font(.body).color(.text)
-}

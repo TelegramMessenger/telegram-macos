@@ -1,3 +1,0 @@
-component HostedPane(source, insets = nil) {
-    Media(source).playback(insets).fillWidth().fillHeight().id("hosted-pane")
-}

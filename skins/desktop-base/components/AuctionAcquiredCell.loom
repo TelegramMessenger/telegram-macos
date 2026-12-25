@@ -1,5 +1,0 @@
-component AuctionAcquiredCell(id, last) {
-    HStack(spacing: 0, alignment: .center) {
-        content
-    }.frame(minHeight: 40).fillWidth().border(.separator, bottom: last ? 0 : 1).id(id)
-}

@@ -1,6 +1,0 @@
-component AppUpdateBullet(text, tint, u, fs) {
-    HStack(spacing: 8, alignment: .top) {
-        Circle().background(tint).frame(width: 5, height: 5).margin(top: floor(fs * 0.62) - 2)
-        Text(text).font(size: fs).color(u.tc ?? "text")
-    }
-}

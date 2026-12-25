@@ -1,7 +1,0 @@
-component StarsPurchaseBadge(count, width, height) {
-    ZStack {
-        ZStack {
-            Text(str(count)).font(size: 11, weight: .bold, design: .rounded).color(.white).lineLimit(1).offset(y: 1)
-        }.frame(width: width - 4, height: height - 4).background("#FFAC04").cornerRadius((height - 4) / 2)
-    }.frame(width: width, height: height).background(.card).cornerRadius(height / 2).accessibility(role: "none")
-}

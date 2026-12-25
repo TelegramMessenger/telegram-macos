@@ -262,10 +262,7 @@ extension LoomCompilerXPCTests {
         let package = try client.compileSkin(LoomSkinPackage.chain([(try officialSkin("desktop-base"), true), (data, true)]), build: 1)
         XCTAssertEqual(package.chain, ["desktop-base", "tdesktop"])
         XCTAssertEqual(package.manifest.release, "7.1.0")
-        let inherited = ["AlertActions", "AlertMessage", "AlertOptions", "ModalChromeFooter", "ModalChromeHeader",
-                         "Label", "Icon", "Surface", "Separator"] + listContracts + rowContracts + controlContracts + feedbackContracts
         let base = try officialComponents("desktop-base")
-        XCTAssertTrue(Set(inherited).isSubset(of: base.keys))
         let own = try officialComponents("tdesktop")
         XCTAssertEqual(Set(own.keys), Set(package.manifest.contracts.keys))
         XCTAssertEqual(package.implementations, owners(base, own))
@@ -278,7 +275,7 @@ extension LoomCompilerXPCTests {
         XCTAssertFalse(refused.isEmpty)
         XCTAssertEqual(Set(copy.failures.keys), refused, "an imported copy of tdesktop keeps every component but the protected ones")
         XCTAssertEqual(copy.implementations?["ChatListText"], "tdesktop")
-        XCTAssertEqual(copy.implementations?["Toast"], "desktop-base")
+        XCTAssertNil(copy.implementations?["Toast"])
         XCTAssertEqual(package.failures, [:])
         XCTAssertEqual(package.style?.tokens?["chatListBarHeight"], 54)
         let protectedPrelude = try XCTUnwrap(package.protectedPrelude)
@@ -360,7 +357,6 @@ extension LoomCompilerXPCTests {
     func testSkinOfficialChainsComposeWithoutProbesAndImportedLayersStayBounded() throws {
         let base = try officialSkin("desktop-base")
         let inherited = try officialComponents("desktop-base")
-        XCTAssertGreaterThan(inherited.count, LoomSkinPackage.maxComponents)
         let folder = root.appendingPathComponent("packages/SettingsUI/Sources/SettingsUI/Loom")
         let file = folder.appendingPathComponent("settings.root.loom").standardizedFileURL.resolvingSymlinksInPath()
         let screen = try String(contentsOf: file, encoding: .utf8)
@@ -380,16 +376,16 @@ extension LoomCompilerXPCTests {
                 XCTAssertNoThrow(try client.compile(screen, prelude: text, trust: .app, modules: modules, sourceID: file.path), leaf)
             }
         }
-        XCTAssertThrowsError(try client.compileSkin(LoomSkinPackage.chain([(base, false)]), build: 1)) { error in
+        XCTAssertThrowsError(try client.compileSkin(LoomSkinPackage.chain([(base, true), (try officialSkin("tdesktop"), false)]), build: 1)) { error in
             XCTAssertTrue(String(describing: error).contains("at most \(LoomSkinPackage.maxComponents) components"), "\(error)")
         }
-        let crowded = Dictionary(uniqueKeysWithValues: inherited.keys.sorted().prefix(LoomSkinPackage.maxContracts + 1).map { ($0, 1) })
+        let crowded = Dictionary(uniqueKeysWithValues: LoomSkinContracts.all.keys.sorted().prefix(LoomSkinPackage.maxContracts + 1).map { ($0, 1) })
         XCTAssertThrowsError(try client.compileSkin(layer(manifest("sample", ["contracts": crowded])), build: 12))
     }
 
     func testSkinImportedLayerAtTheComponentLimitProbesEveryComponentOnce() throws {
         let base = try officialSkin("desktop-base")
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: base) as? [String: Any])
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: try officialSkin("tdesktop")) as? [String: Any])
         let components = try XCTUnwrap(object["components"] as? [String: String])
         let versions = try XCTUnwrap((object["manifest"] as? [String: Any])?["contracts"] as? [String: Int])
         let largest = components.filter { LoomSkinContracts.all[$0.key]?.protected == false && versions[$0.key] != nil }
@@ -405,7 +401,7 @@ extension LoomCompilerXPCTests {
         let package = try client.compileSkin(try imported(LoomSkinPackage.maxComponents), build: 1)
         XCTAssertEqual(package.probes, LoomSkinPackage.maxComponents, "one probe compile per imported component and none for the official parent")
         XCTAssertEqual(package.failures, [:])
-        XCTAssertEqual(package.implementations?.filter { $0.value == "copy" && components[$0.key] != nil }.count, LoomSkinPackage.maxComponents)
+        XCTAssertTrue(largest.prefix(LoomSkinPackage.maxComponents).allSatisfy { package.implementations?[$0.key] == "copy" })
         XCTAssertThrowsError(try client.compileSkin(try imported(LoomSkinPackage.maxComponents + 1), build: 1)) { error in
             XCTAssertTrue(String(describing: error).contains("at most \(LoomSkinPackage.maxComponents) components"), "\(error)")
         }
@@ -882,7 +878,7 @@ extension LoomCompilerXPCTests {
         let package = try client.compileSkin(LoomSkinPackage.chain([(try officialSkin("desktop-base"), true), (child, false)]), build: 12)
         XCTAssertEqual(Set(package.failures.keys), ["component.Icon", "component.Separator"])
         XCTAssertEqual(package.implementations?["Label"], "sample")
-        for name in ["Icon", "Surface", "Separator"] { XCTAssertEqual(package.implementations?[name], "desktop-base") }
+        for name in ["Icon", "Surface", "Separator"] { XCTAssertNil(package.implementations?[name]) }
         let source = #"Label("Title")"#
         let normal = try LoomCompiler.compile(source, prelude: XCTUnwrap(package.prelude))
         let protected = try LoomCompiler.compile(source, prelude: XCTUnwrap(package.protectedPrelude))
@@ -1137,7 +1133,7 @@ extension LoomCompilerXPCTests {
         XCTAssertEqual(Set(mixed.failures.keys), ["component.ListCard", "component.RowSeparator", "component.Footer", "component.RowIcon"])
         XCTAssertTrue(mixed.failures["component.ListCard"]?.contains("version 2") == true)
         for name in listContracts {
-            XCTAssertEqual(mixed.implementations?[name], name == "ListSectionGap" ? "sample" : "desktop-base")
+            XCTAssertEqual(mixed.implementations?[name], name == "ListSectionGap" ? "sample" : nil)
         }
         for id in ["settings.language", "settings.privacy.selective"] {
             let source = try settingsSource(id)
@@ -1370,7 +1366,7 @@ extension LoomCompilerXPCTests {
         let child = try layer(manifest("sample", ["extends": "desktop-base", "contracts": versions]), components: changes)
         let fallback = try client.compileSkin(LoomSkinPackage.chain([(try officialSkin("desktop-base"), true), (child, false)]), build: 12)
         XCTAssertEqual(Set(fallback.failures.keys), Set(controlContracts.map { "component." + $0 }))
-        for name in controlContracts { XCTAssertEqual(fallback.implementations?[name], "desktop-base") }
+        for name in controlContracts { XCTAssertNil(fallback.implementations?[name]) }
     }
 }
 
@@ -1423,7 +1419,7 @@ extension LoomCompilerXPCTests {
         let failing = try client.compileSkin(LoomSkinPackage.chain([(base, true), (try client.editSkin(bytes, fields: ["component": "BubbleFrame", "source": broken]), false)]), build: 1)
         let failure = try XCTUnwrap(failing.failures["component.BubbleFrame"])
         XCTAssertTrue(failure.range(of: #"^\d+:\d+: "#, options: .regularExpression) != nil, failure)
-        XCTAssertEqual(failing.implementations?["BubbleFrame"], "desktop-base")
+        XCTAssertNil(failing.implementations?["BubbleFrame"])
         let emitting = Self.squareBubble.replacingOccurrences(of: ".animation(torn ? nil : m)", with: ".animation(torn ? nil : m).onTap { emit(\"send\") }")
         let refused = try client.compileSkin(LoomSkinPackage.chain([(base, true), (try client.editSkin(bytes, fields: ["component": "BubbleFrame", "source": emitting]), false)]), build: 1)
         XCTAssertNotNil(refused.failures["component.BubbleFrame"])

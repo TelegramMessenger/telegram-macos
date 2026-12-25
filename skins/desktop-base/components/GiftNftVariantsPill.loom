@@ -1,9 +1,0 @@
-component GiftNftVariantsPill(h, variantSpans) {
-    ButtonFrame {
-        Text(spans: variantSpans).lineLimit(1).padding(h: 4, v: 4)
-    }.spacing(0).justify(.center).pixelCenter("round")
-        .glass(radius: 999, tint: h.glassTint != "" ? h.glassTint : nil, appearance: "light")
-        .pressScale(1.03).pressOpacity(1)
-        .onTap { emit("giftNftVariantsPillTap") }
-        .id("variantsPill")
-}

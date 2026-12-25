@@ -1,3 +1,0 @@
-component EditorMarkedUnderline(x, y, width) {
-    Rect().frame(width: width, height: 1).offset(x: x, y: y).background("editorMarkedText")
-}

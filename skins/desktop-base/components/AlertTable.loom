@@ -1,3 +1,0 @@
-component AlertTable() {
-    VStack(spacing: 0, alignment: .leading) { content }.background(.card).cornerRadius(cardCornerRadius).border(.separator, 1).clip().fillWidth()
-}

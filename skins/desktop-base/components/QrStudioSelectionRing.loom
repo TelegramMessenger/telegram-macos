@@ -1,3 +1,0 @@
-component QrStudioSelectionRing(size, radius, curve, ink) {
-    Rect().color(.clear).frame(width: size, height: size).cornerRadius(radius, curve: curve).border(ink, 2)
-}

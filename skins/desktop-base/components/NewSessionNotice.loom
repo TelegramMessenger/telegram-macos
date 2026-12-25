@@ -1,4 +1,0 @@
-component NewSessionNotice(fill, stroke) {
-    VStack(spacing: 0) { content }.fillWidth()
-        .background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous")
-}

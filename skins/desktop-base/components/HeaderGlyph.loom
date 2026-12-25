@@ -1,3 +1,0 @@
-component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
-    Icon(name: icon).frame(width: width, height: height)
-}

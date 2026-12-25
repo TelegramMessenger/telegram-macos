@@ -1,3 +1,0 @@
-component InkLabel(text, role, ink) {
-    Label(text, role: role).color(ink)
-}

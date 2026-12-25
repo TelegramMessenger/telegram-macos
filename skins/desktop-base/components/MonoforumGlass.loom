@@ -1,7 +1,0 @@
-component MonoforumGlass(width, height) {
-    ZStack(alignment: .topLeading) {
-        content
-    }
-        .frame(width: width, height: height)
-        .glass(radius: 20, tintAlpha: 0.4, shadow: true, border: true)
-}

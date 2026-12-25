@@ -1,8 +1,0 @@
-component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings") {
-    Slider(value, min: min, max: max, lineWidth: 5, step: step)
-        .tint(.accent)
-        .background(.track)
-        .borderColor(.separator)
-        .color(.card)
-        .onChange { emit("sliderChange", id, newValue) }
-}

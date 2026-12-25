@@ -1,3 +1,0 @@
-component WalletTonAvatar() {
-    Picture(name: "icon.walletTon").frame(width: 36, height: 36).cornerRadius(18).clip()
-}

@@ -1,5 +1,0 @@
-component ChatAgentGlowSweep(side) {
-    Rect()
-        .gradient(type: "conic", colors: ["#3385FF", "#73B8FF", "#3385FF", "#73B8FF", "#3385FF"], start: [0.5, 0.5], end: [0.5, 0])
-        .frame(width: side, height: side)
-}

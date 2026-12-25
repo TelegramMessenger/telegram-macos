@@ -1,3 +1,0 @@
-component WalletAmountSelection(width, height, ink) {
-    Rect().frame(width: width, height: height).background(ink, opacity: 0.22).cornerRadius(6)
-}

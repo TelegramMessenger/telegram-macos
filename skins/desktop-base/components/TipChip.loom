@@ -1,5 +1,0 @@
-component TipChip(title, width, selected = false) {
-    Label(text: title, role: "textMedium", tone: selected ? "onColor" : "positive")
-        .padding(v: 10).frame(width: width).pixelCenter()
-        .background(selected ? "green" : "green@0.4").cornerRadius(5)
-}

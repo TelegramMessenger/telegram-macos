@@ -1,3 +1,0 @@
-component SymbolGlyph(symbol, ink = "accent", size = 18) {
-    Image(symbol).font(size: 13, weight: .semibold).color(ink).frame(width: size, height: size)
-}

@@ -1,3 +1,0 @@
-component ArticleCheckOutline(width, height, ink) {
-    Rect().frame(width: width - 1, height: height - 1).cornerRadius(4.5).border(ink, 1)
-}

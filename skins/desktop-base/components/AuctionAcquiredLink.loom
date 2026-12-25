@@ -1,7 +1,0 @@
-component AuctionAcquiredLink(title, pending) {
-    Text {
-        Span("🤡").emoji("auctionBidGift").link("acquired").color(.accent)
-        Span("  " + title + " >").weight("medium").link("acquired").color(.accent)
-    }.font(.body).color(.accent).textAlign(.center).fillWidth().padding(horizontal: 34, vertical: 15)
-        .mask(pending ? "pending" : "")
-}

@@ -1,3 +1,0 @@
-component EditorMediaSelection(focused = true) {
-    Rect().fill(focused ? "mediaSelectionFocused" : "mediaSelectionUnfocused")
-}

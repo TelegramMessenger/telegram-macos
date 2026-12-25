@@ -1,4 +1,0 @@
-component NewsChannelAvatar(image, reveal, path) {
-    Picture(name: image).frame(width: 36, height: 36)
-        .mask(reveal ? ["path": path, "stroke": 16, "cap": "round", "join": "round"] : "")
-}

@@ -1,8 +1,0 @@
-component PreviewPaid(m) {
-    ZStack {
-        HStack(spacing: 4) {
-            Icon("icon.chatInputStar", size: 16)
-            Label("\(m.amount)", tone: "onColor").fontWeight(.medium).lineLimit(1)
-        }.padding(h: 12).frame(height: 30).backdrop(material: "ultraDark").cornerRadius(15).id("mediaPreviewPaid")
-    }.frame(width: m.w, height: m.h)
-}

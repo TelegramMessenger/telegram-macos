@@ -1,3 +1,0 @@
-component DataDot(color, size = 6) {
-    Circle().fill(color).frame(width: size, height: size)
-}

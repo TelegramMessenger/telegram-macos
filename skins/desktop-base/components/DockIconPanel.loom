@@ -1,3 +1,0 @@
-component DockIconPanel(width, height) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).backdrop(material: "light").cornerRadius(10).border("#ffffff33", 1)
-}

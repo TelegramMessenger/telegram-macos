@@ -1,3 +1,0 @@
-component MarketPurchaseFade(height) {
-    Rect().frame(height: height).fillWidth().gradient(colors: [color("card", opacity: 0), color("card", opacity: 1)], stops: [0, 0.5], start: [0.5, 0], end: [0.5, 1])
-}

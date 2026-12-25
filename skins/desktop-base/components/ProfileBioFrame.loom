@@ -1,6 +1,0 @@
-component ProfileBioFrame(remaining) {
-    HStack(spacing: 8, alignment: .top) {
-        slot input(14) {}
-        Text(str(remaining)).color(remaining < 0 ? "red" : "secondary")
-    }.padding(h: 14, v: 12).fillWidth()
-}

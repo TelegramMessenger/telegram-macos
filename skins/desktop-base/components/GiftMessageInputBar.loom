@@ -1,4 +1,0 @@
-component GiftMessageInputBar(height) {
-    ZStack(alignment: .topLeading) { content }.fillWidth().frame(height: height)
-        .glass(radius: 18, tint: "#3a624c", appearance: "light")
-}

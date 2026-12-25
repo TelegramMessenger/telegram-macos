@@ -1,7 +1,0 @@
-component SuggestionLabel(row, width, variant = "plain") {
-    ZStack {
-        Label(row.title).fontSize(row.kind == "restricted" ? 11.5 : nil).color(row.textColor)
-            .textAlign(.center).lineLimit(row.kind == "restricted" ? 2 : 1)
-            .frame(maxWidth: max(0, width - 40))
-    }.pixelCenter("round").frame(height: row.height).fillWidth().background(variant == "filled" ? row.background : nil)
-}

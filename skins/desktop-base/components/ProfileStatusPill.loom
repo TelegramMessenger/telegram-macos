@@ -1,5 +1,0 @@
-component ProfileStatusPill(title, font, ink, fill, width, height, enabled = true) {
-    TextButtonFrame(title: title, enabled: enabled) {
-        TintedLabel(text: title, font: font, ink: ink, weight: "medium").lineLimit(1)
-    }.justify(.center).frame(width: width, height: height).background(fill).cornerRadius(height / 2)
-}

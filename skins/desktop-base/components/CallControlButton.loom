@@ -1,5 +1,0 @@
-component CallControlButton(image, kind = "standard", enabled = true) {
-    Button { slot content() { Icon(image, size: 48).contentMode("stretch") } }.spacing(0).frame(width: 48, height: 48).justify(.center).pixelCenter()
-        .background(callControlFills[kind] ?? "surface").cornerRadius(24).pressScale(0.95)
-        .glass(radius: 24, tint: callControlFills[kind] ?? "surface", appearance: "dark", shadow: true, border: true, interactive: true)
-}

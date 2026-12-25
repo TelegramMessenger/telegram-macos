@@ -1,3 +1,0 @@
-component SearchOnlineDot() {
-    Circle().frame(width: 12, height: 12).background("green").border("background", 2)
-}

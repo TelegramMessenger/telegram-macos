@@ -1,8 +1,0 @@
-component PickerPremiumFill(radius = 20, shimmer = false) {
-    ZStack {
-        if shimmer {
-            Rect().fillWidth().fillHeight().gradient(type: "shimmer", colors: ["clear", "#ffffff4d"], static: true).accessibility(role: "none")
-        }
-        content
-    }.cornerRadius(radius).clip().gradient(colors: premiumGradient, angle: 0)
-}

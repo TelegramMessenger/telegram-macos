@@ -1,6 +1,0 @@
-component ChatInputSlowModeFace(sl, idp) {
-    ZStack(alignment: .topLeading) {
-        Text(sl.text).font(size: 13).monospaced().color(sl.color).lineLimit(1).textAlign(.center).margin(leading: sl.tx ?? round((sl.w - sl.textW) / 2), top: sl.ty ?? floor((sl.h - sl.textH) / 2)).id(idp + "timer")
-    }
-        .frame(width: sl.w, height: sl.h)
-}

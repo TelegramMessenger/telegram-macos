@@ -1,3 +1,0 @@
-component AccentColorWell(selection) {
-    ColorPicker(color: selection).fillWidth().frame(height: 122)
-}

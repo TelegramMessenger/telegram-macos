@@ -1,5 +1,0 @@
-component WalletCardBalanceDigits(text, points, turns, box, s, scale, introPending, rollAt, introDuration, size, emphasis) {
-    CardText(text: text, size: points * s, style: "digits", smooth: scale == 1).pixelSnap(false)
-        .roll(pending: introPending, at: rollAt, duration: introDuration, turns: turns)
-        .shadow(color: "#000000", radius: 2.2 * size[0] / 370, x: 0, y: 0.8 * size[0] / 370, opacity: emphasis, path: false).colorAnimation(duration: 0.45, curve: "easeInOut")
-}

@@ -1,3 +1,0 @@
-component RoundMedia(name, size) {
-    Media(name).frame(width: size, height: size).cornerRadius(size / 2)
-}

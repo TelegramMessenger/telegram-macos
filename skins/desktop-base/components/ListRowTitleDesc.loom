@@ -1,6 +1,0 @@
-component ListRowTitleDesc(title, desc, enabled = true, detailRole = "primary") {
-    VStack(spacing: 3, alignment: .leading) {
-        Text(title).font(.row).color(enabled ? "text" : "secondary").padding(bottom: 1)
-        Text(desc).font(.body).color(listTitleInks[detailRole] ?? "text").padding(bottom: 1)
-    }.justify(.spaceBetween).padding(top: 5, bottom: 3).fillHeight().accessibility(title, help: desc)
-}

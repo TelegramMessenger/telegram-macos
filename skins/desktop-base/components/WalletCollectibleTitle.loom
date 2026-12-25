@@ -1,3 +1,0 @@
-component WalletCollectibleTitle(spans, smooth = false) {
-    Text(spans: spans).font(size: 20, weight: "medium").lineLimit(2).textAlign(.center).smoothFonts(smooth)
-}

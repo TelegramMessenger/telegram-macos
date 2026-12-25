@@ -1,6 +1,0 @@
-component PrepaidGiveawayBadge(count) {
-    HStack(spacing: 5) {
-        Image("theme:Icon_Boost_Prepaid:accent").accessibility(role: "none")
-        Text(str(count)).font(size: 13, weight: .bold, design: .rounded).color(.accent).lineLimit(1)
-    }.padding(h: 5).frame(height: 24).background(.accent, opacity: 0.2).cornerRadius(12, curve: "drawn").pixelCenter()
-}

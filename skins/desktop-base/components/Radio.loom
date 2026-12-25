@@ -1,3 +1,0 @@
-component Radio(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected") {
-    Image(unselectedImage).checkmark(selectedImage).selected(selected).accessibility(role: "radioButton")
-}

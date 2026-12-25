@@ -1,4 +1,0 @@
-component CanvasSnapGuide(path) {
-    Path(path)
-        .border("#2ea6ff", 1, opacity: 0.9)
-}

@@ -1,5 +1,0 @@
-component CanvasPlacement(box) {
-    ZStack { content }.frame(width: box.w, height: box.h)
-        .scale(x: box.mirror ? -1 : 1, y: 1).rotation(box.angle)
-        .offset(x: box.x, y: box.y).pixelSnap(false)
-}

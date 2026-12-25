@@ -1,3 +1,0 @@
-component RowAccessory(kind, text = "", on = false, enabled = true, pending = false) {
-    slot content() { Text(text).font(.row).color(.secondary).padding(bottom: 1) }
-}

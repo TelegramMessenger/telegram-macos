@@ -1,3 +1,0 @@
-component TableFrame(hairline = 1) {
-    ZStack(alignment: .topLeading) { content }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, hairline).clip()
-}

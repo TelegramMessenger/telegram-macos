@@ -1,6 +1,0 @@
-component ComposerPanelStrip(width, height, top, rule) {
-    ChromeFill(role: .card) {}.frame(width: width, height: max(0, height - top)).margin(top: top).accessibility(role: "none").id("bar.band")
-    if rule > 0 {
-        ChromeFill(role: .rule) {}.frame(width: width, height: rule).margin(top: top).accessibility(role: "none").id("bar.line")
-    }
-}

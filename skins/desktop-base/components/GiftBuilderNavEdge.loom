@@ -1,6 +1,0 @@
-component GiftBuilderNavEdge(blurVisibility, tintVisibility, navEdgeColors, navEdgeStops) {
-    ZStack(alignment: .topLeading) {
-        ZStack {}.frame(width: 380, height: 76).backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26).opacity(blurVisibility)
-        ZStack {}.frame(width: 380, height: 84).gradient(colors: navEdgeColors, stops: navEdgeStops, start: [0.5, 0], end: [0.5, 1]).opacity(tintVisibility)
-    }.frame(width: 380, height: 84).hitThrough().accessibility(role: "none").id("navEdge")
-}

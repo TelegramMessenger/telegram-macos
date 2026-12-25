@@ -1,4 +1,0 @@
-component RichCircle(e) {
-    Circle().background(e.c).border(e.bc, e.bw).frame(width: e.w, height: e.h)
-        .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-}

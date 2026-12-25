@@ -1,3 +1,0 @@
-component ProfileAvatarVideo(source, side, radius) {
-    Media(source).frame(width: side, height: side).cornerRadius(radius).clip()
-}

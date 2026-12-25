@@ -1,5 +1,0 @@
-component StorageUsageBar(width, progress) {
-    Slider(progress, lineWidth: 4).linear(["round": true]).tint("accent@0.8").background("accent@0.2")
-        .frame(width: width, height: 4).animation(duration: 0.2, curve: "linear")
-        .layoutDirection(.leftToRight).hitThrough().accessibility(role: "none").id("usageProgress")
-}

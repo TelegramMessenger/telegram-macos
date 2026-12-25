@@ -1,3 +1,0 @@
-component WalletWordField(secret) {
-    TextField(" ").secretField(secret)
-}

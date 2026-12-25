@@ -1,8 +1,0 @@
-component MediaPreviewIcon(m) {
-    if (m.thumb ?? "") != "" {
-        Picture(name: m.thumb).contentMode("fill").frame(width: 70, height: 70).cornerRadius(m.tr).clip().id("mediaPreviewThumb")
-    } else {
-        RadialProgress("none", progress: 0, image: m.icon, cutout: m.cut).background(m.bg).color(m.fg)
-            .frame(width: 40, height: 40).id("mediaPreviewIcon")
-    }
-}

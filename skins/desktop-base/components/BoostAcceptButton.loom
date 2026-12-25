@@ -1,9 +1,0 @@
-component BoostAcceptButton(status, group, boostGradient, applying) {
-    ButtonFrame {
-        if status.next != nil { Media("lottie:menu_lighting:once").color(.white).frame(width: 24, height: 24) }
-        Label(text: l10n(status.next == nil ? "Modal.OK" : group ? "ChannelBoost.BoostGroup" : "ChannelBoost.BoostChannel"), role: .textMedium, tone: .onColor).lineLimit(1)
-    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth()
-        .gradient(colors: boostGradient, start: [0, 1], end: [1, 0])
-        .cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
-        .disabled(applying).margin(h: pageInset, v: 20).id("accept").onTap { emit("accept") }
-}

@@ -1,7 +1,0 @@
-component ShareTargetGrid(cells, highlighted = "") {
-    List(spacing: 0) {
-        for cell in cells key cell.id {
-            Surface(role: cell.id == highlighted && cell.kind != "separator" ? "highlight" : "plain") { ZStack(alignment: .topLeading) { slot row(cell) {} }.fillWidth() }.fillWidth()
-        }
-    }.fillWidth()
-}

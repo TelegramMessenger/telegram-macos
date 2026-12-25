@@ -1,3 +1,0 @@
-component EditorCaret(x, y, width, height) {
-    Rect().frame(width: width, height: height).offset(x: x, y: y).background("editorCaret")
-}

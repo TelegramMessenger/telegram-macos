@@ -1,6 +1,0 @@
-component NewsFreshWash(height, top, bottom, at, opacity, times, duration) {
-    Rect().fill("accent@0.06").frame(height: height)
-        .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
-        .opacity(0)
-        .keyframes(opacity: opacity, times: times, duration: duration, since: at, curves: ["easeOut", "linear", "easeInOut"])
-}

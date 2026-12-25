@@ -1,3 +1,0 @@
-component EmptySelectionRing() {
-    Circle().frame(width: 21, height: 21).border("secondary@0.7", 1)
-}

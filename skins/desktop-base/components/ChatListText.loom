@@ -1,4 +1,0 @@
-component ChatListText(text, role = "preview", active = false, smooth = false, ink = "") {
-    let style = chatListTextRoles[role] ?? chatListTextRoles.preview
-    Text(text).font(style.font).fontWeight(style.weight).smoothFonts(smooth).color(active ? style.active : (ink == "" ? style.ink : ink))
-}

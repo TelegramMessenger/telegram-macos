@@ -1,9 +1,0 @@
-component TooltipBubble(outline, width, height, radius, shown = false) {
-    Path(outline)
-        .frame(width: width, height: height)
-        .glass(radius: radius, tint: "background", tintAlpha: 0.9, shadow: false, border: false)
-        .border("#0000001f|#00000000", 0.5)
-        .shadow(color: "#000000ff|#00000000", radius: 8, x: 0, y: 2, opacity: 0.12)
-        .animation(duration: shown ? 0.2 : 0, curve: "easeOut")
-        .id("bubble")
-}

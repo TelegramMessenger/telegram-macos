@@ -1,9 +1,0 @@
-component StoryPerkTile(id, title, info) {
-    Surface(role: "page", shape: "tile") {
-        VStack(spacing: 0, alignment: .center) {
-            Text(title).font(size: 15, weight: .bold, design: .rounded).color(.text).lineLimit(1)
-            Spacer()
-            Label(text: info, role: "primary").lineLimit(1)
-        }.padding(v: 8).frame(height: 50).fillWidth()
-    }.frame(height: 50).fillWidth().accessibility(title + " " + info, role: "staticText").id(id)
-}

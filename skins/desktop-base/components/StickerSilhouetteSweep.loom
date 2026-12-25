@@ -1,5 +1,0 @@
-component StickerSilhouetteSweep(colors, area, at, outside, width, height, silhouette) {
-    Rect().gradient(type: "shimmer", colors: colors, band: 320, duration: 1.5, within: area, at: at, outside: outside)
-        .cornerRadius(0).frame(width: width, height: height)
-        .mask { Image(silhouette).frame(width: width, height: height) }
-}

@@ -1,5 +1,0 @@
-component WalletAlertButton(title, color, tint = "", glassAppearance) {
-    ModalWideButton(title: title, color: color)
-        .frame(maxWidth: "infinity")
-        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glassAppearance)
-}

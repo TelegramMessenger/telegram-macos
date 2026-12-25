@@ -1,3 +1,0 @@
-component WalletTransferClip(width, height) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).cornerRadius(22).clip()
-}

@@ -1,4 +1,0 @@
-component NewsInkAvatar(within, at) {
-    Rect().cornerRadius(18).frame(width: 36, height: 36)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: within, at: at)
-}

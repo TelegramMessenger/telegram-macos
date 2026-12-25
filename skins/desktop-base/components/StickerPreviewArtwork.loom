@@ -1,5 +1,0 @@
-component StickerPreviewArtwork(layer, revision) {
-    Media(layer.name).frame(width: layer.frame.width, height: layer.frame.height)
-        .offset(x: layer.frame.x, y: layer.frame.y).value(revision).id(layer.name)
-        .cornerRadius(layer.radius ?? 0, curve: "continuous")
-}

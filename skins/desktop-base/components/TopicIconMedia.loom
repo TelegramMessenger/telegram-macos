@@ -1,3 +1,0 @@
-component TopicIconMedia(name, active = false, size = 30) {
-    Media(name).tint(active ? "listSelectionText" : "accent").frame(width: size, height: size).disabled(true).accessibility(role: "none")
-}
