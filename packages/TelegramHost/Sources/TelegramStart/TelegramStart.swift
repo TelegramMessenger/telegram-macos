@@ -39,8 +39,16 @@ public final class TelegramStart {
     private var context: StartContext?
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
+    private static func isLink(_ argument: String) -> Bool { argument.lowercased().hasPrefix("tg:") }
+
+    public static func takeMarkedLinks(from arguments: inout [String]) -> [String] {
+        guard let mark = arguments.firstIndex(of: "--") else { return [] }
+        defer { arguments.removeSubrange(mark...) }
+        return arguments[(mark + 1)...].filter(isLink)
+    }
+
     public static func takeLinks(from arguments: inout [String]) -> [String] {
-        guard let first = arguments.first, first.lowercased().hasPrefix("tg:") else { return [] }
+        guard let first = arguments.first, isLink(first) else { return [] }
         return [arguments.removeFirst()]
     }
 

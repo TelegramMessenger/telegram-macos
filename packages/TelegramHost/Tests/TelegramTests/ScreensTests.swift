@@ -1,9 +1,16 @@
 import Foundation
 import PlatformServices
+@testable import TelegramStart
 import TelegramUtils
 import XCTest
 
 final class ScreensTests: XCTestCase {
+    #if os(Windows)
+    private static let program = "Telegram.exe"
+    #else
+    private static let program = "Telegram"
+    #endif
+
     private var folder = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
@@ -15,7 +22,7 @@ final class ScreensTests: XCTestCase {
 
     private func run(_ arguments: [String]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
         let tree = folder.appendingPathComponent("tree.json"), output = Pipe(), process = Process()
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
         process.arguments = ["--root", folder.appendingPathComponent("root").path] + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
         process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
         process.standardError = output
@@ -80,6 +87,29 @@ final class ScreensTests: XCTestCase {
         XCTAssertNotEqual(second.status, 0)
         XCTAssertTrue(second.log.contains("Telegram is already running with this folder"), second.log)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["lock"])
+    }
+
+    func testASecondCopyHandsTheLinkOfTheDesktopOverAndEndsWithZero() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var opened: [[String]] = [], arrives: XCTestExpectation?
+        let first = try StartLinks.hold(root, links: [], openLinks: { opened.append($0); arrives?.fulfill() }, warn: { XCTFail($0) })
+        for (number, form) in [["tg://resolve?domain=a"], ["--", "tg://resolve?domain=a"]].enumerated() {
+            let ends = expectation(description: "the second copy ends"), link = expectation(description: "the link arrives")
+            arrives = link
+            DispatchQueue.global().async { [self] in
+                do {
+                    let second = try run(form)
+                    XCTAssertEqual(second.status, 0, "\(form): \(second.log)")
+                } catch {
+                    XCTFail("\(form): \(error)")
+                }
+                ends.fulfill()
+            }
+            wait(for: [ends, link], timeout: 60)
+            XCTAssertEqual(opened, Array(repeating: ["tg://resolve?domain=a"], count: number + 1))
+        }
+        withExtendedLifetime(first) {}
     }
 
     func testASecondCopyKeepsTheTemporaryFilesOfTheFirst() throws {

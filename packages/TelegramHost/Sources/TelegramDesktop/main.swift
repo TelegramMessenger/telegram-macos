@@ -1,9 +1,19 @@
 import Foundation
-import LinuxServices
 import LoomDesktop
+import PlatformServices
 import TelegramStart
+#if os(Linux)
+import LinuxServices
+#elseif os(Windows)
+import PlatformWindows
+#endif
+
+#if os(Windows)
+WindowsOutput.prepare()
+#endif
 
 var arguments = Array(CommandLine.arguments.dropFirst())
+let markedLinks = TelegramStart.takeMarkedLinks(from: &arguments)
 
 func take(_ name: String) -> String? {
     guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -23,12 +33,16 @@ let screen = take("--open")
 let sample = take("--sample")
 let production = takeFlag("--production")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
-let links = TelegramStart.takeLinks(from: &arguments)
+let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
 
 func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
 
 do {
+    #if os(Linux)
     LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
+    #else
+    Platform.install(Platform.headless(input: WindowInput.start(), codeSigning: StartCodeSigning.make()))
+    #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
     if let sample {

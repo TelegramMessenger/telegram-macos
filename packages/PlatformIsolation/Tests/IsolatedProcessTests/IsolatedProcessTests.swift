@@ -264,6 +264,14 @@ final class IsolatedProcessTests: XCTestCase {
     }
     #endif
 
+    func testTheInstalledPlatformKeepsTheInputOfTheProgram() {
+        let previous = Platform.current, input = Platform.headless().input
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(input: input))
+        ProcessIsolatedBackend.install(directory: Self.directory)
+        XCTAssertTrue(Platform.current.input === input)
+    }
+
     func testTheHelperEndsWithTheApp() throws {
         let app = Process(), output = Pipe()
         app.executableURL = Self.directory.appendingPathComponent(Self.program)
