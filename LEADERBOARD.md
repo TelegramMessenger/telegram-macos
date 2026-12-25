@@ -154,8 +154,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 115 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 116 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
 | 117 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
-| 118 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 119 | [@Tomato1337](https://github.com/Tomato1337) | 125 | Contributor | 2 | 2 | – |
+| 118 | [@Tomato1337](https://github.com/Tomato1337) | 134 | Contributor | 3 | 2 | – |
+| 119 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 120 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
 | 121 | [@maximlafe](https://github.com/maximlafe) | 119 | Contributor | 5 | 0 | 3 |
 | 122 | [@H6Whub](https://github.com/H6Whub) | 118 | Contributor | 7 | 0 | 12 |
