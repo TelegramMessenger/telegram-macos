@@ -87,7 +87,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
         var at: Double
         var advance: Double
 
-        func expected(at time: Double) -> Double { position + max(0, time - at) * advance }
+        func expected(at time: Double) -> Double { state.timeline.atEnd ? position : position + max(0, time - at) * advance }
     }
 
     private enum Step {
