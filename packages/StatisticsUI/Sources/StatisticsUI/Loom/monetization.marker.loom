@@ -1,0 +1,10 @@
+func firstPrefix(text, marker, low, high) =
+    low == high ? low : narrowPrefix(text, marker, low, high, floor((low + high) / 2))
+
+func narrowPrefix(text, marker, low, high, middle) =
+    contains(substring(text, 0, middle), marker)
+        ? firstPrefix(text, marker, low, middle)
+        : firstPrefix(text, marker, middle + 1, high)
+
+func index(text, marker) =
+    contains(text, marker) ? firstPrefix(text, marker, count(marker), count(text)) - count(marker) : -1
