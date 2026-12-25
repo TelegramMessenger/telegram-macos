@@ -553,15 +553,9 @@ final class PortableHosts: HostProvider {
 
     func modalOverlay(for window: HandlerWindow) -> ModalOverlay? { nil }
     func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)? {
-        guard let window = window as? PortableWindow else { return nil }
-        let view = content.view, room = window.root.bounds.size
-        view.frame = CGRect(x: (room.width - size.width) / 2, y: (room.height - size.height) / 2, width: size.width, height: size.height)
-        window.root.addSubview(view)
-        return { [weak view] in
-            guard let view, view.superview != nil else { return }
-            view.removeFromSuperview()
-            disappeared?()
-        }
+        guard let window = window as? PortableWindow, let notice = LoomModalView.present(content.view, size: size, for: window, style: .init(dim: nil, closable: closable, shadow: false), appear: fades ? .alpha : .scaleCenter, key: key, options: [.contentBelowBackground, .redirectMouseAfterClosing]) else { return nil }
+        notice.onDisappear = disappeared
+        return { [weak notice] in notice?.close() }
     }
 
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
