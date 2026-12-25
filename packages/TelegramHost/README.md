@@ -55,6 +55,7 @@ PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film:
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account |
 | `--peer <id>` | with `--sample`, the chat that `--open chat.screen` shows, by its peer id |
 | `--pages <file>` | with `--sample` in a Debug build, opens and closes the pages of this file one after another and says on stderr what each one shows and lacks. `pages.py` writes the file and reads the answers |
+| `--press-pages` | with `--pages`, presses one control of each page and says what changed. `pages.py --click` uses it. |
 | `--production` | signs in on Telegram's real servers instead of the test servers. With `--sample` the made-up account counts as one of the real servers and still has no connection |
 | `--map-tiles <address>` | the location pages show tiles from this server, for example `https://tiles.example/{z}/{x}/{y}.png`. `{style}` becomes `map`, `satellite` or `hybrid`, `{look}` becomes `day` or `night`. The server sees the address of the computer and the places shown, the own position included, and a proxy set in Telegram isn't used for it. Without the option nothing is asked, and the map is an empty ground with the pin and the own position. On Windows the tiles stay empty until its picture helper exists |
 | `--day`, `--night` | ignores the appearance of the system |

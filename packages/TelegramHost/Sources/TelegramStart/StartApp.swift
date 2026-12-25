@@ -219,6 +219,8 @@ final class StartApp {
     }
 
     #if DEBUG
+    var currentPage: LoomScreenHost? { pages.controller as? LoomScreenHost }
+
     func openEveryPage(of list: String) { everyPage = StartPages(list, start: self) }
 
     func close() {

@@ -1,3 +1,4 @@
+import CLoomHost
 import Foundation
 import LoomCore
 import LoomDesktop
@@ -56,6 +57,18 @@ do {
     #else
     Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
     #endif
+    var runPages: ((TelegramStart) throws -> Void)?
+    #if DEBUG
+    if let pages, sample != nil {
+        if takeFlag("--press-pages") {
+            for _ in 0..<20_000 { arguments += ["--wait", "0.05"] }
+            TelegramStart.prepareClicks(report) { point, secondary in
+                for kind: UInt32 in 0...2 { loom_host_send_mouse(kind, Float(point.x), Float(point.y), secondary, 1) }
+            }
+        }
+        runPages = { try $0.openEveryPage(of: URL(fileURLWithPath: pages)) }
+    }
+    #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
@@ -64,9 +77,7 @@ do {
     registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
-        #if DEBUG
-        try pages.map { try start.openEveryPage(of: URL(fileURLWithPath: $0)) }
-        #endif
+        try runPages?(start)
     } else if let screen {
         guard start.open(screen) else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "\(screen) can't be opened"]) }
     } else {

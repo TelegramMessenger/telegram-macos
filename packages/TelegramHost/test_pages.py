@@ -2,6 +2,7 @@ import json
 import queue
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,9 +34,60 @@ def shown(name, count=2, silent=(), missing=()):
 
 
 class PagesTests(unittest.TestCase):
+    def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
+        requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
+        program = pages.Program("Telegram", "day", requests, 1)
+        program.follow(None, Pipe("page-opens a", "page-action setup", "error loading", "page-press",
+                                  'page-shown {"answer":"menu","controls":["Copy"]}', "page-closed a",
+                                  "page-opens a", "page-press", "page-action copy", "error copying", "page-end"), requests)
+        self.assertEqual(pages.answer(program.results["a", "More"]), "menu")
+        self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "unanswered copy")
+
+    def test_click_failure_precedence(self):
+        result = {"end": "opened", "actions": set(), "log": ["Error reading"], "answer": "changed"}
+        self.assertEqual(pages.answer(result), "error Error reading")
+        self.assertEqual(pages.answer(result | {"end": "hangs", "actions": {"copy"}}), "hangs")
+
     def follow(self, *lines, ends=True, limit=30):
         program = pages.Program("Telegram", "day", [], limit)
         return program, program.follow(None, Pipe(*lines, ends=ends), [])
+
+    def test_clicks_reopen_each_page_and_follow_only_one_menu_level(self):
+        def run(program):
+            for page in program.pages:
+                path = page["click"]
+                result = {"end": "opened", "actions": set(), "log": [], "answer": "nothing"}
+                if not path:
+                    result["controls"] = ["More", "Copy"]
+                elif path[0] == "More":
+                    result.update(answer="menu", controls=["Nested"])
+                program.results[page["id"], *path] = result
+            return program
+
+        with patch.object(pages.Program, "run", run):
+            text = pages.clicks("Telegram", [{"id": "b"}, {"id": "a"}], 2, 1)
+        self.assertEqual(text, "Page\tControl\tAnswer\n" + "".join(
+            f"{name}\tCopy\tnothing\n{name}\tMore\tmenu\n{name}\tMore > Nested\tmenu\n" for name in "ab"))
+
+    def test_a_program_presses_only_as_much_as_its_time_allows(self):
+        started = []
+        for page in ({"id": "a", "click": []}, {"id": "a"}):
+            program = pages.Program("Telegram", "day", [page] * (pages.PRESSES + 1), 1)
+            with patch.object(program, "start", lambda part: started.append(len(part)) or len(part)):
+                program.run()
+        self.assertEqual(started, [pages.PRESSES, 1, pages.PRESSES + 1])
+
+    def test_a_focused_field_and_page_effects(self):
+        for effect in ("already focused", "asks its caller: open"):
+            events = [] if effect == "already focused" else ["page-effect " + effect]
+            program, _ = self.follow("page-opens a", "page-press", *events,
+                                     'page-shown {"answer":"already focused"}', "page-closed a", "page-end")
+            self.assertEqual(pages.answer(program.results["a"]), effect)
+
+    def test_a_link_does_not_count_as_nothing(self):
+        program, _ = self.follow("page-opens a", "page-press", "page-effect external link",
+                                 'page-shown {"answer":"nothing"}', "page-closed a", "page-end")
+        self.assertEqual(pages.answer(program.results["a"]), "external link")
 
     def test_a_crash_is_written_down_and_the_next_page_is_the_first_of_the_next_program(self):
         program, opened = self.follow('page-ready {"actions": []}', "page-opens a", shown("a"), "page-closed a", "page-opens b", "/x/y/B.swift:7: Fatal error: Hooks.install must be called")
