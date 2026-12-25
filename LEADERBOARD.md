@@ -37,25 +37,25 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14544 | Legend | 201 | 120 | 2703 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14569 | Legend | 201 | 120 | 2728 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12458 | Legend | 746 | 114 | 1401 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@vedma1337](https://github.com/vedma1337) | 6012 | Legend | 154 | 39 | 1533 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 5901 | Legend | 108 | 67 | 153 |
+| 5 | [@vedma1337](https://github.com/vedma1337) | 6022 | Legend | 154 | 39 | 1543 |
+| 6 | [@lincoln-study](https://github.com/lincoln-study) | 5996 | Legend | 108 | 67 | 248 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 3455 | Legend | 61 | 34 | 221 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2687 | Legend | 162 | 41 | 452 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2651 | Legend | 62 | 24 | 57 |
-| 13 | [@amrual](https://github.com/amrual) | 2476 | Legend | 41 | 11 | 976 |
+| 13 | [@amrual](https://github.com/amrual) | 2511 | Legend | 41 | 11 | 1011 |
 | 14 | [@adirov](https://github.com/adirov) | 2469 | Legend | 36 | 22 | 328 |
 | 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 16 | [@scarexx](https://github.com/scarexx) | 2233 | Legend | 78 | 23 | 154 |
 | 17 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2088 | Legend | 41 | 22 | 51 |
-| 19 | [@korolevpavel](https://github.com/korolevpavel) | 2078 | Legend | 105 | 6 | 106 |
+| 19 | [@korolevpavel](https://github.com/korolevpavel) | 2082 | Legend | 106 | 6 | 106 |
 | 20 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 21 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 22 | [@Breakdownx](https://github.com/Breakdownx) | 1808 | Legend | 51 | 19 | 18 |
@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
 | 27 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1558 | Legend | 56 | 11 | 314 |
 | 28 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
-| 29 | [@prorok210](https://github.com/prorok210) | 1477 | Legend | 42 | 15 | – |
+| 29 | [@prorok210](https://github.com/prorok210) | 1527 | Legend | 43 | 16 | – |
 | 30 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 31 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 32 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
@@ -86,9 +86,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@TheStalin1](https://github.com/TheStalin1) | 805 | Legend | 71 | 3 | 48 |
 | 48 | [@KLFzx](https://github.com/KLFzx) | 799 | Legend | 17 | 7 | 3 |
 | 49 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 50 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 51 | [@tkorsi](https://github.com/tkorsi) | 779 | Legend | 12 | 10 | 3 |
-| 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 754 | Legend | 21 | 3 | 147 |
+| 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
+| 51 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
+| 52 | [@tkorsi](https://github.com/tkorsi) | 779 | Legend | 12 | 10 | 3 |
 | 53 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 54 | [@SrlDnk](https://github.com/SrlDnk) | 732 | Legend | 23 | 6 | – |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
