@@ -159,12 +159,58 @@ def check(path, arch="x64"):
         sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
 
 
+def x64_path(path):
+    folders = []
+    quoted = False
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if '"' in entry or quoted:
+            if entry.count('"') % 2:
+                quoted = not quoted
+            continue
+        folder = Path(entry)
+        if folder.is_absolute():
+            folders.append(folder)
+    clang = Path(shutil.which("clang", path=path) or "")
+    driver = Path(shutil.which("clang-cl", path=path) or "")
+    paired = clang.name.lower() == "clang.exe" and driver == clang.parent / "clang-cl.exe"
+    if paired and clang.parent in folders and os.path.isfile(clang.parent / "swiftc.exe"):
+        folder = clang.parent
+    else:
+        folder = next((entry for entry in folders if os.path.isfile(entry / "swiftc.exe")), None)
+    if not folder:
+        sys.exit("put the Swift for Windows toolchain on PATH before building x64 calls")
+    try:
+        resolved = folder.resolve()
+        if os.pathsep in str(resolved) or resolved.samefile(Path.cwd().resolve()) or any(REPO.samefile(p) for p in (resolved, *resolved.parents)):
+            sys.exit("select a Swift toolchain outside the working directory and repository")
+        if any(not (folder / name).is_file() or (folder / name).resolve() != resolved / name for name in ("swiftc.exe", "clang.exe", "clang-cl.exe")):
+            sys.exit("use clang and clang-cl from the same Swift for Windows toolchain")
+    except (OSError, RuntimeError) as error:
+        sys.exit(f"cannot verify the Swift toolchain directory: {error}")
+    def matches(search):
+        return all(Path(shutil.which(name, path=search) or "") == folder / (name + ".exe") for name in ("clang", "clang-cl"))
+    if matches(path):
+        return path
+    preferred = str(folder) + os.pathsep + path
+    if not matches(preferred):
+        sys.exit("cannot select Swift clang and clang-cl on PATH")
+    for name in ("cl", "link", "nmake", "git", "sh", "perl", "cmake", "ninja", "nasm", "make", "meson"):
+        current = shutil.which(name, path=path)
+        if shutil.which(name, path=preferred) != current:
+            sys.exit(f"selecting Swift clang would change {name} on PATH")
+        if current and not Path(current).is_absolute():
+            extensions = (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC").split(";")
+            if any((folder / (name + ext)).is_file() for ext in ("", ".exe", *extensions)):
+                sys.exit(f"cannot verify {name} on PATH from the current directory")
+    return preferred
+
+
 def zlib(path, arch="x64"):
     compiler = Path(shutil.which("clang", path=path)).resolve()
     root = next((folder for folder in compiler.parents if (folder / "Platforms").is_dir()), compiler.parent)
     machine = "aarch64" if arch == "arm64" else "x86_64"
     libraries = sorted(root.glob(f"Platforms/*/Windows.platform/Developer/SDKs/Windows.sdk/usr/lib/swift_static/windows/{machine}/zlibstatic.lib"))
-    if not libraries:
+    if not libraries or not libraries[-1].is_file():
         sys.exit(f"no zlibstatic.lib below {root}: use the clang of Swift for Windows")
     return libraries[-1]
 
@@ -325,11 +371,14 @@ def main():
     if output.exists():
         sys.exit(f"{output} is there already: remove it or choose another folder")
     environment = clean_environment(output, visual_studio(arch, options.msvc_version) if options.msvc_version else visual_studio(arch))
+    if arch == "x64":
+        environment["PATH"] = x64_path(environment["PATH"])
+        zlib_library = zlib(environment["PATH"], arch)
     os.environ["PATH"] = environment["PATH"]
     check(environment["PATH"], arch)
     if arch == "arm64":
         check_arm64_compilers(environment)
-    zlib_library = zlib(environment["PATH"], arch) if arch == "arm64" else None
+        zlib_library = zlib(environment["PATH"], arch)
     for name in ("build/temporary", "lib"):
         (output / name).mkdir(parents=True)
     known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "pkgconfig": pkg_config(output), "zlib": WINDOWS.as_posix()}
@@ -337,7 +386,7 @@ def main():
     for name in RECIPES:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
-    shutil.copy(zlib_library or zlib(environment["PATH"], arch), output / "lib")
+    shutil.copy(zlib_library, output / "lib")
     prepare(output / "sources", environment)
     copy_headers(output)
     build_calls(output, known, environment)
