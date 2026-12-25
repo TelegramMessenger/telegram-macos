@@ -1,7 +1,9 @@
 import CallsUI
 import CallVideoLayer
+import ChatCore
 import Foundation
 import GroupCallScreenUI
+import InputDataUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
@@ -24,6 +26,30 @@ public func installCalls(shared: @escaping () -> AppShared?, accountContext: @es
                                               applyGroupCallResult: { shared, call in
         if let call = call as? GroupCallContext { applyGroupCallResult(shared, call) }
     }, isPasscodeLocked: { shared()?.lock.state.isPasscodeLocked ?? false }))
+    AppActions.register(.callsRequestOrJoinConferenceCall) { context, input in
+        requestOrJoinConferenceCall(context: context, initialInfo: input.0, reference: input.1) |> map { result in
+            switch result {
+            case let .success(callContext): return .success(callContext)
+            case .fail: return .fail
+            case let .samePeer(callContext): return .samePeer(callContext)
+            }
+        }
+    }
+    AppActions.register(.callsCorePresentUpgradedConferenceCall) { accountContext, input in
+        guard let sharedContext = input.0 as? AppShared, let window = input.2 as? CallWindow else { return }
+        let callContext = GroupCallContext(call: input.1, peerMemberContextsManager: accountContext.peerChannelMemberCategoriesContextsManager, window: window)
+        sharedContext.dropCrossCall()
+        sharedContext.peerCall?.contextObject = nil
+        sharedContext.peerCall?.onCompletion?()
+        applyGroupCallResult(input.0, callContext)
+    }
+    AppActions.register(.chatInterfaceMakeGroupCallPanelData) { context, input in
+        guard let sharedContext = context.sharedContext as? AppShared else { return .single(nil) }
+        let (peerId, isChannel, data) = input
+        return sharedContext.groupCallContext |> take(1) |> mapToSignalPromotingError { groupCallContext in
+            .single(GroupCallPanelData(peerId: peerId, isChannel: isChannel, info: data.info, topParticipants: data.topParticipants, participantCount: data.info.participantCount, activeSpeakers: [], groupCall: groupCallContext))
+        }
+    }
     CallsLoomScreens.register()
 }
 

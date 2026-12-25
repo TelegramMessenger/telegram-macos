@@ -24,7 +24,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
 ]
 
-let testDependencies: [Target.Dependency] = ["AppAnalytics", "AvatarEditorUI", "ChatCore", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
+let testDependencies: [Target.Dependency] = ["AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatCore", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "AppWiring",

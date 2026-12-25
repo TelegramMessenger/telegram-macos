@@ -120,10 +120,8 @@ func installAppActions() {
     }
     sweepExportStaging()
     installWalletAppActions()
-    installCallsAppActions()
     installPeerInfoAppActions()
     installSettingsAppActions()
-    installCallsCoreAppActions()
     installBrowserAppActions()
     installStarsAppActions()
     installChatListAppActions()
@@ -170,17 +168,6 @@ private func installBrowserAppActions() {
     }
 }
 
-private func installCallsCoreAppActions() {
-    AppActions.register(.callsCorePresentUpgradedConferenceCall) { accountContext, input in
-        guard let sharedContext = input.0 as? SharedAccountContext, let accountContext = accountContext as? AccountContext, let window = input.2 as? CallWindow else { return }
-        let callContext = GroupCallContext(call: input.1, peerMemberContextsManager: accountContext.peerChannelMemberCategoriesContextsManager, window: window)
-        sharedContext.dropCrossCall()
-        sharedContext.peerCall?.contextObject = nil
-        sharedContext.peerCall?.onCompletion?()
-        applyGroupCallResult(sharedContext, callContext)
-    }
-}
-
 private func installSettingsAppActions() {
     AppActions.register(.settingsWithWalletAvailability) { context, completion in
         if #available(macOS 10.15, *) { (context as! AccountContext).withWalletAvailability(completion) } else { completion(false) }
@@ -208,19 +195,6 @@ private func installPeerInfoAppActions() {
         AppActions.register(.peerInfoPreloadPeerCard) { _, _ in }
         AppActions.register(.peerInfoShowPeerBalance) { _, _ in }
     }
-}
-
-private func installCallsAppActions() {
-    func joinConference(_ context: any AccountContextProtocol, _ input: (GroupCallInfo, InternalGroupCallReference)) -> Signal<ConferenceCallJoinResult, NoError> {
-        requestOrJoinConferenceCall(context: context.concrete, initialInfo: input.0, reference: input.1) |> map { result in
-            switch result {
-            case let .success(callContext): return .success(callContext)
-            case .fail: return .fail
-            case let .samePeer(callContext): return .samePeer(callContext)
-            }
-        }
-    }
-    AppActions.register(.callsRequestOrJoinConferenceCall, joinConference)
 }
 
 let walletOnchainGiftHooks = WalletOnchainGiftHooks(

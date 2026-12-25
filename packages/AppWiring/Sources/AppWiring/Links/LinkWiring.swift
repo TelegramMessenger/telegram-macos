@@ -1,5 +1,6 @@
 import AppAnalytics
 import AuthUI
+import CallsUI
 import ChatCore
 import ChatModeTypes
 import FeatureNavigation
@@ -35,7 +36,7 @@ public struct AppLinks {
     public var isClosed: (any AppAccountContext) -> Bool = { _ in false }
     public var window: () -> PlatformWindow
     public var wallet: (any WalletLinks)?
-    public var conference: (any AppAccountContext, GroupCallSummary, String) -> LoomPresentable? = { _, _, _ in nil }
+    public var conference: (any AppAccountContext, GroupCallSummary, String) -> LoomPresentable? = { conferencePreview(context: $0, summary: $1, slug: $2) }
     public var plugin: (String, any AppAccountContext) -> Bool = { _, _ in false }
     public var loginCode: (String) -> Void = { _ in }
     public var update: (Bool) -> Void = { _ in }

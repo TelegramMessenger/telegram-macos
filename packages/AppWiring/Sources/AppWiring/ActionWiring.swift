@@ -17,6 +17,7 @@ import FeatureNavigation
 import GalleryUI
 import FeatureScreensUI
 import Foundation
+import GroupCallScreenUI
 import HTMLBubbles
 import ImageCanvasUI
 import InlineStickerLayer
@@ -74,6 +75,11 @@ public enum AppHooks {
             execute(inapp: inAppLink.followResolvedName(link: "@spambot", username: "spambot", postId: nil, forceProfile: false, context: context as! any AppAccountContext, action: nil, callback: callback))
         }
         hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible).show(in: navigation) }
+        hooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
+            requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map(mapGroupCallJoinResult)
+        }
+        hooks.createVoiceChat = { context, peerId, canBeScheduled in createVoiceChat(context: context, peerId: peerId, canBeScheduled: canBeScheduled) }
+        hooks.getGroupCallPanelData = { context, peerId in getGroupCallPanelData(context: context, peerId: peerId) }
         return hooks
     }
 
@@ -82,6 +88,12 @@ public enum AppHooks {
         connectPages(&hooks)
         hooks.startPhoneCall = { context, peerId, isVideo in
             (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
+        }
+        hooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map(mapGroupCallJoinResult) }
+        hooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
+        hooks.applyGroupCallResult = { sharedContext, call in
+            guard let call = call as? any GroupCallContextProtocol else { return }
+            PhoneCallUIHooks.shared.applyGroupCallResult(sharedContext, call)
         }
         hooks.showChatExport = showChatExportModal(context:peer:)
         hooks.showPaymentsReceipt = {
@@ -186,4 +198,12 @@ public enum AppHooks {
 
 private func makeTopicRows<Context: AccountContextProtocol>(_ context: Context, select: @escaping (Int64?, MessageId?) -> Void) -> any ForumSidebarRowsContent {
     ForumSidebarRows(context: context, onSelect: select, savedMedia: { savedMediaDirectory(context: context) })
+}
+
+private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> ChatGroupCallJoinResult {
+    switch result {
+    case let .success(callContext): return .success(callContext)
+    case .fail: return .fail
+    case let .samePeer(callContext): return .samePeer(callContext)
+    }
 }
