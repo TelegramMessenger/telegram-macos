@@ -147,11 +147,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 108 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 109 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
 | 110 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 111 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
-| 112 | [@esurvanov](https://github.com/esurvanov) | 151 | Regular | 3 | 1 | – |
-| 113 | [@0443n](https://github.com/0443n) | 151 | Regular | 8 | 1 | – |
-| 114 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 115 | [@egorprh](https://github.com/egorprh) | 148 | Contributor | 13 | 0 | – |
+| 111 | [@egorprh](https://github.com/egorprh) | 158 | Regular | 14 | 0 | – |
+| 112 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
+| 113 | [@esurvanov](https://github.com/esurvanov) | 151 | Regular | 3 | 1 | – |
+| 114 | [@0443n](https://github.com/0443n) | 151 | Regular | 8 | 1 | – |
+| 115 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
 | 116 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 117 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 118 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
