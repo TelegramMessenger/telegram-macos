@@ -35,9 +35,9 @@ final class CallsCompactBehaviorTests: XCTestCase {
         XCTAssertEqual(callErrorFacts(.generic).kind, "generic")
         XCTAssertEqual(callErrorFacts(.disconnected).kind, "disconnected")
 
-        PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, groupCallMinFullScreenSize: { .zero }, applyGroupCallResult: { _, _ in }, isPasscodeLocked: { false }))
+        PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, applyGroupCallResult: { _, _ in }, isPasscodeLocked: { false }))
         XCTAssertFalse(callActionBlockedByPasscodeLock(nil))
-        PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, groupCallMinFullScreenSize: { .zero }, applyGroupCallResult: { _, _ in }, isPasscodeLocked: { true }))
+        PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, applyGroupCallResult: { _, _ in }, isPasscodeLocked: { true }))
         XCTAssertTrue(callActionBlockedByPasscodeLock(nil))
         PhoneCallUIHooks.install(.placeholder)
     }

@@ -21,7 +21,7 @@ public func installCalls(shared: @escaping () -> AppShared?, accountContext: @es
         return shared.devicesContext
     }, notice: { showCallNotice($1, $2, for: $0, onResult: $3) }, isCallVideoOptimized: { CallVideoTuning.isOptimized }, makeVideoSource: makeVideoSource, streamPlayer: LiveMediaPartsPlayer.self))
     PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { ($0 as? AppShared)?.getCrossAccountCallSession() }, getCrossAccountGroupCall: { ($0 as? AppShared)?.getCrossAccountGroupCall() },
-                                              groupCallMinFullScreenSize: { GroupCallTheme.minFullScreenSize }, applyGroupCallResult: { shared, call in
+                                              applyGroupCallResult: { shared, call in
         if let call = call as? GroupCallContext { applyGroupCallResult(shared, call) }
     }, isPasscodeLocked: { shared()?.lock.state.isPasscodeLocked ?? false }))
     CallsLoomScreens.register()
