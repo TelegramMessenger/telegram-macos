@@ -120,7 +120,7 @@ public extension TelegramBirthday {
     var formatted: String { formatBirthdayToString(day: Int(day), month: Int(month), year: year.flatMap(Int.init)) ?? "" }
 }
 
-func formatBirthdayToString(day: Int, month: Int, year: Int?, locale: Locale = .current) -> String? {
+func formatBirthdayToString(day: Int, month: Int, year: Int?, locale: Locale = SystemLanguage.formats) -> String? {
     guard let utc = TimeZone(secondsFromGMT: 0) else { return nil }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = utc

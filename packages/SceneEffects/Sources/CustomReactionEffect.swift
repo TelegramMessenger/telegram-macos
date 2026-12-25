@@ -230,3 +230,12 @@ public final class CustomReactionEffect {
         strike.stop()
     }
 }
+
+private extension ParticleStage {
+    func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
+        onLayout = { [weak self] size in
+            let sticker = SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file)
+            self?.burst(.strike, size: size) { particle, sprite in Self.fill(sprite, with: sticker, size: particle.size) }
+        }
+    }
+}

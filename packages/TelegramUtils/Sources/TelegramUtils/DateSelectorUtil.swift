@@ -1,6 +1,7 @@
 import Foundation
 import Localization
 import LocalizedDateFormatting
+import PlatformServices
 
 public struct DateSelectorUtil {
     public static var dayFormatter: DateFormatter {
@@ -48,6 +49,7 @@ public struct DateSelectorUtil {
 
     private static func makeDateFormatter(dateStyle: DateFormatter.Style? = nil, timeStyle: DateFormatter.Style? = nil, pattern: String? = nil, usesLocalZone: Bool = false) -> DateFormatter {
         let formatter = DateFormatter()
+        formatter.locale = SystemLanguage.formats
         if let dateStyle { formatter.dateStyle = dateStyle }
         if let timeStyle { formatter.timeStyle = timeStyle }
         if usesLocalZone { formatter.timeZone = NSTimeZone.local }

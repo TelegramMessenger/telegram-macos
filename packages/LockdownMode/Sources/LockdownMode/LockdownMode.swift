@@ -60,7 +60,7 @@ public enum LockdownMode {
     public static let changed = Notification.Name("LockdownModeChanged")
     static let key = "lockdown_mode_enabled"
     static let nonContactKey = "lockdown_mode_confirm_non_contact_chats"
-    static var defaults: UserDefaults = .standard
+    static var defaults: UserDefaults = .settings
 
     public static var isEnabled: Bool {
         get {

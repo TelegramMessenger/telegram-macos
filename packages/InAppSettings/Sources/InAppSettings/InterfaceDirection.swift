@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import SwiftSignalKit
 
 private let rightToLeftInterfaceKey = "kRightToLeftInterface"
@@ -7,10 +8,10 @@ private let rightToLeftInterfacePromise = ValuePromise<Bool>(FastSettings.rightT
 extension FastSettings {
     public static var rightToLeftInterfaceEnabled: Bool {
         get {
-            return UserDefaults.standard.object(forKey: rightToLeftInterfaceKey) as? Bool ?? true
+            return UserDefaults.settings.object(forKey: rightToLeftInterfaceKey) as? Bool ?? true
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: rightToLeftInterfaceKey)
+            UserDefaults.settings.set(newValue, forKey: rightToLeftInterfaceKey)
             rightToLeftInterfacePromise.set(newValue)
         }
     }

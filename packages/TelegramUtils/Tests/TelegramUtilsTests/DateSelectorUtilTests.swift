@@ -1,5 +1,6 @@
 import Foundation
 import Localization
+import PlatformServices
 import TelegramCore
 import TelegramUtils
 import XCTest
@@ -18,6 +19,7 @@ final class DateSelectorUtilTests: XCTestCase {
             XCTAssertEqual(formatter.dateStyle, date)
             XCTAssertEqual(formatter.timeStyle, time)
             if let pattern { XCTAssertEqual(formatter.dateFormat, pattern) }
+            XCTAssertEqual(formatter.locale.identifier, SystemLanguage.formats.identifier)
         }
     }
 
