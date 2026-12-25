@@ -40,6 +40,7 @@ SUITES = [
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeTIFFTests", "submodules": []},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeHEIFTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCacheTests", "submodules": ["packages/Loom"]},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeXPCTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeProcessTests", "submodules": ["packages/Loom"], "loom_media": True},

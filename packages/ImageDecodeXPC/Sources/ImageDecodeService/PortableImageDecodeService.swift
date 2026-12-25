@@ -1,5 +1,6 @@
 import Foundation
 import ImageDecodeCore
+import ImageDecodeHEIF
 import ImageDecodeTIFF
 import ImageDecodeTransport
 import PlatformServices
@@ -48,6 +49,7 @@ enum PortableImageDecodeService {
                 return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
             }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
+            if request.options.format == .automatic, HEIFPicture.hasHeader(request.source) { return try heif(request, workingSet: workingSet) }
             return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
         case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
@@ -160,6 +162,16 @@ enum PortableImageDecodeService {
         reply.opaque = !picture.hasAlpha
         reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
         return reply
+    }
+
+    private static func heif(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard options.probeOnly, options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
+        try workingSet.reserve(request.source.count)
+        guard let picture = HEIFPicture([UInt8](request.source)),
+              !ImageDecodeImageIOPolicy.formatsRestricted || ImageDecodeImageIOPolicy.allowedTypes.contains(picture.type),
+              ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) != nil else { return nil }
+        return described(picture.type, width: picture.width, height: picture.height, orientation: picture.orientation)
     }
 
     private static func outline(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {

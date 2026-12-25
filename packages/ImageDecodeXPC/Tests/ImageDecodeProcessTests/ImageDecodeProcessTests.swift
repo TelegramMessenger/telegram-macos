@@ -364,6 +364,30 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    func testHEICAndAVIFPhotosAreMeasuredByTheHelper() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        let client = ImageDecodeClient(cachesResults: false) { service }
+        let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("ImageDecodeHEIFTests/Samples")
+        let photo = try Data(contentsOf: samples.appendingPathComponent("mp12.heic")), other = try Data(contentsOf: samples.appendingPathComponent("plain.avif"))
+        for (data, type, size, orientation) in [(photo, "public.heic", CGSize(width: 4032, height: 3024), 6), (other, "public.avif", CGSize(width: 96, height: 64), 1)] {
+            let probe = try XCTUnwrap(decode(client, data, ImageDecodeOptions(probeOnly: true)).result, type)
+            XCTAssertEqual(probe.typeIdentifier, type)
+            XCTAssertEqual(probe.originalSize, size)
+            XCTAssertEqual(probe.orientation, orientation)
+            guard case .terminalFailure = decode(client, data) else { return XCTFail("\(type) has no pixels yet") }
+        }
+        for (data, isAllowed) in [(photo, true), (other, false)] {
+            let request = ImageDecodeRequest(data, options: ImageDecodeOptions(probeOnly: true), restrictsFormats: true)
+            let done = expectation(description: "answered")
+            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+                defer { done.fulfill() }
+                if case .success = $0 { XCTAssertTrue(isAllowed) } else { XCTAssertFalse(isAllowed) }
+            }
+            wait(for: [done], timeout: 10)
+        }
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testEveryPageOfATIFFComesThroughTheClient() throws {
         let client = makeClient(), half: [[UInt8]] = [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]]
         let plain = [Self.red, Self.green, Self.blue, Self.white], packed: [[UInt8]] = [[250, 2, 0, 255], [3, 254, 1, 255], [1, 0, 254, 255], [255, 255, 255, 255]]
