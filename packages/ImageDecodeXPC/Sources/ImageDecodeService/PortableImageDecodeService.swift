@@ -34,6 +34,20 @@ enum PortableImageDecodeService {
         if request.restrictsFormats { ImageDecodeImageIOPolicy.restrictFormats() }
         switch request.options.format {
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
+            if request.source.starts(with: [0x69, 0x63, 0x6e, 0x73]) {
+                let options = request.options
+                guard options.format == .automatic, !options.gifSession, !options.webPSession else { return nil }
+                try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: AppleIcon.type))
+                guard let icon = AppleIcon(request.source),
+                      ImageDecodeLimits.validFrame(options.frameIndex, count: icon.frameCount),
+                      let size = icon.size(of: options.frameIndex),
+                      ImageDecodeLimits.thumbnailMaximum(width: size.width, height: size.height, requested: options.maxPixelSize) != nil else { return nil }
+                var reply = described(AppleIcon.type, width: size.width, height: size.height, orientation: 1)
+                reply.count = icon.frameCount
+                if options.probeOnly { return reply }
+                guard let image = try icon.decode(frame: options.frameIndex, maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+                return raster(image, reply: reply, opaque: !icon.hasAlpha(at: options.frameIndex), options: options)
+            }
             if request.source.starts(with: [0x42, 0x4d]) {
                 let options = request.options
                 guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
