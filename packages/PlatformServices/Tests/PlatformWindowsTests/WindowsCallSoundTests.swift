@@ -166,7 +166,10 @@ final class WindowsCallSoundTests: XCTestCase {
     private func openedVoice(_ source: FakeSource, count: Int = 1) throws -> FakeVoice {
         includesMicrophone.change { $0 = true }
         var tries = 0
-        while hear(source).count < 2, tries < 5_000 {
+        // The handler may still deliver what was played before, so two streams alone do not show that this voice is open: wait for the voice itself.
+        while tries < 5_000 {
+            let streams = hear(source)
+            if microphone.voices.value.count >= count, streams.count == 2 { break }
             tries += 1
             Thread.sleep(forTimeInterval: 0.001)
         }
