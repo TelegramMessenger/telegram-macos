@@ -10,16 +10,17 @@ public enum WindowsServices {
         public var films: PlatformFilms?
         public var audio: PlatformAudio?
         public var systemProxy: PlatformSystemProxy?
+        public var codeSigning: PlatformCodeSigning?
 
-        public init(input: PlatformInput? = nil, films: PlatformFilms? = nil, audio: PlatformAudio? = nil, systemProxy: PlatformSystemProxy? = nil) {
-            (self.input, self.films, self.audio, self.systemProxy) = (input, films, audio, systemProxy)
+        public init(input: PlatformInput? = nil, films: PlatformFilms? = nil, audio: PlatformAudio? = nil, systemProxy: PlatformSystemProxy? = nil, codeSigning: PlatformCodeSigning? = nil) {
+            (self.input, self.films, self.audio, self.systemProxy, self.codeSigning) = (input, films, audio, systemProxy, codeSigning)
         }
     }
 
     private static var installed: PlatformServicing?
 
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
-        Platform.headless(isolatedHelpers: isolatedHelpers, input: options.input, fonts: WindowsFonts(), audio: options.audio, films: options.films, systemProxy: options.systemProxy)
+        Platform.headless(isolatedHelpers: isolatedHelpers, input: options.input, fonts: WindowsFonts(), audio: options.audio, codeSigning: options.codeSigning, films: options.films, systemProxy: options.systemProxy)
     }
 
     @discardableResult
@@ -28,6 +29,7 @@ public enum WindowsServices {
         ProcessIsolatedBackend.install(directory: directory) { base(isolatedHelpers: $0, options: options) }
         Platform.installAudio(options.audio ?? WindowsAudio())
         Platform.installSystemProxy(options.systemProxy ?? WindowsSystemProxy.system)
+        Platform.installCodeSigning(options.codeSigning ?? WindowsCodeSigning())
         installed = Platform.current
         return true
     }

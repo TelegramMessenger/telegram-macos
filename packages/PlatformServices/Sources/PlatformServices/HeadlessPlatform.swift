@@ -28,7 +28,8 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let geocoder: PlatformGeocoder
     let captureProtection: PlatformCaptureProtection
     let screenSharing: PlatformScreenSharing?
-    let codeSigning: PlatformCodeSigning
+    private let ownCodeSigning: PlatformCodeSigning?
+    var codeSigning: PlatformCodeSigning { ownCodeSigning ?? Platform.installedCodeSigning ?? UnsignedCode() }
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
     private let ownAudio: PlatformAudio?
@@ -86,7 +87,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.sharing = sharing ?? HeadlessFilePanels()
         self.glass = glass ?? HeadlessGlass()
         self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
-        self.codeSigning = codeSigning ?? UnsignedCode()
+        ownCodeSigning = codeSigning
         self.screenSharing = screenSharing
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
