@@ -40,12 +40,12 @@ struct TIFFProfile {
     }
 
     private func isStandard(levels: Int) -> Bool {
-        let steps = (0 ... 5).map { $0 * (levels - 1) / 5 }
+        let highest = levels - 1, steps: [Int] = (0 ... 5).map { $0 * highest / 5 }
         return steps.allSatisfy { red in
             steps.allSatisfy { green in
                 steps.allSatisfy { blue in
-                    let color = self.color(red, green, blue)
-                    return zip([color.x, color.y, color.z], [red, green, blue]).allSatisfy { abs(Int($0) - $1 * 255 / (levels - 1)) <= 1 }
+                    let color = self.color(red, green, blue), wanted: [Int] = [red, green, blue].map { $0 * 255 / highest }
+                    return zip([Int(color.x), Int(color.y), Int(color.z)], wanted).allSatisfy { abs($0 - $1) <= 1 }
                 }
             }
         }

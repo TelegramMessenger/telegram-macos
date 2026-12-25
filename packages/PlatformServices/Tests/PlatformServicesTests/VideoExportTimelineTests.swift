@@ -1,4 +1,4 @@
-import CanvasMetrics
+import PlatformServices
 import XCTest
 
 final class VideoExportTimelineTests: XCTestCase {
