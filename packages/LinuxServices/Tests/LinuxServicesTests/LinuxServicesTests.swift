@@ -18,9 +18,13 @@ final class LinuxServicesTests: XCTestCase {
     private var previous: PlatformServicing?
     private var requests: [URLRequest] = []
 
-    override func setUp() { previous = Platform.current }
+    override func setUp() {
+        previous = Platform.current
+        Platform.installCodeSigning(nil)
+    }
     override func tearDown() {
         Platform.installSystemProxy(nil)
+        Platform.installCodeSigning(nil)
         previous.map(Platform.install)
     }
 
@@ -266,6 +270,28 @@ final class LinuxServicesTests: XCTestCase {
             }
         }
         withExtendedLifetime(observation) { wait(for: [resolved], timeout: 5) }
+    }
+
+    func testTheCodeSigningStaysWhenAWindowPutsItsPlatformInFront() {
+        let custom = UnsignedCode(verifySignature: { signature, message, algorithm, certificate in
+            (signature, message, algorithm, certificate) == (Data([1]), Data([2]), .ecdsaSHA256, Data([3]))
+        })
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(codeSigning: custom, followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        Platform.install(Elsewhere(Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+        XCTAssertTrue(Platform.current.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
+        XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning === custom)
+
+        Platform.install(Platform.headless())
+        XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertFalse(Platform.current.codeSigning === custom)
+        Platform.install(Elsewhere(Platform.current))
+        XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
+        XCTAssertFalse(Platform.current.codeSigning === custom)
     }
 
     func testInstallPutsTheBaseBehindPlatformCurrent() {

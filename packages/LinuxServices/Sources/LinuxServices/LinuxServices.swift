@@ -70,6 +70,7 @@ public enum LinuxServices {
         guard Platform.isHeadless, Platform.current !== installed else { return false }
         ProcessIsolatedBackend.install(directory: directory, services: services(options))
         Platform.installSystemProxy(options.systemProxy ?? LinuxSystemProxy(bus: nil))
+        Platform.installCodeSigning(options.codeSigning)
         installed = Platform.current
         return true
     }
