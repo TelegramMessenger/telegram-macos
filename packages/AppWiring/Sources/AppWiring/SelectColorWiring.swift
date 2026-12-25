@@ -1,40 +1,26 @@
 import ChatHistoryModel
 import ChatUI
-import EntertainmentUI
-import LoomUI
+import Foundation
 import Postbox
 import SettingsUI
 import StarsUI
-import TelegramTheme
-import UniqueGiftBackground
 
 extension GiftCardsLoom: @retroactive SelectColorGiftCards {}
 
-extension ChatInteraction: @retroactive SelectColorChatPreviewContext {}
-
 extension AppHooks {
     static func installSelectColors() {
-        var hooks = SelectColorHooks(
-            makeChatPreviewItem: { initialSize, previewContext, message, theme in
+        SelectColorHooks.install(SelectColorHooks(
+            makeChatPreviewItem: { width, context, message, theme, gradient in
+                let interaction = ChatInteraction(chatLocation: .peer(message.id.peerId), context: context, isLogInteraction: true, disableSelectAbility: true, isGlobalSearchMessage: true)
+                interaction.getGradientOffsetRect = gradient
                 let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
-                return ChatMessagePreview.makeRow(initialSize, entry: entry, interaction: previewContext as! ChatInteraction, presentation: theme)
+                return ChatMessagePreview.makeRow(CGSize(width: width, height: 0), entry: entry, interaction: interaction, presentation: theme)
             },
-            makeSelectColorPreviewContext: { context, chatLocation, isLogInteraction, disableSelectAbility, isGlobalSearchMessage in
-                return ChatInteraction(chatLocation: chatLocation, context: context, isLogInteraction: isLogInteraction, disableSelectAbility: disableSelectAbility, isGlobalSearchMessage: isGlobalSearchMessage)
+            makeGiftCards: { GiftCardsLoom(context: $0, fallback: $1) },
+            restrictGiftResaleToStars: { StarsHooks.shared.restrictGiftResaleToStars },
+            makeBuyGiftHeader: { gift, peer, context, onlyTon, buyForSelected in
+                TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: onlyTon), buyForSelected: buyForSelected)
             }
-        )
-        hooks.makeGiftCards = { GiftCardsLoom(context: $0, fallback: $1) }
-        hooks.allowsGiftResaleListing = { StarsHooks.shared.allowsGiftResaleListing($0) }
-        hooks.restrictGiftResaleToStars = { StarsHooks.shared.restrictGiftResaleToStars }
-        hooks.giftResellAmount = { $0.resell }
-        hooks.giftHasResellStars = { $0.resellStars($1) != nil }
-        hooks.makeBuyGiftHeader = { gift, peer, context, onlyTon, buyForSelected in
-            return TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: onlyTon), buyForSelected: buyForSelected)
-        }
-        hooks.profileGiftImage = { status, avatarCenter, avatarSize, defaultHeight, gradientCenter in
-            guard let content = UniqueGiftBackgroundContent(emojiStatus: status) else { return nil }
-            return UniqueGiftLoomImages.name(content, style: .profile(avatarCenter: avatarCenter, avatarSize: avatarSize, defaultHeight: defaultHeight, gradientCenter: gradientCenter))
-        }
-        SelectColorHooks.install(hooks)
+        ))
     }
 }

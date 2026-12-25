@@ -203,6 +203,7 @@
   "SettingsUI -> HiddenChats": "Hidden space settings list and unlock hidden chats.",
   "SettingsRules -> LoomTelegramAPI": "Reads and checks the typed fields of the proxy form on every system.",
   "SettingsUI -> HostedRows": "Profile color settings preview hosted chat rows.",
+  "SettingsUI -> UniqueGiftBackground": "Draws the backdrop and the pattern of a worn gift on the color pages with the shared gift pictures.",
   "FeatureScreensUI -> ChatHistoryModel": "Renders channel event log message entries in ChannelAdminUI.",
   "FeatureScreensUI -> HostedRows": "Hosts channel event log rows in ChannelAdminUI.",
   "FeatureScreensUI -> LocalAnimations": "References bundled local animations in AboutFeature, AudioPlayer and Sidebar screens.",

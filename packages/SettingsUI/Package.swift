@@ -46,6 +46,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramHelpers", "../TelegramHelpers"),
+    ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
     ("HostedRows", "../HostedRows"),
