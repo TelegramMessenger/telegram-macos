@@ -173,8 +173,11 @@ Lines these helpers add (`.c`, `.m`, `.mm` and `.cpp`, headers excluded), as of 
 | `PlatformImageMac` (`packages/PlatformMac`), `ImageDecodeTransportNative` | 139 | vImage conversion of a CGBitmapContext in place, CGPDF name and string out-parameters, the dictionary apply callback, the home-directory probe, read-only IOSurface bytes |
 | `AudioDecodeNative` (`packages/PlatformMac`), `TLottie` (`packages/TelegramXPC`) | 112 | AudioFile read callbacks over `CFData` and `AudioBufferList` planes, Lottie frames rendered into a checked IOSurface range |
 | `SpeechNative` (`packages/OnDeviceSpeech`) | 88 | Mapping speech model files for the duration of the load |
+| `DigestRounds` (`packages/BoundedInflate`) | 116 | No memory: the SHA-256 instructions of the processor on Linux and Windows, which take and return four-word vectors by value |
 
 The NV12 thumbnail resample (`MDPixelBufferResampleYUV`) is logic, not memory access, but it stays in C because the safe Swift version over plane copies was 1.9 times slower in Release (1080p 5.6 to 10.8 ms, 12.3 ms at `-Osize`) with byte-identical output. It checks plane geometry, strides against the surface limit and the output size, and every size product for overflow.
+
+`DigestRounds` is there because Swift has no way to use the SHA-256 instructions of a processor. It gets no pointer and no length: `SHA256Digest` reads each block of 64 bytes from its `Span`, passes the sixteen words by value and gets the new state by value. A processor without the instructions runs the Swift rounds.
 
 Unsafe Swift left in those packages' `Sources`: LoomNative 21, NeuralActivityViews 15, LottiePlayer 12, AIAssistantUI 4, MediaPlayerCore 8, LiveCaptions 4, PerfLab 3, SceneEffects 3, TelegramXPC 3, TelegramMedia 2, MediaRecorder 1, OnDeviceSpeech 1. Each site has no pointer-free API (zlib streams, socket address structs, vImage and CVPixelBuffer memory, `DrawingContext` bytes, AudioUnit callbacks, AppKit signatures, the public Lottie `renderFrame(into:)` APIs), or the safe version was slower on a per-frame path: the audio renderer's frame fill (+23%) and overflow copy (+65%), the video chunk read (+17.5% per 512 KB chunk) and the NeuralActivity raster (+2 to 4%, mosaic +17 to 20%).
 

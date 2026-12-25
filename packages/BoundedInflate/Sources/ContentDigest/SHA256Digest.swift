@@ -1,6 +1,8 @@
 import Foundation
 #if canImport(CommonCrypto)
 import CommonCrypto
+#elseif canImport(DigestRounds)
+import DigestRounds
 #endif
 
 public struct SHA256Digest {
@@ -10,7 +12,7 @@ public struct SHA256Digest {
     #if canImport(CommonCrypto)
     private var context: CC_SHA256_CTX = { var context = CC_SHA256_CTX(); CC_SHA256_Init(&context); return context }()
     #else
-    private struct State {
+    struct State: Equatable {
         var h0: UInt32 = 0x6a09e667
         var h1: UInt32 = 0xbb67ae85
         var h2: UInt32 = 0x3c6ef372
@@ -219,6 +221,41 @@ public struct SHA256Digest {
     }
 
     private static func compressBlocks(_ bytes: Span<UInt8>, from start: Int, blocks: Int, _ state: inout State) {
+        #if canImport(DigestRounds)
+        if hasRounds {
+            compressWithRounds(bytes, from: start, blocks: blocks, &state)
+            return
+        }
+        #endif
+        compressWithWords(bytes, from: start, blocks: blocks, &state)
+    }
+
+    #if canImport(DigestRounds)
+    static let hasRounds = digestRoundsAreAvailable()
+
+    @inline(__always)
+    private static func words(_ bytes: Span<UInt8>, _ p: Int) -> DigestWords {
+        @inline(__always)
+        func word(_ p: Int) -> UInt32 {
+            UInt32(bytes[p]) | UInt32(bytes[p &+ 1]) &<< 8 | UInt32(bytes[p &+ 2]) &<< 16 | UInt32(bytes[p &+ 3]) &<< 24
+        }
+        return DigestWords(word(p), word(p &+ 4), word(p &+ 8), word(p &+ 12))
+    }
+
+    static func compressWithRounds(_ bytes: Span<UInt8>, from start: Int, blocks: Int, _ state: inout State) {
+        var mixed = digestStateFromWords(DigestWords(state.h0, state.h1, state.h2, state.h3), DigestWords(state.h4, state.h5, state.h6, state.h7))
+        var offset = start
+        for _ in 0..<blocks {
+            mixed = digestRounds(mixed, words(bytes, offset), words(bytes, offset &+ 16), words(bytes, offset &+ 32), words(bytes, offset &+ 48))
+            offset &+= blockBytes
+        }
+        let result = digestWordsFromState(mixed)
+        state.h0 = result.first.x; state.h1 = result.first.y; state.h2 = result.first.z; state.h3 = result.first.w
+        state.h4 = result.second.x; state.h5 = result.second.y; state.h6 = result.second.z; state.h7 = result.second.w
+    }
+    #endif
+
+    static func compressWithWords(_ bytes: Span<UInt8>, from start: Int, blocks: Int, _ state: inout State) {
         guard blocks > 0 else { return }
         var h0 = state.h0, h1 = state.h1, h2 = state.h2, h3 = state.h3, h4 = state.h4, h5 = state.h5, h6 = state.h6, h7 = state.h7
         var a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7

@@ -1,4 +1,4 @@
-import ContentDigest
+@testable import ContentDigest
 import Foundation
 import XCTest
 
@@ -77,6 +77,25 @@ final class SHA256DigestTests: XCTestCase {
             XCTAssertEqual(digest.finalize(), SHA256Digest.hash(bytes), "step \(step)")
         }
     }
+
+    #if canImport(DigestRounds) && !canImport(CommonCrypto)
+    func testTheRoundsOfTheProcessorMatchTheWords() throws {
+        try XCTSkipUnless(SHA256Digest.hasRounds, "this processor has no SHA-256 instructions")
+        var random = SystemRandomNumberGenerator()
+        for blocks in 0...40 {
+            for start in [0, 1, 7] {
+                let bytes = (0..<start + blocks * 64).map { _ in UInt8.random(in: 0...255, using: &random) }
+                var expected = SHA256Digest.State()
+                expected.h2 = random.next()
+                expected.h7 = random.next()
+                var state = expected
+                SHA256Digest.compressWithWords(bytes.span, from: start, blocks: blocks, &expected)
+                SHA256Digest.compressWithRounds(bytes.span, from: start, blocks: blocks, &state)
+                XCTAssertEqual(state, expected, "\(blocks) blocks from \(start)")
+            }
+        }
+    }
+    #endif
 
     func testFinalizeLeavesTheDigestReadyForMoreInput() {
         var digest = SHA256Digest()
