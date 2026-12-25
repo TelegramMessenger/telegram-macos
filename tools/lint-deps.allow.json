@@ -264,8 +264,6 @@
   "CodeHighlightXPCTests -> CodeHighlightServiceRunner": "The Linux and Windows test starts the real helper program",
   "CodeHighlightXPCTests -> IsolatedProcess": "The Linux and Windows test starts the real helper program",
   "LottieRenderCore -> PlatformServices": "The Lottie operations, their limits, the helper name and its portable caller are declared over IsolatedService",
-  "ImageDecodeIsolated -> PlatformServices": "The image decode operation, its bounded request and reply and the helper name are declared over IsolatedService for Windows and Linux",
-  "ImageDecodePortable -> small package": "The portable image decode protocol and helper core build alone with SwiftPM on Linux and Windows; ImageDecodeXPC needs Apple frameworks and the Mac app does not link this package",
   "CodeHighlightCore -> PlatformServices": "The highlighting request, reply limits and helper name are declared as an IsolatedHelper",
   "CodeHighlightServer -> IsolatedXPC": "The helper runs in the shared XPC helper adapter instead of its own listener",
   "CodeHighlightServer -> IsolatedProcess": "Serves code highlighting over the sandboxed process helper backend on Linux and Windows",

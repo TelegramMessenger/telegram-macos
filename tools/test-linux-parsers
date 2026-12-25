@@ -93,7 +93,6 @@ SUITES = [
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": []},
     {"package": "SettingsUI", "suite": "SettingsStateTests", "submodules": []},
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
-    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallRulesTests", "submodules": [], "platform": "linux"},

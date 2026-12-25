@@ -87,8 +87,6 @@
   "packages/HotKey:tests": 61,
   "packages/ImageCanvasUI:sources": 7253,
   "packages/ImageCanvasUI:tests": 2824,
-  "packages/ImageDecodePortable:sources": 429,
-  "packages/ImageDecodePortable:tests": 334,
   "packages/ImageDecodeXPC:sources": 7458,
   "packages/ImageDecodeXPC:tests": 8000,
   "packages/InAppSettings:sources": 3555,

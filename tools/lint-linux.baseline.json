@@ -1,5 +1,5 @@
 {
-  "total": 363,
+  "total": 361,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -40,7 +40,6 @@
     "HostedRows",
     "HotKey",
     "ImageCanvasUI",
-    "ImageDecodePortable",
     "ImageDecodeXPC",
     "InAppSettings",
     "InlineStickerLayer",
@@ -153,7 +152,6 @@
     "HostedRows": ["HostedRows"],
     "HotKey": ["HotKey"],
     "ImageCanvasUI": ["CanvasMetrics", "ImageCanvasUI", "PhotoEditing"],
-    "ImageDecodePortable": ["ImageDecodeHelperCore", "ImageDecodeIsolated"],
     "ImageDecodeXPC": ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "ImageDecodeWebP", "ImageDecodeWebPNative", "ImageDecodeXPC"],
     "InAppSettings": ["InAppSettings"],
     "InlineStickerLayer": ["InlineStickerLayer", "InlineStickers", "InlineStickersShare", "InlineText"],
