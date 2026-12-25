@@ -93,6 +93,21 @@ final class LinuxFilePreviewsTests: XCTestCase {
         XCTAssertEqual(bus.hides, 0)
     }
 
+    func testMissingReplacementDismissesTheOldWindowBeforeAnotherFileOpens() {
+        show(files[0], "a")
+        bus.changeVisibility(true)
+        show(files[1].appendingPathExtension("missing"), "missing")
+        XCTAssertEqual(bus.uris.count, 1)
+        XCTAssertEqual(bus.hides, 1)
+        XCTAssertEqual(closed, ["a", "missing"])
+        show(files[1], "b")
+        bus.changeVisibility(false)
+        XCTAssertEqual(closed, ["a", "missing"])
+        previews.hide()
+        XCTAssertEqual(bus.hides, 2)
+        XCTAssertEqual(closed, ["a", "missing", "b"])
+    }
+
     func testWithoutAPreviewerTheFileIsShownInItsFolder() {
         show(files[1], "b")
         bus.replies[0](false)
