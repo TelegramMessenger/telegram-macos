@@ -116,9 +116,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 77 | [@jettsba](https://github.com/jettsba) | 405 | Core | 14 | 1 | – |
 | 78 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 79 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 80 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 81 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 82 | [@ballisarium](https://github.com/ballisarium) | 360 | Core | 14 | 1 | – |
+| 80 | [@ballisarium](https://github.com/ballisarium) | 370 | Core | 15 | 1 | – |
+| 81 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 82 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 83 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 84 | [@VolokhMike](https://github.com/VolokhMike) | 323 | Core | 6 | 4 | – |
 | 85 | [@Zebatuq](https://github.com/Zebatuq) | 311 | Core | 11 | 0 | – |
