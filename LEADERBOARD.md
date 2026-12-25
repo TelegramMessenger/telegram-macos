@@ -113,10 +113,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 75 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
 | 76 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
-| 77 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 78 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 79 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
-| 80 | [@jettsba](https://github.com/jettsba) | 352 | Core | 12 | 1 | – |
+| 77 | [@jettsba](https://github.com/jettsba) | 367 | Core | 13 | 1 | – |
+| 78 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 79 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 80 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
 | 81 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
 | 82 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 83 | [@gulldan](https://github.com/gulldan) | 301 | Core | 3 | 2 | 113 |
