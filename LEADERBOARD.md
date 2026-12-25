@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@fizicore](https://github.com/fizicore) | 2035 | Legend | 39 | 22 | 51 |
 | 15 | [@set-night](https://github.com/set-night) | 2034 | Legend | 72 | 10 | 334 |
 | 16 | [@CBEPX](https://github.com/CBEPX) | 1979 | Legend | 32 | 19 | 12 |
-| 17 | [@adirov](https://github.com/adirov) | 1893 | Legend | 26 | 17 | 228 |
+| 17 | [@adirov](https://github.com/adirov) | 1943 | Legend | 27 | 18 | 228 |
 | 18 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 19 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 20 | [@Breakdownx](https://github.com/Breakdownx) | 1660 | Legend | 43 | 19 | 18 |
@@ -71,12 +71,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 33 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 34 | [@ZHURIk29](https://github.com/ZHURIk29) | 1172 | Legend | 24 | 12 | 31 |
-| 35 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 36 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 37 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 38 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 39 | [@amrual](https://github.com/amrual) | 991 | Legend | 22 | 5 | 191 |
-| 40 | [@le-sanzhar](https://github.com/le-sanzhar) | 948 | Legend | 16 | 10 | 84 |
+| 35 | [@le-sanzhar](https://github.com/le-sanzhar) | 1123 | Legend | 16 | 10 | 259 |
+| 36 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 37 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 38 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
+| 39 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
+| 40 | [@amrual](https://github.com/amrual) | 991 | Legend | 22 | 5 | 191 |
 | 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 940 | Legend | 24 | 7 | 314 |
 | 42 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 43 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
