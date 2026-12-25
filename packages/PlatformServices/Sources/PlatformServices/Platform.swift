@@ -32,6 +32,7 @@ public protocol PlatformServicing: AnyObject {
     var mediaFiles: PlatformMediaFiles? { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
+    var screenSharing: PlatformScreenSharing? { get }
     var captureDevices: PlatformCaptureDevices { get }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession?
     var location: PlatformLocation { get }
@@ -135,6 +136,7 @@ public extension PlatformServicing {
     var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
+    var screenSharing: PlatformScreenSharing? { nil }
     var webViews: PlatformWebViews? { nil }
 
     var codeSigning: PlatformCodeSigning { UnsignedCode() }

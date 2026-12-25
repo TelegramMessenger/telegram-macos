@@ -7,7 +7,7 @@ public struct WindowsDisplayLayout: Equatable {
     private let monitors: [WindowsMonitor]
 
     public init(_ monitors: [WindowsMonitor]) {
-        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty })
+        let monitors = Self.ordered(monitors.filter { !$0.bounds.isEmpty }, by: \.self)
         let origins = Self.origins(monitors)
         let ids = Self.displayIDs(monitors)
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
@@ -55,9 +55,12 @@ public struct WindowsDisplayLayout: Equatable {
         return best
     }
 
-    private static func ordered(_ monitors: [WindowsMonitor]) -> [WindowsMonitor] {
-        let sorted = monitors.sorted { ($0.bounds.left, $0.bounds.top, $0.devicePath) < ($1.bounds.left, $1.bounds.top, $1.devicePath) }
-        guard let primary = sorted.firstIndex(where: \.isPrimary) ?? sorted.firstIndex(where: { $0.bounds.contains(x: 0, y: 0) }) else { return sorted }
+    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> WindowsMonitor) -> [Display] {
+        let sorted = displays.sorted {
+            let (a, b) = (monitor($0), monitor($1))
+            return (a.bounds.left, a.bounds.top, a.devicePath) < (b.bounds.left, b.bounds.top, b.devicePath)
+        }
+        guard let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).bounds.contains(x: 0, y: 0) }) else { return sorted }
         return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
     }
 
