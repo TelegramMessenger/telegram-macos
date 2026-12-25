@@ -559,6 +559,22 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.prefix(51)))
     }
 
+    func testReplacingAndReaddingFormatsPreservesCommittedOrder() {
+        XCTAssertTrue(pasteboard.copy("first"))
+        XCTAssertTrue(pasteboard.setData(Data([1]), forType: .rtf))
+        XCTAssertTrue(pasteboard.setString("second", forType: .string))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText, .rtf])
+        transport.acceptWrites = false
+        XCTAssertFalse(pasteboard.setString("blocked", forType: .string))
+        transport.acceptWrites = true
+        XCTAssertTrue(pasteboard.setData(nil, forType: .rtf))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        XCTAssertEqual(pasteboard.string(forType: .string), "second")
+        XCTAssertTrue(pasteboard.setData(Data([2]), forType: .png))
+        XCTAssertTrue(pasteboard.setData(Data([3]), forType: .rtf))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText, .png, .rtf])
+    }
+
     func testURLFormatAndWriteFailureHandling() {
         XCTAssertTrue(pasteboard.setString("https://telegram.org/apps", forType: .url))
         XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/apps")
