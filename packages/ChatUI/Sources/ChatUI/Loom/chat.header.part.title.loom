@@ -50,8 +50,10 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
         }
         if p.topicIcon.on == true {
             ChatTitleTopicIcon(t: p.topicIcon).margin(leading: 5, top: 5).id(ns + "topic")
-        } else if p.topic {
-            Media("title:topic").frame(width: 30, height: 30).margin(leading: 5, top: 5).id(ns + "topic")
+        }
+        for step in [p.topicIcon.fades ?? 0] key step {
+            Media("title:topic:" + (p.topic ? p.topicIcon.emoji ?? "" : "")).frame(width: 30, height: 30).margin(leading: 5, top: 5).hitThrough()
+                .zIndex(step).transition("|fade/0.2/easeOut").id(ns + "topic-" + step)
         }
         if p.lock != "" {
             Picture(name: partImage(ns, p.lock)).frame(width: p.lockW, height: p.lockH).margin(leading: lockX, top: lockY).id(ns + "lock")
