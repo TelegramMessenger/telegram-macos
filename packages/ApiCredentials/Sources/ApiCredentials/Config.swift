@@ -73,6 +73,8 @@ public final class ApiEnvironment {
         return "macos"
     }
     
+    public static var ownFolder: URL?
+
     public static var isolatedTestProfile: String? {
         guard Configuration.value(for: .source) == "DEBUG", let value = ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"], !value.isEmpty, value.count <= 32 else {
             return nil

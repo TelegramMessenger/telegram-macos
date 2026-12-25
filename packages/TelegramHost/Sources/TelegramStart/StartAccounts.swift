@@ -92,7 +92,7 @@ enum StartAccounts {
         shared.openAccounts(with: OpenAccounts.Host(open: account, openSignIn: account, setup: setupMedia, cleanup: {
             managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryption)
         }, signsInToTest: usesTestServers))
-        shared.connectSpeech(in: folder.url)
+        shared.connectSpeech()
         shared.followDeviceName()
         return shared
     }

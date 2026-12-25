@@ -1,3 +1,4 @@
+import ApiCredentials
 import ChatCore
 import ChatHistoryModel
 import ChatInputPanel
@@ -28,8 +29,10 @@ extension AccountMediaTests {
     private static let corpus = ProcessInfo.processInfo.environment["ON_DEVICE_SPEECH_CORPUS"].map { URL(fileURLWithPath: $0) }
     private static let said = "and so my fellow americans ask not what your country can do for you ask what you can do for your country"
 
-    static func storeSpeechModels(in folder: URL) throws {
-        let version = SpeechModels(directory: folder).libraryVersion
+    static func storeSpeechModels(in root: URL) throws {
+        ApiEnvironment.ownFolder = root
+        defer { ApiEnvironment.ownFolder = nil }
+        let folder = SpeechModels.storageDirectory(profile: ApiEnvironment.isolatedTestProfile), version = SpeechModels(directory: folder).libraryVersion
         var installed: [String: Int64] = [:]
         let entries = try [("silero_vad.onnx", ["silero-vad"]), ("tinylid.bin", ["tinylid"]), ("en-ru-uk.tzf", ["en", "ru", "uk"])].map { name, languages in
             let entry = SpeechModelEntry(document: file(name, LocalFileMediaResource(fileId: .random(in: 1 ... .max)), "application/octet-stream"), languages: languages, version: 1, codes: languages)
@@ -41,6 +44,7 @@ extension AccountMediaTests {
         }
         try JSONEncoder().encode(SpeechCatalog(version: version, appBuild: "", lastSuccess: Date(), entries: entries)).write(to: folder.appendingPathComponent("catalog.json"))
         try JSONEncoder().encode(installed).write(to: folder.appendingPathComponent("installed.json"))
+        _ = SpeechModels.shared
     }
 
     private func recording() throws -> URL {

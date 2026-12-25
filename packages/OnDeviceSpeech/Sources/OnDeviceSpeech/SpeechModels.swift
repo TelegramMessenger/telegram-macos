@@ -165,8 +165,7 @@ private final class SpeechDownload: @unchecked Sendable {
 }
 
 public final class SpeechModels: @unchecked Sendable {
-    public static var folder = storageDirectory(profile: ApiEnvironment.isolatedTestProfile)
-    public static let shared = SpeechModels(directory: folder)
+    public static let shared = SpeechModels(directory: storageDirectory(profile: ApiEnvironment.isolatedTestProfile))
 
     static func storageDirectory(profile: String?) -> URL {
         let support = ApiEnvironment.ownFolder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
