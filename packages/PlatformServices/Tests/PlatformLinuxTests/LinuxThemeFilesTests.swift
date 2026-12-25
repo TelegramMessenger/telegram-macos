@@ -71,10 +71,19 @@ final class LinuxThemeFilesTests: XCTestCase {
         XCTAssertNil(scheme("KDE"))
         try write("[General]\nColorScheme=BreezeDark\n\n[KDE]\nAnimationDurationFactor=0\n", to: "system/kdeglobals")
         XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: 1, enableAnimations: false))
-        for (color, expected) in [("239,240,241", 2), ("32,35,38", 1), ("192,192,192", 2), ("191,191,191,255", 1), ("300,0,0", 1)] {
+        for (color, expected) in [("239,240,241", 2), ("32,35,38", 1), ("192,192,192", 2), ("191,191,191,255", 1), ("300,0,0", 1), ("255,255,255,x", 1)] {
             try write("[Colors:View]\nBackgroundNormal=0,0,0\n[Colors:Window]\nBackgroundNormal=\(color)\n[KDE]\nAnimationDurationFactor=0.5\n", to: ".config/kdeglobals")
             XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: expected, enableAnimations: true), color)
         }
+    }
+
+    func testPlasmaHexColorsMatchByteTriples() throws {
+        for accent in ["#369", "#336699", "#80336699"] {
+            try write("[Colors:Window]\nBackgroundNormal=#c0C0c0\n[Colors:Selection]\nBackgroundNormal=\(accent)", to: ".config/kdeglobals")
+            XCTAssertEqual(files("KDE")?.read(), PortalAppearanceSnapshot(colorScheme: 2, accentColor: PortalRGB(red: 0.2, green: 0.4, blue: 0.6)), accent)
+        }
+        try write("[Colors:Window]\nBackgroundNormal=#ffBFBFBF", to: ".config/kdeglobals")
+        XCTAssertEqual(scheme("KDE"), 1)
     }
 
     func testPlasmaSelectionColorUsesTheFirstConfiguredByteTriple() throws {
@@ -86,7 +95,7 @@ final class LinuxThemeFilesTests: XCTestCase {
         try write(selection + " 51, 102,153 , 42\n", to: ".config/kdeglobals")
         XCTAssertEqual(files("KDE")?.read().accentColor, PortalRGB(red: 0.2, green: 0.4, blue: 0.6))
         XCTAssertNil(files("sway")?.read().accentColor)
-        for value in ["", "1,2", "1,,2,3", "1,2,3,", "1,2,3,4,5", "1,2,+3", "-1,2,3", "1,2,x", "256,0,0", "1,2,3,256", "1,2,3,x"] {
+        for value in ["", "#", "#1234", "#12xz56", "#+12345", "1,2", "1,,2,3", "1,2,3,", "1,2,3,4,5", "1,2,+3", "-1,2,3", "1,2,x", "256,0,0", "1,2,3,256", "1,2,3,x"] {
             try write(selection + value, to: ".config/kdeglobals")
             XCTAssertNil(files("KDE")?.read().accentColor, value)
         }
