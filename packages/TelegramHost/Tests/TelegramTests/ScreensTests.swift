@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramUtils
 import XCTest
 
 final class ScreensTests: XCTestCase {
@@ -45,6 +46,15 @@ final class ScreensTests: XCTestCase {
     private func isOn(_ id: String, _ elements: [[String: Any]]) -> Bool? {
         let row = elements.drop { $0["id"] as? String != id }
         return (row.first { $0["kind"] as? String == "toggle" }?["value"] as? NSNumber)?.boolValue
+    }
+
+    func testTheListOfCountriesIsFoundNextToTheProgram() {
+        XCTAssertTrue(loadCountryCodes().contains { $0.id == "DE" && $0.countryCodes.first?.code == "49" })
+    }
+
+    func testThePhoneStepNamesTheCountryOfAPastedNumber() throws {
+        let page = try page("--tap", "cancel", "--wait", "1", "--commit", "+79990000000", "--wait", "1", shows: "🇷🇺 Russia")
+        XCTAssertTrue(page.contains { $0.filter(\.isNumber) == "9990000000" }, "\(page)")
     }
 
     func testGeneralSettingsShowTheEnglishStrings() throws {

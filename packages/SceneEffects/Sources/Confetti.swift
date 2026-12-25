@@ -4,8 +4,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Colors
-import TelegramCore
-import TelegramContext
 import TelegramTheme
 
 public func PlayConfetti(for window: PlatformWindow, playEffect _: Bool = false, stars: Bool = false) {
@@ -32,7 +30,7 @@ final class ParticleStage: LoomLayerProvider {
     private var sprites: [SimpleLayer] = []
     private var link: LoomFrameLink?
     private var started = false
-    private var onLayout: ((CGSize) -> Void)?
+    var onLayout: ((CGSize) -> Void)?
     var onFinish: () -> Void = {}
     var nativeContent: LoomHostLayer { surface }
 
@@ -41,13 +39,6 @@ final class ParticleStage: LoomLayerProvider {
         started = true
         self.onLayout = nil
         onLayout(size)
-    }
-
-    func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
-        onLayout = { [weak self] size in
-            let sticker = SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file)
-            self?.burst(.strike, size: size) { particle, sprite in Self.fill(sprite, with: sticker, size: particle.size) }
-        }
     }
 
     static func fill(_ sprite: SimpleLayer, with content: LayerContent, size: CGSize) {
@@ -65,7 +56,7 @@ final class ParticleStage: LoomLayerProvider {
         return content.bounds.size
     }
 
-    fileprivate func burst(_ effect: BurstSimulation.Effect, size: CGSize, stars: Bool = false, look: (BurstSimulation.Particle, SimpleLayer) -> Void) {
+    func burst(_ effect: BurstSimulation.Effect, size: CGSize, stars: Bool = false, look: (BurstSimulation.Particle, SimpleLayer) -> Void) {
         var simulation = BurstSimulation(effect, size: size, stars: stars, reduceMotion: Platform.current.accessibility.reduceMotion,
                                          seed: UInt64.random(in: .min ... .max))
         for particle in simulation.particles { look(particle, add(size: particle.size, position: particle.position)) }

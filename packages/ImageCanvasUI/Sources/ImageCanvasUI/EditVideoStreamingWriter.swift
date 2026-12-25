@@ -1,4 +1,3 @@
-import CanvasMetrics
 import Foundation
 import PlatformServices
 
