@@ -1,5 +1,7 @@
 # Contributing
 
+> **From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else becomes a draft until after the launch**: https://github.com/TelegramMessenger/telegram-macos/issues/1244
+
 Every pull request must use the [pull request template](.github/pull_request_template.md) and include the following information. Complete every section before requesting review.
 
 **One open pull request per person in this repository**, also while it waits for our review (since 24 December 2026). Open the next one when it is merged or closed. Requests that were already open that day stay. Put small fixes that belong together into one request.
