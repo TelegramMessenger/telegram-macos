@@ -84,7 +84,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 46 | [@v0id-core](https://github.com/v0id-core) | 824 | Legend | 36 | 6 | 16 |
 | 47 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
-| 48 | [@TheStalin1](https://github.com/TheStalin1) | 805 | Legend | 71 | 3 | 48 |
+| 48 | [@TheStalin1](https://github.com/TheStalin1) | 808 | Legend | 72 | 3 | 48 |
 | 49 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
 | 51 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
