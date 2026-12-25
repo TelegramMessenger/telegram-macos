@@ -128,7 +128,7 @@ let package = Package(
             .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "HiddenChats", package: "HiddenChats"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "PeerPresenceRefresh", package: "TelegramUtils"),
-            .product(name: "TelegramCoreBackend", package: "TelegramCoreBackend"),
+            .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "LottiePlayer", package: "LottiePlayer"),
             .product(name: "MediaRecorder", package: "MediaRecorder"),
             .product(name: "OpusBinding", package: "OpusBinding"),
@@ -156,22 +156,20 @@ if engine.isEmpty {
     FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
     exit(1)
 }
-let testPackages = ["AIAssistantUI", "HLSPlayback", "LocalAgent", "LoomAppKit", "LoomWidgets", "OpusBinding", "PlatformMac", "UniqueGiftBackground"]
+let testPackages = ["AIAssistantUI", "HLSPlayback", "LocalAgent", "LoomAppKit", "LoomWidgets", "OpusBinding", "PlatformMac"]
 package.dependencies.removeAll { testPackages.contains($0.name ?? "") }
-let macTests = [
-    "AssistantSendConfirmationTests", "AudioRendererIdleStopTests", "ChatAudioFileTranscriptionTests", "ChatAvatarMenuBindingTests", "ChatCompactGiftCardTests",
-    "ChatCompactMarkupAndLogTests", "ChatDrawnRowRightToLeftHitTests", "ChatDrawnRowRightToLeftStatusTests", "ChatHLSFragmentTimingTests",
-    "ChatHeaderDocumentLayoutTests", "ChatHeaderSearchPopupTests", "ChatHistoryChannelCommentsTests", "ChatHistoryHeadersTests", "ChatHistoryMediaModeHostTests",
-    "ChatInputChipsGrowthTests", "ChatInputComposerMotionTests", "ChatInputDocumentLoomTests", "ChatInputMessageEffectTests",
-    "ChatLayerPointerVisibilityTests", "ChatListModeReactionsTests", "ChatLoomAttachmentPreviewTests", "ChatLoomDrawnHostTextTests",
-    "ChatLoomDrawnPollTests", "ChatLoomDrawnRowInteractionTests", "ChatLoomHistoryListSparseTests", "ChatLoomHistoryModelFlowTests", "ChatLoomHistoryRowMotionTests",
-    "ChatLoomLiveRowsTests", "ChatLoomTextBubbleTests", "ChatPasteboardFileTests",
-    "ChatPreviewParagraphTests", "ChatPreviewRowTests", "ChatQuickPreviewAnchorTests", "ChatReactionMenuAvatarTests",
-    "ChatRecordingPanelFlowTests", "ChatRichNestedActionsTests", "ChatRichTextMarkerTests", "ChatScreenLoomTests",
-    "ChatSelectionCoordinatesTests", "ChatWidgetKeyboardTests",
-    "LottieFrameCacheMemoryTests", "ReactionStripTests", "ReplyModelThumbnailAndMeasureTests",
-    "StarsEmitterPauseTests", "StickerShimmerMaskTests", "SystemThemeColorsTests",
-].map { $0 + ".swift" }
+let macOnlyTests = [
+    "AudioRendererIdleStopTests", "ChatCompactMarkupAndLogMacTests", "ChatDictationRevealMacTests", "ChatDrawnRowRightToLeftStatusMacTests",
+    "ChatHistoryMediaModeHostMacTests", "ChatHistoryScrollerGestureMacTests", "ChatHistoryWheelBounceTests",
+    "ChatInputChipsGrowthTests", "ChatInputComposerMotionMacTests", "ChatInputDocumentLoomTests",
+    "ChatLoomDrawnHostTextMacTests", "ChatLoomDrawnWebpageMacTests", "ChatLoomHistoryListSparseMacTests", "ChatLoomHistoryRowMotionTests", "ChatLoomLiveRowsMacTests",
+    "ChatLoomTextBubbleMacTests", "ChatPreviewMacSupport", "ChatPreviewParagraphMacTests", "ChatPreviewRowMacTests",
+    "ChatSelectionCoordinatesMacTests", "StarsEmitterPauseMacTests",
+]
+// They need something that Linux doesn't have yet: row pins on the headless surface (ChatHistoryHeadersTests, ChatHistoryMidRunSplitTests: LoomDesktop's surface), the leases of a replaced document's rows (ChatLazyRowLeaseTests: a Loom change), the copy key on Linux (ChatHistoryCopySelectionTests: copy-selected-text, PortableHost), the clear button of the search field for the screen reader (ChatSearchClearButtonTests: LoomSearchField), the pointer of the recording panel in the window's top-down space (ChatRecordingPointerTests: branch recording-panel-pointer), and a package: the assistant's screens, the Opus writer, the HLS player, the picture and film decoders in the test process, keys for widgets, the size of the heap.
+let waitingTests = [
+    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatHistoryCopySelectionTests", "ChatHistoryHeadersTests", "ChatHistoryMidRunSplitTests", "ChatLazyRowLeaseTests", "ChatRecordingPointerTests", "ChatSearchClearButtonTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
+]
 for target in package.targets {
     target.dependencies.removeAll {
         guard case let .productItem(name, from, _, _) = $0 else { return false }
@@ -179,7 +177,7 @@ for target in package.targets {
     }
     if target.name == "ChatUITests" {
         target.dependencies.append(.product(name: "ThemeTestSupport", package: "TelegramTheme"))
-        (target.exclude, target.linkerSettings) = (macTests, nil)
+        (target.exclude, target.linkerSettings) = ((macOnlyTests + waitingTests).map { $0 + ".swift" }, nil)
     }
 }
 }

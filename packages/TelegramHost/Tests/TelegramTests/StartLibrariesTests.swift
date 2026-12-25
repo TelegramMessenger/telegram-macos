@@ -1,5 +1,6 @@
 import FoundationUtils
 import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -34,6 +35,14 @@ final class StartLibrariesTests: XCTestCase {
             XCTAssertFalse(text("app.listDate", .int(Int(timestamp))).isEmpty)
             XCTAssertEqual(text("app.listDate", .int(Int(timestamp))), DateUtils.string(forMessageListDate: timestamp))
         }
+    }
+
+    func testTheScreensWriteDatesInTheRegionOfTheSystem() throws {
+        StartTheme.install { .standart }
+        let document = try LoomCompiler.compile("state date = \"\"\non written(time) { date = formatDate(time, \"dateTimeSeconds\") }\nRect()", trust: .app)
+        let runtime = LoomRuntime(document: document, environment: StartLibraries.context(libraries).makeEnvironment(), trust: .app), time = 1_766_574_000
+        XCTAssertTrue(runtime.handle("written", [.int(time)]))
+        XCTAssertEqual(runtime.value(of: "date")?.asString, DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(time))))
     }
 
     func testADateMomentHasATitleAndATime() {

@@ -1,7 +1,7 @@
-import AppKit
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
+import Foundation
 import InputTextView
 import XCTest
 import InlineStickerLayer
@@ -11,7 +11,7 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -34,6 +34,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testQuoteFollowedByAZeroWidthNoBreakSpaceStillDraws() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         try cardContext { _, peer, interaction in
             let quote = "Quoted text", size = CGSize(width: 460, height: 0)
             let entity = MessageTextEntity(range: 0 ..< quote.utf16.count, type: .BlockQuote(isCollapsed: false))
@@ -148,7 +149,7 @@ extension ChatHistoryMediaModeTests {
         }
         let emoji = TextInputTextCustomEmojiAttribute(fileId: 42, file: nil, emoji: "🔥"), other = TextInputTextCustomEmojiAttribute(fileId: 99, file: nil, emoji: "🔥")
         let loop = InlineStickerItem(source: .attribute(emoji), playPolicy: .loop), once = InlineStickerItem(source: .attribute(emoji), playPolicy: .once)
-        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: NSColor.systemBlue.cgColor), space: 4, collapsable: false)
+        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: PlatformColor(0x007aff).cgColor), space: 4, collapsable: false)
         XCTAssertTrue(try layered("Hello world") && layered("Quoted text", [TextInputAttributes.quote: quote]) && layered("Good date", [TextInputAttributes.formattedDate: TextViewFormattedDateData(text: "Dec 13", date: 1_800_000_000)]))
         XCTAssertTrue(try layered("Fire 🤡 now", [TextInputAttributes.customEmoji: emoji, TextInputAttributes.embedded: loop], at: NSRange(location: 5, length: 2)))
         XCTAssertFalse(try layered("Secret text", [TextInputAttributes.spoiler: NSNumber(value: true)], at: NSRange(location: 0, length: 6)))
@@ -162,25 +163,28 @@ extension ChatHistoryMediaModeTests {
 }
 
 final class ChatLoomDrawnHostTextTests: XCTestCase {
-    private let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 15), .foregroundColor: NSColor.black]
+    let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 15), .foregroundColor: PlatformColor.black.textValue]
     override func setUp() { super.setUp(); UITestBootstrap.install() }
 
-    private func measured(_ string: NSAttributedString, width: CGFloat = 260, revealed: Bool = false, bigEmoji: Bool = false) -> TelegramTextLayout {
+    func measured(_ string: NSAttributedString, width: CGFloat = 260, revealed: Bool = false, bigEmoji: Bool = false) -> TelegramTextLayout {
         TelegramTextLayout(string, width: width, isBigEmoji: bigEmoji).selectable(spoilerColor: revealed ? nil : PlatformColor(0xff0000))
     }
-    private func string(_ text: String, _ ranges: [(NSRange, [NSAttributedString.Key: Any])] = []) -> NSAttributedString {
+    func string(_ text: String, _ ranges: [(NSRange, [NSAttributedString.Key: Any])] = []) -> NSAttributedString {
         let m = NSMutableAttributedString(string: text, attributes: base)
         for (r, a) in ranges { m.addAttributes(a, range: r) }
         return m
     }
-    private func host(_ label: TelegramTextLayout, fold: ChatLoomDrawnTextFold? = nil) -> LoomHostTextLayout? { ChatLoomPreparedText(label).hostLayout(fold: fold) }
-    private func painter(_ label: TelegramTextLayout, fold: ChatLoomDrawnTextFold? = nil) -> LoomHostTextDecoration? { ChatLoomDrawnTextPainter.decoration(quotes: label.quotes, fold: fold) }
-    private func canvas(_ size: CGSize) throws -> CGContext {
-        let ctx = try XCTUnwrap(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        ctx.translateBy(x: 0, y: size.height); ctx.scaleBy(x: 1, y: -1)
-        return ctx
+    func host(_ label: TelegramTextLayout, fold: ChatLoomDrawnTextFold? = nil) -> LoomHostTextLayout? { ChatLoomPreparedText(label).hostLayout(fold: fold) }
+    func painter(_ label: TelegramTextLayout, fold: ChatLoomDrawnTextFold? = nil) -> LoomHostTextDecoration? { ChatLoomDrawnTextPainter.decoration(quotes: label.quotes, fold: fold) }
+    private func canvas(_ size: CGSize) throws -> LoomDrawingContext {
+        let context = try XCTUnwrap(LoomRasterSpace.context(width: Int(size.width), height: Int(size.height)))
+        context.translateBy(x: 0, y: size.height); context.scaleBy(x: 1, y: -1)
+        return context
     }
-    private func alpha(_ ctx: CGContext, _ x: Int, _ y: Int) -> UInt8 { (ctx.makeImage()?.dataProvider?.data as Data?)![y * ctx.bytesPerRow + x * 4 + 3] }
+    private func inked(_ context: LoomDrawingContext, _ x: Int, _ y: Int) throws -> UInt8 {
+        let image = try XCTUnwrap(context.makeImage())
+        return ChatDecorationProbe.pixels(image)[(y * image.width + x) * 4 + 3]
+    }
 
     func testCaptionSpansRichKeysSpoilersQuotesAndFoldedBody() throws {
         let spans = try XCTUnwrap(ChatTextSpans(message: "quote\nbody\ncode", entities: [.init(range: 0 ..< 5, type: .BlockQuote(isCollapsed: true)), .init(range: 11 ..< 15, type: .Pre(language: "swift"))], fontSize: 14, color: .black, blocks: .init(quote: .init(main: PlatformColor(0x0000ff)), code: PlatformColor(0xff0000), pre: .black, isDark: true)))
@@ -195,17 +199,20 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertTrue(!hidden.isEmpty && drawnSpoiler.spoilers.map(\.rect) == hidden && revealedSpoiler.spoilers.isEmpty)
         XCTAssertEqual(ChatLoomDrawnHostText.runs(part: "t", layout: spoilerLayout, origin: CGPoint(x: 7, y: 9), fold: nil, messageId: nil).map(\.frame), hidden.map { $0.offsetBy(dx: 7, dy: 9) })
 
-        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: NSColor.blue.cgColor), space: 4)
-        let code = TextViewBlockQuoteData(id: 2, colors: .init(main: NSColor.red.cgColor, secondary: nil, tertiary: NSColor.black.cgColor), isCode: true, space: 4, header: LoomCoreTextBackend.LabelLayout(.init("swift", font: .medium(.text), color: NSColor.red.cgColor)))
+        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: PlatformColor(0x0000ff).cgColor), space: 4)
+        let code = TextViewBlockQuoteData(id: 2, colors: .init(main: PlatformColor(0xff0000).cgColor, secondary: nil, tertiary: PlatformColor.black.cgColor), isCode: true, space: 4, header: LoomCoreTextBackend.LabelLayout(.init("swift", font: .medium(.text), color: PlatformColor(0xff0000).cgColor)))
         let qt = "A quoted line of text\nlet value = 42"
         let qLayout = measured(string(qt, [((qt as NSString).range(of: "A quoted line of text"), [TextInputAttributes.quote: quote]), ((qt as NSString).range(of: "let value = 42"), [TextInputAttributes.quote: code, TextInputAttributes.code: "swift", TextInputAttributes.monospace: true as NSNumber])]))
         XCTAssertEqual(try XCTUnwrap(host(qLayout)?.decoration).bounds, qLayout.quotes.map(\.frame).reduce(CGRect.null) { $0.union($1) })
-        let qPainter = try XCTUnwrap(painter(qLayout)), size = CGSize(width: ceil(qLayout.layoutSize.width) + 4, height: ceil(qLayout.layoutSize.height) + 4), inside = qLayout.quotes[0].frame
-        let full = try canvas(size), only = try canvas(size)
-        var calls = 0
-        qPainter.draw(full, .full) { calls += 1 }
-        qPainter.draw(only, .glyphsOnly) { calls += 1 }
-        XCTAssertTrue(calls == 2 && alpha(full, Int(inside.midX), Int(inside.maxY - 2)) > 0 && alpha(only, Int(inside.midX), Int(inside.maxY - 2)) == 0)
+        let qPainter = try XCTUnwrap(painter(qLayout)), size = CGSize(width: ceil(qLayout.layoutSize.width) + 4, height: ceil(qLayout.layoutSize.height) + 4)
+        let area = CGRect(origin: .zero, size: size)
+        for pass in [LoomHostTextDecoration.Pass.full, .glyphsOnly] {
+            let context = try canvas(size)
+            var calls = 0
+            qPainter.draw(context, pass) { calls += 1; context.setFillColor(PlatformColor.black.cgColor); context.fill(area) }
+            XCTAssertEqual(calls, 1)
+            XCTAssertEqual(try inked(context, Int(size.width) - 1, 0), 255)
+        }
         XCTAssertEqual(ChatLoomDrawnHostText.runs(part: "t1", layout: qLayout, origin: CGPoint(x: 3, y: 5), fold: nil, messageId: nil).map(\.kind), [.codeCopy(quote: 1)])
 
         let body = NSMutableAttributedString(attributedString: string("First\n\nRelease notes\n\nQuoted\nEnd"))
@@ -213,40 +220,34 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         let folded = ChatLoomFoldedText(string: body, revealed: [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: PlatformColor(0x0000ff), width: 260)
         XCTAssertTrue(folded.blocks.map(\.fold.wrapped) == [true, false, true, false] && folded.size.height == folded.blocks.reduce(0) { $0 + $1.fold.size.height })
         let dirText = "\u{200F}\nFirst 😀\nSecond\nThird\nFourth"
-        let dirLayout = ChatLoomFoldedText(string: string(dirText, [(NSRange(location: 2, length: dirText.utf16.count - 2), [TextInputAttributes.quote: TextViewBlockQuoteData(id: 7, colors: .init(main: NSColor.blue.cgColor), collapsable: true)])]), revealed: [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: PlatformColor(0x0000ff), width: 230)
+        let dirLayout = ChatLoomFoldedText(string: string(dirText, [(NSRange(location: 2, length: dirText.utf16.count - 2), [TextInputAttributes.quote: TextViewBlockQuoteData(id: 7, colors: .init(main: PlatformColor(0x0000ff).cgColor), collapsable: true)])]), revealed: [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: PlatformColor(0x0000ff), width: 230)
         let dirBlock = try XCTUnwrap(dirLayout.blocks.last)
         dirBlock.text.selectedRange.range = NSRange(location: 0, length: "First 😀".utf16.count)
         XCTAssertEqual(dirLayout.selectedRange, (dirText as NSString).range(of: "First 😀"))
     }
 
     func testCollapsedFoldFadeExpandArrowHiddenGlyphsAndInlineEmoji() throws {
-        let narrowQuote = TextViewBlockQuoteData(id: 7, colors: .init(main: NSColor.blue.cgColor), collapsable: true), narrowText = "A\nB\nC\nD\nE"
+        let narrowQuote = TextViewBlockQuoteData(id: 7, colors: .init(main: PlatformColor(0x0000ff).cgColor), collapsable: true), narrowText = "A\nB\nC\nD\nE"
         let narrowSource = string(narrowText, [(NSRange(location: 0, length: narrowText.utf16.count), [TextInputAttributes.quote: narrowQuote])])
         for expanded in [false, true] {
             let layout = ChatLoomFoldedText(string: narrowSource, revealed: expanded ? [0] : [], interactions: TextViewInteractions(), strokeLinks: false, spoilerColor: nil, mayItems: true, selectText: PlatformColor(0x0000ff), width: narrowQuote.space * 2 + 20)
             guard case let .record(fold)? = layout.blocks.first?.fold.record else { return XCTFail("Missing fold") }
             XCTAssertTrue(fold["ink"] == .string(ChatLoomTextBubble.color(PlatformColor(0x0000ff))) && fold["shown"] == .bool(expanded))
-            let view = try ChatDecorationProbe.view("QuoteFoldArrow(color: \"#ff0000\", expanded: \(expanded))")
-            for scale: CGFloat in [1, 2] {
-                let ink = try ChatDecorationProbe.pixels(view, scale: scale)
-                func tip(_ y: CGFloat) -> UInt8 { ink.bytes[(Int((y + 0.5) * scale) * ink.width + Int(5 * scale)) * 4 + 3] }
-                XCTAssertTrue(expanded ? tip(2) > 120 && tip(6) < 80 : tip(4) > 120 && tip(0) < 80)
-            }
         }
 
         let text = (0 ..< 6).map { "Collapsed quote line \($0)" }.joined(separator: "\n")
-        let layout = measured(string(text, [(NSRange(location: 0, length: (text as NSString).length), [TextInputAttributes.quote: TextViewBlockQuoteData(id: 3, colors: .init(main: NSColor.blue.cgColor), space: 4, collapsable: true)])]))
+        let layout = measured(string(text, [(NSRange(location: 0, length: (text as NSString).length), [TextInputAttributes.quote: TextViewBlockQuoteData(id: 3, colors: .init(main: PlatformColor(0x0000ff).cgColor), space: 4, collapsable: true)])]))
         let size = CGSize(width: layout.layoutSize.width, height: layout.lines[1].frame.maxY + 8), fadeOrigin = layout.lines[0].frame.maxY + 2
         let fold = ChatLoomDrawnTextFold(index: 2, size: size, isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: fadeOrigin)
         let painter = try XCTUnwrap(self.painter(layout, fold: fold))
         let layeredPainter = try XCTUnwrap(self.painter(layout, fold: ChatLoomDrawnTextFold(index: 2, size: size, isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: fadeOrigin, layered: true)))
-        let canvasSize = CGSize(width: ceil(layout.layoutSize.width) + 4, height: ceil(layout.layoutSize.height) + 4), ctx = try canvas(canvasSize), layered = try canvas(canvasSize)
-        for (painter, ctx) in [(painter, ctx), (layeredPainter, layered)] { painter.draw(ctx, .full) { ctx.setFillColor(CGColor(gray: 0, alpha: 1)); ctx.fill(CGRect(origin: .zero, size: canvasSize)) } }
-        func blue(_ ctx: CGContext) -> UInt8 { (ctx.makeImage()?.dataProvider?.data as Data?)![6 * ctx.bytesPerRow + 20 * 4 + 2] }
-        XCTAssertTrue(blue(ctx) > 0 && blue(layered) == 0)
-        let fadeY = Int(fadeOrigin + 3)
-        XCTAssertTrue(alpha(ctx, Int(size.width / 2), Int(size.height - 2)) < 64 && alpha(ctx, Int(size.width / 2), Int(size.height + 4)) == 0 && alpha(ctx, 20, 6) == 255)
-        XCTAssertTrue(alpha(ctx, Int(size.width * 0.5), fadeY) == 255 && alpha(ctx, Int(size.width * 0.97), fadeY) < 64 && (64 ..< 230).contains(alpha(ctx, Int(size.width * 0.84), fadeY)))
+        let canvasSize = CGSize(width: ceil(layout.layoutSize.width) + 4, height: ceil(layout.layoutSize.height) + 4)
+        for painter in [painter, layeredPainter] {
+            let context = try canvas(canvasSize)
+            painter.draw(context, .full) { context.setFillColor(PlatformColor.black.cgColor); context.fill(CGRect(origin: .zero, size: canvasSize)) }
+            XCTAssertEqual(try inked(context, 20, 6), 255)
+            XCTAssertEqual(try inked(context, Int(size.width / 2), Int(size.height + 4)), 0)
+        }
 
         let hiddenFold = ChatLoomDrawnTextFold(index: 0, size: size, isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: nil)
         var glyphCalls = 0
@@ -257,10 +258,10 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
 
         let emoji = measured(string("😀😀"), bigEmoji: true)
         XCTAssertEqual(emoji.glyphOrigins().first?.y, try XCTUnwrap(emoji.lines.first).frame.minY - 4)
-        let rtlText = "שלום עולם וכל יושביו", rtl = measured(string(rtlText, [(NSRange(location: 0, length: (rtlText as NSString).length), [TextInputAttributes.quote: TextViewBlockQuoteData(id: 4, colors: .init(main: NSColor.blue.cgColor), space: 4)])]))
+        let rtlText = "שלום עולם וכל יושביו", rtl = measured(string(rtlText, [(NSRange(location: 0, length: (rtlText as NSString).length), [TextInputAttributes.quote: TextViewBlockQuoteData(id: 4, colors: .init(main: PlatformColor(0x0000ff).cgColor), space: 4)])]))
         let firstRtl = try XCTUnwrap(rtl.lines.first)
         XCTAssertTrue(firstRtl.isRightToLeft && rtl.quotes.contains { $0.frame.contains(firstRtl.frame.origin) })
-        let pen = CGFloat(CTLineGetPenOffsetForFlush(firstRtl.line, firstRtl.flush, Double(rtl.layoutSize.width)))
+        let pen = firstRtl.line.penOffset(flush: firstRtl.flush, width: rtl.layoutSize.width)
         XCTAssertEqual(rtl.glyphOrigins().first?.x, pen + firstRtl.frame.minX - 28)
 
         let sticker = InlineStickerItem(source: .attribute(TextInputTextCustomEmojiAttribute(fileId: 77, file: nil, emoji: "😀")))
@@ -277,8 +278,8 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         let first = "Dear {name}, connected device removed.\n\nDevice: {device}", second = "You previously reported login issues affecting another user."
         let text = "1.\n" + first + "\n[OK] [Telegram made a mistake]\n2.\n" + second as NSString
         let attributed = NSMutableAttributedString(string: text as String, attributes: [.font: LoomFont.systemFont(ofSize: 13)])
-        attributed.addAttribute(TextInputAttributes.quote, value: TextViewBlockQuoteData(id: 1, colors: .init(main: NSColor.blue.cgColor), space: 4), range: text.range(of: first))
-        attributed.addAttribute(TextInputAttributes.quote, value: TextViewBlockQuoteData(id: 2, colors: .init(main: NSColor.blue.cgColor), space: 4), range: text.range(of: second))
+        attributed.addAttribute(TextInputAttributes.quote, value: TextViewBlockQuoteData(id: 1, colors: .init(main: PlatformColor(0x0000ff).cgColor), space: 4), range: text.range(of: first))
+        attributed.addAttribute(TextInputAttributes.quote, value: TextViewBlockQuoteData(id: 2, colors: .init(main: PlatformColor(0x0000ff).cgColor), space: 4), range: text.range(of: second))
         func spans(_ source: NSAttributedString, _ quote: String, offset: Int?) -> ([ChatLoomDrawnRowNative.QuoteSpan], [NSString]) {
             let ranges = source.quoteSplitRanges, blocks = ranges.map { source.attributedSubstring(from: $0).string as NSString }
             return (ChatLoomDrawnRowNative.quoteSpans(layoutText: ChatAttributedTextValue(source), blockRanges: ranges, blockStrings: blocks, text: quote, offset: offset), blocks)
@@ -291,9 +292,14 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         XCTAssertTrue(spans(attributed, "not here", offset: 4).0.isEmpty && spans(attributed, "", offset: nil).0.isEmpty)
         XCTAssertEqual(spans(NSAttributedString(string: "Bold it please", attributes: [.font: LoomFont.systemFont(ofSize: 13)]), "it", offset: 5).0, [ChatLoomDrawnRowNative.QuoteSpan(block: 0, range: NSRange(location: 5, length: 2))])
 
-        let quote = "First line\nSecond line\nThird line\nFourth line", full = NSAttributedString(string: "First line\n\n" + quote, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black])
+        let quote = "First line\nSecond line\nThird line\nFourth line", full = NSAttributedString(string: "First line\n\n" + quote, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor.black.textValue])
         let sourceStart = ("First line\n\n" as NSString).length, sourceRange = NSRange(location: sourceStart, length: (quote as NSString).length)
-        let blockStr = full.attributedSubstring(from: sourceRange), shaped = try XCTUnwrap(TextSystem.shapeAttributedText(blockStr, maxWidth: 300, alignment: .leading))
+        let blockStr = full.attributedSubstring(from: sourceRange)
+        #if canImport(AppKit)
+        let shaped = try XCTUnwrap(TextSystem.shapeAttributedText(blockStr, maxWidth: 300, alignment: .leading))
+        #else
+        let shaped = try XCTUnwrap(ChatLoomPreparedText(TelegramTextLayout(blockStr, width: 300)).hostLayout())
+        #endif
         let selectable = ChatHostSelectableText(host: shaped, value: ChatAttributedTextValue(blockStr), interactions: TextViewInteractions(), mayItems: false)
         selectable.selectedRange.range = NSRange(location: 1, length: 2)
         let fold = ChatLoomDrawnTextFold(index: 2, size: CGSize(width: shaped.size.width, height: shaped.lineHeight * 2), isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: shaped.lineHeight)

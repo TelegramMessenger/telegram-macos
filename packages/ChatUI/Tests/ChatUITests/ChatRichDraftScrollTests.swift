@@ -20,6 +20,7 @@ final class ChatRichDraftScrollTests: XCTestCase {
         let scroll = try XCTUnwrap(root.element(withId: "rich-draft-readonly-scroll")), page = preview.pageView.view
         XCTAssertEqual(page.convert(CGPoint.zero, to: root).y, 9, accuracy: 0.5)
         root.scroll(scroll, toOffset: 5000, animated: false)
+        root.layoutSubtreeIfNeeded()
         XCTAssertEqual(page.convert(CGPoint(x: 0, y: page.bounds.height), to: root).y, 171, accuracy: 12)
     }
 }

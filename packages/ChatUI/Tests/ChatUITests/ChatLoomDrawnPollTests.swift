@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InlineStickerLayer
 import XCTest
 import LoomCore
@@ -6,13 +6,14 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors
+import Colors
 @testable import ChatUI
 import LoomCompiler
 
 final class ChatLoomDrawnPollTests: XCTestCase {
     private final class MountedPollMedia: LoomNativeControl {
-        let view = NSView()
+        let view: LoomPlatformView = LoomHostView(frame: .zero)
+        var mountHost: LoomHost { view }
         let isRevealed: Bool?
         init(parameters: ChatMediaLayoutParameters) { isRevealed = parameters.isRevealed }
         func update(_ element: Element, theme: LoomTheme, animated: Bool) {}

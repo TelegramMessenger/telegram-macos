@@ -1,13 +1,15 @@
-import AppKit
 import ChatDrawnRows
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
+import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import XCTest
 @testable import ChatHistoryModel
 @testable import ChatInputPanel
@@ -38,19 +40,18 @@ extension ChatHistoryMediaModeTests {
         storyModel.measureSize(260, sizeToFit: false)
 
         let scale = System.backingScale
-        let bundle = try XCTUnwrap(Bundle(url: try XCTUnwrap(Bundle(for: Self.self).resourceURL).appendingPathComponent("ChatUI_ChatUI.bundle")))
-        let document = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: bundle).bundledDocument()
+        let document = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: ChatUIResources.bundle).bundledDocument()
         let bounds = CGRect(origin: .zero, size: replyModel.size)
         let surface = ChatLoomReplySurface(context: context, document: document, bounds: bounds, theme: .light)
         let view = surface.view
-        func paintedImage(_ thumb: ChatReplyThumbnail) throws -> CGImage {
+        func paintedImage(_ thumb: ChatReplyThumbnail) throws -> LoomPixelImage {
             var artwork: Element?
             view.runtime.root.forEachDescendant { if $0.style.image == thumb.name { artwork = $0 } }
             let el = try XCTUnwrap(artwork)
             XCTAssertEqual(view.rect(of: el).size, thumb.arguments.boundingSize); XCTAssertNil(view.nativeView(for: el))
             return try XCTUnwrap(view.theme.images?(thumb.name))
         }
-        for (model, thumb, color) in [(replyModel as ChatAccessoryModel, try XCTUnwrap(replyModel.thumbnail(scale: scale)), PlatformColor(.systemBlue)), (replacement as ChatAccessoryModel, try XCTUnwrap(replacement.thumbnail(scale: scale)), PlatformColor(.systemPurple)), (storyModel as ChatAccessoryModel, try XCTUnwrap(storyModel.thumbnail(scale: scale)), PlatformColor(.systemGreen))] {
+        for (model, thumb, color) in [(replyModel as ChatAccessoryModel, try XCTUnwrap(replyModel.thumbnail(scale: scale)), PlatformColor(0x007AFF)), (replacement as ChatAccessoryModel, try XCTUnwrap(replacement.thumbnail(scale: scale)), PlatformColor(0xAF52DE)), (storyModel as ChatAccessoryModel, try XCTUnwrap(storyModel.thumbnail(scale: scale)), PlatformColor(0x34C759))] {
             let cached = try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(color.cgColor); c.fill(CGRect(origin: .zero, size: s)) }))
             thumb.cache(TransformImageResult(cached, true), scale: scale)
             XCTAssertTrue(surface.update(model: model, frame: bounds))

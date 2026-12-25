@@ -16,6 +16,7 @@ from calls_windows import C_FLAGS, clean_environment, compilers, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
 COMPONENTS = ("decoder", "demuxer", "parser", "bsf", "protocol")
+CARDS = ",".join(f"{codec}_{kind}" for codec in ("h264", "hevc", "av1") for kind in ("d3d11va", "d3d11va2"))
 WITHOUT_APPLE = {"alac_at": "alac", "gsm_ms_at": "gsm_ms"}
 MESON = "meson setup build --buildtype=release --default-library=static -Db_vscrt=md -Dwarning_level=0"
 RECIPES = {
@@ -30,7 +31,7 @@ RECIPES = {
     "openh264": [MESON + " -Dtests=disabled", "ninja -C build -j{jobs} libopenh264.a"],
     "ffmpeg": [
         "sh ./configure --cc=clang --ar=llvm-ar --nm=llvm-nm --ranlib=true --pkg-config={output}/pkg-config --target-os=win32 --arch=x86_64 '--extra-cflags={c}' '--extra-ldflags=-fms-runtime-lib=dll -Wl,-nodefaultlib:libcmt'"
-        " --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-swresample --enable-libopus --enable-libvpx --enable-libdav1d --enable-libopenh264 --enable-encoder=aac,libopenh264 --enable-bsf=hevc_mp4toannexb {components}",
+        " --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-swresample --enable-libopus --enable-libvpx --enable-libdav1d --enable-libopenh264 --enable-encoder=aac,libopenh264 --enable-bsf=hevc_mp4toannexb --enable-d3d11va --enable-hwaccel=" + CARDS + " {components}",
         "make -j{jobs} SHELL=sh",
     ],
 }

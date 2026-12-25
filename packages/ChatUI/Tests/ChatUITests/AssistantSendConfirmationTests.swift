@@ -1,27 +1,16 @@
-import AppKit
 import ChatHistoryModel
 import ChatModeTypes
-import ImageDecodeServer
-import ImageDecodeXPC
+import Foundation
+import LoomSignalBridge
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import LoomAppKit; import Colors
+import Colors
 import XCTest
 @testable import AIAssistantUI
 @testable import ChatUI
 @testable import LocalAgent
-
-private final class FocusedAssistantWindow: Window { override var isKeyWindow: Bool { isVisible } }
-
-extension XCTestCase {
-    func installImageDecodeFixture() {
-        let service = ImageDecodeService.headless(), previous = ImageDecodeClient.shared
-        ImageDecodeClient.install(ImageDecodeClient { service })
-        addTeardownBlock { ImageDecodeClient.install(previous) }
-    }
-}
 
 extension ChatHistoryMediaModeTests {
     func testFloatingSendMessageAndFilePresentConfirmedDrafts() throws {
@@ -41,9 +30,8 @@ extension ChatHistoryMediaModeTests {
         wait(for: [saved], timeout: 5)
 
         let frame = NSRect(x: 0, y: 0, width: 420, height: 480)
-        context.playbackWindow = Window(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-        let overlay = FocusedAssistantWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-        overlay._canBecomeKey = true; overlay.makeKeyAndOrderFront(nil); defer { overlay.orderOut(nil) }
+        context.playbackWindow = UITestBootstrap.window(size: frame.size)
+        let overlay = TestWindow.focused(frame); defer { overlay.orderOut(nil) }
         AIAssistantEncryptedStorage.configure(rootDirectory: URL(fileURLWithPath: context.account.basePath), key: Data(repeating: 7, count: 32), legacyPreferences: nil)
         let storageLocked = AIAssistantEncryptedStorage.isLocked; AIAssistantEncryptedStorage.setLocked(false); defer { AIAssistantEncryptedStorage.setLocked(storageLocked) }
         let locked = LocalAgentPasscodeGate.shared.isLocked; LocalAgentPasscodeGate.shared.setLocked(false); defer { LocalAgentPasscodeGate.shared.setLocked(locked) }
