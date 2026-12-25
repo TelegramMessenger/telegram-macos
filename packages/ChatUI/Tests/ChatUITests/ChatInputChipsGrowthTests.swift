@@ -27,11 +27,11 @@ final class ChatInputChipsGrowthTests: XCTestCase {
         return Rig(window: window, host: host, part: part)
     }
 
-    private func place(_ rig: Rig, textHeight: CGFloat, width: CGFloat = 600, hasChips: Bool = true, resize: Bool = true, transition: ContainedViewLayoutTransition) {
+    private func place(_ rig: Rig, textHeight: CGFloat, width: CGFloat = 600, hasChips: Bool = true, resize: Bool = true, motion: Value = .null) {
         let contentHeight = textHeight + (hasChips ? ChatInputChipsView.height : 0)
         if resize { rig.host.composerFrame = NSRect(x: 0, y: 588 - contentHeight, width: width, height: contentHeight + 12) }
-        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.host.composerBounds.height), "attach": 40, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], ChatInputDocumentMotion(transition).record, .null])
-        rig.host.place(transition: transition)
+        rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.host.composerBounds.height), "attach": 40, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], motion, .null])
+        rig.host.place(motion: motion)
     }
 
     private static func startGeom(_ layer: CALayer) -> (CGPoint, CGSize) {
@@ -81,30 +81,30 @@ final class ChatInputChipsGrowthTests: XCTestCase {
     }
 
     func testTheChipsRowStaysInPlaceWithItsAttachIconWhenTheFieldFirstGrows() throws {
-        let motion: ContainedViewLayoutTransition = .animated(duration: 0.2, curve: .easeOut)
+        let motion: Value = ["duration": 0.2, "curve": "easeOut"]
         do {
             let rig = try makeRig(); defer { rig.window.close() }
-            place(rig, textHeight: 36, transition: .immediate); settle(rig)
-            let before = try drawn(rig, start: false); place(rig, textHeight: 54, transition: motion)
+            place(rig, textHeight: 36); settle(rig)
+            let before = try drawn(rig, start: false); place(rig, textHeight: 54, motion: motion)
             try assertStartsWhereDrawn(rig, before: before, "first growth after immediate")
         }
         do {
             let rig = try makeRig(); defer { rig.window.close() }
-            place(rig, textHeight: 36, hasChips: false, transition: .immediate); settle(rig)
-            place(rig, textHeight: 36, transition: motion); settle(rig)
+            place(rig, textHeight: 36, hasChips: false); settle(rig)
+            place(rig, textHeight: 36, motion: motion); settle(rig)
             let arrived = try drawn(rig, start: false)
-            place(rig, textHeight: 36, width: 590, transition: .immediate); try assertStartsWhereDrawn(rig, before: arrived, "immediate after arrival"); settle(rig)
-            place(rig, textHeight: 36, width: 600, transition: .immediate); try assertStartsWhereDrawn(rig, before: arrived, "second immediate"); settle(rig)
-            let before = try drawn(rig, start: false); place(rig, textHeight: 54, transition: motion); try assertStartsWhereDrawn(rig, before: before, "first growth"); settle(rig)
-            let grown = try drawn(rig, start: false); place(rig, textHeight: 72, transition: motion); try assertStartsWhereDrawn(rig, before: grown, "second growth")
+            place(rig, textHeight: 36, width: 590); try assertStartsWhereDrawn(rig, before: arrived, "immediate after arrival"); settle(rig)
+            place(rig, textHeight: 36, width: 600); try assertStartsWhereDrawn(rig, before: arrived, "second immediate"); settle(rig)
+            let before = try drawn(rig, start: false); place(rig, textHeight: 54, motion: motion); try assertStartsWhereDrawn(rig, before: before, "first growth"); settle(rig)
+            let grown = try drawn(rig, start: false); place(rig, textHeight: 72, motion: motion); try assertStartsWhereDrawn(rig, before: grown, "second growth")
         }
         do {
             let rig = try makeRig(); defer { rig.window.close() }
-            place(rig, textHeight: 36, hasChips: false, transition: .immediate); settle(rig)
-            place(rig, textHeight: 36, transition: motion)
+            place(rig, textHeight: 36, hasChips: false); settle(rig)
+            place(rig, textHeight: 36, motion: motion)
             let arriving = try drawn(rig, start: false)
-            place(rig, textHeight: 36, width: 590, transition: .immediate)
-            rig.host.batch { place(rig, textHeight: 54, resize: false, transition: motion); place(rig, textHeight: 54, transition: motion) }
+            place(rig, textHeight: 36, width: 590)
+            rig.host.batch { place(rig, textHeight: 54, resize: false, motion: motion); place(rig, textHeight: 54, motion: motion) }
             try assertStartsWhereDrawn(rig, before: arriving, "two-step growth while arriving")
         }
     }

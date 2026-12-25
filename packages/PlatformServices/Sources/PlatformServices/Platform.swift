@@ -188,6 +188,8 @@ public enum Platform {
         }
     }
 
+    public static var isHeadless: Bool { current is HeadlessPlatform }
+
     static var linkedProvider: PlatformServicesProvider.Type? {
         #if canImport(ObjectiveC)
         return providerClassNames.lazy.compactMap { NSClassFromString($0) as? PlatformServicesProvider.Type }.first
@@ -206,14 +208,24 @@ public enum Platform {
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
                                 cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil,
                                 audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
-                                videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil) -> PlatformServicing {
+                                videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
+                                geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+                                captureProtection: PlatformCaptureProtection? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
-                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio, mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder)
+                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
+                         mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
+                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection)
     }
 
     public static func install(_ services: PlatformServicing) {
         lock.withLock { installed = services }
+    }
+
+    public static func installAudio(_ audio: PlatformAudio) -> Bool {
+        guard let platform = current as? HeadlessPlatform else { return false }
+        platform.audio = audio
+        return true
     }
 }
 

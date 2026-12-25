@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -50,7 +50,7 @@ final class NewsTelemetryTests: XCTestCase {
         func update(response: Int64, recommendation: Int64, surface: EngineFeedSurface = .feed) {
             let post = NewsNativePostContent(key: "same rendered post", size: crop.size, textOrigin: .zero, collapsedHeight: nil, makeView: {
                 click = { reports.append(response) }
-                return NSView(frame: crop)
+                return LoomHostView(frame: crop)
             })
             content = post
             let mount = post.mountKey(recommendation: .init(messageId: id, id: recommendation, rank: 3), surface: surface)
@@ -60,7 +60,9 @@ final class NewsTelemetryTests: XCTestCase {
         update(response: 551, recommendation: 551)
         let first = try XCTUnwrap(slot.element(id: "news_post_native_5").flatMap { slot.nativeView(for: $0) })
         XCTAssertEqual(first.frame, crop)
+        #if os(macOS)
         XCTAssertNotNil(first.layer?.mask)
+        #endif
         update(response: 999, recommendation: 551)
         XCTAssertTrue(first.superview === slot)
         click?()

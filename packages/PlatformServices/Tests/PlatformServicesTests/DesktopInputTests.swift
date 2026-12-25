@@ -163,17 +163,15 @@ final class DesktopInputTests: XCTestCase {
 
     func testMonitorsOfSeveralKindsSeeOnlyThoseKinds() {
         let input = DesktopInput(host: FakeHost())
-        var local: [PlatformEventKind] = [], global: [PlatformEventKind] = []
-        let monitors = [input.monitorLocal([.keyDown, .scroll]) { local.append($0.kind); return $0 }, input.monitorGlobal([.mouseDown]) { global.append($0.kind) }]
+        var local: [PlatformEventKind] = []
+        let monitor = input.monitorLocal([.keyDown, .scroll]) { local.append($0.kind); return $0 }
         for kind in [PlatformEventKind.keyDown, .mouseDown, .scroll, .keyUp] {
             let event = DesktopInputEvent(typeMask: kind.mask, kind: kind, location: .zero)
             _ = input.dispatchLocal(event)
-            input.dispatchGlobal(event)
         }
         XCTAssertEqual(local, [.keyDown, .scroll])
-        XCTAssertEqual(global, [.mouseDown])
         XCTAssertNil(input.monitorLocal([]) { $0 })
-        withExtendedLifetime(monitors) {}
+        withExtendedLifetime(monitor) {}
     }
 
     func testKeyboardAndIdlePropertiesForwardToHost() {
@@ -232,9 +230,7 @@ final class DesktopInputTests: XCTestCase {
     func testZeroMaskMonitorsAreRejected() {
         let input = DesktopInput(host: FakeHost())
         XCTAssertNil(input.monitorLocal(mask: 0) { $0 })
-        XCTAssertNil(input.monitorGlobal(mask: 0) { _ in })
         XCTAssertEqual(input.localMonitorCount, 0)
-        XCTAssertEqual(input.globalMonitorCount, 0)
     }
 
     func testLocalMonitorInterceptsMatchingEvents() {
@@ -301,36 +297,13 @@ final class DesktopInputTests: XCTestCase {
         XCTAssertEqual(input.localMonitorCount, 0)
     }
 
-    func testGlobalMonitorFanOutByMaskAndCancellation() {
+    func testCancellingAMonitorCanReleaseAnother() {
         let input = DesktopInput(host: FakeHost())
-        var keys = 0
-        var mice = 0
-        let keyObservation = input.monitorGlobal(mask: keyDown) { _ in keys += 1 }
-        let mouseObservation = input.monitorGlobal(mask: mouseDown) { _ in mice += 1 }
-
-        input.dispatchGlobal(DesktopInputEvent(typeMask: keyDown, location: .zero))
-        XCTAssertEqual(keys, 1)
-        XCTAssertEqual(mice, 0)
-
-        input.dispatchGlobal(DesktopInputEvent(typeMask: mouseDown, location: .zero))
-        XCTAssertEqual((keys, mice).0, 1)
-        XCTAssertEqual(mice, 1)
-
-        keyObservation?.cancel()
-        input.dispatchGlobal(DesktopInputEvent(typeMask: keyDown, location: .zero))
-        XCTAssertEqual(keys, 1)
-        XCTAssertEqual(input.globalMonitorCount, 1)
-        withExtendedLifetime(mouseObservation) {}
-    }
-
-    func testCancellingLocalMonitorCanReleaseGlobalMonitor() {
-        let input = DesktopInput(host: FakeHost())
-        let local = input.monitorLocal(mask: keyDown) { [global = input.monitorGlobal(mask: keyDown) { _ in }] event in
-            global?.cancel()
+        let local = input.monitorLocal(mask: keyDown) { [other = input.monitorLocal(mask: keyDown) { $0 }] event in
+            other?.cancel()
             return event
         }
-        XCTAssertEqual(input.localMonitorCount, 1)
-        XCTAssertEqual(input.globalMonitorCount, 1)
+        XCTAssertEqual(input.localMonitorCount, 2)
         let cancelled = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             local?.cancel()
@@ -338,19 +311,6 @@ final class DesktopInputTests: XCTestCase {
         }
         guard cancelled.wait(timeout: .now() + 2) == .success else { return XCTFail("Nested monitor cancellation blocked") }
         XCTAssertEqual(input.localMonitorCount, 0)
-        XCTAssertEqual(input.globalMonitorCount, 0)
-    }
-
-    func testMonitorIDsDoNotCollideAcrossLocalAndGlobal() {
-        let input = DesktopInput(host: FakeHost())
-        let local = input.monitorLocal(mask: keyDown) { $0 }
-        let global = input.monitorGlobal(mask: keyDown) { _ in }
-        XCTAssertEqual(input.localMonitorCount, 1)
-        XCTAssertEqual(input.globalMonitorCount, 1)
-        local?.cancel()
-        XCTAssertEqual(input.localMonitorCount, 0)
-        XCTAssertEqual(input.globalMonitorCount, 1)
-        withExtendedLifetime(global) {}
     }
 
     private func event(_ kind: PlatformEventKind, secondsAgo: TimeInterval = 0) -> DesktopInputEvent {
@@ -373,7 +333,6 @@ final class DesktopInputTests: XCTestCase {
         _ = input.dispatchLocal(event(.mouseUp))
         _ = input.dispatchLocal(event(.keyDown))
         input.postEvent(event(.mouseUp), atStart: false)
-        input.dispatchGlobal(event(.mouseUp))
         XCTAssertEqual(input.hardwareClickOrKeyIdleTime, .infinity)
     }
 

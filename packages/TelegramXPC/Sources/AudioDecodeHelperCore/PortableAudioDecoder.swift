@@ -12,8 +12,7 @@ public enum PortableAudioDecoder {
     private static let extensibleSuffix: [UInt8] = [0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]
 
     public static func decode(_ data: Data, fileExtension: String, limits: LoomAudioLimits = .plugin) throws -> LoomAudioPayload {
-        let container = try AudioDecodePolicy.container(data, fileExtension: fileExtension, limits: limits)
-        guard container == .wav else { return try decodeCompressed(data, container, limits: limits) }
+        guard try AudioDecodePolicy.container(data, fileExtension: fileExtension, limits: limits) == .wav else { return try decodeCompressed(data, limits: limits) }
         let bytes = [UInt8](data)
         let (format, samples) = try chunks(bytes)
         guard format.sampleRate <= limits.maxSampleRate, format.channels <= limits.maxChannels else { throw AudioDecodeFailure.unsupported }

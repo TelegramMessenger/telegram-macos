@@ -523,7 +523,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
 
     private func handleShareCollection(_ value: PeerStoryListContext.State.Folder) {
         if let address = stateValue.with({ $0.peer })?._asPeer().addressName, let window {
-            AppActions.perform(.storiesShowShareLink, context, (context.meUrlPrefix + "\(address)/a/\(value.id)", window))
+            LoomScreens.present("share.modal", context: context, state: ["link": .string(context.meUrlPrefix + "\(address)/a/\(value.id)")], window: window)
         }
     }
 

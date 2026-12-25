@@ -11,6 +11,7 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -173,7 +174,7 @@ public final class StoryPostMedia: LoomScreenLibrary {
         if value["emoji"]?.isTruthy == true, let view = screen.loomView { return showEmoji(view: view) }
         guard let title = value["title"]?.asString, let ids = value["ids"]?.asList else { return }
         let peers = Set(ids.compactMap { Int64($0.text).map { PeerId($0) } })
-        let pick = StoriesHooks.shared.selectStoryPrivacyPeers(bestWindow(context, screen), context, title, presentation, peers)
+        let pick = LoomPeerPicker.present(window: bestWindow(context, screen), context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: peers, presentation: presentation)
         var replied = false
         request.set((pick |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] ids in
             replied = true

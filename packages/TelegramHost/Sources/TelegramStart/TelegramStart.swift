@@ -18,11 +18,14 @@ import ThemeSettings
 import WindowChrome
 
 public final class TelegramStart {
+    public struct LinksHandedOver: Error {}
+
     public static let size = CGSize(width: 900, height: 640)
     private static let home = "settings.general"
 
     public let window: PortableWindow
     public private(set) var unopened: String?
+    private let openLinks: ([String]) -> Void = { _ in }
     private let folder: URL
     private let warn: (String) -> Void
     private let shared: StartShared
@@ -34,17 +37,23 @@ public final class TelegramStart {
     private var context: StartContext?
     private lazy var environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = StartTheme.look(theme) }) { [libraries] in libraries.context() }
 
-    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, warn: @escaping (String) -> Void) throws {
+    public static func takeLinks(from arguments: inout [String]) -> [String] {
+        guard let first = arguments.first, first.lowercased().hasPrefix("tg:") else { return [] }
+        return [arguments.removeFirst()]
+    }
+
+    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, links: [String] = [], warn: @escaping (String) -> Void) throws {
         self.folder = folder
         self.warn = warn
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
-        shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, warn: warn)
+        shared = try StartAccounts.open(in: folder, usesTestServers: usesTestServers, links: links, openLinks: openLinks, warn: warn)
         StartTheme.install { [shared] in shared.baseSettings.liteMode }
         window = PortableWindow(size: size)
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared.accountManager, window: window)
         WindowChrome.install()
+        LoomScreenConfiguration.missingLibrary = warn
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))
@@ -56,6 +65,7 @@ public final class TelegramStart {
         navigation.viewDidAppear(false)
         shared.observeSettings()
         followAppearance(isDark)
+        if !links.isEmpty { openLinks(links) }
     }
 
     private func followAppearance(_ fixed: Bool?) {

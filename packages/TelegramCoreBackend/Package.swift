@@ -14,12 +14,17 @@ if portableOnly && engine.isEmpty {
     exit(1)
 }
 
+let screenModules = ["InputDataUI", "LoomTelegram", "LoomTelegramAPI", "PlatformServices", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
+let screenDependencies: [Target.Dependency] = ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+    + screenModules.map { .product(name: $0, package: $0) }
+
 let package = Package(
     name: "TelegramCoreBackend",
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "TelegramCoreBackend", targets: ["TelegramCoreBackend"]),
         .library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"]),
+        .library(name: "TelegramScreenBackend", targets: ["TelegramScreenBackend"]),
     ],
     dependencies: [
         .package(name: "DocumentXPC", path: "../DocumentXPC"),
@@ -48,10 +53,12 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),
+        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
         .target(
             name: "TelegramCoreBackend",
             dependencies: [
                 "TelegramEngineBackend",
+                "TelegramScreenBackend",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LocalAgent", package: "LocalAgent"),
@@ -92,13 +99,15 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
     ]
+let screenPackages = screenModules.filter { !portableModules.contains($0) && $0 != "LoomTelegramAPI" }
 let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
-    + (portableModules + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
+    + (portableModules + screenPackages + ["Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
 if portableOnly {
-    package.products = [.library(name: "TelegramEngineBackend", targets: ["TelegramEngineBackend"])]
+    package.products = ["TelegramEngineBackend", "TelegramScreenBackend"].map { .library(name: $0, targets: [$0]) }
     package.dependencies = linuxPackages
     package.targets = [
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies),
+        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend"] + screenDependencies),
         .testTarget(name: "TelegramEngineBackendTests", dependencies: ["TelegramEngineBackend", .product(name: "LoomUI", package: "Loom")] + portableDependencies),
     ]
 }

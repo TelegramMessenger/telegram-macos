@@ -171,6 +171,61 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertNil(drawing.raster(scale: 1, color: PlatformColor(red: 0, green: 0, blue: 0)))
     }
 
+    func testFormulaRasterHandlesOddDimensionsTransparentInkAndEmptyMarks() throws {
+        let font = try font()
+        let ink = PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.5)
+        let clear = PlatformColor(red: 1, green: 1, blue: 1, alpha: 0)
+        for (w, h) in [(1, 1), (3, 1), (1, 3), (3, 5), (7, 13)] {
+            let empty = PlatformFormulaDrawing(font: font, size: CGSize(width: w, height: h), marks: [])
+            let emptyImg = try XCTUnwrap(empty.raster(scale: 1, color: ink))
+            XCTAssertEqual(emptyImg.pixels?.premultipliedRGBA, Data(repeating: 0, count: w * h * 4))
+
+            let mark = PlatformFormulaMark.line(from: CGPoint(x: 0, y: CGFloat(h) / 2), to: CGPoint(x: CGFloat(w), y: CGFloat(h) / 2), thickness: CGFloat(h), round: false)
+            let filled = PlatformFormulaDrawing(font: font, size: CGSize(width: w, height: h), marks: [mark])
+            let filledImg = try XCTUnwrap(filled.raster(scale: 1, color: ink))
+            let bytes = Array(try XCTUnwrap(filledImg.pixels?.premultipliedRGBA))
+            XCTAssertEqual(bytes.count, w * h * 4)
+            XCTAssertTrue(bytes.enumerated().allSatisfy { $0.offset % 4 != 3 || $0.element == 128 })
+
+            let clearImg = try XCTUnwrap(filled.raster(scale: 1, color: clear))
+            XCTAssertEqual(clearImg.pixels?.premultipliedRGBA, Data(repeating: 0, count: w * h * 4))
+        }
+    }
+
+    func testFormulaRasterNodeGrowthConcurrentOutlineCacheAndStepBudget() throws {
+        let font = try font()
+        let glyph = font.glyph(named: "summation.v1")
+        let tall = PlatformFormulaDrawing(
+            font: font,
+            size: CGSize(width: 240, height: 320),
+            marks: [.glyphs([glyph], offsets: [.zero], size: 220, stretch: 1, at: CGPoint(x: 10, y: 110))]
+        )
+        let reference = try XCTUnwrap(tall.raster(scale: 2, color: PlatformColor(red: 0, green: 0, blue: 0))?.pixels?.premultipliedRGBA)
+        XCTAssertTrue(reference.contains { $0 != 0 })
+
+        let lock = NSLock()
+        var mismatches = 0
+        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+            let current = tall.raster(scale: 2, color: PlatformColor(red: 0, green: 0, blue: 0))?.pixels?.premultipliedRGBA
+            if current != reference { lock.withLock { mismatches += 1 } }
+        }
+        XCTAssertEqual(mismatches, 0)
+
+        let zero = font.glyph(named: "zero")
+        let multi = PlatformFormulaDrawing(
+            font: font,
+            size: CGSize(width: 120, height: 48),
+            marks: [
+                .glyphs([zero, font.glyph(named: "m"), font.glyph(named: "W")], offsets: [.zero, CGPoint(x: 24, y: 0), CGPoint(x: 56, y: 0)], size: 24, stretch: 1, at: CGPoint(x: 4, y: 10)),
+                .line(from: CGPoint(x: 2, y: 2), to: CGPoint(x: 42, y: 42), thickness: 2, round: true),
+            ]
+        )
+        let first = try XCTUnwrap(multi.raster(scale: 2, color: PlatformColor(red: 0.4, green: 0.6, blue: 0.2, alpha: 0.8))?.pixels?.premultipliedRGBA)
+        let second = try XCTUnwrap(multi.raster(scale: 2, color: PlatformColor(red: 0.4, green: 0.6, blue: 0.2, alpha: 0.8))?.pixels?.premultipliedRGBA)
+        XCTAssertEqual(first, second)
+        XCTAssertTrue(first.contains { $0 != 0 })
+    }
+
     func testADamagedFontIsRejected() throws {
         let small = file([32, 10, 14], subroutines: [[11]], characters: [(0x41, 0x41, 0)])
         XCTAssertNotNil(OpenTypeFormulaFont(small))

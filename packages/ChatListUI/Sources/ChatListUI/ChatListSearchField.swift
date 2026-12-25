@@ -23,10 +23,8 @@ public final class ChatListSearchField {
         didSet { loom.onScroll = externalScroll.map { scroll in { if let event = $0.platformEvent { scroll(event) } } } }
     }
 
-    init(frame frameRect: NSRect, searchTheme: SearchTheme?, imageScale: CGFloat) {
-        self.searchTheme = searchTheme
-        self.searchImageScale = imageScale
-        self.loom = LoomSearchField(frame: frameRect, style: Self.style(searchTheme ?? presentation.search, imageScale: imageScale), editorOnly: true)
+    init(frame frameRect: NSRect) {
+        self.loom = LoomSearchField(frame: frameRect, style: Self.currentStyle(), editorOnly: true)
         loom.onWindowDeparture = { [weak self] in
             self?.removeHandlers()
         }
@@ -97,16 +95,15 @@ public final class ChatListSearchField {
         }
     }
 
-    private func refreshSearchStyle() {
-        var style = ChatListSearchField.style(searchTheme ?? presentation.search, imageScale: searchImageScale)
-        if embeddedInPill { style.background = PlatformColor.clear.cgColor }
-        loom.style = style
+    private static func currentStyle() -> LoomSearchField.Style {
+        style(SearchTheme(theme.colors.background, theme.search.iconColor, { L.chatList.searchPlaceholder }, theme.search.textColor, theme.search.placeholderColor),
+              imageScale: theme.scaleFactor)
     }
 
-    public var searchImageScale: CGFloat = System.backingScale
-
-    public var searchTheme: SearchTheme? {
-        didSet { refreshSearchStyle() }
+    func refreshSearchStyle() {
+        var style = Self.currentStyle()
+        if embeddedInPill { style.background = PlatformColor.clear.cgColor }
+        loom.style = style
     }
 
     public func change(state: SearchFieldState, _ animated: Bool) {

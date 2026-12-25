@@ -137,7 +137,7 @@ struct WebPAlphaCoder {
 
     private static func tokens(_ values: [UInt8], width: Int) -> [Token] {
         let matches = Matches(values, width: width)
-        return cheapestTokens(values, width: width, matches, Prices(matches.greedyTokens(values), width: width))
+        return cheapestTokens(values, width: width, matches, Prices(matches.greedyTokens(values), width: width, upTo: min(longest, values.count)))
     }
 
     private struct FarCopy: Equatable {
@@ -190,13 +190,16 @@ struct WebPAlphaCoder {
             guard count > 3 else { return far }
             var heads = [Int32](repeating: -1, count: 1 << 14), previous = [Int32](repeating: -1, count: count)
             var word = UInt32(values[0]) << 8 | UInt32(values[1]) << 16 | UInt32(values[2]) << 24
+            var flat = 0
             for index in 0 ..< count - 3 {
                 word = word >> 8 | UInt32(values[index + 3]) << 24
                 let slot = Int((word &* 0x9E37_79B1) >> 18), limit = min(256, count - index), runs = nearby[index]
                 var candidate = Int(heads[slot])
                 (previous[index], heads[slot]) = (Int32(truncatingIfNeeded: candidate), Int32(truncatingIfNeeded: index))
                 var best = Int(max(3, max(max(runs.x, runs.y), max(runs.z, runs.w))))
-                guard best < limit else { continue }
+                let isInsideRun = flat >= 8 && runs.x >= 4
+                flat = index > 0 && values[index] == values[index - 1] ? flat + 1 : 1
+                guard best < limit, !isInsideRun else { continue }
                 var wanted = values[index + best], steps = 0
                 while candidate >= 0, index - candidate <= farthest, steps < 8 {
                     if values[candidate + best] == wanted, values[candidate] == UInt8(truncatingIfNeeded: word) {
@@ -239,7 +242,7 @@ struct WebPAlphaCoder {
         let wholeLengths: [Float]
         private let distances: [Float]
 
-        init(_ tokens: [Token], width: Int) {
+        init(_ tokens: [Token], width: Int, upTo longest: Int) {
             let (literals, distances) = frequencies(tokens, width: width)
             func prices(_ frequencies: [Int]) -> [Float] {
                 let total = log2(Float(max(1, frequencies.reduce(0, +))))

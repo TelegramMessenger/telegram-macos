@@ -103,7 +103,7 @@ ZStack(alignment: .topLeading) {
     }
     VStack(alignment: .center, spacing: 0) {
         Spacer()
-        Label(text: l10n("Widget.Recent.Desc"), role: .secondary).accessibility(role: "").textAlign(.center).markdown()
+        Label(text: keyLabel(l10n("Widget.Recent.Desc")), role: .secondary).accessibility(role: "").textAlign(.center).markdown()
             .id("search-description")
             .onLink { navigate.quickSwitcher() }
     }.pixelCenter("round").padding(leading: 15, bottom: 20, trailing: 15).frame(width: 320, height: 320)

@@ -29,10 +29,10 @@ struct ChatRecordingConvertTooltip {
 final class ChatInputRecordingPanel {
     private struct BarFacts: LoomEncodableRecord {
         let paused, transcribing, hold, canTranscribe, attached, dismissing, resuming, submitting, video: Bool
-        let scale, statusWidth, iw, ih, separator: CGFloat, icon, tm, wave: Value, thumbs: [Value]
+        let scale, statusWidth, iw, ih, separator: CGFloat, icon, wave: Value, thumbs: [Value]
     }
     private struct OverlayFacts: LoomEncodableRecord {
-        let w, h, scale, cx, cy: CGFloat, anchor: CGFloat?, fade: Double, mx, my, m, tm: Value, state, more: String, videoShape: Int?
+        let w, h, scale, cx, cy: CGFloat, anchor: CGFloat?, fade: Double, mx, my, m: Value, state, more: String, videoShape: Int?
         let flat, ready, paused, transcribing, handedOff, dismiss, premium, canPause, canTranscribe, once, resuming, submitting: Bool
     }
 
@@ -43,7 +43,7 @@ final class ChatInputRecordingPanel {
     let recorder: ChatRecordingState
 
     private let isVideoRecorder: Bool
-    private var chatTheme: TelegramPresentationTheme?
+    var chatTheme: TelegramPresentationTheme? { didSet { pushBoth() } }
     private var theme: TelegramPresentationTheme { chatInputResolvedTheme(chatTheme) }
     private let images: ChatInputLoomImageMap
     private var waveform: Value = .null
@@ -99,7 +99,6 @@ final class ChatInputRecordingPanel {
         screen = ChatInputPartScreen(kind: "recording.panel", state: [:], images: images)
         screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
         submissionDisposable.set((recorder.submissionState.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.updateSubmissionState($0) }))
-        updateLocalizationAndTheme(theme: theme)
     }
 
     private func observe() {
@@ -140,12 +139,7 @@ final class ChatInputRecordingPanel {
 
     private func pushBoth() {
         push()
-        pushOverlay(transition: .immediate)
-    }
-
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        chatTheme = theme as? TelegramPresentationTheme
-        pushBoth()
+        pushOverlay()
     }
 
     func setWindow(_ window: HandlerWindow?) {
@@ -165,22 +159,22 @@ final class ChatInputRecordingPanel {
         if attachedWindow != nil, isPaused, preview == nil { loadPreview() }
     }
 
-    func place(_ bar: LoomRecord, transition: ContainedViewLayoutTransition) {
+    func place(_ bar: LoomRecord, motion: Value) {
         barFrame = bar.inputFrame("frame")
         trimFrame = ChatInputRootPlanner.rect(bar["trim"])
         updateThumbnails()
-        updateSendButtonCenter(NSPoint(x: bar.length("centerX"), y: bar.length("centerY")), transition: transition)
+        updateSendButtonCenter(NSPoint(x: bar.length("centerX"), y: bar.length("centerY")), motion: motion)
     }
 
-    func updateSendButtonCenter(_ center: NSPoint, transition: ContainedViewLayoutTransition) {
+    func updateSendButtonCenter(_ center: NSPoint, motion: Value) {
         sendButtonCenter = center
         didUpdateSendButtonCenter = true
-        layoutFloatingControls(transition: didLayoutOverlay ? transition : .immediate)
+        layoutFloatingControls(didLayoutOverlay ? motion : .null)
     }
 
-    func updateColumnAnchor(_ anchor: NSPoint?, transition: ContainedViewLayoutTransition) {
+    func updateColumnAnchor(_ anchor: NSPoint?, motion: Value) {
         columnAnchor = anchor
-        layoutFloatingControls(transition: transition)
+        layoutFloatingControls(motion)
     }
 
     func startDictation() {
@@ -188,22 +182,24 @@ final class ChatInputRecordingPanel {
         startTranscribing()
     }
 
-    private func push(_ transition: ContainedViewLayoutTransition? = nil) {
-        guard let document = screen.documentHost else { return }
+    @discardableResult
+    private func push(_ motion: Value = .null) -> LoomRecord {
+        guard let document = screen.documentHost else { return [:] }
         let icon = theme.icons[.chatDeleteMessagesActive]
         let status = chatInteraction.recordingMode == .voice ? theme.icons[.chatVoiceRecording] : theme.icons[.chatVideoRecording]
         let facts = BarFacts(
             paused: isPaused, transcribing: isTranscribing, hold: state == .fixed, canTranscribe: canTranscribe, attached: attachedWindow != nil,
             dismissing: isDismissing, resuming: isResuming, submitting: recorder.isPreparingSubmission, video: isVideoRecorder,
             scale: System.backingScale, statusWidth: status.backingSize.width, iw: icon.backingSize.width, ih: icon.backingSize.height, separator: .borderSize,
-            icon: images.replaceSlot("delete", icon), tm: ChatInputDocumentMotion(ChatVoiceTranscription.composerTransition).record, wave: waveform,
+            icon: images.replaceSlot("delete", icon), wave: waveform,
             thumbs: thumbnails.enumerated().map { images.replaceSlot("thumb\($0.offset)", $0.element) })
-        let plan = document.drive("recorder", [facts.loomValue, transition.map { ChatInputDocumentMotion($0).record } ?? .null])
+        let plan = document.drive("recorder", [facts.loomValue, motion])
         document.glassChanged(immediate: false)
         let trim = ChatInputRootPlanner.rect(plan["trim"])
-        guard trim != trimFrame else { return }
+        guard trim != trimFrame else { return plan }
         trimFrame = trim
         updateThumbnails()
+        return plan
     }
 
     func updateTimeline(_ name: String, _ event: Value = .null) {
@@ -297,12 +293,12 @@ final class ChatInputRecordingPanel {
         return drag[part]?.isTruthy == true
     }
 
-    private func layoutFloatingControls(transition: ContainedViewLayoutTransition) {
+    private func layoutFloatingControls(_ motion: Value = .null) {
         if didUpdateSendButtonCenter {
             overlayWindow?.followHost()
             if overlayScreen != nil { didLayoutOverlay = true }
         }
-        pushOverlay(transition: didUpdateSendButtonCenter ? transition : .immediate)
+        pushOverlay(didUpdateSendButtonCenter ? motion : .null)
     }
 
     private var stateGlyph: LoomPixelImage? {
@@ -313,7 +309,7 @@ final class ChatInputRecordingPanel {
         }
     }
 
-    func pushOverlay(transition: ContainedViewLayoutTransition) {
+    func pushOverlay(_ motion: Value = .null) {
         guard let overlayScreen, let content = overlayWindow?.contentHost else { return }
         let height = content.bounds.height
         let center = sendButtonCenterInOverlaySpace
@@ -324,14 +320,14 @@ final class ChatInputRecordingPanel {
         let pointer = overlayPointer
         let value = OverlayFacts(
             w: content.bounds.width, h: height, scale: System.backingScale, cx: center.x, cy: height - center.y, anchor: anchor, fade: controlsFade,
-            mx: pointer[0], my: pointer[1], m: ChatInputButtonsLoomMotion.value(transition), tm: ChatInputButtonsLoomMotion.value(ChatVoiceTranscription.composerTransition),
+            mx: pointer[0], my: pointer[1], m: motion,
             state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
             dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: onceSelected,
             resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue
         guard value != lastOverlay else { return }
         lastOverlay = value
-        inCATransaction(animated: transition.isAnimated) { _ = overlayScreen.handle("update", [value]) }
+        inCATransaction(animated: motion != .null) { _ = overlayScreen.handle("update", [value]) }
     }
 
     private func perform(_ name: String, _ args: [Value]) {
@@ -389,7 +385,7 @@ final class ChatInputRecordingPanel {
             }
         }
         overlayWindow.attach()
-        layoutFloatingControls(transition: .immediate)
+        layoutFloatingControls()
 
         let isVideoRecorder = self.isVideoRecorder
         micLevelDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
@@ -463,7 +459,7 @@ final class ChatInputRecordingPanel {
         }
 
         let hasBlob = overlayScreen != nil && !overlayHandedOff && !isTranscribing
-        pushOverlay(transition: .immediate)
+        pushOverlay()
         DispatchQueue.main.asyncAfter(deadline: .now() + (hasBlob ? duration : Self.dismissFade)) {
             withExtendedLifetime(self) { completion() }
         }
@@ -480,7 +476,7 @@ final class ChatInputRecordingPanel {
         inRunLoopTransaction { _ = overlayScreen.handle("drag", [loomD(dx), loomD(dy)] + overlayPointer) }
     }
 
-    private func hold(transition: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .spring)) {
+    private func hold(_ motion: Value = "spring") {
         guard let parent else { return }
         recorder.holdpromise.set(true)
         recorder.analyticsRecordingJourney?.lock()
@@ -520,7 +516,7 @@ final class ChatInputRecordingPanel {
                 target.set(kind, with: self, priority: .modal, handler)
             }
         }
-        layoutFloatingControls(transition: transition)
+        layoutFloatingControls(motion)
         push()
         if recorder.canPause, !isTranscribing { showPauseTooltip() }
     }
@@ -544,17 +540,16 @@ final class ChatInputRecordingPanel {
         guard ChatVoiceTranscription.isLiveDictationEnabled, !isTranscribing, let transcription = chatInteraction.voiceTranscription, let audio = recorder as? ChatRecordingAudioState else { return }
         let buttonOrigin = audio.startsDictation ? nil : dictationButtonOrigin()
         isTranscribing = true
-        let transition = ChatVoiceTranscription.composerTransition
         inCATransaction(animated: false) {
-            if state != .fixed { hold(transition: transition) } else { layoutFloatingControls(transition: transition) }
-            push(.immediate)
-            if buttonOrigin != nil { fadeDictationControls(transition: transition) } else { overlayWindow?.detach() }
+            if state != .fixed { hold("dictation") } else { layoutFloatingControls("dictation") }
+            let fade = push("still")["dictation"]?.asDouble ?? 0
+            if buttonOrigin != nil { fadeDictationControls(fade) } else { overlayWindow?.detach() }
             transcription.start(analyticsContext: recorder.analyticsContext ?? Analytics.shared.unresolvedContext(), journey: recorder.analyticsRecordingJourney, audio: .recording(audio), onEnd: { [weak self] in
                 self?.endTranscribing()
             })
             if let buttonOrigin { transcription.animateButton(from: buttonOrigin) }
         }
-        pushOverlay(transition: .immediate)
+        pushOverlay()
     }
 
     private func dictationButtonOrigin() -> ChatDictationButtonOrigin? {
@@ -563,15 +558,15 @@ final class ChatInputRecordingPanel {
         return ChatDictationButtonOrigin(screenFrame: overlayWindow.convertToScreen(circle), icon: stateGlyph)
     }
 
-    private func fadeDictationControls(transition: ContainedViewLayoutTransition) {
+    private func fadeDictationControls(_ duration: Double) {
         guard let overlayWindow else { return }
-        guard transition.isAnimated, !chatInteraction.context.isLite(.animations), overlayScreen != nil else {
+        guard duration > 0, !chatInteraction.context.isLite(.animations), overlayScreen != nil else {
             overlayWindow.detach()
             return
         }
-        controlsFade = transition.duration
+        controlsFade = duration
         let fading = controlsFadeGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + transition.duration) { [weak self, weak overlayWindow] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self, weak overlayWindow] in
             guard let self, self.isTranscribing, self.controlsFadeGeneration == fading, self.overlayWindow === overlayWindow else { return }
             overlayWindow?.detach()
         }
@@ -588,9 +583,8 @@ final class ChatInputRecordingPanel {
         if (recorder as? ChatRecordingAudioState)?.startsDictation == true { return recorder.discard(from: chatInteraction) }
         showControls()
         overlayWindow?.attach()
-        let spring: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .spring)
-        layoutFloatingControls(transition: spring)
-        push(spring)
+        layoutFloatingControls("spring")
+        push("spring")
     }
 
     private func shouldPassMouseEvent(includeNavigation: Bool) -> Bool {
@@ -641,15 +635,15 @@ final class ChatInputRecordingPanel {
         onceSelected.toggle()
         recorder.isOneTime = onceSelected
         recorder.analyticsRecordingJourney?.setOneTime(onceSelected)
-        pushOverlay(transition: .immediate)
+        pushOverlay()
     }
 
     private func updatePaused(_ paused: Bool) {
         guard paused != isPaused else { return }
         isPaused = paused
         if paused { loadPreview() } else { resetPreviewState() }
-        layoutFloatingControls(transition: .animated(duration: 0.3, curve: .spring))
-        push(.immediate)
+        layoutFloatingControls("spring")
+        push("still")
     }
 
     private func loadPreview() {

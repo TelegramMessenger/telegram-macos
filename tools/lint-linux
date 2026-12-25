@@ -40,6 +40,7 @@ HOST_VIEW = {"packages/InstantPageRendering", "packages/Loom"}
 HOST = "PlatformMac"
 ENGINE = "the engine tree (--engine)"
 RESOURCE_PLUGINS = {"LoomPlans", "LoomScreensPlugin"}
+HEADERS = (".h", ".hh", ".hpp", ".modulemap", ".inc", ".def", ".ipp", ".tcc")
 CLANG_SOURCES = (".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".S")
 RESOURCES = "import Foundation\nextension Bundle { static let module = Bundle.main }\n"
 
@@ -78,6 +79,18 @@ class Module:
                 found.update(os.path.join(folder, name) for name in names if not name.startswith("."))
         found.discard(os.path.join(self.folder, "Package.swift"))
         return sorted(path for path in found if not any(path == skip or path.startswith(skip + os.sep) for skip in excluded))
+
+    def inputs(self):
+        found = {(os.path.relpath(path, self.path), path) for path in self.files() if path.endswith(".swift")}
+        for start in dict.fromkeys([self.path, *(flag[2:] for flag in self.settings("c", "cxx", "swift") if flag.startswith("-I"))]):
+            for folder, folders, names in os.walk(start, followlinks=True):
+                folders[:] = [name for name in folders if not name.startswith(".")]
+                paths = [os.path.join(folder, name) for name in names if name.endswith((*HEADERS, *CLANG_SOURCES))]
+                found.update((os.path.relpath(path, start), path) for path in paths if os.path.isfile(path))
+        return sorted(found)
+
+    def plugins(self):
+        return {usage["plugin"][0] for usage in self.record.get("pluginUsages") or []}
 
     def settings(self, *tools):
         flags = []
@@ -363,10 +376,16 @@ class Checker:
         swift = [path for path in files if path.endswith(".swift")]
         clang = [path for path in files if path.endswith(CLANG_SOURCES)]
         digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.name, module.record, module.view, module.standards]).encode())
-        for path in files:
-            if path.endswith((".swift", ".h", ".hpp", ".modulemap", ".inc", *CLANG_SOURCES)):
-                digest.update(os.path.relpath(path, module.path).encode())
-                with open(path, "rb") as handle:
+        for label, path in module.inputs():
+            digest.update(label.encode())
+            with open(path, "rb") as handle:
+                digest.update(handle.read())
+        if "AppDataPlugin" in module.plugins():
+            with tempfile.TemporaryDirectory() as folder:
+                generated = self.app_data(folder)
+                if isinstance(generated, str):
+                    return {"state": "failed", "errors": [generated], "key": digest.hexdigest(), "seconds": 0}
+                with open(generated[0], "rb") as handle:
                     digest.update(handle.read())
         needs = sorted(self.closure(key))
         for need in needs:
@@ -415,15 +434,13 @@ class Checker:
         return {"state": "passed", "key": digest.hexdigest(), "flags": ["-Xcc", "-fmodule-map-file=" + maps[0], "-I" + os.path.dirname(maps[0])]}
 
     def compile_swift(self, module, files, includes, output):
-        plugins = {usage["plugin"][0] for usage in module.record.get("pluginUsages") or []}
+        plugins = module.plugins()
         if module.record.get("resources") or plugins & RESOURCE_PLUGINS:
             accessor = os.path.join(output, "resource_bundle_accessor.swift")
             with open(accessor, "w", encoding="utf-8") as handle:
                 handle.write(RESOURCES)
             files = [*files, accessor]
         generated = self.app_data(output) if "AppDataPlugin" in plugins else []
-        if isinstance(generated, str):
-            return {"state": "failed", "errors": [generated]}
         product = os.path.join(output, module.identifier + ".swiftmodule")
         mode = [] if "-swift-version" in module.settings("swift") else ["-swift-version", "6" if module.view.startswith("6") else "5"]
         entry = [] if module.kind == "executable" and any(os.path.basename(path) == "main.swift" for path in files) else ["-parse-as-library"]
