@@ -18,6 +18,7 @@ public struct GalleryInstantMedia: ValueEquatable {
     public let url: AnyHashable?
     public let caption: RichText?
     public let credit: RichText?
+    var pageId: AnyHashable?
 
     public init(index: Int, media: Media, webpage: TelegramMediaWebpage, url: AnyHashable?, caption: RichText?, credit: RichText?) {
         self.index = index
