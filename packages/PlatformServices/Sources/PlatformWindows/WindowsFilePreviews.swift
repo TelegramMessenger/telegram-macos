@@ -61,7 +61,7 @@ public final class WindowsFilePreviews: PlatformFilePreviews {
         lastID += 1
         let id = lastID
         shown = Active(id: id, preview: preview, accepted: false)
-        bus.showPreview(path: path, title: WindowsSearchIndex.sanitizeText(preview.title)) { [weak self] isShown in
+        bus.showPreview(path: path, title: WindowsText.sanitize(preview.title)) { [weak self] isShown in
             self?.deliver { self?.replied(id, isShown: isShown) }
         }
     }
