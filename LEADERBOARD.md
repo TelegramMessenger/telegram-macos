@@ -37,17 +37,17 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 15703 | Legend | 209 | 123 | 3495 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 16175 | Legend | 209 | 123 | 3967 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13076 | Legend | 756 | 118 | 1574 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6530 | Legend | 116 | 69 | 480 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 6436 | Legend | 162 | 42 | 1611 |
+| 5 | [@lincoln-study](https://github.com/lincoln-study) | 6568 | Legend | 116 | 69 | 518 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 6446 | Legend | 162 | 42 | 1621 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@markovvii](https://github.com/markovvii) | 3555 | Legend | 63 | 35 | 221 |
 | 10 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
-| 11 | [@amrual](https://github.com/amrual) | 2994 | Legend | 47 | 12 | 1348 |
+| 11 | [@amrual](https://github.com/amrual) | 3145 | Legend | 48 | 12 | 1461 |
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2766 | Legend | 65 | 25 | 57 |
 | 13 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2702 | Legend | 163 | 41 | 452 |
 | 14 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
