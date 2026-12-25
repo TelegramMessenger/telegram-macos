@@ -540,7 +540,7 @@ public final class ImageDecodeClient {
         cancelTimeout(id)
         if let index = admissionWaiters.firstIndex(where: { $0.id == id }) {
             let waiter = admissionWaiters.remove(at: index)
-            updateWaitingCount()
+            admitWaiters()
             waiter.completion(failure)
             return
         }
