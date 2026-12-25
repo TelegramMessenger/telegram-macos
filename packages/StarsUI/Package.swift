@@ -80,7 +80,6 @@ package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],

@@ -297,10 +297,12 @@ package final class ChatExportRun {
     private let format: ExportFormat
     private let jsonSink: (([String: Any]) -> Void)?
     private let jsonMediaPrefix: String
+    private let downloadTimeout: Double
 
     private var writer: ChatExportHtmlWriter!
     package private(set) var chatBaseURL: URL!
     private var authorAvatars: [PeerId: String?] = [:]
+    private let files = ExportFileSaver()
 
     private var processedCount = 0
     private var totalCount = 0
@@ -309,7 +311,7 @@ package final class ChatExportRun {
     package private(set) var resultEntryURL: URL?
     package private(set) var resultMessageCount: Int = 0
 
-    package init(context: ChatExportContext, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ExportUpdate) -> Void) {
+    package init(context: ChatExportContext, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", downloadTimeout: Double = 180, emit: @escaping (ExportUpdate) -> Void) {
         self.context = context
         self.peerId = peerId
         self.peerTitle = peerTitle
@@ -319,6 +321,7 @@ package final class ChatExportRun {
         self.format = format
         self.jsonSink = jsonSink
         self.jsonMediaPrefix = jsonMediaPrefix
+        self.downloadTimeout = downloadTimeout
         self.emit = emit
     }
 
@@ -461,6 +464,7 @@ package final class ChatExportRun {
         }
         if format.includesHtml {
             do {
+                try files.check()
                 resultEntryURL = try writer.finish()
             } catch {
                 emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
@@ -490,7 +494,7 @@ package final class ChatExportRun {
     }
 
     private func destinationURL() -> URL {
-        return chatExportFolderName(peerTitle).availableURL(in: URL(fileURLWithPath: settings.path, isDirectory: true))
+        return chatExportFolderName(peerTitle).createdFolder(in: URL(fileURLWithPath: settings.path, isDirectory: true))
     }
 
     private func loadPage(anchor: MessageHistoryAnchorIndex, isNew: @escaping (MessageIndex) -> Bool, hasMore: @escaping (MessageHistoryView) -> Bool) -> Signal<MessageHistoryView, NoError> {
@@ -579,9 +583,11 @@ package final class ChatExportRun {
         }
 
         let media = buildMedia(message, colorIndex: colorIndex)
+        let avatarSrc = authorAvatarSrc(authorPeer)
+        try files.check()
         let replyPeerId = chatExportReplyPeerId(replyTo, in: message.id.peerId)
 
-        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: chatExportViaBot(message.attributes, peers: message.peers), editedSuffix: editedSuffix, media: media, reactions: reactions, signature: chatExportSignature(message.attributes), avatarSrc: authorAvatarSrc(authorPeer))
+        let model = ExportMessageModel(id: exportId(message), timestamp: message.timestamp, authorId: authorPeer?.id, authorName: name, colorIndex: colorIndex, initials: initials, textHtml: textHtml, forwardedFrom: forwarded, replyToId: replyTo.map { chatExportMessageId($0, in: replyPeerId ?? peerId) }, replyToPeerId: replyPeerId, viaBot: chatExportViaBot(message.attributes, peers: message.peers), editedSuffix: editedSuffix, media: media, reactions: reactions, signature: chatExportSignature(message.attributes), avatarSrc: avatarSrc)
         if format.includesHtml {
             try writer.appendMessage(model)
         }
@@ -688,16 +694,26 @@ package final class ChatExportRun {
     }
 
     private func buildPhoto(_ image: TelegramMediaImage, message: Message, index: Int) -> ExportMediaRender {
-        guard settings.mediaTypes.contains(.photos), let representation = largestImageRepresentation(image.representations) else {
+        guard settings.mediaTypes.contains(.photos) else {
             return .photo(src: nil, width: nil, height: nil)
+        }
+        guard let representation = largestImageRepresentation(image.representations) else {
+            return .unavailable(.photo(src: nil, width: nil, height: nil))
         }
         let width = Int(representation.dimensions.width)
         let height = Int(representation.dimensions.height)
         let src = download(media: image, resource: representation.resource, contentType: .image, subdir: "photos", fileName: ChatExportName("photo_\(exportId(message))_\(index).jpg"), message: message, showProgress: false)
-        return .photo(src: src, width: width, height: height)
+        let photo = ExportMediaRender.photo(src: src, width: width, height: height)
+        return src == nil && !isCancelled ? .unavailable(photo) : photo
     }
 
     private func buildFile(_ file: TelegramMediaFile, message: Message, index: Int) -> ExportMediaRender {
+        var isUnavailable = false
+        let render = buildFile(file, message: message, index: index, isUnavailable: &isUnavailable)
+        return isUnavailable && !isCancelled ? .unavailable(render) : render
+    }
+
+    private func buildFile(_ file: TelegramMediaFile, message: Message, index: Int, isUnavailable: inout Bool) -> ExportMediaRender {
         let contentType = MediaResourceUserContentType(file: file)
         let sizeWithinLimit = (file.size ?? 0) <= settings.sizeLimit
 
@@ -715,7 +731,9 @@ package final class ChatExportRun {
             let baseName = file.fileName ?? "file_\(exportId(message))_\(index)"
             let resolvedExt = ext ?? (context.fileExtension(file.mimeType) ?? file.fileName?.pathWithSingleSlashes.pathExtension ?? "")
             let name = ChatExportName(baseName, prefix: "\(exportId(message))_", defaultExtension: resolvedExt)
-            return download(media: file, resource: file.resource, contentType: contentType, subdir: subdir, fileName: name, message: message, showProgress: true)
+            let src = download(media: file, resource: file.resource, contentType: contentType, subdir: subdir, fileName: name, message: message, showProgress: true)
+            isUnavailable = src == nil
+            return src
         }
 
         if file.isInstantVideo {
@@ -735,7 +753,7 @@ package final class ChatExportRun {
                 return .sticker(src: nil, thumb: nil, width: nil, height: nil, emoji: stickerEmoji(file))
             }
             let thumb = downloadThumb()
-            let src = downloadMain("stickers", ext: nil) ?? thumb
+            let src = downloadMain("stickers", ext: nil) ?? (isUnavailable ? nil : thumb)
             let dimensions = mediaDimensions(file)
             return .sticker(src: src, thumb: thumb, width: dimensions?.0, height: dimensions?.1, emoji: stickerEmoji(file))
         }
@@ -793,7 +811,7 @@ package final class ChatExportRun {
             setMediaProgress(name: mediaName, progress: 0)
         }
 
-        let data = waitForComplete(mediaBox: mediaBox, resource: resource, showProgress: showProgress, name: mediaName, progressValue: progressValue, timeout: 180.0)
+        let data = waitForComplete(mediaBox: mediaBox, resource: resource, showProgress: showProgress, name: mediaName, progressValue: progressValue, timeout: downloadTimeout)
         statusDisposable?.dispose()
         fetchDisposable.dispose()
         if showProgress {
@@ -808,8 +826,7 @@ package final class ChatExportRun {
 
         let directory = chatBaseURL.appendingPathComponent(subdir, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        let destination = fileName.availableURL(in: directory)
-        guard data.export(to: destination.path) else {
+        guard let destination = files.save(data, as: fileName, in: directory) else {
             return nil
         }
         context.saved(destination)
@@ -924,10 +941,8 @@ package final class ChatExportRun {
         let directory = chatBaseURL.appendingPathComponent("photos", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let destination = directory.appendingPathComponent(fileName)
-        if !FileManager.default.fileExists(atPath: destination.path) {
-            guard data.export(to: destination.path) else {
-                return nil
-            }
+        guard files.save(data, to: destination) else {
+            return nil
         }
         return "photos/\(fileName)"
     }
@@ -1043,14 +1058,16 @@ package final class ChatExportRun {
         ]
     }
 
-    package static func jsonMedia(_ render: ExportMediaRender, prefix: String) -> [String: Any] {
+    package static func jsonMedia(_ render: ExportMediaRender, prefix: String, missing: String = "(File not included. Change data exporting settings to download.)") -> [String: Any] {
         func prefixed(_ src: String?) -> String? {
             return src.map { prefix + $0 }
         }
         func path(_ src: String?) -> String {
-            return prefixed(src) ?? "(File not included. Change data exporting settings to download.)"
+            return prefixed(src) ?? missing
         }
         switch render {
+        case let .unavailable(media):
+            return jsonMedia(media, prefix: prefix, missing: "(File unavailable, please try again later)")
         case let .photo(src, width, height):
             var d: [String: Any] = ["photo": path(src)]
             if let width = width { d["width"] = width }
@@ -1072,8 +1089,9 @@ package final class ChatExportRun {
             if let t = prefixed(thumb) { d["thumbnail"] = t }
             if let duration = duration { d["duration"] = duration }
             return d
-        case let .sticker(src, _, width, height, emoji):
+        case let .sticker(src, thumb, width, height, emoji):
             var d: [String: Any] = ["file": path(src), "media_type": "sticker"]
+            if src == nil, let t = prefixed(thumb) { d["thumbnail"] = t }
             if let emoji = emoji { d["sticker_emoji"] = emoji }
             if let width = width { d["width"] = width }
             if let height = height { d["height"] = height }

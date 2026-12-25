@@ -49,6 +49,25 @@ final class ExportStateTests: XCTestCase {
         XCTAssertEqual(whole.apply(.failed(failure)), [.finish(success: false)])
     }
 
+    func testOnlyAChatThatCannotBeWrittenEndsAnAccountExport() {
+        for kind in [ExportFailure.Kind.unverified, .history, .pagination] {
+            var failures = ExportFailures()
+            failures.add(ExportFailure(kind), peerId: 7)
+            XCTAssertNil(failures.fatal)
+            XCTAssertEqual(failures.result(url, writeError: nil), .completed(url, failedChats: [ExportFailedChat(peerId: 7, reason: ExportFailure(kind))], encrypted: false))
+        }
+        for reason in [ExportFailure(.files, detail: "full"), ExportFailure(.folder)] {
+            var failures = ExportFailures(), state = account()
+            failures.add(failure, peerId: 7)
+            failures.add(reason, peerId: 8)
+            XCTAssertEqual(failures.fatal, reason)
+            XCTAssertEqual(state.apply(failures.result(url, writeError: nil)), [.finish(success: false)])
+            XCTAssertNil(state.result)
+        }
+        guard case let .failed(reason) = ExportFailures().result(url, writeError: CocoaError(.fileWriteOutOfSpace)) else { return XCTFail("completed") }
+        XCTAssertEqual(reason.kind, .files)
+    }
+
     func testCancellingStopsTheExportOnceAndIgnoresLateUpdates() {
         for var state in [chat(), account()] {
             _ = state.apply(.progress(ExportProgress(processed: 3)))

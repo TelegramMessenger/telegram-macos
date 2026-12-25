@@ -34,7 +34,10 @@ final class UnavailableWidgetTests: WidgetTestCase {
             let bubble = try XCTUnwrap(HTMLInteractiveBubble())
             bubble.view.frame = CGRect(x: 0, y: 0, width: 300, height: 200)
             bubble.update(state: state, appearance: appearance, maxWidth: 300)
-            XCTAssertNil(state.twidgetBubble(appearance: appearance, width: 300).ensureHost())
+            XCTAssertEqual(state.twidgetBubble(appearance: appearance, width: 300).slot.create?(), false)
+            var measured = false
+            state.measureTwidget(appearance: appearance, width: 300, timeout: 60) { measured = true }
+            XCTAssertTrue(measured)
             bubble.view.updateNow()
             XCTAssertNil(state.twidgetHost)
             XCTAssertEqual(bubble.view.runtime.value(of: "runs"), .bool(false))

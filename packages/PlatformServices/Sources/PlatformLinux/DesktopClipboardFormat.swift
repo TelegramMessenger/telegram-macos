@@ -115,8 +115,8 @@ enum DesktopClipboardFormat {
         DesktopClipboardLinks.formats.compactMap { wanted in formats.first { normalized($0) == wanted } }
     }
 
-    static func contents(_ data: Data, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
-        let data = type == .concealed ? Data("secret".utf8) : data
+    static func contents(_ data: Data?, for type: PlatformPasteboardType) -> [DesktopClipboardContent] {
+        guard let data = type == .concealed ? Data("secret".utf8) : data else { return [] }
         let formats = entries.first { $0.type == type }?.written ?? privateFormat(type)
         return formats.map { DesktopClipboardContent(format: $0, data: data) }
     }

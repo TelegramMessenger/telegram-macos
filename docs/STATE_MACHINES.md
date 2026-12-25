@@ -243,7 +243,7 @@ The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assis
 | APP-B5 | Medium | Fixed | A mini app whose page fails to load spins forever; the error state is never set | `WebAppPageLoadErrorTests` |
 | APP-B6 | Low | Fixed | A stale "invalid code" error survives Back and shows on the next code screen | `AuthStaleCodeErrorTests` |
 | APP-B7 | Low-Medium | Fixed | Untracked code-verification completions mutate the login flow after the user left the step | none (controller wiring) |
-| APP-B8 | Low | Fixed | The sleep and wake observers are swapped | none (app target) |
+| APP-B8 | Low | Fixed | The sleep and wake observers are swapped | `AccountPresenceTests` |
 | APP-B9 | Low | Fixed | `WebappRecentlyUsed.==` is inverted, so the store drops reorder updates | `WebappRecentlyUsedTests` |
 | APP-B10 | Low | Confirmed | In-app purchase: `.assignFailed` can never reach the buyer; success is reported before the receipt is assigned | |
 | APP-B11 | Low | Fixed | In QR login mode, every state update re-requests a login token | `AuthLoginTokenRefreshTests` |
@@ -2198,9 +2198,9 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 
 `ModelPreviewStoreTests` also covers withdrawal of abandoned offscreen imports (service imports 7 → 2 for one visible model behind five abandoned ones), an immediate re-request joining a running import, transient versus final failures, and the byte-bounded model cache.
 
-#### APP-M8. Sleep/wake and presence — `Telegram-Mac/account/SharedWakeupManager.swift`, `AppDelegate.swift:1299-1333`
+#### APP-M8. Sleep/wake and presence — `packages/TelegramContext/Sources/TelegramContext/AccountPresence.swift`
 
-`isSleeping` (`:49-53`) drives `updatePeerPresence` (`AppDelegate.swift:1327-1333`) and per-account `shouldBeServiceTaskMaster` (`:99-116`). `updateAccounts` (`:172-186`) unconditionally sets `.always` and runs on every `inForeground` emission, which `AppDelegate` refreshes every 5 s (`AppDelegate.swift:1308-1311`, `:1332`). Invariant: `isSleeping` iff the system/displays are asleep. Wiring defect: APP-B8.
+`AccountPresence` follows the accounts of `OpenAccounts` on every platform. Every opened account keeps its connection (`shouldBeServiceTaskMaster`) unless the system or its displays sleep. The primary account and an open support account are online while the app is active, not hidden and not locked, and the last input is less than 30 s old. The state is read again and set on every account when the app becomes active, resigns or hides, when the lock or the sleep state changes, and every 5 s.
 
 #### APP-M9. Crash marker / recovery — `packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI`, `AppDelegate.swift:1408-1440`
 
@@ -2220,7 +2220,7 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 | Passcode released | `locked(primary)` → `main(primary)` or `signIn` | Resume without reinstalling the account. |
 | Login account changed | Preserve the primary | `presentSignIn` closes the old modal and shows the new one if present. |
 
-`ApplicationServices` owns app observers, appearance, presence polling and the replaceable updater subscription. `stopServices` disposes app and account subscriptions at termination. Each `AuthorizedApplicationContext` owns its per-account subscriptions. Run `python3 -B tools/tests/app-lifecycle/run.py` for the offscreen transition tests and `python3 -B tools/tests/passcode-integration/run.py --launch` for cold launch, migration, lock models and local wipe.
+`ApplicationServices` owns app observers, appearance and the replaceable updater subscription. `stopServices` disposes app and account subscriptions at termination. Each `AuthorizedApplicationContext` owns its per-account subscriptions. Run `python3 -B tools/tests/app-lifecycle/run.py` for the offscreen transition tests and `python3 -B tools/tests/passcode-integration/run.py --launch` for cold launch, migration, lock models and local wipe.
 
 #### APP-M10a. Launch window reveal — `AppDelegate.swift` (`hideWindowUntilLaunchContent`, `revealLaunchWindow`)
 
@@ -2447,7 +2447,7 @@ Unsigned checks cover the framework build, production harness compilation, feed 
 - **Status: FIXED.** The step requests now go through one `stepRequestDisposable` instead of `_ =`: code and word verification, email setup verification, password and sign-up. Leaving the step disposes it, so a late result never runs its handler. That covers "edit number", confirmed Back, Back that removes the auth, and a new `sendCode`. No unit test: the requests need an `UnauthorizedAccount`, and the controller has no seam for them.
 
 #### APP-B8. Sleep/wake observers are wired backwards
-- **Status: FIXED.** `willSleepNotification` now goes to `receiveSleepNote` and `didWakeNotification` to `receiveWakeNote`, matching the screen notifications. No regression test: the wiring is in the app target, which has no test target.
+- **Status: FIXED.** `willSleepNotification` now goes to `receiveSleepNote` and `didWakeNotification` to `receiveWakeNote`, matching the screen notifications. The wiring is in `AccountPresence` now, and `AccountPresenceTests` covers it.
 - **Impact: Low** (mostly masked) — at system wake `isSleeping` becomes `true` and every account is set to `shouldBeServiceTaskMaster = .never`; on system sleep it becomes `false`/`.always`. The network part is overwritten within 5 s by `updateAccounts` (`SharedWakeupManager.swift:172-174`, triggered by the 5-second presence timer `AppDelegate.swift:1308-1311`). But if `screensDidWake` arrives before `didWake`, `isSleeping` stays `true` after wake and presence reports offline (`AppDelegate.swift:1329`) until the next display sleep/wake.
 - **Confidence: CONFIRMED wiring; PLAUSIBLE user-visible impact** (depends on the OS's notification order)
 - Evidence: `SharedWakeupManager.swift:60-61` registers `receiveWakeNote` for `willSleepNotification` and `receiveSleepNote` for `didWakeNotification`, while `:64-65` registers the display notifications correctly. Handlers: `:99-116`.
