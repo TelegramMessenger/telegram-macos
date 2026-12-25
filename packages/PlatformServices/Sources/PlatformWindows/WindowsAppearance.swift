@@ -14,32 +14,26 @@ public struct WindowsColorChannels: Equatable {
         self.alpha = alpha
     }
 
-    public init?(abgr: UInt32) {
-        let a = (abgr >> 24) & 0xff
+    private init?(packed: UInt32, redBlueSwapped: Bool) {
+        let a = (packed >> 24) & 0xff
         guard a > 0 else { return nil }
-        let b = (abgr >> 16) & 0xff
-        let g = (abgr >> 8) & 0xff
-        let r = abgr & 0xff
+        let hi = (packed >> 16) & 0xff
+        let g = (packed >> 8) & 0xff
+        let lo = packed & 0xff
         self.init(
-            red: Double(r) / 255.0,
+            red: Double(redBlueSwapped ? lo : hi) / 255.0,
             green: Double(g) / 255.0,
-            blue: Double(b) / 255.0,
+            blue: Double(redBlueSwapped ? hi : lo) / 255.0,
             alpha: Double(a) / 255.0
         )
     }
 
+    public init?(abgr: UInt32) {
+        self.init(packed: abgr, redBlueSwapped: true)
+    }
+
     public init?(argb: UInt32) {
-        let a = (argb >> 24) & 0xff
-        guard a > 0 else { return nil }
-        let r = (argb >> 16) & 0xff
-        let g = (argb >> 8) & 0xff
-        let b = argb & 0xff
-        self.init(
-            red: Double(r) / 255.0,
-            green: Double(g) / 255.0,
-            blue: Double(b) / 255.0,
-            alpha: Double(a) / 255.0
-        )
+        self.init(packed: argb, redBlueSwapped: false)
     }
 
     public var platformRGBA: PlatformDeviceRGBA {
