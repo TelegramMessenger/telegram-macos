@@ -37,13 +37,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 9924 | Legend | 144 | 101 | 456 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10024 | Legend | 145 | 102 | 456 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9607 | Legend | 715 | 99 | 170 |
-| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7863 | Legend | 373 | 89 | 1309 |
-| 4 | [@akamevsworld](https://github.com/akamevsworld) | 7240 | Legend | 334 | 59 | 3431 |
+| 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7891 | Legend | 375 | 89 | 1309 |
+| 4 | [@akamevsworld](https://github.com/akamevsworld) | 7310 | Legend | 337 | 60 | 3431 |
 | 5 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
-| 7 | [@vedma1337](https://github.com/vedma1337) | 4642 | Legend | 144 | 35 | 614 |
+| 7 | [@vedma1337](https://github.com/vedma1337) | 4667 | Legend | 145 | 35 | 614 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3450 | Legend | 69 | 32 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2692 | Legend | 52 | 26 | 121 |
@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@set-night](https://github.com/set-night) | 2034 | Legend | 72 | 10 | 334 |
 | 15 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 16 | [@CBEPX](https://github.com/CBEPX) | 1876 | Legend | 29 | 18 | 12 |
-| 17 | [@fizicore](https://github.com/fizicore) | 1759 | Legend | 34 | 19 | 51 |
+| 17 | [@fizicore](https://github.com/fizicore) | 1797 | Legend | 35 | 19 | 51 |
 | 18 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 19 | [@Breakdownx](https://github.com/Breakdownx) | 1600 | Legend | 40 | 19 | 18 |
 | 20 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
@@ -71,10 +71,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 33 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 34 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
-| 36 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
-| 37 | [@korolevpavel](https://github.com/korolevpavel) | 899 | Legend | 45 | 2 | 106 |
-| 38 | [@Pilot767](https://github.com/Pilot767) | 847 | Legend | 16 | 9 | – |
+| 35 | [@korolevpavel](https://github.com/korolevpavel) | 1012 | Legend | 47 | 3 | 106 |
+| 36 | [@ZHURIk29](https://github.com/ZHURIk29) | 997 | Legend | 21 | 10 | 31 |
+| 37 | [@egoritak](https://github.com/egoritak) | 987 | Legend | 21 | 10 | – |
+| 38 | [@Pilot767](https://github.com/Pilot767) | 922 | Legend | 17 | 10 | – |
 | 39 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
 | 40 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 41 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
@@ -103,9 +103,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@larrymandes](https://github.com/larrymandes) | 500 | Core | 27 | 2 | 29 |
 | 65 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 66 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 67 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 68 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 438 | Core | 12 | 4 | – |
-| 69 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
+| 67 | [@tkorsi](https://github.com/tkorsi) | 466 | Core | 7 | 6 | 3 |
+| 68 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 69 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 438 | Core | 12 | 4 | – |
 | 70 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 71 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 72 | [@amrual](https://github.com/amrual) | 402 | Core | 10 | 3 | – |
@@ -125,30 +125,30 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 86 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 87 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 88 | [@VolokhMike](https://github.com/VolokhMike) | 235 | Regular | 4 | 3 | – |
-| 89 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
-| 90 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 91 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 92 | [@niikmynick](https://github.com/niikmynick) | 220 | Regular | 10 | 2 | – |
+| 89 | [@niikmynick](https://github.com/niikmynick) | 235 | Regular | 11 | 2 | – |
+| 90 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 221 | Regular | 7 | 2 | – |
+| 91 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 92 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 93 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 94 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
-| 95 | [@expl9dE](https://github.com/expl9dE) | 181 | Regular | 14 | 0 | 3 |
-| 96 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 97 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
-| 98 | [@howdeploy](https://github.com/howdeploy) | 166 | Regular | 4 | 1 | – |
-| 99 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 100 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 101 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
-| 102 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 103 | [@07MAXQ](https://github.com/07MAXQ) | 157 | Regular | 9 | 0 | – |
-| 104 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 156 | Regular | 5 | 1 | – |
-| 105 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
-| 106 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 107 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 108 | [@melonqww](https://github.com/melonqww) | 140 | Contributor | 4 | 2 | – |
-| 109 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 110 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
-| 111 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
-| 112 | [@prorok210](https://github.com/prorok210) | 138 | Contributor | 2 | 1 | – |
+| 95 | [@prorok210](https://github.com/prorok210) | 188 | Regular | 3 | 2 | – |
+| 96 | [@expl9dE](https://github.com/expl9dE) | 181 | Regular | 14 | 0 | 3 |
+| 97 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
+| 98 | [@Zebatuq](https://github.com/Zebatuq) | 172 | Regular | 7 | 0 | – |
+| 99 | [@howdeploy](https://github.com/howdeploy) | 166 | Regular | 4 | 1 | – |
+| 100 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 101 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
+| 102 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
+| 103 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
+| 104 | [@07MAXQ](https://github.com/07MAXQ) | 157 | Regular | 9 | 0 | – |
+| 105 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 156 | Regular | 5 | 1 | – |
+| 106 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
+| 107 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
+| 108 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
+| 109 | [@melonqww](https://github.com/melonqww) | 140 | Contributor | 4 | 2 | – |
+| 110 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 111 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
+| 112 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 113 | [@0443n](https://github.com/0443n) | 136 | Contributor | 7 | 1 | – |
 | 114 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 115 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |

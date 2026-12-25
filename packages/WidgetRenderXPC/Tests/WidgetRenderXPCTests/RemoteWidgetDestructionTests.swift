@@ -92,6 +92,12 @@ final class RemoteWidgetDestructionTests: XCTestCase {
         XCTAssertTrue(renderer.shownSurface === surface)
         XCTAssertTrue((content.contents as? IOSurface) === surface)
         XCTAssertNotNil(renderer.snapshot())
+        var answers = 0
+        renderer.snapshot { image in
+            XCTAssertNotNil(image)
+            answers += 1
+        }
+        XCTAssertEqual(answers, 1)
     }
 
     func testCoalescingOrderProtectsSurfaceIdentityAndReleasesReplaced() throws {
