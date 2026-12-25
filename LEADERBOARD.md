@@ -117,8 +117,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 79 | [@ballisarium](https://github.com/ballisarium) | 408 | Core | 16 | 1 | – |
 | 80 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 81 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 82 | [@Zebatuq](https://github.com/Zebatuq) | 387 | Core | 13 | 0 | – |
+| 81 | [@Zebatuq](https://github.com/Zebatuq) | 402 | Core | 14 | 0 | – |
+| 82 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 85 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
@@ -181,11 +181,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 142 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
 | 143 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
 | 144 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
-| 145 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
-| 146 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
-| 147 | [@Tomato1337](https://github.com/Tomato1337) | 50 | Contributor | 1 | 1 | – |
-| 148 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 149 | [@egorprh](https://github.com/egorprh) | 50 | Contributor | 4 | 0 | – |
+| 145 | [@egorprh](https://github.com/egorprh) | 60 | Contributor | 5 | 0 | – |
+| 146 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
+| 147 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
+| 148 | [@Tomato1337](https://github.com/Tomato1337) | 50 | Contributor | 1 | 1 | – |
+| 149 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 150 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 151 | [@Saidkamron123](https://github.com/Saidkamron123) | 44 | Newcomer | 3 | 0 | – |
 | 152 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
