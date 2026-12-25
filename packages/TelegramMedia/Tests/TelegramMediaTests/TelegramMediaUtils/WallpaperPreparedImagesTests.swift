@@ -1,4 +1,3 @@
-import Cocoa
 import ColorPalette
 import ImageDecodeXPC
 import Foundation
@@ -11,10 +10,10 @@ import XCTest
 
 private final class WallpaperFixture {
     var subscriber: Subscriber<ImageRenderData, NoError>?
-    var values: [ImageDataTransformation] = [], requests: [[(Data, ImageDecodeOptions)]] = [], pending: [([CGImage?]) -> Void] = []
+    var values: [ImageDataTransformation] = [], requests: [[(Data, ImageDecodeOptions)]] = [], pending: [([LoomPixelImage?]) -> Void] = []
     var delayed = false, disposals = 0
-    weak var fullSize: CGImage?, thumbnail: CGImage?
-    static let args = TransformImageArguments(corners: .init(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16), emptyColor: .color(NSColor.red.cgColor), scale: 1)
+    weak var fullSize: LoomPixelImage?, thumbnail: LoomPixelImage?
+    static let args = TransformImageArguments(corners: .init(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16), emptyColor: .color(PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).cgColor), scale: 1)
 
     var source: Signal<ImageRenderData, NoError> { Signal { s in self.subscriber = s; return ActionDisposable { self.disposals += 1 } } }
     func transformations(_ src: Signal<ImageRenderData, NoError>? = nil) -> Signal<ImageDataTransformation, NoError> {
@@ -27,8 +26,8 @@ private final class WallpaperFixture {
     func start() -> Disposable { transformations().start(next: { self.values.append($0) }) }
     func emit() { subscriber?.putNext(ImageRenderData(Data([1]), Data([2]), true)) }
     func prepare(_ v: ImageDataTransformation, done: @escaping () -> Void = {}) { v.prepare?(Self.args, v.data, done) }
-    func images() -> [CGImage?] {
-        let f = makeSolidCGImage(red: 1), t = makeSolidCGImage(red: 0, green: 0, blue: 1)
+    func images() -> [LoomPixelImage?] {
+        let f = makeSolidImage(red: 1), t = makeSolidImage(red: 0, green: 0, blue: 1)
         fullSize = f; thumbnail = t; return [f, t]
     }
 }
@@ -104,10 +103,10 @@ final class WallpaperPreparedImagesTests: XCTestCase {
 
         let p = WallpaperFixture(); p.delayed = true; let d3 = p.start(); defer { d3.dispose() }
         p.emit(); p.prepare(p.values[0])
-        p.pending.removeFirst()([makeSolidCGImage(red: 0, green: 1, blue: 0), nil])
+        p.pending.removeFirst()([makeSolidImage(red: 0, green: 1, blue: 0), nil])
         p.prepare(p.values[0])
         XCTAssertEqual(p.requests.map { $0.map(\.0) }, [[Data([2]), Data([1])], [Data([1])]])
-        p.pending.removeFirst()([makeSolidCGImage(red: 0, green: 0, blue: 1)])
+        p.pending.removeFirst()([makeSolidImage(red: 0, green: 0, blue: 1)])
         var done = false; p.prepare(p.values[0]) { done = true }
         XCTAssertTrue(done); XCTAssertEqual(p.requests.count, 2)
         let args = TransformImageArguments(corners: .init(), imageSize: NSSize(width: 16, height: 16), boundingSize: NSSize(width: 16, height: 16), scale: 1)

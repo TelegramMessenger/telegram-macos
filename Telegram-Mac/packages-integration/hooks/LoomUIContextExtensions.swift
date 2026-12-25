@@ -326,8 +326,8 @@ enum LoomAppDataInstall {
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            proxy: (ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
-                    ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
+            proxy: .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
+                          ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: window($0)) }),
             speech: SpeechModels.shared.settings() |> map { snapshot in
                 LoomAppSpeech(available: snapshot.available, autoDetect: snapshot.autoDetect, enabledLanguages: snapshot.enabledLanguages, variants: snapshot.variants,
@@ -526,7 +526,7 @@ extension AccountContext {
         hooks.passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
         hooks.privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
         hooks.privacy = (AccountPrivacySession.observe, AccountPrivacySession.open, AccountPrivacySession.refresh, AccountPrivacySession.timeout)
-        hooks.profile = (ProfileMedia.observe, ProfileMedia.perform, ProfileMedia.birthday)
+        hooks.profile = .init(ProfileMedia.observe, ProfileMedia.perform, ProfileMedia.birthday)
         hooks.themeCatalog = AppearanceAssets.observe
         hooks.themeCommand = AppearanceAssets.perform
         hooks.previewTheme = AppearanceThemeDraft.observe

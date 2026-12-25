@@ -76,7 +76,7 @@ public enum GalleryEntry: Comparable {
         switch self {
         case let .message(entry): return entry.stableId
         case let .photo(_, stableId, _, _, _, _, _, _, _): return stableId
-        case let .instantMedia(media, _): return media.index
+        case let .instantMedia(media, _): return media.pageId ?? AnyHashable(media.index)
         case let .media(_, index, message): return ChatHistoryEntryId.mediaId(index, message)
         }
     }

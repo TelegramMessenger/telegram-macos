@@ -107,5 +107,14 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertEqual(hosts.map { $0.convert($0.bounds, to: nil).offsetBy(dx: 30, dy: 40) }, frames)
         LoomMenuPresenter.closeAll()
     }
+
+    func testAPopupShowsItsPanelInTheWholeWindow() {
+        let popup = PortableHosts().popupWindow(CGRect(x: 0, y: 0, width: 160, height: 120))
+        let panel = LoomMenuPanel(content: LoomHostView(frame: CGRect(x: 0, y: 0, width: 140, height: 100)), backdrop: .veil, fill: .clear, cornerRadius: 8)
+        popup.fill(with: panel, named: "picker")
+        XCTAssertEqual((popup as? PortableWindow)?.name, "picker")
+        XCTAssertEqual(panel.frame, CGRect(x: 0, y: 0, width: 160, height: 120))
+        XCTAssertTrue(panel.superview === popup.contentHost as AnyObject?)
+    }
 }
 #endif
