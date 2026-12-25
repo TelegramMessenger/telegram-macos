@@ -1,6 +1,6 @@
-use crate::{edits::edited, pictures::fit, store::Store};
+use crate::{colour::Colour, edits::{Edited, edited}, pictures::fit, store::Store};
 use playback_h264::{Decoder, Picture};
-use re_mp4::{Mp4, Sample, StsdBoxContent};
+use re_mp4::{Mp4, Sample, StsdBoxContent, TrakBox};
 use std::{array, collections::BTreeMap, ops::Range};
 
 const MAX_SAMPLE: u64 = 8 << 20;
@@ -26,7 +26,8 @@ pub struct Video {
     pub is_hd: bool,
     pub is_full: bool,
     pub duration: u64,
-    samples: Vec<Sample>,
+    pub colour: Colour,
+    pub samples: Vec<Sample>,
     headers: Vec<u8>,
     prefix: usize,
     decoder: Decoder,
@@ -167,6 +168,10 @@ fn is_never_referenced(mut sample: &[u8], prefix: usize) -> bool {
 
 impl Video {
     pub fn open(mp4: &Mp4, edge: u32, fps: u32) -> Option<Self> {
+        Self::track(mp4, edge, fps, edited).map(|(video, _)| video)
+    }
+
+    pub fn track(mp4: &Mp4, edge: u32, fps: u32, edits: fn(&Mp4, &TrakBox, &[Sample]) -> Edited) -> Option<(Self, u32)> {
         for (id, track) in mp4.tracks() {
             let Some(trak) = mp4.moov.traks.iter().find(|trak| trak.tkhd.track_id == *id) else { continue };
             let StsdBoxContent::Avc1(avc) = &trak.mdia.minf.stbl.stsd.contents else { continue };
@@ -179,20 +184,21 @@ impl Video {
                 headers.extend_from_slice(&[0, 0, 0, 1]);
                 headers.extend_from_slice(&unit.bytes);
             }
-            let colour = crate::colour::Colour::shared(config.sequence_parameter_sets.iter().map(|unit| &unit.bytes[..])).unwrap_or_default();
-            let track = edited(mp4, trak, &track.samples);
+            let colour = Colour::shared(config.sequence_parameter_sets.iter().map(|unit| &unit.bytes[..])).unwrap_or_default();
+            let track = edits(mp4, trak, &track.samples);
             let end = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
             let times: Vec<_> = track.samples.iter().map(|sample| micros(sample.composition_timestamp, sample.timescale)).collect();
             let mut later = vec![i64::MAX; times.len() + 1];
             for index in (0..times.len()).rev() {
                 later[index] = times[index].min(later[index + 1]);
             }
-            return Some(Self {
+            let video = Self {
                 size: fit(avc.width.into(), avc.height.into(), edge),
                 turn: turn([trak.tkhd.matrix.a, trak.tkhd.matrix.b, trak.tkhd.matrix.c, trak.tkhd.matrix.d]),
-                is_hd: colour.is_bt709.unwrap_or(avc.height >= 720 || avc.width >= 1280),
+                is_hd: colour.is_bt709().unwrap_or(avc.height >= 720 || avc.width >= 1280),
                 is_full: colour.is_full_range,
                 duration: end.clamp(0, track.visible.end) as u64,
+                colour,
                 samples: track.samples,
                 headers,
                 prefix: usize::from(config.length_size_minus_one & 3) + 1,
@@ -212,7 +218,8 @@ impl Video {
                 skip_before: None,
                 is_jump: true,
                 failures: 0,
-            });
+            };
+            return Some((video, *id));
         }
         None
     }
@@ -250,7 +257,7 @@ impl Video {
         (0..self.samples.len()).rev().find(|&index| self.samples[index].is_sync && self.time(index) <= target).unwrap_or(0)
     }
 
-    fn seek(&mut self, time: u64) -> Option<()> {
+    pub fn seek(&mut self, time: u64) -> Option<()> {
         self.next = self.key(time);
         self.decoder = Decoder::new()?;
         self.queue.waiting.clear();

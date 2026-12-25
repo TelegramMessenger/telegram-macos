@@ -58,10 +58,23 @@ impl Bits {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+const ASPECTS: [(u16, u16); 16] = [
+    (1, 1), (12, 11), (10, 11), (16, 11), (40, 33), (24, 11), (20, 11), (32, 11), (80, 33), (18, 11), (15, 11), (64, 33), (160, 99), (4, 3), (3, 2), (2, 1),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colour {
-    pub is_bt709: Option<bool>,
+    pub primaries: u8,
+    pub transfer: u8,
+    pub matrix: u8,
     pub is_full_range: bool,
+    pub aspect: Option<(u16, u16)>,
+}
+
+impl Default for Colour {
+    fn default() -> Self {
+        Self { primaries: 2, transfer: 2, matrix: 2, is_full_range: false, aspect: None }
+    }
 }
 
 impl Colour {
@@ -69,6 +82,14 @@ impl Colour {
         let mut colours = units.into_iter().map(Self::read);
         let first = colours.next()??;
         colours.all(|colour| colour == Some(first)).then_some(first)
+    }
+
+    pub fn is_bt709(&self) -> Option<bool> {
+        match self.matrix {
+            1 => Some(true),
+            4..=6 => Some(false),
+            _ => None,
+        }
     }
 
     pub fn read(unit: &[u8]) -> Option<Self> {
@@ -118,24 +139,25 @@ impl Colour {
         if !bits.bit()? {
             return Some(Self::default());
         }
-        if bits.bit()? && bits.bits(8)? == 255 {
-            bits.bits(32)?;
+        let mut colour = Self::default();
+        if bits.bit()? {
+            let sides = match bits.bits(8)? {
+                255 => (bits.bits(16)? as u16, bits.bits(16)? as u16),
+                kind => ASPECTS.get((kind as usize).wrapping_sub(1)).copied().unwrap_or_default(),
+            };
+            colour.aspect = (sides.0 > 0 && sides.1 > 0).then_some(sides);
         }
         if bits.bit()? {
             bits.bit()?;
         }
-        if !bits.bit()? {
-            return Some(Self::default());
+        if bits.bit()? {
+            bits.bits(3)?;
+            colour.is_full_range = bits.bit()?;
+            if bits.bit()? {
+                [colour.primaries, colour.transfer, colour.matrix] = [bits.bits(8)? as u8, bits.bits(8)? as u8, bits.bits(8)? as u8];
+            }
         }
-        bits.bits(3)?;
-        let is_full_range = bits.bit()?;
-        let matrix = if bits.bit()? { bits.bits(24)? & 255 } else { 2 };
-        let is_bt709 = match matrix {
-            1 => Some(true),
-            4..=6 => Some(false),
-            _ => None,
-        };
-        Some(Self { is_bt709, is_full_range })
+        Some(colour)
     }
 }
 
@@ -208,7 +230,9 @@ mod tests {
             for (matrix, is_bt709) in [(0, None), (1, Some(true)), (2, None), (4, Some(false)), (5, Some(false)), (6, Some(false)), (7, None), (9, None), (255, None)] {
                 for is_full in [0, 1] {
                     let unit = signal(Unit(header.0.clone()), is_full, matrix).bytes();
-                    assert_eq!(Colour::read(&unit), Some(Colour { is_bt709, is_full_range: is_full == 1 }), "{at} {matrix}");
+                    let colour = Colour::read(&unit).unwrap();
+                    assert_eq!(colour, Colour { matrix: matrix as u8, is_full_range: is_full == 1, ..Colour::default() }, "{at} {matrix}");
+                    assert_eq!(colour.is_bt709(), is_bt709, "{at} {matrix}");
                 }
             }
             let bare = Unit(header.0.clone()).bits(9, 1);
@@ -216,8 +240,12 @@ mod tests {
         }
         let plain = || size(start(66).numbers(&[0, 2])).bits(1, 1);
         let screen = plain().bits(1, 1).bits(8, 255).bits(32, 0x0004_0003).bits(2, 3).bits(1, 1).bits(3, 5).bits(1, 1).bits(1, 0).bits(9, 1);
-        assert_eq!(Colour::read(&screen.bytes()), Some(Colour { is_bt709: None, is_full_range: true }));
-        assert_eq!(Colour::read(&plain().bits(1, 1).bits(8, 1).bits(2, 0).bits(9, 1).bytes()), Some(Colour::default()));
+        assert_eq!(Colour::read(&screen.bytes()), Some(Colour { is_full_range: true, aspect: Some((4, 3)), ..Colour::default() }));
+        for (kind, aspect) in [(0, None), (1, Some((1, 1))), (2, Some((12, 11))), (16, Some((2, 1))), (17, None)] {
+            let unit = plain().bits(1, 1).bits(8, kind).bits(1, 0).bits(1, 1).bits(3, 5).bits(1, 0).bits(1, 1).bits(24, 0x0910_09).bits(9, 1).bytes();
+            assert_eq!(Colour::read(&unit), Some(Colour { primaries: 9, transfer: 16, matrix: 9, is_full_range: false, aspect }), "{kind}");
+        }
+        assert_eq!(Colour::read(&plain().bits(1, 1).bits(8, 0).bits(2, 0).bits(9, 1).bytes()), Some(Colour::default()));
     }
 
     #[test]
