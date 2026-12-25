@@ -1,0 +1,61 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+let far = 150
+let turnSpan = 14
+let resetSpan = 0.25
+let looks = [
+    "studio": ["ambient": 0.28, "sky": 1.2, "sun": [0.9, -0.6, -0.5], "lamps": [[0.38, -0.2, 0.9], [0.3, -0.5, 3.141592653589793]]],
+    "soft": ["ambient": 0.62, "sky": 1.6, "sun": [0.45, -0.4, -0.3], "lamps": []],
+    "dramatic": ["ambient": 0.09, "sky": 0.5, "sun": [1.4, -0.3, -1.2], "lamps": [[0.22, -0.4, 2.6]]]
+]
+
+state width = 0
+state height = 0
+state backdrop = "#00000000"
+state model = nil
+state camera = ["eye": [0, 0, 4], "target": [0, 0, 0], "right": [1, 0, 0], "up": [0, 1, 0], "back": [0, 0, 1], "fov": 35]
+state look = "studio"
+state dark = false
+state turning = false
+state angle = 0.0
+state before = nil
+state since = 0.25
+
+on move(next, animated) {
+    before = animated ? camera : nil
+    since = animated ? 0.0 : resetSpan
+    if animated { angle = 0.0 }
+    camera = next
+}
+
+on tick(dt) {
+    if turning { angle = (angle + dt * 360 / turnSpan) % 360 }
+    if since < resetSpan { since = min(resetSpan, since + dt) }
+}
+
+func added(a, b, share) = [a[0] + b[0] * share, a[1] + b[1] * share, a[2] + b[2] * share]
+func eased(t) = t * t * (3 - 2 * t)
+func placed(key) = since < resetSpan && before != nil ? added(before[key], added(camera[key], before[key], -1), eased(since / resetSpan)) : camera[key]
+func beam(light) = added(added(added([0, 0, 0], camera.right, -sin(light[2]) * cos(light[1])), camera.up, sin(light[1])), camera.back, -cos(light[2]) * cos(light[1]))
+func shown(light) = model.clear ? pow(light, 1 / 2.2) : light
+func ambient() = looks[look].ambient * (dark ? 0.83 : 1) + (model.physical ? looks[look].sky * (dark ? 0.24 : 0.58) : 0)
+func power(light) = shown(ambient() + light) - shown(ambient())
+
+Scene3D(camera: .perspective(fov: camera.fov, position: placed("eye"), target: placed("target")), background: backdrop, shadows: false, linear: model == nil || !model.clear, contactShadows: false, idleFps: 60, ticks: model != nil && (turning || since < resetSpan)) {
+    if model != nil {
+        Light(.ambient, intensity: shown(ambient()))
+        Light(.directional, intensity: power(looks[look].sun[0]), direction: beam(looks[look].sun), shadow: false)
+        for lamp in looks[look].lamps {
+            Light(.point, intensity: power(lamp[0]) * (model.clear ? 1 : far * far), range: 100000).position(added([0, 0, 0], beam(lamp), -far))
+        }
+        if model.physical {
+            Light(.point, intensity: power(looks[look].sky * 0.2) * (model.clear ? 1 : far * far), range: 100000).position([0, far, 0])
+        }
+        Group {
+            Model(model.name)
+        }.rotation([0, angle, 0])
+    }
+}
+.frame(width: width, height: height)

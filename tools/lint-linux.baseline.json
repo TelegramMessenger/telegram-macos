@@ -1,5 +1,5 @@
 {
-  "total": 362,
+  "total": 363,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -183,7 +183,7 @@
     "MediaDecodeXPC": ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC"],
     "MediaPlayerCore": ["MediaPlayerAudio", "MediaPlayerCore"],
     "MediaRecorder": ["AppTooltips", "MediaRecorder", "VideoMessageRules", "VoiceRecording"],
-    "ModelPreviewUI": ["ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy", "ModelPreviewReaders", "ModelPreviewUI"],
+    "ModelPreviewUI": ["ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy", "ModelPreviewReaders", "ModelPreviewScene", "ModelPreviewUI"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules", "NewsUI"],
     "NumberPluralization": ["NumberPluralization"],
