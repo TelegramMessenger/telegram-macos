@@ -112,7 +112,7 @@ final class PortableDeliveryTests: XCTestCase {
             if handed < 3 { event.platformEvent.map { list?.scroll($0, in: scroll) } }
             return true
         }
-        list.scrollWheel(with: Event(.scroll, in: window))
+        list.scrollWheel(with: try XCTUnwrap(event(.scroll, in: window).loomEvent))
         XCTAssertEqual(handed, 1)
         XCTAssertEqual(surface.points.count, 2)
     }
@@ -123,11 +123,11 @@ final class PortableDeliveryTests: XCTestCase {
         let window = makeWindow()
         let page = try makeView("VStack(spacing: 0) { Rect().frame(height: 60)\nScrollView { Rect().frame(width: 100, height: 400) }.fillWidth().frame(height: 40).id(\"list\") }", in: window.root)
         page.updateNow()
-        let scroll = try XCTUnwrap(page.element(id: "list")), event = try XCTUnwrap(Event(.scroll, in: window).platformEvent)
+        let scroll = try XCTUnwrap(page.element(id: "list")), turn = event(.scroll, in: window)
         XCTAssertEqual(page.rect(of: scroll), CGRect(x: 0, y: 60, width: 100, height: 40))
-        page.scroll(event, in: scroll)
+        page.scroll(turn, in: scroll)
         page.shouldScroll = { _ in false }
-        page.scroll(event, in: scroll)
+        page.scroll(turn, in: scroll)
         let points = try XCTUnwrap(page.surface as? ScrollingSurface).points
         XCTAssertEqual(points.count, 1)
         XCTAssertTrue(points.allSatisfy(page.rect(of: scroll).contains))
