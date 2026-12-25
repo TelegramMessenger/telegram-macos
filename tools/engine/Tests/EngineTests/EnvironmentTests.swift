@@ -1,8 +1,15 @@
 import Foundation
 import NetworkPrimitives
+import PlatformServices
 import XCTest
 
 final class EnvironmentTests: XCTestCase {
+    func testTheServerIsToldTheLanguageOfTheSystem() throws {
+        let environment = MTApiEnvironment().withUpdatedLangPackCode("en"), language = SystemLanguage.current.regionalIdentifier
+        XCTAssertEqual(environment.systemLangCode, language)
+        XCTAssertTrue(try XCTUnwrap(environment.apiInitializationHash).contains("&langCode=\(language)&"))
+    }
+
     func testStoredAndPrintedProxiesHoldNoCredentials() throws {
         func proxy(_ host: String, _ port: UInt16, user: String? = nil, password: String? = nil, secret: Data? = nil, web: Bool = false) -> MTSocksProxySettings {
             MTSocksProxySettings(ip: host, port: port, username: user, password: password, secret: secret, webProxy: web)

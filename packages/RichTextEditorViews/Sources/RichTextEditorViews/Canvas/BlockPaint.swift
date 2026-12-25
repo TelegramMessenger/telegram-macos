@@ -102,14 +102,14 @@ extension ButtonRowBox {
         for (index, attachment) in attachments.enumerated() {
             guard let pill = pillCanvasRect(index), pill.width > 0, pill.height > 0 else { continue }
             let radius = pill.height / 2.0
-            let capsule = CGPath(roundedRect: pill, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            var pillPaint: [LoomContextPaint] = [.fill(.path(capsule), .coreGraphics(attachment.colors.fill.cgColor))]
+            let capsule = LoomContextCanvas.Shape.path(.init(roundedRect: pill, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            var pillPaint: [LoomContextPaint] = [.fill(capsule, .coreGraphics(attachment.colors.fill.cgColor))]
             if !attachment.label.string.isEmpty {
                 let inkWidth = attachment.size.width - attachment.horizontalPadding * 2.0
                 let x = pill.minX + max(attachment.horizontalPadding, (pill.width - inkWidth) / 2.0)
                 let y = pill.minY + max(0, (pill.height - attachment.label.size.height) / 2.0)
                 let label = LoomContextText(attachment.label, at: CGPoint(x: x, y: y))
-                pillPaint.append(.clipped(.path(capsule), [.text(label)]))
+                pillPaint.append(.clipped(capsule, [.text(label)]))
             }
             result.append(.isolated(pillPaint))
             if let badge = RichTextEditorButtonBadges.provider?(buttons[index]),

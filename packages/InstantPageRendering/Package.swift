@@ -87,7 +87,8 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-            ] + (portableOnly ? [.product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "PlatformServices", package: "PlatformServices")] : nativeTests),
+            ] + (portableOnly ? [.product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "PlatformServices", package: "PlatformServices")] : nativeTests)
+                + [.product(name: "CodeHighlightXPC", package: "TelegramXPC")],
             exclude: portableOnly ? [
                 "DocumentPreviewTests.swift",
             ] : []),

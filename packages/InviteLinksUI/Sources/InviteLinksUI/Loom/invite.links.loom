@@ -6,6 +6,7 @@ meta navigationTitleState = "navTitle"
 meta navigationStatusState = "navStatus"
 requires account, peerId
 
+import invite from "./invite.shared.loom"
 import peers
 import time
 import ui
@@ -21,21 +22,10 @@ state now = 0 from time.now(1000, hasCountdown())
 state revokeURL = nil
 state busy = ""
 
-func fallbackTitle(anonymous) = anonymous ? l10n("ChatList.AuthorHidden") : l10n("Peer.DeletedUser")
-func peerTitle(peer) {
-    let user = peer.user
-    let first = user.firstName
-    let last = user.lastName
-    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
-    return user == nil ? peer.title
-        : user.anonymous || (first == nil && last == nil) ? fallbackTitle(user.anonymous)
-        : name != "" ? name
-        : user.phone != nil && user.phone != "" ? user.phone : " "
-}
-func adminTitle() = data.admin != nil ? peerTitle(data.admin) : nil
+func adminTitle() = data.admin != nil ? invite.peerTitle(data.admin) : nil
 func adminIsBot() = data.admin != nil && data.admin.bot
 func displayURL(url) = indexOf(url, "://") >= 0 ? substring(url, indexOf(url, "://") + 3) : url
-func exhausted(link) = (link.limit ?? 0) > 0 && (link.joined ?? 0) >= link.limit
+func exhausted(link) = invite.exhausted(link.joined, link.limit)
 func expired(link) = exhausted(link) || ((link.expires ?? 0) > 0 && link.expires <= floor(now))
 func hasCountdown() {
     let second = floor(now)
@@ -43,7 +33,6 @@ func hasCountdown() {
         || any(data.active, link => link.expires != nil && !link.revoked && !exhausted(link) && link.expires > second))
 }
 func usable(link) = link != nil && !link.revoked && !expired(link)
-func label(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
 func rowID(link) = link.revoked ? "revoked:\(link.url)" : "active:\(link.url)"
 func selected(url) = url == data.primary.url ? data.primary : find((data.active ?? []) + data.revoked, link => link.url == url)
 func menuItem(url, action, key, icon) = ["id": ["url": url, "action": action], "title": l10n(key), "icon": icon]
@@ -186,7 +175,7 @@ on deleteAllConfirmed() {
 component PrimaryInvite(link, publicURL, publicLabel, joined) {
     let active = usable(link)
     InviteLinkBox(
-        id: "primary", text: link != nil ? label(link.url) : publicLabel ?? l10n("ChannelVisibility.Loading"),
+        id: "primary", text: link != nil ? invite.label(link.url) : publicLabel ?? l10n("ChannelVisibility.Loading"),
         url: link.url ?? publicURL, copy: active ? link.url : (link == nil ? publicURL : nil), menu: link.url ?? publicURL,
         textColor: link == nil && publicURL == nil ? "secondary" : "text",
         state: link != nil ? (active ? "active" : "inactive") : (publicURL != nil ? "active" : "loading"),
@@ -197,7 +186,7 @@ component PrimaryInvite(link, publicURL, publicLabel, joined) {
 
 component InviteRow(link) {
     InviteLinkRow(
-        id: rowID(link), url: link.url, title: link.title ?? label(link.url), status: usage(link),
+        id: rowID(link), url: link.url, title: link.title ?? invite.label(link.url), status: usage(link),
         expires: link.expires, start: link.start ?? 0, expired: expired(link), revoked: link.revoked,
         limited: exhausted(link), paid: link.paid, pending: busy == link.url || (link.revoked && busy == "deleteAll")
     )
@@ -207,7 +196,7 @@ func hasActive() = data.active != nil && count(data.active) > 0
 
 SettingsPage(ready: data.ready, sections: [
     ["id": "primary", "header": l10n("ManageLinks.InviteLink"),
-        "footer": data.isAdmin && adminTitle() != nil ? l10n("ManageLinks.Admin.Permanent.Desc", adminTitle(), peerTitle(data.peer)) : nil],
+        "footer": data.isAdmin && adminTitle() != nil ? l10n("ManageLinks.Admin.Permanent.Desc", adminTitle(), invite.peerTitle(data.peer)) : nil],
     ["id": "active", "header": data.isAdmin && hasActive() ? l10n("ManageLinks.AdditionLinks") : nil,
         "footer": data.active != nil && !data.isAdmin && count(data.active) == 0 ? l10n("ManageLinks.EmptyDesc") : nil],
     ["id": "creators", "header": l10n("ManageLinks.OtherAdmins"), "hidden": count(data.creators) == 0],
@@ -263,7 +252,7 @@ SettingsPage(ready: data.ready, sections: [
                 List(spacing: 0) {
                     for creator, i in data.creators key creator.id {
                         VStack(spacing: 0) {
-                            PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count))
+                            PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: invite.peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count))
                                 .onTap { ui.push("invite.links", ["peerId": peerId, "adminId": creator.id, "isChannel": data.isChannel]) }
                             if i < count(data.creators) - 1 { RowSeparator(inset: 46) } else { Spacer().frame(height: 1) }
                         }.fillWidth()

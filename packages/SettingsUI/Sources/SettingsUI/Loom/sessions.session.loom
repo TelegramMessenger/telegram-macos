@@ -14,7 +14,7 @@ meta confirmLayout = "fullHeader"
 requires account
 
 import shared from "./sessions.shared.loom"
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
 import app
 import sessions
 import motion
@@ -198,6 +198,8 @@ component SessionDetail(title, value, id, accessory = "", help = "", loading = f
 }
 
 func ip() = trim(details.ip)
+func timestampWithSeconds(ts, locale, zone) = formatDate(ts, "mediumDateTime", locale, zone)
+
 func address() = shared.joined(details.country, details.region)
 
 component DeviceInfoValue(title, value, icon) {
@@ -289,11 +291,11 @@ FormPage(ready: details != nil, sections: [
                         if current {
                             SessionDeviceName(text: titleDisplayed ?? deviceName(details))
                                 .id("device-name").accessibility(deviceName(details), role: "button", help: l10n("RenameDevice.Controller.Title")).onTap { emit("rename") }
-                            Label(text: lastSeenDate(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).lineLimit(1).padding(top: 1)
+                            Label(text: dates.lastSeenIn(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).lineLimit(1).padding(top: 1)
                         } else {
                             VStack(spacing: 0, alignment: .center) {
                                 Label(text: details.device, role: .title).textAlign(.center).padding(top: 10)
-                                Label(text: lastSeenDate(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).padding(top: 1)
+                                Label(text: dates.lastSeenIn(details.activityDate, now, nil, nil), role: .primary, tone: .muted).textAlign(.center).padding(top: 1)
                             }.pixelCenter()
                         }
                         if details.simBindPrimary == true { Label(text: l10n("SimBinding.SessionMark"), role: .primary, tone: "accent").textAlign(.center).id("simPrimary") }

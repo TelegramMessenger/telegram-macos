@@ -1,3 +1,4 @@
+import AppWiring
 import FoundationUtils
 import InputDataUI
 import LoomCompiler
@@ -71,5 +72,10 @@ final class StartLibrariesTests: XCTestCase {
         _ = form.view
         XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
         XCTAssertEqual(form.loomView?.runtime.value(of: "systemName")?.asString, Platform.current.application.deviceModelName)
+    }
+
+    func testAQuickReactionCanBeChosen() {
+        AppLibrary.install(libraries)
+        XCTAssertFalse(libraries.unimplemented.contains("app.pickQuickReaction"))
     }
 }

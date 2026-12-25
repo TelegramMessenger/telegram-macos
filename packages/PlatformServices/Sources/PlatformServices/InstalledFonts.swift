@@ -80,7 +80,7 @@ public final class InstalledFonts: PlatformFonts {
         let maximumBytes: Int64 = 1 << 28
         #if os(Windows)
         return OpenTypeFace.faces { offset, count in
-            let start = UInt64(offset), bytes = files.readFile(path) { $0 <= maximumBytes ? start..<start + UInt64(count) : 0..<0 }?.bytes
+            let start = UInt64(offset), bytes = files.readFile(path, followLinks: true) { $0 <= maximumBytes ? start..<start + UInt64(count) : 0..<0 }?.bytes
             return bytes?.count == count ? bytes : nil
         }
         #else

@@ -5,6 +5,7 @@
     "processing": {"state": {"processing": true}},
     "subject": {"state": {"subject": {"id": "s1", "x": 0.2, "y": 0.2, "w": 0.5, "h": 0.6, "time": 0, "plain": {"image": "", "width": 300, "height": 360}, "outlined": {"image": "", "width": 300, "height": 360}}}},
     "outlined": {"state": {"subject": {"id": "s1", "x": 0.2, "y": 0.2, "w": 0.5, "h": 0.6, "time": 0, "plain": {"image": "", "width": 300, "height": 360}, "outlined": {"image": "", "width": 300, "height": 360}}, "outlined": true}},
-    "whole": {"state": {"allowsWholeImage": true}}
+    "whole": {"state": {"allowsWholeImage": true}},
+    "photo only": {"state": {"allowsWholeImage": true, "canCutOut": false}}
   }
 }

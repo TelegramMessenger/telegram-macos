@@ -8,7 +8,7 @@ requires account
 
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
 import notifications
 import ui
 import "./settings.peer-title.shared.loom"
@@ -42,7 +42,7 @@ func categoryPreviews() = stories ? settings.hideSender != "hide" : settings.dis
 func mutedNow(e) = e.muteUntil > settings.now
 func parts(list) = join(filter(list, s => s != ""), ", ")
 func storyStatus(e) = e.storyMute == "muted" ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([e.storyMute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : "", (e.storySound ?? "default") != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.hideSender == "show" ? l10n("NotificationSettings.Exceptions.ShowName") : e.hideSender == "hide" ? l10n("NotificationSettings.Exceptions.HideName") : ""])
-func muteStatus(e) = mutedNow(e) ? l10n("NotificationSettings.Exceptions.MutedUntil", mediumDate(e.muteUntil, settings.now, nil, nil)) : e.mute == "default" ? "" : l10n("NotificationSettings.Exceptions.AlwaysOn")
+func muteStatus(e) = mutedNow(e) ? l10n("NotificationSettings.Exceptions.MutedUntil", dates.mediumDateIn(e.muteUntil, settings.now, nil, nil)) : e.mute == "default" ? "" : l10n("NotificationSettings.Exceptions.AlwaysOn")
 func messageStatus(e) = e.muteUntil >= 2147483646 ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([muteStatus(e), e.tone != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.previews == "show" ? l10n("NotificationSettings.Exceptions.ShowPreview") : e.previews == "hide" ? l10n("NotificationSettings.Exceptions.HidePreview") : ""])
 func status(e) = e.automatic ? l10n("NotificationSettings.Exceptions.Automatic", l10n("NotificationSettings.Exceptions.AlwaysOn")) : stories ? storyStatus(e) : messageStatus(e)
 func showName(e) = e.hideSender == "default" ? categoryPreviews() : e.hideSender == "show"

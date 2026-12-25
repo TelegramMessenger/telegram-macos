@@ -10,7 +10,9 @@ import LoomSignalBridge
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
+import ModelPreviewUI
 import PlatformServices
+import SettingsUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -58,11 +60,13 @@ final class StartLibraries {
     init(_ shared: StartShared, window: PortableWindow) {
         self.window = window
         AppHooks.install { StartContext.current }
+        SettingsHooks.install(AppHooks.settings())
+        SelectColorHooks.install(.placeholder)
         data = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: "Telegram", channel: "portable", liquidGlass: false) },
             copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false]),
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure), hostObject: { _, _ in nil })
+            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
     }
 
     func unavailable() { Self.unavailable(in: window) }

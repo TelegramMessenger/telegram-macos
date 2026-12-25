@@ -99,6 +99,7 @@ final class LoomPasskeyButtonTests: XCTestCase {
     private var backend: LoomAppDataAuthBackend!
     private var stops: [() -> Void] = []
     private var steps: [String: LoomRecord] = [:]
+    private var prompt: LoomRecord = [:]
     private var ended = 0
 
     override func setUpWithError() throws {
@@ -118,7 +119,9 @@ final class LoomPasskeyButtonTests: XCTestCase {
                 if case let .record(fields) = $0 { steps[step] = fields }
             })
         }
-        stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authState, [])), LoomCall { _, _ in }) { _ in })
+        stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authState, [])), LoomCall { _, _ in }) { [unowned self] in
+            if case let .record(fields) = $0, case let .record(asked)? = fields["prompt"] { prompt = asked }
+        })
         try wait { self.steps["qr"]?["ready"] == true }
         #if os(Linux)
         key.pin = "1234"
@@ -166,6 +169,19 @@ final class LoomPasskeyButtonTests: XCTestCase {
 
     private func perform(_ action: LoomAppDataAction) throws {
         backend.perform(try XCTUnwrap(LoomActionRequest(action, [])), LoomCall { _, _ in })
+    }
+
+    func testAnUnreachableServerIsAQuestionAndNotAnError() throws {
+        try perform(.authCancelQr)
+        backend.receiveSendCodeError(.limitExceeded, phoneNumber: "+12025550123")
+        try wait { self.steps["phone"]?["error"] == "limitExceeded" }
+        XCTAssertEqual(prompt["kind"], "")
+
+        backend.receiveSendCodeError(.timeout, phoneNumber: "+12025550123")
+        try wait { self.prompt["kind"] == "connectionError" }
+        XCTAssertEqual(prompt["value"], "+12025550123")
+        try wait { self.steps["phone"]?["error"] == "" }
+        XCTAssertEqual(steps["phone"]?["locked"], false)
     }
 
     #if os(Linux)

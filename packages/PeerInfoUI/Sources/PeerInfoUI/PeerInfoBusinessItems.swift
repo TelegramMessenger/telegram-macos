@@ -15,7 +15,7 @@ private let businessCardInsets = PlatformEdgeInsets(top: 10, left: 14, bottom: 1
 
 private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Date, deviceZone: TimeZone,
                                        displayLocalTimezone: Bool, revealed: Bool) -> LoomRecord {
-    let businessZone = TimeZone(identifier: hours.timezoneId) ?? deviceZone
+    let businessZone = FoundationTimeZone.zone(identifier: hours.timezoneId) ?? deviceZone
     let now = profileBusinessWeekNow(zone: businessZone, date: date)
     let localOffset = profileTimezoneOffsetMinutes(businessZone: businessZone, deviceZone: deviceZone, date: date)
     guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.business-hours",

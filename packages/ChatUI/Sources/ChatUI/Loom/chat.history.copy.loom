@@ -18,7 +18,7 @@ func copyGroupBreak(row, rows, i) = i > 0 && rows[i - 1].id != row.id ? "\n\n" :
 func quoteHeader(row, include) = !include ? "" : row.message != nil ? selectedRangeHeader(row.message) + "\n" : row.header != nil ? row.header + "\n" : ""
 func startsPartial(row, include) = include && row.valid && row.location != 0 ? "..." : ""
 func endsPartial(row, include) = include && row.valid && row.location + row.length != row.textLength ? "..." : ""
-func lineEnds(s) = endsWith(s, "\n") && !endsWith(s, "\r\n")
+func lineEnds(s) = endsWith(s, "\n") && !endsWith(s, fromCodepoints([13, 10]))
 func fragmentEndsLine(prefix, row, suffix, i) = suffix != "" ? lineEnds(suffix) : row.lastUnit != nil ? row.lastUnit == 10 && row.previousUnit != 13 : prefix != "" ? lineEnds(prefix) : i > 0
 func fragmentPlan(row, prefix, suffix, i, length) = [
     "input": row.input, "before": prefix, "after": suffix, "newline": i + 1 < length && !fragmentEndsLine(prefix, row, suffix, i)

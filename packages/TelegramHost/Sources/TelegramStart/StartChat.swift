@@ -12,7 +12,6 @@ import InstantPageRendering
 import LoomUI
 import MediaRecorder
 import Postbox
-import SceneEffects
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -24,7 +23,6 @@ enum StartChat {
                                                   updateEntertainmentSidebar: { StartContext.current?.panes?.focusEmoji(FastSettings.sidebarShown, animated: $0) },
                                                   isEntertainmentSidebarVisible: { StartContext.panes(in: $0)?.showsEmoji == true }))
         installEntertainment { _, _, _, _, _ in }
-        SceneEffectsHooks.install(.placeholder)
         ChatNavigationHooks.install(AppHooks.navigation)
         ChatHistoryModelHooks.installChat()
         MediaRecorderHooks.installChat()
@@ -33,6 +31,7 @@ enum StartChat {
             if context.isExternal { windows?.setForumSidebar(context: context, owner: owner, controller: page, open: open) } else { StartContext.current?.panes?.setTopics(owner: owner, page: page, open: open) }
         }
         ChatUIHooks.install(chat)
+        AppHooks.installProfile(StartContext.self)
         InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in nil }))
         ChatLoomScreens.register()
     }

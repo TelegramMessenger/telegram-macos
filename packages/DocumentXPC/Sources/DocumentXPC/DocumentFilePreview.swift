@@ -27,11 +27,7 @@ public enum DocumentFilePreview {
 
     @discardableResult
     public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> PlatformImage?, completion: @escaping (PlatformImage?) -> Void) -> DocumentCancellation {
-        guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(size.width), height: Double(size.height)) else {
-            let cancellation = DocumentCancellation()
-            DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
-            return cancellation
-        }
+        guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(size.width), height: Double(size.height)) else { return client.deliver(nil, to: completion) }
         return importContent(at: url, formatHint: formatHint, imageBounds: size, client: client) { content in
             switch content {
             case let .image(image): completion(image)
@@ -96,9 +92,7 @@ extension DocumentClient {
     func renderBoundedImage(data: Data, bounds: CGSize, scale: CGFloat, completion: @escaping (DocumentPDFPage?) -> Void) -> DocumentCancellation {
         let input = DocumentFaviconInput(data: data, size: bounds, scale: scale, allowSVG: false)
         guard input.isValid, bounds.width >= 1, bounds.height >= 1, bounds.width <= DocumentFilePreview.maximumImageSide, bounds.height <= DocumentFilePreview.maximumImageSide, let bytes = DocumentWire.encode(input) else {
-            let cancellation = DocumentCancellation()
-            DispatchQueue.global(qos: .userInitiated).async { if !cancellation.isCancelled { completion(nil) } }
-            return cancellation
+            return deliver(nil, to: completion)
         }
         let valid: (DocumentPDFPage) -> Bool = { page in
             page.pageCount >= 1 && CGFloat(page.raster.width) <= bounds.width && CGFloat(page.raster.height) <= bounds.height

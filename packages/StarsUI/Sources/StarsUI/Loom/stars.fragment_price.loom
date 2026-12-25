@@ -10,6 +10,7 @@ meta returnKey = "primary"
 import account
 import app
 import ui
+import amounts from "telegram:amounts"
 
 state titleKey = "FragmentGift.Price.ListOnFragment"
 state changing = false
@@ -35,15 +36,6 @@ func priceLimits() {
 
 func wholeDigits(text) = regexExtract(text, "^0*([1-9][0-9]*)$", 1) ?? "0"
 
-func nanotons(text) {
-    let value = trim(text)
-    let parts = split(replace(value, ",", "."), ".")
-    let fraction = parts[1] ?? ""
-    let valid = regexMatches(value, "^[0-9]+([.,][0-9]*)?$") && count(fraction) <= 9
-    let amount = valid ? parseInt(wholeDigits(parts[0]) + padEnd(fraction, 9, "0")) : nil
-    return amount > 0 ? amount : nil
-}
-
 func inputText(amount) {
     let remainder = amount % nanotonsPerTon
     let whole = (amount - remainder) / nanotonsPerTon
@@ -58,14 +50,14 @@ func correctedInput(text) {
     let whole = wholeDigits(parts[0])
     let value = count(parts) == 2 ? whole + "." + substring(parts[1], 0, 2) : whole
     let valid = locale != nil && regexMatches(text, "^[0-9.,]*$") && count(parts) <= 2
-    let amount = nanotons(value)
+    let amount = amounts.typedNanotons(value)
     let maximum = priceLimits().max
     let clamped = amount == nil ? whole != "0" : amount - maximum > 0
     return !valid ? nil : text == "" ? ["text": "", "clamped": false] : ["text": clamped ? inputText(maximum) : value, "clamped": clamped]
 }
 
 func validAmount(text) {
-    let amount = nanotons(text)
+    let amount = amounts.typedNanotons(text)
     let limits = priceLimits()
     return locale != nil && amount != nil && amount - limits.min >= 0 && amount - limits.max <= 0 ? amount : nil
 }

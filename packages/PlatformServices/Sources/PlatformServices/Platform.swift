@@ -138,7 +138,7 @@ public extension PlatformServicing {
     var screenSharing: PlatformScreenSharing? { nil }
     var webViews: PlatformWebViews? { nil }
 
-    var codeSigning: PlatformCodeSigning { UnsignedCode() }
+    var codeSigning: PlatformCodeSigning { Platform.installedCodeSigning ?? UnsignedCode() }
     var blockCipher: PlatformBlockCipher? { nil }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
@@ -180,6 +180,7 @@ public enum Platform {
     private static var installed: PlatformServicing?
     private static var output: PlatformAudio?
     private static var proxy: PlatformSystemProxy?
+    private static var signing: PlatformCodeSigning?
 
     public static var current: PlatformServicing {
         lock.withLock {
@@ -211,7 +212,7 @@ public enum Platform {
                                 cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil,
                                 audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
                                 videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
-                                geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+                                geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
                                 captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
                                 modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
                                 systemProxy: PlatformSystemProxy? = nil) -> PlatformServicing {
@@ -219,7 +220,7 @@ public enum Platform {
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy)
+                         geocoder: geocoder, sharing: sharing, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy)
     }
 
     public static func install(_ services: PlatformServicing) {
@@ -246,6 +247,14 @@ public enum Platform {
     }
 
     static var installedSystemProxy: PlatformSystemProxy? { lock.withLock { proxy } }
+
+    @discardableResult
+    public static func installCodeSigning(_ codeSigning: PlatformCodeSigning?) -> Bool {
+        lock.withLock { signing = codeSigning }
+        return codeSigning.map { current.codeSigning === $0 } ?? true
+    }
+
+    static var installedCodeSigning: PlatformCodeSigning? { lock.withLock { signing } }
 }
 
 public protocol PlatformObservation: AnyObject {
@@ -331,10 +340,6 @@ public extension PlatformHost {
 }
 
 public protocol PlatformScrollBoundary: PlatformHost {}
-
-public protocol PlatformBoundsSource: AnyObject {
-    func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation
-}
 
 public protocol PlatformHost: AnyObject {
     var frame: CGRect { get set }

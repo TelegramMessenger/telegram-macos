@@ -10,6 +10,7 @@ import navigate
 import account
 import business
 import peers
+import "./business.shared.loom"
 
 state source = nil from business.chatbot()
 state prefixConfig = nil from account.config("me_url_prefix")
@@ -27,19 +28,17 @@ state changed = false
 
 let rightKeys = ["reply", "mark", "deleteSent", "deleteReceived", "name", "bio", "avatar", "username", "view", "sell", "settings", "transfer", "transferStars", "stories"]
 let defaultRights = ["reply", "mark", "deleteSent", "deleteReceived"]
-let categoryNames = ["existingChats", "newChats", "contacts", "nonContacts"]
 func searchQuery() = cfg.ready && cfg.bot == nil ? username : ""
 func botView(b) = b == nil ? nil : mergeRecord(b, ["avatar": b.avatar == "" ? "" : b.avatar + ":letters:10"])
 func searchState() = searchQuery() == "" ? nil : found == nil ? ["loading": true, "bots": []] : ["loading": false, "bots": map(found, b => botView(b))]
 func chatsOf(rows) = ["categories": filter(rows, r => r.category), "peers": map(filter(rows, r => !r.category), "id"), "contacts": map(filter(rows, r => r.isContact == true), "id")]
-func urlPrefix() = prefixConfig == nil ? "https://t.me/" : string(prefixConfig)
 func decodeRights(mask) = mask == nil ? defaultRights : filter(rightKeys, (k, i) => floor(mask / pow(2, i)) % 2 == 1)
 func rightMask(rights) = reduce(rightKeys, 0, (m, k, i) => contains(rights, k) ? m + pow(2, i) : m)
 func peerIdsOnly(list, catIds) = sortBy(unique(filter(list, id => !contains(catIds, id) && parseInt(id) != nil)), id => parseInt(id))
 func buildConfig(botId, access, include, exclude, rights, catIds) {
     let all = access != "selected"
     let source = all ? exclude : include
-    let cats = filter(categoryNames, (n, i) => i < count(catIds) && contains(source, catIds[i]))
+    let cats = filter(businessCategoryNames, (n, i) => i < count(catIds) && contains(source, catIds[i]))
     return botId == "" || parseInt(botId) == nil ? nil : [
         "bot": botId,
         "exclude": all,
@@ -49,7 +48,7 @@ func buildConfig(botId, access, include, exclude, rights, catIds) {
         "rights": rightMask(rights)
     ]
 }
-func botLink(bot) = substring(urlPrefix() + bot.username, 0, 16384)
+func botLink(bot) = substring(businessUrlPrefix(prefixConfig) + bot.username, 0, 16384)
 
 func perms() = [
     ["id": "message", "title": l10n("Business.ChatBot.ManageMessages"), "subs": [
@@ -81,7 +80,7 @@ func current() = buildConfig(cfg.bot == nil ? "" : cfg.bot.id, cfg.access, cfg.i
 on change(name) {
     if name == "source" && source != nil && !cfg.ready {
         let conn = source.connected
-        let catIds = categoryNames
+        let catIds = businessCategoryNames
         let access = conn != nil && !conn.exclude ? "selected" : "all"
         let include = conn != nil && !conn.exclude ? (conn.categories ?? []) + (conn.peers ?? []) : []
         let exclude = conn == nil ? [] : conn.exclude ? (conn.categories ?? []) + (conn.peers ?? []) : (conn.excludePeers ?? [])
@@ -90,7 +89,7 @@ on change(name) {
         cfg = [
             "ready": true,
             "bot": botView(source.bot),
-            "meUrlPrefix": urlPrefix(),
+            "meUrlPrefix": businessUrlPrefix(prefixConfig),
             "categoryIds": catIds,
             "access": access,
             "include": include,
@@ -122,14 +121,7 @@ on access(value) {
     emit("edited")
 }
 func shownIds(kind) = map(kind == "include" ? includeRows : excludeRows, "id")
-func pickOptions(kind) = [
-    "categories": kind == "include" ? ["newChats", "contacts", "nonContacts"] : cfg.access == "all" ? ["existingChats", "contacts", "nonContacts"] : [],
-    "selected": filter(kind == "include" ? cfg.include : cfg.exclude, id => contains(categoryNames, id) || contains(shownIds(kind), id)),
-    "limit": 100,
-    "categoriesTitle": l10n("Business.Message.SelectPeers.ChatTypes"),
-    "chatsTitle": l10n("Business.Message.SelectPeers.Chats"),
-    "limitText": l10n("Business.SelectPeers.Limit")
-]
+func pickOptions(kind) = businessPickOptions(kind == "include" ? ["newChats", "contacts", "nonContacts"] : cfg.access == "all" ? ["existingChats", "contacts", "nonContacts"] : [], kind == "include" ? cfg.include : cfg.exclude, shownIds(kind))
 on pick(kind) {
     let options = pickOptions(kind)
     picking = ["kind": kind, "selected": options.selected]
@@ -138,11 +130,9 @@ on pick(kind) {
 on picked(ids) {
     if picking != nil {
         let kind = picking.kind
-        let current = kind == "include" ? cfg.include : cfg.exclude
-        let visible = pickOptions(kind).selected
-        let kept = filter(current, id => !contains(ids, id) && (!contains(picking.selected, id) || !contains(visible, id)))
+        let prev = picking.selected
         picking = nil
-        cfg[kind] = ids + kept
+        cfg[kind] = mergePickedRecipients(kind == "include" ? cfg.include : cfg.exclude, ids, prev, pickOptions(kind).selected)
         emit("edited")
     }
 }
@@ -204,7 +194,6 @@ component BotRow(bot, selected) {
 }
 
 let initialChats = 16
-let chatHeight = 44
 
 component PeerChat(peer, contacts, list) {
     ChatRow(chat: peer, status: contains(contacts, peer.id) ? l10n("Business.Message.Contact") : l10n("Business.Message.NonContact"), list: list)
@@ -212,15 +201,16 @@ component PeerChat(peer, contacts, list) {
 
 component ChatRow(chat, status, list) {
     let id = chat.id
-    PeerRow(id: list + ":" + id, avatar: chat.avatar, title: chat.title, status: status, badge: chat.badge ?? "", mark: chat.mark ?? "", markWidth: chat.markWidth ?? 16, leftMark: chat.leftMark ?? "", trust: chat.trust ?? "", height: chatHeight, photo: 30)
+    let action = list == "include" ? "removeInclude" : "removeExclude"
+    PeerRow(id: list + ":" + id, avatar: chat.avatar, title: chat.title, status: status, badge: chat.badge ?? "", mark: chat.mark ?? "", markWidth: chat.markWidth ?? 16, leftMark: chat.leftMark ?? "", trust: chat.trust ?? "", height: businessRecipientHeight, photo: 30)
         .tapOnPress()
-        .onTap { ui.menu(list == "include" ? "removeInclude" : "removeExclude", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
-        .onMenu { ui.menu(list == "include" ? "removeInclude" : "removeExclude", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) }
+        .onTap { ui.menu(action, [businessRemoveMenuItem(id)]) }
+        .onMenu { ui.menu(action, [businessRemoveMenuItem(id)]) }
 }
 
 component ChatsCard(list, title, chats, peers) {
     Card {
-        Row(id: list) { RowIcon(name: "icon.chatFilterAdd"); RowTitle(text: title, color: "accent").lineLimit(1); Spacer() }.onTap { emit("pick", list) }
+        BusinessAddChatsRow(id: list, icon: "icon.chatFilterAdd", title: title).onTap { emit("pick", list) }
         for c, i in chats.categories key c.id {
             RowSeparator(inset: i == 0 ? 34 : 40)
             ChatRow(chat: c, status: "", list: list)
@@ -235,7 +225,7 @@ component ChatsCard(list, title, chats, peers) {
                     RowSeparator(inset: 40)
                     PeerChat(peer: peer, contacts: chats.contacts, list: list)
                 }
-            }.frame(height: (count(peers) - initialChats) * chatHeight)
+            }.frame(height: (count(peers) - initialChats) * businessRecipientHeight)
         }
     }
 }

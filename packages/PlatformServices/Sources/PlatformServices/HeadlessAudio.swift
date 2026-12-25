@@ -95,7 +95,7 @@ public final class HeadlessAudio: PlatformAudio {
     }
     private let now: () -> Double
 
-    public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+    public init(now: @escaping () -> Double = { PlatformClock.now }) {
         self.now = now
     }
 

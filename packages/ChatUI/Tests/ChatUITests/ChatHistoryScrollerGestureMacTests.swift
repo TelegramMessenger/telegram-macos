@@ -3,7 +3,6 @@ import PlatformServices
 import XCTest
 @testable import ChatUI
 
-// Off the Mac the scroll bar belongs to LoomDesktop's surface, which these tests do not have.
 extension ChatHistoryScrollerGestureTests {
     func testScrollbarKeepsTheGestureWhenThePointerLeavesTheRail() throws {
         let (view, window) = try makeHistory()

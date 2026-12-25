@@ -71,7 +71,8 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
 
     public func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? {
         guard let target = WindowsShareTarget(id: id), let surface = makeSurface() else { return nil }
-        return WindowsSharePreview(surface) { [host] in host.capture(target, settings, receive: $0) }
+        let stream = PlatformCameraStream(permissions: HeadlessCapturePermissions(statuses: [.video: .granted])) { [host] in host.capture(target, settings, receive: $0) }
+        return PortableCameraPreview(layer: surface.content, surface: surface.frames, session: stream)
     }
 
     private var screens: [PlatformShareSource] { Self.screens(host.monitorsOfDisplayDevices()) }
@@ -90,24 +91,5 @@ public final class WindowsScreenSharing: PlatformListedScreenSharing {
         return PlatformShareSource.screens(WindowsMonitor.ordered(active, by: \.monitor).map {
             (number: $0.device, width: $0.monitor.bounds.width, height: $0.monitor.bounds.height)
         })
-    }
-}
-
-private final class WindowsSharePreview: PlatformSharePreview {
-    let content: AnyObject
-    private let frames: PlatformVideoSurface
-    private let stream: PlatformCameraStream
-
-    init(_ surface: WindowsScreenSharing.Surface, capture: @escaping (@escaping (PlatformCameraEvent) -> Void) -> PlatformObservation?) {
-        (content, frames) = surface
-        stream = PlatformCameraStream(permissions: HeadlessCapturePermissions(statuses: [.video: .granted]), open: capture)
-    }
-
-    func setRunning(_ running: Bool) {
-        if running {
-            stream.start(preview: frames) { _ in }
-        } else {
-            stream.stop()
-        }
     }
 }

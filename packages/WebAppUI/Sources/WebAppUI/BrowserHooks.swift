@@ -119,11 +119,6 @@ public protocol BrowserInstantViewSession: AnyObject {
     func viewDidDisappear(_ animated: Bool)
 }
 
-public enum BrowserMediaPermission {
-    case video
-    case audio
-}
-
 public protocol BrowserSharePreviewMessage: AnyObject {
     var height: CGFloat { get }
     func makeSize(_ width: CGFloat)
@@ -133,10 +128,6 @@ public protocol BrowserSharePreviewMessage: AnyObject {
 public protocol BrowserSharePreviewHost: AnyObject {
     var control: any LoomNativeControl { get }
     func frame(for rect: CGRect) -> CGRect
-}
-
-public protocol BrowserToolbarLottieHost: AnyObject {
-    func hostedLayer(_ element: Element) -> LoomHostedLayer?
 }
 
 public typealias BrowserPageData = (
@@ -160,14 +151,11 @@ public struct BrowserHooks {
     public var webPage: ((any AccountContextProtocol, @escaping (@escaping (Value) -> Void) -> () -> Void, @escaping (String, String) -> Void) -> BrowserPageData?)?
     public let makeSharePreviewMessage: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage
     public let makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)?
-    public var importFavicon: (Data, CGSize, CGFloat, Bool) -> Signal<LoomPixelImage?, NoError> = { _, _, _, _ in .single(nil) }
     public typealias LoginRequest = (String) -> (url: String, origin: String?, reply: (MessageActionUrlAuthResult) -> Void)?
     public var browser: ((any AccountContextProtocol, Signal<Value, NoError>, Signal<Value, NoError>, @escaping () -> Void) -> (String, () -> Void)?)?
     public var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
     public var linkAuthorization: ((any AccountContextProtocol, @escaping LoginRequest) -> (key: String, cancel: () -> Void, close: () -> Void)?)?
     public var game: ((any AccountContextProtocol, MessageId, @escaping (TelegramMediaGame, Peer?) -> Void, @escaping (@escaping ([PeerId]) -> Void) -> Void) -> (key: String, close: () -> Void)?)?
-    public var requestMediaPermission: (BrowserMediaPermission) -> Signal<Bool, NoError> = { _ in .single(false) }
-    public var makeToolbarLottieHost: () -> (any BrowserToolbarLottieHost)? = { nil }
 
     public init(makeSharePreviewMessage: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage,
                 makeInstantViewSession: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }) {
@@ -187,8 +175,4 @@ public struct BrowserHooks {
     public static func install(_ hooks: BrowserHooks) {
         self.value = hooks
     }
-}
-
-public func installBrowserHooks(_ hooks: BrowserHooks) {
-    BrowserHooks.install(hooks)
 }

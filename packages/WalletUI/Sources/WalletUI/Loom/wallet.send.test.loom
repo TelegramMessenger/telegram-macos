@@ -2988,3 +2988,7 @@ test "the amount to send stands in one piece from right to left too" {
     scenario("rtl")
     expect(element("amount_diamond").frame.x < 60 && element("line.bt").frame.x == 20)
 }
+
+test "A no-break space is not counted in the text before an amount" {
+    expect(txtPrefixCount("GRAM" + fromCodepoints([160])) == 4)
+}

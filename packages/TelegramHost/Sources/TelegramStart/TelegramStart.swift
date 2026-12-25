@@ -7,6 +7,7 @@ import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
+import Strings
 import TelegramContext
 
 public final class TelegramStart {

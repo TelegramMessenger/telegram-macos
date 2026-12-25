@@ -166,14 +166,13 @@ let macOnlyTests = [
     "ChatLoomTextBubbleMacTests", "ChatPreviewMacSupport", "ChatPreviewParagraphMacTests", "ChatPreviewRowMacTests",
     "ChatSelectionCoordinatesMacTests", "StarsEmitterPauseMacTests",
 ]
-// They need something that Linux doesn't have yet: row pins on the headless surface (ChatHistoryHeadersTests, ChatHistoryMidRunSplitTests: LoomDesktop's surface), the leases of a replaced document's rows (ChatLazyRowLeaseTests: a Loom change), the copy key on Linux (ChatHistoryCopySelectionTests: copy-selected-text, PortableHost), the clear button of the search field for the screen reader (ChatSearchClearButtonTests: LoomSearchField), the pointer of the recording panel in the window's top-down space (ChatRecordingPointerTests: branch recording-panel-pointer), and a package: the assistant's screens, the Opus writer, the HLS player, the picture and film decoders in the test process, keys for widgets, the size of the heap.
 let waitingTests = [
     "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatHistoryCopySelectionTests", "ChatHistoryHeadersTests", "ChatHistoryMidRunSplitTests", "ChatLazyRowLeaseTests", "ChatRecordingPointerTests", "ChatSearchClearButtonTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
 ]
 for target in package.targets {
     target.dependencies.removeAll {
         guard case let .productItem(name, from, _, _) = $0 else { return false }
-        return ["ImageDecodeServer", "MediaDecodeServer", "TelegramCoreBackend"].contains(name) || testPackages.contains(from ?? "")
+        return ["ImageDecodeServer", "MediaDecodeServer"].contains(name) || testPackages.contains(from ?? "")
     }
     if target.name == "ChatUITests" {
         target.dependencies.append(.product(name: "ThemeTestSupport", package: "TelegramTheme"))

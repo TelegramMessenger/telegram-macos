@@ -65,10 +65,6 @@ open class CallVideoOutput<Texture, Reference> {
     }
 }
 
-public enum CallVideoTuning {
-    public static let isOptimized: Bool = !ProcessInfo.processInfo.arguments.contains("-CallVideoLegacy")
-}
-
 public final class CallVideoSubscription {
     private final class Token {
         var cancel: (() -> Void)?

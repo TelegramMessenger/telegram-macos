@@ -62,6 +62,26 @@ final class StartLinksTests: XCTestCase {
         }, isOver: { (try? $0.get())?.listener != nil })
     }
 
+    func testAStartMakesTheProgramOpenTelegramLinks() throws {
+        let entry = folder.appendingPathComponent("applications/org.telegram.LinkHandler.tg.desktop")
+        let list = folder.appendingPathComponent("mimeapps.list")
+        func run() throws {
+            let program = Process()
+            program.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
+            program.arguments = ["--root", folder.appendingPathComponent("root").path, "--sample", folder.path, "--wait", "1", "--shot", folder.appendingPathComponent("shot.png").path]
+            program.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path, "XDG_DATA_DIRS": folder.path]) { $1 }
+            try program.run()
+            program.waitUntilExit()
+            XCTAssertEqual(program.terminationStatus, 0)
+        }
+        try run()
+        XCTAssertTrue(try String(contentsOf: entry, encoding: .utf8).contains("/Telegram %u\n"))
+        let written = try String(contentsOf: list, encoding: .utf8)
+        XCTAssertTrue(written.contains("[Default Applications]\nx-scheme-handler/tg=org.telegram.LinkHandler.tg.desktop;\n"), written)
+        try run()
+        XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), written)
+    }
+
     func testOnlyALinkThatTheDesktopPassesIsTaken() {
         func take(_ arguments: String...) -> [[String]] {
             var rest = arguments

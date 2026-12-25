@@ -3,7 +3,6 @@ import Foundation
 import PlatformServices
 import FeatureScreensUI
 import Postbox
-import TelegramUtils
 import SwiftSignalKit
 import Colors; import ImageDecodeXPC
 import TelegramTheme
@@ -12,9 +11,7 @@ import LoomUI
 import LoomTools
 #endif
 import LoomTelegram
-import AppAnalytics
 import LoomCore
-import LoomTelegramAPI
 import TelegramCoreBackend
 import SettingsUI
 import InputDataUI
@@ -36,8 +33,8 @@ let telegramLoomLibraries: LoomLibraries = {
     #endif
     LoomAppMenuHooks.customPresenter = { menu, options in
         guard let event = options.event, let anchor = options.anchor else { return false }
-        return StoryVolumeLoomMenu.present(menu, event: event, for: anchor, media: loomMenuMedia)
-            || StoryViewerLoomMenus.present(menu, event: event, for: anchor, media: loomMenuMedia)
+        return StoryVolumeLoomMenu.present(menu, event: event, for: anchor, media: LoomMediaControl.menuFactory(nil))
+            || StoryViewerLoomMenus.present(menu, event: event, for: anchor, media: LoomMediaControl.menuFactory(nil))
     }
     let account = LoomAppDataInstall.account, window = AppCall.stageWindow
     func accountAction(_ name: String, _ body: @escaping (AccountContext, [Value], LoomCall) -> Void) {
@@ -56,40 +53,7 @@ let telegramLoomLibraries: LoomLibraries = {
         return ((context?.loomUI ?? telegramLoomUI).context, LoomMediaControl.menuFactory(context))
     }))
 
-    libraries.implementAction("app.exportTheme") { args, _ in
-        let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
-        guard let name = args.first?.asString else { return exportPalette(palette: palette.withUpdatedName(theme.cloudTheme?.title ?? palette.name)) }
-        exportPalette(palette: palette.withUpdatedName(name)) { path in
-            if let path { Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-        }
-    }
-    accountAction("app.pickQuickReaction") { context, args, call in
-        guard let id = args.first?.text, let anchor = (call.origin as? LoomView)?.popoverAnchor(id: id) else { return }
-        let picked: (TelegramMediaFile) -> Void = { file in
-            SettingsNotices.show("reactionPicked", [file.stickerText.map(Value.string) ?? .null, .int(Int(file.fileId.id)), .bool(context.isPremium)], context: context)
-        }
-        LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked])
-    }
-    libraries.implementAction("app.shareImage") { args, call in
-        guard args.count == 4, let context = account(call), let window = window(call), let text = args[3].asString, text.utf8.count <= 4096 else { return }
-        _ = AppLibrary.renderImage(args, call) { image in
-            guard let file = image.flatMap(AppLibrary.writePNG), let share = LoomScreens.modal("share.modal", context: context, native: ["share": LoomShareObject(context, path: file.path, link: text)]) else { return }
-            LoomScreens.present(share, for: window)
-        }
-    }
     accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
-    accountAction("navigate.forward") { context, args, call in
-        let parts = args[0].text.split(separator: ":").map(String.init)
-        guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return }
-        let origin = (call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peer)
-        let lifetime = origin.beginPresentation()
-        defer { lifetime.end() }
-        if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let id = Int32(parts[3]) {
-            context.pushChat(peer, focus: .init(messageId: MessageId(peerId: peer, namespace: namespace, id: id)), analyticsContext: origin)
-        } else if parts[0] == "story", parts.count == 3, let id = Int32(parts[2]) {
-            StoryModalController.ShowSingleStory(context: context, storyId: .init(peerId: peer, id: id), initialId: nil, analyticsContext: origin, waiting: ambientInlineWait(context.window))
-        }
-    }
     accountAction("navigate.aiChat") { context, _, _ in openAIAssistantChat(context) }
     accountAction("navigate.plugins") { context, _, _ in SettingsPluginHooks.open?(context) }
     accountAction("navigate.loomDeveloper") { context, _, _ in if DeveloperLoomTools.showsInGeneralSettings { LoomDeveloperWindow.open(context: context) } }

@@ -13,20 +13,17 @@ import XCTest
 final class MiniAppPageTests: WebPageTestCase {
     private var disconnect: (() -> Void)?
     private var states: [Value] = []
-    private var permissions: [BrowserMediaPermission: Bool] = [:]
     private var page: BrowserPage?
     private let launch = "https://shop.example/app#tgWebAppData=secret"
 
     override func setUp() {
         super.setUp()
-        var hooks = makeHooks()
-        hooks.requestMediaPermission = { [unowned self] kind in .single(permissions[kind] ?? false) }
-        BrowserHooks.install(hooks)
+        BrowserHooks.install(makeHooks())
     }
 
     override func tearDown() {
         disconnect?()
-        (page, disconnect, states, permissions) = (nil, nil, [], [:])
+        (page, disconnect, states) = (nil, nil, [])
         super.tearDown()
     }
 
@@ -199,10 +196,13 @@ final class MiniAppPageTests: WebPageTestCase {
 
     func testCameraAccessNeedsTheSystemAndAnAnswerThatIsRemembered() throws {
         try open()
-        func ask(_ kind: PlatformWebCapture) -> HeadlessWebAnswer<PlatformWebCaptureAnswer> { view.ask(.ask) { .capture(kind, $0) } }
+        func ask(_ kind: PlatformWebCapture) -> HeadlessWebAnswer<PlatformWebCaptureAnswer> {
+            defer { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+            return view.ask(.ask) { .capture(kind, $0) }
+        }
         XCTAssertEqual(ask(.camera).value, .deny)
         XCTAssertEqual(questions.count, 0)
-        permissions = [.video: true]
+        permissions.statuses = [.video: .granted]
         let refused = ask(.camera)
         XCTAssertNil(refused.value)
         questions.last?.answer(false)

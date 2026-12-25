@@ -30,26 +30,10 @@ final class UpdateHost {
 }
 
 enum SignedUpdateFeed {
-    static let maximumSize = 8 << 20
     static let productionPublicKey = "1kFPVqhl5OcffO9FgaRP375S+5Lqr6T0mIcXla57QGA="
-    private static let marker = Data("<!-- sparkle-signatures:\n".utf8)
 
     static var publicKey: String {
         return Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? productionPublicKey
-    }
-
-    static func content(_ data: Data, publicKey: String, useLegacyVerifier: Bool = false) -> Data? {
-        guard data.count <= maximumSize, let range = data.range(of: marker, options: .backwards),
-              let trailer = String(data: data[range.upperBound...], encoding: .utf8) else {
-            return nil
-        }
-        let lines = trailer.components(separatedBy: "\n")
-        guard lines.count == 4, lines[0].hasPrefix("edSignature: "), lines[1].hasPrefix("length: "), lines[2] == "-->", lines[3].isEmpty,
-              Int(lines[1].dropFirst("length: ".count)) == range.lowerBound else {
-            return nil
-        }
-        let content = data.subdata(in: 0 ..< range.lowerBound)
-        return verify(content, signature: String(lines[0].dropFirst("edSignature: ".count)), publicKey: publicKey, useLegacyVerifier: useLegacyVerifier) ? content : nil
     }
 
     static func verify(_ content: Data, signature: String, publicKey: String, useLegacyVerifier: Bool = false) -> Bool {

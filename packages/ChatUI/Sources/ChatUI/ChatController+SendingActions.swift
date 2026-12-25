@@ -7,6 +7,7 @@ import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
 import FeatureNavigation
+import InAppSettings
 import InputDataUI
 import InstantPageRendering
 import TelegramContext

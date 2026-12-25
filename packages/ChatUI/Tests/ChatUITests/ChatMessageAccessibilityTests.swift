@@ -20,7 +20,6 @@ final class ChatMessageAccessibilityTests: XCTestCase {
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 
-    /// The spoken length of 65 seconds in the machine's region, as the document writes it: with the system's formatter on the Mac, with Foundation's duration style where that does not exist.
     private var minuteAndFiveSeconds: String {
         #if canImport(AppKit)
         var calendar = Calendar(identifier: .gregorian)

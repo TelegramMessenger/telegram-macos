@@ -7,8 +7,8 @@ meta priority = "medium"
 
 import ui
 import business
-import format
 import time
+import "./business.shared.loom"
 
 state loaded = nil from business.hours()
 state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil]
@@ -17,11 +17,6 @@ state openDay = -1
 state changed = false
 
 func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
-func timeTimestamp(m, offset) = 1705276800 + (((m % 1440) + 1440) % 1440) * 60 - offset
-func formatTime(m) {
-    let t0 = timeTimestamp(m, time.tzOffset(1705276800))
-    return format.time(timeTimestamp(m, time.tzOffset(t0))) ?? ""
-}
 func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => formatTime(h.from) + " - " + formatTime(h.to)), ", ")
 func localZone(items, offset) = find(items, z => z.offset == offset)?.id ?? ""
 func zoneId() = hours.timezone != "" ? hours.timezone : localZone(zones ?? [], time.tzOffset())

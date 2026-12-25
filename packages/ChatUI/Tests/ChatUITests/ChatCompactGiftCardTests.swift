@@ -109,7 +109,6 @@ extension ChatHistoryMediaModeTests {
                 #if canImport(AppKit)
                 if kind == .mouseDown { root.mouseDown(with: event.native()!) } else { root.mouseUp(with: event.native()!) }
                 #else
-                // a view that never saw the press takes no click on the release (the Mac's mouseUp does nothing then)
                 if kind == .mouseUp, !taken { root.click(at: point) }
                 #endif
             }

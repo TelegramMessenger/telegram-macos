@@ -15,6 +15,7 @@ public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
 public final class PortalWorkspace: DesktopWorkspace {
     public var linkHandler: DesktopLinkHandler?
     let fileViewer = DispatchQueue(label: "org.telegram.file-viewer", qos: .userInitiated)
+    var settingsDesktops = LinuxSettingsCommand.desktops(), programFolders = LinuxPrograms.folders
     private let bus: PortalWorkspaceBus
     private let processShell: LinuxProcessShell?
     private let thumbnails: LinuxFileThumbnails?
@@ -42,6 +43,10 @@ public final class PortalWorkspace: DesktopWorkspace {
         self.thumbnails = thumbnails
         self.bus = bus
         super.init(base: base, browserScheme: LinuxBrowser.scheme, sessionEvents: sessionEvents, deliver: deliver)
+    }
+
+    @discardableResult public override func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+        LinuxSettingsCommand(page, desktops: settingsDesktops)?.start(in: programFolders) ?? false
     }
 
     public override func openLocalFile(_ url: URL) -> Bool { Self.localPath(url).map(bus.openFile) ?? false }

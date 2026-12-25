@@ -110,7 +110,7 @@ func sizedSpans(spans, size) = size > 0 ? map(spans, span => span.size == 13 ? m
 
 component PinnedContent(p, width, ns, flat = false, textSize = 0, inset = 24) {
     let contentWidth = pinnedPanelWidth(width, p)
-    Group {
+    ZStack(alignment: .topLeading) {
         if p.pinIndex != nil {
             PinnedIndicator(total: p.totalCount, index: p.pinIndex, animated: p.pinAnimated, ns: ns, flat: flat).margin(leading: 22, top: 5)
         }
@@ -146,7 +146,7 @@ component PinnedContent(p, width, ns, flat = false, textSize = 0, inset = 24) {
 func promoLineHeight(line, weight) = (line ?? "") == "" ? 0 : text.measure(line, ["size": 13, "weight": weight], 1000000, 1)[1]
 
 component PromoContent(p, width, ns) {
-    Group {
+    ZStack(alignment: .topLeading) {
         if p.title != nil && p.text != nil {
             let boxWidth = panelPromoWidth(width)
             let headerHeight = promoLineHeight(p.title, "medium")

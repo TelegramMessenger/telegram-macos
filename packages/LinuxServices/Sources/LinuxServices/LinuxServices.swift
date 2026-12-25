@@ -8,7 +8,6 @@ public enum LinuxServices {
     public struct Options {
         public var geocoder: URL?
         public var transport: LinuxGeocoder.Transport
-        public var glass: (host: LinuxGlassHost, capability: LinuxGlassMode)?
         public var sharing: DesktopShareTransport?
         public var hyprland: ((String) -> String)?
         public var network: PlatformNetwork?
@@ -23,10 +22,9 @@ public enum LinuxServices {
         public var systemProxy: PlatformSystemProxy?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
-                    glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
+                    sharing: DesktopShareTransport? = nil, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
                     timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil) {
-            (self.geocoder, self.transport, self.glass, self.sharing, self.hyprland) = (geocoder, transport, glass, sharing, hyprland)
+            (self.geocoder, self.transport, self.sharing, self.hyprland) = (geocoder, transport, sharing, hyprland)
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
             (self.timeZone, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, followsTimeZone, films, systemProxy)
         }
@@ -38,13 +36,12 @@ public enum LinuxServices {
         Platform.headless(
             isolatedHelpers: isolatedHelpers,
             input: options.input,
-            network: options.network,
+            network: options.network ?? PortableNetwork(),
             passkeys: options.passkeys,
             captureDevices: options.captureDevices ?? HeadlessCaptureDevices(),
             fonts: LinuxFonts(),
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
-            glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
             screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0) }, films: options.films, systemProxy: options.systemProxy)
     }
@@ -70,6 +67,7 @@ public enum LinuxServices {
         guard Platform.isHeadless, Platform.current !== installed else { return false }
         ProcessIsolatedBackend.install(directory: directory, services: services(options))
         Platform.installSystemProxy(options.systemProxy ?? LinuxSystemProxy(bus: nil))
+        Platform.installCodeSigning(options.codeSigning)
         installed = Platform.current
         return true
     }

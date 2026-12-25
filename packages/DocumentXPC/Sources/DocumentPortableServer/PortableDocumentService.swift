@@ -29,9 +29,7 @@ public enum PortableDocumentService {
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
         case .native(.contact): return parse(.contact(data))
         case .native(.phone):
-            guard data.count <= 16384, let source = String(data: data, encoding: .utf8),
-                  let formatted = formatPhone(source), let reply = DocumentWire.encode(DocumentPhone(formatted: formatted)) else { return .failure(.malformedInput) }
-            return .success(reply)
+            return DocumentPhone.answer(data, format: formatPhone).map(Result.success) ?? .failure(.malformedInput)
         #if os(Linux) || os(Windows)
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
@@ -66,13 +64,10 @@ public enum PortableDocumentService {
         previews.liftSubject = { surface, space, point, register in
             guard DocumentSubjectWire.decode(space) != nil,
                   let reader = PortableSubjectReader(surface.pixels, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow,
-                                                     isBGRA: surface.pixelFormat == DocumentSurface.bgraFormat, point: point),
-                  let lifted = DocumentSubjectLift.lift(reader, at: point, register: register, output: { subject, rgba -> (Data, DocumentSurface)? in
-                      guard let metadata = DocumentWire.encode(subject),
-                            let picture = DocumentSurface(width: subject.width, height: subject.height, bytesPerRow: subject.width * 4, pixelFormat: DocumentSurface.rgbaFormat, pixels: rgba) else { return nil }
-                      return (metadata, picture)
-                  }) else { return nil }
-            return lifted.map { ($0.0, $0.1) } ?? (Data(), nil)
+                                                     isBGRA: surface.pixelFormat == DocumentSurface.bgraFormat, point: point) else { return nil }
+            return DocumentSubjectLift.reply(reader, at: point, register: register) { subject, rgba in
+                DocumentSurface(width: subject.width, height: subject.height, bytesPerRow: subject.width * 4, pixelFormat: DocumentSurface.rgbaFormat, pixels: rgba)
+            }
         }
         switch previews.reply(to: document.kind, data: data, surface: document.surface, isCancelled: isCancelled, whenCancelled: control.whenCancelled) {
         case let .picture(metadata, picture): return .success(DocumentReply.picture(metadata, surface: picture).data)
@@ -84,8 +79,7 @@ public enum PortableDocumentService {
     }
 
     private static func icon(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
-        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
-        var failure = IsolatedFailureCode.malformedInput
+        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout), failure = IsolatedFailureCode.malformedInput
         previews.favicon = { input, size in
             if let icon = PortableIcon(input.data) {
                 let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
@@ -128,14 +122,11 @@ public enum PortableDocumentService {
 
     private static func preparedMarkdown(_ data: Data) -> Data? {
         guard let source = markdownPreparedSource(data: data), let markdown = DocumentMarkdownReader.read(source.text) else { return nil }
-        var formulas: [DocumentPreparedMarkdown.Formula] = [], remainingBytes = DocumentPreparedMarkdown.maximumImageBytes
-        for formula in source.formulasByPlaceholder.values {
-            let picture = PortableFormulas.picture(formula.latex, isBlock: formula.mode == .block)
-            guard picture?.byteCount ?? 0 <= remainingBytes else { return nil }
-            let raster = picture?.draw()
-            remainingBytes -= raster?.image.data.count ?? 0
-            formulas.append(.init(placeholder: formula.placeholder, latex: formula.latex, block: formula.mode == .block, raster: raster))
-        }
-        return DocumentWire.encode(DocumentPreparedMarkdown(markdown: markdown, formulas: formulas))
+        let formulas = source.formulasByPlaceholder.values.map { ($0.placeholder, $0.latex, $0.mode == .block) }
+        return DocumentPreparedMarkdown.build(markdown: markdown, formulas: formulas) { latex, block, limit in
+            let picture = PortableFormulas.picture(latex, isBlock: block)
+            guard picture?.byteCount ?? 0 <= limit else { return nil }
+            return .some(picture?.draw())
+        }.flatMap(DocumentWire.encode)
     }
 }

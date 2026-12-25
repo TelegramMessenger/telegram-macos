@@ -9,7 +9,6 @@ meta confirmLayout = "fullHeader"
 meta host = "SettingsUI.TwoStepScreens"
 requires account
 
-import "./settings.date-format.loom"
 import ui
 import text
 import time
@@ -162,7 +161,7 @@ on resetDone(r) {
         config["resetAt"] = r.at
         bar = doneBar()
     }
-    if r.result == "limit" { ui.info(r.at > 0 ? l10n("TwoStepAuth.UnableToReset", timestampWithSeconds(r.at, nil, nil)) : l10n("Error.AnError")) }
+    if r.result == "limit" { ui.info(r.at > 0 ? l10n("TwoStepAuth.UnableToReset", formatDate(r.at, "mediumDateTime")) : l10n("Error.AnError")) }
     if r.result == "error" { ui.info(l10n("Error.AnError")) }
 }
 

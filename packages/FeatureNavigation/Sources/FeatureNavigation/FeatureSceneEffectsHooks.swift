@@ -1,14 +1,13 @@
 import Foundation
 import LoomCore
 import PlatformServices
+import SceneEffects
 import LoomUI
 import TelegramContext
 
 public enum FeatureSceneEffectsHooks {
-    public static var playConfettiProvider: (PlatformWindow, Bool, Bool) -> Void = { _, _, _ in }
-
     public static func playConfetti(for window: PlatformWindow, playEffect: Bool = false, stars: Bool = false) {
-        playConfettiProvider(window, playEffect, stars)
+        PlayConfetti(for: window, playEffect: playEffect, stars: stars)
     }
 
     public static func reactionSlot(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, onFinish: @escaping () -> Void = {}) -> LoomViewSlot? {

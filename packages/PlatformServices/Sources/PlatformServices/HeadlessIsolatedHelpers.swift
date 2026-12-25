@@ -53,6 +53,8 @@ public final class HeadlessIsolatedHelpers: IsolatedBackend {
     public func launchCount(of name: String) -> Int { lock.withLock { launches[name] ?? 0 } }
     public func receivedPayloads(of name: String) -> [Data] { lock.withLock { payloads[name] ?? [] } }
 
+    public func has(_ helper: IsolatedHelper) -> Bool { lock.withLock { handlers[helper.name] != nil || channelHosts[helper.name] != nil } }
+
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
         let (handler, channels) = try lock.withLock { () throws -> (Handler, (() -> IsolatedChannelHost)?) in
             let channels = channelHosts[helper.name]

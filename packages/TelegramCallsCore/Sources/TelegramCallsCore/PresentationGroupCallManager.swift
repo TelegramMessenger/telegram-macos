@@ -1,4 +1,5 @@
 import CallEngine
+import CallParts
 import Foundation
 import InAppSettings
 import LoomCore
@@ -62,7 +63,7 @@ public final class PresentationGroupCall: GroupCallSession {
     }
 
     public override func setSuspendVideoChannelRequests(_ value: Bool) {
-        if CallsCoreHooks.shared.isCallVideoOptimized() { super.setSuspendVideoChannelRequests(value) }
+        if CallVideoTuning.isOptimized { super.setSuspendVideoChannelRequests(value) }
     }
 
     private final class SharedVideoSource {
@@ -78,7 +79,7 @@ public final class PresentationGroupCall: GroupCallSession {
     private func sharedVideoSource(context: GroupCallMedia, endpointId: String, videoMode: GroupCallVideoMode) -> AnyObject? {
         self.sharedVideoSources = self.sharedVideoSources.filter { $0.value.value != nil && $0.value.context != nil }
         let key = "\(videoMode)-\(endpointId)"
-        if CallsCoreHooks.shared.isCallVideoOptimized(), let current = self.sharedVideoSources[key], current.context === context, let value = current.value {
+        if CallVideoTuning.isOptimized, let current = self.sharedVideoSources[key], current.context === context, let value = current.value {
             return value
         }
         guard let source = CallsCoreHooks.shared.makeVideoSource(context.video(endpointId: endpointId)) else {

@@ -19,7 +19,7 @@ public struct WindowsDisplayLayout: Equatable {
 
     public init(_ monitors: [WindowsMonitor]) {
         let monitors = WindowsMonitor.ordered(monitors, by: \.self)
-        let origins = Self.origins(monitors)
+        let origins = Self.separated(Self.origins(monitors), monitors)
         let ids = WindowsMonitor.displayIDs(monitors)
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
         self.monitors = monitors
@@ -107,6 +107,24 @@ public struct WindowsDisplayLayout: Equatable {
             }
         }
         return origins
+    }
+
+    private static func separated(_ origins: [CGPoint], _ monitors: [WindowsMonitor]) -> [CGPoint] {
+        var frames = zip(origins, monitors).map { CGRect(origin: $0, size: CGSize(width: CGFloat($1.bounds.width) / $1.scale, height: CGFloat($1.bounds.height) / $1.scale)) }
+        var isMoving = true
+        while isMoving {
+            isMoving = false
+            for (a, first) in monitors.enumerated() {
+                for (b, second) in monitors.enumerated() {
+                    let right = NSMaxX(frames[a]) - NSMinX(frames[b]), down = NSMaxY(frames[a]) - NSMinY(frames[b])
+                    let isRight = first.bounds.right <= second.bounds.left, isBelow = first.bounds.bottom <= second.bounds.top
+                    guard isRight || isBelow, min(right, down, NSMaxX(frames[b]) - NSMinX(frames[a]), NSMaxY(frames[b]) - NSMinY(frames[a])) > 0.01 else { continue }
+                    if isRight, !isBelow || right <= down { frames[b].origin.x = NSMaxX(frames[a]) } else { frames[b].origin.y = NSMaxY(frames[a]) }
+                    isMoving = true
+                }
+            }
+        }
+        return frames.map { CGPoint(x: $0.origin.x - frames[0].origin.x, y: $0.origin.y - frames[0].origin.y) }
     }
 
     private static func offset(of child: WindowsMonitor, from parent: WindowsMonitor) -> CGPoint? {

@@ -47,6 +47,9 @@ public func installEntertainment(launchSendFlight: @escaping (any ChatInteractio
         return EmojiPanelStore.shared.panel().categories
     }
     EntertainmentUIHooks.install(hooks)
+    AppActions.register(.entertainmentMakeStickerImage) { context, input in
+        presentStickerImageEditor(context: context, window: input.0 as? HandlerWindow ?? context.window, analyticsContext: input.1, journey: input.2, doneMenu: input.3, completion: input.4)
+    }
     AppActions.register(.featureEmojiPicker) { context, request in
         EmojiesControllerMode(rawValue: request.mode).flatMap { AppEmojiPicker(context, mode: $0, peerId: request.peerId, selected: request.selected, sendAnimatedEmoji: { sticker, _, _, _, from in request.pick(sticker, from) }) }
     }
