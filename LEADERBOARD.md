@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 17 | [@fizicore](https://github.com/fizicore) | 1797 | Legend | 35 | 19 | 51 |
 | 18 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 19 | [@Breakdownx](https://github.com/Breakdownx) | 1610 | Legend | 41 | 19 | 18 |
-| 20 | [@adirov](https://github.com/adirov) | 1605 | Legend | 22 | 16 | 103 |
+| 19 | [@adirov](https://github.com/adirov) | 1655 | Legend | 22 | 16 | 153 |
+| 20 | [@Breakdownx](https://github.com/Breakdownx) | 1610 | Legend | 41 | 19 | 18 |
 | 21 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
 | 23 | [@scarexx](https://github.com/scarexx) | 1480 | Legend | 55 | 17 | 154 |
@@ -66,7 +66,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@roxyash](https://github.com/roxyash) | 1352 | Legend | 24 | 12 | 6 |
 | 28 | [@TinyFrontier](https://github.com/TinyFrontier) | 1331 | Legend | 20 | 13 | – |
 | 29 | [@shttrkk](https://github.com/shttrkk) | 1312 | Legend | 40 | 13 | 21 |
-| 30 | [@korolevpavel](https://github.com/korolevpavel) | 1217 | Legend | 55 | 4 | 106 |
+| 30 | [@korolevpavel](https://github.com/korolevpavel) | 1232 | Legend | 56 | 4 | 106 |
 | 31 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 32 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1072 | Legend | 22 | 11 | 31 |
