@@ -92,6 +92,10 @@ package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["Doc
 package.targets.append(.target(name: "CLinuxOCR", linkerSettings: [.linkedLibrary("dl")]))
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore"]
 #endif
+#if os(Windows)
+package.targets.append(.target(name: "DocumentWindowsPDFNative", linkerSettings: ["ole32", "runtimeobject"].map { .linkedLibrary($0) }))
+package.targets.first { $0.name == "DocumentPortableServer" }?.dependencies += ["DocumentWindowsPDFNative"]
+#endif
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += [platform, windows]
 package.targets.append(.testTarget(name: "DocumentProcessTests", dependencies: ["DocumentXPC", process, platform, windows, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")] + services.map { .target(name: $0) }, exclude: otherTests))
 #else
