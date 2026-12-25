@@ -65,6 +65,38 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         XCTAssertTrue(pager.hitTest(CGPoint(x: 200, y: 150)) === pager)
     }
 
+    func testThePictureFliesInOnePieceWhicheverWayTheHostCounts() throws {
+        for flipped in [false, true] {
+            let host = LoomLayerSlot(flipped: flipped).view, photo = CGRect(x: 20, y: 30, width: 200, height: 100), page = CGRect(x: 100, y: 80, width: 400, height: 300)
+            host.frame = CGRect(x: 0, y: 0, width: 600, height: 500)
+            func middle(_ frame: CGRect) -> CGPoint { CGPoint(x: frame.midX, y: flipped ? frame.midY : host.bounds.height - frame.midY) }
+            for (from, to, opening) in [(photo, page, true), (page, photo, false)] {
+                let flight = GalleryPageController.flight(in: host, from: from, to: to, opening: opening), morph = try runtime("gallery.morph")
+                XCTAssertTrue(morph.handle("run", flight.run))
+                _ = morph.flush()
+                func path(_ id: String, of frame: CGRect) throws -> [CGRect] {
+                    func find(_ element: Element) -> Element? { element.style.id == id ? element : element.layoutChildren.lazy.compactMap(find).first }
+                    let tracks = try XCTUnwrap(find(morph.root)?.style.keyframes).values, start = middle(frame)
+                    return try (0 ..< 61).map { index in
+                        func value(_ name: String) throws -> Double { try XCTUnwrap(tracks[name])[index] }
+                        return try CGRect(x: start.x + value("x"), y: start.y + value("y"), width: frame.width * value("scaleX"), height: frame.height * value("scaleY"))
+                    }
+                }
+                let pages = try path("galleryMorphPage", of: to), copies = try path("galleryMorphCopy", of: flight.copy)
+                for (rect, expected) in [(copies[0], from), (copies[60], to)] {
+                    XCTAssertEqual(rect.minX, middle(expected).x, accuracy: 0.01)
+                    XCTAssertEqual(rect.minY, middle(expected).y, accuracy: 0.01, "flipped \(flipped) opening \(opening)")
+                }
+                for (page, copy) in zip(pages, copies) {
+                    XCTAssertEqual(page.minX, copy.minX, accuracy: 0.01)
+                    XCTAssertEqual(page.minY, copy.minY, accuracy: 0.01, "flipped \(flipped) opening \(opening)")
+                    XCTAssertEqual(page.width, copy.width, accuracy: 0.01)
+                    XCTAssertEqual(page.height, copy.height, accuracy: 0.01)
+                }
+            }
+        }
+    }
+
     func testPinchOverPhotoSelectionOverlayZoomsOnce() {
         final class PinchEvent: NSEvent {
             override var type: NSEvent.EventType { .magnify }
