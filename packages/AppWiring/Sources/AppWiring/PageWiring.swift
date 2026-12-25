@@ -71,15 +71,6 @@ public extension AppHooks {
 
     private static func installTranslation() {
         var hooks = TranslateHooks()
-        hooks.aiEditorCloudStyle = { settings in
-            ChatAIEditorSettings(kind: ChatAIEditorSettings.Kind(rawValue: settings.kind.rawValue) ?? .style, language: settings.language, emojify: settings.emojify, style: settings.style).cloudStyle
-        }
-        hooks.clearAIEditorSettings = { ChatAIEditorSettings.save(nil, postbox: $0, peerId: $1) }
-        hooks.observeAIEditorSettings = { engine, peerId in
-            ChatAIEditorSettings.observe(engine: engine, peerId: peerId) |> map { saved in
-                saved.map { TranslateAIEditorSettings(kind: TranslateAIEditorSettings.Kind(rawValue: $0.kind.rawValue) ?? .style, language: $0.language, emojify: $0.emojify, style: $0.style) }
-            }
-        }
         hooks.richTextInstantPageFromBlocks = { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
         hooks.richTextPlainPreview = richTextPlainPreview(from:)
         hooks.richTextCoreBlocks = { coreBlocks(fromOutgoing: richTextOutgoing(from: $0).0) }

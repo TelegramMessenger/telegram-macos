@@ -59,7 +59,7 @@ public struct ChatAIEditorSettings: Codable, Equatable {
         return nil
     }
 
-    var mode: TelegramComposeAIMessageMode? {
+    public var mode: TelegramComposeAIMessageMode? {
         let style = style.map(TelegramComposeAIMessageMode.StyleReference.style) ?? .neutral
         switch kind {
         case .translate:
