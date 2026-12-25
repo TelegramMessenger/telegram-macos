@@ -106,7 +106,11 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheGramCardOpensTheMenuAtBothEdges() throws {
-        final class MountedCard: LoomNativeControl { let view = LoomPlatformView(); func update(_ element: Element, theme: LoomTheme, animated: Bool) {} }
+        final class MountedCard: LoomNativeControl {
+            let view = LoomPlatformView()
+            var mountHost: LoomHost { view }
+            func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        }
         let context = try sharedCardAccount()
         let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
