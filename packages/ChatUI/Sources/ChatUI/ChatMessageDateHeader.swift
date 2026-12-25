@@ -52,7 +52,7 @@ extension ChatHistoryDateSeparator {
             beforeCalendarOrDirectJump()
         } else if action == "calendar" {
             let chatLocation = interaction.chatLocation
-            if ChatNavigationHooks.shared.showCalendar(interaction, Date(timeIntervalSince1970: TimeInterval(timestamp)), beforeCalendarOrDirectJump, { [weak interaction] date in
+            if interaction.showCalendar(at: Date(timeIntervalSince1970: TimeInterval(timestamp)), before: beforeCalendarOrDirectJump, select: { [weak interaction] date in
                 guard let interaction, interaction.chatLocation == chatLocation else { return }
                 interaction.jumpToDate(date)
             }) {

@@ -50,7 +50,7 @@
   "packages/ChatInputPanel:tests": 654,
   "packages/ChatListUI:sources": 20659,
   "packages/ChatListUI:tests": 4016,
-  "packages/ChatMessageContent:sources": 6735,
+  "packages/ChatMessageContent:sources": 6668,
   "packages/ChatMessageContent:tests": 1223,
   "packages/ChatModeTypes:sources": 8283,
   "packages/ChatModeTypes:tests": 1635,

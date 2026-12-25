@@ -336,7 +336,7 @@ final class ChatSearchController {
 
     private func showCalendar() {
         let interaction = parentInteractions
-        _ = ChatNavigationHooks.shared.showCalendar(interaction, Date(), {}, interactions.calendarAction)
+        _ = interaction.showCalendar(at: Date(), select: interactions.calendarAction)
     }
 
     private func closeCalendarPopover() {
