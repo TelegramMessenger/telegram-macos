@@ -1,10 +1,8 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 import LoomCore
+import LoomUI
+import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -46,20 +44,13 @@ final class TableBlockBoxTests: AppKitTestCase {
 
         let vh = makeCanvas([.table(table2x2(isHeader: true))], width: 320, height: 400)
         let ht = vh.boxes.first as! TableBlockBox
-        func font(_ r: Int, _ c: Int) -> LoomFont { LoomFont.stored((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))! }
-        #if os(macOS)
-        func align(_ r: Int, _ c: Int) -> NSTextAlignment { ((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment ?? .natural }
-        #endif
+        func font(_ r: Int, _ c: Int) -> LoomFont { LoomFont.attribute((ht.cells[r][c].boxes[0] as! BlockBox).layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))! }
+        func align(_ r: Int, _ c: Int) -> PlatformTextAlignment? { shownParagraph(of: ht.cells[r][c].boxes[0] as! BlockBox)?.alignment }
         XCTAssertTrue(font(0, 0).isBold)
         XCTAssertTrue(font(0, 1).isBold)
         XCTAssertFalse(font(1, 0).isBold)
         XCTAssertFalse(font(1, 1).isBold)
-        #if os(macOS)
         XCTAssertEqual(align(1, 1), .center); XCTAssertEqual(align(1, 0), .left)
-        #else
-        XCTAssertEqual((ht.cells[1][1].boxes[0] as! BlockBox).displayParagraphAttributes.alignment, .center)
-        XCTAssertEqual((ht.cells[1][0].boxes[0] as! BlockBox).displayParagraphAttributes.alignment, .left)
-        #endif
         guard case .table(let hout) = vh.currentBlocks()[0],
               case .paragraph(let hp) = hout.rows[0].cells[0].blocks[0],
               case .paragraph(let bp) = hout.rows[1].cells[1].blocks[0] else { return XCTFail() }
@@ -80,18 +71,12 @@ final class TableBlockBoxTests: AppKitTestCase {
         ])
         let quote = BlockQuote(id: BlockID.generate(), children: [para("qb", "Quoted body text")], collapsed: false)
         let v = DocumentCanvasSession()
-        #if os(macOS)
-        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(CALayer()) }
-        #endif
+        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
         v.setBlocks([para("lead", "Lead"), .table(table), .blockQuote(quote)], width: 320)
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
 
         let t = try XCTUnwrap(v.boxes[1] as? TableBlockBox), bq = try XCTUnwrap(v.boxes[2] as? BlockQuoteBox)
-        #if os(macOS)
         XCTAssertTrue(v.documentHasSpoilers); XCTAssertEqual(v.emojiLayers.count, 1)
-        #else
-        XCTAssertTrue(v.documentHasSpoilers)
-        #endif
         let t0 = t.nodeStart, q0 = bq.nodeStart, c0 = t.cellTextStart(row: 1, column: 0), qc0 = bq.children.boxes[0].nodeStart
 
         v.setCaret(global: 5)
@@ -100,9 +85,7 @@ final class TableBlockBoxTests: AppKitTestCase {
         XCTAssertEqual(t.nodeStart, t0 + 5); XCTAssertEqual(bq.nodeStart, q0 + 5)
         XCTAssertEqual(t.cellTextStart(row: 1, column: 0), c0.map { $0 + 5 })
         XCTAssertEqual(bq.children.boxes[0].nodeStart, qc0 + 5)
-        #if os(macOS)
         XCTAssertEqual(v.emojiLayers.count, 1)
-        #endif
 
         let h0 = t.height, s0 = t.nodeSize
         v.setCaret(global: try XCTUnwrap(t.cellTextStart(row: 1, column: 0)))

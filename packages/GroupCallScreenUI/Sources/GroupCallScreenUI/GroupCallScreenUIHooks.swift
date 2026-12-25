@@ -14,20 +14,12 @@ import LoomUI
 import TelegramUtils
 import TgVoipWebrtc
 
-public extension AppAction where Input == (LoomNavigationHost, PeerId), Output == Void {
-    static var groupCallPushPeerInfo: Self { .init("groupCall.pushPeerInfo") }
-}
-
 public extension AppAction where Input == Void, Output == Bool {
     static var groupCallIsExternalChatOpen: Self { .init("groupCall.isExternalChatOpen") }
 }
 
 public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, PlatformWindow?, StickerFrameSource), Output == Void {
     static var groupCallShowReactionsWindow: Self { .init("groupCall.showReactionsWindow") }
-}
-
-public extension AppAction where Input == (String, [MessageTextEntity], Int), Output == Any? {
-    static var groupCallMessageLink: Self { .init("groupCall.messageLink") }
 }
 
 public protocol GroupCallRichInput: AnyObject {

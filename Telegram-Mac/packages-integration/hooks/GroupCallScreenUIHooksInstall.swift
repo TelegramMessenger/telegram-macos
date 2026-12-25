@@ -3,7 +3,6 @@ import CallsUI
 import GroupCallScreenUI
 import OnDeviceSpeech
 import TelegramMedia
-import TelegramTheme
 import FeatureScreensUI
 import SceneEffects
 

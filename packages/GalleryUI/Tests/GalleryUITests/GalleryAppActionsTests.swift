@@ -16,13 +16,9 @@ final class GalleryAppActionsTests: XCTestCase {
             XCTAssertTrue(AppActions.isRegistered(action))
             AppActions.unregister(action)
         }
-        check(AppAction<(String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void), Void>.galleryOpenAdUrl, "gallery.openAdUrl", returning: ())
-        check(AppAction<(PeerId, Bool, MessageId?, ChatInitialAction?), Void>.galleryOpenInfo, "gallery.openInfo", returning: ())
-        check(AppAction<(Message, [Message]?, PlatformWindow, AnalyticsContext), Void>.galleryShowShare, "gallery.showShare", returning: ())
         check(AppAction<Message, Bool>.galleryCanSendHere, "gallery.canSendHere", returning: false)
         check(AppAction<String, Void>.gallerySendHere, "gallery.sendHere", returning: ())
         check(AppAction<Void, Void>.galleryOpenDownloadSearch, "gallery.openDownloadSearch", returning: ())
-        check(AppAction<(String, (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, (Bool) -> Void), Void>.galleryOpenRecognizedLink, "gallery.openRecognizedLink", returning: ())
         check(AppAction<Message, ((String) -> Void)?>.galleryStickerSender, "gallery.stickerSender", returning: nil)
     }
 }

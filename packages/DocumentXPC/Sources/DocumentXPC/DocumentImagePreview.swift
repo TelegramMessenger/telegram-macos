@@ -14,6 +14,6 @@ extension DocumentImagePreview {
 
     public func makeImage() -> PlatformImage? {
         guard isValid else { return nil }
-        return PlatformImage(data: data, layout: PlatformPixelLayout(width: width, height: height, bytesPerRow: width * 4, format: .rgba8, colorSpace: .deviceRGB), scale: size.width > 0 ? CGFloat(width) / size.width : 1)
+        return PlatformImage(data: data, layout: PlatformPixelLayout(width: width, height: height, bytesPerRow: width * 4, format: .rgba8, colorSpace: DocumentLimits.previewColorSpace), scale: size.width > 0 ? CGFloat(width) / size.width : 1)
     }
 }

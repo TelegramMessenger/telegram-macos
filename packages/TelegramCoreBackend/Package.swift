@@ -118,5 +118,8 @@ if portableOnly {
             .product(name: "EncryptionProvider", package: "TelegramEngine"),
             .product(name: "LoomUI", package: "Loom"),
         ] + securityKeys + portableDependencies),
+        .testTarget(name: "TelegramScreenBackendTests", dependencies: ["TelegramScreenBackend"] + screenDependencies
+            + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+            + ["InAppSettings", "Strings", "ThemeSettings"].map { .product(name: $0, package: $0) }),
     ]
 }

@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import Dispatch
 import InAppSettings
@@ -79,7 +80,7 @@ public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, 
         guard deferred.takeIfCurrent(onInvalidated: cancelled) else { return }
         if let balance = balance(), balance.balance.value < total {
             cancelled()
-            AppActions.perform(.featureShowStarsPurchase, context, (context.window, .stars, nil, Int64(total), analyticsContext))
+            context.showStars(.buy(amount: Int64(total)), analyticsContext: analyticsContext)
             return
         }
         if result == .thrid, !interaction.presentation.alwaysPaidMessage {

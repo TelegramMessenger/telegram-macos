@@ -1,25 +1,69 @@
 import Colors
 import AppKit
+import LoomAppKit
+import LoomCore
+import LoomUI
 import PlatformFormulaMac
+import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
 import SwiftMath
 import XCTest
 
-@available(macOS 12, *)
-class AppKitTestCase: XCTestCase {
-    private static let boot: Void = {
-        _ = NSApplication.shared
-        NSApp.setActivationPolicy(.accessory)
-        RichTextFormulaRenderer.render = { latex, fontSize, color in
-            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text, fonts: MacFormulaFonts.shared) else {
-                return nil
-            }
-            return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color.nsColor), size: rendered.size, descent: rendered.descent)
-        }
-    }()
-    override func setUp() { super.setUp(); _ = AppKitTestCase.boot }
+typealias TestHostView = NSView
+typealias TestWindow = NSWindow
+typealias TestScrollView = NSScrollView
+typealias TestEvent = NSEvent
 
+private let preparedPlatform: Void = {
+    _ = NSApplication.shared
+    NSApp.setActivationPolicy(.accessory)
+    RichTextFormulaRenderer.render = { latex, fontSize, color in
+        guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text, fonts: MacFormulaFonts.shared) else {
+            return nil
+        }
+        return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color.nsColor), size: rendered.size, descent: rendered.descent)
+    }
+}()
+
+func prepareTestPlatform() { _ = preparedPlatform }
+
+func makeTestWindow() -> NSWindow {
+    NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
+}
+
+func moveContent(of window: NSWindow, by offset: CGPoint) { window.contentView?.setBoundsOrigin(offset) }
+
+func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint = .zero, clicks: Int = 1, in window: NSWindow?) -> NSEvent {
+    let types: [PlatformEventKind: NSEvent.EventType] = [.mouseDown: .leftMouseDown, .mouseDragged: .leftMouseDragged, .mouseUp: .leftMouseUp, .rightMouseDown: .rightMouseDown]
+    return NSEvent.mouseEvent(with: types[kind]!, location: point, modifierFlags: [], timestamp: 0, windowNumber: window?.windowNumber ?? 0,
+                              context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+}
+
+func keyEvent(_ characters: String, code: UInt16, shift: Bool = false, in window: NSWindow?) -> NSEvent {
+    NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                     windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                     isARepeat: false, keyCode: code)!
+}
+
+@available(macOS 12, *)
+func sendKey(_ event: NSEvent, to canvas: DocumentCanvasSession) { canvas.view.keyDown(with: event) }
+
+func inEveryAppearance(_ body: () -> Void) throws {
+    for name in [NSAppearance.Name.aqua, .darkAqua] { try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance(body) }
+}
+
+func georgia(size: CGFloat) -> LoomFont? { LoomFont.named("Georgia", size: size) }
+
+final class CountingLayer: SimpleLayer {
+    var placements = 0
+    var visibilityWrites = 0
+    override var frame: CGRect { didSet { placements += 1 } }
+    override var isHidden: Bool { didSet { visibilityWrites += 1 } }
+}
+
+@available(macOS 12, *)
+extension AppKitTestCase {
     func snapshot(_ session: DocumentCanvasSession) -> NSBitmapImageRep { snapshot(session.view) }
 
     func snapshot(_ view: NSView) -> NSBitmapImageRep {
@@ -27,40 +71,6 @@ class AppKitTestCase: XCTestCase {
         let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
-    }
-
-    func image(of size: CGSize, fill: NSColor = .systemTeal) -> NSImage {
-        let img = NSImage(size: size)
-        img.lockFocus()
-        fill.setFill()
-        NSRect(origin: .zero, size: size).fill()
-        img.unlockFocus()
-        return img
-    }
-
-    func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
-        host(blocks: blocks.map { .paragraph($0) })
-    }
-
-    func host(blocks: [Block]) -> (DocumentCanvasSession, NSWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks(blocks, width: 400)
-        let win = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
-        return (v, win)
-    }
-
-    @discardableResult
-    func hostInWindow(_ session: DocumentCanvasSession) -> NSWindow { hostInWindow(session.view) }
-
-    @discardableResult
-    func hostInWindow(_ view: NSView) -> NSWindow {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800),
-                         styleMask: [.borderless], backing: .buffered, defer: false)
-        w.contentView?.addSubview(view)
-        view.frame = w.contentView!.bounds
-        w.makeFirstResponder(view)
-        return w
     }
 }
 
@@ -76,36 +86,4 @@ extension NSBitmapImageRep {
             }
         }
     }
-}
-
-@available(macOS 12, *)
-extension DocumentCanvasSession {
-    func box(containingGlobal pos: Int) -> (box: CanvasBlock, local: Int)? {
-        for box in boxes where pos >= box.textStart && pos <= box.textStart + box.textLength {
-            return (box, pos - box.textStart)
-        }
-        return nil
-    }
-
-    func setParagraphs(_ paragraphs: [ParagraphBlock], width: CGFloat) {
-        setBlocks(paragraphs.map { .paragraph($0) }, width: width)
-    }
-
-    func currentParagraphs() -> [ParagraphBlock] {
-        boxes.compactMap { ($0 as? BlockBox)?.currentParagraph() }
-    }
-
-    func mediaBoxesInSelection<T: CanvasBlock>(of type: T.Type) -> [T] {
-        guard selFrom != selTo else { return [] }
-        return boxes.compactMap { box in
-            guard let media = box as? T, selFrom <= media.nodeStart, media.nodeStart < selTo else { return nil }
-            return media
-        }
-    }
-}
-
-extension PlatformColor {
-    static let purple = PlatformColor(NSColor.purple)
-    static let red = PlatformColor(NSColor.red)
-    static let blue = PlatformColor(NSColor.blue)
 }

@@ -491,7 +491,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(icon.size, CGSize(width: 2, height: 1))
         XCTAssertEqual([icon.width, icon.height], [2, 1])
         XCTAssertEqual(icon.data, Data(pixels))
-        XCTAssertNotNil(icon.makeImage())
+        XCTAssertEqual(icon.makeImage()?.pixels(width: 2, height: 1, colorSpace: .sRGB)?.premultipliedRGBA, Data(pixels))
         XCTAssertEqual(running(.documentFast).count, 1)
     }
 
@@ -517,6 +517,76 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(larger.data, Data([255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 255, 255]))
         icon[38 + 40 + 3] = 128
         XCTAssertEqual(try sized(2).data, Data(count: 8) + Data([0, 128, 0, 128, 0, 0, 0, 0]))
+    }
+
+    private func extendedBitmap(_ header: UInt8, compression: UInt8 = 3) -> Data {
+        var bitmap = Data([header, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 1, 0, 32, 0, compression]) + Data(count: 23)
+        bitmap += Data([0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 255, 66, 71, 82, 115])
+        bitmap += Data(count: Int(header) - bitmap.count)
+        bitmap += Data([0, 255, 0, 128, 255, 0, 0, 255, 0, 0, 255, 255, 255, 255, 255, 0])
+        return bitmap + Data([128, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    private func iconFile(_ frames: Data...) -> Data {
+        var file = Data([0, 0, 1, 0, UInt8(frames.count), 0])
+        var offset = 6 + frames.count * 16
+        for frame in frames {
+            file += Data([2, 2, 0, 0, 1, 0, 32, 0, UInt8(frame.count), 0, 0, 0, UInt8(offset), 0, 0, 0])
+            offset += frame.count
+        }
+        for frame in frames { file += frame }
+        return file
+    }
+
+    func testExtendedIconAlphaAndMask() throws {
+        let helper = service()
+        func pixels(_ bitmap: Data) throws -> Data {
+            let reply = try outcome(helper, iconRequest(iconFile(bitmap))).get()
+            return try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply)).data
+        }
+        let expected = Data([255, 0, 0, 255, 0, 0, 0, 0, 0, 128, 0, 128, 0, 0, 255, 255])
+        var v4 = extendedBitmap(108, compression: 0), v5 = extendedBitmap(124)
+        XCTAssertEqual(try pixels(v4), expected)
+        XCTAssertEqual(try pixels(v5.dropLast(8)), expected)
+        v4[55] = 0
+        v5[55] = 0
+        XCTAssertEqual(try pixels(v4), expected)
+        let masked = Data([255, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255])
+        XCTAssertEqual(try pixels(v5), masked)
+        for offset in [3, 7, 11] { v4[108 + offset] = 0 }
+        XCTAssertEqual(try pixels(v4), masked)
+        v4[55] = 255
+        XCTAssertEqual(try pixels(v4), Data(count: 16))
+    }
+
+    func testExtendedIconSelectionAndRecovery() throws {
+        let helper = service(.document)
+        let size = CGSize(width: 20, height: 20)
+        func first(_ icon: Data) throws -> Data {
+            let reply = try outcome(helper, iconRequest(icon, kind: .sizedImage, size: size)).get()
+            let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+            XCTAssertEqual(preview.size, size)
+            return preview.data.prefix(4)
+        }
+        let v5 = extendedBitmap(124)
+        let old = Data([40]) + v5[1 ..< 16] + Data(count: 24) + Data(repeating: 255, count: 24)
+        let red = Data([255, 0, 0, 255]), white = Data(repeating: 255, count: 4)
+        XCTAssertEqual(try first(iconFile(v5, old)), red)
+        let before = running(.document)
+        XCTAssertEqual(before.count, 1)
+        XCTAssertEqual(try first(iconFile(old, v5)), white)
+        var invalid: [Data] = [v5.prefix(108), v5.dropLast(), v5.dropLast(9)]
+        for offset in [0, 4, 8, 12, 14, 16, 32, 40, 55, 56, 112, 116, 120] {
+            var bad = v5
+            bad[offset] ^= 1
+            invalid.append(bad)
+        }
+        for bad in invalid {
+            XCTAssertEqual(try outcome(helper, iconRequest(iconFile(bad))), .failure(.rejected(.malformedInput)))
+            XCTAssertEqual(try first(iconFile(bad, old)), white)
+        }
+        XCTAssertEqual(try first(iconFile(v5)), red)
+        XCTAssertEqual(running(.document), before)
     }
 
     func testPaletteIconRowsArePaddedAndIndicesMustExist() throws {
@@ -693,6 +763,23 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual([page.raster.width, page.raster.height, page.pageCount], [80, 40, 1])
             XCTAssertEqual(try colors(page.raster, points.map { ($0.x * 2, $0.y * 2) }), expected)
             XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testAnSVGDiagramHasItsArrowsAndItsTextFromBothPrograms() throws {
+        let data = svg("""
+        <marker id="m" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0 0h4v2h-4z" fill="lime"/></marker>
+        <path d="M5 5h30" stroke="blue" stroke-width="2" marker-end="url(#m)"/><text x="20" y="18" font-size="10" text-anchor="middle" fill="red">&#x2588;</text>
+        """)
+        #if os(Windows)
+        let fonts = ["C:\\Windows\\Fonts\\arial.ttf"]
+        #else
+        let fonts = ["liberation/LiberationSans-Regular", "dejavu/DejaVuSans"].map { "/usr/share/fonts/truetype/\($0).ttf" }
+        #endif
+        let letter: [UInt8] = fonts.contains(where: FileManager.default.fileExists) ? [255, 0, 0, 255] : [0, 0, 0, 0]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let page = try XCTUnwrap(answer { self.client(self.service(helper)).renderPDFNatural(data: data, includeText: false, completion: $0) } as DocumentPDFPage?)
+            XCTAssertEqual(try colors(page.raster, [(20, 10), (64, 4), (76, 4), (64, 14), (40, 30), (10, 30)]), [[0, 0, 255, 255], [0, 255, 0, 255], [0, 255, 0, 255], [0, 0, 0, 0], letter, [0, 0, 0, 0]], helper.name)
         }
     }
 

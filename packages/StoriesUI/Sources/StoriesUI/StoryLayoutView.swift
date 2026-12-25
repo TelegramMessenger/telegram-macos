@@ -6,7 +6,6 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import MediaPlayerCore
-import TelegramMediaPlayer
 import InAppSettings
 import TelegramCallsCore
 import TelegramContext

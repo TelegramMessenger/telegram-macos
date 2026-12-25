@@ -42,23 +42,41 @@ public struct LinuxOutputDevice: Equatable {
     }
 }
 
-private final class LinuxWatchPhase: @unchecked Sendable {
+private final class LinuxWatch: @unchecked Sendable {
+    private let native: LinuxNativeSound
+    let changed: () -> Void
     private let lock = NSLock()
-    private var live = false
+    private var id: UInt32?
     private var cancelled = false
 
-    func connected(_ isLive: Bool) -> Bool {
-        lock.withLock {
-            live = isLive
-            return cancelled
+    init(native: LinuxNativeSound, changed: @escaping () -> Void) {
+        (self.native, self.changed) = (native, changed)
+    }
+
+    func connect() {
+        DispatchQueue.global().async { [self] in
+            let new = LinuxAudio.register(watcher: changed)
+            guard native.watch(new, LinuxAudio.changed) == LinuxNativeSound.live else { return LinuxAudio.unregister(new) }
+            end(lock.withLock {
+                guard !cancelled else { return new }
+                defer { id = new }
+                return id
+            })
         }
     }
 
-    func cancel() -> Bool {
-        lock.withLock {
+    func cancel() {
+        end(lock.withLock {
             cancelled = true
-            return live
-        }
+            defer { id = nil }
+            return id
+        })
+    }
+
+    private func end(_ id: UInt32?) {
+        guard let id else { return }
+        native.unwatch(id)
+        LinuxAudio.unregister(id)
     }
 }
 
@@ -79,10 +97,10 @@ public final class LinuxAudio: PlatformAudio {
         }
     }
 
-    static func register(watcher make: (UInt32) -> () -> Void) -> UInt32 {
+    static func register(watcher: @escaping () -> Void) -> UInt32 {
         registry.withLock {
             last += 1
-            watchers[last] = make(last)
+            watchers[last] = watcher
             return last
         }
     }
@@ -96,7 +114,7 @@ public final class LinuxAudio: PlatformAudio {
 
     let native: LinuxNativeSound
     private let lock = NSLock()
-    private var listeners: [UInt32: () -> Void] = [:]
+    private var watches: [ObjectIdentifier: LinuxWatch] = [:]
 
     public init(native: LinuxNativeSound) {
         self.native = native
@@ -112,27 +130,17 @@ public final class LinuxAudio: PlatformAudio {
         return LinuxPCMOutput(audio: self, format: format, speed: speed, gain: gain, source: source)
     }
 
-    public func makeOutputClock() -> PlatformMediaClock { HeadlessMediaClock() }
+    public func makeOutputClock() -> PlatformMediaClock { PortableMediaClock() }
 
-    public func makeHostClock() -> PlatformMediaClock { HeadlessMediaClock() }
+    public func makeHostClock() -> PlatformMediaClock { PortableMediaClock() }
 
     public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
-        let id = Self.register { id in { [weak self] in self?.announce(id) } }
-        lock.withLock { listeners[id] = changed }
-        let phase = LinuxWatchPhase()
-        DispatchQueue.global().async { [weak self, native] in
-            let isLive = native.watch(id, Self.changed) == LinuxNativeSound.live
-            let wasCancelled = phase.connected(isLive)
-            if isLive, wasCancelled { native.unwatch(id) }
-            if !isLive || wasCancelled {
-                Self.unregister(id)
-                self?.lock.withLock { self?.listeners[id] = nil }
-            }
-        }
-        return PlatformBlockObservation { [weak self, native] in
-            if phase.cancel() { native.unwatch(id) }
-            Self.unregister(id)
-            self?.lock.withLock { self?.listeners[id] = nil }
+        let watch = LinuxWatch(native: native, changed: changed)
+        lock.withLock { watches[ObjectIdentifier(watch)] = watch }
+        watch.connect()
+        return PlatformBlockObservation { [weak self] in
+            watch.cancel()
+            self?.lock.withLock { self?.watches[ObjectIdentifier(watch)] = nil }
         }
     }
 
@@ -147,9 +155,12 @@ public final class LinuxAudio: PlatformAudio {
         }
     }
 
-    func announce(_ id: UInt32? = nil) {
-        let handlers = lock.withLock { id.map { listeners[$0].map { [$0] } ?? [] } ?? Array(listeners.values) }
-        handlers.forEach { $0() }
+    func announce() {
+        lock.withLock { Array(watches.values) }.forEach { $0.changed() }
+    }
+
+    func renewWatches() {
+        lock.withLock { Array(watches.values) }.forEach { $0.connect() }
     }
 }
 
@@ -212,7 +223,9 @@ final class LinuxPCMOutput: PlatformPCMOutput {
         lock.withLock { running = !closed }
         pump()
         native.run(id, true)
-        return isRunning
+        guard isRunning else { return false }
+        if !isOpened { audio.renewWatches() }
+        return true
     }
 
     func stop() {

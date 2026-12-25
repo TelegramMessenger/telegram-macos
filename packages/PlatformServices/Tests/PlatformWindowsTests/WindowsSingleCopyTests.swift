@@ -169,7 +169,7 @@ final class WindowsSingleCopyTests: XCTestCase {
         let folder = try folder("a"), inbox = Inbox()
         let receiver = try XCTUnwrap(WindowsLinkReceiver(folder: folder) { inbox.add($0) })
         defer { receiver.stop() }
-        let silent = try (0 ..< 3).map { try start(["silent", folder, "silent\($0)"]) }
+        let silent = try (0 ..< 3).map { try self.start(["silent", folder, "silent\($0)"]) }
         defer { silent.forEach { $0.terminate() } }
         for index in 0 ..< 3 { XCTAssertTrue(wait(for: folder + "/silent\(index)")) }
         let began = Date()

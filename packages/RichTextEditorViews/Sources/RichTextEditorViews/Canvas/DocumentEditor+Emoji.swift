@@ -24,7 +24,7 @@ extension DocumentEditor {
             guard let (region, local) = prepareInlineInsertion() else { return }
             if Self.regionIsCode(region.ref) { return }
             var attrs = typingAttributeDict(region: region, atLocal: local)
-            let font = LoomFont.stored(attrs[.font]) ?? LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
+            let font = LoomFont.attribute(attrs[.font]) ?? LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
             attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
                                                      renderBoost: mapper.emojiRenderBoost(forFont: font)).attribute
             replaceInlineAtom(in: region, from: local, to: local, attributes: attrs)

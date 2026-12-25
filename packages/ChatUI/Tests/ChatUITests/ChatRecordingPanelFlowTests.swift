@@ -249,7 +249,7 @@ extension ChatHistoryMediaModeTests {
         context.playbackWindow = window
         let chat = ChatControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 420), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
         window.contentView = chat.view
-        chat.updateLayout(transition: .immediate)
+        chat.updateLayout()
         let field = chat.inputView.textFieldContainer
         chat.setActionChips([.init(id: "sum", title: "Summarize", icon: "", style: .suggested, tap: { _ in })])
         let chips = try XCTUnwrap(chat.view.element(id: try XCTUnwrap(chat.actionChipsLoom).screen.prefix + "chips.root"))

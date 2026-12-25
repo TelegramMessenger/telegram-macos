@@ -17,7 +17,7 @@ final class LoomCallDevicesTests: XCTestCase {
                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
         addTeardownBlock {
             let opened = XCTestExpectation(description: "Account manager opened")
-            let request = manager.transaction { _ in () }.start(completed: { opened.fulfill() })
+            let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
             XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 10), .completed)
             request.dispose()
             try? FileManager.default.removeItem(at: folder)

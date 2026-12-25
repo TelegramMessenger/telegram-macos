@@ -137,7 +137,7 @@ extension ChatListLoomRows {
                 }
                 let box = NSMakeSize(size.width - inset, size.height - inset)
                 let type = EmptyAvatartType.icon(colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
-                DispatchQueue.main.async { update(renderEmptyPhoto(size, type: type, bubble: false), false) }
+                DispatchQueue.main.async { update(emptyAvatarImage(size, type: type, bubble: false), false) }
                 return LoomImageRequest(cancel: {})
             }
             guard name.hasPrefix(RowImages.avatarName) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
@@ -245,7 +245,7 @@ extension ChatListLoomRows {
 }
 
 extension ChatListRowItem {
-    public static func namedImages(icons: TelegramIconsTheme, upright: @escaping (LoomPixelImage) -> LoomPixelImage?) -> [String: () -> LoomPixelImage?] {
+    public static func namedImages(icons: TelegramIconsTheme) -> [String: () -> LoomPixelImage?] {
         let keys: [(String, TelegramIconsTheme.Key, Bool)] = [
             ("ScrollUp", .chatScrollDown, false), ("ScrollUpActive", .chatScrollDownActive, false),
             ("OpenApps", .chatlist_apps, true), ("PinnedActive", .pinnedImageSelected, true),
@@ -276,7 +276,7 @@ extension ChatListRowItem {
             "icon.chatListCommunityDropdown": { ChatListLoomRows.communityDropdownImage(palette: theme.colors) },
         ]
         for (name, key, flip) in keys {
-            images["icon.chatList" + name] = { flip ? upright(icons[key]) : icons[key] }
+            images["icon.chatList" + name] = { flip ? TelegramLoomImages.flipped(icons[key]) : icons[key] }
         }
         return images
     }

@@ -1,5 +1,8 @@
 import FoundationUtils
+import InputDataUI
 import LoomCore
+import LoomUI
+import PlatformServices
 import TelegramUtils
 import XCTest
 @testable import TelegramStart
@@ -31,5 +34,18 @@ final class StartLibrariesTests: XCTestCase {
         XCTAssertFalse(text("app.formatDistance", 1500).isEmpty)
         XCTAssertEqual(libraries.callPure("app.urlDetect", ["https://telegram.org/faq"]), "https://telegram.org/faq")
         XCTAssertEqual(libraries.callPure("app.urlDetect", ["see telegram.org"]), .null)
+    }
+
+    func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
+        StartTheme.install { .standart }
+        let environment = LoomUIEnvironment { [libraries] in
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = libraries
+            return context
+        }
+        let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal).screen
+        _ = form.view
+        XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
+        XCTAssertEqual(form.loomView?.runtime.value(of: "systemName")?.asString, Platform.current.application.deviceModelName)
     }
 }

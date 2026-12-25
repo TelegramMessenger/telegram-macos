@@ -80,6 +80,10 @@ enum L {
         static var aiAgents: String { Localization.translate(key: "ShareAITargets.AIAgents", hash: 0x794d13d84526dfd7) }
     }
 
+    enum story {
+        static var repostToMy: String { Localization.translate(key: "Story.RepostToMy", hash: 0x048b001091267251) }
+    }
+
     enum unscoped {
         static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
     }

@@ -607,8 +607,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return paid.extendedMedia.indices.map { index in
             let parameters = ChatMediaGalleryParameters(showMedia: { [weak self] message in
                 guard let self else { return }
-                showGalleryMedia(context: context, medias: medias, parent: message, firstIndex: index, firstStableId: ChatHistoryEntryId.mediaId(index, message),
-                                 self.chatHistory, self.paidParameters[index])
+                context.openGallery(.media(medias, index: index, parent: message), from: self.chatHistory, interactions: self.paidParameters[index])
             }, showMessage: { [weak interaction] message in
                 interaction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
             }, isWebpage: false, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
@@ -708,10 +707,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         }
         let location = chatInteraction.chatLocation
         let threadPeerId = messages.count == 1 ? location.peerId : location.threadMsgId?.peerId
-        let type: ChatGalleryAppearType = chatInteraction.mode.isThreadMode && threadPeerId == message.id.peerId ? .messages(messages) : message.containsSecretMedia ? .secret : .history
-        showChatGallery(context: context, message: message, chatHistory, cellParameters[index], type: type,
-                        chatMode: chatInteraction.mode, chatLocation: location, contextHolder: chatInteraction.contextHolder(),
-                        cachedPeerData: chatInteraction.presentation.cachedData, analyticsContext: chatInteraction.captureAnalyticsContext())
+        let type: GalleryAppearType = chatInteraction.mode.isThreadMode && threadPeerId == message.id.peerId ? .messages(messages) : message.containsSecretMedia ? .secret : .history
+        chatInteraction.openGallery(message, type: type, from: chatHistory, interactions: cellParameters[index])
     }
 
     func toggleSelect() {

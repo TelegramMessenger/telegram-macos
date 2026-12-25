@@ -7,7 +7,6 @@ import Postbox
 import TelegramCore
 import TelegramCoreBackend
 import SwiftSignalKit
-import AppAnalytics
 import FeatureScreensUI
 import TelegramMedia
 import AvatarEditorUI
@@ -25,7 +24,6 @@ import InputDataUI
 import LockdownMode
 import PeerInfoUI
 import PeerMediaUI
-import PremiumUI
 import PreviewSenderUI
 import PeerModerationUI
 import StarsUI
@@ -266,15 +264,6 @@ func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current:
     } else { selectGroupCallJoiner(context: context, peerId: peerId, completion: join, waiting: peerInfoActionWait(link: true)) }
 }
 
-private func premiumLogEventsSource(_ source: PeerInfoPremiumSource) -> PremiumLogEventsSource {
-    switch source {
-    case .settings: return .settings
-    case .noforwards: return .noforwards
-    case let .profile(peerId): return .profile(peerId)
-    case .recommendedChannels: return .recommended_channels
-    }
-}
-
 private func installPeerInfoChannelAppActions() {
     AppActions.register(.peerInfoMakeInviteLinksManager) { context, peerId in
         guard let store = (context as? AccountContext)?.loomAppData.inviteLinkStore(peerId, adminId: nil) else { return nil }
@@ -395,7 +384,6 @@ func installPeerInfoUIHooks() {
         let request = addBotAsMember(context: context, peer: bot, to: group)
         _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
     }
-    hooks.showPhotosGallery = { showPhotosGallery(context: $0, peerId: $1, firstStableId: $2, $3, nil) }
     hooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
     hooks.toggleWebAppLocationPermission = { context, peerId in
         _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
@@ -404,7 +392,6 @@ func installPeerInfoUIHooks() {
     }
     hooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
     hooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
-    hooks.showPremiumBoarding = { prem(with: LoomScreens.controller("premium.boarding", context: $0, state: ["openFeatures": .bool($2)], native: ["source": premiumLogEventsSource($1), "analytics": $3 as Any]), for: $0.window) }
     hooks.selectReportReason = reportReasonSelector(context:)
     hooks.selectVideoAvatar = { context, path, localize, signal, confirm in
         selectVideoAvatar(context: context, path: path, localize: localize, signal: { signal($0 |> map(peerInfoVideoAvatarState)) }, confirm: confirm)
@@ -412,7 +399,6 @@ func installPeerInfoUIHooks() {
     hooks.showAvatarConstructor = { context, photo, video in
         presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) }) }
     }
-    hooks.showStories = { StoryModalController.ShowStories(context: $0 as! AccountContext, isHidden: false, initialId: $1, singlePeer: true, analyticsContext: $2) }
     hooks.isChatControllerForPeer = { controller, peerId, requireNoThread in
         guard let chat = ChatController.binding(controller) else { return false }
         return requireNoThread ? (chat.chatLocation.peerId == peerId && chat.chatLocation.threadId == nil) : chat.chatInteraction.peerId == peerId

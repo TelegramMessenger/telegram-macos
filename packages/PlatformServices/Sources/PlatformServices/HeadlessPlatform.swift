@@ -27,9 +27,11 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let glass: PlatformGlassFactory
     let geocoder: PlatformGeocoder
     let captureProtection: PlatformCaptureProtection
+    let codeSigning: PlatformCodeSigning
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
     var audio: PlatformAudio
+    let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
@@ -48,7 +50,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
-         captureProtection: PlatformCaptureProtection? = nil) {
+         captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -64,6 +66,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.videoEncoder = videoEncoder
         self.speech = speech
         self.audio = audio ?? UnavailableAudio()
+        self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
@@ -71,6 +74,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.sharing = sharing ?? HeadlessFilePanels()
         self.glass = glass ?? HeadlessGlass()
         self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
+        self.codeSigning = codeSigning ?? UnsignedCode()
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
@@ -86,15 +90,12 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
     }
 
-    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers ?? Platform.samplePlayback?.sampleBuffers }
+    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
 
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
-        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) ?? Platform.samplePlayback?.makeSampleSynchronizer(videoDisplay: videoDisplay)
-    }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) }
 
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { (videoSamples as? PlatformServicing)?.sampleVideoLayer(nativeLayer) }
 
-    func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { PortableAACEncoder(configuration: configuration) }
 
     func pasteboard(named name: String) -> PlatformPasteboard {
         lock.withLock {

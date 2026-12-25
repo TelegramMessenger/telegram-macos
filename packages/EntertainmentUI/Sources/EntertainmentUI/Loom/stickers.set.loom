@@ -12,6 +12,7 @@ meta fixedHeight = 300
 meta widthState = "width"
 meta titleState = "header"
 meta analytics = "stickers.set"
+meta host = "EntertainmentUI.StickerSetMedia"
 meta structuralAnimation = 0
 
 import account

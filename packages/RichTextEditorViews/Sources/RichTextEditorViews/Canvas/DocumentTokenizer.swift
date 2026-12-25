@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 @available(macOS 12, *)
 final class DocumentTokenizer {
@@ -33,7 +34,7 @@ final class DocumentTokenizer {
             return canvas.snapToRenderable(pos, forward: fwd)
         }
         let s = r.layout.attributedString.string as NSString
-        let ranges = wordRanges(in: s)
+        let ranges = s.wordRanges(in: NSRange(location: 0, length: s.length))
         if fwd {
             if let end = ranges.map({ $0.location + $0.length }).filter({ $0 > local }).min() {
                 return r.globalStart + end
@@ -55,7 +56,7 @@ final class DocumentTokenizer {
     private func enclosingWord(at pos: Int) -> (Int, Int)? {
         guard let (r, local) = canvas.leafRegion(containingGlobal: pos) else { return nil }
         let s = r.layout.attributedString.string as NSString
-        return wordRanges(in: s).first { local >= $0.location && local <= $0.location + $0.length }
+        return s.wordRanges(in: NSRange(location: 0, length: s.length)).first { local >= $0.location && local <= $0.location + $0.length }
             .map { (r.globalStart + $0.location, r.globalStart + $0.location + $0.length) }
     }
 

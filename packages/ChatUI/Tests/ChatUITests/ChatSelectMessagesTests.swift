@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import Postbox
 import TelegramCore
@@ -15,7 +15,7 @@ final class ChatSelectMessagesTests: XCTestCase {
     }
 
     func testSelectionStateDragRestoreAndSelectTargets() {
-        _ = NSApplication.shared
+        UITestBootstrap.install()
         let state = ChatPresentationInterfaceState(chatLocation: .peer(peerId), chatMode: .history)
         let album = state.withSelectedMessages([id(1), id(2)])
         XCTAssertTrue(album.isSelecting && album.selectionState?.selectedIds == [id(1), id(2)])

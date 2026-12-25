@@ -1,4 +1,4 @@
-#if os(Linux) && DEBUG
+#if os(Linux) && (DEBUG || TEST_SECURITY_KEY_FIXTURES)
 @testable import ContentDigest
 import Foundation
 @testable import PlatformLinux

@@ -18,13 +18,6 @@ public protocol PeerInfoMediaPhotosSearchable: PeerMediaSearchable {
     var onTheTop: Bool { get }
 }
 
-public enum PeerInfoPremiumSource {
-    case settings
-    case noforwards
-    case profile(PeerId)
-    case recommendedChannels
-}
-
 public enum PeerInfoVideoAvatarState {
     case start(thumb: String)
     case progress(Float)
@@ -86,17 +79,14 @@ public struct PeerInfoUIHooks {
     public var makeVoiceChat: (any AccountContextProtocol, PeerId, CachedChannelData.ActiveCall?, PeerId?, @escaping () -> Void) -> Void = { _, _, _, _, _ in }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Signal<Void, NoError> = { _, _, _ in .complete() }
     public var addBotAsMember: (any AccountContextProtocol, Peer, Peer, @escaping (PeerId) -> Void, @escaping (String) -> Void) -> Void = { _, _, _, _, _ in }
-    public var showPhotosGallery: (any AccountContextProtocol, PeerId, AnyHashable, InteractionContentViewProtocol?) -> Void = { _, _, _, _ in }
     public var webAppLocationPermission: (any AccountContextProtocol, PeerId) -> Signal<Bool?, NoError> = { _, _ in .single(nil) }
     public var toggleWebAppLocationPermission: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
     public var makeMediaPhotosPage: () -> (any PeerInfoMediaPhotosSearchable)? = { nil }
 
     public var openForum: (PeerId, Bool, any AccountContextProtocol) -> Void = { _, _, _ in }
-    public var showPremiumBoarding: (any AccountContextProtocol, PeerInfoPremiumSource, Bool, AnalyticsContext?) -> Void = { _, _, _, _ in }
     public var selectReportReason: (any AccountContextProtocol) -> Signal<ReportReasonValue, NoError> = { _ in .complete() }
     public var showAvatarConstructor: (any AccountContextProtocol, @escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void) -> Void = { _, _, _ in }
     public var selectVideoAvatar: (any AccountContextProtocol, String, String, @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void, ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) -> Void = { _, _, _, _, _ in }
-    public var showStories: (any AccountContextProtocol, StoryInitialIndex?, AnalyticsContext?) -> Void = { _, _, _ in }
     public var isChatControllerForPeer: (LoomScreenHost?, PeerId, Bool) -> Bool = { _, _, _ in false }
     public var triggerChatTranslation: (LoomScreenHost?) -> Void = { _ in }
     public var openChatSearch: (LoomScreenHost?) -> Void = { _ in }
@@ -138,6 +128,18 @@ public struct PeerInfoUIHooks {
         assert(Thread.isMainThread, "PeerInfoUIHooks.install must be called on the main thread")
         _shared = hooks
         MediaPlayerAudioFeatureHooks.install { MediaPlayerAudioFeatureTap() }
+        AppActions.register(.featureOpenProfile) { openProfile($0, $1) }
+        AppActions.register(.featureOpenProfileGifts) { openProfileGifts($0, $1) }
+        AppActions.register(.featureForumAction) { performForumAction(context: $0, peerId: $1.0, view: $1.1, action: $1.2) }
+        AppActions.register(.featurePushMyStories) { context, _ in pushPeerMediaLoomMyStories(context: context) }
+    }
+
+    private static func openProfile<Context: AccountContextProtocol>(_ context: Context, _ input: (PeerId, LoomNavigationHost?, Bool, Bool)) {
+        PeerInfoSession<Context>.push(navigation: input.1 ?? context.bindings.rootNavigation(), context: context, peerId: input.0, animated: input.2, shake: input.3)
+    }
+
+    private static func openProfileGifts<Context: AccountContextProtocol>(_ context: Context, _ input: (PeerId, ProfileGiftsContext?)) {
+        PeerInfoSession<Context>.push(navigation: context.bindings.rootNavigation(), context: context, peerId: input.0, mediaMode: .gifts, shake: false, starGiftsProfile: input.1)
     }
 
     public static let placeholder = PeerInfoUIHooks(showInlineAudioPlayer: { _, _ in

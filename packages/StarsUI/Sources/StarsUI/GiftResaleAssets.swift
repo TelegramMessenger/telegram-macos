@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import TelegramCore
 import Postbox
@@ -63,7 +64,7 @@ public final class GiftResaleAssets: LoomBoundLibrary {
 
     public var appearance: Signal<Void, NoError> { appearanceSignal |> map { _ in () } }
     public var format: LoomRecord {
-        ["glass": .bool(System.liquidGlass), "blurEnabled": .bool(System.blurEnabled), "groupingSeparator": .string(walletGroupingSeparator),
+        ["glass": .bool(Platform.current.glass.enabled), "blurEnabled": .bool(Platform.current.glass.blurEnabled), "groupingSeparator": .string(walletGroupingSeparator),
          "decimalSeparator": .string(walletDecimalSeparator), "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970))]
     }
     public var rules: (String, String, Bool, Bool) {
@@ -87,7 +88,7 @@ public final class GiftResaleAssets: LoomBoundLibrary {
 
     public func balance(_ currency: String, _ call: LoomCall) {
         let window = call.window(in: context)
-        if currency == "stars" { showStarsTopup(context: context, source: .account, for: window) }
+        if currency == "stars" { context.showStars(in: window) }
         if currency == "ton" { AppActions.perform(.starsOpenMarketplaceWallet, context, window) }
     }
     public func menu(_ event: String, _ menu: Value, _ call: LoomCall) {

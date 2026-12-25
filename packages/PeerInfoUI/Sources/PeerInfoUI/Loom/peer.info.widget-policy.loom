@@ -14,7 +14,7 @@ func widgetChrome(d) {
     return [
         "available": available, "shown": shown, "title": title, "status": status, "changed": changed,
         "addressStatus": d.address == "" ? nil : status,
-        "showsInfo": available ? d.showsInfo : nil, "duration": toggled ? 0.25 : 0,
+        "showsInfo": available ? d.showsInfo : nil, "animated": toggled,
         "cardInset": shown ? d.cardInset : 0, "cardCornerRadius": shown ? d.cardCornerRadius : 0
     ]
 }

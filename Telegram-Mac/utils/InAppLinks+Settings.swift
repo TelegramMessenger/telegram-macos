@@ -1,3 +1,4 @@
+import FeatureNavigation
 import LoomUI
 import Foundation
 import InputDataUI
@@ -8,7 +9,6 @@ import SettingsUI
 import StarsUI
 import SwiftSignalKit
 import TelegramTheme
-import TelegramContext
 import TelegramCore
 import TelegramLinks
 import TelegramUtils
@@ -148,7 +148,7 @@ extension LinkResolver {
         case .ask_question:
             _ = pending(context.engine.peers.supportPeerId()).start(next: { peerId in
                 guard let peerId else { return }
-                openChatWithLockdown(context, peerId: peerId, navigation: navigation)
+                context.pushChat(peerId, in: navigation)
             })
         case .faq: _ = pending(resolveFaq(context: context)).start()
         case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
@@ -162,8 +162,8 @@ extension LinkResolver {
         case let .business(subSection):
             LoomScreens.open("premium.boarding", context: context, state: ["sourceName": "businessStandalone"],
                 native: ["focus": (subSection == .do_not_hide_ads ? PremiumBoardingEntryTag.toggleAds : nil) as Any], presentation: .push, navigation: navigation)
-        case .stars(nil): present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.account]))
-        case .stars(.top_up): present(LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.buy(suffix: nil, amount: nil)]))
+        case .stars(nil): context.showStars(in: window)
+        case .stars(.top_up): context.showStars(.buy(), in: window)
         case .stars(.stats):
             LoomScreens.open("monetization.stars", context: context, native: ["peerId": context.peerId], presentation: .push, navigation: navigation)
         case .stars(.gift): multigift(context: context, type: .stars)
@@ -172,7 +172,7 @@ extension LinkResolver {
         case .premium: present(LoomScreens.controller("premium.boarding", context: context) as? ModalPresentable)
         case .language: return page("settings.language")
         case let .translation(subSection): return page("settings.language", focus: subSection == .do_not_translate ? "doNotTranslate" : "")
-        case .ton: present(LoomScreens.modal("stars.list", context: context, native: ["currency": CurrencyAmount.Currency.ton, "source": Star_ListScreenSource.account]))
+        case .ton: context.showStars(currency: .ton, in: window)
         case .data(nil): return page("settings.data_storage")
         case .data(.auto_download): return page("settings.data_storage", focus: "reset")
         case .data(.storage): return page("storage.usage")

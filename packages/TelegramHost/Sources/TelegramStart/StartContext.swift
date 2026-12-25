@@ -1,7 +1,7 @@
+import AppWiring
 import BuildConfig
 import InputDataUI
 import LoomCore
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
@@ -10,6 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
+import TelegramScreenBackend
 import TelegramUtils
 
 final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
@@ -17,7 +18,8 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
     let hasActiveCall = false
     private let lock: PlatformFileLock
     private let listener: AnyObject?
-    var callStatusBarMenuItems: (() -> [ContextMenuItem])?
+    var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.tray.refresh() } } }
+    private lazy var tray = StartTray(self)
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, key: AppEncryptionParameters, lock: PlatformFileLock, listener: AnyObject?) {
         (appEncryptionValue, self.lock, self.listener) = (key, lock, listener)
@@ -26,31 +28,32 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
 
     func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }
-    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
-    override func baseSettingsChanged() { applyEffects() }
+    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { tray.refreshTooltip() }
+    override func baseSettingsChanged() {
+        applyEffects()
+        tray.show(baseSettings.statusBar)
+    }
     override func batteryChanged() { applyEffects() }
 
     private func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
 }
 
-extension PeerChannelMemberCategoriesContextsManager: @retroactive LoomMemberRequests {}
-
-final class StartContext: AccountContextCore<StartShared>, AccountContextProtocol, LoomBackendContext, LoomUIContextProviding {
+final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBackendContext, LoomUIContextProviding {
     let loomUI: LoomUIEnvironment
     let debug = false
     var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
-    private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
-    private(set) lazy var data: LoomAppDataAccountBackend = {
-        var hooks = LoomAppDataAccountHooks(visibility: .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }))
-        hooks.context = self
+    private(set) lazy var loomAppData: LoomAppDataAccountBackend = {
+        let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }
+        var hooks = LoomAppDataAccountHooks(context: self, visibility: .single(visibility))
+        hooks.connect(self)
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 
     init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment) {
         loomUI = environment
-        repliesPeerId = account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window)
         observePremiumProducts(.single([]))
+        subscriptions.add(followServer(showTerms: { [weak self] in if let self { LoomScreens.present("auth.terms", context: self) } }, showNotice: { LoomAppUI.notice($0, logOut: $1, for: window) }))
     }
 
     func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}

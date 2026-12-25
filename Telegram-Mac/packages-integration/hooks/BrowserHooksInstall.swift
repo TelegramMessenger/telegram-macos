@@ -1,5 +1,4 @@
 import PlatformServices
-import FeatureNavigation
 import ChatHistoryModel
 import ChatUI
 import DocumentXPC

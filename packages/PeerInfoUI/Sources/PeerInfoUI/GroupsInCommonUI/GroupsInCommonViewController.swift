@@ -22,7 +22,7 @@ final class GroupsInCommonPage: LoomBoundLibrary {
             let chatOrigin = Analytics.shared.captureContext(engine: context.engine, peerId: id, inherited: screen.analyticsContext)
             let presentation = chatOrigin.beginPresentation()
             defer { presentation.end() }
-            AppActions.perform(.groupsInCommonOpenChat, context, (id, chatOrigin))
+            context.pushChat(id, additional: true, analyticsContext: chatOrigin)
         }
         screen.scrollElasticity = .none
         if standalone {

@@ -55,7 +55,7 @@ let package = Package(
             path: "Sources/Colors",
             exclude: portableOnly ? [] : ["Portable"]),
         .target(name: "ColorLiterals"),
-        .target(name: "PhoneNumbers", exclude: ["LICENSE"]),
+        .target(name: "PhoneNumbers", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")], exclude: ["LICENSE"]),
         .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),
         .testTarget(name: "PhoneNumbersTests", dependencies: ["PhoneNumbers"]),
         .testTarget(name: "StringsTests", dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")]),

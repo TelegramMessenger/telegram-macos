@@ -1,3 +1,4 @@
+import DocumentIcons
 import Foundation
 import ImageDecodeCore
 import ImageDecodeTIFF
@@ -34,6 +35,9 @@ enum PortableImageDecodeService {
         if request.restrictsFormats { ImageDecodeImageIOPolicy.restrictFormats() }
         switch request.options.format {
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
+            if request.source.starts(with: PortableIcon.icoSignature) {
+                return try icon(request, workingSet: workingSet, isCancelled: isCancelled)
+            }
             if request.source.starts(with: [0x42, 0x4d]) {
                 let options = request.options
                 guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0,
@@ -47,11 +51,30 @@ enum PortableImageDecodeService {
                 guard let image = try bitmap.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
                 return raster(image, reply: reply, opaque: !bitmap.hasAlpha, options: options)
             }
+            if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
             if request.options.format == .automatic, ImageDecodeWorkingSet.hasRasterHeader(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
             return try picture(request, workingSet: workingSet)
         case .stickerThumbnail: return try outline(request, workingSet: workingSet)
-        case .svg, .svgNano, .svgPrepared, .svgSlots: return nil
+        case .svgNano: return try PortableSvgNano.reply(to: request, workingSet: workingSet)
+        case .svg, .svgPrepared, .svgSlots: return nil
         }
+    }
+
+    private static func icon(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options, type = "com.microsoft.ico"
+        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, !options.gifSession, !options.webPSession,
+              !isCancelled(), let icon = PortableIcon(request.source), ImageDecodeLimits.validFrame(options.frameIndex, count: icon.count) else { return nil }
+        let pixelLimit = 256 * 256
+        try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: type) + pixelLimit * 32)
+        guard let frame = icon.preview(fitting: nil, pixelLimit: pixelLimit, frameIndex: options.frameIndex), !isCancelled(),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: frame.width, height: frame.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(type, width: frame.width, height: frame.height, orientation: 1)
+        reply.count = icon.count
+        if options.probeOnly { return reply }
+        let side = max(frame.width, frame.height)
+        guard let original = PlatformImage(width: frame.width, height: frame.height, pixels: PlatformPixels(premultipliedRGBA: frame.data)),
+              let image = original.resized(width: max(1, frame.width * maximum / side), height: max(1, frame.height * maximum / side)) else { return nil }
+        return raster(image, reply: reply, opaque: false, options: options)
     }
 
     private static func picture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet) throws -> ImageDecodeReply? {
@@ -154,6 +177,29 @@ enum PortableImageDecodeService {
         }
         try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
         guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled, jpeg: PictureDecoder.packedJPEG) else { return nil }
+        (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
+        reply.rowBytes = reply.pixelWidth * 4
+        reply.pixels = Data(pixels)
+        reply.opaque = !picture.hasAlpha
+        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    private static func photoshop(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+        let options = request.options
+        guard !ImageDecodeImageIOPolicy.formatsRestricted, options.format == .automatic, options.frameIndex == 0, !options.gifSession, !options.webPSession else { return nil }
+        try workingSet.reserve(request.source.count)
+        guard let picture = PhotoshopPicture([UInt8](request.source)),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        var reply = described(PhotoshopPicture.type, width: picture.width, height: picture.height, orientation: picture.orientation)
+        if options.probeOnly { return reply }
+        let ratio = min(1, Double(maximum) / Double(max(picture.width, picture.height)))
+        let width = max(1, Int(Double(picture.width) * ratio)), height = max(1, Int(Double(picture.height) * ratio))
+        let isThumbnail = options.thumbnail || max(picture.width, picture.height) > options.maxPixelSize
+            || !ImageDecodeLimits.validOutput(width: picture.width, height: picture.height)
+        let isTurned = isThumbnail && options.transform && picture.orientation > 1
+        try workingSet.reserve(picture.bufferBytes + width * height * (isTurned ? 16 : 12))
+        guard let pixels = picture.premultipliedBGRA(width: width, height: height, isTurned: isTurned, isCancelled: isCancelled) else { return nil }
         (reply.pixelWidth, reply.pixelHeight) = isTurned && picture.orientation > 4 ? (height, width) : (width, height)
         reply.rowBytes = reply.pixelWidth * 4
         reply.pixels = Data(pixels)

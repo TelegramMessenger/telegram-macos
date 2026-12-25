@@ -71,6 +71,73 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         }
     }
 
+    private final class SlowAudio: PlatformAudio {
+        private let base: HeadlessAudio
+        private let door = NSCondition()
+        private var isShut = false
+        private var waiting = 0
+        var isAsked: Bool { door.withLock { waiting > 0 } }
+        var isHeld: Bool {
+            get { door.withLock { isShut } }
+            set {
+                door.withLock { isShut = newValue }
+                door.broadcast()
+            }
+        }
+
+        init(_ base: HeadlessAudio) { self.base = base }
+
+        func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
+            door.withLock {
+                waiting += 1
+                let limit = Date(timeIntervalSinceNow: 30)
+                while isShut, door.wait(until: limit) {}
+                waiting -= 1
+            }
+            return base.makeOutput(format, speed: speed, gain: gain, source: source)
+        }
+
+        func makeOutputClock() -> PlatformMediaClock { base.makeOutputClock() }
+        func makeHostClock() -> PlatformMediaClock { base.makeHostClock() }
+        func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
+    }
+
+    private final class DyingAudio: PlatformAudio {
+        final class Output: PlatformPCMOutput {
+            let starts: Bool
+            let isRunning = false
+            init(starts: Bool) { self.starts = starts }
+            func start() -> Bool {
+                NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
+                return starts
+            }
+            func stop() {}
+            func close() {}
+            func setSpeed(_ speed: Double) {}
+            func setVolume(_ gain: Float) {}
+        }
+
+        private let base: HeadlessAudio
+        private let starts: Bool
+        private let lock = NSLock()
+        private var count = 0
+        var opened: Int { lock.withLock { count } }
+
+        init(_ base: HeadlessAudio, starts: Bool) { (self.base, self.starts) = (base, starts) }
+
+        func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
+            let count = lock.withLock { () -> Int in
+                self.count += 1
+                return self.count
+            }
+            return count > 200 ? nil : Output(starts: starts)
+        }
+
+        func makeOutputClock() -> PlatformMediaClock { base.makeOutputClock() }
+        func makeHostClock() -> PlatformMediaClock { base.makeHostClock() }
+        func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
+    }
+
     private let time = Time()
     private lazy var audio = HeadlessAudio(now: { [time] in time.now })
     private let queue = DispatchQueue(label: "audio.frames")
@@ -83,8 +150,8 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeRenderer(speed: Double = 1, volume: Float = 1, tap: Tap? = nil) -> MediaPlayerAudioRenderer {
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: speed, volume: volume, audioFeatureTap: tap, audio: audio,
+    private func makeRenderer(speed: Double = 1, volume: Float = 1, tap: Tap? = nil, on platform: PlatformAudio? = nil) -> MediaPlayerAudioRenderer {
+        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: speed, volume: volume, audioFeatureTap: tap, audio: platform ?? audio,
                                                 updatedRate: { [weak self] in self?.updates += 1 }, audioPaused: {})
         renderers.append(renderer)
         return renderer
@@ -343,10 +410,288 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertFalse(running(renderer))
         audio.starts = true
         NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
-        settle(renderer)
-        XCTAssertTrue(running(renderer))
+        waitUntil { running(renderer) }
         XCTAssertEqual(try render(441), samples(441 ..< 882))
         XCTAssertEqual(renderer.clock.seconds, 0.02, accuracy: 0.0001)
+    }
+
+    private func begin(_ renderer: MediaPlayerAudioRenderer, _ frames: Frames, at rate: Double = 1) {
+        renderer.flushBuffers(at: 0) {}
+        renderer.start()
+        renderer.beginRequestingFrames(queue: queue, takeFrame: frames.take)
+        fill(renderer, from: frames)
+        play(renderer, at: rate)
+        silenceTicks(renderer)
+    }
+
+    private func silenceTicks(_ renderer: MediaPlayerAudioRenderer) {
+        Thread.sleep(forTimeInterval: 0.25)
+        settle(renderer)
+    }
+
+    private func waitUntil(_ line: UInt = #line, _ isDone: () -> Bool) {
+        let limit = Date(timeIntervalSinceNow: 30)
+        while !isDone(), Date() < limit { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertTrue(isDone(), line: line)
+    }
+
+    private func outputChanged(_ renderer: MediaPlayerAudioRenderer) {
+        NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
+        settle(renderer)
+    }
+
+    func testPlaybackGoesOnInSilenceToTheEndWithoutAnOutput() throws {
+        for opens in [false, true] {
+            (audio.opens, audio.starts) = (opens, false)
+            let renderer = makeRenderer()
+            let frames = Frames(chunks(from: 0, count: 44100 * 12, size: 4410))
+            begin(renderer, frames)
+            XCTAssertFalse(running(renderer))
+            XCTAssertEqual(renderer.clock.seconds, 0, accuracy: 0.0001)
+            XCTAssertLessThan(frames.taken, 60)
+            for second in 1 ... 13 {
+                time.advance(1)
+                silenceTicks(renderer)
+                fill(renderer, from: frames)
+                XCTAssertEqual(renderer.clock.seconds, Double(second), accuracy: 0.0001)
+                XCTAssertLessThanOrEqual(frames.taken, min(120, second * 10 + 52))
+            }
+            XCTAssertEqual(frames.taken, 120)
+        }
+    }
+
+    func testSilentPlaybackFollowsPauseSeekAndSpeed() throws {
+        audio.opens = false
+        let renderer = makeRenderer()
+        begin(renderer, Frames(chunks(from: 0, count: 44100 * 4)))
+        time.advance(0.33)
+        play(renderer, at: 0)
+        time.advance(5)
+        silenceTicks(renderer)
+        XCTAssertEqual(renderer.clock.seconds, 0.33, accuracy: 0.0001)
+        play(renderer)
+        silenceTicks(renderer)
+        XCTAssertEqual(renderer.clock.seconds, 0.33, accuracy: 0.0001)
+        time.advance(0.27)
+        renderer.setBaseRate(2)
+        silenceTicks(renderer)
+        XCTAssertEqual(renderer.clock.seconds, 0.6, accuracy: 0.0001)
+        time.advance(0.5)
+        XCTAssertEqual(renderer.clock.seconds, 1.6, accuracy: 0.0001)
+        renderer.endRequestingFrames()
+        renderer.flushBuffers(at: 0.1) {}
+        feed(renderer, Frames(chunks(from: 4410, count: 44100)))
+        silenceTicks(renderer)
+        XCTAssertEqual(renderer.clock.seconds, 0.1, accuracy: 0.0001)
+        time.advance(0.2)
+        XCTAssertEqual(renderer.clock.seconds, 0.5, accuracy: 0.0001)
+    }
+
+    func testSoundReturnsAtTheClockWithoutAJumpOrOldSamples() throws {
+        audio.starts = false
+        let renderer = makeRenderer(volume: 0.5)
+        begin(renderer, Frames(chunks(from: 0, count: 44100 * 4)))
+        time.advance(0.5)
+        silenceTicks(renderer)
+        time.advance(0.03)
+        audio.starts = true
+        waitUntil { running(renderer) }
+        XCTAssertEqual(try output().gain, 0.125)
+        XCTAssertEqual(audio.outputs.count, 1)
+        let first = Int((0.53 * 44100).rounded())
+        XCTAssertEqual(Int(try XCTUnwrap(render(441, elapses: false).first)), Int(value(at: first)), accuracy: 1)
+        XCTAssertEqual(renderer.clock.seconds, 0.53, accuracy: 0.0001)
+        time.advance(0.01)
+        silenceTicks(renderer)
+        XCTAssertEqual(Int(try XCTUnwrap(render(441).first)), Int(value(at: first + 441)), accuracy: 1)
+    }
+
+    func testPlaybackGoesOnWhenTheOutputIsLostAndSoundReturnsByItself() throws {
+        let renderer = makeRenderer()
+        begin(renderer, Frames(chunks(from: 0, count: 44100 * 4)))
+        XCTAssertEqual(try render(4410), samples(0 ..< 4410))
+        (audio.opens, audio.starts) = (false, false)
+        outputChanged(renderer)
+        silenceTicks(renderer)
+        time.advance(1)
+        silenceTicks(renderer)
+        XCTAssertEqual(renderer.clock.seconds, 1.1, accuracy: 0.0001)
+        (audio.opens, audio.starts) = (true, true)
+        waitUntil { running(renderer) }
+        XCTAssertEqual(Int(try XCTUnwrap(render(441, elapses: false).first)), Int(value(at: 48510 % 30000)), accuracy: 1)
+        XCTAssertEqual(renderer.clock.seconds, 1.1, accuracy: 0.0001)
+    }
+
+    func testAnOutputThatStaysAwayIsAskedForLessAndLess() {
+        var retry = OutputRetry()
+        retry.hasOpened(at: 0)
+        let asked = (0 ... 250).filter { second in
+            guard retry.isDue(at: Double(second)) else { return false }
+            retry.hasOpened(at: Double(second))
+            return true
+        }
+        XCTAssertEqual(asked, [2, 6, 14, 30, 62, 122, 182, 242])
+        retry.hurry()
+        XCTAssertFalse(retry.isDue(at: 242.5))
+        XCTAssertTrue(retry.isDue(at: 243))
+    }
+
+    func testAnOutputThatTakesLongHoldsNeitherTheClockNorOtherPlayers() throws {
+        let slow = SlowAudio(audio)
+        audio.opens = false
+        let renderer = makeRenderer(on: slow)
+        let frames = Frames(chunks(from: 0, count: 44100 * 20, size: 4410))
+        begin(renderer, frames)
+        let alsoSlow = SlowAudio(HeadlessAudio(now: { [time] in time.now }))
+        (slow.isHeld, alsoSlow.isHeld) = (true, true)
+        defer { (slow.isHeld, alsoSlow.isHeld) = (false, false) }
+        waitUntil { slow.isAsked }
+        let other = makeRenderer(on: alsoSlow)
+        begin(other, Frames(chunks(from: 0, count: 44100 * 20, size: 4410)))
+        for second in 1 ... 8 {
+            time.advance(1)
+            silenceTicks(renderer)
+            fill(renderer, from: frames)
+            XCTAssertEqual(renderer.clock.seconds, Double(second), accuracy: 0.0001)
+        }
+        play(other, at: 0)
+        other.flushBuffers(at: 3) {}
+        settle(other)
+        XCTAssertEqual(other.clock.seconds, 3, accuracy: 0.0001)
+        XCTAssertTrue(slow.isAsked && alsoSlow.isAsked)
+        audio.opens = true
+        renderer.setVolume(0.5)
+        renderer.setBaseRate(2)
+        settle(renderer)
+        slow.isHeld = false
+        waitUntil { running(renderer) }
+        XCTAssertEqual(try output().speed, 2)
+        XCTAssertEqual(try output().gain, 0.125)
+        XCTAssertEqual(Int(try XCTUnwrap(render(441, elapses: false).first)), Int(value(at: 44100 * 8)), accuracy: 1)
+        XCTAssertEqual(renderer.clock.seconds, 8, accuracy: 0.0001)
+    }
+
+    func testAnOutputThatComesTooLateIsClosedWithoutASound() throws {
+        let endings: [(MediaPlayerAudioRenderer) -> Void] = [{ $0.setRate(0) }, { $0.stop() }, { [weak self] _ in self?.renderers = [] }]
+        for (index, end) in endings.enumerated() {
+            audio = HeadlessAudio(now: { [time] in time.now })
+            let slow = SlowAudio(audio)
+            audio.opens = false
+            try { () throws in
+                let renderer = makeRenderer(on: slow)
+                begin(renderer, Frames(chunks(from: 0, count: 44100 * 4)))
+                slow.isHeld = true
+                waitUntil { slow.isAsked }
+                time.advance(0.5)
+                end(renderer)
+                settle(renderer)
+            }()
+            audio.opens = true
+            slow.isHeld = false
+            waitUntil { audio.outputs.last?.isClosed == true }
+            guard index == 0, let renderer = renderers.last else { continue }
+            XCTAssertFalse(running(renderer))
+            play(renderer)
+            XCTAssertTrue(running(renderer))
+            XCTAssertEqual(Int(try XCTUnwrap(render(441, elapses: false).first)), Int(value(at: 22050)), accuracy: 1)
+            XCTAssertEqual(renderer.clock.seconds, 0.5, accuracy: 0.0001)
+        }
+    }
+
+    func testASeekDuringALongAttemptIsHeardFromItsTarget() throws {
+        let slow = SlowAudio(audio)
+        audio.opens = false
+        let renderer = makeRenderer(on: slow)
+        begin(renderer, Frames(chunks(from: 0, count: 44100 * 4)))
+        slow.isHeld = true
+        waitUntil { slow.isAsked }
+        audio.opens = true
+        time.advance(0.5)
+        renderer.endRequestingFrames()
+        renderer.flushBuffers(at: 1.5) {}
+        feed(renderer, Frames(chunks(from: 66150, count: 44100)))
+        slow.isHeld = false
+        waitUntil { running(renderer) }
+        XCTAssertEqual(audio.outputs.count, 1)
+        XCTAssertEqual(Int(try XCTUnwrap(render(441, elapses: false).first)), Int(value(at: 66150)), accuracy: 1)
+        XCTAssertEqual(renderer.clock.seconds, 1.5, accuracy: 0.0001)
+    }
+
+    func testAnAttemptIsSilentUntilItsOutputIsTaken() {
+        final class Source: PlatformPCMSource {
+            var asked = 0
+            func render(into bytes: inout [UInt8], count: Int) -> Int {
+                asked += 1
+                for index in 0 ..< count { bytes[index] = 7 }
+                return count
+            }
+        }
+        let (attempt, source) = (OutputAttempt(), Source())
+        var bytes = [UInt8](repeating: 9, count: 8)
+        XCTAssertEqual(attempt.render(into: &bytes, count: 8), 0)
+        XCTAssertEqual(bytes, [UInt8](repeating: 0, count: 8))
+        attempt.play(source)
+        XCTAssertEqual(attempt.render(into: &bytes, count: 8), 8)
+        XCTAssertEqual(bytes, [UInt8](repeating: 7, count: 8))
+        XCTAssertEqual(source.asked, 1)
+    }
+
+    func testAnOutputThatDiesAtOnceIsNotOpenedOverAndOver() throws {
+        for starts in [false, true] {
+            let dying = DyingAudio(audio, starts: starts)
+            let players = (0 ..< 2).map { _ in makeRenderer(on: dying) }
+            players.forEach { begin($0, Frames(chunks(from: 0, count: 44100 * 4))) }
+            Thread.sleep(forTimeInterval: 3)
+            players.forEach(settle)
+            XCTAssertLessThanOrEqual(dying.opened, 10)
+            let before = players.map(\.clock.seconds)
+            time.advance(0.5)
+            players.forEach(silenceTicks)
+            for (player, before) in zip(players, before) { XCTAssertEqual(player.clock.seconds, before + 0.5, accuracy: 0.0001) }
+            players.forEach { $0.stop() }
+            players.forEach(settle)
+        }
+    }
+
+    func testAnOutputLostWhileItPlaysIsReopenedAtOnce() throws {
+        let renderer = makeRenderer()
+        begin(renderer, Frames(chunks(from: 0, count: 44100 * 4)))
+        Thread.sleep(forTimeInterval: 1)
+        let lost = try output()
+        lost.stop()
+        outputChanged(renderer)
+        XCTAssertTrue(running(renderer))
+        XCTAssertTrue(lost.isClosed)
+        try output().stop()
+        outputChanged(renderer)
+        XCTAssertFalse(running(renderer))
+        waitUntil { running(renderer) }
+    }
+
+    func testAStoppedOrDroppedRendererLeavesNothingRunning() throws {
+        audio.opens = false
+        for drops in [false, true] {
+            weak var kept: Frames?
+            do {
+                let renderer = makeRenderer()
+                let frames = Frames(chunks(from: 0, count: 44100 * 20, size: 4410))
+                kept = frames
+                begin(renderer, frames)
+                if !drops {
+                    renderer.stop()
+                    silenceTicks(renderer)
+                    let taken = frames.taken
+                    let stopped = renderer.clock.seconds
+                    time.advance(4)
+                    silenceTicks(renderer)
+                    XCTAssertEqual(frames.taken, taken)
+                    XCTAssertEqual(renderer.clock.seconds, stopped)
+                }
+                renderers = []
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+            XCTAssertNil(kept)
+        }
     }
 
     func testOutputThatCannotStartIsReopenedOnTheNextStart() throws {

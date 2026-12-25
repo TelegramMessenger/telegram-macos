@@ -129,7 +129,7 @@ final class ChatInputStateProvider {
             case "partMenu": self.newsActions?.showMenu(screen)
             case "partPremium" where self.facts["kind"] == "block":
                 let context = interaction.interactionContext
-                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, nil, false, nil, nil))
+                context.showPremium()
             case "partTap":
                 switch self.content {
                 case let .action(_, action, _, _, _)?, let .botStart(_, action)?:

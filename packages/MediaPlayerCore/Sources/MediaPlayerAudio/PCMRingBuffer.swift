@@ -37,6 +37,13 @@ struct PCMRingBuffer {
         return count
     }
 
+    mutating func drop(_ count: Int) {
+        let count = min(count, availableBytes)
+        guard count > 0 else { return }
+        head = (head + count) % size
+        availableBytes -= count
+    }
+
     var unread: (head: Int, count: Int) { (head, availableBytes) }
 
     static func copy(_ storage: [UInt8], head: Int, count: Int) -> Data {

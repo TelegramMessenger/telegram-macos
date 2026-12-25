@@ -41,6 +41,9 @@ final class PreviewSenderBehaviorTests: XCTestCase {
     }
 
     func testCanCollagesFromUrlCoversEmptyWebpMusicVoiceGifAndPhotos() {
+        setMimeTypesFileURL(URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../Resources/data/mime-types.txt").standardizedFileURL)
+        defer { setMimeTypesFileURL(nil) }
         let attrs: (String, String, Bool, Bool) -> [TelegramMediaFileAttribute] = { mime, path, _, _ in
             if path.hasSuffix("voice.ogg") {
                 return [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)]
@@ -72,7 +75,6 @@ final class PreviewSenderBehaviorTests: XCTestCase {
     }
 
     func testOnlyLocalNonRoundVideosOfferEditing() {
-        UITestBootstrap.install()
         let photo = makeImage()
         let localVideo = makeFile(
             mimeType: "video/mp4",

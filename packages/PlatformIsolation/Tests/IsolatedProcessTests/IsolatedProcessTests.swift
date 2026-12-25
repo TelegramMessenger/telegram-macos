@@ -52,6 +52,41 @@ final class IsolatedProcessTests: XCTestCase {
         return tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").map(String.init) }
     }
 
+    #if os(Linux)
+    private func ending(of script: String, connects: Bool = true, act: (IsolatedProgram) -> Void = { _ in }) throws -> IsolatedProgram.Ending? {
+        let path = scratch.appendingPathComponent("program").path
+        try Data("#!/bin/sh\n\(script)\n".utf8).write(to: URL(fileURLWithPath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+        let ended = expectation(description: "ended")
+        ended.isInverted = !connects
+        var ending: IsolatedProgram.Ending?
+        let program = IsolatedProgram(path: path, connect: { _, _ in connects }, onEnd: {
+            ending = $0
+            ended.fulfill()
+        })
+        XCTAssertEqual(program != nil, connects)
+        program.map(act)
+        wait(for: [ended], timeout: connects ? 10 : 0.5)
+        XCTAssertNotEqual(program?.isRunning, true)
+        return ending
+    }
+
+    func testAProgramReportsHowItEnded() throws {
+        let before = (handles: isolated_probe_handles(), children: Self.children().count)
+        XCTAssertEqual(try ending(of: "exit 7"), .exited(7))
+        XCTAssertEqual(try ending(of: "kill -TERM $$"), .killed(signal: 15))
+        XCTAssertEqual(try ending(of: "exec sleep 30") { program in
+            XCTAssertTrue(program.isRunning)
+            XCTAssertGreaterThan(program.processIdentifier, 0)
+            XCTAssertFalse(program.isContained)
+            program.terminate()
+        }, .killed(signal: 9))
+        XCTAssertNil(try ending(of: "exec sleep 30", connects: false))
+        XCTAssertNil(IsolatedProgram(path: scratch.appendingPathComponent("missing").path, connect: { _, _ in true }, onEnd: { _ in XCTFail("never started") }))
+        assertReleased(from: before)
+    }
+    #endif
+
     private func warmedUp() -> (handles: Int32, children: Int) {
         let checks = self.checks()
         XCTAssertEqual(checks.outcome(checks.makeService { $0.idleTime = 0.01 }), .success(Data([1])))

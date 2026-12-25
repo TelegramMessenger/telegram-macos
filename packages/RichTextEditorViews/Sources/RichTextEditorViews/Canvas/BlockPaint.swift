@@ -2,6 +2,11 @@ import Colors; import Foundation; import LoomCore; import LoomUI; import Platfor
 import RichTextEditorCore
 
 @available(macOS 12, *)
+protocol PaintedBlock: AnyObject {
+    func contextualPaint() -> [LoomContextPaint]
+}
+
+@available(macOS 12, *)
 extension BlockLayout {
     func textPaint(at origin: CGPoint) -> LoomContextPaint {
         flow.paint(at: origin) as? LoomContextPaint ?? .group([])
@@ -137,7 +142,7 @@ extension ButtonRowBox {
         let stroke = LoomContextPaint.stroke(.ellipse(circle), .coreGraphics(tint.withAlphaComponent(0.5).cgColor), line)
         let dotRadius: CGFloat = 1.75
         let gap: CGFloat = 5.0
-        let dots = [-gap, 0, gap].map { offset in
+        let dots = [-gap, 0, gap].map { (offset: CGFloat) -> LoomContextPaint in
             let dot = CGRect(x: circle.midX + offset - dotRadius, y: circle.midY - dotRadius, width: dotRadius * 2, height: dotRadius * 2)
             return LoomContextPaint.fill(.ellipse(dot), .coreGraphics(tint.cgColor))
         }

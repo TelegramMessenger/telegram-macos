@@ -15,16 +15,17 @@ public enum LinuxServices {
         public var passkeys: PlatformPasskeys?
         public var captureDevices: PlatformCaptureDevices?
         public var input: PlatformInput?
+        public var codeSigning: PlatformCodeSigning?
+        public var callSound: PlatformCallSound?
         public var timeZone: LinuxTimeZoneBus?
         public var followsTimeZone: Bool
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
-                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil,
+                    hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
                     timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true) {
-            (self.geocoder, self.transport, self.glass) = (geocoder, transport, glass)
-            (self.sharing, self.hyprland) = (sharing, hyprland)
-            (self.network, self.passkeys, self.captureDevices, self.input) = (network, passkeys, captureDevices, input)
+            (self.geocoder, self.transport, self.glass, self.sharing, self.hyprland) = (geocoder, transport, glass, sharing, hyprland)
+            (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
             (self.timeZone, self.followsTimeZone) = (timeZone, followsTimeZone)
         }
     }
@@ -42,7 +43,7 @@ public enum LinuxServices {
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
-            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) })
+            captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning)
     }
 
     private static let followed = NSLock()

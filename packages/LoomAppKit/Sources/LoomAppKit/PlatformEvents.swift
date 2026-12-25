@@ -11,12 +11,6 @@ public extension PlatformResponder {
     func rightMouseDown(with event: PlatformInputEvent) { (event as? NSEvent).map { rightMouseDown(with: $0) } }
 }
 
-public extension Window {
-    func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { source === self ? point : convertFromScreen(source.convertToScreen(CGRect(origin: point, size: .zero))).origin }
-
-    func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
-}
-
 public final class HoverTooltip: NSObject {
     public private(set) weak var host: LoomView?
     public let text: () -> String

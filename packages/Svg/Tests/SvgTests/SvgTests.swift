@@ -9,7 +9,7 @@ final class SvgTests: XCTestCase {
     }
 
     private func pixels(_ image: SvgImage) throws -> [UInt8] {
-        #if os(macOS)
+        #if canImport(PlatformRasterMac)
         return [UInt8](try XCTUnwrap(image.dataProvider?.data) as Data)
         #else
         return image.pixels
@@ -17,7 +17,7 @@ final class SvgTests: XCTestCase {
     }
 
     private func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) throws -> SvgColor {
-        #if os(macOS)
+        #if canImport(PlatformRasterMac)
         return try XCTUnwrap(CGColor(colorSpace: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), components: [red, green, blue, 1]))
         #else
         return SvgColor(red: red, green: green, blue: blue, alpha: 1)
@@ -253,7 +253,7 @@ final class SvgTests: XCTestCase {
         XCTAssertTrue(SvgWorkingMemoryLimitExceeded())
     }
 
-    #if !os(macOS)
+    #if !canImport(PlatformRasterMac)
     func testCoverageIsTheAreaOfTheShape() throws {
         func area(_ body: String) throws -> Double { try alpha(createSvgImageNano(svg(body), CGSize(width: 100, height: 100), nil)).reduce(0) { $0 + Double($1) / 255 } }
         let line = { (d: String, more: String) in "<path fill=\"none\" stroke=\"#000\" stroke-width=\"10\" \(more) d=\"\(d)\"/>" }

@@ -2,6 +2,26 @@
 
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+
+let starsRules: [Target] = [
+    .target(name: "StarsRules", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
+    .testTarget(name: "StarsRulesTests", dependencies: ["StarsRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
+]
+
+let package: Package
+if portableOnly && !hasEngine {
+package = Package(
+    name: "StarsUI",
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")],
+    targets: starsRules
+)
+} else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
@@ -15,18 +35,12 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
     ("SceneEffects", "../SceneEffects"),
     ("TelegramHelpers", "../TelegramHelpers"),
-    ("InputTextView", "../InputTextView"),
     ("AppAnalytics", "../AppAnalytics"),
     ("LockdownMode", "../LockdownMode"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
 ]
 
-let starsRules: [Target] = [
-    .target(name: "StarsRules", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
-    .testTarget(name: "StarsRulesTests", dependencies: ["StarsRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
-]
-
-let package = Package(
+package = Package(
     name: "StarsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -66,23 +80,12 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/StarsUITests"),
+            path: "Tests/StarsUITests",
+            exclude: portableOnly ? ["PaymentsUI/CardTokenRedirectTests.swift", "PaymentsUI/PaymentWebKitTests.swift",
+                                     "PaymentsUI/UITestBootstrap.swift", "StarGiftOriginalDetailsFooterTests.swift"] : []),
     ]
 )
-
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
-if portableOnly {
-package.platforms = nil
-package.products = []
-package.dependencies = [.package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore")]
-package.targets = starsRules
 }

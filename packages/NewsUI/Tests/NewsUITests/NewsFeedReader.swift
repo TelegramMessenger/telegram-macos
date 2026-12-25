@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import XCTest
 import LoomCompiler
 import LoomCore
 import LoomTelegram
-@_spi(LoomBench) import LoomUI
+import LoomUI
 import NewsRules
 @testable import NewsUI
 
@@ -28,16 +28,14 @@ final class NewsFixtureRow: NewsRow {
 }
 
 final class NewsFeedReader {
-    let window: NSWindow
-    let view: LoomView
+    private let stage: NewsFeedStage
     let list: NewsFeedList
     let scroll: Element
     private let wheelPoint: CGPoint?
-    private var clock = CACurrentMediaTime()
 
     init(rows: [NewsFixtureRow], swipeArea: Bool, height: CGFloat = 755) throws {
+        let start = ProcessInfo.processInfo.systemUptime
         NewsTestTheme.install()
-        LoomView.framesIgnoreOcclusion = true
         let list = NewsFeedList(scope: 0, scrollId: "feed0", surface: NewsLoomSurface())
         let libraries = LoomTelegramLibraries.registry()
         libraries.declare(LoomLibrary(name: "newsFixture", summary: "", functions: [LoomFunction("height", ["key"], kind: .pure, summary: "")]))
@@ -67,28 +65,20 @@ final class NewsFeedReader {
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let frame = NSRect(x: 0, y: 0, width: 620, height: height)
-        window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        view = LoomView(document: document, frame: frame, native: context, trust: .app)
-        window.contentView?.addSubview(view)
+        stage = NewsFeedStage(document: document, context: context, size: CGSize(width: 620, height: height))
+        let view = stage.view
         self.list = list
         list.merge(NewsFeedUpdate(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element as NewsRow) }, updated: [], scroll: .keep))
         view.updateNow()
         scroll = try XCTUnwrap(view.scrollElement(id: "feed0"))
         let rect = view.rect(of: scroll)
         wheelPoint = swipeArea ? CGPoint(x: rect.midX, y: rect.midY) : nil
-        view.setGlideReplayClock { [unowned self] in clock }
+        stage.start(at: start)
     }
 
-    deinit { window.close() }
-
-    var glides: Bool { view.scrollContentLayers(of: scroll).first?.animation(forKey: LoomView.glideAnimationKey) != nil }
-
-    var shown: CGFloat {
-        guard let content = view.scrollContentLayers(of: scroll).first else { return scroll.scrollOffset.y }
-        return -(content.presentation()?.position.y ?? content.position.y)
-    }
+    var view: LoomView { stage.view }
+    var glides: Bool { stage.glides(scroll) }
+    var shown: CGFloat { stage.shown(scroll) }
 
     func readingRow() -> (id: AnyHashable, top: CGFloat)? {
         guard let visible = view.scrollPosition(of: scroll), let lazy = newsLazyList(in: view, scroll: scroll),
@@ -112,30 +102,13 @@ final class NewsFeedReader {
     func frame() {
         let deadline = Date(timeIntervalSinceNow: 1.0 / 120)
         while Date() < deadline { _ = RunLoop.current.run(mode: .default, before: deadline) }
-        clock += 1.0 / 120
-        view.stepGlideReplay(1.0 / 120)
+        stage.step(1.0 / 120)
     }
 
     func frames(_ count: Int) { for _ in 0 ..< count { frame() } }
 
     func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
-        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-        event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        event.timestamp = CGEventTimestamp(clock * 1e9)
-        var converted = try XCTUnwrap(NSEvent(cgEvent: event))
-        if abs(converted.timestamp - clock) > 0.001 {
-            var info = mach_timebase_info()
-            mach_timebase_info(&info)
-            event.timestamp = CGEventTimestamp(clock * 1e9 * Double(info.denom) / Double(info.numer))
-            converted = try XCTUnwrap(NSEvent(cgEvent: event))
-        }
-        if let wheelPoint {
-            view.scrollWheel(with: converted, at: wheelPoint)
-        } else {
-            view.scrollWheel(with: converted, scrolling: scroll)
-        }
+        try stage.wheel(delta, phase: phase, momentum: momentum, on: scroll, at: wheelPoint)
     }
 
     func settle(at offset: CGFloat) {

@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomCore
 import XCTest
 @testable import ImageCanvasUI
 

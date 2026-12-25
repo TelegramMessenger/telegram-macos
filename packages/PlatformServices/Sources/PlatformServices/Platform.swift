@@ -32,6 +32,7 @@ public protocol PlatformServicing: AnyObject {
     var mediaFiles: PlatformMediaFiles? { get }
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
+    var screenSharing: PlatformScreenSharing? { get }
     var captureDevices: PlatformCaptureDevices { get }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession?
     var location: PlatformLocation { get }
@@ -71,7 +72,6 @@ public protocol PlatformServicing: AnyObject {
     var sampleBuffers: (any PlatformSampleBuffers)? { get }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
-    @discardableResult func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
@@ -106,10 +106,9 @@ public extension PlatformServicing {
     func makeVideoTransfer() -> PlatformVideoTransfer? { nil }
     func makeVideoFramePool() -> PlatformVideoFramePool? { nil }
     func makeVideoFrameDisplay<Sample>(for display: AnyObject, sample: Sample.Type) -> PlatformVideoFrameDisplay<Sample>? { nil }
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { Platform.samplePlayback?.makeSampleSynchronizer(videoDisplay: videoDisplay) }
-    var sampleBuffers: (any PlatformSampleBuffers)? { Platform.samplePlayback?.sampleBuffers }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { nil }
+    var sampleBuffers: (any PlatformSampleBuffers)? { nil }
     func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
-    func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var mediaFiles: PlatformMediaFiles? { nil }
     var pictures: PlatformPictures { HeadlessPictures() }
@@ -137,6 +136,7 @@ public extension PlatformServicing {
     var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
+    var screenSharing: PlatformScreenSharing? { nil }
     var webViews: PlatformWebViews? { nil }
 
     var codeSigning: PlatformCodeSigning { UnsignedCode() }
@@ -149,6 +149,8 @@ public extension PlatformServicing {
         let formatter = MeasurementFormatter()
         (formatter.unitStyle, formatter.unitOptions, formatter.numberFormatter.maximumSignificantDigits) = (.long, .naturalScale, 2)
         return formatter.string(from: Measurement(value: meters, unit: UnitLength.meters))
+        #elseif os(Linux) || os(Windows)
+        return PlatformDistance(meters: meters, locale: SystemLanguage.formats)?.formatted ?? ""
         #else
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif
@@ -210,12 +212,12 @@ public enum Platform {
                                 audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
                                 videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
                                 geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
-                                captureProtection: PlatformCaptureProtection? = nil) -> PlatformServicing {
+                                captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
                          mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
-                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection)
+                         geocoder: geocoder, sharing: sharing, glass: glass, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning)
     }
 
     public static func install(_ services: PlatformServicing) {

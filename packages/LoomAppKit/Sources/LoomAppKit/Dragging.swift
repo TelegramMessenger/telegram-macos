@@ -109,24 +109,3 @@ public final class FloatingPreview {
         panel.close()
     }
 }
-
-open class PointerPlugin: LoomViewPlugin {
-    public init() {}
-
-    open func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool { false }
-    open func scrolled(_ view: LoomView) {}
-    open func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { false }
-    open func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { false }
-    open func mouseMoved(_ view: LoomView, at point: CGPoint?) {}
-    open func didRender(_ view: LoomView) {}
-    open func didScroll(_ view: LoomView, _ scroll: Element) {}
-    open func windowChanged(_ view: LoomView) {}
-    open func detach(_ view: LoomView) {}
-    open var blocksScrollFastPath: Bool { false }
-    public func transform(for element: Element) -> CATransform3D? { nil }
-    public func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool { (event as? PlatformInputEvent).map { pressed(view, at: point, event: $0) } == true }
-    public func scrollWheel(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
-        scrolled(view)
-        return false
-    }
-}

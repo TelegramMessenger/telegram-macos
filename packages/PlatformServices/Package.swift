@@ -24,15 +24,17 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
     ],
     targets: [
-        .target(name: "PlatformServices"),
+        .target(name: "PlatformServices", linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows]))]),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsAudioNative", linkerSettings: ["winmm", "ole32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
+        .target(name: "PlatformWindowsBlockCipherNative", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsCodeSigningNative", linkerSettings: ["bcrypt", "crypt32", "version", "wintrust"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "PlatformWindows", dependencies: [
             "PlatformServices",
             .target(name: "CWinHTTP", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
+            .target(name: "PlatformWindowsBlockCipherNative", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsCodeSigningNative", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),

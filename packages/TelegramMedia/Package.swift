@@ -26,11 +26,9 @@ let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let macPackages: [Package.Dependency] = portableOnly ? [] : [
     .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
     .package(name: "PlatformMac", path: "../PlatformMac"),
-    .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
 ]
 let macMedia: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "AssetBytes", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-    .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: .when(platforms: [.macOS])),
 ]
 
 let media: Target = .target(
@@ -40,6 +38,7 @@ let media: Target = .target(
         "AudioFeatureExtraction",
         "VideoTrimming",
         .product(name: "ApiCredentials", package: "ApiCredentials"),
+        .product(name: "DocumentXPC", package: "DocumentXPC"),
         .product(name: "LockdownMode", package: "LockdownMode"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
@@ -49,6 +48,7 @@ let media: Target = .target(
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "TelegramContext", package: "TelegramContext"),
+        .product(name: "TelegramHelpers", package: "TelegramHelpers"),
         .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
         .product(name: "TelegramTheme", package: "TelegramTheme"),
         .product(name: "TelegramUtils", package: "TelegramUtils"),
@@ -57,6 +57,7 @@ let media: Target = .target(
     exclude: portableOnly ? [] : ["Portable"])
 let mediaPackages: [Package.Dependency] = [
     .package(name: "ApiCredentials", path: "../ApiCredentials"),
+    .package(name: "DocumentXPC", path: "../DocumentXPC"),
     .package(name: "HLSPlayback", path: "../HLSPlayback"),
     .package(name: "LockdownMode", path: "../LockdownMode"),
     .package(name: "Loom", path: "../Loom"),
@@ -66,6 +67,7 @@ let mediaPackages: [Package.Dependency] = [
     .package(name: "PlatformServices", path: "../PlatformServices"),
     .package(name: "SharedCore", path: "../SharedCore"),
     .package(name: "TelegramContext", path: "../TelegramContext"),
+    .package(name: "TelegramHelpers", path: "../TelegramHelpers"),
     .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
     .package(name: "TelegramTheme", path: "../TelegramTheme"),
     .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -123,7 +125,7 @@ let portableTargets: [Target] = [
                 sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
 ]
 let resultRules: [Target.Dependency] = engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")]
-let trimming: [Target.Dependency] = [signals] + loom
+let trimming: [Target.Dependency] = [signals, .product(name: "Colors", package: "Strings")] + loom
 let streaming: [Target.Dependency] = [.byName(name: "HLSPlayback")] + engineModules
 let engineTargets: [Target] = [
     .target(name: "InlineResultRules", dependencies: resultRules, path: "InlineResultRules"),
@@ -134,9 +136,8 @@ let engineTargets: [Target] = [
     .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming"] + streaming),
 ]
 let macTests = [
-    "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "ChunkMediaPlayer", "GIFPlayer",
-    "MediaFetchPolicy", "MediaTestSupport.swift", "PixelBufferTestBytes.swift", "TGGifConverter", "TelegramMediaUtils/FetchCachedRepresentationsTests.swift",
-    "TelegramMediaUtils/MediaBoxAssetTests.swift", "TelegramMediaUtils/WallpaperEightBitTests.swift", "TelegramMediaUtils/WallpaperPreparedImagesTests.swift",
+    "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "ChunkMediaPlayer/LiveMediaPartsPlayerTests.swift", "ChunkMediaPlayer/PlaybackSoundTests.swift", "ChunkMediaPlayer/VideoSeekTests.swift",
+    "MediaTestSupport.swift", "PixelBufferTestBytes.swift", "TGGifConverter", "TelegramMediaUtils/MediaBoxAssetTests.swift", "TelegramMediaUtils/WallpaperEightBitTests.swift",
 ]
 let mediaTargets: [Target] = [media, .testTarget(
     name: "TelegramMediaTests",

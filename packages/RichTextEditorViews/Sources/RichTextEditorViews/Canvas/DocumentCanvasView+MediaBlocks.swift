@@ -95,7 +95,7 @@ extension DocumentCanvasSession {
     }
 
     func cullMediaBlockViews() {
-        let visible = view.enclosingScrollView?.documentVisibleRect ?? bounds
+        let visible = scrolledRect ?? bounds
         let expanded = visible.insetBy(dx: -mediaBlockCullMargin, dy: -mediaBlockCullMargin)
         for pool in [mediaBlockViews, mediaGroupTileViews] {
             for hosted in pool.values {

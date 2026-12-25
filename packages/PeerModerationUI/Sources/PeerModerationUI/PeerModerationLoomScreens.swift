@@ -38,10 +38,6 @@ public struct PeerModerationHooks {
     }
 }
 
-public extension AppAction where Input == (LoomNavigationHost, PeerId), Output == Void {
-    static var peerModerationPushPeerInfo: Self { .init("peerModeration.pushPeerInfo") }
-}
-
 public enum PeerModerationLoomScreens {
     public static func validateDemotableParticipant(context: any AccountContextProtocol, participant: RenderedChannelParticipant?) -> Signal<Bool, NoError> {
         if let participant {
@@ -78,7 +74,7 @@ final class PeerMembersSession: LoomBoundLibrary {
     private func handle(_ command: String, _ args: [Value], _ call: LoomCall, screen: LoomScreenController, context: any AccountContextProtocol) {
         let peerId = self.peerId
         let openInfo: (PeerId) -> Void = { [weak screen] id in
-            if let nav = screen?.navigationController { AppActions.perform(.peerModerationPushPeerInfo, context, (nav, id)) }
+            if let nav = screen?.navigationController { context.openProfile(id, in: nav) }
         }
         let openEditTag: (RenderedChannelParticipant) -> Void = { participant in
             LoomScreens.present("channel.participant", context: context, native: ["peerId": peerId, "participant": participant])

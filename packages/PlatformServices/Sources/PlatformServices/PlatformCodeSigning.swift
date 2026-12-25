@@ -53,14 +53,22 @@ public extension PlatformCodeSigning {
     func peer(ofSocket descriptor: Int32) -> PlatformSocketPeer? { nil }
 }
 
-final class UnsignedCode: PlatformCodeSigning {
-    var runningIdentity: PlatformCodeIdentity? { nil }
-    func identity(ofBundleAt url: URL) -> PlatformCodeIdentity? { nil }
-    func service(_ helper: IsolatedHelper, inBundleAt url: URL, signedAs identity: PlatformCodeIdentity) -> IsolatedService? { nil }
-    func verify(_ signature: Data, of message: Data, algorithm: PlatformSignatureAlgorithm, certificate: Data) -> Bool { false }
+public final class UnsignedCode: PlatformCodeSigning {
+    public typealias Verifier = (_ signature: Data, _ message: Data, _ algorithm: PlatformSignatureAlgorithm, _ certificate: Data) -> Bool
+
+    private let verifySignature: Verifier?
+
+    public init(verifySignature: Verifier? = nil) { self.verifySignature = verifySignature }
+
+    public var runningIdentity: PlatformCodeIdentity? { nil }
+    public func identity(ofBundleAt url: URL) -> PlatformCodeIdentity? { nil }
+    public func service(_ helper: IsolatedHelper, inBundleAt url: URL, signedAs identity: PlatformCodeIdentity) -> IsolatedService? { nil }
+    public func verify(_ signature: Data, of message: Data, algorithm: PlatformSignatureAlgorithm, certificate: Data) -> Bool {
+        verifySignature?(signature, message, algorithm, certificate) ?? false
+    }
 
     #if os(Linux)
-    func peer(ofSocket descriptor: Int32) -> PlatformSocketPeer? {
+    public func peer(ofSocket descriptor: Int32) -> PlatformSocketPeer? {
         var credentials: [pid_t] = [0, 0, 0]
         var length = socklen_t(MemoryLayout<pid_t>.size * credentials.count)
         guard getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &credentials, &length) == 0, credentials[0] > 0,

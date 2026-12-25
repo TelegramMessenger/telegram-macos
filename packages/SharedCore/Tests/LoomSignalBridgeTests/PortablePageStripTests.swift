@@ -96,7 +96,7 @@ final class PortablePageStripTests: XCTestCase {
     func testLayerMountPlacementAndTint() {
         let layer = SimpleLayer()
         let frame = CGRect(x: 10, y: 20, width: 100, height: 80)
-        let mount = PortableLayerMount(layer: layer, frame: frame)
+        let mount = LayerMount(layer: layer, frame: frame)
         XCTAssertEqual(mount.frame, frame)
         XCTAssertEqual(mount.bounds, CGRect(x: 0, y: 0, width: 100, height: 80))
         XCTAssertFalse(mount.attached)

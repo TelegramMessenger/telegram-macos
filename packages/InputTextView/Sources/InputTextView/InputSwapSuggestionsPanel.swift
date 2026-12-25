@@ -24,7 +24,8 @@ private func customEmojiAltText(_ file: TelegramMediaFile) -> String? {
 }
 
 final class LoomAnimatedClueLayer: LoomLayerProvider {
-    let nativeContent: LoomHostLayer = SimpleLayer()
+    private let content = SimpleLayer()
+    var nativeContent: LoomHostLayer { content }
     private let account: Account
     private let file: TelegramMediaFile
     private weak var hostView: PlatformHost? { didSet { sticker?.superview = hostView } }
@@ -54,7 +55,7 @@ final class LoomAnimatedClueLayer: LoomLayerProvider {
         sticker.superview = hostView
         sticker.frame = CGRect(origin: .zero, size: size)
         sticker.isPlayable = playable && !TelegramUtilsHooks.shared.isLite(.emoji)
-        layer.addSublayer(sticker)
+        content.addSublayer(sticker)
         self.sticker = sticker
     }
 }

@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import LoomCore
 import LoomUI
@@ -403,17 +402,4 @@ final class PortableSampleSynchronizerTests: XCTestCase {
             XCTAssertTrue(audio.outputs.allSatisfy(\.isClosed))
         }
     }
-
-    func testAPlatformWithoutItsOwnSamplePlaybackUsesTheInstalledOne() throws {
-        let platform = Platform.headless()
-        XCTAssertNil(platform.sampleBuffers)
-        XCTAssertNil(platform.makeSampleSynchronizer(videoDisplay: nil))
-        Platform.samplePlayback = PortableSamplePlayback()
-        defer { Platform.samplePlayback = nil }
-        XCTAssertNotNil(platform.sampleBuffers)
-        let player = try XCTUnwrap(platform.makeSampleSynchronizer(videoDisplay: LoomEffects.videoLayer()))
-        XCTAssertEqual(player.rate, 0)
-        player.shutdown()
-    }
 }
-#endif

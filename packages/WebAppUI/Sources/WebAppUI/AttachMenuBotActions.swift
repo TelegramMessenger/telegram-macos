@@ -22,7 +22,7 @@ public func installAttachMenuBot(context: any AccountContextProtocol, peer: Peer
     })
 }
 
-public func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analyticsContext: AnalyticsContext?) {
+func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analyticsContext: AnalyticsContext?) {
     let tab: BrowserTabData.Data = .simple(bot: bot.peer, url: nil, buttonText: "", source: .settings)
     let origin = BrowserAnalyticsOrigin(account: context, data: tab, inherited: analyticsContext)
     let open: () -> Void = {

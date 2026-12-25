@@ -302,11 +302,11 @@ public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, assoc
 }
 
 #if canImport(ObjectiveC)
-func comparableValue(_ value: some Hashable) -> Any { value }
-private func originalValue(_ value: Any?) -> Any? { value }
+public func comparableValue(_ value: some Hashable) -> Any { value }
+public func originalValue(_ value: Any?) -> Any? { value }
 #else
-func comparableValue(_ value: some Hashable) -> Any { NSArray(object: value) }
-private func originalValue(_ value: Any?) -> Any? { (value as? [Any])?.first ?? value }
+public func comparableValue(_ value: some Hashable) -> Any { NSArray(object: value) }
+public func originalValue(_ value: Any?) -> Any? { (value as? [Any])?.first ?? value }
 #endif
 
 public func chatTextAttributes(from attributedText: NSAttributedString) -> [ChatTextInputAttribute] {

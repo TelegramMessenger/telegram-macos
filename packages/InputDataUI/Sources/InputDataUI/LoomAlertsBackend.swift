@@ -12,7 +12,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 
 enum LoomAlertsBackend {
     private static func toastLibraries(_ callback: ((String) -> Void)? = nil) -> LoomLibraries {

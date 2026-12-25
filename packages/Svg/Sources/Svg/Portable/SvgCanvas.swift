@@ -26,13 +26,14 @@ final class SvgCanvas {
     private var fillInk = SIMD4<Float>(0, 0, 0, 1), strokeInk = SIMD4<Float>(0, 0, 0, 1)
     private var line = SvgOutline(width: 1, miterLimit: 10, cap: 0, join: 0)
     private var subpaths: [SvgSubpath] = []
-    private let mostWork: Int
-    private(set) var work = 0
+    private(set) var mostWork: Int, work = 0
+    private var aside: (mostWork: Int, work: Int), isAside = false
+    var hasRoomAside: Bool { isAside ? work <= mostWork / 3 * 2 : aside.work <= aside.mostWork / 3 * 2 }
 
     init?(size: CGSize, scale: CGFloat, mostWork: Int = 1 << 24) {
         let width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1, width <= 16384, height <= 16384, width * height <= 16_777_216 else { return nil }
-        (self.width, self.height, self.mostWork) = (Int(width), Int(height), mostWork)
+        (self.width, self.height, self.mostWork, aside) = (Int(width), Int(height), mostWork, (mostWork / 4 * 3, 0))
         pixels = [UInt8](repeating: 0, count: self.width * self.height * 4)
         place = SvgPlace(x: 0, y: Double(height), across: Double(scale), down: -Double(scale))
     }
@@ -140,6 +141,7 @@ final class SvgCanvas {
     func end(opacity: Float, inside mask: SvgSheet?) {
         guard work <= mostWork, let sheet = layers.popLast() else { return }
         exchange(sheet)
+        defer { release(sheet) }
         guard allows(1 + sheet.area.count * 2 / Self.pixelsPerWork) else { return }
         for row in sheet.area.rows {
             area.add(sheet.area.columns, row)
@@ -148,13 +150,13 @@ final class SvgCanvas {
                 if cover > 0 { Self.blend(sheet.color(place) * cover, &pixels, at: place * 4) }
             }
         }
-        release(sheet)
     }
 
     func endAsMask(isAlpha: Bool, inside mask: SvgSheet?) -> SvgSheet? {
         guard work <= mostWork, let sheet = layers.popLast() else { return nil }
         exchange(sheet)
-        guard let result = self.sheet(1), allows(1 + sheet.area.count * 2 / Self.pixelsPerWork) else { return nil }
+        defer { release(sheet) }
+        guard allows(1 + sheet.area.count * 2 / Self.pixelsPerWork), let result = self.sheet(1) else { return nil }
         result.area = sheet.area
         for row in sheet.area.rows {
             for place in row * width + sheet.area.left ..< row * width + sheet.area.right where sheet.values[place * 4 + 3] > 0 {
@@ -162,7 +164,6 @@ final class SvgCanvas {
                 result.values[place] = UInt8(max(0, min(255, (light * (mask.map { Float($0.values[place]) } ?? 255)).rounded())))
             }
         }
-        release(sheet)
         return result
     }
 
@@ -174,6 +175,26 @@ final class SvgCanvas {
 
     func refuse() { work = mostWork + 1 }
 
+    @discardableResult
+    func aside<Result>(_ draw: () -> Result?) -> Result? {
+        guard !isAside else { return draw() }
+        guard work <= mostWork, aside.work <= aside.mostWork else { return nil }
+        let depth = layers.count
+        func turn() { (mostWork, work, aside, isAside) = (aside.mostWork, aside.work, (mostWork, work), !isAside) }
+        turn()
+        let result = draw()
+        while layers.count > depth, let sheet = layers.popLast() {
+            exchange(sheet)
+            release(sheet)
+        }
+        turn()
+        return result
+    }
+
+    func isNear(_ corners: [SvgPoint]) -> Bool {
+        corners.contains { $0.x >= 0 } && corners.contains { $0.y >= 0 } && corners.contains { $0.x <= Double(width) } && corners.contains { $0.y <= Double(height) }
+    }
+
     private func exchange(_ sheet: SvgSheet) {
         swap(&pixels, &sheet.values)
         swap(&area, &sheet.area)
@@ -183,6 +204,10 @@ final class SvgCanvas {
         guard allows(Self.pixelsPerWork) else { return nil }
         if let index = spare.lastIndex(where: { $0.depth == depth }) { return spare.remove(at: index) }
         let count = width * height * depth
+        if count > room {
+            room += spare.reduce(0) { $0 + $1.values.count }
+            spare = []
+        }
         guard count <= room, allows(count / 1024) else {
             refuse()
             return nil

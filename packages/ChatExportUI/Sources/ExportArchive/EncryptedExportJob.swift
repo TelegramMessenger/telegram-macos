@@ -25,7 +25,13 @@ public enum EncryptedExportJob {
         defer {
             staging.remove()
         }
-        let folder = staging.url.appendingPathComponent(folderName, isDirectory: true)
+        var folder = staging.url.appendingPathComponent(folderName, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try FileManager.default.removeItem(at: folder)
+        } catch {
+            folder = staging.url.appendingPathComponent("ChatExport", isDirectory: true)
+        }
         let produced = produce(folder)
         if isCancelled() {
             return .cancelled

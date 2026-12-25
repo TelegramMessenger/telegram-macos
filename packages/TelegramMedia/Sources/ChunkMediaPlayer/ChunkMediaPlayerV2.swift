@@ -315,7 +315,7 @@ public final class ChunkMediaPlayerV2 {
             self.source = source
         }
         
-        let sampleSynchronizer = Platform.current.makeSampleSynchronizer(videoDisplay: playerNode.videoLayer)
+        let sampleSynchronizer = makeSampleSynchronizer(playerNode.videoLayer)
         self.sampleSynchronizer = sampleSynchronizer
         sampleSynchronizer?.setRate(0.0, atSeconds: 0.0)
         self.updateTimerState()
@@ -1213,20 +1213,20 @@ public final class ChunkMediaPlayerV2 {
     }
 
     private static func sampleBufferForImmediateDisplay(_ sampleBuffer: AnyObject) -> AnyObject? {
-        Platform.current.sampleBuffers?.sampleForImmediateDisplay(sampleBuffer)
+        sampleBuffers?.sampleForImmediateDisplay(sampleBuffer)
     }
 
     static func isPreroll(_ sample: AnyObject, before minimumTimestamp: Double?, seekingVideo: Bool) -> Bool {
-        Platform.current.sampleBuffers?.isVideoPreroll(sample, before: minimumTimestamp, seekingVideo: seekingVideo) ?? false
+        sampleBuffers?.isVideoPreroll(sample, before: minimumTimestamp, seekingVideo: seekingVideo) ?? false
     }
 
     static func audioAfterSeek(_ sample: AnyObject, from minimumTimestamp: Double?) -> AnyObject? {
-        guard let buffers = Platform.current.sampleBuffers else { return minimumTimestamp == nil ? sample : nil }
+        guard let buffers = sampleBuffers else { return minimumTimestamp == nil ? sample : nil }
         return buffers.audioSampleAfterSeek(sample, from: minimumTimestamp)
     }
 
     private static func presentationDimensions(_ sample: AnyObject) -> CGSize {
-        Platform.current.sampleBuffers?.videoPresentationDimensions(sample) ?? .zero
+        sampleBuffers?.videoPresentationDimensions(sample) ?? .zero
     }
 
     private static func fillRendererBuffer(bufferTarget: any PlatformSampleQueue, loadedPartsMediaData: LoadedPartsMediaData, isVideo: Bool, videoSeekTimestamp: Double?, generation: Atomic<Int>, expectedGeneration: Int, reportsDimensions: Bool = false) -> (bufferIsReadyForMoreData: Bool, didEnqueue: Bool, seekFrame: AnyObject?, failed: Bool, dimensions: CGSize?) {
@@ -1278,17 +1278,17 @@ public final class ChunkMediaPlayerV2 {
             switch reader.readSampleBuffer() {
             case let .frame(originalSample):
                 var sample: AnyObject = originalSample
-                if media.offset != 0.0, let shifted = Platform.current.sampleBuffers?.sampleShifted(sample, bySeconds: media.offset) {
+                if media.offset != 0.0, let shifted = sampleBuffers?.sampleShifted(sample, bySeconds: media.offset) {
                     sample = shifted
                 }
                 let minimumTimestamp = loadedPartsMediaData.seekFromMinTimestamp ?? videoSeekTimestamp
                 let isPreroll = isVideo && Self.isPreroll(sample, before: minimumTimestamp, seekingVideo: videoSeekTimestamp != nil)
                 if isPreroll {
-                    if videoSeekTimestamp != nil, Platform.current.sampleBuffers?.hasVideoImageBuffer(sample) == true {
+                    if videoSeekTimestamp != nil, sampleBuffers?.hasVideoImageBuffer(sample) == true {
                         loadedPartsMediaData.lastVideoSeekFrame = sample
                         continue
                     }
-                    if let marked = Platform.current.sampleBuffers?.sampleMarkedDoNotDisplay(sample) {
+                    if let marked = sampleBuffers?.sampleMarkedDoNotDisplay(sample) {
                         sample = marked
                     }
                 }
@@ -1302,7 +1302,7 @@ public final class ChunkMediaPlayerV2 {
                 }
                 if !isVideo {
                     guard let audio = Self.audioAfterSeek(sample, from: minimumTimestamp) else { continue }
-                    if let buffers = Platform.current.sampleBuffers {
+                    if let buffers = sampleBuffers {
                         let normalizer = loadedPartsMediaData.audioNormalizer ?? buffers.makeAudioNormalizer()
                         loadedPartsMediaData.audioNormalizer = normalizer
                         sample = normalizer.normalize(audio)

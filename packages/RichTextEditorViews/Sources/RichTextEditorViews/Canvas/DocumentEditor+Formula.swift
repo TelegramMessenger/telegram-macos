@@ -56,9 +56,9 @@ extension DocumentEditor {
     }
 
     private func formulaAttributes(latex: String, basedOn attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-        let font = LoomFont.stored(attrs[.font]) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
+        let font = LoomFont.attribute(attrs[.font]) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
         let color = PlatformColor.attribute(attrs[.foregroundColor]) ?? editorAppearance.defaultForeground
-        var fragAttrs: [NSAttributedString.Key: Any] = [.font: font.stored, .foregroundColor: color.ink, .rtFormula: latex]
+        var fragAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
         if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) { fragAttrs[.attachment] = att.attribute }
         if let ps = attrs[.paragraphStyle] { fragAttrs[.paragraphStyle] = ps }
         return fragAttrs

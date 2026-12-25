@@ -2,7 +2,6 @@ import Foundation
 import TelegramCore
 import Postbox
 import InputView
-import FoundationUtils
 import Strings
 import PollDraftRules
 

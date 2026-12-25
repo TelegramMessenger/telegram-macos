@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import LoomCore
 import LoomUI
@@ -112,4 +111,3 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         XCTAssertEqual(layer.quarterTurns, 3)
     }
 }
-#endif

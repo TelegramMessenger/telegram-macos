@@ -1,5 +1,5 @@
 import LoomCore; import InputDataUI
-import ChatCore
+import ChatCore; import FeatureNavigation
 import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer
@@ -243,9 +243,9 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
     @discardableResult
     private func openStaticStickerPack(_ file: TelegramMediaFile) -> Bool {
         if let reference = file.stickerReference {
-            return ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.stickers(reference)])
+            return context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
         } else if let reference = file.emojiReference {
-            return ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.emoji(reference)])
+            return context.showStickerPacks([.emoji(reference)], peerId: parent.id.peerId)
         } else {
             return false
         }

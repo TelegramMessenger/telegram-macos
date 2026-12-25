@@ -100,7 +100,7 @@ enum LoomDemoBrowser {
                 account.window.makeKeyAndOrderFront(nil)
                 _ = (ForumUI.openTopic(threadId, peerId: id.peerId, context: account, messageId: id) |> take(1)).start()
             } else {
-                ChatUIHooks.shared.navigateToChatWithFocus(account, .peer(id.peerId), .init(messageId: id), nil)
+                account.openChat(.peer(id.peerId), focus: .init(messageId: id))
             }
         }
         if threadId != nil, id.peerId.namespace == Namespaces.Peer.CloudChannel {

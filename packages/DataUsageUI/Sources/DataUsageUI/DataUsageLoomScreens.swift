@@ -1,4 +1,4 @@
-import AppAnalytics
+import ChatModeTypes
 import MessageTypes
 import Foundation
 import InputDataUI
@@ -56,7 +56,7 @@ public enum DataUsageLoomScreens {
                 if tag == "media" { AppActions.perform(.dataUsageShowChatGallery, context, (message, gallery)) }
                 else if tag == "files", let file = message.anyMedia as? TelegramMediaFile {
                     if file.isGraphicFile { AppActions.perform(.dataUsageShowChatGallery, context, (message, gallery)) }
-                    else { AppActions.perform(.dataUsageShowQuickLookPreview, context, (file, .message(message), gallery)) }
+                    else { AppActions.perform(.dataUsageShowQuickLookPreview, context, (file, message, gallery)) }
                 }
             },
             startAudio: { message, file, _ in
@@ -66,7 +66,7 @@ public enum DataUsageLoomScreens {
             showInChat: { message in
                 guard let peer = message.peers[message.id.peerId] else { return }
                 if peerIsChannelForum(peer), let threadId = message.threadId { AppActions.perform(.dataUsageOpenForum, context, (message.id.peerId, true, threadId)) }
-                else { AppActions.perform(.dataUsageOpenMessage, context, message.id) }
+                else { context.pushChat(message.id.peerId, focus: .init(messageId: message.id)) }
             }
         )
     }

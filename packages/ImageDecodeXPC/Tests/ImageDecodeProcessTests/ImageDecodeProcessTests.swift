@@ -346,6 +346,56 @@ final class ImageDecodeProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
+    private func compressedBitmap(_ bits: Int, _ commands: [UInt8], width: Int = 3, height: Int = 2) -> Data {
+        let palette: [UInt8] = [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]
+        var file = bitmap(bits, commands, width: width, height: height, palette: palette)
+        file[30] = bits == 4 ? 2 : 1
+        file[34] = UInt8(commands.count)
+        return file
+    }
+
+    func testCompressedBitmapRowsAndSkippedPixels() throws {
+        let client = makeClient()
+        let (r, g, b, w) = (Self.red, Self.green, Self.blue, Self.white)
+        let samples: [(Data, [[UInt8]])] = [
+            (compressedBitmap(8, [3, 3, 0, 0, 0, 3, 0, 1, 2, 0, 0, 1]), [r, g, b, w, w, w]),
+            (compressedBitmap(4, [3, 0x32, 0, 0, 0, 3, 1, 0x2f, 0, 1]), [r, g, b, w, b, w]),
+            (compressedBitmap(8, [1, 1, 0, 2, 1, 1, 1, 2, 0, 1]), [r, r, b, g, r, r]),
+            (compressedBitmap(4, [1, 0x1f, 3, 0x23, 0, 0, 0, 1], width: 4, height: 1), [g, b, w, b]),
+            (compressedBitmap(4, [0, 5, 0x01, 0x23, 0x1f, 0, 1, 0x2f, 0, 1], width: 6, height: 1), [r, g, b, w, g, b])
+        ]
+        for (file, colors) in samples {
+            let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+            XCTAssertNil(probe.raster)
+            XCTAssertEqual(probe.typeIdentifier, "com.microsoft.bmp")
+            XCTAssertEqual(probe.frameCount, 1)
+            let image = try XCTUnwrap(decode(client, file, ImageDecodeOptions(thumbnail: false)).result?.raster)
+            XCTAssertEqual(image.pixels?.premultipliedRGBA, Data(colors.joined()))
+            let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 2)).result)
+            XCTAssertEqual(small.originalSize, probe.originalSize)
+            XCTAssertEqual([small.raster?.width, small.raster?.height], [2, 1])
+        }
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testCompressedBitmapBoundsAndRecovery() throws {
+        let client = makeClient()
+        var bytes = compressedBitmap(8, [3, 3, 0, 1])
+        bytes[34] = 2
+        var invalid = [bytes, compressedBitmap(8, [4, 1, 0, 1]), compressedBitmap(4, [1, 0xf0, 0, 1]),
+                       compressedBitmap(8, [0, 2, 3, 0, 0, 1]), compressedBitmap(4, [0, 2, 0, 2, 0, 1]),
+                       compressedBitmap(8, [0, 0, 0, 0, 1, 2, 0, 1])]
+        let commands: [UInt8] = [0, 3, 2, 0, 1, 0, 0, 0, 3, 3, 0, 1]
+        for end in 1 ..< commands.count { invalid.append(compressedBitmap(8, Array(commands.prefix(end)))) }
+        for file in invalid {
+            guard case .terminalFailure = decode(client, file) else { return XCTFail("Accepted invalid RLE") }
+            XCTAssertFalse(client.isPayloadPoisoned(file))
+        }
+        XCTAssertNil(decode(client, compressedBitmap(4, [0, 1], height: -2), ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNotNil(decode(client, compressedBitmap(8, commands)).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testBitmapLockdownPersistsInTheHelper() throws {
         let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
         let client = ImageDecodeClient(cachesResults: false) { service }
@@ -360,8 +410,93 @@ final class ImageDecodeProcessTests: XCTestCase {
             wait(for: [done], timeout: 10)
         }
         XCTAssertNil(decode(client, PictureSample.bmp).result)
+        XCTAssertNil(decode(client, PictureSample.photoshop(width: 64, height: 32)).result)
+        let rle = compressedBitmap(8, [3, 1, 0, 1])
+        XCTAssertNil(decode(client, rle).result)
+        XCTAssertNil(decode(client, rle, ImageDecodeOptions(probeOnly: true)).result)
         XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
         XCTAssertEqual(backend.launches, 1)
+    }
+
+    private func icon(_ frames: [(Int, Data)]) -> Data {
+        var directory = Data([0, 0, 1, 0, UInt8(frames.count), 0]), payload = Data()
+        for (size, frame) in frames {
+            let side = UInt8(truncatingIfNeeded: size)
+            directory += [side, side, 0, 0, 1, 0, 32, 0]
+            for value in [frame.count, 6 + frames.count * 16 + payload.count] {
+                directory += (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+            }
+            payload += frame
+        }
+        return directory + payload
+    }
+
+    func testIconFramesKeepTheirOwnPixelsAndSizes() throws {
+        let client = makeClient()
+        let rows: [UInt8] = [0, 255, 0, 128, 255, 0, 0, 255, 0, 0, 255, 255, 255, 255, 255, 0]
+        let dib = bitmap(32, rows + [UInt8](repeating: 0, count: 8), width: 2, height: 4).dropFirst(14)
+        let data = icon([(2, dib), (256, try plainPNG(256, Self.blue))])
+        for (index, side) in [256, 2].enumerated() {
+            let probe = try XCTUnwrap(decode(client, data, ImageDecodeOptions(frameIndex: index, probeOnly: true)).result)
+            XCTAssertEqual(probe.typeIdentifier, "com.microsoft.ico")
+            XCTAssertEqual(probe.frameCount, 2)
+            XCTAssertEqual(probe.originalSize, CGSize(width: CGFloat(side), height: CGFloat(side)))
+            XCTAssertNil(probe.raster)
+        }
+        try assertCorners(decode(client, data, ImageDecodeOptions(frameIndex: 1)).result?.raster, "DIB", [Self.red, [0, 0, 0, 0], [0, 128, 0, 128], Self.blue], within: 0)
+        let thumb = try XCTUnwrap(decode(client, data, ImageDecodeOptions(maxPixelSize: 13)).result)
+        XCTAssertEqual(thumb.originalSize, CGSize(width: 256, height: 256))
+        let raster = try XCTUnwrap(thumb.raster)
+        XCTAssertEqual([raster.width, raster.height], [13, 13])
+        XCTAssertEqual(try pixel(raster, 12, 12), Self.blue)
+        XCTAssertNil(decode(client, data, ImageDecodeOptions(frameIndex: 2)).result)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testPastingALocalIconFile() throws {
+        let client = makeClient(), pasteboard = MemoryPasteboard()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ico")
+        try icon([(16, plainPNG(16, Self.green))]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertTrue(pasteboard.writeFileURLs([url]))
+        XCTAssertTrue(isolatedImagePasteboardHasImage(pasteboard))
+        let done = expectation(description: "pasted icon")
+        var pasted: PlatformImage?
+        isolatedRaster(pasteboard: pasteboard, client: client) { pasted = $0; done.fulfill() }
+        withExtendedLifetime(client) { wait(for: [done], timeout: 30) }
+        let image = try XCTUnwrap(pasted)
+        XCTAssertEqual([image.width, image.height], [16, 16])
+        XCTAssertEqual(try pixel(image, 0, 0), Self.green)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testIconBoundsAndFormatRestrictions() throws {
+        let client = makeClient(), png = try plainPNG(16, Self.blue), data = icon([(16, png)])
+        var broken = [Data(data.prefix(5)), Data(data.dropLast()), icon([(32, png)])]
+        for (index, value) in [(4, 0), (5, 255), (17, 255), (18, 6), (21, 255)] {
+            var bytes = data
+            bytes[index] = UInt8(value)
+            broken.append(bytes)
+        }
+        for bytes in broken {
+            XCTAssertNil(decode(client, bytes).result)
+            XCTAssertFalse(client.isPayloadPoisoned(bytes))
+        }
+        for format in [ImageDecodeFormat.webP, .pluginPNG, .pluginJPEG] {
+            XCTAssertNil(decode(client, data, ImageDecodeOptions(maxPixelSize: 16, format: format)).result)
+        }
+        XCTAssertNotNil(decode(client, data).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        for restrict in [true, false] {
+            let request = ImageDecodeRequest(data, options: ImageDecodeOptions(), restrictsFormats: restrict)
+            let done = expectation(description: "restricted helper refuses ICO")
+            service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+                defer { done.fulfill() }
+                guard case .failure(.rejected(.unsupportedInput)) = $0 else { return XCTFail("Expected a restricted format refusal") }
+            }
+            wait(for: [done], timeout: 30)
+        }
     }
 
     func testEveryPageOfATIFFComesThroughTheClient() throws {
@@ -392,6 +527,43 @@ final class ImageDecodeProcessTests: XCTestCase {
             }
         }
         try assertCorners(decode(client, PictureSample.tiffPages).result?.raster, "after the damaged files")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testAPhotoshopFileComesThroughTheClient() throws {
+        let client = makeClient(), type = "com.adobe.photoshop-image", file = PictureSample.photoshop(width: 64, height: 32)
+        let result = try XCTUnwrap(decode(client, file).result)
+        XCTAssertEqual([result.raster?.width, result.raster?.height, result.orientation], [64, 32, 1])
+        XCTAssertEqual(result.typeIdentifier, type)
+        try assertCorners(result.raster, "Photoshop", within: 0)
+        try assertCorners(decode(client, PictureSample.photoshop(width: 64, height: 32, isTransparent: true)).result?.raster, "with alpha",
+                          [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]], within: 0)
+        let turned = PictureSample.photoshop(width: 64, height: 32, orientation: 6), small = try XCTUnwrap(decode(client, turned, ImageDecodeOptions(maxPixelSize: 16)).result)
+        XCTAssertEqual([small.raster?.width, small.raster?.height, small.orientation], [8, 16, 6])
+        try assertCorners(small.raster, "turned", [Self.blue, Self.red, Self.white, Self.green], within: 0)
+        let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual([probe.typeIdentifier == type ? 1 : 0, Int(probe.originalSize.width), Int(probe.originalSize.height)], [1, 64, 32])
+        let done = expectation(description: "import")
+        var imported: ImageImportFile?
+        DispatchQueue.global().async {
+            imported = isolatedImportFile(data: file, compress: true, client: client)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 30)
+        guard case let .decoded(image, name)? = imported else { return XCTFail("not imported") }
+        XCTAssertEqual([image.width, image.height], [64, 32])
+        XCTAssertEqual(name, type)
+        for options in [ImageDecodeOptions(format: .pluginPNG), ImageDecodeOptions(frameIndex: 1)] { XCTAssertNil(decode(client, file, options).result) }
+        for index in stride(from: 0, to: 140, by: 3) {
+            var damaged = file
+            damaged[index] ^= 0xff
+            for data in [damaged, file.prefix(index)] {
+                _ = decode(client, Data(data))
+                XCTAssertFalse(client.isPayloadPoisoned(Data(data)))
+            }
+        }
+        try assertCorners(decode(client, PictureSample.photoshop(width: 8000, height: 8000), ImageDecodeOptions(maxPixelSize: 100)).result?.raster, "a large file", within: 0)
         XCTAssertEqual(backend.launches, 1)
     }
 
@@ -437,13 +609,97 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
     }
 
+    func testNanoSVGIsUprightAndUsesTheRequestedCanvas() throws {
+        let client = makeClient()
+        let source = Data(#"<svg width="8" height="8"><path d="M0 0h8v2H0z"/></svg>"#.utf8)
+        let compressed = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA7MpLktXKM9MKcmwVbJQUshIzUzPKAEx7WwKEksyFFJslXwNFAwyLMqMPAyqlPTtbPSBOuwAHvlIFDcAAAA="))
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .svgNano)
+        options.size = CGSize(width: 8, height: 8)
+        options.scale = 2
+        for data in [source, compressed] {
+            let result = try XCTUnwrap(decode(client, data, options).result)
+            let raster = try XCTUnwrap(result.raster)
+            XCTAssertEqual(result.typeIdentifier, "public.svg-image")
+            XCTAssertEqual(result.originalSize, CGSize(width: 16, height: 16))
+            XCTAssertEqual(result.frameCount, 1)
+            XCTAssertEqual(result.orientation, 1)
+            XCTAssertEqual([raster.width, raster.height], [16, 16])
+            XCTAssertEqual(try pixel(raster, 4, 1), [0, 0, 0, 255])
+            XCTAssertEqual(try pixel(raster, 4, 14), [0, 0, 0, 0])
+        }
+        let plain = try XCTUnwrap(decode(client, source, options).result?.raster?.pixels)
+        for space in [PlatformColorSpace.sRGB, .displayP3] {
+            var profiled = options
+            profiled.displayColorSpace = try XCTUnwrap(ImageDecodeColorSpace(iccData: try XCTUnwrap(space.portableProfile)))
+            let pixels = try XCTUnwrap(decode(client, source, profiled).result?.raster?.pixels)
+            XCTAssertEqual(pixels.colorSpace, space)
+            XCTAssertEqual(pixels.premultipliedRGBA, try XCTUnwrap(plain.converted(to: space)).premultipliedRGBA)
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let wallpaper = try Data(contentsOf: root.appendingPathComponent("Resources/data/builtin-wallpaper-svg"))
+        options = ImageDecodeOptions(format: .svgNano)
+        options.size = CGSize(width: 80, height: 128)
+        let first = try XCTUnwrap(decode(client, wallpaper, options).result?.raster)
+        let second = try XCTUnwrap(decode(client, wallpaper, options).result?.raster)
+        XCTAssertEqual([first.width, first.height], [80, 128])
+        let firstPixels = try XCTUnwrap(first.pixels).premultipliedRGBA
+        XCTAssertTrue(firstPixels.enumerated().contains { $0.offset % 4 == 3 && $0.element != 0 })
+        XCTAssertEqual(firstPixels, try XCTUnwrap(second.pixels).premultipliedRGBA)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testNanoSVGRejectsUntrustedTextAndUnsupportedOptionsWithoutLosingTheHelper() throws {
+        let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
+        let client = ImageDecodeClient(cachesResults: false) { service }
+        let svg = Data(#"<svg width="8" height="8"><path d="M0 0h8v2H0z"/></svg>"#.utf8)
+        var options = ImageDecodeOptions(maxPixelSize: 64, format: .svgNano)
+        options.size = CGSize(width: 8, height: 8)
+        let hostileGzip = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA7NRdPF3DokMcFUoLktXiLZRdPUL8QyJVKhQUCpKTVGyi7WzAUmUZ6aUZNgqWSgpZKRmpmeUgJh2NgWJJRkKKbZKvgYKBhkWZUYeBlVK+nY2+kAddgBwfkRzWQAAAA=="))
+        var gzipLargerThanInflateLimit = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAACA+zLsQ3CMBBA0VVOXiAWVQrHdRqGQArKpUPCSiSmB/Z4r/rNb+9zj+vYRi5lLpHPY8/xz95ej5GxLeVeo+Z83tb6KVNv0+/oAQ=="))
+        gzipLargerThanInflateLimit += Data(count: 4082)
+        gzipLargerThanInflateLimit += try XCTUnwrap(Data(base64Encoded: "8G0PDkgAAAAABP1/3Y9QAQ=="))
+        gzipLargerThanInflateLimit += Data(count: 4044)
+        gzipLargerThanInflateLimit += try XCTUnwrap(Data(base64Encoded: "mAhYjkZdAQCAAA=="))
+        let files: [Data] = [
+            PictureSample.png, Data("<svg><rect></svg>".utf8), Data([60, 0xff, 62]),
+            Data("<!DOCTYPE svg>".utf8) + svg, Data("<!ENTITY paint 'red'>".utf8) + svg,
+            Data(#"<?xml version="1.0" encoding="UTF-7"?>"#.utf8) + svg,
+            svg + Data([0]), Data([0x1f, 0x8b, 0, 0]), hostileGzip, gzipLargerThanInflateLimit, svg + Data(count: 16 * 1024 * 1024),
+        ]
+        for data in files {
+            guard case .terminalFailure = decode(client, data, options) else { return XCTFail("accepted invalid SVG") }
+            XCTAssertFalse(client.isPayloadPoisoned(data))
+        }
+        var slotted = options, oversize = options, framed = options
+        slotted.svgSlots = [try XCTUnwrap(ImageDecodeSVGSlot(pixels: Data([0, 0, 0, 255]), width: 1, height: 1, pattern: false))]
+        oversize.size = CGSize(width: 65, height: 64)
+        framed.frameIndex = 1
+        for invalid in [slotted, oversize, framed] {
+            guard case .terminalFailure = decode(client, svg, invalid) else { return XCTFail("accepted unsupported SVG option") }
+            XCTAssertFalse(client.isPayloadPoisoned(svg))
+        }
+        var profiled = options
+        profiled.displayColorSpace = .displayP3
+        var request = ImageDecodeRequest(svg, options: profiled)
+        let valid = try XCTUnwrap(request.profile)
+        request.profile = Data(valid.enumerated().map { $0.offset == valid.count / 2 ? $0.element ^ 1 : $0.element })
+        let refused = expectation(description: "refused unknown SVG profile")
+        service.submit(ImageDecodeOperation.decode.id, message: request.message, timeout: 6, priority: .user) {
+            if case .failure(.rejected(.malformedInput)) = $0 { refused.fulfill() }
+        }
+        wait(for: [refused], timeout: 30)
+        XCTAssertNotNil(decode(client, svg, options).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
         let files = [PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
-        requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
+        requests += [ImageDecodeFormat.svg, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
         requests += [PictureSample.png, PictureSample.jpeg].map { ($0, ImageDecodeOptions(format: .webP)) }
         requests += [(PictureSample.png, ImageDecodeOptions(frameIndex: 1)), (PictureSample.tiffPages, ImageDecodeOptions(frameIndex: 4)), (PictureSample.tiff, ImageDecodeOptions(format: .pluginPNG)), (PictureSample.png.dropLast(30), ImageDecodeOptions(incremental: true))]
         for (data, options) in requests {

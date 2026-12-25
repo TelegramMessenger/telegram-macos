@@ -70,7 +70,7 @@ final class SharedMediaRowTests: XCTestCase {
 
     func testAnAlbumWithoutWordsIsNoArticle() {
         func opens(_ last: InstantPageBlock, type: String? = nil, site: String? = nil) -> Bool {
-            SharedMediaRow.hasInstantPage(page("https://example.org", type: type, site: site, blocks: [.title(.plain("Kites")), .paragraph(.plain("Text")), last])) { $0 != .empty }
+            SharedMediaRow.hasInstantPage(page("https://example.org", type: type, site: site, blocks: [.title(.plain("Kites")), .paragraph(.plain("Text")), last]))
         }
         let bare = InstantPageCaption(text: .empty, credit: .empty), told = InstantPageCaption(text: .plain("Three kites"), credit: .empty)
         XCTAssertFalse(opens(.collage(items: [], caption: bare)))
@@ -79,7 +79,7 @@ final class SharedMediaRowTests: XCTestCase {
         XCTAssertTrue(opens(.paragraph(.empty)))
         XCTAssertFalse(opens(.paragraph(.empty), type: "telegram_album"))
         XCTAssertFalse(opens(.paragraph(.empty), site: "Instagram"))
-        XCTAssertFalse(SharedMediaRow.hasInstantPage(page("https://example.org")) { _ in true })
+        XCTAssertFalse(SharedMediaRow.hasInstantPage(page("https://example.org")))
     }
 
     func testFilesMusicAndVoiceCarryWhatTheirRowsShow() {

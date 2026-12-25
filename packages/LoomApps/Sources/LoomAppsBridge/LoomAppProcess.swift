@@ -1,12 +1,15 @@
 import Foundation
 import LoomAppsCore
-#if os(Windows)
+#if os(Windows) || os(Linux)
 import IsolatedProcess
 #endif
 
 final class LoomAppProcess {
     #if os(Windows)
     static let bundledPath = "loom-app-host.exe"
+    private let process: IsolatedProgram
+    #elseif os(Linux)
+    static let bundledPath = "loom-app-host"
     private let process: IsolatedProgram
     #else
     static let bundledPath = "Contents/Helpers/\(LoomAppsManager.helperName).app/Contents/MacOS/\(LoomAppsManager.helperName)"
@@ -17,6 +20,11 @@ final class LoomAppProcess {
 
     var processIdentifier: Int32 { process.processIdentifier }
     var isRunning: Bool { process.isRunning }
+    #if os(Linux)
+    var isContained: Bool { process.isContained }
+    #else
+    let isContained = true
+    #endif
 
     init(helper: URL, arguments: [String], label: String, onEnd: @escaping (String) -> Void) throws {
         #if os(Windows)
@@ -28,6 +36,25 @@ final class LoomAppProcess {
         }, onEnd: { status in
             let crashed = status >= 0x8000_0000
             onEnd(crashed ? "crashed (0x\(String(status, radix: 16)))" : "exited (\(status))")
+        })
+        guard let program, let channel else {
+            throw LoomAppStoreError("helper_failed", "Could not start the app in its own protected process.")
+        }
+        self.process = program
+        self.channel = channel
+        #elseif os(Linux)
+        guard arguments.contains("--headless") else {
+            throw LoomAppStoreError("unavailable", "Loom apps have no window on Linux yet.")
+        }
+        var channel: LoomAppChannel?
+        let program = IsolatedProgram(path: helper.path, connect: { input, output in
+            channel = LoomAppChannel(duplicatingRead: input, write: output, label: label)
+            return channel != nil
+        }, onEnd: { ending in
+            switch ending {
+            case let .exited(status): onEnd("exited (\(status))")
+            case let .killed(signal): onEnd("crashed (signal \(signal))")
+            }
         })
         guard let program, let channel else {
             throw LoomAppStoreError("helper_failed", "Could not start the app in its own protected process.")

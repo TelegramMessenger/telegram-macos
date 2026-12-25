@@ -1,3 +1,4 @@
+import CurrencyFormat
 import Foundation
 import XCTest
 import Postbox
@@ -169,8 +170,8 @@ final class StarGiftOnchainOfferTests: XCTestCase {
         XCTAssertFalse(starGiftOnchainOfferDetails(pending, timestamp: 200).contains("Buyer refund"))
         XCTAssertFalse(starGiftOnchainOfferDetails(pending, timestamp: 200).contains("Cancellation fee"))
         let details = starGiftOnchainOfferDetails(final, timestamp: 200)
-        let separator = Locale.current.decimalSeparator ?? "."
-        XCTAssertTrue(details.contains("Buyer refund: 2\(separator)000000001 Gram"))
-        XCTAssertTrue(details.contains("Cancellation fee: 0\(separator)5 Gram"))
+        let separator = walletDecimalSeparator
+        XCTAssertTrue(details.contains("Buyer refund: 2\(separator)000000001 Gram"), details)
+        XCTAssertTrue(details.contains("Cancellation fee: 0\(separator)5 Gram"), details)
     }
 }

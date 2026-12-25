@@ -1,27 +1,26 @@
-import AppKit; import PlatformServices
+import Foundation; import PlatformServices
 import ChatHistoryModel
 import InputDataUI
 @_spi(LoomTools) import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func historyHost(in window: NSWindow, interaction: ChatInteraction) throws -> ChatLoomHistoryListHost {
-        let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)
+    private func historyHost(in window: TestWindow, interaction: ChatInteraction) throws -> ChatLoomHistoryListHost {
+        let model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: window.frame.size))
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
+        window.mount(model.container)
         return host
     }
 
-    private func history(width: CGFloat = 460, height: CGFloat, count: Int) throws -> (NSWindow, ChatLoomHistoryListHost) {
+    private func history(width: CGFloat = 460, height: CGFloat, count: Int) throws -> (TestWindow, ChatLoomHistoryListHost) {
         applyMacEnglishStrings()
         let frame = NSMakeRect(0, 0, width, height)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(size: frame.size, deferred: false)
         let group = try resizeConversation(id: 772, title: "History")
         let host = try historyHost(in: window, interaction: group.interaction)
         let presentation = theme.new()
@@ -36,21 +35,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testReplyClickFocusesOriginalMessage() throws {
-        final class Click: NSEvent {
-            var target: NSWindow?
-            var point = CGPoint.zero
-            var phaseType = NSEvent.EventType.leftMouseDown
-            override var type: NSEvent.EventType { phaseType }
-            override var window: NSWindow? { target }
-            override var locationInWindow: NSPoint { point }
-            override var clickCount: Int { 1 }
-            override var modifierFlags: NSEvent.ModifierFlags { [] }
-        }
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in
             let frame = CGRect(x: 0, y: 0, width: 460, height: 300)
-            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
+            let window = UITestBootstrap.window(size: frame.size, deferred: false)
             defer { window.close() }
             let host = try historyHost(in: window, interaction: interaction)
             let view = try XCTUnwrap(host.list.loomView)
@@ -64,7 +52,7 @@ extension ChatHistoryMediaModeTests {
             view.updateNow()
             let key = try XCTUnwrap(host.list.drawnKey(for: item))
             let rect = view.rect(of: try XCTUnwrap(host.list.drawnPressable(key: key, id: "reply-\(key)")))
-            let click = Click(); click.target = window; click.point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+            let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
             var jumps = 0
             interaction.focusMessageId = { source, target, state in
                 jumps += 1
@@ -72,12 +60,12 @@ extension ChatHistoryMediaModeTests {
                 guard case let .center(_, _, animated, focus, _) = state else { return XCTFail("Expected centered scroll") }
                 XCTAssertTrue(animated && focus.focus)
             }
-            _ = host.list.handleNative(click); XCTAssertEqual(jumps, 0)
-            click.phaseType = .leftMouseUp
-            _ = host.list.handleNative(click); XCTAssertEqual(jumps, 1)
+            _ = host.list.handleNative(window.mouseEvent(.mouseDown, at: point)); XCTAssertEqual(jumps, 0)
+            _ = host.list.handleNative(window.mouseEvent(.mouseUp, at: point)); XCTAssertEqual(jumps, 1)
         }
     }
 
+    #if canImport(AppKit)
     func testGroupHistoryDrawsEveryBubbleAtEveryInterfaceScale() throws {
         let (window, host) = try history(width: 631, height: 600, count: 4)
         defer { window.close() }
@@ -92,13 +80,17 @@ extension ChatHistoryMediaModeTests {
             XCTAssertNotNil(view.renderedImage(of: view.bounds, scale: density))
         }
     }
+    #endif
 
     func testDirectHistoryViewportResizeInsetsAndZeroDurationGlide() throws {
         let (window, host) = try history(height: 300, count: 30)
         defer { window.close() }
         let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
         let initialStructural = view.structuralAnimation
-        XCTAssertTrue(model.container === view && view.superview === window.contentView && view.enclosingChatHistoryModel === model && view.accessibilityRole() == .list)
+        XCTAssertTrue(model.container === view && view.superview === window.contentHost && view.enclosingChatHistoryModel === model)
+        #if canImport(AppKit)
+        XCTAssertEqual(view.accessibilityRole(), .list)
+        #endif
         XCTAssertGreaterThan(scroll.maxScrollOffset, 100)
         host.surfaceAnimate(distance: 50, from: nil, duration: 0.5, timing: .easeInOut, completion: { _ in })
         XCTAssertTrue(host.hasActiveScrollGlide)
@@ -119,7 +111,6 @@ extension ChatHistoryMediaModeTests {
 
     func testServiceItemResizeStaysInSyncWithoutStalling() throws {
         applyMacEnglishStrings()
-        ChatMediaUIHooks.install(.placeholder)
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
         let peer = makeChatTestChannel(id: peerId, title: "Service Layout", info: .group(.init(flags: [])))
@@ -162,6 +153,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    #if canImport(AppKit)
     func testSidebarLiveResizeOnlyMeasuresVisibleRowsPreservesAnchorAndSettlesFinalLayout() throws {
         applyMacEnglishStrings()
         let initialWidth: CGFloat = 600
@@ -169,8 +161,7 @@ extension ChatHistoryMediaModeTests {
         let height: CGFloat = 500
         let count = 160
         let frame = NSMakeRect(0, 0, initialWidth, height)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(size: frame.size, deferred: false)
         defer { window.close() }
 
         let group = try resizeConversation(id: 873, title: "Live Resize")
@@ -262,4 +253,5 @@ extension ChatHistoryMediaModeTests {
         XCTAssertGreaterThan(changedHeights, 40)
         XCTAssertEqual(model.clipBounds.maxY - model.rectOf(item: anchor).maxY, initialAnchorY, accuracy: 2.0)
     }
+    #endif
 }

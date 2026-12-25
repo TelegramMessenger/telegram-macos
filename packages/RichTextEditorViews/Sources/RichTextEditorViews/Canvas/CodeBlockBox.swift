@@ -17,13 +17,13 @@ final class CodeBlockBox {
     private static let rightInset = BlockMetrics.shared["codeTrailing"]
 
     static func codeAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        [.font: Self.codeFont.stored,
+        [.font: Self.codeFont,
                 .paragraphStyle: PlatformParagraph().attribute,
                 .foregroundColor: appearance.defaultForeground.ink]
     }
 
     static func languageAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        [.font: languageFont.stored,
+        [.font: languageFont,
          .foregroundColor: (appearance.codeLanguageText ?? appearance.codeAccent ?? appearance.linkColor).ink]
     }
 

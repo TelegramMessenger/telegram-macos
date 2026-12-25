@@ -1,7 +1,8 @@
 import XCTest
 import AppAnalytics
 import InputDataUI
-import LoomAppKit
+import Foundation
+import LoomSignalBridge
 import LoomCore
 import SwiftSignalKit
 @testable import TelegramCore
@@ -82,7 +83,7 @@ final class ChatRecordedAudioTranscriptionTests: XCTestCase {
     }
 
     func testEveryFailureShowsOneNoticeAndSuccessOrDisposalShowsNone() {
-        let provider = LoomAsk.presentProvider, window = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let provider = LoomAsk.presentProvider, window = UITestBootstrap.window()
         var specs: [LoomRecord] = []
         applyMacEnglishStrings()
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in if case let .record(spec) = spec { specs.append(spec) } }

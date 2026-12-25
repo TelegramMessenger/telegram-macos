@@ -1,5 +1,5 @@
 import ChatCompactRows
-import ChatCore
+import ChatCore; import FeatureNavigation
 import ChatDrawnRows
 import ChatMessageContent
 import CurrencyFormat
@@ -490,7 +490,7 @@ enum ChatLoomDrawnStickerActions {
             let title: String?
             if case let .name(name) = reference { title = name } else { title = nil }
             LoomAppUI.toast(L.sticker.premiumClickInfo, title: title, for: context.window, callback: { _ in
-                ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.stickers(reference)])
+                context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
             })
             return true
         }
@@ -503,14 +503,14 @@ enum ChatLoomDrawnStickerActions {
             return true
         }
         if let reference = file.stickerReference, file.fileName != "telegram-animoji.tgs" {
-            return ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.stickers(reference)])
+            return context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
         }
         guard let sticker = file.stickerText, !sticker.isEmpty else { return false }
         _ = (context.diceCache.animationEffect(for: sticker.emojiUnmodified) |> take(1) |> deliverOnMainQueue).start(next: { [weak item] files in
             guard let item else { return }
             if files.isEmpty || file.customEmojiText != nil {
                 if let reference = file.emojiReference {
-                    ChatMediaUIHooks.shared.showStickerPack(context, parent.id.peerId, [.emoji(reference)])
+                    context.showStickerPacks([.emoji(reference)], peerId: parent.id.peerId)
                 }
             } else {
                 item.parameters?.runEmojiScreenEffect(sticker)

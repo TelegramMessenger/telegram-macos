@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import Colors
 import PlatformServices
@@ -155,7 +156,7 @@ final class StoryStreamPreview: LoomScreenLibrary {
 
     func finish(_ result: Value) {
         guard case let .record(fields) = result, fields["topUp"]?.isTruthy == true, let amount = fields["amount"]?.asInt else { return }
-        StoriesHooks.shared.showStarsTopupPurchase(context, myPeer, Int64(amount), context.hostWindow)
+        context.showStars(.purchase(myPeer, Int64(amount)))
     }
 
     private func record(stars: Int64) -> Value {

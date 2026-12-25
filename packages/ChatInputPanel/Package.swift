@@ -92,15 +92,19 @@ let portableOnly = true
 if portableOnly {
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 package.platforms = nil
-package.products = []
-package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
-package.targets = [chatDictation, chatDictationTests]
 if engine.isEmpty {
+    package.products = []
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+    package.targets = [chatDictation, chatDictationTests]
     for target in package.targets { target.dependencies.removeLast() }
     chatDictation.exclude = ["ChatDictationFeedback.swift", "ChatRecordedAudioNativeTranscription.swift"]
     chatDictationTests.exclude = ["ChatRecordedAudioNativeTranscriptionTests.swift"]
 } else {
-    package.products = [.library(name: "ChatDictation", targets: ["ChatDictation"])]
-    package.dependencies.append(.package(name: "SharedCore", path: "../SharedCore"))
+    package.dependencies = package.dependencies.filter { $0.name != "RichTextEditor" } + [.package(name: "TelegramEngine", path: engine)]
+    for target in package.targets.dropFirst(2) {
+        target.dependencies = target.dependencies.filter {
+            if case let .productItem(name, _, _, _) = $0 { name != "RichTextEditorCore" } else { true }
+        } + [.product(name: "RichTextEditorCore", package: "TelegramEngine"), .product(name: "LoomSignalBridge", package: "SharedCore")]
+    }
 }
 }
