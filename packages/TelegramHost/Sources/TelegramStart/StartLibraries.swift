@@ -20,7 +20,7 @@ final class StartLibraries {
     private unowned let window: PortableWindow
     private lazy var functions: LoomLibraries = {
         let libraries = LoomTelegramLibraries.registry()
-        LoomAppData.install(libraries, qrMatrix: { QRCode.matrix($0, level: "Q", scale: 2) }, formatPhone: formatPhoneNumber, backend: { [data] call, scope in
+        LoomAppData.install(libraries, qrMatrix: { QRCode.matrix($0, level: "Q", scale: 2) }, formatPhone: formatPhoneNumber, compareNames: SystemLanguage.compare, backend: { [data] call, scope in
             switch scope {
             case .app: data
             case .auth: SignIn.data(for: call)
