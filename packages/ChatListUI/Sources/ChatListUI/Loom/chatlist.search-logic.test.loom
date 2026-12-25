@@ -1,0 +1,5 @@
+test "a found account has the ring of the chat list" {
+    expect(peerRing(["storyTotal": 0]) == nil)
+    expect(peerRing(["storyTotal": 2, "storyUnseen": 1]) == "chatlist-ring:2:1:0")
+    expect(peerRing(["storyTotal": 2, "storyUnseen": 1, "storyCloseFriends": true, "isForum": true, "storyLive": true]) == "chatlist-ring:2:1:1fl")
+}

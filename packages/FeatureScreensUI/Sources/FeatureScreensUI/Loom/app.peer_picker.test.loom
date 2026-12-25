@@ -213,3 +213,11 @@ test "multi-select toggles, resets search, enforces limit and removes tokens" {
     tap("2")
     expect(count(selected) == 0 && !isSelected("2"))
 }
+
+test "a pasted link searches for the person in it" {
+    handle("searchChanged", args: ["https://t.me/ada"])
+    expect(query == "https://t.me/ada")
+    expectCall("ui.request", args: [["search", "@ada"]], count: 1)
+    handle("searchChanged", args: ["Ada L"])
+    expectCall("ui.request", args: [["search", "Ada L"]], count: 1)
+}

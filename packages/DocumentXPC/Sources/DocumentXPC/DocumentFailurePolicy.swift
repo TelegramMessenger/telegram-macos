@@ -4,13 +4,10 @@ import PlatformServices
 
 extension DocumentFailurePolicy {
     static var defaultFile: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
-            .appendingPathComponent("DocumentService", isDirectory: true)
-            .appendingPathComponent("poison-v1.bin")
+        PlatformRegularFiles.failureLedger("DocumentService/poison-v1.bin")
     }
 
-    init(file: URL? = nil, build: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "") {
+    init(file: URL? = nil, build: String = PlatformRegularFiles.appBuild) {
         self.init(store: file.map { DocumentPoisonFile(file: $0.appendingPathExtension("keys"), build: build) })
         guard let file else { return }
         let files = Platform.current.regularFiles

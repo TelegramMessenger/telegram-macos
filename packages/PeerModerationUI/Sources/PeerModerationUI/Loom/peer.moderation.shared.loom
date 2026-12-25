@@ -1,0 +1,71 @@
+import rights from "telegram:rights"
+
+func orderedByKind(rows, order, grouped) = grouped ? sortBy(rows, row => findIndex(order, kind => kind == row.kind)) : rows
+func displayRights(rows, grouped) = orderedByKind(rows, ["text", "media", "addMembers", "topics", "pinMessages", "editRank", "changeInfo"], grouped)
+func displayMedia(rows, grouped) = orderedByKind(rows, ["photos", "videos", "videoMessages", "music", "voice", "files", "gifs", "links", "polls", "reactions"], grouped)
+
+func sortByInvite(rows) = sortBy(rows, r => r.invitedAt ?? -2147483648)
+func moderationBarState(editing, searchHidden, editHidden) = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": searchHidden], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": editHidden]]
+
+func moderationInterval(seconds, monthSeconds, includeYears) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
+    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
+    : seconds < 86400 ? l10n("Timer.Hours_other", floor(seconds / 3600))
+    : seconds < 604800 ? l10n("Timer.Days_other", floor(seconds / 86400))
+    : seconds < monthSeconds ? l10n("Timer.Weeks_other", floor(seconds / 604800))
+    : !includeYears || seconds < 31104000 ? l10n("Timer.Months_other", floor(seconds / monthSeconds))
+    : l10n("Timer.Years_other", max(1, floor(seconds / 31536000)))
+
+component ModerationDirectoryScreen(query, canAdd, addTitle, addEnabled = true) {
+    Surface(role: "card") {
+        VStack(spacing: 0) {
+            BorderedSearchInput(text: query).padding(h: 12).frame(height: 48).fillWidth().id("directorySearch")
+            Separator()
+            ScrollView { VStack(spacing: 0) { content }.padding(v: 10).fillWidth() }.grow().fillWidth()
+            HStack(spacing: 6) {
+                if canAdd { ActionButton(variant: .dialog, title: addTitle, enabled: addEnabled).onTap { emit("add") }.id("add") }
+                Spacer()
+                ActionButton(variant: .dialog, title: l10n("Navigation.Close")).onTap { emit("closeDirectory") }.id("close")
+            }.padding(h: 10).frame(height: 54).fillWidth()
+        }.fillWidth().fillHeight()
+    }
+}
+
+component ModerationPermissionTitle(title, countText = "", countRole = "countBold", singleLine = false) {
+    if countText != "" && singleLine { RichLabel(spans: [["text": title], ["text": " " + countText, "role": countRole]], role: .row).lineLimit(1).padding(bottom: 1) }
+    else if countText != "" { RichLabel(spans: [["text": title], ["text": " " + countText, "role": countRole]], role: .row).padding(bottom: 1) }
+    else if singleLine { RowTitle(text: title).lineLimit(1) }
+    else { RowTitle(text: title) }
+}
+
+component ModerationSubRightRow(bit, id, title, selected, enabled, wideCheckbox, emitValue) {
+    Row(id: id, enabled: enabled) {
+        if wideCheckbox {
+            ZStack(alignment: .leading) { Checkbox(selected: selected).opacity(enabled ? 1 : 0.7) }.frame(width: 38)
+            RowTitle(text: title, enabled: enabled).lineLimit(1)
+        } else {
+            Checkbox(selected: selected).frame(width: 22, height: 22)
+            Spacer().frame(width: 12)
+            RowTitle(text: title, enabled: enabled)
+        }
+        Spacer()
+    }.onTap {
+        if !enabled { emit("disabled", id) }
+        else if emitValue { emit("toggleRight", bit, !selected) }
+        else { emit("toggleRight", bit) }
+    }
+}
+
+component ModerationSubRightsList(flags, defaults, grouped, prefix, wideCheckbox = false, emitValue = false) {
+    for s in slice(displayMedia(rights.mediaSubRights(), grouped), 0, 12) key s.bit {
+        let id = prefix + str(s.bit)
+        let enabled = rights.isRightOpen(s.bit, defaults)
+        let selected = rights.isRightOn(flags, s.bit, defaults)
+        if !grouped && !wideCheckbox { RowSeparator() }
+        if wideCheckbox {
+            ModerationSubRightRow(bit: s.bit, id: id, title: rights.permissionTitle(s.kind), selected: selected, enabled: enabled, wideCheckbox: true, emitValue: emitValue).pixelCenter("round")
+            if !grouped { RowSeparator(inset: 38) }
+        } else {
+            ModerationSubRightRow(bit: s.bit, id: id, title: rights.permissionTitle(s.kind), selected: selected, enabled: enabled, wideCheckbox: false, emitValue: emitValue)
+        }
+    }
+}

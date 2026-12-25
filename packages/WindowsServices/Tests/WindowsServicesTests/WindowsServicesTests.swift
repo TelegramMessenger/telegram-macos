@@ -5,9 +5,19 @@ import PlatformWindows
 import WindowsServices
 import XCTest
 #if os(Windows)
+import CRT
 
 final class WindowsServicesTests: XCTestCase {
+    private static let namesTheZone = ProcessInfo.processInfo.environment["TZ"] != nil
     private var previous: PlatformServicing?
+
+    override class func setUp() {
+        guard !namesTheZone else { return }
+        _putenv_s("TZ", TimeZone.current.secondsFromGMT() == 32400 ? "America/Phoenix" : "Asia/Tokyo")
+        NSTimeZone.resetSystemTimeZone()
+        _ = TimeZone.current
+        _putenv_s("TZ", "")
+    }
 
     override func setUp() {
         previous = Platform.current
@@ -41,6 +51,15 @@ final class WindowsServicesTests: XCTestCase {
         Platform.install(other)
         XCTAssertFalse(WindowsServices.install())
         XCTAssertTrue(Platform.current === other)
+    }
+
+    func testInstallGivesFoundationTheClockOfWindows() throws {
+        try XCTSkipIf(Self.namesTheZone, "TZ names the zone")
+        WindowsServices.install()
+        var stamp = time_t(Date().timeIntervalSince1970), local = tm()
+        XCTAssertEqual(localtime_s(&local, &stamp), 0)
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(stamp)))
+        XCTAssertEqual([parts.hour, parts.minute], [Int(local.tm_hour), Int(local.tm_min)])
     }
 
     func testTheWindowHostBuildsOnTheInstalledServices() {

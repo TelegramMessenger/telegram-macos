@@ -5,6 +5,21 @@ test "create needs a name" {
     expectCall("peers.createChannel", count: 0)
 }
 
+test "a channel needs more than spaces and at most 128 letters" {
+    set(name: "   ")
+    handle("done")
+    set(name: "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx")
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("peers.createChannel", count: 0)
+}
+
+test "a channel's name loses the spaces around it" {
+    set(name: " abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh ", about: "")
+    handle("done")
+    expectCall("peers.createChannel", args: ["abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh", "", ""], count: 1)
+}
+
 test "create sends the name and description once" {
     handle("done")
     handle("done")
@@ -53,4 +68,14 @@ test "photo opens picker when empty and menu when set" {
     handle("photoMenu", args: ["remove"])
     expectCall("ui.publish", args: ["removePhoto"], count: 1)
     expect(state("photo") == "")
+}
+
+test "a pasted link or name is checked as the name in it" {
+    scenario("usernameEmpty")
+    type("username", "https://t.me/ada_news")
+    expect(username == "ada_news")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 1)
+    set(username: "")
+    type("username", "@abcdefghijklmnopqrstuvwxyz_12345")
+    expect(username == "abcdefghijklmnopqrstuvwxyz_12345")
 }

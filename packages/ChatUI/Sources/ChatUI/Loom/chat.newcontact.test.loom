@@ -14,6 +14,12 @@ test "name fields fit the identity card at narrow width" {
     expect(element("lastName").frame.height == 33)
 }
 
+test "a last name alone is enough and spaces around a name go" {
+    set(firstName: " ", lastName: " Kovalenko ")
+    handle("primary")
+    expectCall("contacts.add", args: [peerId, "Kovalenko", "", phoneNumber(), note, false, noteEntities], count: 1)
+}
+
 test "name fields fit the identity card at default width" {
     scenario("default")
     expect(contains([0, 16, 20], element("info").frame.x))

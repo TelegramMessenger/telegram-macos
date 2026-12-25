@@ -1,0 +1,18 @@
+test "sign-up sends a name without the spaces around it" {
+    set(first: " Anna ", last: " Kovalenko ", photo: "")
+    handle("submit")
+    expectCall("auth.submitSignup", args: ["Anna", "Kovalenko", ""], count: 1)
+}
+
+test "sign-up takes a last name alone as the first name" {
+    set(first: " ", last: "Kovalenko", photo: "")
+    handle("submit")
+    expectCall("auth.submitSignup", args: ["Kovalenko", "", ""], count: 1)
+}
+
+test "sign-up refuses a name of spaces" {
+    set(first: "   ", last: " ")
+    handle("submit")
+    expectCall("auth.submitSignup", count: 0)
+    expectCall("ui.shake", args: ["first"], count: 1)
+}

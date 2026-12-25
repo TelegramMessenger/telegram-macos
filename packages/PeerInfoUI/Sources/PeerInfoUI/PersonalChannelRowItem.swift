@@ -22,7 +22,7 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
         self.headerSubscribers = item.subscribers.map {
             L.peer.statusSubscribers(Int($0)).replacingOccurrences(of: "\($0)", with: $0.formattedWithSeparator)
         }
-        self.preview = chatListPreviewText(account: context.account, for: item.message?._asMessage())
+        self.preview = chatListPreviewText(context: context, for: item.message?._asMessage())
         self.isLoading = item.isLoading
         date = item.message.flatMap { DateUtils.string(forMessageListDate: Int32(TimeInterval($0.timestamp) - context.timeDifference)) }
         super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, action: action,

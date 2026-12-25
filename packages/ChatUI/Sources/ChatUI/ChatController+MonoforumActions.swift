@@ -75,10 +75,6 @@ extension ChatController {
             })
         }
 
-        chatInteraction.editPostSuggestion = { [weak chatInteraction] data in
-            if let chatInteraction { openEditPostSuggestion(chatInteraction, data) }
-        }
-
         chatInteraction.toggleMonoforumState = { [weak self] in
             guard let self else {
                 return
@@ -132,11 +128,7 @@ extension ChatController {
                         }
                     })
                 case "mute":
-                    if item.isMuted, thread?.notificationSettings.muteState == .default {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: id, muteInterval: 0).startStandalone()
-                    } else {
-                        _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: id).startStandalone()
-                    }
+                    _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: id).startStandalone()
                 case "close":
                     if let thread { _ = context.engine.peers.setForumChannelTopicClosed(id: peerId, threadId: id, isClosed: !thread.isClosed).startStandalone() }
                 case "delete":

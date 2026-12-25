@@ -23,3 +23,14 @@ public struct PlatformCorners: OptionSet, Hashable {
     public static let bottom: PlatformCorners = [.bottomLeft, .bottomRight]
     public static let all: PlatformCorners = [.top, .bottom]
 }
+
+package final class DesktopIdleClock {
+    private let now: () -> TimeInterval
+    private let lock = NSLock()
+    private var ownInput: TimeInterval
+
+    package init(clock: @escaping () -> TimeInterval) { (now, ownInput) = (clock, clock()) }
+    package func inputReceived() { lock.withLock { ownInput = now() } }
+    package func seconds(from milliseconds: UInt64?) -> TimeInterval { milliseconds.map { TimeInterval($0) / 1000 } ?? lock.withLock { max(0, now() - ownInput) } }
+    package func secondsLocked(_ read: () -> UInt64?) -> TimeInterval { lock.withLock { read().map { TimeInterval($0) / 1000 } ?? max(0, now() - ownInput) } }
+}

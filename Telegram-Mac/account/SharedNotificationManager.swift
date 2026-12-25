@@ -51,8 +51,7 @@ final class SharedNotificationManager {
 
         let rootPath = appDelegate?.containerUrl
         var host = AppLock.Host(windows: {
-            var contexts: [any AppAccountContext] = []
-            appDelegate?.supportAccountContextValue?.enumerateExternalChatContext { contexts.append($0) }
+            var contexts: [any AppAccountContext] = appDelegate?.supportAccountContextValue?.chats.contexts ?? []
             appDelegate?.enumerateAccountContexts { contexts.append($0) }
             return contexts
         }, hideContent: { hidden in appDelegate?.enumerateAccountContexts { setRootSplitHidden(hidden, in: $0.window) } }, erase: { eraseProfile(rootPath: rootPath) })

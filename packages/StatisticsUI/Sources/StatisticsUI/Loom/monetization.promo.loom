@@ -10,21 +10,15 @@ requires account
 
 import navigate
 import ui
+import markdown from "telegram:markdown"
 
 state isBot = false
 
 on primary() { ui.done() }
 on link(url) { navigate.link(url) }
 
-func markdownLinkBounds(text, start) {
-    let sep = start < 0 ? -1 : indexOf(text, "](", start + 1)
-    let end = sep < 0 ? -1 : indexOf(text, ")", sep + 2)
-    return end < 0 ? ["start": -1, "end": -1] : ["start": start, "end": end + 1]
-}
-
 component TonInfo(title, text) {
     let logo = indexOf(title, "#")
-    let link = markdownLinkBounds(text, indexOf(text, "["))
     Surface(role: .page, shape: .button) { VStack(spacing: 10, alignment: .center) {
         if logo >= 0 {
             TintedRichLabel(spans: [["text": substring(title, 0, logo)], ["text": "🤡", "size": 13, "weight": "regular", "emoji": "lottie:ton_logo"], ["text": substring(title, logo + 1)]], font: 14, weight: "medium").textAlign(.center).fillWidth().id("ton-title")
@@ -32,11 +26,8 @@ component TonInfo(title, text) {
         } else {
             Label(text: title, role: .title).textAlign(.center).fillWidth().id("ton-title")
         }
-        if link.start >= 0 {
-            TintedRichLabel(spans: [["text": substring(text, 0, link.start)], ["text": substring(text, link.start, link.end), "size": 14, "weight": "medium"], ["text": substring(text, link.end)]], font: 13).markdown("regular").textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
-        } else {
-            Label(text: text, role: .text).markdown("regular").textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
-        }
+        TintedRichLabel(spans: markdown.spans(text, ["bold": ["weight": "regular"], "link": ["size": 14, "weight": "medium"]]), font: 13)
+            .textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
     }.padding(h: pageInset, v: 10).fillWidth() }.fillWidth()
 }
 

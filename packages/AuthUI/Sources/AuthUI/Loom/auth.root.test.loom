@@ -142,3 +142,50 @@ test "update banner follows app.update, ages for desktop builds and dismisses on
     expect(!element("install-update").exists)
     expect(state("updateVisible") == false)
 }
+
+test "short QR host clears language and update controls without moving other sign-in steps" {
+    scenario("shortQr")
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-token").frame.height == 360)
+    expect(element("step-token").frame.y == 0)
+
+    set(data: ["stage": "displayToken", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
+    expect(element("step-token").frame.y == 40)
+    expect(element("step-token").frame.height == 280)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("language").frame.y)
+
+    set(update: ["status": "ready", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-token").frame.height == 280)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(data: ["stage": "phoneEntry", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
+    expect(element("step-phone").frame.y == 0)
+    expect(element("step-phone").frame.height == 360)
+
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    set(update: ["status": "uptodate", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y == 0)
+    expect(element("step-token").frame.height == 360)
+}
+
+test "a tall QR host stays centered when a footer appears or disappears" {
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-token").frame.y == 0)
+    expect(element("step-token").frame.height == 600)
+
+    set(update: ["status": "ready", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y == 40)
+    expect(element("step-token").frame.height == 520)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(update: ["status": "uptodate", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y == 0)
+    expect(element("step-token").frame.height == 600)
+}

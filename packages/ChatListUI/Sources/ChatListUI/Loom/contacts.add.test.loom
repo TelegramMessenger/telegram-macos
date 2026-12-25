@@ -5,6 +5,18 @@ test "a failed import gives the button back" {
     expect(state("saving") == false)
 }
 
+test "a new contact gets a name without the spaces around it" {
+    set(firstName: " Anna ", lastName: " Kovalenko ", phone: "+380501234567", note: "", noteEntities: [])
+    handle("primary")
+    expectCall("contacts.import", args: [["firstName": "Anna", "lastName": "Kovalenko", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
+}
+
+test "a new contact with only a last name is saved" {
+    set(firstName: "", lastName: "Kovalenko", phone: "+380501234567", note: "", noteEntities: [])
+    handle("primary")
+    expectCall("contacts.import", args: [["firstName": "Kovalenko", "lastName": "", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
+}
+
 test "a number without Telegram gives the button back with the field error" {
     scenario("notFound")
     expect(state("button").loading == false)

@@ -5,6 +5,34 @@ test "An alternate field layout puts the bio before the username and preserves w
     expect(result[0].rows == ["phone", "username", "scam"])
 }
 
+test "The profile page treats a typed name like the windows" {
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": " Grace ", "originalLast": "Lovelace", "last": " Hopper "]])
+    expect(result.changed && !result.invalid && result.first == "Grace" && result.last == "Hopper")
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "", "originalLast": "Lovelace", "last": "Lovelace"]])
+    expect(result.changed && !result.invalid && result.first == "Lovelace" && result.last == "")
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "   ", "originalLast": "", "last": ""]])
+    expect(result.invalid)
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "Ada ", "originalLast": "", "last": " "]])
+    expect(!result.changed && !result.invalid)
+    handle("userChanges", args: [["originalFirst": " Ada", "contactFirst": " Ada", "first": " Ada", "originalLast": nil, "last": nil]])
+    expect(!result.changed && !result.invalid)
+    handle("userChanges", args: [["bot": true, "originalFirst": "Helper", "first": "  ", "originalLast": "About", "last": "About"]])
+    expect(result.invalid)
+}
+
+test "A group or channel can't be renamed to spaces or to more than 128 letters" {
+    handle("managedChanges", args: [["title": "   ", "originalTitle": "News", "cached": true, "description": ""]])
+    expect(result.invalid)
+    handle("managedChanges", args: [["title": " Daily News ", "originalTitle": "News", "cached": true, "description": ""]])
+    expect(!result.invalid && result.title == "Daily News")
+    handle("managedChanges", args: [["title": "News ", "originalTitle": "News", "cached": true, "description": ""]])
+    expect(!result.invalid && !result.changed)
+    handle("managedChanges", args: [["title": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx", "originalTitle": "News", "cached": true, "description": ""]])
+    expect(result.invalid)
+    handle("managedChanges", args: [["title": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx", "originalTitle": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx", "cached": true, "description": "New"]])
+    expect(!result.invalid && result.title == nil && result.description == "New")
+}
+
 test "A profile orders business and safety rows before the action card" {
     handle("sections", args: [["phone": "123", "usernames": true, "cached": true, "birthday": true, "note": true, "location": true, "hours": true, "about": "Bio", "risk": true, "reaction": true]])
     expect(result[0].rows == ["warning"])
@@ -163,14 +191,14 @@ test "An unavailable peer keeps contact drafts and channel previews without load
     expect(count(result.blocks) == 4 && result.blocks[2].rows[0].key == "personalChannel")
 }
 
-test "Basic owners keep the invite block, history, and signed permission count" {
+test "Basic owners keep the invite block, history, and the permission count" {
     handle("groupProfile", args: [["editing": true, "basic": true, "creator": true, "cached": true,
-        "welcome": true, "requests": 3, "basicMemberCount": 199, "permissions": [false, false, false, false],
+        "welcome": true, "requests": 3, "basicMemberCount": 199, "bannedRights": 268338680,
         "loaded": true, "collections": 2]])
     expect(result.fields == ["title", "description"] && result.aboutFooter)
     expect(result.actions == ["groupType", "inviteLinks", "requests", "reactions", "welcomeMessages", "preHistory", "permissions", "administrators", "topics"])
     expect(result.topics == "participants" && result.minimumTopics == 200 && result.forumFooter)
-    expect(result.permissions == "-2/2" && result.admin == [] && !result.leave && result.media == false)
+    expect(result.permissions == "0/15" && result.admin == [] && !result.leave && result.media == false)
     handle("groupProfile", args: [["editing": true, "basic": true, "creator": true, "cached": true,
         "minimumTopics": 50, "basicMemberCount": 50]])
     expect(result.topics == "available" && result.minimumTopics == 50)
@@ -180,9 +208,9 @@ test "Basic owners keep the invite block, history, and signed permission count" 
 
 test "Basic group management and title editing use distinct permissions" {
     handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "changeInfo": true, "welcome": true,
-        "permissions": [true, true, false]]])
+        "bannedRights": 524288]])
     expect(result.fields == [] && !result.aboutFooter)
-    expect(result.actions == ["inviteLinks", "welcomeMessages", "permissions", "administrators"] && result.permissions == "0/1")
+    expect(result.actions == ["inviteLinks", "welcomeMessages", "permissions", "administrators"] && result.permissions == "14/15")
     handle("groupProfile", args: [["editing": true, "basic": true, "changeInfo": true]])
     expect(result.fields == ["title", "description"] && result.aboutFooter && result.actions == [])
 }
@@ -190,11 +218,11 @@ test "Basic group management and title editing use distinct permissions" {
 test "Forums take priority over linked discussions and gigagroups show blocked peers" {
     handle("groupProfile", args: [["editing": true, "creator": true, "member": true, "cached": true, "changeInfo": true,
         "banMembers": true, "stickerSet": true, "forum": true, "discussion": true, "linkedDiscussion": true,
-        "gigagroup": true, "welcome": true, "requests": 0, "permissions": [false, false, false, false]]])
+        "gigagroup": true, "welcome": true, "requests": 0, "bannedRights": 0]])
     expect(result.actions == ["groupType", "reactions", "color", "welcomeMessages", "linkedChannel", "stickerSet", "topics"])
     expect(result.topics == "available" && result.forumFooter && result.leave)
     expect(result.admin == ["inviteLinks", "blocked", "administrators", "recentActions"])
-    expect(result.permissions == "0/2" && result.community == ["addToCommunity"])
+    expect(result.permissions == "16/16" && result.community == ["addToCommunity"])
 }
 
 test "An unresolved linked discussion limits topics while preserving private history controls" {
@@ -2343,8 +2371,10 @@ test "Profile rings show live stories, preserve both colors and omit empty story
                   "main": [0.2, 0.4, 0.6, 1], "secondary": [0.6, 0.2, 0.4, 1]]]])
     expect(result.story && !result.flags.canExpandAvatar && result.avatar.live.monochrome == false)
     expect(result.ringStory.count == 5 && result.ringStory.unseen == 2 && result.ringStory.active && result.ringStory.close && result.ringStory.live)
-    expect(result.ringStory.rounded && result.ringStory.dark && result.ringStory.lineWidth == 2 && result.ringStory.seenWidth == 1)
-    expect(result.ringStory.profileMain == "#336699ff" && result.ringStory.profileSecondary == "#993366ff" && result.ringStory.profileFallback == "#336699cc")
+    expect(result.ringStory.rounded && result.ringStory.colors == ["#336699ff", "#993366ff"])
+    expect(headerStory(["flags": ["forum": false], "story": ["count": 1, "main": [0.2, 0.4, 0.6, 1]]]).colors == ["#336699ff", "#336699cc"])
+    expect(headerStory(["flags": ["forum": false], "story": ["count": 1, "monochrome": true, "main": [0.2, 0.4, 0.6, 1]]]).colors == nil)
+    expect(headerStory(["flags": ["forum": false], "story": ["count": 1]]).colors == nil)
     handle("headerRow", args: [["flags": ["kind": "user", "largeImage": true], "story": ["count": 0, "live": true],
         "palette": ["named": false, "filter": ["saturation": 1, "tint": nil]]]])
     expect(result.ringStory == nil && result.avatar.live == nil && result.flags.canExpandAvatar)

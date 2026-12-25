@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -21,19 +22,19 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         return result.with { $0 }
     }
     public func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? { cachedPeerValue(peerId, fallback: nil) { $0?.debugDisplayTitle } }
-    public func canPinMessages(in peerId: TelegramReadPeerID) -> Bool {
-        cachedPeerValue(peerId, fallback: false) { peer in
-            if peer is TelegramUser { return true }
-            if let group = peer as? TelegramGroup {
-                switch group.role {
-                case .creator: return true
-                case let .admin(rights, _): return rights.rights.contains(.canPinMessages)
-                case .member: return false
-                }
-            }
-            if let channel = peer as? TelegramChannel { return channel.flags.contains(.isCreator) || channel.adminRights?.rights.contains(.canPinMessages) == true }
-            return false
+    static func canPin(_ peer: Peer?) -> Bool {
+        if peer is TelegramUser { return true }
+        return peer.map(AdminRight.pinMessages.isAllowed) ?? false
+    }
+    static func hasRight(_ right: TelegramWriteAdminRight, _ peer: Peer?) -> Bool {
+        switch right {
+        case .pinMessages: return canPin(peer)
+        case .changeInfo: return peer.map(AdminRight.changeInfo.isAllowed) ?? false
+        case .manageTopics: return (peer as? TelegramChannel).map { $0.flags.contains(.isForum) && AdminRight.manageTopics.isAllowed(in: $0) } ?? false
         }
+    }
+    public func canPinMessages(in peerId: TelegramReadPeerID) -> Bool {
+        cachedPeerValue(peerId, fallback: false, Self.canPin)
     }
     public func supportsUndo(_ operation: TelegramWriteOperation) -> Bool {
         switch operation {
@@ -42,27 +43,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         }
     }
     public func hasAdminRight(_ right: TelegramWriteAdminRight, in peerId: TelegramReadPeerID) -> Bool {
-        let flag: TelegramChatAdminRightsFlags
-        switch right {
-        case .pinMessages: return canPinMessages(in: peerId)
-        case .changeInfo: flag = .canChangeInfo
-        case .manageTopics: flag = .canManageTopics
-        }
-        return cachedPeerValue(peerId, fallback: false) { peer in
-            if let group = peer as? TelegramGroup {
-                guard right == .changeInfo else { return false }
-                switch group.role {
-                case .creator: return true
-                case let .admin(rights, _): return rights.rights.contains(flag)
-                case .member: return false
-                }
-            }
-            if let channel = peer as? TelegramChannel {
-                if right == .manageTopics && !channel.flags.contains(.isForum) { return false }
-                return channel.flags.contains(.isCreator) || channel.adminRights?.rights.contains(flag) == true
-            }
-            return false
-        }
+        cachedPeerValue(peerId, fallback: false) { Self.hasRight(right, $0) }
     }
     private static func ownMessageSummary(_ message: Message) -> String {
         if !message.text.isEmpty { return message.text }
@@ -271,8 +252,8 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
             }.startStandalone(next: { _ in finish(["folderId": .int(Int(folderId)), "peerId": .string(peer.string)]) })
         case .mute, .unmute:
             guard let peer = arguments.peerId(0) else { return fail(.invalidArguments) }
-            let interval: Int32? = operation == .unmute ? 0 : (arguments.int32(1) ?? Int32.max)
-            _ = engine.peers.updatePeerMuteSetting(peerId: peerID(peer), threadId: nil, muteInterval: interval).startStandalone(completed: { finish(["peerId": .string(peer.string), "isMuted": .bool(interval != 0)]) })
+            let change: PeerMuteRules.Change = operation == .unmute ? .unmute : (arguments.int32(1).map { .seconds($0) } ?? .forever)
+            _ = engine.peers.updatePeerMuteSetting(peerId: peerID(peer), threadId: nil, muteInterval: change.muteInterval).startStandalone(completed: { finish(["peerId": .string(peer.string), "isMuted": .bool(change.muteInterval != 0)]) })
         case .createPoll:
             guard let peer = arguments.peerId(0), let question = arguments.string(1), let options = arguments.strings(2) else { return fail(.invalidArguments) }
             let anonymous = arguments.bool(3) ?? true, multiple = arguments.bool(4) ?? false, quizIdx = arguments.integer(5)

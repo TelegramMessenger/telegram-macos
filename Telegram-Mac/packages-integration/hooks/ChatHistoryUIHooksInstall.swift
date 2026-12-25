@@ -32,7 +32,7 @@ private func makeChatHistoryWalletHooks() -> Any? {
                                 native: ["wallet": walletContext, "subject": WalletTransactionSubject.transaction(transaction)], source: source)
         }
         hooks.resolveTonAddress = { context, walletContext, address in
-            return walletTonAddressActions(context: context, environment: makeAppWalletUIEnvironment(context.concrete), walletContext: walletContext as! WalletContext, address: address)
+            return walletTonAddressActions(context: context, walletContext: walletContext as! WalletContext, address: address)
             |> map { actions in
                 actions.map { ChatWalletTonAddress(owner: $0.owner, send: $0.send, openExplorer: $0.openExplorer) }
             }

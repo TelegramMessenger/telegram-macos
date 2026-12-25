@@ -150,6 +150,7 @@ enum ChatListSearchRaw {
             fields["storyTotal"] = .int(Int(stats.totalCount))
             fields["storyUnseen"] = .int(Int(stats.unseenCount))
             if stats.hasUnseenCloseFriends { fields["storyCloseFriends"] = .bool(true) }
+            if stats.hasLiveItems { fields["storyLive"] = .bool(true) }
             if peerIsChannelForum(peer) { fields["isForum"] = .bool(true) }
         }
         if let subscribers { fields["subscribers"] = .int(subscribers) }

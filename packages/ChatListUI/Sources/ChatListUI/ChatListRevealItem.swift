@@ -44,20 +44,7 @@ final class ChatListRevealItem {
                 return .single(false)
             }
             let visibility = HiddenChatsContext.context(for: context.account).current
-            return context.engine.data.get(
-                EngineDataList(data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:)))
-            )
-            |> map { list -> Bool in
-                for item in list {
-                    switch item.muteState {
-                    case .default, .unmuted:
-                        return false
-                    default:
-                        break
-                    }
-                }
-                return true
-            }
+            return PeerMuteRules.allMuted(context.account.postbox, peerIds: data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }, serverNow: context.timestamp)
         } |> deliverOnMainQueue
         
         return filterPeersAreMuted |> map { [weak self] allMuted in

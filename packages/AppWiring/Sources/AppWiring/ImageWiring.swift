@@ -1,5 +1,6 @@
 import ChatInputText
 import ColorPalette
+import HiddenChats
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
@@ -11,9 +12,20 @@ import TelegramCore
 import TelegramIconsTheme
 import TelegramMedia
 import TelegramMediaImages
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 import UniqueGiftBackground
+
+public extension AppHooks {
+    static func installAvatars() {
+        TelegramPeerAvatars.resolver = { account, peerIds in
+            combineLatest(TelegramEngine(account: account).data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })), HiddenChatsContext.context(for: account).visibility)
+                |> map { peers, visibility in peerIds.compactMap { $0 == account.peerId || visibility.allowsActivity(from: $0) ? peers[$0]??._asPeer() : nil } }
+        }
+        TelegramPeerAvatars.install()
+    }
+}
 
 public extension AppAccountContext {
     func pageImages(_ configure: (LoomImagePipeline) -> Void = { _ in }) -> LoomImageSource? {

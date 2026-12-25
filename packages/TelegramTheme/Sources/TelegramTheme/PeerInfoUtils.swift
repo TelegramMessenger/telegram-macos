@@ -33,6 +33,9 @@ extension Peer {
                 access.isCreator = true
                 access.canCreateInviteLink = true
             }
+            if case let .admin(rights, _) = group.role, rights.rights.contains(.canInviteUsers) {
+                access.canCreateInviteLink = true
+            }
             switch group.role {
             case .admin, .creator:
                 access.canEditGroupInfo = true
@@ -61,7 +64,7 @@ extension Peer {
             access.canEditMembers = channel.hasPermission(.banMembers)
             access.canAddMembers = channel.hasPermission(.inviteMembers) || creator || rights?.contains(.canInviteUsers) == true
             access.canManageGifts = creator || rights?.contains(.canPostMessages) == true
-            access.canCreateInviteLink = rights?.contains(.canInviteUsers) == true
+            access.canCreateInviteLink = rights?.contains(.canInviteUsers) ?? creator
             access.canMakeVoiceChat = channel.hasPermission(.manageCalls)
             access.canManageStories = channel.hasPermission(.editStories) || creator
             access.canPostMessages = rights?.contains(.canPostMessages) ?? creator

@@ -51,9 +51,7 @@ public struct LoomCompileRequest {
 
     public init?(_ payload: Data) {
         let decoded: LoomCompileRequest? = IsolatedReader.read(payload) { reader in
-            guard let profile = LoomCompileProfile(rawValue: try reader.integer()), let trust = LoomTrust(rawValue: try reader.integer()) else {
-                throw IsolatedFailureCode.malformedInput
-            }
+            let profile: LoomCompileProfile = try reader.raw(), trust: LoomTrust = try reader.raw()
             let flags = (reads: try reader.bool(), diagnoses: try reader.bool())
             let maximumSource = profile == .widget ? LoomWidgetProfile.maximumSourceBytes : LoomCompilerXPCInterface.maximumSourceBytes
             var request = LoomCompileRequest(try reader.slice(maximum: maximumSource), profile: profile, trust: trust)
@@ -256,12 +254,7 @@ public struct LoomEditRequest {
         self.init(source: decoded.0, fields: decoded.1, maximum: maximum)
     }
 
-    public func encode() -> Data {
-        var writer = IsolatedWriter(capacity: source.count + fields.count + 8)
-        writer.put(source)
-        writer.put(fields)
-        return writer.data
-    }
+    public func encode() -> Data { IsolatedWriter.write(capacity: source.count + fields.count + 8) { $0.put(source); $0.put(fields) } }
 }
 
 public struct LoomSkinRequest {
@@ -280,12 +273,7 @@ public struct LoomSkinRequest {
         self.init(build: Int(decoded.0), source: decoded.1)
     }
 
-    public func encode() -> Data {
-        var writer = IsolatedWriter(capacity: source.count + 12)
-        writer.put(Int64(build))
-        writer.put(source)
-        return writer.data
-    }
+    public func encode() -> Data { IsolatedWriter.write(capacity: source.count + 12) { $0.put(Int64(build)); $0.put(source) } }
 }
 
 public struct LoomDeveloperCall: Decodable, Equatable {

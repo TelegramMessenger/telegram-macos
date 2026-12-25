@@ -8,6 +8,8 @@ final class MacUserVerification: PlatformUserVerification {
         self.makeContext = makeContext
     }
 
+    let isAvailable = true
+
     var biometry: PlatformBiometry {
         let context = makeContext()
         let isAvailable = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)

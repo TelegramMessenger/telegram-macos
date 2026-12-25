@@ -209,7 +209,6 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
             "horizontalInset": card.map { .double(Double($0.horizontalInset)) } ?? .null,
             "radius": card.map { .double(Double($0.cornerRadius)) } ?? .null,
             "plainBackground": .bool(theme.colors.listBackground == theme.colors.background),
-            "monochrome": .bool(theme.colors.parent.isMonochrome),
         ])
     }
 

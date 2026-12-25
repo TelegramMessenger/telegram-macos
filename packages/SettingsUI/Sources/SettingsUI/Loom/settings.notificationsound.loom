@@ -15,13 +15,8 @@ state pendingUpload = ""
 state busy = ""
 state categoryTone = false
 
-func bundledTones() = map(tones.alertTones + tones.classicTones, tone => tones.builtinRow(tone, l10n("PeerInfo.NotificationsDefault")))
 func selectedTone() = categoryTone && sounds.defaultCloud != nil && sounds.tone == sounds.defaultCloud ? "default" : tones.selectedId(sounds.tone, sounds.toneLegacy)
 func missingTone(id) = tones.missingCloud(id, sounds.cloud, id == pendingUpload)
-
-component ToneRow(title, on, id, pending = false) {
-    ChoiceRow(id: id, title: title, on: on, pending: pending)
-}
 
 on open(id) {
     if id == "upload" {
@@ -48,7 +43,7 @@ on change(name) {
         pendingUpload = ""
     }
 }
-on menu(id) { if busy == "" && any(sounds.cloud, c => c.id == id) { ui.menu("remove", [["title": l10n("Context.Remove"), "id": id, "destructive": true, "icon": "menu_delete"]]) } }
+on menu(id) { if busy == "" && any(sounds.cloud, c => c.id == id) { ui.menu("remove", tones.removeMenu(id)) } }
 on remove(id) {
     if busy == "" {
         busy = id
@@ -68,25 +63,10 @@ SettingsPage(ready: sounds.ready, sections: [
     slot section(s) {
         let selected = selectedTone()
         if s.id == "cloud" {
-            let cloud = sounds.cloud ?? []
-            Card {
-                for sound, i in cloud key sound.id {
-                    if i > 0 { RowSeparator() }
-                    ToneRow(title: tones.cloudTitle(sound), on: sound.id == selected, id: sound.id, pending: busy == sound.id)
-                }
-                if sounds.cloud == nil || count(cloud) < sounds.maxSavedCount {
-                    if count(cloud) > 0 { RowSeparator() }
-                    Row(id: "upload") { RowIcon(name: "icon.notificationSoundAdd"); RowTitle(text: l10n("NotificationSound.Tones.Upload"), color: "accent"); Spacer(); if busy == "upload" { RowSpinner() } }.busy(busy == "upload")
-                }
-            }
+            let cloud = tones.cloudRows(sounds.cloud)
+            tones.ToneCard(rows: cloud, selected: selected, busy: busy, showUpload: sounds.cloud == nil || count(cloud) < sounds.maxSavedCount)
         } else {
-            let missing = missingTone(selected)
-            Card {
-                for tone, i in bundledTones() key tone.id {
-                    if i > 0 { RowSeparator() }
-                    ToneRow(title: tone.title, on: missing ? tone.id == "default" : tone.id == selected, id: tone.id)
-                }
-            }
+            tones.ToneCard(rows: tones.builtinRows(tones.alertTones + tones.classicTones, l10n("PeerInfo.NotificationsDefault")), selected: missingTone(selected) ? "default" : selected)
         }
     }
 }

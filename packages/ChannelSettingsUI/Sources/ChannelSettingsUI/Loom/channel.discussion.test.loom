@@ -1,4 +1,4 @@
-test "wordPrefix matches title start and space-delimited words ignoring case" {
+test "the search finds any part of a title ignoring case" {
     set(
         isChannel: true,
         peerId: "100",
@@ -27,7 +27,10 @@ test "wordPrefix matches title start and space-delimited words ignoring case" {
     expect(!element("2").exists)
 
     handle("search", args: ["shop"])
-    expect(!element("1").exists)
+    expect(element("1").exists)
+
+    handle("search", args: ["design work"])
+    expect(element("1").exists && !element("3").exists)
 
     handle("search", args: ["photo"])
     expect(element("4").exists)

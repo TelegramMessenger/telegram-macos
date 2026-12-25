@@ -80,7 +80,7 @@ state commentLimit = nil from account.config("stargifts_message_length_max")
 state now = 0 from time.now(1000, countingDown(live))
 
 func auctionInfoSpans(description, label) {
-    let body = map(split(description + " ", "**"), (part, i) => ["text": part, "weight": i % 2 == 1 ? "bold" : "regular"])
+    let body = markdown.spans(description + " ", ["base": ["weight": "regular"], "bold": ["weight": "bold"]])
     return reduce(split(label, ">"), body, (spans, part, i) =>
         spans + (i > 0 ? [["text": ">", "image": "theme:Icon_GeneralNext:link", "link": "auctionInfo"]] : [])
             + (part == "" ? [] : [["text": part, "link": "auctionInfo"]]))

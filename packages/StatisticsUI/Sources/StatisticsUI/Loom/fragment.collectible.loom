@@ -18,6 +18,7 @@ import navigate
 import peers
 import time
 import ui
+import markdown from "telegram:markdown"
 
 state peerId = ""
 state item = ["kind": "", "subject": "", "purchaseDate": 0, "cryptoAmount": 0, "cryptoCurrency": "", "amount": 0, "currency": "", "url": ""]
@@ -36,12 +37,10 @@ on primary() {
 
 func findAt(from, offset) = offset < 0 ? -1 : from + offset
 func indexOf(s, ch, from) = from >= count(s) ? -1 : findAt(from, findIndex(range(count(s) - from), k => substring(s, from + k, from + k + 1) == ch))
-func linkSpanEnd(t, open, close, end) = end < 0 ? [["text": t]] : (open > 0 ? [["text": substring(t, 0, open)]] : []) + (close > open + 1 ? [["text": substring(t, open + 1, close), "size": 14, "weight": "medium", "link": "copy"]] : []) + linkSpans(substring(t, end + 1))
-func linkSpanAt(t, open, close) = close < 0 || substring(t, close + 1, close + 2) != "(" ? [["text": substring(t, 0, open + 1)]] + linkSpans(substring(t, open + 1)) : linkSpanEnd(t, open, close, indexOf(t, ")", close + 2))
-func linkSpanOpen(t, open) = open < 0 ? (t == "" ? [] : [["text": t]]) : linkSpanAt(t, open, indexOf(t, "]", open + 1))
-func linkSpans(t) = linkSpanOpen(t, indexOf(t, "[", 0))
-func infoSpanAt(t, icon) = icon < 0 ? linkSpans(t) : (icon > 0 ? linkSpans(substring(t, 0, icon)) : []) + [["text": "🤡", "emoji": "lottie:brilliant_static:still:plain"]] + infoSpans(substring(t, icon + 1))
-func infoSpans(t) = infoSpanAt(t, indexOf(t, "🤡", 0))
+func iconSpans(span) = reduce(split(span.text, "🤡"), [], (spans, part, i) => spans + (i == 0 ? [] : [["text": "🤡", "emoji": "lottie:brilliant_static:still:plain"]])
+    + (part == "" ? [] : [[...span, "text": part]]))
+func infoSpans(t) = reduce(markdown.spans(t, ["bold": ["weight": "medium"], "link": ["size": 14, "weight": "medium"]]), [],
+    (spans, span) => spans + (span.link == nil ? iconSpans(span) : [[...span, "link": "copy"]]))
 func keptDigits(s, point) = filter(range(min(4, count(s) - point - 1)), k => substring(s, point + 1 + k, point + 2 + k) != "0" && substring(s, point + 1 + k, point + 2 + k) != ".")
 func cutAt(s, end) = end == count(s) ? s : substring(s, 0, end)
 func cutDigits(s, point, kept) = cutAt(s, count(kept) == 0 ? point : point + 2 + last(kept))
@@ -85,7 +84,7 @@ ScrollPage(role: .card) { VStack(spacing: 0, alignment: .leading) {
                     Avatar(image: peer.avatar == "" ? "" : peer.avatar + ":letters:12", size: 30, shape: .circle).accessibility("", role: "none")
                     Label(text: peerTitle(peer), role: .textMedium).lineLimit(1).frame(maxWidth: 250)
                 }.padding(trailing: 10).frame(height: 30) }.clip().pixelCenter("round").id("peer")
-                TintedRichLabel(spans: infoSpans(infoText), font: 13).markdown("medium").textAlign(.center)
+                TintedRichLabel(spans: infoSpans(infoText), font: 13).textAlign(.center)
                     .onLink { copySubject() }.id("info")
             }.pixelCenter("round").fillWidth()
             SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")

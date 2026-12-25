@@ -8,29 +8,15 @@ struct CodeHighlightFailurePolicy {
     private var recovery = HighlightRecovery()
 
     static var defaultPoisonFile: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
-            .appendingPathComponent("CodeHighlight", isDirectory: true)
-            .appendingPathComponent("poison-v2.bin")
+        PlatformRegularFiles.failureLedger("CodeHighlight/poison-v2.bin")
     }
 
-    init(poisonFile: URL? = nil, build: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "") {
+    init(poisonFile: URL? = nil, build: String = PlatformRegularFiles.appBuild) {
         self.poisonFile = poisonFile
         guard let poisonFile else { return }
-        Self.resetForBuild(poisonFile, build: build)
+        Platform.current.regularFiles.resetFailureLedger(poisonFile, build: build)
         guard let file = Platform.current.regularFiles.readFile(poisonFile.path, range: HighlightRecovery.readRange) else { return }
         if recovery.restore(bytes: file.bytes, length: file.length) { compact() }
-    }
-
-    static func resetForBuild(_ file: URL, build: String) {
-        guard !build.isEmpty else { return }
-        let marker = file.appendingPathExtension("build")
-        let files = Platform.current.regularFiles
-        let stored = files.readFile(marker, maximumBytes: 256).flatMap { String(bytes: $0.bytes, encoding: .utf8) }
-        guard stored != build else { return }
-        files.removeFile(file.path)
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(build.utf8).write(to: marker, options: .atomic)
     }
 
     func contains(key: String, language: String, now: TimeInterval) -> Bool {

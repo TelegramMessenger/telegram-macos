@@ -95,10 +95,11 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         let userInfo = notification.userInfo
         switch response {
         case .opened:
-            host.open(userInfo)
+            host.whenUnlocked { [host] in host.open(userInfo) }
             requestAttention()
         case let .replied(text):
-            host.whenUnlocked { [weak self] in self?.reply(text, to: userInfo) }
+            guard !host.isLocked() else { return host.whenUnlocked {} }
+            reply(text, to: userInfo)
         case .dismissedWithButton:
             guard !host.isLocked(), let target = notificationReadTarget(userInfo), let account = host.account(target.accountId) else { return }
             _ = TelegramEngine(account: account).messages.applyMaxReadIndexInteractively(index: target.index).start()
@@ -114,6 +115,7 @@ public final class AppNotifications: PlatformNotificationsDelegate {
         guard let account = host.account(accountId) else { return }
         let target = source ?? messageId, peerId = target.peerId
         let send: (String) -> Void = { [host] text in
+            guard !host.isLocked() else { return }
             _ = (account.postbox.transaction { transaction in
                 notificationReplyDestination(for: target, peer: transaction.getPeer(peerId), threadId: transaction.getMessage(target)?.threadId)
             } |> mapToSignal { destination in

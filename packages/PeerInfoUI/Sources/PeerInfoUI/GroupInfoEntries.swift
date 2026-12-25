@@ -1,4 +1,3 @@
-import ChatPermissions
 import ChatCore; import ChatModeTypes
 import Foundation
 import Postbox
@@ -409,9 +408,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
     let isMember: Bool
     if case .member? = channel?.participationStatus { isMember = true } else { isMember = false }
 
-    let permissions: Value = (basic?.defaultBannedRights ?? channel?.defaultBannedRights).map { rights in
-        .list(internal_allPossibleGroupPermissionList.map { .bool(!rights.flags.contains($0.0)) })
-    } ?? .null
     let controller = arguments.mediaController()
     let plan = PeerInfoStructure.record("groupProfile", [
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
@@ -428,7 +424,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "editing": .bool(draft != nil), "creator": .bool(access.isCreator), "admin": .bool(basicAdmin != nil || channel?.adminRights != nil),
         "adminCanChangeInfo": .bool(basicAdmin?.rights.contains(.canChangeInfo) == true),
         "member": .bool(isMember), "changeInfo": .bool(access.canEditGroupInfo), "banMembers": .bool(access.canEditMembers),
-        "public": .bool(access.isPublic), "invite": .bool(access.canCreateInviteLink), "permissions": permissions,
+        "public": .bool(access.isPublic), "invite": .bool(access.canCreateInviteLink), "bannedRights": (basic?.defaultBannedRights ?? channel?.defaultBannedRights).map { .int(Int($0.flags.rawValue)) } ?? .null,
         "welcome": .bool(basic?.hasPermission(.manageWelcomeMessages) ?? channel?.hasPermission(.manageWelcomeMessages) ?? false),
         "stickerSet": .bool(cachedChannel?.flags.contains(.canSetStickerSet) == true),
         "forum": .bool(channel?.flags.contains(.isForum) == true), "discussion": .bool(hasDiscussion),

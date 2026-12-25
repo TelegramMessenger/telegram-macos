@@ -45,7 +45,7 @@ final class AppNotificationsTests: XCTestCase {
         host.isLocked = { [unowned self] in isLocked }
         host.whenUnlocked = { [unowned self] in if isLocked { waiting.append($0) } else { $0() } }
         host.sound = { "Played \($0)" }
-        host.rewrite = { [unowned self] _, text in rewrites ? .single(text + "!") : nil }
+        host.rewrite = { [unowned self] _, text in rewrites ? .single(text + "!") |> delay(0.05, queue: .mainQueue()) : nil }
         host.sent = { [unowned self] in reported.append($1) }
         notifications = AppNotifications(host)
         NotificationListenerHooks.install(NotificationListenerHooks(isKeyWindow: { [unowned self] _ in windowChecks += 1; return isKeyWindow }, deliver: { [unowned self] in notifications.deliver($0) }))
@@ -292,14 +292,32 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
     }
 
-    func testAReplyWaitsForTheUnlock() {
+    func testAReplyBehindTheLockIsDroppedAndAClickWaits() {
         let message = store(1, in: ann)
         isLocked = true
-        respond(.replied("Later"), to: message)
-        XCTAssertEqual(sent(to: ann).count, 0)
+        respond(.replied("Written behind the lock"), to: message)
+        XCTAssertEqual(waiting.count, 1, "the lock screen comes forward")
+        respond(.opened, to: message)
+        XCTAssertTrue(opened.isEmpty)
         isLocked = false
         waiting.forEach { $0() }
-        wait("the reply") { sent(to: ann).map(\.text) == ["Later"] }
+        XCTAssertEqual(opened.count, 1)
+        change { _ in }
+        XCTAssertEqual(sent(to: ann).count, 0)
+    }
+
+    func testAReplyFromBeforeTheLockIsSentUnlessTheAppStillChangesIt() {
+        let message = store(1, in: ann)
+        respond(.replied("In time"), to: message)
+        isLocked = true
+        wait("the reply") { sent(to: ann).map(\.text) == ["In time"] }
+        isLocked = false
+        rewrites = true
+        respond(.replied("Too late"), to: message)
+        isLocked = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        isLocked = false
+        XCTAssertEqual(sent(to: ann).map(\.text), ["In time"])
     }
 
     func testMarkAsReadReadsTheChat() throws {

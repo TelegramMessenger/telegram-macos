@@ -7,6 +7,21 @@ test "a new topic starts from the letter icon and the create title" {
     expect(state("bar").title == "ForumTopic.Done.New")
 }
 
+test "a topic needs more than spaces and loses those around its name" {
+    set(name: "   ")
+    expect(!savable())
+    set(name: " News ")
+    expect(savable())
+    handle("done")
+    expectCall("peers.createForumTopic", args: [peer, "News", emojiId(), icon.kind == "letter" ? icon.color : nil], count: 1)
+}
+
+test "a renamed topic loses the spaces around its name" {
+    set(purpose: "edit", originalName: "Old", name: " News ")
+    handle("done")
+    expectCall("peers.editForumTopic", args: [peer, threadId, "News", general ? "" : emojiId(), nil], count: 1)
+}
+
 test "a new topic is created with the letter colour it shows" {
     set(peer: "1")
     handle("appear")

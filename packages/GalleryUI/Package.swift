@@ -64,6 +64,8 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("DocumentXPC", "../DocumentXPC"),
+    ("InstantPageRendering", "../InstantPageRendering"),
 ]
 
 let macPackages: [Package.Dependency] = portableOnly ? [] : ["LoomAppKit", "PlatformMac"].map { .package(name: $0, path: "../" + $0) }
@@ -81,6 +83,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
@@ -120,7 +123,6 @@ package = Package(
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),

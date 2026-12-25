@@ -28,3 +28,25 @@ package final class ChatRichTextDraftEntry: Codable {
         return (try? AdaptedPostboxDecoder().decode(ChatRichTextDraftEntry.self, from: document))?.page
     }
 }
+
+public extension InstantPage {
+    func attachedMedia(_ block: InstantPageBlock) -> [Media] {
+        switch block {
+        case let .image(id, _, _, _, _), let .video(id, _, _, _, _), let .audio(id, _), let .document(id, _):
+            return media[id].map { [$0._asMedia()] } ?? []
+        case let .map(latitude, longitude, _, _, _):
+            return [TelegramMediaMap(latitude: latitude, longitude: longitude, heading: nil, accuracyRadius: nil, venue: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil)]
+        case let .collage(items, _), let .slideshow(items, _):
+            return items.flatMap { item -> [Media] in
+                switch item {
+                case .image, .video: return attachedMedia(item)
+                default: return []
+                }
+            }
+        case let .details(_, blocks, _):
+            return blocks.flatMap(attachedMedia)
+        default:
+            return []
+        }
+    }
+}

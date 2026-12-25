@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -55,18 +56,13 @@ private struct GiveawayDraft {
 
 extension LoomAppDataAccountBackend {
     private func giveawayPeerRecord(_ peer: Peer) -> Value {
-        let title: String
+        let title = PeerDisplayRule.named(peer)
         let isGroup: Bool
         switch peer {
-        case let user as TelegramUser:
-            let full = [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-            title = full.isEmpty ? (user.phone ?? "") : full; isGroup = false
         case let channel as TelegramChannel:
-            title = channel.title
             if case .group = channel.info { isGroup = true } else { isGroup = false }
-        case let group as TelegramGroup: title = group.title; isGroup = true
-        case let community as TelegramCommunity: title = community.title; isGroup = false
-        default: title = ""; isGroup = false
+        case is TelegramGroup: isGroup = true
+        default: isGroup = false
         }
         return .record([
             "id": .peerKey(peer.id), "title": .string(title), "avatar": .string(hooks.avatarName(peer.id)),

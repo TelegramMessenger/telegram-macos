@@ -316,7 +316,7 @@ enum ChatListLoomRows {
             authorPrefix = ""
         }
         main.append(authorPrefix, color: primary)
-        let text = chatListPreviewText(account: context.account, for: message, draft: draft, isPremium: context.isPremium)
+        let text = chatListPreviewText(context: context, for: message, draft: draft, isPremium: context.isPremium)
         let preview = topicPreviewText(ChatListLockdownPreview.text(text, message: message, draft: draft))
         if case let .spans(spans) = previewSpans(preview) { main.append(spans, emojiPrefix: fastTrack ? ShiftedTopicInlineMedia.prefix : nil) }
 
@@ -515,18 +515,18 @@ enum ChatListLoomRows {
         return PreviewMediaTarget(row: String(fields[0]), index: index)
     }
 
-    static func matchingPreviewMedia(for name: String, messages: (String) -> [Message]?) -> (message: Message, media: Media)? {
+    static func matchingPreviewMedia(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> (message: Message, media: Media)? {
         guard let target = parsePreviewMediaName(name), let rowMessages = messages(target.row) else { return nil }
-        let previews = chatListPreviewMedia(rowMessages, size: previewMediaSize, limit: target.index + 1)
+        let previews = chatListPreviewMedia(rowMessages, context: context, size: previewMediaSize, limit: target.index + 1)
         guard previews.indices.contains(target.index) else { return nil }
         let preview = previews[target.index]
         guard name == previewMediaName(row: target.row, index: target.index, message: preview.message, media: preview.media) else { return nil }
         return (preview.message, preview.media)
     }
 
-    static func previewMediaItem(for name: String, account: Account, messages: (String) -> [Message]?) -> LoomMediaImages.Item? {
-        guard let match = matchingPreviewMedia(for: name, messages: messages) else { return nil }
-        return chatListMediaPreviewItem(account: account, message: match.message, media: match.media)
+    static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> LoomMediaImages.Item? {
+        guard let match = matchingPreviewMedia(for: name, context: context, messages: messages) else { return nil }
+        return chatListMediaPreviewItem(account: context.account, message: match.message, media: match.media)
     }
 
     static func peerKind(_ peer: Peer, topic: Bool, forum: Bool) -> String {
@@ -777,7 +777,7 @@ enum ChatListLoomRows {
         let storyReply = messages.contains(where: { $0.storyAttribute != nil })
         let mediaPreviews: [Value]
         if draft == nil, !isSecret, item.topForumTopicItems.isEmpty {
-            mediaPreviews = chatListPreviewMedia(messages, size: previewMediaSize, limit: previewMediaLimit).enumerated().map { index, preview in
+            mediaPreviews = chatListPreviewMedia(messages, context: context, size: previewMediaSize, limit: previewMediaLimit).enumerated().map { index, preview in
                 let video = preview.media as? TelegramMediaFile
                 return .record([
                     "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media)),
@@ -838,7 +838,7 @@ enum ChatListLoomRows {
         } else if draft == nil, !isSecret, let message, let direct = directPreview(message), theme.chatList.grayTextColor == colors.grayText {
             preview = direct
         } else {
-            let text = chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, isPremium: context.isPremium)
+            let text = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, isPremium: context.isPremium)
             preview = previewSpans(previewText(ChatListLockdownPreview.text(text, message: message, draft: draft)))
         }
 
@@ -992,7 +992,7 @@ enum ChatListLoomRows {
             date = dates.label(Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
         }
         let caption = item.draft.flatMap { draftCaption($0) }
-        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
+        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
         let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
@@ -1031,7 +1031,7 @@ enum ChatListLoomRows {
         guard let row = legacyItem as? ChatListRowItem else { return nil }
         if row.isAutohidden { return autohiddenRecord(key: key) }
         let stories: [Value] = storyState?.items.map {
-            .record(["unseenCount": .int(Int($0.unseenCount)), "hasLiveItems": .bool($0.hasLiveItems)])
+            .record(["unseenCount": .int(Int($0.unseenCount)), "closeFriends": .bool($0.hasUnseenCloseFriends), "hasLiveItems": .bool($0.hasLiveItems)])
         } ?? []
         let compact = row.shouldHideContent
         var date = ""
@@ -1043,7 +1043,7 @@ enum ChatListLoomRows {
         var peers: [Value] = []
         if group.items.count == 1 {
             let topMessage = group.topMessage?._asMessage()
-            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: topMessage, messagesCount: 1, folder: true), message: topMessage)))
+            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: topMessage, messagesCount: 1, folder: true), message: topMessage)))
         } else {
             peers = group.items.compactMap { item in
                 guard let title = item.peer.chatMainPeer?._asPeer().compactDisplayTitle else { return nil }

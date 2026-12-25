@@ -1,0 +1,21 @@
+let pages = ["addemoji", "addlist", "addstickers", "addstyle", "addtheme", "auction", "auth", "bg", "boost", "c", "call", "confirmphone", "contact", "giftcode",
+    "invoice", "iv", "joinchat", "login", "m", "msg", "newbot", "nft", "proxy", "s", "setlanguage", "share", "socks", "web", "www"]
+
+export func linked(text) {
+    let link = trim(text ?? "")
+    let address = regexExtract(lower(link), "^((https?:)?//)?(www\\.)?(t\\.me|telegram\\.(me|dog))/@?") ?? regexExtract(lower(link), "^tg:(//)?resolve/?\\?([^#]*&)?domain=")
+    let name = address == nil ? regexExtract(lower(link), "^https?://([a-z0-9_]{2,})\\.t\\.me([/?#]|$)", 1)
+        : regexExtract(substring(link, count(address)), "^([A-Za-z0-9_]+)([/?&#]|$)", 1)
+    return contains(pages, lower(name ?? "")) ? nil : name
+}
+
+export func typed(text) = substring(linked(text) ?? regexExtract(text, "[\\p{L}\\p{M}\\p{N}_]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_])?") ?? "", 0, 32)
+
+export func searched(text) = linked(text) == nil ? text : "@" + linked(text)
+
+export func refusal(reason) = l10n(reason == "taken" ? "Error.Username.AlreadyTaken"
+    : reason == "tooShort" ? "Error.Username.MinimumLength"
+    : reason == "digitStart" ? "Error.Username.NumberStart"
+    : reason == "underscoreStart" ? "Error.Username.UnderscopeStart"
+    : reason == "underscoreEnd" ? "Error.Username.UnderscopeEnd"
+    : "Error.Username.Invalid")

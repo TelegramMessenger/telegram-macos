@@ -13,7 +13,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("DocumentXPC", "../DocumentXPC"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("HiddenChats", "../HiddenChats"),
+    ("HTMLBubbles", "../HTMLBubbles"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("InputTextView", "../InputTextView"),
@@ -44,7 +44,7 @@ let chatDictationTests: Target = .testTarget(
     ])
 
 let panelTests: Target = .testTarget(name: "ChatInputPanelTests", dependencies: [
-    "ChatDictation", "ChatInputPanel", .product(name: "InputView", package: "InputView"), .product(name: "SharedCore", package: "SharedCore"),
+    "ChatDictation", "ChatInputPanel", .product(name: "InputView", package: "InputView"), .product(name: "MediaRecorder", package: "MediaRecorder"), .product(name: "SharedCore", package: "SharedCore"),
     .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"),
 ])
 

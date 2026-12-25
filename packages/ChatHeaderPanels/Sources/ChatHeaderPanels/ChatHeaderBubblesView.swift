@@ -25,6 +25,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         return reserved > 0 ? reserved : Self.sideInset
     }
 
+    public static let fieldMotionDuration = 0.22
     public let view: LoomView
     public private(set) var frame: NSRect
 
@@ -128,7 +129,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "chats": .bool(showsChats), "saved": .bool(chatInteraction.peerId == chatInteraction.interactionContext.peerId),
             "customCall": .bool(icon != nil),
             "group": .bool(peer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
-            "duration": .double(ChatHeaderPanelsHooks.shared.fieldMotionDuration),
+            "duration": .double(Self.fieldMotionDuration),
         ])
     }
 
@@ -381,7 +382,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public func setMenuMode(_ mode: MenuMode) {
-        let duration = ChatHeaderPanelsHooks.shared.fieldMotionDuration
+        let duration = Self.fieldMotionDuration
         guard headerDocument.clusterRequest("mode", ["done": .bool(mode == .done), "duration": .double(duration)])?["duration"] != nil else { return }
         updateHeaderLayout?(true)
     }

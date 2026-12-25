@@ -51,11 +51,10 @@ public func openProfileWidgetWallet<Failure: WalletWidgetFailure>(context: any A
 private func openWidgetWallet<Failure: WalletWidgetFailure>(context: any AccountContextProtocol, bot: TelegramUser, call: WalletWidgetCall, queryAnswer: @escaping (BotWidgetQueryType, Data) -> Signal<Data?, BotWidgetQueryError>, complete: @escaping (Result<String?, Failure>) -> Void) {
     guard widgetWalletAvailable(context), let hooks = WalletUIHooks.shared, let wallet = hooks.walletContext(context) else { complete(.failure(.notAllowed)); return }
     guard bot.botInfo != nil else { complete(.failure(.notAllowed)); return }
-    let environment = hooks.makeEnvironment(context)
     let hasSigningWallet: Bool
     if case let .wallet(info) = wallet.stateValue.phase { hasSigningWallet = info.canSign } else { hasSigningWallet = false }
     if !hasSigningWallet {
-        guard let setup = LoomScreens.open("wallet.home", context: context, native: ["environment": environment, "wallet": wallet]) as? LoomScreenModal else {
+        guard let setup = LoomScreens.open("wallet.home", context: context, native: ["wallet": wallet]) as? LoomScreenModal else {
             complete(.failure(.failed))
             return
         }
@@ -83,7 +82,7 @@ private func openWidgetWallet<Failure: WalletWidgetFailure>(context: any Account
         let waiting = MetaDisposable()
         let demand = wallet.beginWalletScreenUpdates()
         var resuming = false
-        guard let receive = LoomScreens.controller("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": wallet], onClose: {
+        guard let receive = LoomScreens.controller("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["wallet": wallet], onClose: {
             waiting.dispose()
             demand.dispose()
             if !resuming { complete(.failure(.rejected)) }
@@ -115,10 +114,10 @@ private func openWidgetWallet<Failure: WalletWidgetFailure>(context: any Account
         complete(result)
         operations.dispose()
     }
-    operations.add((wallet.prepareWidgetWalletCall(method: call.method, json: json, botId: bot.id.id._internalGetInt64Value(), botName: environment.peerTitle(bot, compact: false), botUsername: bot.addressName)
+    operations.add((wallet.prepareWidgetWalletCall(method: call.method, json: json, botId: bot.id.id._internalGetInt64Value(), botName: bot.displayTitle, botUsername: bot.addressName)
     |> deliverOnMainQueue).start(next: { value in
         prepared = value
-        let approval = WalletApproval(context: context, environment: environment, wallet: wallet, subject: .operation(value.presentation), bot: bot, delay: 0.75, authorize: { approvedUI in
+        let approval = WalletApproval(context: context, wallet: wallet, subject: .operation(value.presentation), bot: bot, delay: 0.75, authorize: { approvedUI in
             approved = true
             operations.add((wallet.completeWidgetWalletCall(value) |> deliverOnMainQueue).start(next: { queryType in
                 operations.add((queryAnswer(queryType, Data(call.data.utf8)) |> deliverOnMainQueue).start(next: { answer in

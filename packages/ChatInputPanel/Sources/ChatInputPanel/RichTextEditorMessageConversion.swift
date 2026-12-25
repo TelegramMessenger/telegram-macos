@@ -1,9 +1,11 @@
+import ChatCore
 import Foundation
 import TelegramCore
 import Postbox
 import RichTextEditorCore
 import RichTextEditorViews
 import InputView
+import ChatModeTypes
 
 private let unsupportedActionKind = "replyMarkupButtonAction"
 private let headingStyles: [ParagraphStyleName] = [.heading1, .heading2, .heading3, .heading4, .heading5, .heading6]
@@ -194,30 +196,43 @@ private func runs(from richText: RichText, _ attrs: CharacterAttributes = .plain
     func atom(_ mutate: (inout CharacterAttributes) -> Void) -> [TextRun] {
         var a = attrs; mutate(&a); return [TextRun(text: "\u{FFFC}", attributes: a)]
     }
-    switch richText {
-    case .empty, .image: return []
-    case let .plain(s): return s.isEmpty ? [] : [TextRun(text: s, attributes: attrs)]
-    case let .bold(t): return styled(t) { $0.bold = true }
-    case let .italic(t): return styled(t) { $0.italic = true }
-    case let .underline(t): return styled(t) { $0.underline = true }
-    case let .strikethrough(t): return styled(t) { $0.strikethrough = true }
-    case let .fixed(t): return styled(t) { $0.inlineCode = true }
-    case let .url(t, url, _): return styled(t) { $0.link = url }
-    case let .concat(parts): return parts.flatMap { runs(from: $0, attrs) }
-    case let .formula(latex): return atom { $0.formula = latex }
-    case let .textCustomEmoji(fileId, alt):
-        return atom { $0.emoji = EmojiRef(id: "\(fileId)", instanceID: BlockID.generate().rawValue, altText: alt.isEmpty ? nil : alt) }
-    case let .textSpoiler(t): return styled(t) { $0.spoiler = true }
-    case let .textMentionName(t, peerId): return styled(t) { $0.link = "tg://user?id=\(peerId)" }
-    case let .textDate(t, date, format): return styled(t) { $0.link = ChatInputRichTextEditorLink.dateLink(date, format) }
-    case let .textButton(button): return atom { $0.button = buttonRef(from: button) }
-    case let .marked(t), let .email(t, _), let .phone(t, _), let .anchor(t, _), let .`subscript`(t), let .superscript(t),
-         let .textMention(t), let .textAutoEmail(t), let .textAutoPhone(t), let .textAutoUrl(t), let .textBankCard(t),
-         let .textTonAddress(t), let .textBotCommand(t), let .textCashtag(t), let .textHashtag(t):
-        return runs(from: t, attrs)
-    @unknown default:
-        let plain = richText.plainText
-        return plain.isEmpty ? [] : [TextRun(text: plain, attributes: attrs)]
+    switch RichTextMeaning.of(richText) {
+    case .empty: return []
+    case let .text(s): return s.isEmpty ? [] : [TextRun(text: s, attributes: attrs)]
+    case let .parts(parts): return parts.flatMap { runs(from: $0, attrs) }
+    case let .styled(style, inner): return styled(inner) { applyEditorStyle(style, to: &$0) }
+    case let .linked(link, inner): return styled(inner) { attributes in
+        if case let .date(date, format) = link {
+            attributes.link = ChatInputRichTextEditorLink.dateLink(date, format)
+        } else if link.isWritten, let target = link.target {
+            attributes.link = target
+        }
+    }
+    case let .anchored(_, inner, _), let .transparent(inner): return runs(from: inner, attrs)
+    case let .atom(kind):
+        switch kind {
+        case let .formula(latex): return atom { $0.formula = latex }
+        case let .customEmoji(fileId, alt): return atom { $0.emoji = EmojiRef(id: "\(fileId)", instanceID: BlockID.generate().rawValue, altText: alt.isEmpty ? nil : alt) }
+        case let .button(button): return atom { $0.button = buttonRef(from: button) }
+        case .image: return []
+        }
+    }
+}
+
+let editorMarkedHighlight = RGBAColor(red: 1.0, green: 0.86, blue: 0.2, alpha: 0.5)
+let editorSuperscriptOffset = 6.0, editorSubscriptOffset = -4.0, editorMinimumScriptOffset = 1.0
+
+private func applyEditorStyle(_ style: RichTextMeaning.Style, to attributes: inout CharacterAttributes) {
+    switch style {
+    case .bold: attributes.bold = true
+    case .italic: attributes.italic = true
+    case .underline: attributes.underline = true
+    case .strikethrough: attributes.strikethrough = true
+    case .fixed: attributes.inlineCode = true
+    case .spoiler: attributes.spoiler = true
+    case .marked: attributes.highlight = editorMarkedHighlight
+    case .superscript: attributes.baselineOffset = editorSuperscriptOffset
+    case .subscript: attributes.baselineOffset = editorSubscriptOffset
     }
 }
 
@@ -331,15 +346,15 @@ public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoi
         mediaMap[id] = media
         return id
     }
-    func emitMedia(_ kind: String, id: MediaId, caption: InstantPageCaption, spoiler: Bool = false) {
-        guard let media = page.media[id]?._asMedia() else { return }
+    func emitMedia(_ kind: String, _ block: InstantPageBlock, caption: InstantPageCaption, spoiler: Bool = false) {
+        guard let media = page.attachedMedia(block).first else { return }
         out.append(.media(kind: kind, mediaID: register(media), caption: runs(from: caption.text), spoiler: spoiler))
     }
     func emitGroup(_ kind: String, items: [InstantPageBlock], caption: InstantPageCaption) {
         let items: [(String, Bool)] = items.compactMap { item in
             switch item {
-            case let .image(id, _, _, _, spoiler), let .video(id, _, _, _, spoiler):
-                return page.media[id].map { (register($0._asMedia()), spoiler) }
+            case let .image(_, _, _, _, spoiler), let .video(_, _, _, _, spoiler):
+                return page.attachedMedia(item).first.map { (register($0), spoiler) }
             default: return nil
             }
         }
@@ -348,13 +363,11 @@ public func richTextOutgoing(from page: InstantPage) -> (blocks: [RichTextOutgoi
     }
     func append(_ block: InstantPageBlock) {
         switch block {
-        case let .image(id, caption, _, _, spoiler): emitMedia("image", id: id, caption: caption, spoiler: spoiler)
-        case let .video(id, caption, _, _, spoiler): emitMedia("video", id: id, caption: caption, spoiler: spoiler)
-        case let .audio(id, caption): emitMedia("audio", id: id, caption: caption)
-        case let .document(id, caption): emitMedia("file", id: id, caption: caption)
-        case let .map(latitude, longitude, _, _, caption):
-            let media = TelegramMediaMap(latitude: latitude, longitude: longitude, heading: nil, accuracyRadius: nil, venue: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil)
-            out.append(.media(kind: "map", mediaID: register(media), caption: runs(from: caption.text), spoiler: false))
+        case let .image(_, caption, _, _, spoiler): emitMedia("image", block, caption: caption, spoiler: spoiler)
+        case let .video(_, caption, _, _, spoiler): emitMedia("video", block, caption: caption, spoiler: spoiler)
+        case let .audio(_, caption): emitMedia("audio", block, caption: caption)
+        case let .document(_, caption): emitMedia("file", block, caption: caption)
+        case let .map(_, _, _, _, caption): emitMedia("map", block, caption: caption)
         case let .collage(items, caption): emitGroup("collage", items: items, caption: caption)
         case let .slideshow(items, caption): emitGroup("slideshow", items: items, caption: caption)
         case let .details(title, blocks, expanded):
@@ -482,6 +495,7 @@ private func documentNeedsRichLayout(_ blocks: [RichTextOutgoingBlock]) -> Bool 
 private func richText(from run: TextRun) -> RichText? {
     var attributes = run.attributes
     var result: RichText
+    var isAtom = true
     if let button = attributes.button {
         if case let .url(url) = button.action, url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard !button.labelText.isEmpty else { return nil }
@@ -500,6 +514,7 @@ private func richText(from run: TextRun) -> RichText? {
     } else {
         guard !run.text.isEmpty else { return nil }
         result = .plain(run.text)
+        isAtom = false
     }
     if attributes.inlineCode { result = .fixed(result) }
     if attributes.strikethrough { result = .strikethrough(result) }
@@ -507,6 +522,7 @@ private func richText(from run: TextRun) -> RichText? {
     if attributes.italic { result = .italic(result) }
     if attributes.bold { result = .bold(result) }
     if attributes.highlight != nil { result = .marked(result) }
+    if !isAtom, let offset = attributes.baselineOffset, abs(offset) >= editorMinimumScriptOffset { result = offset > 0 ? .superscript(result) : .subscript(result) }
     if let link = attributes.link { result = ChatInputRichTextEditorLink.parse(link).richText(result) }
     if attributes.spoiler { result = .textSpoiler(text: result) }
     return result

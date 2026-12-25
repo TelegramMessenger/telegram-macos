@@ -7,11 +7,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-#if os(Linux) || os(Windows)
-let toolsGallery: [Target.Dependency] = [.product(name: "LoomToolsGallery", package: "Loom")]
-#else
-let toolsGallery: [Target.Dependency] = []
-#endif
+let toolsGallery: [Target.Dependency] = portableOnly ? [.product(name: "LoomToolsGallery", package: "Loom")] : []
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
 
 let studioCore: Target = .target(name: "StudioCore", dependencies: [

@@ -158,6 +158,9 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
         setenv("DISPLAY", ":0", 1)
         XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
+        let view = NSObject(), settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: true)
+        let shown = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(shareSurface: { (view, Surface()) })).screenSharing
+        XCTAssertTrue(shown?.preview(of: "desktop_capturer_screen_0", settings)?.content === view)
     }
 
     func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {
@@ -361,5 +364,10 @@ final class LinuxServicesTests: XCTestCase {
         }
         lookup(coordinate) { geocoder.coordinate(of: "Test Road, Example", completion: $0) }
     }
+}
+
+private final class Surface: PlatformVideoSurface {
+    func show(_ frame: PlatformVideoFrame) {}
+    func clear() {}
 }
 #endif

@@ -222,7 +222,8 @@ final class ChatHistoryProjector {
             codeSyntaxData: style.codeSyntaxes.values, messageEffects: inputs.effects, factCheckRevealed: overlay.factCheck,
             solutionRevealed: overlay.solutionRevealed, quoteRevealed: style.quoteRevealed, detailsExpanded: style.detailsExpanded,
             peerStatus: style.peerStatus, commonGroups: style.commonGroups, monoforumState: style.monoforumState, accountPeerId: context.peerId,
-            contentConfig: context.contentConfig, walletFiatRate: style.walletFiatRate, bubbleRuns: ChatHistoryMetrics.current.bubbleRuns
+            contentConfig: context.contentConfig, walletFiatRate: style.walletFiatRate, bubbleRuns: ChatHistoryMetrics.current.bubbleRuns,
+            spoilersRevealed: overlay.spoilersRevealed
         ).map { entry in
             let isPrompt = isAssistant && entry.renderType == .list && entry.message.map { !$0.flags.contains(.Incoming) } == true
             return ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: isPrompt ? entry.withUpdatedRenderType(.bubble) : entry, appearance: style.appearance),

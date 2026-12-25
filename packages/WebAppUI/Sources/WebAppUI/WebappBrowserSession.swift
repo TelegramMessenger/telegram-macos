@@ -24,7 +24,7 @@ public final class WebappBrowserController {
     private let screen: LoomScreenController
     let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
-    private var isHidden = true
+    private(set) var isHidden = true
     private var pendingDismiss: (() -> Void)?
 
     public var window: PageWindow? { _window }

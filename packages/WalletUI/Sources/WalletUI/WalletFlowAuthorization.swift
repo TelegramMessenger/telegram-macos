@@ -23,10 +23,10 @@ public final class WalletSigning {
     }
 
     @available(macOS 10.15, *)
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: @escaping () -> PlatformWindow, registered: @escaping (String) -> Void) {
+    init(context: any AccountContextProtocol, wallet: WalletContext, window: @escaping () -> PlatformWindow, registered: @escaping (String) -> Void) {
         self.registered = registered
         authorize = { done in
-            walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window(), cancelled: { done(false) }, next: { done(true) })
+            walletEnsureSigningAccess(context: context, walletContext: wallet, window: window(), cancelled: { done(false) }, next: { done(true) })
         }
     }
 
@@ -133,12 +133,12 @@ final class WalletFlowAuthorization {
 }
 
 @available(macOS 10.15, *)
-func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: WalletContext.WalletError, window: PlatformWindow, retry: @escaping () -> Void, cancel: @escaping () -> Void) {
+func presentWalletRestoreError(context: any AccountContextProtocol, _ error: WalletContext.WalletError, window: PlatformWindow, retry: @escaping () -> Void, cancel: @escaping () -> Void) {
     guard error != .authorizationCancelled else {
         cancel()
         return
     }
-    showWalletNotice("restoreFailed", walletErrorFields(error), environment: environment, for: window) { accepted in
+    showWalletNotice("restoreFailed", walletErrorFields(error), context: context, for: window) { accepted in
         accepted ? retry() : cancel()
     }
 }
@@ -146,7 +146,6 @@ func presentWalletRestoreError(environment: WalletUIEnvironment, _ error: Wallet
 @available(macOS 10.15, *)
 func walletRestoreSigningAccess(
     context: any AccountContextProtocol,
-    environment: WalletUIEnvironment,
     window: PlatformWindow,
     walletContext: WalletContext,
     authorization: WalletFlowAuthorization,
@@ -174,7 +173,7 @@ func walletRestoreSigningAccess(
         guard authorization.isCurrent(generation) else {
             return
         }
-        presentWalletRestoreError(environment: environment, error, window: window, retry: {
+        presentWalletRestoreError(context: context, error, window: window, retry: {
             guard authorization.isCurrent(generation) else {
                 return
             }
@@ -190,7 +189,7 @@ func walletRestoreSigningAccess(
 }
 
 @available(macOS 10.15, *)
-public func walletEnsureSigningAccess(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, window: PlatformWindow, cancelled: (() -> Void)? = nil, next: @escaping () -> Void) {
+public func walletEnsureSigningAccess(context: any AccountContextProtocol, walletContext: WalletContext, window: PlatformWindow, cancelled: (() -> Void)? = nil, next: @escaping () -> Void) {
     guard case let .wallet(info) = walletContext.stateValue.phase, !info.canSign else {
         next()
         return
@@ -200,7 +199,7 @@ public func walletEnsureSigningAccess(context: any AccountContextProtocol, envir
         let disposable = MetaDisposable()
         var restore: (() -> Void)?
         restore = {
-            disposable.set(walletRestoreSigningAccess(context: context, environment: environment, window: window, walletContext: walletContext, authorization: authorization, retry: {
+            disposable.set(walletRestoreSigningAccess(context: context, window: window, walletContext: walletContext, authorization: authorization, retry: {
                 restore?()
             }, next: {
                 restore = nil
@@ -212,7 +211,7 @@ public func walletEnsureSigningAccess(context: any AccountContextProtocol, envir
         }
         restore?()
     } else {
-        showWalletNotice("phraseRequired", environment: environment, for: window) { accepted in
+        showWalletNotice("phraseRequired", context: context, for: window) { accepted in
             guard accepted else { cancelled?(); return }
             var imported = false
             guard LoomScreens.present("wallet.import", context: context, native: ["wallet": walletContext, "mode": WalletImportMode.enterRecoveryPhrase], window: window, onResult: {

@@ -1,4 +1,5 @@
 import LoomCore
+import LoomUI
 import PlatformServices
 import XCTest
 @testable import TelegramStart
@@ -37,4 +38,23 @@ final class FilmLayerTests: XCTestCase {
         layer.setAspectFill(false)
         XCTAssertEqual(layer.contentsGravity, .resizeAspect)
     }
+
+    func testAPreviewOfASharedScreenFillsItsViewWithTheWholePicture() throws {
+        let surface = StartFilms.shareSurface(), other = StartFilms.shareSurface()
+        let view = try XCTUnwrap(surface.content as? LoomHostView), film = try XCTUnwrap(surface.frames as? FilmLayer)
+        XCTAssertFalse(view === other.content)
+        view.frame = CGRect(x: 10, y: 20, width: 135, height: 90)
+        XCTAssertTrue(film.superlayer === view.layer)
+        XCTAssertEqual(film.frame, CGRect(x: 0, y: 0, width: 135, height: 90))
+        XCTAssertEqual(film.contentsGravity, .resizeAspect)
+        surface.frames.show(try frame(4, 2) { _ in 100 })
+        settle()
+        XCTAssertEqual((film.contents as? LoomPixelImage)?.width, 4)
+    }
+
+    #if os(Linux)
+    func testTheLinuxAppShowsThePreviewsOfItsScreensAndWindowsInThisView() {
+        XCTAssertTrue(StartServices.options().shareSurface()?.frames is FilmLayer)
+    }
+    #endif
 }

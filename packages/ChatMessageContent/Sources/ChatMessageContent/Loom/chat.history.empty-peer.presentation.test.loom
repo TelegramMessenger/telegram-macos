@@ -114,7 +114,12 @@ test "bold markup splits parts into strong pieces and leaves an unpaired marker 
     expect(strongParts([["text": "a **b** c", "style": "body"]]) == [["text": "a ", "style": "body", "strong": false],
         ["text": "b", "style": "body", "strong": true], ["text": " c", "style": "body", "strong": false]])
     expect(strongParts([["text": "**b**", "style": "medium"], ["text": "x**y", "style": "gap"]]) == [["text": "b", "style": "medium", "strong": true],
-        ["text": "x", "style": "gap", "strong": false], ["text": "y", "style": "gap", "strong": false]])
+        ["text": "x**y", "style": "gap", "strong": false]])
+}
+
+test "a name with stars stays whole and bold in the premium notice" {
+    handle("profile", args: [["mode": "history", "hasCachedUser": true, "title": "A ** B", "name": "A ** B", "requiresPremium": true]])
+    expect(output.parts[count(output.parts) - 2].text == "A ** B" && output.parts[count(output.parts) - 2].strong)
 }
 
 test "the measured text width follows the card's picture and the chat's width" {

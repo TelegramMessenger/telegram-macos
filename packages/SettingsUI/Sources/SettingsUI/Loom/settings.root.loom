@@ -137,7 +137,6 @@ func proxyText(proxy) = !proxy.enabled ? l10n("AccountSettings.Proxy.Disabled")
 
 func versionText() = appInfo == nil || (appInfo.channel ?? "") == "" ? "" : "\(appInfo.version).\(appInfo.build) \(appInfo.channel)"
 func roundedCards() = fills == nil || fills[0] != fills[1]
-func storyMuted() = data.monochrome ? "darkGrayText" : nil
 func showsProxy() = (data.proxy?.servers ?? 0) > 0
 
 func starsText(stars) {
@@ -605,10 +604,7 @@ component AccountHeader(header) {
                     }
                     if hasStory {
                         let story = header.story
-                        let muted = storyMuted()
-                        StoryRing(count: story.count, unseen: story.unseen, active: story.hasUnseen || story.close, close: story.close, live: story.live,
-                                  colors: muted == nil ? nil : ["accent", muted], closeColors: muted == nil ? nil : [muted, "accent"],
-                                  liveColors: muted == nil ? nil : ["accent", "accent"], size: size)
+                        StoryRing(count: story.count, unseen: story.unseen, active: story.hasUnseen || story.close, close: story.close, live: story.live, size: size)
                             .frame(width: size, height: size).transition(.bounce).id("info-story-ring")
                     }
                 }.frame(width: size, height: size)

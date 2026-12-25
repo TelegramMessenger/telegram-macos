@@ -531,7 +531,7 @@ component CardCardLayer(l) {
                 .glass(radius: l.r, tint: l.c, shadow: l.t == "glassChrome", border: l.t == "glassChrome").offset(x: l.x, y: l.y)
         }
     } else if l.t == "storyRing" {
-        Rect().frame(width: l.w, height: l.h).gradient(colors: [l.c ?? "#34c76f", l.c ?? "#3da1fd"], start: [0, 0], end: [0, 1])
+        Rect().frame(width: l.w, height: l.h).gradient(colors: [l.c ?? "storyUnreadStart", l.c ?? "storyUnreadEnd"], start: [0, 0], end: [0, 1])
             .mask {
                 Circle().border("white", 1.5).frame(width: l.w - 1.5, height: l.h - 1.5)
             }.offset(x: l.x, y: l.y)
@@ -2688,59 +2688,6 @@ component PinnedMessageIndicator(animated, ns, flat = false, layout) {
         }
     }.frame(width: 2, height: 30).clip()
 }
-component HeaderStoryRingChatTitleStoryStroke(r, p) {
-    Rect()
-        .gradient(colors: p.colors, angle: 90)
-        .frame(width: r.size, height: r.size)
-        .mask {
-            ZStack(alignment: .topLeading) {
-                Path(p.path)
-                    .border("#FFFFFFFF", p.lw)
-                    .lineCap("round")
-                    .frame(width: p.w, height: p.h)
-                    .margin(leading: p.x, top: p.y)
-                    .id("avatar.ring." + p.k + ".path")
-            }
-                .frame(width: r.size, height: r.size)
-        }
-}
-component ChatHeaderStoryRing(r, loading) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            for p in r.passes key p.k {
-                HeaderStoryRingChatTitleStoryStroke(r: r, p: p).id("avatar.ring." + p.k)
-            }
-        }
-            .frame(width: r.size, height: r.size)
-            .opacity(loading ? 0 : 1)
-            .animation(duration: 0.2, curve: "easeOut")
-            .id("avatar.ring.passes")
-        if loading {
-            Rect()
-                .gradient(colors: r.dash.colors, angle: 90)
-                .frame(width: r.size, height: r.size)
-                .mask {
-                    ZStack(alignment: .topLeading) {
-                        Path(r.dash.path)
-                            .border("#FFFFFFFF", r.dash.lw)
-                            .lineCap("round")
-                            .lineJoin("round")
-                            .stroke(start: 0, end: r.dashEnd)
-                            .frame(width: r.dash.w, height: r.dash.h)
-                            .margin(leading: r.dash.x, top: r.dash.y)
-                            .keyframes(strokeStart: [0, r.dashEnd, r.dashEnd, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
-                    }
-                        .frame(width: r.size, height: r.size)
-                        .replicate(count: r.count, rotation: r.step, delay: 0.025)
-                        .keyframes(rotation: [-90, 270], duration: 4, repeat: true, curve: "linear")
-                }
-                .transition(.fade)
-                .animation(duration: 0.2, curve: "easeOut")
-                .id("avatar.ring.loading")
-        }
-    }
-        .frame(width: r.size, height: r.size)
-}
 component PaidChatPriceChip(p, amount, narrow, gold) {
     HStack(spacing: 6, alignment: .center) {
         Media("lottie:star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
@@ -3757,15 +3704,14 @@ component DiceStakeCell(index, multiplier, label) {
         Label(text: label, role: .headline).lineLimit(1)
     }.padding(v: 10).fillHeight().accessibility(label, role: "staticText").id("roll." + index)
 }
-component ChatHeaderAvatarContent(v, storyLoading, storyRing) {
+component ChatHeaderAvatarContent(v, storyLoading) {
     Picture(name: v.image)
         .frame(width: v.side, height: v.side)
         .margin(leading: v.inset, top: v.inset)
         .animation(duration: v.ia ?? 0, curve: "easeOut")
         .id("avatar.image")
     if v.ring.on == true {
-        let ring = storyRing
-        ChatHeaderStoryRing(r: ring, loading: storyLoading)
+        StoryRing(count: v.ring.count, unseen: v.ring.unseen, active: v.ring.active, close: v.ring.close, live: v.ring.live, loading: storyLoading, size: v.side + 6)
             .transition(v.ring.appear == true ? "softGrow/0.2|fade/0.2" : "|fade/0.2")
             .id("avatar.ring")
     }

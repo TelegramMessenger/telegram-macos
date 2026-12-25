@@ -28,6 +28,8 @@ test "language search filters localized names and restores all results on escape
     set(packs: packSections(data), query: "DEUT", searchResponding: true)
     expect(element("search").exists)
     expect(element("pack.de").exists && !element("pack.en").exists)
+    set(query: "deut ")
+    expect(element("pack.de").exists && !element("pack.en").exists)
     handle("key", args: ["escape"])
     expect(query == "")
     expect(element("pack.de").exists && element("pack.en").exists)

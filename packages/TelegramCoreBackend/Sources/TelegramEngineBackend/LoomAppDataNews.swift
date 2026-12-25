@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -93,7 +94,7 @@ extension LoomAppDataAccountBackend {
             |> mapToSignal { result -> Signal<Value, JoinChannelError> in
                 guard case .joined = result else { return .single(.null) }
                 if forNews { return .single(title) }
-                return engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: Int32.max)
+                return engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: PeerMuteRules.Change.forever.muteInterval)
                     |> castError(JoinChannelError.self) |> map { _ in title } |> then(.single(title)) |> take(1)
             }
         call.waiveTimeout()

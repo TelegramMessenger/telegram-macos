@@ -11,6 +11,7 @@ meta analytics = "contacts.add_known_user"
 
 import app
 import contacts
+import typedName from "telegram:typedName"
 import peers
 import ui
 
@@ -56,7 +57,8 @@ on submit(id) { emit("primary") }
 
 on primary() {
     if candidate != nil && !saving {
-        if trim(firstName) == "" {
+        let name = typedName.person(firstName, lastName)
+        if name.first == "" {
             ui.shake("firstName")
         } else if utf16(note) > 128 {
             ui.shake("note")
@@ -64,7 +66,7 @@ on primary() {
             saving = true
             button = ["loading": true]
             try {
-                await contacts.add(peerId, firstName, lastName, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities)
+                await contacts.add(peerId, name.first, name.last, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities)
                 ui.success(2)
                 ui.done()
             } catch err {

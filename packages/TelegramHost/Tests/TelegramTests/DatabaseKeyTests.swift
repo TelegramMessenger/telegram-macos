@@ -2,6 +2,10 @@ import BuildConfig
 import FeatureScreensUI
 import Foundation
 import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
 @testable import TelegramStart
 import XCTest
 #if os(Windows)
@@ -79,6 +83,35 @@ final class DatabaseKeyTests: XCTestCase {
         assertFails(.locked)
         keyring.failure = nil
         XCTAssertEqual(try key().count, 32)
+    }
+
+    func testTheAppKnowsWhenThePasscodeIsTurnedOnAndOff() throws {
+        initializeAccountManagement()
+        let (key, encryption) = try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }
+        func challenges(_ changes: [(current: String?, code: String, challenge: PostboxAccessChallengeData)]) throws -> [PostboxAccessChallengeData] {
+            let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
+                                                                       accessChallenge: StartAccounts.accessChallenge(key), encryptionParameters: try XCTUnwrap(encryption))
+            func current() -> PostboxAccessChallengeData? {
+                let read = expectation(description: "The state is read")
+                var value: PostboxAccessChallengeData?
+                _ = (accounts.accessChallengeData() |> take(1)).start(next: { value = $0.data }, completed: { read.fulfill() })
+                wait(for: [read], timeout: 10)
+                return value
+            }
+            var seen = [try XCTUnwrap(current())]
+            for change in changes {
+                try updateDatabasePasscode(rootPath: folder.path, current: change.current, code: change.code)
+                key.applyPasscode(change.code)
+                let stored = expectation(description: "The change is stored")
+                _ = accounts.transaction { $0.setAccessChallengeData(change.challenge) }.start(completed: { stored.fulfill() })
+                wait(for: [stored], timeout: 10)
+                seen.append(try XCTUnwrap(current()))
+            }
+            return seen
+        }
+        let on = PostboxAccessChallengeData.plaintextPassword(value: ""), off = PostboxAccessChallengeData.none
+        XCTAssertEqual(try challenges([(nil, "1234", on), ("1234", AppEncryptionParameters.defaultKey(), off)]), [off, on, off])
+        XCTAssertEqual(try challenges([(nil, "5678", on)]), [off, on])
     }
 
     func testAPasscodeKeepsTheDatabasesClosedUntilItIsEntered() throws {

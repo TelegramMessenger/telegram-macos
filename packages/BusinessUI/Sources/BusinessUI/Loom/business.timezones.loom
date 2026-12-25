@@ -9,6 +9,7 @@ meta analytics = "settings.business.timezone"
 meta ready = "data"
 
 import ui
+import names from "telegram:names"
 
 state data = ["ready": false, "timezones": [], "selected": nil]
 state query = ""
@@ -52,9 +53,9 @@ component TimezoneRow(zone, checked) {
 
 FillScreen(surface: "card") {
     if data.ready {
-        let term = quarterHourOffset(halfHourOffset(lower(query)))
+        let typed = names.typed(quarterHourOffset(halfHourOffset(query)))
         let prefix = l10n("Business.Hours.UTC")
-        let matches = term == "" ? data.timezones : filter(data.timezones, zone => contains(lower(zone.title + ", " + utc(zone, prefix, true)), term))
+        let matches = filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true), typed))
         InputCard(variant: .searchBar) {
             SearchInput(text: $query).id("search").fillWidth()
         }

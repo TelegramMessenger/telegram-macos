@@ -606,13 +606,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
     private func updateState(_ state: PeerListState, previous: PeerListState?, arguments: PeerListActions) {
 
         if previous?.forumPeer != state.forumPeer {
-            guard let peer = state.forumPeer?.peer else {
-                if mode.isForum { navigationController?.back() }
-                return
-            }
-            if mode.isForum, peer.displayForumAsTabs(splitState: state.splitState), peerIsChannelForum(peer) {
-                navigationController?.back()
-            }
+            let peer = state.forumPeer?.peer
+            let asTabs = peer.map { $0.displayForumAsTabs(splitState: state.splitState) && peerIsChannelForum($0) } ?? false
+            guard mode.drawsForumChange(hasForum: peer != nil, asTabs: asTabs, leave: { navigationController?.back() }) else { return }
         }
         if previous?.splitState != state.splitState {
             if state.splitState == .minimisize, pane.searchView.state == .Focus {
