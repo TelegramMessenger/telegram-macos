@@ -103,17 +103,22 @@ if portableOnly {
     package.dependencies.removeAll { ["PlatformMac", "twidget"].contains($0.name) }
     package.products.removeAll { $0.name == "WidgetRenderServer" }
     package.targets.removeAll { ["WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
-    var hasClient = false
+    var missing: [String] = []
 #if os(Linux)
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/"
     let loom = folder + "../Loom"
     let sandbox = folder + "../../third-party/widget-sandbox"
-    let lacksLoom = FileManager.default.fileExists(atPath: loom) && !FileManager.default.fileExists(atPath: loom + "/Package.swift")
-    let lacksSandbox = FileManager.default.fileExists(atPath: sandbox)
-        && (try? String(contentsOfFile: sandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") != true
-    hasClient = !lacksLoom && !lacksSandbox
+    if FileManager.default.fileExists(atPath: loom) && !FileManager.default.fileExists(atPath: loom + "/Package.swift") {
+        missing.append("Loom")
+    }
+    if FileManager.default.fileExists(atPath: sandbox)
+        && (try? String(contentsOfFile: sandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") != true {
+        missing.append("widget-sandbox")
+    }
+#else
+    missing.append("Linux")
 #endif
-    if hasClient {
+    if missing.isEmpty {
         package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
         let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
         let shared: [Target.Dependency] = ["WidgetRenderContract", process, .product(name: "PlatformServices", package: "PlatformServices")]
