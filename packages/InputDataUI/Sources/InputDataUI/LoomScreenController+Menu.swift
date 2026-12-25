@@ -344,8 +344,9 @@ public extension LoomView {
         if let event = (menuEvent as LoomInputEvent? ?? pressTapEvent)?.platformEvent { return (event, self) }
         if LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1, let event = (activationEvent as LoomInputEvent?)?.platformEvent, event.hostWindow === window { return (event, self) }
         if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown { return (current, self) }
-        guard let element = activeElement else { return nil }
-        return centeredMenuEvent(in: rect(of: element)).map { ($0, self) }
+        if let element = activeElement { return centeredMenuEvent(in: rect(of: element)).map { ($0, self) } }
+        guard let event = (activationEvent as LoomInputEvent?)?.platformEvent, event.hostWindow === window else { return nil }
+        return (event, self)
     }
     func withMenu(_ options: LoomMenuOptions, _ body: () -> Void) {
         let previous = pendingMenu

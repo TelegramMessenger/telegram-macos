@@ -424,9 +424,9 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         if needsStreamBegin || needsStreamUpdate {
             let revealKey = AnyHashable(message.stableId)
             if needsStreamBegin {
-                ChatCompactStreamReveal.begin(revealKey)
+                ChatCompactStreamReveal.begin(revealKey, at: PlatformClock.now)
             }
-            streamWindow = needsStreamUpdate ? ChatCompactStreamReveal.update(revealKey, text: body) : nil
+            streamWindow = needsStreamUpdate ? ChatCompactStreamReveal.update(revealKey, text: body, at: PlatformClock.now) : nil
         } else {
             streamWindow = nil
         }

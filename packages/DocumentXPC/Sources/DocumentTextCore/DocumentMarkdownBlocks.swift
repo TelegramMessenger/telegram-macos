@@ -26,9 +26,11 @@ struct DocumentMarkdownBlocks {
 
     init(_ bytes: [UInt8], _ budget: inout DocumentMarkdownBudget) throws {
         references = DocumentMarkdownReferences(limit: bytes.count)
+        let count = bytes.count
         var start = 0
-        while start < bytes.count {
-            let end = bytes[start...].firstIndex(of: 0x0a) ?? bytes.count
+        while start < count {
+            var end = start
+            while end < count, bytes[end] != 0x0a { end += 1 }
             try budget.spend(end - start + open.count)
             var line = DocumentMarkdownLine(bytes, from: start, to: end)
             try read(&line, &budget)

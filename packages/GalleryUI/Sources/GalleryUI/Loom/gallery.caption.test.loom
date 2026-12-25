@@ -35,6 +35,7 @@ test "wheel leaves an animating disclosure alone" {
 }
 
 test "a tap on a caption section asks the host to unfold it" {
+    set(shown: 1)
     set(caption: ["sections": [["key": "s7", "id": "captionSection.7", "index": 0, "textId": "caption.7", "text": [], "width": 300, "height": 60, "textWidth": 300, "textHeight": 80, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 300, "height": 77, "main": "accent", "opaque": "accent", "secondary": "red", "tertiary": "green", "secondaryAlpha": 1]], "collapsed": true, "fadeLineBottom": 27, "headers": [], "spoken": "Notes"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
     expect(element("captionSection.7.block.0").frame.width == 300)
     expect(element("captionSection.7.block.0.icon").frame.width == 10)
@@ -45,6 +46,7 @@ test "a tap on a caption section asks the host to unfold it" {
 }
 
 test "a code header copies its block and confirms without unfolding" {
+    set(shown: 1)
     set(caption: ["sections": [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
     expect(element("captionSection.3.block.0").exists && !element("captionSection.3.block.0.icon").exists)
     tap("captionSection.3.code.0", x: 229, y: 11)
@@ -79,7 +81,23 @@ test "the caption waits longer over the media, restarts on every move and fades 
     advance(110)
     expectEvent("captionRested", count: 1)
     handle("captionIdle", args: [true])
-    expectEvent("captionOpacity", args: [1])
+    expect(shown == 1)
     handle("captionIdle", args: [false])
-    expectEvent("captionOpacity", args: [0])
+    expect(shown == 0)
+}
+
+test "a settled caption stays out of the page until it is shown again" {
+    handle("show", args: [1])
+    handle("settle", args: [false])
+    expect(shown == 1 && !blank)
+    handle("show", args: [0])
+    handle("settle", args: [false])
+    expect(shown == 0 && blank)
+    advance(30)
+    expect(shown == 0 && !blank)
+    handle("show", args: [1])
+    expect(shown == 1 && !blank)
+    handle("settle", args: [true])
+    advance(30)
+    expect(shown == 0 && blank)
 }

@@ -188,7 +188,7 @@ extension ChatLoomDrawnCard {
         guard ChatLoomDrawnRecord.validRect(container) else { return nil }
 
         let now = Int32(Date().timeIntervalSince1970)
-        let clock = ProcessInfo.processInfo.systemUptime
+        let clock = PlatformClock.now
         let running = activity.state == .running
         let compacting = running && activity.compaction != nil
         let metrics = ChatLoomDrawnActivityHeader(item, now: now)

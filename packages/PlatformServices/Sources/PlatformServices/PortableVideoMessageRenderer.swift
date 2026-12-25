@@ -216,7 +216,7 @@ final class PortableVideoMessageRenderer {
     }
 
     private static func covers(_ side: Int) -> [Cover] {
-        let centers = (0 ..< side).map { ((Double($0) + 0.5) / Double(side) * 2 - 1) * 0.996 }
+        let centers = (0 ..< side).map { index -> Double in ((Double(index) + 0.5) / Double(side) * 2 - 1) * 0.996 }
         let spots = (0 ..< side).map { spot($0, side) }
         var result: [Cover] = []
         for row in 0 ..< side {

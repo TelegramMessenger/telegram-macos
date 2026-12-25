@@ -25,7 +25,7 @@ final class ChatRichMentionRoutingTests: XCTestCase {
         for link in ["tg://user?id=0", "tg://user?id=-1", "tg://user?id=\(Int64(1) << 52)", "tg://user?id=x", "tg://timestamp?t=1700000000", "https://telegram.org/user?id=1"] {
             if case .mention = ChatInputRichTextEditorLink.parse(link) { XCTFail("\(link) must not open a profile") }
         }
-        guard case .date(1700000000) = ChatInputRichTextEditorLink.parse("tg://timestamp?t=1700000000") else { return XCTFail("timestamp") }
+        guard case .date(1700000000, nil) = ChatInputRichTextEditorLink.parse("tg://timestamp?t=1700000000") else { return XCTFail("timestamp") }
         guard case .url("https://telegram.org/user?id=1") = ChatInputRichTextEditorLink.parse("https://telegram.org/user?id=1") else { return XCTFail("url") }
     }
 }

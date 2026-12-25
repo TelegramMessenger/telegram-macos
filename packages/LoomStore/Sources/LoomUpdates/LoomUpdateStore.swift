@@ -64,6 +64,7 @@ public final class LoomUpdateStore {
 
     private let verify: Verify
     private let lock = NSLock()
+    private let folders = NSLock()
     private let activated = DispatchSemaphore(value: 0)
     private var activationDone = false
     private var activationStarted = false
@@ -396,6 +397,7 @@ public final class LoomUpdateStore {
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let staging = folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         let screens = staging.appendingPathComponent("screens", isDirectory: true)
+        folders.lock()
         do {
             try manager.createDirectory(at: screens, withIntermediateDirectories: true)
             try archive.write(to: staging.appendingPathComponent("archive.zip"))
@@ -420,6 +422,7 @@ public final class LoomUpdateStore {
             let active = try JSONSerialization.data(withJSONObject: ["revision": NSNumber(value: update.revision)], options: [])
             try active.write(to: folder.appendingPathComponent("active.json"), options: .atomic)
         } catch {
+            folders.unlock()
             try? manager.removeItem(at: staging)
             throw LoomUpdateError("can't store revision \(update.revision): \(error.localizedDescription)")
         }
@@ -442,6 +445,7 @@ public final class LoomUpdateStore {
         skins = nextSkins
         armed = []
         lock.unlock()
+        folders.unlock()
         let stringsChanged = previousStrings != manifest.strings
         let skinsChanged = previousSkins != nextSkins.mapValues(\.sha256)
         var changed = Set<String>()
@@ -610,7 +614,7 @@ public final class LoomUpdateStore {
         }
     }
 
-    private func removeOtherBuilds() {
+    func removeOtherBuilds() {
         let manager = FileManager.default
         let root = configuration.directory
         for flavour in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
@@ -622,6 +626,8 @@ public final class LoomUpdateStore {
                 try? manager.removeItem(at: build)
             }
         }
+        folders.lock()
+        defer { folders.unlock() }
         lock.lock()
         let current = revision
         lock.unlock()

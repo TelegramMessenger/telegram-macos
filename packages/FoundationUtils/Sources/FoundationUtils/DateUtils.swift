@@ -1,22 +1,27 @@
 import Foundation
+import PlatformServices
 #if os(Windows)
 import WinSDK
 #endif
 
 public enum DateUtils {
-    private struct Format {
+    struct Format {
         let uses12hFormat: Bool
         let separator: String
         let monthFirst: Bool
 
-        init(locale: Locale = .current) {
+        init(locale: Locale = SystemLanguage.formats) {
+            #if os(macOS)
             let formatter = DateFormatter()
             (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (locale, .none, .medium)
             let time = formatter.string(from: Date())
-            let date = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? ""
-            let separator = [".", "/", "-"].first(where: date.contains) ?? "."
             let halves: [String?] = [formatter.amSymbol, formatter.pmSymbol]
             uses12hFormat = halves.contains { half in half.map { time.contains($0) } ?? false }
+            #else
+            uses12hFormat = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale)?.contains("a") ?? false
+            #endif
+            let date = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? ""
+            let separator = [".", "/", "-"].first(where: date.contains) ?? "."
             monthFirst = date.contains("M\(separator)d")
             self.separator = separator
         }

@@ -1,4 +1,7 @@
+#if canImport(AppKit)
 import AppKit
+#endif
+import Foundation
 import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
@@ -224,8 +227,8 @@ final class PluginUpdateTests: PluginUpdateTestCase {
         XCTAssertEqual(check(updates), [id: .updated(try LoomPluginVersion("1.0.1"))])
         XCTAssertEqual(setup.registry.record(id)?.manifest.version.description, "1.0.1")
 
-        _ = NSApplication.shared
-        let window = pluginTestWindow(NSRect(x: 0, y: 0, width: 420, height: 560))
+        startPluginTestApplication()
+        let window = pluginTestWindow(CGRect(x: 0, y: 0, width: 420, height: 560))
         defer { window.close() }
         let templates = ["Plugins.UpdateTelegramTitle": "Update Telegram to install %@",
                          "Plugins.UpdateTelegramDetail": "It needs plugin engine %1$@, and this version of Telegram has %2$@."]

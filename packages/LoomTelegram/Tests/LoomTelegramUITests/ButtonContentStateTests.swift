@@ -5,7 +5,7 @@ import XCTest
 import LoomCompiler
 import LoomTelegram
 
-final class ButtonContentStateTests: WindowTestCase {
+extension ButtonContentStateTests {
     private static func image(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
         let ctx = CGContext(data: nil, width: 48, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         ctx.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1))
@@ -38,14 +38,6 @@ final class ButtonContentStateTests: WindowTestCase {
         let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.draw(image, in: CGRect(x: -CGFloat(image.width) / 2, y: -CGFloat(image.height) / 2, width: CGFloat(image.width), height: CGFloat(image.height)))
         return Array(px[0..<3])
-    }
-
-    func testNewPropertiesSurviveTheBinaryRoundTrip() throws {
-        let doc = try LoomCompiler.compile("Button { Image(\"a\").hoverImage(\"b\").pressImage(\"c\").hoverTint(.accent).pressTint(.red) }.cursor(\"pointingHand\")")
-        let decoded = try Document(data: doc.encoded())
-        for key in [PropKey.hoverImage, .pressImage, .hoverTint, .pressTint, .cursor] {
-            XCTAssertTrue(decoded.nodes.contains { $0.props.contains { $0.key == key } }, "\(key)")
-        }
     }
 
     func testHoverAndPressImagesFollowTGUIKitStates() throws {
@@ -137,21 +129,6 @@ final class ButtonContentStateTests: WindowTestCase {
         XCTAssertEqual((b.renderObject as? CALayer)?.edgeAntialiasingMask, [])
         XCTAssertEqual((b.renderObject as? CALayer)?.masksToBounds, true)
         XCTAssertEqual((t.renderObject as? CALayer)?.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
-    }
-
-    func testRoundPixelCenterRoundsHalfPointsUpOnBothAxes() throws {
-        let view = try makeView("""
-        VStack(spacing: 0) {
-            HStack { Rect().frame(width: 16, height: 16).id("floor") }.frame(width: 201, height: 41)
-            HStack { Rect().frame(width: 16, height: 16).id("round") }.frame(width: 201, height: 41).pixelCenter("round")
-            VStack(alignment: .center) { Rect().frame(width: 91, height: 10); Rect().frame(width: 86, height: 10).id("line") }.pixelCenter("round")
-        }
-        """, prelude: false)
-        var byId: [String: Element] = [:]
-        view.runtime.root.forEachDescendant { if !$0.style.id.isEmpty { byId[$0.style.id] = $0 } }
-        XCTAssertEqual(byId["floor"]?.frame.origin, CGPoint(x: 92, y: 12))
-        XCTAssertEqual(byId["round"]?.frame.origin, CGPoint(x: 93, y: 13))
-        XCTAssertEqual(byId["line"]?.frame.minX, 3)
     }
 
     func testChildrenOfAMovedLayerlessStackFollowIt() throws {

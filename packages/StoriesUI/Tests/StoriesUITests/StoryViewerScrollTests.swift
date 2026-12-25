@@ -56,8 +56,7 @@ final class StoryViewerScrollTests: XCTestCase {
         let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
         let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
         let view = try viewerView(data, frame: bounds)
-        let page = StoryListView(frame: bounds)
-        page.place(bounds.offsetBy(dx: 8, dy: 4))
+        let page = StoryListView(size: bounds.size)
         view.addSubview(page.container)
         page.container.frame = NSRect(x: 240, y: 14, width: 420, height: 680)
         let nativeControl = NSButton(frame: page.container.bounds)
@@ -96,22 +95,23 @@ final class StoryViewerScrollTests: XCTestCase {
         let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
         let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
         let view = try viewerView(data, frame: bounds)
-        let page = StoryListView(frame: bounds)
+        let page = StoryListView(size: bounds.size)
         view.addSubview(page.container)
-        page.updateLayout(size: bounds.size, transition: .immediate)
+        page.container.frame = bounds.offsetBy(dx: 0, dy: 20)
+        page.updateLayout()
         let rect = NSRect(x: 20, y: 200, width: 300, height: 300)
         let overlay = View(frame: rect)
-        page.addOverlay(overlay)
+        page.overlaySurface()?.addSubview(overlay)
         XCTAssertTrue(overlay.isDescendant(of: page.container))
         XCTAssertGreaterThan(page.containerBox.minX, rect.minX)
         XCTAssertEqual(view.convert(overlay.bounds, from: overlay), rect)
 
         let narrowBox = page.containerBox
-        page.place(NSRect(x: 0, y: 0, width: 1000, height: 700))
+        page.resize(CGSize(width: 1000, height: 700))
         XCTAssertNotEqual(page.containerBox.minX, narrowBox.minX)
         XCTAssertEqual(view.convert(overlay.bounds, from: overlay), rect)
 
-        page.move(to: NSPoint(x: 0, y: 40), animated: false)
+        page.container.setFrameOrigin(NSPoint(x: 0, y: 60))
         XCTAssertEqual(view.convert(overlay.bounds, from: overlay), rect.offsetBy(dx: 0, dy: 40))
 
         let panel = NSButton(frame: rect)
@@ -128,8 +128,8 @@ final class StoryViewerScrollTests: XCTestCase {
 
     func testContentPlacementCentersTheNativeContainerWithoutAWindow() {
         StoriesTestTheme.install()
-        let view = StoryListView(frame: CGRect(x: 0, y: 0, width: 801, height: 700))
-        view.updateLayout(size: CGSize(width: 800, height: 690), transition: .immediate)
-        XCTAssertEqual(view.container.frame, CGRect(x: 235, y: 20, width: 331, height: 690))
+        let view = StoryListView(size: CGSize(width: 801, height: 700))
+        view.updateLayout()
+        XCTAssertEqual(view.containerBox, CGRect(x: 235, y: 20, width: 331, height: 700))
     }
 }

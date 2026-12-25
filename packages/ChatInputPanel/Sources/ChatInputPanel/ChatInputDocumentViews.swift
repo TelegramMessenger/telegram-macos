@@ -56,10 +56,12 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
         super.init(surface)
         surface.passesThroughUnpainted = true
         surface.keepsLayoutOnResize = true
+        #if os(macOS)
         surface.bypassesLoomParentResponder = true
+        #endif
         surface.layer?.masksToBounds = true
         surface.onWindowWillChange = { [weak self] _ in
-            guard let self, self.surface.window?.hasFocus(in: self.surface) == true else { return }
+            guard let self, self.surface.hostWindow?.hasFocus(in: self.surface) == true else { return }
             self.restoresFocus = true
         }
         surface.onWindowChange = { [weak self] change in

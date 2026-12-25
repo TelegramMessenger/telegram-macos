@@ -1,6 +1,7 @@
 import Foundation
 import FoundationUtils
 import LoomUI
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -89,7 +90,7 @@ final class RecordingPreviewPlayer {
         var position = self.position
         if let status {
             if isPlaying, status.generationTimestamp > 0 {
-                position = status.timestamp + max(0.0, ProcessInfo.processInfo.systemUptime - status.generationTimestamp) * status.baseRate
+                position = status.timestamp + max(0.0, PlatformClock.now - status.generationTimestamp) * status.baseRate
             } else {
                 position = status.timestamp
             }

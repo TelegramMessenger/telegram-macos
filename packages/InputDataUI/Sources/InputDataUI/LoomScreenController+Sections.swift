@@ -239,7 +239,7 @@ extension LoomScreenController {
     private func syncSectionsFrame() {
         guard let state = sections else { return }
         let frame = sectionsFrame(view.bounds.size)
-        if state.pager.view.frame != frame { ContainedViewLayoutTransition.animated(duration: 0.2, curve: .easeInEaseOut).updateFrame(view: state.pager.view, frame: frame) }
+        if state.pager.view.frame != frame { LoomViewSlot(state.pager.view).move(to: frame, curve: LoomCurve(kind: .timing("easeInEaseOut"), duration: 0.2, delay: 0)) }
     }
 
     private func sectionItems(_ spec: LoomSectionsSpec) -> [LoomScreenHost]? {
@@ -358,7 +358,7 @@ extension LoomScreenController {
 
     func insetSectionsForSearch(_ shown: Bool, animated: Bool = true) {
         guard let state = sections else { return }
-        if let bar = contentSectionsBar { Hosts.current.fade(bar.view, to: shown ? 0 : 1, animated: animated); return }
+        if let bar = contentSectionsBar { bar.view.handle("search", [.bool(shown), .bool(animated)]); return }
         var insets = containerContentInsets
         if shown { insets.top += searchBand?.height ?? 0 }
         state.updateInsets(insets, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)

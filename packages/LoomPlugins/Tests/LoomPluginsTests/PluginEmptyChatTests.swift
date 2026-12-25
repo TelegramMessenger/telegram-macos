@@ -75,7 +75,7 @@ final class PluginEmptyChatTests: XCTestCase {
         let (interface, window) = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-empty-")
         let page = try XCTUnwrap(interface.makeTabPage(try XCTUnwrap(runtime.emptyChat), size: CGSize(width: 700, height: 500), leadingInset: 0))
         page.view.frame = CGRect(x: 0, y: 0, width: 700, height: 500)
-        window.contentView = page.view
+        showPluginTestContent(page.view, in: window)
         page.view.layoutSubtreeIfNeeded()
         XCTAssertNil(page.surface.floatingChrome?.buttons["back"])
         let composer = try XCTUnwrap(page.surface.composer)

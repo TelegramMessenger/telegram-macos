@@ -63,7 +63,7 @@ public final class ChatLoomAttachmentPreview {
                         context: Self.withMediaImages(initialContext, owner: owner), frame: .zero,
                         images: owner.imageChain(context: context, base: provider?.loomImages),
                         trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
-        view.identifier = .init(Self.identifier)
+        view.slotName = Self.identifier
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.hitTestRegions = []

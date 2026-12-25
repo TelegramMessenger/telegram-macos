@@ -27,14 +27,7 @@ import TelegramTheme
 #endif
 
 
-private enum AddedAccountResult {
-    case upgrading(Float)
-    case ready(AccountRecordId, Account?, Int32)
-}
-
-class SharedAccountContext: NSObject {
-    let accountManager: AccountManager<TelegramAccountManagerTypes>
-
+final class SharedAccountContext: SharedAccountCore {
     #if !SHARE
     var peerCall: PeerCallScreen?
     let inputSource: InputSources = InputSources()
@@ -44,72 +37,24 @@ class SharedAccountContext: NSObject {
             current ?? DevicesContext(accountManager)
         }!
     }
-    private let _baseSettings: Atomic<BaseApplicationSettings> = Atomic(value: BaseApplicationSettings.defaultSettings)
-    
-    var baseSettings: BaseApplicationSettings {
-        return _baseSettings.with { $0 }
-    }
-    
-    var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> {
-        return baseAppSettings(accountManager: self.accountManager)
-    }
-    
-   
-    func isLite(_ key: LiteModeKey = .any) -> Bool {
-        let mode = baseSettings.liteMode
-        let lowBattery = mode.lowBatteryPercent != 100 && batteryLevel <= Double(mode.lowBatteryPercent)
-        return mode.enabled || lowBattery || !mode.isEnabled(key: key)
+    override func baseSettingsChanged() {
+        if menuBarItem.show(baseSettings.statusBar) { showStatusBarItem() }
+        forceUpdateStatusBarIconByDockTile(sharedContext: self)
+        syncLiquidGlassWithLite()
     }
 
-    private var batteryLevel: Double = 100 {
-        didSet { syncLiquidGlassWithLite() }
-    }
-
-    private var batteryObservation: PlatformObservation?
+    override func batteryChanged() { syncLiquidGlassWithLite() }
 
     private func syncLiquidGlassWithLite() {
         LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur))
     }
     #endif
 
-    private let managedAccountDisposables = DisposableDict<AccountRecordId>()
     let appEncryptionValue: AppEncryptionParameters
-    private var activeAccountsValue: (primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)?
-    private let activeAccountsPromise = Promise<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)>()
-    var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> {
-        return self.activeAccountsPromise.get()
-    }
-
-    func clearDatabaseMemoryCaches() {
-        assert(Thread.isMainThread)
-        for (_, account, _) in self.activeAccountsValue?.accounts ?? [] {
-            account.postbox.clearCaches()
-        }
-        self.releaseDatabaseMemory()
-    }
-
-    func releaseDatabaseMemory(keepingPrimary: Bool = false) {
-        assert(Thread.isMainThread)
-        if keepingPrimary && activeAccountsValue == nil { return }
-        for (_, account, _) in activeAccountsValue?.accounts ?? [] {
-            if keepingPrimary && account === activeAccountsValue?.primary {
-                account.postbox.mediaBox.storageBox.releaseMemory()
-                account.postbox.mediaBox.cacheStorageBox.releaseMemory()
-            } else {
-                account.postbox.releaseMemory()
-            }
-        }
-        accountManager.releaseMemory()
-    }
 
     private var activeAccountsInfoValue:(primary: AccountRecordId?, accounts: [AccountWithInfo])?
-    private let activeAccountsWithInfoPromise = Promise<(primary: AccountRecordId?, accounts: [AccountWithInfo])>()
-    var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> {
-        return self.activeAccountsWithInfoPromise.get()
-    }
 
     private var accountPhotos: [PeerId : CGImage] = [:]
-    private var cleaningUpAccounts = false
 
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
     private let menuBarItem = PlatformStatusItemSlot()
@@ -163,9 +108,8 @@ class SharedAccountContext: NSObject {
     }
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, networkArguments: NetworkInitializationArguments, rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters, displayUpgradeProgress: @escaping (Float) -> Void) {
-        self.accountManager = accountManager
         self.appEncryptionValue = appEncryption
-        super.init()
+        super.init(accountManager: accountManager)
         #if !SHARE
         self.accountManager.mediaBox.fetchCachedResourceRepresentation = { (resource, representation) -> Signal<CachedMediaResourceRepresentationResult, NoError> in
             return fetchCachedSharedResourceRepresentation(accountManager: accountManager, resource: resource, representation: representation)
@@ -178,161 +122,42 @@ class SharedAccountContext: NSObject {
                 telegramUpdateTheme(theme.new(), animated: false)
             }
         }
-        _ = (baseAppSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { settings in
-            _ = self._baseSettings.swap(settings)
-            if self.menuBarItem.show(settings.statusBar) { self.showStatusBarItem() }
-            forceUpdateStatusBarIconByDockTile(sharedContext: self)
-            self.syncLiquidGlassWithLite()
-        })
-        batteryObservation = Platform.current.power.observeBattery(on: .main) { [weak self] battery in
-            self?.batteryLevel = Double(battery.percent ?? 100)
-        }
+        observeSettings()
         let supplementary = false
         #else
         let supplementary = true
         #endif
 
-        let differenceDisposable = MetaDisposable()
-        _ = (accountManager.accountRecords() |> map(AccountEntries.init) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { entries in
-                var addedSignals: [Signal<AddedAccountResult, NoError>] = []
-                var addedAuthSignal: Signal<UnauthorizedAccount?, NoError> = .single(nil)
-                for entry in entries.accounts {
-                    let id = entry.id
-                    if self.activeAccountsValue?.accounts.firstIndex(where: { $0.0 == id}) == nil {
-                        let resetBackup = DeveloperAppResetBackupStore(accountBasePath: rootPath + "/" + accountRecordIdPathName(id), accountId: id, encryptionParameters: encryptionParameters)
-                        let backupOnMain: Signal<DeveloperAppResetBackup?, DeveloperAppResetBackupError> = loadDeveloperAppResetBackup(store: resetBackup) |> deliverOnMainQueue
-                        let openedAccount: Signal<AccountResult, DeveloperAppResetBackupError> = backupOnMain |> mapToSignal { backupData -> Signal<AccountResult, DeveloperAppResetBackupError> in
-                            let rawAccount: Signal<AccountResult, NoError> = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: entry.isTesting, backupData: backupData?.data, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-                            return rawAccount |> beforeNext { result in
-                                if case .authorized = result {
-                                    try? resetBackup.completeRestoration(backupData)
-                                }
-                            } |> castError(DeveloperAppResetBackupError.self)
-                        }
-                        let safeAccount: Signal<AccountResult, NoError> = openedAccount |> `catch` { _ -> Signal<AccountResult, NoError> in
-                            Logger.shared.log("Account", "Could not open encrypted reset backup")
-                            return .single(.upgrading(0.0))
-                        }
-                        let addedAccount: Signal<AddedAccountResult, NoError> = safeAccount |> map { result -> AddedAccountResult in
-                            switch result {
-                            case let .authorized(account):
-                                #if SHARE
-                                setupAccount(account)
-                                #else
-                                setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
-                                #endif
+        func open(_ entry: AccountEntry, backup: AccountBackupData? = nil) -> Signal<AccountResult, NoError> {
+            accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: entry.id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: entry.isTesting, backupData: backup, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+        }
+        openAccounts(with: OpenAccounts.Host(open: { entry -> Signal<AccountResult, NoError> in
+            let resetBackup = DeveloperAppResetBackupStore(accountBasePath: rootPath + "/" + accountRecordIdPathName(entry.id), accountId: entry.id, encryptionParameters: encryptionParameters)
+            let kept: Signal<DeveloperAppResetBackup?, DeveloperAppResetBackupError> = loadDeveloperAppResetBackup(store: resetBackup) |> deliverOnMainQueue
+            let opened: Signal<AccountResult, DeveloperAppResetBackupError> = kept |> mapToSignal { backup in
+                open(entry, backup: backup?.data) |> beforeNext { result in
+                    if case .authorized = result { try? resetBackup.completeRestoration(backup) }
+                } |> castError(DeveloperAppResetBackupError.self)
+            }
+            return opened |> `catch` { _ -> Signal<AccountResult, NoError> in
+                Logger.shared.log("Account", "Could not open encrypted reset backup")
+                return .single(.upgrading(0.0))
+            }
+        }, openSignIn: { open($0) }, setup: { account in
+            #if SHARE
+            setupAccount(account)
+            #else
+            setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+            #endif
+        }, closed: { [weak self] id in
+            #if !SHARE
+            if let self, self.getAudioPlayer()?.account.id == id { self.endInlinePlayer(animated: false) }
+            #endif
+        }, upgrading: displayUpgradeProgress, cleanup: {
+            managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)
+        }, signsInToTest: ApiEnvironment.isolatedTestProfile != nil))
+        openAccounts.start()
 
-                                return .ready(id, account, entry.order)
-                            case let .upgrading(progress):
-                                return .upgrading(progress)
-                            default:
-                                return .ready(id, nil, entry.order)
-                            }
-                        }
-                        addedSignals.append(addedAccount)
-
-                    }
-                }
-                if let auth = entries.auth, auth.id != self.activeAccountsValue?.currentAuth?.id {
-                    addedAuthSignal = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: auth.id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: auth.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-                        |> map { result -> UnauthorizedAccount? in
-                            if case let .unauthorized(account) = result { return account }
-                            return nil
-                        }
-                }
-
-                let results = combineLatest(queue: .mainQueue(), addedSignals)
-                differenceDisposable.set(combineLatest(queue: .mainQueue(), results, addedAuthSignal).start(next: { results, authAccount in
-                    var addedAccounts: [(AccountRecordId, Account?, Int32)] = []
-                    var totalProgress: Float = 0
-                    for result in results {
-                        switch result {
-                        case let .ready(id, account, sortIndex):
-                            addedAccounts.append((id, account, sortIndex))
-                            totalProgress += 1
-                        case let .upgrading(progress):
-                            totalProgress += progress
-                        }
-                    }
-                    guard addedAccounts.count == results.count else {
-                        displayUpgradeProgress(totalProgress / Float(results.count))
-                        return
-                    }
-
-                    var hadUpdates = false
-                    if self.activeAccountsValue == nil {
-                        self.activeAccountsValue = (nil, [], nil)
-                        hadUpdates = true
-                    }
-                    
-                    struct AccountPeerKey: Hashable {
-                        let peerId: PeerId
-                        let isTestingEnvironment: Bool
-                    }
-
-                    
-                    var existingAccountPeerKeys = Set<AccountPeerKey>()
-                    for (id, candidate, sortIndex) in addedAccounts {
-                        guard let account = candidate, existingAccountPeerKeys.insert(AccountPeerKey(peerId: account.peerId, isTestingEnvironment: account.testingEnvironment)).inserted else {
-                            _ = accountManager.transaction { transaction in
-                                transaction.updateRecord(id) { _ in nil }
-                            }.start()
-                            continue
-                        }
-                        if let index = self.activeAccountsValue?.accounts.firstIndex(where: { $0.0 == account.id }) {
-                            self.activeAccountsValue?.accounts.remove(at: index)
-                            assertionFailure()
-                        }
-                        self.activeAccountsValue!.accounts.append((account.id, account, sortIndex))
-                        self.managedAccountDisposables.set(self.updateAccountBackupData(account: account).start(), forKey: account.id)
-                        account.resetStateManagement()
-                        hadUpdates = true
-                    }
-                    for (id, _, _) in self.activeAccountsValue!.accounts where !entries.accounts.contains(where: { $0.id == id }) {
-                        hadUpdates = true
-                        self.activeAccountsValue!.accounts.removeAll { $0.0 == id }
-                        self.managedAccountDisposables.set(nil, forKey: id)
-                        #if !SHARE
-                        if self.getAudioPlayer()?.account.id == id {
-                            self.endInlinePlayer(animated: false)
-                        }
-                        #endif
-                    }
-                    let accounts = self.activeAccountsValue!.accounts
-                    let primary = accounts.first(where: { $0.0 == entries.primary })?.1 ?? accounts.first?.1
-                    if primary !== self.activeAccountsValue!.primary {
-                        hadUpdates = true
-                        self.activeAccountsValue!.primary?.postbox.clearCaches()
-                        self.activeAccountsValue!.primary = primary
-                    }
-                    if self.activeAccountsValue!.currentAuth?.id != entries.auth?.id {
-                        hadUpdates = true
-                        self.activeAccountsValue!.currentAuth?.postbox.clearCaches()
-                        self.activeAccountsValue!.currentAuth = nil
-                    }
-                    if let authAccount = authAccount {
-                        hadUpdates = true
-                        self.activeAccountsValue!.currentAuth = authAccount
-                    }
-                    if hadUpdates {
-                        self.activeAccountsValue!.accounts.sort(by: { $0.2 < $1.2 })
-                        self.activeAccountsPromise.set(.single(self.activeAccountsValue!))
-                    }
-                    
-                    if self.activeAccountsValue!.primary == nil && self.activeAccountsValue!.currentAuth == nil {
-                        self.beginNewAuth(testingEnvironment: ApiEnvironment.isolatedTestProfile != nil)
-                    }
-                    
-                    if (authAccount != nil || self.activeAccountsValue!.primary != nil) && !self.cleaningUpAccounts {
-                        self.cleaningUpAccounts = true
-                        let _ = managedCleanupAccounts(networkArguments: networkArguments, accountManager: self.accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters).start()
-                    }
-                }))
-            })
-        
-
-        
-        
         #if !SHARE
         SpeechModels.shared.bind(accounts: self.activeAccounts |> map { primary, accounts, _ in
             if let primary, !primary.testingEnvironment {
@@ -342,19 +167,7 @@ class SharedAccountContext: NSObject {
         }, keyboardLanguages: LocalAgentLanguages.keyboardLanguages)
         #endif
 
-        self.activeAccountsWithInfoPromise.set(self.activeAccounts
-            |> mapToSignal { primary, accounts, _ -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> in
-                return combineLatest(accounts.map { _, account, _ -> Signal<AccountWithInfo?, NoError> in
-                    TelegramEngine(account: account).data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
-                        |> map { peer in peer.map { AccountWithInfo(account: account, peer: $0._asPeer()) } }
-                        |> distinctUntilChanged
-                })
-                    |> map { accountsWithInfo -> (primary: AccountRecordId?, accounts: [AccountWithInfo]) in
-                        (primary?.id, accountsWithInfo.compactMap { $0 })
-                }
-            })
-        
-        let signal = self.activeAccountsWithInfoPromise.get() |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [PeerId : CGImage]), NoError> in
+        let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [PeerId : CGImage]), NoError> in
             let photos:[Signal<(PeerId, CGImage?), NoError>] = accounts.map { info in
                 return peerAvatarImage(account: info.account, photo: .peer(info.peer, info.peer.smallProfileImage, info.peer.namePeerColor, peerDisplayLetters(info.peer), nil, nil), displayDimensions: CGSize(width: 32, height: 32)) |> map {
                     (info.account.peerId, $0.0)
@@ -389,19 +202,6 @@ class SharedAccountContext: NSObject {
         #endif
     }
     
-    func beginNewAuth(testingEnvironment: Bool) {
-        let _ = self.accountManager.transaction({ transaction -> Void in
-            let _ = transaction.createAuth([.environment(AccountEnvironmentAttribute(environment: testingEnvironment ? .test : .production))])
-        }).start()
-    }
-    
-    private var launchActions: [AccountRecordId: LaunchNavigation] = [:]
-
-    func getLaunchActionOnce(for accountId: AccountRecordId) -> LaunchNavigation? {
-        assert(Queue.mainQueue().isCurrent())
-        return launchActions.removeValue(forKey: accountId)
-    }
-    
     #if !SHARE
     private let crossCallSession: Atomic<PCallSession?> = Atomic<PCallSession?>(value: nil)
     
@@ -427,43 +227,12 @@ class SharedAccountContext: NSObject {
     #endif
     
     
-    private func updateAccountBackupData(account: Account) -> Signal<Never, NoError> {
-        accountBackupData(postbox: account.postbox)
-        |> mapToSignal { [accountManager = self.accountManager, id = account.id] _ in
-            accountManager.transaction { transaction -> Void in
-                transaction.updateRecord(id) { record in
-                    guard let record else { return nil }
-                    let attributes = record.attributes.filter {
-                        if case .backupData = $0 { return false }
-                        return true
-                    }
-                    return AccountRecord(id: record.id, attributes: attributes, temporarySessionId: record.temporarySessionId)
-                }
-            }
-            |> ignoreValues
-        }
+    #if !SHARE
+    override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
+        if let value = appDelegate?.supportAccountContextValue?.find(id) { return value.focus() }
+        super.switchToAccount(id: id, action: action)
     }
-
-    func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
-        #if !SHARE
-        if let value = appDelegate?.supportAccountContextValue?.find(id) {
-            value.focus()
-            return
-        }
-        #endif
-        guard activeAccountsValue?.primary?.id != id else { return }
-        assert(Queue.mainQueue().isCurrent())
-        if let action { launchActions[id] = action }
-
-        #if SHARE
-        guard var value = activeAccountsValue, let account = value.accounts.first(where: { $0.0 == id }) else { return }
-        value.primary = account.1
-        activeAccountsPromise.set(.single(value))
-        activeAccountsValue = value
-        #else
-        _ = accountManager.transaction { $0.switchCurrent(to: id) }.start()
-        #endif
-    }
+    #endif
 
     #if !SHARE
     func openAccount(id: AccountRecordId) {

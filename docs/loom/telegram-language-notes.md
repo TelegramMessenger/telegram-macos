@@ -9,7 +9,7 @@ The embedded engine reference (`loomc docs language`, [language.md](../../packag
 - Debug builds read overrides from `~/Library/Application Support/Telegram Loom Screens/<id>.loom` (with `<id>.default.loom` written next to it and `components.loom` compiled with the Telegram prelude). Overrides written through the app's tools are signed; outside Debug the app ignores unsigned files.
 - In a Debug app, ⌘⌥L opens the front screen in the Loom editor.
 - `loom_strings` searches `Telegram-Mac/en.lproj/Localizable.strings`.
-- "Untrusted" documents in Telegram are widgets in messages and plugin content; overrides and agent documents are `user`; bundled screens are `app`. The app compiles no `shader` blocks, not even in bundled screens (`LoomShaders.allowsDocumentPrograms` is false): a `MetalView` that names one draws nothing in the app, although `loom shot` shows it. Put the shader in a `.metal` file of the package and call `LoomShaders.register(bundle: .module)` ([shaders.md](engine/shaders.md)).
+- "Untrusted" documents in Telegram are widgets in messages and plugin content; overrides and agent documents are `user`; bundled screens are `app`. The app compiles no raw Metal from documents, not even from bundled screens (`LoomShaders.allowsDocumentPrograms` is false): a `shader` block draws in the app only when it is Loom shader, the portable subset, which also draws on Linux and Windows. Put a shader that needs full Metal in a `.metal` file of the package and call `LoomShaders.register(bundle: .module)` ([shaders.md](engine/shaders.md)).
 
 ## Document modules
 

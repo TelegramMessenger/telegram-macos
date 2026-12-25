@@ -164,6 +164,35 @@ final class PlatformRegularFileTests: XCTestCase {
     }
     #endif
 
+    func testAnOpenFileIsReadInPiecesAndItsIdentityFollowsItsContents() throws {
+        let file = root.appendingPathComponent("видео 1.mp4")
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        try Data().write(to: file)
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        try Data(0 ..< 9).write(to: file)
+        XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 8))
+        XCTAssertNil(files.openReadOnlyWithIdentity(root.path, maximumBytes: 9))
+        let first = try XCTUnwrap(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        XCTAssertEqual(first.size, 9)
+        XCTAssertEqual(files.openReadOnlyWithIdentity(file.path, maximumBytes: .max)?.identity, first.identity)
+        var bytes = [UInt8](repeating: 0xFF, count: 4)
+        XCTAssertEqual(files.readChunk(first.handle, at: 6, count: 2, into: &bytes), 2)
+        XCTAssertEqual(bytes, [6, 7, 0xFF, 0xFF])
+        XCTAssertEqual(files.readChunk(first.handle, at: 7, count: 4, into: &bytes), 2)
+        XCTAssertEqual(bytes, [7, 8, 0xFF, 0xFF])
+        XCTAssertEqual(files.readChunk(first.handle, at: 0, count: 4, into: &bytes), 4)
+        XCTAssertEqual(bytes, [0, 1, 2, 3])
+        for end in [9, 1 << 33] as [Int64] { XCTAssertEqual(files.readChunk(first.handle, at: end, count: 1, into: &bytes), 0) }
+        XCTAssertNil(files.readChunk(first.handle, at: -1, count: 1, into: &bytes))
+        XCTAssertNil(files.readChunk(first.handle, at: 0, count: 5, into: &bytes))
+        try Data(1 ..< 10).write(to: file)
+        let second = try XCTUnwrap(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
+        XCTAssertNotEqual(second.identity, first.identity)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(files.readChunk(second.handle, at: 0, count: 4, into: &bytes), 4)
+        XCTAssertEqual(bytes, [1, 2, 3, 4])
+    }
+
     func testOnlyASingleRegularChildCanBeReadFromADirectory() throws {
         let bundle = root.appendingPathComponent("note.rtfd", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)

@@ -111,12 +111,12 @@ final class DocumentPictureRendererTests: XCTestCase {
         func attachment(_ name: String, _ picture: Picture? = Picture(4, 2), data: Data = Data([1, 2, 3]), isBitmap: Bool = false) -> DocumentTextAttachment? {
             renderer(picture).attachment(data, filename: name, isImageExtension: { $0 == "raw" }, isBitmap: { _ in isBitmap }, pixels: { _ in Data(count: 32) })
         }
-        for name in ["scan.PDF.PNG", "a.svg", "a.raw"] {
+        for name in ["scan.PDF.PNG", "a.svg", "a.raw", "a//é.png", "a\\\\é.svg//"] {
             let preview = try XCTUnwrap(attachment(name)?.preview, name)
             XCTAssertTrue(preview.isValid)
             XCTAssertEqual([preview.width, preview.height], [4, 2])
         }
-        let kept = [attachment("scan.pdf"), attachment("png"), attachment("a.png", isBitmap: true), attachment("a.png", nil), attachment("a.png", Picture(0.5, 2)), attachment("a.png", Picture(4, 2, pixels: (9000, 1))), attachment("a.png", Picture(4, 2, pixels: (4096, 4096)))]
+        let kept = [attachment("scan.pdf"), attachment("png"), attachment("a//é"), attachment("//"), attachment("a.png", isBitmap: true), attachment("a.png", nil), attachment("a.png", Picture(0.5, 2)), attachment("a.png", Picture(4, 2, pixels: (9000, 1))), attachment("a.png", Picture(4, 2, pixels: (4096, 4096)))]
         for value in kept {
             XCTAssertEqual(try XCTUnwrap(value).data, bytes)
             XCTAssertNil(value?.preview)

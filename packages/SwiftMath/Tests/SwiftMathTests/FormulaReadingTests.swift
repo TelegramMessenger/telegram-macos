@@ -187,4 +187,70 @@ final class FormulaReadingTests: XCTestCase {
         try check("\\begin{align}1&=2\\end{align}", drawnAs: "\\begin{aligned}1&=2\\end{aligned}")
         try check("\\begin{gather*}1\\\\2\\end{gather*}", drawnAs: "\\begin{gather}1\\\\2\\end{gather}")
     }
+
+    func testEveryASCIICharacterHasItsKind() {
+        let kinds: [(MTMathAtomType, String)] = [(.open, "(["), (.close, ")]!?"), (.punctuation, ",;"), (.relation, "=<>:"), (.binaryOperator, "+-*"),
+                                                 (.number, ".0123456789"), (.ordinary, "'\"/@`|")]
+        for code in UInt8(0) ..< 128 {
+            let character = Character(Unicode.Scalar(code))
+            let kind = character.isLetter ? .variable : kinds.first { $0.1.contains(character) }?.0
+            XCTAssertEqual(MTMathAtomFactory.atom(forCharacter: character)?.type, kind, "\(code)")
+        }
+    }
+
+    func testOnlyASingleASCIICharacterIsReadAsASCII() throws {
+        for skipped in ["\u{212A}", "\u{37E}", "q\u{301}", "+\u{301}", "\r\n", "\u{7F}"] {
+            try check("1\(skipped)+2", drawnAs: "1+2")
+        }
+        XCTAssertEqual(try line("1\u{411}\u{301}+2"), "1\u{411}\u{301}+2")
+        XCTAssertEqual(Array(changeFont("\u{212A}", fontStyle: .roman).unicodeScalars), ["\u{212A}"])
+        try check("\\piq\u{301}+2", drawnAs: "\\pi+2")
+    }
+
+    func testEveryStyleOfALatinCharacterIsTheStyledCharacter() {
+        let text = "ABCEFHILMRZabeghoz0189."
+        for style in (0...).lazy.map(MTFontStyle.init(rawValue:)).prefix(while: { $0 != nil }).compactMap({ $0 }) {
+            let styled = String(String.UnicodeScalarView(text.map { Unicode.Scalar(styleCharacter($0, fontStyle: style))! }))
+            XCTAssertEqual(changeFont(text, fontStyle: style), styled, "\(style)")
+        }
+    }
+
+    func testDelimitersAroundAFormulaAreNotDrawn() throws {
+        for latex in ["$$1+2$$", "\\[1+2\\]", " \n\\[1+2\\]\u{3000}"] {
+            try check(latex, drawnAs: "1+2")
+        }
+        for latex in ["$1+\\frac12$", "\\(1+\\frac12\\)", "\t$1+\\frac12$ "] {
+            try check(latex, drawnAs: "\\textstyle 1+\\frac12")
+        }
+        try check("{1\\choose 2}", drawnAs: "\\binom{1}{2}")
+    }
+
+    func testEveryPartOfANestedFormulaKeepsItsPlace() throws {
+        let places = [
+            "\\overline{\\overline{1-}^{2-}}_{3-}": "1−@0 2@200 −@301 3@371 −@472",
+            "\\underline{\\hat{1-}^{2-}}_{3-}": "1−@0 2−@200 3−@340",
+            "1^23^4-\\frac{1-}{2-}": "1@0 2@100 3@181 4@281 −@407 1−@551 2−@551",
+            "\\sqrt[3-]{1-}+\\left(-2-\\right)": "1−@304 3−@56 +@549 −2−@816",
+            "\\begin{matrix}-1&2-\\\\3-4&f'\\end{matrix}": "−@94 1@239 2@589 −@733 3@0 −@144 4@289 𝑓'@611",
+        ]
+        for (latex, expected) in places {
+            XCTAssertEqual(try texts(latex).map { "\($0.text)@\(Int(($0.x * 10).rounded()))" }.joined(separator: " "), expected, latex)
+        }
+    }
+
+    func testFinalizingANestedFormulaTakesTimeInProportionToItsDepth() {
+        func time(depth: Int) -> UInt64 {
+            let formula = (0 ..< depth).reduce(MTMathList(atom: MTMathAtom(type: .number, value: "1"))) { inner, _ in
+                let fraction = MTFraction()
+                fraction.numerator = inner
+                return MTMathList(atom: fraction)
+            }
+            return (0 ..< 7).map { _ in
+                let start = DispatchTime.now().uptimeNanoseconds
+                XCTAssertEqual(formula.finalized.atoms.count, 1)
+                return DispatchTime.now().uptimeNanoseconds - start
+            }.min()!
+        }
+        XCTAssertLessThan(time(depth: 400), 20 * time(depth: 50))
+    }
 }

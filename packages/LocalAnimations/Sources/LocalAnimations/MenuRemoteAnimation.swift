@@ -1,4 +1,3 @@
-#if canImport(QuartzCore)
 import SwiftSignalKit
 import Foundation
 import TelegramCore
@@ -44,4 +43,3 @@ public final class MenuRemoteAnimation {
         return row
     }
 }
-#endif

@@ -41,7 +41,7 @@ public enum ChatTextRecords {
         case let .url(r, url): makeRecord("url", r, ["url": .string(url)])
         case let .animated(r, text, fileId, _, _): makeRecord("customEmoji", r, ["text": .string(text), "fileId": .string(String(fileId))])
         case let .quote(r, collapsed): makeRecord("quote", r, collapsed ? ["collapsed": .bool(true)] : [:])
-        case let .date(r, date): makeRecord("date", r, ["date": .int(Int(date))])
+        case let .date(r, date, format): makeRecord("date", r, ["date": .int(Int(date)), "dateFormat": .int(Int(format?.rawValue ?? 0))])
         case .analyticsExcluded: nil
         }
     }
@@ -61,7 +61,9 @@ public enum ChatTextRecords {
         case "url": return fields["url"]?.asString.map { .url(r, $0) }
         case "customEmoji": return fields["fileId"]?.asString.flatMap(Int64.init).map { .animated(r, fields["text"]?.asString ?? "", $0, nil, nil) }
         case "quote": return .quote(r, fields["collapsed"]?.isTruthy ?? false)
-        case "date": return fields["date"]?.asInt.flatMap(Int32.init(exactly:)).map { .date(r, $0) }
+        case "date":
+            let format = fields["dateFormat"]?.asInt.flatMap(Int32.init(exactly:)).map(MessageTextEntityType.DateTimeFormat.init(stored:)) ?? .dateAndTime
+            return fields["date"]?.asInt.flatMap(Int32.init(exactly:)).map { .date(r, $0, format: format) }
         default: return nil
         }
     }

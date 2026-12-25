@@ -14,7 +14,11 @@ public extension PlatformServicing {
 
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard (0...1).contains(quality), let image = image(nativeImage), let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
-        return PlatformJPEG.encode(width: image.width, height: image.height, pixels: pixels, quality: Double(quality), tagged: false)
+        let bytes = pixels.premultipliedRGBA, row = image.width * 4
+        guard bytes.count == row * image.height else { return nil }
+        return PlatformPhotoJPEG.encode(width: image.width, height: image.height, quality: quality, layout: .premultipliedRGBA) {
+            [UInt8](bytes.dropFirst($0.lowerBound * row).prefix($0.count * row))
+        }
     }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {

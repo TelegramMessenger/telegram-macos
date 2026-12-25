@@ -547,6 +547,7 @@ extern void jpeg_read_header(void);
 extern void jpeg_read_raw_data(void);
 extern void jpeg_resync_to_restart(void);
 extern void jpeg_start_decompress(void);
+extern void jpeg_std_error(void);
 
 __attribute__((used)) static void (*const sharedcore_jpeg[])(void) = {
     jpeg_abort_decompress,
@@ -556,4 +557,5 @@ __attribute__((used)) static void (*const sharedcore_jpeg[])(void) = {
     jpeg_read_raw_data,
     jpeg_resync_to_restart,
     jpeg_start_decompress,
+    jpeg_std_error,
 };

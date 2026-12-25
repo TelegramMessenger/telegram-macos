@@ -444,7 +444,7 @@ public final class ChatDictationTextEffect {
         if let cached = images[key] { return cached }
         let string = LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor)
         let size = NSSize(width: ceil(string.size.width) + 2, height: ceil(string.size.height) + 2)
-        guard let image = LoomRaster.text(size: size, scale: scale, flipped: false, draw: { string.draw(at: NSPoint(x: 1, y: 1)) }) else { return nil }
+        guard let image = string.picture(size: size, at: CGPoint(x: 1, y: 1), scale: scale) else { return nil }
         if images.count > 256 { images.removeAll() }
         images[key] = (image, size)
         return (image, size)

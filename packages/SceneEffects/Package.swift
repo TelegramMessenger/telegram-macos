@@ -17,6 +17,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
+let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
 let package: Package
 if !portableOnly {
@@ -69,6 +70,27 @@ package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Tests/SceneEffectsTests"),
+    ]
+)
+} else if hasEngine {
+let engineDeps = ["PlatformServices", "SharedCore", "TelegramTheme", "InputDataUI"]
+package = Package(
+    name: "SceneEffects",
+    products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
+    dependencies: [.package(name: "Loom", path: "../Loom")] + engineDeps.map { .package(name: $0, path: "../" + $0) },
+    targets: simulations + [
+        .target(
+            name: "SceneEffects",
+            dependencies: models + [
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
+            ] + engineDeps.map { .product(name: $0, package: $0) },
+            path: "Sources",
+            exclude: excluded + [
+                "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",
+                "PremiumScene.swift", "SceneEffectsHooks.swift",
+                "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/SceneOverlay.swift",
+            ]),
     ]
 )
 } else {

@@ -253,13 +253,20 @@ public struct PlatformRegularFiles {
     }
 
     public func version(ofFile path: String) -> (size: Int64, stamp: String)? {
+        version(ofFile: path, avoidingRecall: false)
+    }
+
+    public func version(ofFile path: String, avoidingRecall: Bool) -> (size: Int64, stamp: String)? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
-        guard let handle = CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
-                                      DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        let access: DWORD = avoidingRecall ? 0 : DWORD(FILE_READ_ATTRIBUTES)
+        let flags = DWORD(FILE_FLAG_BACKUP_SEMANTICS) | (avoidingRecall ? DWORD(FILE_FLAG_OPEN_NO_RECALL) : 0)
+        guard let handle = CreateFileW(nativePath(path), access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+                                      DWORD(OPEN_EXISTING), flags, nil), handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
         var info = BY_HANDLE_FILE_INFORMATION()
         guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info) else { return nil }
+        if avoidingRecall, info.dwFileAttributes & (0x10 | 0x1000 | 0x4_0000 | 0x40_0000) != 0 { return nil }
         let size = UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow)
         let modified = UInt64(info.ftLastWriteTime.dwHighDateTime) << 32 | UInt64(info.ftLastWriteTime.dwLowDateTime)
         let index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
@@ -276,6 +283,19 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func readChunk(_ file: FileHandle, at offset: Int64, count: Int, into buffer: inout [UInt8]) -> Int? {
+        guard offset >= 0, count > 0, count <= buffer.count else { return nil }
+        #if os(Windows)
+        var position = OVERLAPPED(), length: DWORD = 0
+        position.Offset = DWORD(truncatingIfNeeded: offset)
+        position.OffsetHigh = DWORD(offset >> 32)
+        guard ReadFile(file._handle, &buffer, DWORD(clamping: count), &length, &position) else { return GetLastError() == DWORD(ERROR_HANDLE_EOF) ? 0 : nil }
+        return Int(length)
+        #else
+        return readChunk(file.fileDescriptor, at: offset, count: count, into: &buffer)
+        #endif
+    }
+
     #if os(Windows)
     public func moveFile(_ source: String, toUnused destination: String) throws {
         guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
@@ -284,8 +304,21 @@ public struct PlatformRegularFiles {
         throw CocoaError(taken ? .fileWriteFileExists : .fileWriteUnknown)
     }
 
-    private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64)? {
-        guard let handle = CreateFileW(nativePath(path), access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
+    public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64) -> (handle: FileHandle, size: Int64, identity: String)? {
+        guard !path.utf8.contains(0), let file = openFile(path, GENERIC_READ, sharing: FILE_SHARE_DELETE) else { return nil }
+        var times = FILE_BASIC_INFO()
+        let isKnown = file.length > 0 && file.length <= maximumBytes && GetFileInformationByHandleEx(file.handle, FileBasicInfo, &times, DWORD(MemoryLayout<FILE_BASIC_INFO>.size))
+        let descriptor = isKnown ? _open_osfhandle(Int(bitPattern: file.handle), _O_RDONLY) : -1
+        guard descriptor >= 0 else {
+            CloseHandle(file.handle)
+            return nil
+        }
+        let index = UInt64(file.info.nFileIndexHigh) << 32 | UInt64(file.info.nFileIndexLow)
+        return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), Int64(file.length), "\(file.info.dwVolumeSerialNumber):\(index):\(file.length):\(times.LastWriteTime.QuadPart):\(times.ChangeTime.QuadPart)")
+    }
+
+    private func openFile(_ path: String, _ access: DWORD, sharing: Int32 = 0) -> (handle: HANDLE, length: UInt64, info: BY_HANDLE_FILE_INFORMATION)? {
+        guard let handle = CreateFileW(nativePath(path), access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | sharing), nil,
                                       DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
         var info = BY_HANDLE_FILE_INFORMATION()
         guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
@@ -293,7 +326,7 @@ public struct PlatformRegularFiles {
             CloseHandle(handle)
             return nil
         }
-        return (handle, UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow))
+        return (handle, UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow), info)
     }
 
     private func readFile(_ path: String, _ member: String?, _ maximum: Int, followLinks: Bool = false) -> (bytes: [UInt8], isMember: Bool)? {

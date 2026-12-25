@@ -9,6 +9,11 @@ final class IsolatedInlineBulkTests: XCTestCase {
             XCTAssertEqual(parts.head, Data("head".utf8))
             XCTAssertEqual(parts.count, bulk.count)
             XCTAssertEqual(parts.copyBytes(), bulk)
+            XCTAssertEqual(parts.bytes, bulk)
+            let written = IsolatedInlineBulk.message(head: Data("head".utf8), bulkCount: bulk.count + 4) { $0.put([UInt8](bulk)) }
+            var carried = IsolatedWriter()
+            carried.put(bulk)
+            XCTAssertEqual(written, IsolatedInlineBulk.message(head: Data("head".utf8), bulk: carried.data))
         }
     }
 

@@ -108,7 +108,7 @@ final class ThemeDissolveRun {
 
     private func tick() {
         guard !finished, !started else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         waited += min(now - (tickedAt ?? now), 0.05)
         tickedAt = now
         if host.shownShaderFrames(id: "effect") > 0 {

@@ -270,7 +270,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             guard let screen = self.screen, screen.handle("askTransferFlies", [record, .bool(source.map { $0.window == nil } ?? false)]),
                   screen.loomView?.runtime.value(of: "transferFliesAnswer")?.isTruthy == true else { return false }
             if self.state.walletState != walletState { self.receive(walletState) }
-            let now = ProcessInfo.processInfo.systemUptime
+            let now = PlatformClock.now
             let launched = source.map { self.flights.launch(id, $0, at: now) } == true
             self.screen?.handle("transferStarted", [.string(id), launched ? .double(now) : .null])
             DispatchQueue.main.async { [weak self] in self?.flights.track() }

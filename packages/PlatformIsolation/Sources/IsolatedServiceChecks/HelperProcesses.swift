@@ -28,6 +28,13 @@ public enum HelperProcesses {
         return TerminateProcess(handle, 1)
     }
 
+    public static func peakMemory(_ process: ID) -> Int? {
+        guard let handle = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, process) else { return nil }
+        defer { CloseHandle(handle) }
+        var used = PROCESS_MEMORY_COUNTERS()
+        return K32GetProcessMemoryInfo(handle, &used, DWORD(MemoryLayout<PROCESS_MEMORY_COUNTERS>.size)) ? Int(used.PeakWorkingSetSize) : nil
+    }
+
     private static func change(_ process: ID, _ action: (HANDLE) -> DWORD) -> Bool {
         var changed: [Bool] = [], entry = THREADENTRY32()
         entry.dwSize = DWORD(MemoryLayout<THREADENTRY32>.size)
@@ -50,9 +57,13 @@ public enum HelperProcesses {
         CloseHandle(list)
     }
 }
-#else
+#elseif os(Linux)
 import Foundation
+#if canImport(Glibc)
 import Glibc
+#else
+import Musl
+#endif
 
 public enum HelperProcesses {
     public typealias ID = pid_t
@@ -75,6 +86,10 @@ public enum HelperProcesses {
 
     public static func resume(_ process: ID) -> Bool { kill(process, SIGCONT) == 0 }
     public static func end(_ process: ID) -> Bool { kill(process, SIGKILL) == 0 }
+
+    public static func peakMemory(_ process: ID) -> Int? {
+        (try? status("\(process)"))?["VmHWM"]?.split(separator: " ").first.flatMap { Int($0) }.map { $0 * 1024 }
+    }
 
     public static func status(_ process: String) throws -> [String: String] {
         let lines = try String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8).split(separator: "\n").map { $0.split(separator: ":", maxSplits: 1) }

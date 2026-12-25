@@ -136,7 +136,7 @@ impl Audio {
         })
     }
 
-    fn probe(store: &Store) -> Option<(Reader, Box<dyn FormatReader>)> {
+    pub fn probe(store: &Store) -> Option<(Reader, Box<dyn FormatReader>)> {
         let source = Reader::new(store);
         let stream = MediaSourceStream::new(Box::new(source.clone()), Default::default());
         let reader = symphonia::default::get_probe().probe(&Hint::new(), stream, Default::default(), Default::default()).ok()?;
