@@ -929,7 +929,7 @@ class MTAtomTokenizer {
     private func tokenizeSpace(_ atom: MTMathAtom) -> MTBreakableElement? {
         // Space atoms typically don't participate in breaking
         // They are rendered as-is
-        let width = widthCalculator.measureSpace(atom.type)
+        let width = font.mathTable.map { $0.muUnit * 3 } ?? 0
 
         return MTBreakableElement(
             content: .space(width),
