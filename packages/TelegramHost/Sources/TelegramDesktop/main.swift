@@ -41,7 +41,7 @@ func report(_ message: String) { FileHandle.standardError.write(Data((message + 
 
 do {
     #if os(Linux)
-    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make()))
+    LinuxServices.install(options: StartServices.options())
     #else
     Platform.install(Platform.headless(input: WindowInput.start()))
     #endif
