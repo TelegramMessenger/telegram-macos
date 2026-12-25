@@ -2,14 +2,24 @@
 
 Points reward how hard a task is and how good the work is, not how many lines it changes. Pull requests count in all three repositories: [telegram-macos](https://github.com/TelegramMessenger/telegram-macos/pulls) (branch `loom`), the [Loom](https://github.com/TelegramMessenger/Loom/pulls) engine (branch `main`) and our [GPUI](https://github.com/TelegramMessenger/gpui/pulls) fork (branch `telegram`). Tasks that bring the full app to Linux and Windows come first.
 
-## 🏆 Prize
+## 🏆 The first round is closed
 
-At the end of the season:
+Congratulations to the ten winners, and thank you to everyone who took part! The places are those of this table on 25 December 2026, 10:59 Dubai time (06:59 UTC), and the gifts have been sent in Telegram.
 
-- **1st place** wins the collectible Telegram gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655).
-- **2nd to 5th place** each win a collectible **Bling Binky** gift.
+| Place | Winner | Gift |
+|---:|---|---|
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | Resistance Dog |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | Resistance Dog |
+| 3 🥉 | PeterTokmakov | Resistance Dog |
+| 4 | [@akamevsworld](https://github.com/akamevsworld) | Resistance Dog |
+| 5 | [@idkemty](https://github.com/idkemty) | Resistance Dog |
+| 6 | [@vedma1337](https://github.com/vedma1337) | Bling Binky |
+| 7 | [@lincoln-study](https://github.com/lincoln-study) | Bling Binky |
+| 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | Bling Binky |
+| 9 | [@savvax](https://github.com/savvax) | Bling Binky |
+| 10 | [@markovvii](https://github.com/markovvii) | Bling Binky |
 
-The first season ends when the full app runs on Linux and Windows without the separate client in `tools/portable-client`, and that folder is gone. [The task list](https://github.com/TelegramMessenger/telegram-macos/issues/1244) holds only what this needs. There is no fixed date; maintainers announce the end here and in the repository.
+Work that was sent before the round closed (25 December, 20:40 UTC) still gets its points in the table below when it lands. This doesn't change the winners. Please wait for the next round: we'll announce it in [the task list](https://github.com/TelegramMessenger/telegram-macos/issues/1244).
 
 ## How points work
 
