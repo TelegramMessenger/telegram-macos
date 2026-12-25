@@ -89,10 +89,10 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         layer.contents = finalFrame
 
         layer.testUpdateState(.finished)
-        XCTAssertTrue((layer.contents as? LoomPixelImage) === finalFrame)
+        XCTAssertTrue((layer.contents as! LoomPixelImage?) === finalFrame)
 
         layer.testUpdateState(.stoped)
-        XCTAssertTrue((layer.contents as? LoomPixelImage) === preview)
+        XCTAssertTrue((layer.contents as! LoomPixelImage?) === preview)
     }
 
     func testLayerTakesTheStickerSizeNeverClipsAndReportsEachImage() {

@@ -27,8 +27,11 @@ final class VideoRecorderPipelineTests: XCTestCase {
     private let watching = MetaDisposable()
     private lazy var path = NSTemporaryDirectory() + UUID().uuidString + ".mp4"
 
-    private func makePipeline() -> VideoRecorderPipeline {
-        let pipeline = VideoRecorderPipeline(path: path, liveUploading: nil) { _, notify in
+    private func temporaryPath() -> String { NSTemporaryDirectory() + UUID().uuidString + ".mp4" }
+    private func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
+
+    private func makePipeline(at path: String? = nil) -> VideoRecorderPipeline {
+        let pipeline = VideoRecorderPipeline(path: path ?? self.path, liveUploading: nil) { _, notify in
             self.capture = FakeCapture(notify)
             return self.capture
         }
@@ -107,5 +110,126 @@ final class VideoRecorderPipelineTests: XCTestCase {
         settle()
         XCTAssertEqual(kinds.last, "recording")
         XCTAssertEqual(capture.calls, ["start", "begin"])
+    }
+
+    func testStoppingWhileTheCameraStartsReleasesItAndNeverRecords() {
+        let pipeline = makePipeline()
+        pipeline.start()
+        settle()
+        pipeline.stop()
+        settle()
+        send(.ready, .prepared)
+        XCTAssertEqual(kinds, ["idle", "startingRecording", "stoppingRecording", "stopped"])
+        XCTAssertEqual(capture.calls, ["start", "stop"])
+        XCTAssertFalse(exists(path))
+        withExtendedLifetime(pipeline) {}
+    }
+
+    func testAnythingUnderHalfASecondIsDroppedAndHalfASecondIsKept() {
+        for (seconds, kept) in [(0.49, false), (0.5, true)] {
+            let file = temporaryPath()
+            var pipeline: VideoRecorderPipeline? = makePipeline(at: file)
+            pipeline?.start()
+            settle()
+            send(.ready, .prepared, .level(0.2, seconds: seconds))
+            pipeline?.stop()
+            settle()
+            send(.ended(seconds: seconds))
+            if kept {
+                guard case let .finishRecording(sent, duration, _, _) = last else { return XCTFail("\(last)") }
+                XCTAssertEqual([sent, "\(duration)"], [file, "1"])
+                XCTAssertEqual(capture.calls, ["start", "begin", "end", "stop"])
+            } else {
+                guard case .stopped = last else { return XCTFail("\(last)") }
+                XCTAssertEqual(capture.calls, ["start", "begin", "stop"])
+            }
+            pipeline = nil
+            settle()
+            XCTAssertEqual(exists(file), kept, "\(seconds)")
+            try? FileManager.default.removeItem(atPath: file)
+        }
+    }
+
+    func testTheMinuteLimitPausesTheRecordingAndItCannotBeResumed() {
+        var pipeline: VideoRecorderPipeline? = makePipeline()
+        pipeline?.start()
+        settle()
+        send(.ready, .prepared, .level(0.5, seconds: 59.9))
+        XCTAssertEqual(kinds.last, "recording")
+        XCTAssertEqual(capture.calls, ["start", "begin"])
+        send(.level(0.5, seconds: 60))
+        send(.ended(seconds: 60))
+        guard case let .paused(info) = last else { return XCTFail("\(last)") }
+        XCTAssertEqual(info.duration, 60)
+        XCTAssertEqual(capture.calls, ["start", "begin", "end"])
+        pipeline?.resume()
+        settle()
+        XCTAssertEqual(capture.calls, ["start", "begin", "end"])
+        XCTAssertEqual(kinds.last, "paused")
+        pipeline?.stop()
+        settle()
+        guard case let .finishRecording(sent, duration, _, _) = last else { return XCTFail("\(last)") }
+        XCTAssertEqual([sent, "\(duration)"], [path, "60"])
+        XCTAssertEqual(VideoRecorderPipeline.videoMessageMaxDuration, 60)
+        pipeline = nil
+        settle()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    func testALostCameraKeepsTheTakeAndCannotBeResumed() {
+        var pipeline: VideoRecorderPipeline? = makePipeline()
+        pipeline?.start()
+        settle()
+        send(.ready, .prepared, .level(0, seconds: 2))
+        pipeline?.stopCapture()
+        settle()
+        send(.ended(seconds: 2))
+        guard case let .paused(info) = last else { return XCTFail("\(last)") }
+        XCTAssertEqual(info.duration, 2)
+        XCTAssertEqual(capture.calls, ["start", "begin", "end", "stop"])
+        pipeline?.resume()
+        settle()
+        XCTAssertEqual(capture.calls, ["start", "begin", "end", "stop"])
+        XCTAssertEqual(kinds.last, "paused")
+        pipeline?.stop()
+        settle()
+        guard case let .finishRecording(sent, duration, _, _) = last else { return XCTFail("\(last)") }
+        XCTAssertEqual([sent, "\(duration)"], [path, "2"])
+        pipeline = nil
+        settle()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    func testTwoRecordingsOneAfterTheOtherShareNeitherFilesNorCameras() {
+        let secondPath = temporaryPath()
+        var first: VideoRecorderPipeline? = makePipeline()
+        first?.start()
+        settle()
+        send(.ready, .prepared, .level(0.5, seconds: 1.2))
+        first?.stop()
+        settle()
+        send(.ended(seconds: 1.2))
+        let firstCapture: FakeCapture = capture
+        XCTAssertEqual(firstCapture.calls, ["start", "begin", "end", "stop"])
+
+        kinds = []
+        var second: VideoRecorderPipeline? = makePipeline(at: secondPath)
+        second?.start()
+        settle()
+        XCTAssertFalse(capture === firstCapture)
+        send(.ready, .prepared, .level(0.5, seconds: 1))
+        XCTAssertTrue(exists(secondPath))
+        XCTAssertEqual(kinds, ["idle", "startingRecording", "recording"])
+        second?.dispose()
+        second = nil
+        settle()
+        XCTAssertEqual(capture.calls.last, "stop")
+        XCTAssertFalse(exists(secondPath))
+        XCTAssertTrue(exists(path))
+        XCTAssertEqual(firstCapture.calls, ["start", "begin", "end", "stop"])
+        first = nil
+        settle()
+        XCTAssertTrue(exists(path))
+        try? FileManager.default.removeItem(atPath: path)
     }
 }

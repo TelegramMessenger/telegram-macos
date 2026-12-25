@@ -1,14 +1,10 @@
-/// What Mini Apps hear when something can't be done here. They wait for these events, see
-/// https://core.telegram.org/api/bots/webapps.
 package enum MiniAppAnswer {
     package typealias Event = (name: String, data: String)
 
-    /// The reasons for `prepared_message_failed`.
     package enum ShareFailure: String {
         case declined = "USER_DECLINED", notSent = "MESSAGE_SEND_FAILED", unknown = "UNKNOWN_ERROR"
     }
 
-    /// The answer to a request for a feature that this app doesn't have.
     package static func unsupported(_ request: String) -> Event? {
         switch request {
         case "web_app_check_home_screen": return ("home_screen_checked", #"{"status":"unsupported"}"#)
@@ -24,7 +20,6 @@ package enum MiniAppAnswer {
     private static func failed(_ feature: String) -> Event { (feature + "_failed", #"{"error":"UNSUPPORTED"}"#) }
 }
 
-/// Whether the person can see a Mini App. A page starts as visible and only hears about changes.
 package struct MiniAppVisibility {
     private var isVisible = true
 

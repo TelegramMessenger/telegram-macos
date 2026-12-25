@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import XCTest
 @testable import CallVideoCore
 
@@ -265,4 +264,3 @@ final class CallVideoConversionTests: XCTestCase {
         XCTAssertEqual(plan, [1: .init(width: 320, height: 180), 2: .init(width: 320, height: 180), 3: .init(width: 640, height: 360)])
     }
 }
-#endif

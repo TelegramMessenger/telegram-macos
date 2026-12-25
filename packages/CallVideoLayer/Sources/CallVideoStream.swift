@@ -1,36 +1,9 @@
-#if !canImport(Darwin)
 import CallParts
-import CallVideoCore
 import Foundation
+import InputDataUI
 import LoomCore
-import PlatformServices
+import LoomUI
 import SwiftSignalKit
-
-public final class VideoSourceOutput: CallVideoOutput<PlatformImage, Never> {
-    public final class PictureBuffer: DataBuffer {
-        public let picture: LoomPixelImage
-        public let backdrop: LoomPixelImage
-
-        public init(picture: LoomPixelImage, backdrop: LoomPixelImage) {
-            (self.picture, self.backdrop) = (picture, backdrop)
-            super.init()
-        }
-    }
-}
-
-private func pixelImage(rgba: [UInt8], width: Int, height: Int) -> LoomPixelImage? {
-    var bytes = rgba
-    for at in stride(from: 0, to: bytes.count - 3, by: 4) { bytes.swapAt(at, at + 2) }
-    return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: bytes)
-}
-
-private func output(of picture: CallPicture) -> VideoSourceOutput? {
-    guard let source = CallVideoSource(picture), let bitmap = source.frame.bitmap(source.pixels, order: .rgba),
-          let image = PlatformImage(width: bitmap.width, height: bitmap.height, pixels: PlatformPixels(premultipliedRGBA: Data(bitmap.bytes))),
-          let shown = pixelImage(rgba: bitmap.bytes, width: bitmap.width, height: bitmap.height),
-          let backdrop = pixelImage(rgba: CallVideoBackdrop.pixels(of: bitmap), width: CallVideoBackdrop.side, height: CallVideoBackdrop.side) else { return nil }
-    return VideoSourceOutput(frame: source.frame, textureLayout: .software(image), dataBuffer: VideoSourceOutput.PictureBuffer(picture: shown, backdrop: backdrop), textureReferences: [])
-}
 
 public protocol VideoSource: AnyObject {
     typealias Output = VideoSourceOutput
@@ -40,6 +13,7 @@ public protocol VideoSource: AnyObject {
 
 private final class AdaptedCallVideoSource: VideoSource {
     private let queue = Queue(name: "AdaptedCallVideoSource")
+    private let maker = CallVideoOutputMaker()
     private var listeners = Bag<() -> Void>()
     private(set) var currentOutput: Output?
     private let listenerCount = Atomic<Int>(value: 0)
@@ -59,7 +33,7 @@ private final class AdaptedCallVideoSource: VideoSource {
     }
 
     private func convert() {
-        guard let picture = waiting.swap(nil), !CallVideoTuning.isOptimized || listenerCount.with({ $0 }) > 0, let next = output(of: picture) else { return }
+        guard let picture = waiting.swap(nil), !CallVideoTuning.isOptimized || listenerCount.with({ $0 }) > 0, let next = maker.output(of: picture) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !CallVideoTuning.isOptimized || !self.listeners.isEmpty else { return }
             self.currentOutput = next
@@ -75,13 +49,36 @@ private final class AdaptedCallVideoSource: VideoSource {
                 guard let self else { return }
                 self.listeners.remove(index)
                 let count = self.listenerCount.modify { max(0, $0 - 1) }
-                if count == 0 && CallVideoTuning.isOptimized { self.currentOutput = nil }
+                if count == 0 && CallVideoTuning.isOptimized { self.releaseOutputs() }
             }
         }
+    }
+
+    private func releaseOutputs() {
+        currentOutput = nil
+        queue.async { [maker] in maker.clear() }
     }
 }
 
 public func MetalVideoMakeSource(videoStreamSignal: Signal<CallPicture, NoError>) -> VideoSource {
     AdaptedCallVideoSource(videoStreamSignal: videoStreamSignal)
 }
-#endif
+
+private let callVideoDocument: Document = {
+    guard let document = try? LoomScreenSource.bundled(id: "call.video", bundle: .module).bundledDocument() else {
+        preconditionFailure("Missing call video document")
+    }
+    return document
+}()
+
+public func MetalVideoMakeView(_ video: LoomHostedLayer) -> LoomView {
+    let view = LoomView(document: callVideoDocument, frame: CGRect(x: 0, y: 0, width: 300, height: 300), layers: { _ in video }, trust: .app, rendersInitially: false)
+    view.passesThroughNonInteractive = true
+    return view
+}
+
+public func MetalVideoMakeVideo(videoSource: VideoSource) -> MetalCallVideo {
+    let video = MetalCallVideo()
+    video.video = videoSource
+    return video
+}

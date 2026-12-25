@@ -40,6 +40,7 @@
     "LocalAnimations",
     "Localization",
     "LoomAppKit",
+    "MediaRecorder",
     "PeerMediaUI",
     "PeerModerationUI",
     "PollResultsUI",
