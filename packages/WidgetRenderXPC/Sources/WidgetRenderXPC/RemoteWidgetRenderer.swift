@@ -1,6 +1,5 @@
 import Foundation
 import LoomAssetWire
-@_spi(WidgetRenderXPC) import PlatformMac
 import PlatformServices
 @_spi(WidgetRenderXPC) import WidgetRenderContract
 import WidgetSandbox
@@ -44,7 +43,6 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
 
     final class Presentation {
         var selectionColor = PlatformColor(red: 0, green: 0, blue: 0, alpha: 0)
-        let layers = MacHostedLayers()
         let placed = WidgetHostedSurfaces<PlatformSurface>()
     }
 
@@ -78,10 +76,12 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     private var reportedSurfaces: [WidgetRemoteSurface] = []
     private(set) var hostedSurfaces: [WidgetRemoteSurface] = []
 
-    @_spi(WidgetRenderXPC) public func layerHostingChanged(_ enabled: Bool) {
-        guard !destroyed else { return }
-        updateSettings { $0.hostsSurfaces = enabled }
-        if surfaceLayer == nil { place([]) }
+    public var surfaceLayer: ((String) -> WidgetSurfaceLayer?)? {
+        didSet {
+            guard !destroyed else { return }
+            updateSettings { $0.hostsSurfaces = surfaceLayer != nil }
+            if surfaceLayer == nil { place([]) }
+        }
     }
 
     public var surfaceLayout: ((String, CGSize, CGFloat, Bool) -> Void)?
@@ -548,12 +548,16 @@ public final class RemoteWidgetRenderer: Renderer, TaskRenderer, ParsedMessageRe
     }
 
     private func place(_ surfaces: [WidgetRemoteSurface]) {
-        let scale = backingScale
-        hostedSurfaces = Platform.current.compositor.batch(animated: false) {
+        let scale = backingScale, compositor = Platform.current.compositor
+        hostedSurfaces = compositor.batch(animated: false) {
             presentation.placed.place(surfaces, visible: { hostVisible && host.windowVisible },
-                make: { presentation.layers.attach($0, to: host.surfaces) },
-                remove: presentation.layers.detach,
-                position: { presentation.layers.position($0, frame: $1, scale: scale) },
+                make: { token in
+                    guard let surface = surfaceLayer?(token) as? PlatformSurface else { return nil }
+                    compositor.attach(surface, to: host.surfaces)
+                    return surface
+                },
+                remove: compositor.detach,
+                position: { compositor.position($0, frame: $1, scale: scale) },
                 layout: { surfaceLayout?($0, $1, scale, $2) })
         }
     }
@@ -1075,11 +1079,6 @@ final class Receiver: WidgetRenderClientXPC {
     }
 }
 
-@_spi(WidgetRenderXPC)
-extension RemoteWidgetRenderer: MacLayerHosting {
-    public var hostedLayers: MacHostedLayers { presentation.layers }
-}
-
 extension RemoteWidgetRenderer: SurfaceHostingRenderer, PlatformRemoteWidgetOwner {}
 
 extension RemoteWidgetRenderer {
@@ -1097,7 +1096,7 @@ extension RemoteWidgetRenderer {
     }
 
     public func snapshot(completion: @escaping (WidgetSandbox.PlatformImage?) -> Void) {
-        completion(snapshot()?.nsImage)
+        completion(snapshot().flatMap(Platform.current.textStyles.native) as? WidgetSandbox.PlatformImage)
     }
 
     public func snapshot() -> PlatformServices.PlatformImage? {

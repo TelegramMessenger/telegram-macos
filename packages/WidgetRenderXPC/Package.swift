@@ -38,7 +38,6 @@ let package = Package(
             name: "WidgetRenderXPC",
             dependencies: [
                 "WidgetRenderContract",
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
@@ -96,7 +95,18 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.dependencies.removeAll { ["PlatformMac", "Loom", "WidgetSandbox", "twidget"].contains($0.name) }
-    package.products.removeAll { ["WidgetRenderXPC", "WidgetRenderServer"].contains($0.name) }
-    package.targets.removeAll { ["WidgetRenderXPC", "WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
+    package.dependencies.removeAll { ["PlatformMac", "twidget"].contains($0.name) }
+    package.products.removeAll { $0.name == "WidgetRenderServer" }
+    package.targets.removeAll { ["WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
+    let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/"
+    let isMissing = { (submodule: String) in
+        FileManager.default.fileExists(atPath: folder + submodule) && !FileManager.default.fileExists(atPath: folder + submodule + "/Package.swift")
+    }
+    if ["../Loom", "../../third-party/widget-sandbox"].contains(where: isMissing) {
+        package.dependencies.removeAll { ["Loom", "WidgetSandbox"].contains($0.name) }
+        package.products.removeAll { $0.name == "WidgetRenderXPC" }
+        package.targets.removeAll { $0.name == "WidgetRenderXPC" }
+    }
+} else {
+    package.targets.first { $0.name == "WidgetRenderXPC" }?.dependencies.append(.product(name: "PlatformMac", package: "PlatformMac"))
 }
