@@ -10,6 +10,7 @@ import peers
 import time
 import ui
 import dates from "telegram:dates"
+import "./peer.moderation.shared.loom"
 
 state peerId = ""
 state data = ["ready": false, "isChannel": true, "canAdd": false, "contacts": [], "recent": []] from peers.channelMembers(peerId)
@@ -19,9 +20,9 @@ state editing = false
 state query = ""
 state adding = ""
 state removing = []
-state bar = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search"], ["id": "edit", "title": "Navigation.Edit"]]
+state bar = moderationBarState(false, false, false)
 
-func byInvite(rows) = sortBy(rows, r => r.invitedAt ?? -2147483648)
+func byInvite(rows) = sortByInvite(rows)
 func contactRows() = byInvite(data.contacts ?? [])
 func otherRows() {
     let contacts = groupBy(data.contacts ?? [], c => c.id ?? "nil")
@@ -29,7 +30,7 @@ func otherRows() {
 }
 func sectionRows(section) = section == "contacts" ? contactRows() : otherRows()
 func memberStatus(r) = dates.userPresence(r.presence, now, data.timeDifference ?? 0) ?? (r.isBot ? l10n("Presence.bot") : "")
-func barState() = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search"], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit"]]
+func barState() = moderationBarState(editing, false, false)
 func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && (data.memberCount ?? 1) >= (data.hiddenMembersMinSize ?? 1)
 func canEditTag(r) = data.isChannel != true && (data.canManageRanks == true || (r.id == data.accountId && data.canEditOwnRank == true))
 func isRemovable(r) = r.id != data.accountId && r.role != "owner" && (r.role == "admin" ? (data.isCreator == true || r.promotedBy == data.accountId) : data.canBanMembers == true)
@@ -58,6 +59,7 @@ on key(name) {
 }
 
 on loadMore(id) { peers.moreChannelMembers(peerId) }
+on closeDirectory() { navigate.back() }
 
 on toggle(id) {
     if id == "hideMembers" && showHideMembers() { peers.setMembersHidden(peerId, !data.membersHidden) }
@@ -161,44 +163,29 @@ func matchingRows(rows, text) {
 }
 
 if profileMediaList == 1 {
-    Surface(role: "card") {
-        VStack(spacing: 0) {
-            BorderedSearchInput(text: $query).padding(h: 12).frame(height: 48).fillWidth().id("directorySearch")
-            Separator()
-            ScrollView {
-                VStack(spacing: 0) {
-                    if showHideMembers() && query == "" {
-                        SwitchRow(title: l10n("ChannelMembers.Group.HideMembers"), on: data.membersHidden, id: "hideMembers")
-                        Footer(text: l10n("ChannelMembers.Group.HideMembers.Info"))
-                    }
-                    let everyone = contactRows() + otherRows()
-                    let directory = matchingRows(everyone, query)
-                    if !data.ready {
-                        LoadingRow()
-                    } else if count(directory) == 0 {
-                        Label(text: l10n("News.SearchController.NoResults"), role: .secondary).textAlign(.center).padding(v: 32).fillWidth()
-                    } else {
-                        LazyRows(items: directory, height: memberHeight, token: query == "" ? count(data.recent) : query) {
-                            slot row(r, i) {
-                                PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: memberStatus(r), height: memberHeight, photo: pickerRowPhoto, inset: pickerRowInset, enabled: !isRemoving(r), pending: isRemoving(r), button: isRemovable(r) ? l10n("VoiceOver.Common.Remove") : "")
-                                    .onTap { if !isRemoving(r) { navigate.peer(r.id) } }
-                                    .onMenu { if !isRemoving(r) { ui.menu("picked", menuItems(r)) } }
-                            }
-                        }
-                    }
-                    if query != "" {
-                        ActionRow(title: l10n("SearchField.Search"), id: "searchAll", color: "accent").onTap { emit("barButton", "search") }
-                    }
-                }.padding(v: 10).fillWidth()
-            }.grow().fillWidth()
-            HStack(spacing: 6) {
-                if data.canAdd {
-                    ActionButton(variant: .dialog, title: l10n(data.isChannel ? "ChannelMembers.AddSubscribers" : "ChannelMembers.AddMembers"), enabled: adding == "").onTap { emit("add") }.id("add")
+    ModerationDirectoryScreen(query: $query, canAdd: data.canAdd, addTitle: l10n(data.isChannel ? "ChannelMembers.AddSubscribers" : "ChannelMembers.AddMembers"), addEnabled: adding == "") {
+        if showHideMembers() && query == "" {
+            SwitchRow(title: l10n("ChannelMembers.Group.HideMembers"), on: data.membersHidden, id: "hideMembers")
+            Footer(text: l10n("ChannelMembers.Group.HideMembers.Info"))
+        }
+        let everyone = contactRows() + otherRows()
+        let directory = matchingRows(everyone, query)
+        if !data.ready {
+            LoadingRow()
+        } else if count(directory) == 0 {
+            Label(text: l10n("News.SearchController.NoResults"), role: .secondary).textAlign(.center).padding(v: 32).fillWidth()
+        } else {
+            LazyRows(items: directory, height: memberHeight, token: query == "" ? count(data.recent) : query) {
+                slot row(r, i) {
+                    PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: memberStatus(r), height: memberHeight, photo: pickerRowPhoto, inset: pickerRowInset, enabled: !isRemoving(r), pending: isRemoving(r), button: isRemovable(r) ? l10n("VoiceOver.Common.Remove") : "")
+                        .onTap { if !isRemoving(r) { navigate.peer(r.id) } }
+                        .onMenu { if !isRemoving(r) { ui.menu("picked", menuItems(r)) } }
                 }
-                Spacer()
-                ActionButton(variant: .dialog, title: l10n("Navigation.Close")).onTap { navigate.back() }.id("close")
-            }.padding(h: 10).frame(height: 54).fillWidth()
-        }.fillWidth().fillHeight()
+            }
+        }
+        if query != "" {
+            ActionRow(title: l10n("SearchField.Search"), id: "searchAll", color: "accent").onTap { emit("barButton", "search") }
+        }
     }
 } else {
     SettingsScreen {

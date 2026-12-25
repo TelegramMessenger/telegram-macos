@@ -5,7 +5,8 @@ meta ready = "chat"
 meta measureOutsideScrollState = "deferChanges"
 
 import "telegram:rights"
-import "./peer.permissions.order.loom"
+import "./peer.moderation.shared.loom"
+import peerInfo from "./peer.presence.loom"
 import navigate
 import peers
 import ui
@@ -30,14 +31,7 @@ func slowSeconds() = slowShown == nil ? data.slowMode ?? 0 : slowValues()[slowSh
 func sendRestricted() = hasBit(effectiveFlags(), banSendText) || any(mediaSubBits(), bit => hasBit(effectiveFlags(), bit)) || slowSeconds() > 0
 func slowSteps() = [l10n("Channel.Permissions.SlowMode.Timeout.Off"), l10n("Channel.Permissions.SlowMode.Timeout.10s"), l10n("Channel.Permissions.SlowMode.Timeout.30s"), l10n("Channel.Permissions.SlowMode.Timeout.1m"), l10n("Channel.Permissions.SlowMode.Timeout.5m"), l10n("Channel.Permissions.SlowMode.Timeout.15m"), l10n("Channel.Permissions.SlowMode.Timeout.1h")]
 func slowValues() = [0, 10, 30, 60, 300, 900, 3600]
-func wholeUnits(seconds, unit) = (seconds - seconds % unit) / unit
-func slowInterval(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
-    : seconds < 3600 ? l10n("Timer.Minutes_other", wholeUnits(seconds, 60))
-    : seconds < 86400 ? l10n("Timer.Hours_other", wholeUnits(seconds, 3600))
-    : seconds < 604800 ? l10n("Timer.Days_other", wholeUnits(seconds, 86400))
-    : seconds < 2419200 ? l10n("Timer.Weeks_other", wholeUnits(seconds, 604800))
-    : l10n("Timer.Months_other", wholeUnits(seconds, 2419200))
-func slowDescription(seconds) = seconds > 0 ? l10n("Channel.Permissions.SlowMode.Text.Selected", slowInterval(seconds)) : l10n("Channel.Permissions.SlowMode.Text.Off")
+func slowDescription(seconds) = seconds > 0 ? l10n("Channel.Permissions.SlowMode.Text.Selected", moderationInterval(seconds, 2419200, false)) : l10n("Channel.Permissions.SlowMode.Text.Off")
 func restrictionTitle(kind) = l10n([
     "text": "GroupPermission.NoSendMessages",
     "media": "GroupPermission.NoSendMedia",
@@ -58,10 +52,8 @@ func restrictionTitle(kind) = l10n([
     "topics": "GroupPermission.NoTopics"
 ][kind] ?? "")
 func effectiveFlags() = modifiedFlags ?? data.defaultFlags ?? 0
-func isPermissionSelected(bit) = bit == banSendMedia ? all(mediaSubBits(), sub => !hasBit(effectiveFlags(), sub)) : !hasBit(effectiveFlags(), bit)
+func isPermissionSelected(bit) = moderationRightAllowed(effectiveFlags(), 0, bit)
 func isPermissionEnabled(bit) = !(data.isPublic == true && contains(publicRestrictedBits(), bit))
-func mediaAllowedCount() = count(mediaSubBits(), sub => !hasBit(effectiveFlags(), sub))
-func mediaCountText() = "\(mediaAllowedCount())/\(count(mediaSubBits()))"
 func canConvert() = data.kind == "channel" && data.memberCount != nil && (data.maxSupergroupMembers ?? 0) - data.memberCount < 1000 && data.isCreator == true && data.gigagroup != true
 func paidAvailable() = data.kind == "channel" && data.gigagroup != true && data.paidMessagesAvailable == true
 func slowAfterBoosts() = data.kind == "group" || (deferChanges && data.kind == "channel" && data.gigagroup != true)
@@ -81,7 +73,7 @@ func restrictionText(banFlags) {
     return join(map(restricted, r => restrictionTitle(r.kind)), ", ")
 }
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
-func exceptionRow(m) = ["id": m.peer.id, "title": m.peer.deleted ? l10n("Peer.DeletedUser") : m.peer.title, "banFlags": m.ban == nil ? 0 : m.ban.flags, "ban": m.ban]
+func exceptionRow(m) = ["id": m.peer.id, "title": peerInfo.title(m.peer), "banFlags": m.ban == nil ? 0 : m.ban.flags, "ban": m.ban]
 func assembled() = chat == nil ? ["ready": false] : mergeRecord(chat, ["ready": true, "exceptions": map(restricted == nil ? [] : restricted.members, m => exceptionRow(m))])
 
 on change(name) {
@@ -231,14 +223,10 @@ component PermissionRow(bit, kind) {
     let reveal = bit == banSendMedia
     let selected = isPermissionSelected(bit)
     let enabled = isPermissionEnabled(bit)
-    let countText = reveal ? mediaCountText() : ""
+    let countText = reveal ? mediaCountText(effectiveFlags(), 0) : ""
     PressRow {
     HStack(spacing: 0) {
-        if reveal {
-            RichLabel(spans: [["text": title], ["text": " " + countText, "role": "countBold"]], role: .row).padding(bottom: 1)
-        } else {
-            RowTitle(text: title)
-        }
+        ModerationPermissionTitle(title: title, countText: countText)
         Spacer()
         if deferChanges {
             PermissionSettingSwitch(on: selected, enabled: enabled).id(id + ".switch")
@@ -300,15 +288,7 @@ SettingsPage(ready: data.ready, sections: [
                     if i > 0 && !deferChanges { RowSeparator() }
                     PermissionRow(bit: r.bit, kind: r.kind)
                     if r.bit == banSendMedia && mediaRevealed {
-                        for s in slice(displayMedia(mediaSubRights(), deferChanges), 0, 12) key s.bit {
-                            if !deferChanges { RowSeparator() }
-                            Row(id: "perm." + str(s.bit)) {
-                                Checkbox(selected: isPermissionSelected(s.bit)).frame(width: 22, height: 22)
-                                Spacer().frame(width: 12)
-                                RowTitle(text: permissionTitle(s.kind))
-                                Spacer()
-                            }.onTap { emit("toggleRight", s.bit) }
-                        }
+                        ModerationSubRightsList(flags: effectiveFlags(), defaults: 0, grouped: deferChanges, prefix: "perm.")
                     }
                 }
             }

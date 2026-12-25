@@ -186,3 +186,14 @@ test "media banned for the whole group stays locked and does not hold the switch
     expectCall("ui.toast", count: 1)
     expect(state("editedFlags") == nil)
 }
+
+test "shared interval boundaries, bot presence exclusion and grouped sub-rights work" {
+    expect(intervalText(45) == "45 seconds" && intervalText(120) == "2 minutes" && intervalText(2419200) == "4 weeks" && intervalText(2592000) == "1 month" && intervalText(31104000) == "1 year" && intervalText(63072000) == "2 years")
+    expect(memberStatus(["kind": "bot", "presence": ["status": "online", "at": 4102444800]]) == "bot" && !memberOnline(["kind": "bot", "presence": ["status": "online", "at": 4102444800]]))
+    set(durationChoices: true)
+    tap("right_4")
+    tap("right_8388608")
+    expectCall("ui.toast", count: 1)
+    tap("right_128")
+    expect(element("right_4").text == "Send Media 8/10")
+}

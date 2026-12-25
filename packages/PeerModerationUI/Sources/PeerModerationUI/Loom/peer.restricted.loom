@@ -11,7 +11,7 @@ meta ready = "chat"
 meta analytics = "peer_info.permissions.exception"
 
 import "telegram:rights"
-import "./peer.permissions.order.loom"
+import "./peer.moderation.shared.loom"
 import peerInfo from "./peer.presence.loom"
 import ui
 import peers
@@ -48,16 +48,10 @@ func hasException() = banFlags != nil
 func submitsUnedited(participant, isChannel, banFlags) = participant == "member" ? banFlags == nil : participant == "" && isChannel == true
 func flags() = editedFlags ?? initialFlags()
 func until() = editedUntil ?? initialUntil()
-func rightEnabled(bit) = bit == banSendMedia ? any(mediaSubBits(), sub => !hasBit(chat.defaults, sub)) : !hasBit(chat.defaults, bit)
-func allowed(bit) = rightEnabled(bit) && (bit == banSendMedia ? all(mediaSubBits(), sub => hasBit(chat.defaults, sub) || !hasBit(flags(), sub)) : !hasBit(flags(), bit))
+func rightEnabled(bit) = moderationRightEnabled(chat.defaults, bit)
+func allowed(bit) = moderationRightAllowed(flags(), chat.defaults, bit)
 
-func intervalText(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
-    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
-    : seconds < 86400 ? l10n("Timer.Hours_other", floor(seconds / 3600))
-    : seconds < 604800 ? l10n("Timer.Days_other", floor(seconds / 86400))
-    : seconds < 2592000 ? l10n("Timer.Weeks_other", floor(seconds / 604800))
-    : seconds < 31104000 ? l10n("Timer.Months_other", floor(seconds / 2592000))
-    : l10n("Timer.Years_other", max(1, floor(seconds / 31536000)))
+func intervalText(seconds) = moderationInterval(seconds, 2592000, true)
 
 func attributionDate(timestamp) = dates.sameDay(dateParts(timestamp), dateParts(reference))
     ? l10n("Time.TodayAt", shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
@@ -161,12 +155,7 @@ FormPage(ready: available(), sections: [
                         let enabled = rightEnabled(right.bit)
                         let isMedia = right.bit == banSendMedia
                         Row(id: id, enabled: enabled) {
-                            if isMedia {
-                                let mediaCount = count(mediaSubBits(), bit => allowed(bit))
-                                RichLabel(spans: [["text": permissionTitle(right.kind)], ["text": " \(mediaCount)/\(count(mediaSubBits()))", "role": "countSmall"]], role: .row).lineLimit(1).padding(bottom: 1)
-                            } else {
-                                RowTitle(text: permissionTitle(right.kind)).lineLimit(1)
-                            }
+                            ModerationPermissionTitle(title: permissionTitle(right.kind), countText: isMedia ? mediaCountText(flags(), chat.defaults) : "", countRole: "countSmall", singleLine: true)
                             Spacer()
                             PermissionSettingSwitch(on: allowed(right.bit), enabled: enabled).offset(y: -1).id("toggle_" + id)
                                 .onTap { if enabled { emit("toggleRight", right.bit, !allowed(right.bit)) } else { emit("disabled", id) } }.focusable(isMedia || !enabled)
@@ -181,24 +170,7 @@ FormPage(ready: available(), sections: [
                         }
                         if !durationChoices && index < count(rights) - 1 { RowSeparator() }
                         if isMedia && mediaExpanded {
-                            for media in slice(displayMedia(mediaSubRights(), durationChoices), 0, 12) key media.bit {
-                                let mediaId = "right_" + str(media.bit)
-                                let mediaEnabled = rightEnabled(media.bit)
-                                Row(id: mediaId, enabled: mediaEnabled) {
-                                    ZStack(alignment: .leading) {
-                                        Checkbox(selected: allowed(media.bit)).opacity(mediaEnabled ? 1 : 0.7)
-                                    }.frame(width: 38)
-                                    RowTitle(text: permissionTitle(media.kind), enabled: mediaEnabled).lineLimit(1)
-                                    Spacer()
-                                }.pixelCenter("round").onTap {
-                                    if mediaEnabled {
-                                        emit("toggleRight", media.bit, !allowed(media.bit))
-                                    } else {
-                                        emit("disabled", mediaId)
-                                    }
-                                }
-                                if !durationChoices { RowSeparator(inset: 38) }
-                            }
+                            ModerationSubRightsList(flags: flags(), defaults: chat.defaults, grouped: durationChoices, prefix: "right_", wideCheckbox: true, emitValue: true)
                         }
                     }
                 }

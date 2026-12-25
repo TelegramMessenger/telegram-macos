@@ -205,3 +205,14 @@ test "the permission editor offers Save only for deferred changes" {
     expect(element("primary").exists == state("deferChanges"))
     expect(element("secondary").exists == state("deferChanges"))
 }
+
+test "slow mode interval boundaries and deferred media sub-rights stay intact" {
+    expect(contains(slowDescription(0), "Choose how long") && contains(slowDescription(10), "10 seconds") && contains(slowDescription(300), "5 minutes") && contains(slowDescription(3600), "1 hour"))
+    expect(contains(slowDescription(86400), "1 day") && contains(slowDescription(604800), "1 week") && contains(slowDescription(2419200), "1 month") && contains(slowDescription(31536000), "13 months"))
+    set(deferChanges: true)
+    tap("perm.4")
+    expect(element("perm.524288").exists && element("perm.134217728").exists)
+    tap("perm.524288")
+    expect(element("perm.4").text == "Send Media 9/10")
+    expectCall("peers.setDefaultRights", count: 0)
+}
