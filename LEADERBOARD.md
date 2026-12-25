@@ -59,9 +59,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
 | 22 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
-| 23 | [@Breakdownx](https://github.com/Breakdownx) | 1918 | Legend | 55 | 20 | 18 |
-| 24 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 25 | [@shttrkk](https://github.com/shttrkk) | 1849 | Legend | 52 | 18 | 79 |
+| 23 | [@shttrkk](https://github.com/shttrkk) | 1924 | Legend | 53 | 19 | 79 |
+| 24 | [@Breakdownx](https://github.com/Breakdownx) | 1918 | Legend | 55 | 20 | 18 |
+| 25 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1801 | Legend | 69 | 11 | 314 |
 | 27 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 28 | [@null00x](https://github.com/null00x) | 1683 | Legend | 32 | 17 | 353 |
@@ -132,8 +132,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 93 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 94 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
 | 95 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 96 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 97 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
+| 96 | [@synt2x](https://github.com/synt2x) | 261 | Regular | 24 | 0 | 3 |
+| 97 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 98 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
 | 99 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 246 | Regular | 10 | 1 | – |
 | 100 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
