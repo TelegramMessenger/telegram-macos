@@ -17,6 +17,16 @@ final class StartLibrariesTests: XCTestCase {
         for name in ["mime-types.txt", "PhoneCountries.txt", "builtin-wallpaper-svg"] { XCTAssertNotNil(Bundle.main.path(forResource: name, ofType: nil), name) }
     }
 
+    func testTheTonesAndEffectsLieBesideTheProgram() throws {
+        guard Bundle.main.path(forResource: "en", ofType: "lproj") != nil else { throw XCTSkip("build.py puts the files there") }
+        let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Resources").standardizedFileURL
+        for folder in ["notifies", "sounds"] {
+            let names = try FileManager.default.contentsOfDirectory(atPath: resources.appendingPathComponent(folder).path).filter { !$0.hasPrefix(".") }
+            XCTAssertFalse(names.isEmpty, folder)
+            for name in names { XCTAssertNotNil(Bundle.main.path(forResource: name, ofType: nil), name) }
+        }
+    }
+
     func testDocumentsGetTheDatesOfTheApp() {
         for timestamp: Int32 in [1_700_000_000, Int32(Date().timeIntervalSince1970) - 60] {
             XCTAssertFalse(text("app.fullDate", .int(Int(timestamp))).isEmpty)
