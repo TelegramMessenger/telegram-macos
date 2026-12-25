@@ -49,8 +49,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 11 | [@Jevga22](https://github.com/Jevga22) | 2726 | Legend | 63 | 25 | 57 |
 | 12 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2687 | Legend | 162 | 41 | 452 |
-| 13 | [@amrual](https://github.com/amrual) | 2517 | Legend | 42 | 11 | 1011 |
-| 14 | [@adirov](https://github.com/adirov) | 2494 | Legend | 37 | 22 | 328 |
+| 13 | [@adirov](https://github.com/adirov) | 2569 | Legend | 38 | 23 | 328 |
+| 14 | [@amrual](https://github.com/amrual) | 2517 | Legend | 42 | 11 | 1011 |
 | 15 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 16 | [@scarexx](https://github.com/scarexx) | 2271 | Legend | 79 | 23 | 154 |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2142 | Legend | 110 | 6 | 106 |
@@ -84,8 +84,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 46 | [@ludislav](https://github.com/ludislav) | 827 | Legend | 26 | 5 | 30 |
 | 47 | [@v0id-core](https://github.com/v0id-core) | 824 | Legend | 36 | 6 | 16 |
-| 48 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
-| 49 | [@TheStalin1](https://github.com/TheStalin1) | 808 | Legend | 72 | 3 | 48 |
+| 48 | [@TheStalin1](https://github.com/TheStalin1) | 818 | Legend | 73 | 3 | 48 |
+| 49 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
 | 50 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 51 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
 | 52 | [@tkorsi](https://github.com/tkorsi) | 782 | Legend | 13 | 10 | 3 |
