@@ -1,10 +1,10 @@
 import Foundation
-import FoundationUtils
 import InputDataUI
 import LoomCore
 import LoomUI
 import ModelPreviewCore
 import PlatformServices
+import SharedCore
 
 final class ModelPreviewLivePool {
     static let shared = ModelPreviewLivePool()
@@ -56,8 +56,8 @@ public final class ModelPreviewBubbleView {
             return nil
         }
         let media: LoomNativeControlFactory = { [weak self] element, _ in
-            guard element.style.image == "modelpreview:live", let live = (self?.liveView?.host as? LoomHost)?.appKitView else { return nil }
-            return LoomNativeContainer.wrapping(LoomDocumentModalView.HostedControl(view: live))
+            guard element.style.image == "modelpreview:live", let live = self?.liveView?.host as? LoomHost else { return nil }
+            return ModelPreviewLiveControl(live)
         }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero, images: images, media: media,
@@ -71,8 +71,8 @@ public final class ModelPreviewBubbleView {
         view.onWindowChange = { [weak self] change in
             if case .attachment = change { self?.windowChanged() }
         }
-        view.onHostPrimaryPointer = { [weak self] event, _ in self?.handle(event) ?? false }
-        view.onHostMagnify = { [weak self] event in self?.handle(event) ?? false }
+        view.onHostPrimaryPointer = { [weak self] event, _ in event.platformEvent.flatMap { self?.handle($0) } ?? false }
+        view.onHostMagnify = { [weak self] event in event.platformEvent.flatMap { self?.handle($0) } ?? false }
         view.onHostScrollWheel = { [weak view] event in
             view?.nextResponder?.scrollWheel(with: event)
             return true
@@ -250,4 +250,10 @@ public final class ModelPreviewBubbleView {
         }
         return true
     }
+}
+
+private final class ModelPreviewLiveControl: LoomHostProvider {
+    let nativeHost: LoomHost
+    init(_ host: LoomHost) { nativeHost = host }
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
