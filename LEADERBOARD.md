@@ -37,7 +37,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10099 | Legend | 146 | 103 | 456 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 10199 | Legend | 146 | 103 | 556 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 9607 | Legend | 715 | 99 | 170 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7310 | Legend | 337 | 60 | 3431 |
@@ -45,11 +45,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@lincoln-study](https://github.com/lincoln-study) | 4675 | Legend | 83 | 57 | 50 |
 | 7 | [@vedma1337](https://github.com/vedma1337) | 4667 | Legend | 145 | 35 | 614 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
-| 9 | [@savvax](https://github.com/savvax) | 3450 | Legend | 69 | 32 | 146 |
+| 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2692 | Legend | 52 | 26 | 121 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2424 | Legend | 141 | 41 | 452 |
 | 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2322 | Legend | 71 | 26 | – |
-| 13 | [@Jevga22](https://github.com/Jevga22) | 2113 | Legend | 47 | 20 | 57 |
+| 13 | [@Jevga22](https://github.com/Jevga22) | 2138 | Legend | 48 | 20 | 57 |
 | 14 | [@set-night](https://github.com/set-night) | 2034 | Legend | 72 | 10 | 334 |
 | 15 | [@CBEPX](https://github.com/CBEPX) | 1914 | Legend | 30 | 18 | 12 |
 | 16 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
@@ -94,7 +94,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 55 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 56 | [@govbss-spec](https://github.com/govbss-spec) | 595 | Core | 12 | 7 | 6 |
 | 57 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 58 | [@larrymandes](https://github.com/larrymandes) | 538 | Core | 28 | 2 | 29 |
+| 58 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
 | 59 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 60 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 61 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
