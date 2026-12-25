@@ -3,6 +3,7 @@ import Foundation
 struct SvgPath: Equatable {
     private(set) var points: [Float]
     let isClosed: Bool
+    var joints: [Int32] = []
 
     mutating func move(by offset: (x: Float, y: Float), scale: (x: Float, y: Float)) {
         for index in stride(from: 0, to: points.count, by: 2) {
@@ -147,7 +148,7 @@ struct SvgDocument {
     private var gradients: [Gradient] = []
     private var gradientIndex: [SvgText: Int] = [:]
     private var isInDefinitions = false, isStrict = false
-    private var points: [Float] = [], capacity = 0
+    private var points: [Float] = [], capacity = 0, joints: [Int32] = []
     private var paths: [SvgPath] = []
     private var view = (x: Float(0), y: Float(0), width: Float(0), height: Float(0))
     private var align = (x: 0, y: 0, isUniform: false, fills: false)
@@ -359,7 +360,7 @@ extension SvgDocument {
         let matrix = style.matrix
         var placed = points
         for index in stride(from: 0, to: placed.count, by: 2) { (placed[index], placed[index + 1]) = matrix.point(points[index], points[index + 1]) }
-        paths.append(SvgPath(points: placed, isClosed: isClosed))
+        paths.append(SvgPath(points: placed, isClosed: isClosed, joints: joints))
     }
 
     private mutating func add(_ x: Float, _ y: Float) {
@@ -390,7 +391,10 @@ extension SvgDocument {
         add(x, y)
     }
 
-    private mutating func reset() { points.removeAll(keepingCapacity: true) }
+    private mutating func reset() {
+        points.removeAll(keepingCapacity: true)
+        joints.removeAll(keepingCapacity: true)
+    }
 
     private mutating func path(_ attributes: [Attribute]) {
         for attribute in attributes where attribute.name != "d" { apply(attribute) }
@@ -439,6 +443,7 @@ extension SvgDocument {
         case let .line(x, y): line(to: x, y)
         case let .curves(values): for i in stride(from: 0, to: values.count, by: 6) { curve(values[i], values[i + 1], values[i + 2], values[i + 3], values[i + 4], values[i + 5]) }
         }
+        if isStrict, points.count > 2 { joints.append(Int32(points.count / 2 - 1)) }
     }
 
     private mutating func rect(_ attributes: [Attribute]) {

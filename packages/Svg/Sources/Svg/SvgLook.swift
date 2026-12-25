@@ -16,10 +16,12 @@ struct SvgLook {
     private(set) var width: Float = 1, miterLimit: Float = 4, cap: Int32 = 0, join: Int32 = 0
     private(set) var dashes: [Double] = [], dashOffset: Float = 0
     private(set) var fontSize: Float = 16
-    private(set) var isEvenOdd = false, clipsEvenOdd = false, isVisible = true
+    private(set) var isEvenOdd = false, clipsEvenOdd = false, isVisible = true, strokesFirst = false
+    private(set) var letters = SvgLetterLook(), markers = SvgMarkerLook()
 
     mutating func read(_ declarations: [SvgTree.Declaration], view: SIMD2<Float>) {
         own = Own()
+        letters.start()
         let diagonal = ((view * view).sum() / 2).squareRoot()
         func length(_ value: SvgText, of whole: Float) -> Float? {
             guard value.startsNumber(at: value.startIndex) else { return nil }
@@ -27,7 +29,8 @@ struct SvgLook {
             return result.isFinite ? result : nil
         }
         func choice(_ value: SvgText, _ words: String...) -> Int32? { words.firstIndex(where: value.isWord).map(Int32.init) }
-        for (name, value) in declarations where name.elementsEqual("font-size".utf8) { fontSize = length(value, of: fontSize).map { max(0, $0) } ?? fontSize }
+        let outer = fontSize
+        for (name, value) in declarations { fontSize = SvgLetterLook.size(name, value, outer) ?? fontSize }
         for (name, value) in declarations where !value.isWord("inherit") {
             switch String(decoding: name.prefix(24), as: UTF8.self) {
             case "color": color = svgTint(value) ?? color
@@ -46,6 +49,9 @@ struct SvgLook {
             case "fill-rule": isEvenOdd = choice(value, "nonzero", "evenodd").map { $0 == 1 } ?? isEvenOdd
             case "clip-rule": clipsEvenOdd = choice(value, "nonzero", "evenodd").map { $0 == 1 } ?? clipsEvenOdd
             case "visibility": isVisible = choice(value, "visible", "hidden", "collapse").map { $0 == 0 } ?? isVisible
+            case "paint-order":
+                let order = value.prefix(64).words.map { choice($0, "normal", "fill", "stroke", "markers") }
+                if !order.contains(nil) { strokesFirst = order.first { $0 != 3 } == 2 }
             case "opacity": own.opacity = value.fraction ?? own.opacity
             case "display": own.isShown = !value.isWord("none")
             case "overflow": own.overflows = value.isWord("visible") || value.isWord("auto")
@@ -55,7 +61,9 @@ struct SvgLook {
             case "transform": own.matrix = SvgMatrix(value)
             case "stop-color": own.stopColor = SvgPaint(value) ?? own.stopColor
             case "stop-opacity": own.stopOpacity = value.fraction ?? own.stopOpacity
-            default: break
+            case let name:
+                letters.read(name, value, fontSize: fontSize)
+                markers.read(name, value)
             }
         }
     }
