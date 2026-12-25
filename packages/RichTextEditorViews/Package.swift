@@ -38,13 +38,10 @@ let nativePackages: [Package.Dependency] = [
     .package(name: "SwiftMath", path: "../SwiftMath"),
 ]
 let nativeEditorTests = ["Support/AppKitTestSupport.swift"] + [
-    "BlockBoxTests", "BlockLayoutTests", "ButtonRowTests", "CanvasAccessibilityHitTests", "CanvasAccessibilityTests",
-    "CanvasCaretPresentationTests", "CanvasCharacterFormatTests", "CanvasFacadeTests", "CanvasKeyInputTests", "CanvasMarkedTextTests",
-    "CanvasMediaBlockTests", "CanvasMediaGroupTests", "CanvasMediaReconciliationTests", "CanvasMediaUpdateProviderTests", "CanvasMouseSelectionTests",
-    "CanvasPullQuoteInputTests", "CanvasSelectionMenuTests", "CanvasSingleMediaResizeTests", "CanvasSliderSelectionTests", "CanvasTableCommandTests",
-    "CanvasTextInputClientTests", "CodeLanguageRegionTests", "DocumentInkTests", "DocumentReplayTests", "EditorAppearanceTests",
-    "EditorMenuEventTests", "EditorSpoilerTests", "EmojiTests", "FacadeFocusTests", "ListRenderingTests",
-    "MapperTests", "SpoilerTests", "StyleSheetTests", "SyntaxHighlightTests", "TableBlockBoxTests",
+    "CanvasCaretPresentationTests", "CanvasFacadeTests", "CanvasKeyInputTests",
+    "CanvasMediaGroupTests", "CanvasMediaReconciliationTests", "CanvasMediaUpdateProviderTests", "CanvasMouseSelectionTests",
+    "CanvasSingleMediaResizeTests", "CanvasSliderSelectionTests", "DocumentInkTests", "DocumentReplayTests", "EditorAppearanceTests",
+    "EditorMenuEventTests", "EditorSpoilerTests", "EmojiTests", "FacadeFocusTests", "SpoilerTests",
 ].map { $0 + ".swift" }
 let nativeTests: [Target.Dependency] = [
     .product(name: "LoomAppKit", package: "LoomAppKit"),
@@ -92,6 +89,7 @@ let viewsTarget: Target = .target(
 let testDependencies: [Target.Dependency] = [
     "RichTextEditorViews",
     colors,
+    .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomCore", package: "Loom"),
     core,
