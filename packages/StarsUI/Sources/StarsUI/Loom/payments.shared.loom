@@ -1,0 +1,43 @@
+import app
+
+func shippingAddress(address) = address == nil ? "" : join(filter([address.city ?? "", address.streetLine1 ?? "", address.streetLine2 ?? "", address.state ?? ""], line => line != ""), ", ")
+func paymentFieldValue(info, id) = id == "address" ? shippingAddress(info.address) : id == "phone" ? app.formatPhone(info.phone ?? "") : info[id] ?? ""
+func paymentDetails(fields, info, methodTitle, hasShipping, shippingTitle, ids) = filter([
+    ["id": ids.method, "title": l10n("Checkout.PaymentMethod"), "visible": true, "value": methodTitle ?? ""],
+    ["id": ids.address, "title": l10n("Checkout.ShippingAddress"), "visible": fields.address, "value": paymentFieldValue(info, "address")],
+    ["id": ids.shipping, "title": l10n("Checkout.ShippingMethod"), "visible": hasShipping, "value": shippingTitle ?? ""],
+    ["id": ids.name, "title": l10n("Checkout.Name"), "visible": fields.name, "value": paymentFieldValue(info, "name")],
+    ["id": ids.email, "title": l10n("Checkout.Email"), "visible": fields.email, "value": paymentFieldValue(info, "email")],
+    ["id": ids.phone, "title": l10n("Checkout.Phone"), "visible": fields.phone, "value": paymentFieldValue(info, "phone")]
+], "visible")
+func previewLine(text, weight, color) = map(app.linkRuns(text) ?? [["text": text]], run => run.link == nil ? ["text": run.text, "weight": weight, "color": color] : ["text": run.text, "weight": weight, "color": "link", "link": run.link])
+func invoicePreviewSpans(title, description, merchant) = previewLine(title, "medium", "text") + previewLine("\n" + description + "\n", nil, "text") + previewLine(merchant ?? "", nil, "secondary")
+func countryTitle(countries, id) = minBy(filter(countries, item => item.id == id), "title").title
+func hasCountryId(countries, id) = any(countries, item => item.id == id)
+
+component InvoicePreviewCard(photo, side, clipPhoto = false) {
+    Card(trailing: 0) {
+        HStack(spacing: 14, alignment: .top) {
+            if photo != nil {
+                let photoWidth = photo.width ?? 200
+                let photoHeight = photo.height ?? 200
+                let scale = min(side / max(1, photoWidth), side / max(1, photoHeight))
+                let w = floor(photoWidth * scale)
+                let h = floor(photoHeight * scale)
+                if clipPhoto { InvoicePhoto(image: photo.image, width: w, height: h).clip().id("invoice_photo") }
+                else { InvoicePhoto(image: photo.image, width: w, height: h) }
+            }
+            content
+        }.padding(h: rowInset, v: 12).fillWidth()
+    }
+}
+
+component PaymentPriceLine(label, value, top = 7, bottom = 7, total = false, maxWidth = 108, trailingAlign = false) {
+    let role = total ? "textMedium" : "text"
+    let tone = total ? "primary" : "secondary"
+    HStack(spacing: trailingAlign ? 0 : 10, alignment: .top) {
+        Label(text: label, role: role, tone: tone).lineLimit(1)
+        Spacer().frame(minWidth: trailingAlign ? 10 : 0)
+        Label(text: value, role: role, tone: tone).textAlign(trailingAlign ? .trailing : .leading).frame(maxWidth: maxWidth)
+    }.padding(h: 16, top: top, bottom: bottom).fillWidth()
+}

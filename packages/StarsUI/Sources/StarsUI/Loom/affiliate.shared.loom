@@ -1,0 +1,24 @@
+import ui
+
+func affiliateLifetime() = 2147483647
+func affiliateBotTitle(bot) = bot.title == "" ? l10n("Peer.DeletedUser") : bot.title
+func affiliateDuration(months) = months == affiliateLifetime() ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
+
+component AffiliateCloseButton(id = "close") {
+    SheetIconButton(image: "icon.glassClose").margin(top: 10, leading: 10).id(id).accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
+}
+
+component AffiliateCoinHero(title, subtitle, markdownSubtitle = false) {
+    VStack(spacing: 10) {
+        ZStack { Media("scene:affiliateCoin").value(1).playback(["interactive": true, "replay": 5, "canvasScale": 2]).frame(height: 150).fillWidth().margin(v: -30) }.frame(height: 90).fillWidth().accessibility(role: "none")
+        VStack(spacing: 10) {
+            Label(text: title, role: .heading).textAlign(.center)
+            if markdownSubtitle { Label(text: subtitle).markdown("medium").textAlign(.center) }
+            else { Label(text: subtitle).textAlign(.center) }
+        }.padding(h: headerInset, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
+    }.fillWidth()
+}
+
+component AffiliateIntroCard(options) {
+    Card(trailing: 0) { OptionsList(options: options, spacing: 15).padding(h: rowInset, top: 15, bottom: 15) }
+}

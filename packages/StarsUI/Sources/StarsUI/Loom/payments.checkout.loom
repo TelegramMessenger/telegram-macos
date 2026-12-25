@@ -16,6 +16,7 @@ import format
 import navigate
 import text
 import ui
+import "./payments.shared.loom"
 
 state invoiceTitle = ""
 state invoiceDescription = ""
@@ -34,19 +35,9 @@ func money(amount) = format.currency(amount, form.currency)
 func prices() = (form.prices ?? []) + (form.shipping.prices ?? [])
 func total() = sum(prices(), "amount") + (tip ?? 0)
 func missing() = find(["address", "phone", "email", "name"], id => form.requestedFields[id] && form.info[id] == nil)
-func addressText(address) = address == nil ? "" :
-    join(filter([address.city, address.streetLine1, address.streetLine2, address.state], line => line != ""), ", ")
-func fieldValue(id) = id == "address" ? addressText(form.info.address) :
-    id == "phone" ? app.formatPhone(form.info.phone ?? "") : form.info[id] ?? ""
 func clampTip(amount) = min(max(0, amount), form.tip.max)
 func termsKey() = form.terms.recurring ? "Payments.Recurrent.Accept" : "Payments.NonRecurrent.Accept"
 
-func previewLine(text, weight, color) = map(app.linkRuns(text), run => [
-    "text": run.text, "weight": weight, "color": run.link == nil ? color : "link", "link": run.link
-])
-func previewSpans() = previewLine(invoiceTitle, "medium", "text") +
-    previewLine("\n" + invoiceDescription + "\n", nil, "text") +
-    previewLine(form.merchant ?? "", nil, "secondary")
 func termsSpans() = map(markdown.spans(l10n(termsKey(), "{merchant}"), [:]), run => [
     "text": replace(run.text, "{merchant}", form.merchant ?? ""),
     "weight": run.weight == nil ? nil : "medium",
@@ -223,17 +214,9 @@ on close() {
     }
 }
 
-component PriceLine(label, price, top = 7, bottom = 7, weight = "regular", color = "secondary") {
-    HStack(spacing: 10, alignment: .top) {
-        Label(text: label, role: weight == "medium" ? "textMedium" : "text", tone: color == "text" ? "primary" : "secondary").lineLimit(1)
-        Spacer()
-        Label(text: price, role: weight == "medium" ? "textMedium" : "text", tone: color == "text" ? "primary" : "secondary").frame(maxWidth: 108)
-    }.padding(h: 16, top: top, bottom: bottom).fillWidth()
-}
-
 component TipLine(top) {
     ZStack(alignment: .topTrailing) {
-        PriceLine(label: l10n("Payments.TipLabel"), price: tipText == "" ? money(0) : "", top: top)
+        PaymentPriceLine(label: l10n("Payments.TipLabel"), value: tipText == "" ? money(0) : "", top: top)
         TipAmountInput(text: $tipText)
             .frame(width: 108, height: 16).margin(top: top, trailing: 7).disabled(phase != "").id("tip")
             .onChange { emit("editTip", tipText) }.onTap { emit("primary") }
@@ -251,16 +234,10 @@ component DetailsRow(id, title, value) {
 
 Screen {
     SectionGap().frame(height: 10)
-    Card(trailing: 0) {
-        HStack(spacing: 14, alignment: .top) {
-            if photo != nil {
-                let scale = min(108 / max(1, photo.width), 108 / max(1, photo.height))
-                InvoicePhoto(image: photo.image, width: floor(photo.width * scale), height: floor(photo.height * scale))
-            }
-            RichLabel(spans: previewSpans()).accessibility(role: "").selectable().onLink { navigate.link(url) }
-                .padding(trailing: photo == nil ? 0 : 14)
-            Spacer()
-        }.padding(h: rowInset, v: 12).fillWidth()
+    InvoicePreviewCard(photo: photo, side: 108) {
+        RichLabel(spans: invoicePreviewSpans(invoiceTitle, invoiceDescription, form.merchant)).accessibility(role: "").selectable().onLink { navigate.link(url) }
+            .padding(trailing: photo == nil ? 0 : 14)
+        Spacer()
     }
     SectionGap()
     if form.status == "loading" {
@@ -274,7 +251,7 @@ Screen {
         if priceCount > 0 {
             Card(trailing: 0) {
                 for line, index in lines key index {
-                    PriceLine(label: line.label, price: money(line.amount), top: index == 0 && priceCount > 1 ? 14 : 7)
+                    PaymentPriceLine(label: line.label, value: money(line.amount), top: index == 0 && priceCount > 1 ? 14 : 7)
                 }
                 if form.tip != nil {
                     TipLine(top: 7)
@@ -293,22 +270,16 @@ Screen {
                         }
                     }.padding(h: rowInset, bottom: count(rows) > 1 ? 12 : 0)
                 }
-                PriceLine(label: l10n("Checkout.TotalAmount"), price: money(total()), bottom: 14, weight: "medium", color: "text")
+                PaymentPriceLine(label: l10n("Checkout.TotalAmount"), value: money(total()), bottom: 14, total: true)
             }
             SectionGap()
         }
-        let details = [
-            ["id": "method", "title": "Checkout.PaymentMethod", "visible": true, "value": form.method.title ?? ""],
-            ["id": "address", "title": "Checkout.ShippingAddress", "visible": form.requestedFields.address, "value": fieldValue("address")],
-            ["id": "shipping", "title": "Checkout.ShippingMethod", "visible": form.shippingOptionIds != nil, "value": form.shipping.title ?? ""],
-            ["id": "name", "title": "Checkout.Name", "visible": form.requestedFields.name, "value": fieldValue("name")],
-            ["id": "email", "title": "Checkout.Email", "visible": form.requestedFields.email, "value": fieldValue("email")],
-            ["id": "phone", "title": "Checkout.Phone", "visible": form.requestedFields.phone, "value": fieldValue("phone")]
-        ]
+        let details = paymentDetails(form.requestedFields, form.info, form.method.title, form.shippingOptionIds != nil, form.shipping.title,
+            ["method": "method", "address": "address", "shipping": "shipping", "name": "name", "email": "email", "phone": "phone"])
         Card {
-            for detail, index in filter(details, "visible") key detail.id {
+            for detail, index in details key detail.id {
                 if index > 0 { RowSeparator() }
-                DetailsRow(id: detail.id, title: l10n(detail.title), value: detail.value)
+                DetailsRow(id: detail.id, title: detail.title, value: detail.value)
             }
         }
         if form.terms != nil {
