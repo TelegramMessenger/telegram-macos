@@ -4,6 +4,9 @@ import PlatformServices
 public extension PlatformColor {
     init(_ color: NSColor) { self.init((color.usingColorSpace(.sRGB) ?? color).cgColor) }
     var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear }
+    var deviceRGB: PlatformColor? {
+        nsColor.usingColorSpace(.deviceRGB).map { PlatformColor(space: .deviceRGB, components: [$0.redComponent, $0.greenComponent, $0.blueComponent, $0.alphaComponent]) }
+    }
 }
 
 public extension PlatformAppearance {

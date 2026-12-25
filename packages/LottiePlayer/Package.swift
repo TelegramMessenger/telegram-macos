@@ -8,6 +8,7 @@ let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../Pl
 let native: [Target.Dependency] = [
     .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
     .product(name: "MacVideoPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
+    .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
 ]
 #else
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
@@ -27,6 +28,7 @@ let package = Package(
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramXPC", path: "../TelegramXPC"),
     ] + platform,
     targets: [
         .target(name: "LottieFrameStorage"),
@@ -41,6 +43,7 @@ let package = Package(
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
+                .product(name: "LottieRenderXPC", package: "TelegramXPC"),
             ] + native,
             path: "Sources/LottiePlayer"),
         .testTarget(
@@ -58,22 +61,3 @@ let package = Package(
             path: "Tests/LottiePlayerTests"),
     ])
 )
-
-#if !os(macOS)
-if !portableOnly {
-    package.dependencies += [
-        .package(name: "Strings", path: "../Strings"),
-        .package(name: "TelegramXPC", path: "../TelegramXPC"),
-    ]
-    package.products.append(.library(name: "LottieRemoteHooks", targets: ["LottieRemoteHooks"]))
-    package.targets.append(.target(
-        name: "LottieRemoteHooks",
-        dependencies: [
-            "LottiePlayer",
-            .product(name: "Colors", package: "Strings"),
-            .product(name: "LottieRenderXPC", package: "TelegramXPC"),
-            .product(name: "PlatformServices", package: "PlatformServices"),
-        ],
-        path: "Sources/LottieRemoteHooks"))
-}
-#endif

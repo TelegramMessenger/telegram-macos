@@ -207,7 +207,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
         makeLottieRenderer = { data, color, fitzModifier in
-            return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
+            return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
         }
         menuIconFrames.prepare(color: theme.colors.text, scale: Int(System.backingScale))
         DispatchQueue.global(qos: .utility).async {

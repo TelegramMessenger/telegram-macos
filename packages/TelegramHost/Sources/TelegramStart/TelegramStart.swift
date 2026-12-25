@@ -7,7 +7,7 @@ import Localization
 import LoomCore
 import LoomSignalBridge
 import LoomUI
-import LottieRemoteHooks
+import LottiePlayer
 import PlatformServices
 import Postbox
 import SettingsUI

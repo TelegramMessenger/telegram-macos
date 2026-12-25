@@ -7,7 +7,6 @@ import LoomCore
 import LoomNavigation
 import LoomUI
 import LottiePlayer
-import LottieRemoteHooks
 import PlatformServices
 import TelegramStart
 import XCTest
