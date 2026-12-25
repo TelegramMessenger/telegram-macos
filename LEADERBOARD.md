@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
 | 22 | [@scarexx](https://github.com/scarexx) | 1555 | Legend | 57 | 18 | 154 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 24 | [@korolevpavel](https://github.com/korolevpavel) | 1516 | Legend | 69 | 4 | 106 |
+| 24 | [@korolevpavel](https://github.com/korolevpavel) | 1526 | Legend | 70 | 4 | 106 |
 | 25 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 26 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 27 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
