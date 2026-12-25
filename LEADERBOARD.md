@@ -91,7 +91,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 53 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 54 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
-| 55 | [@korolevpavel](https://github.com/korolevpavel) | 563 | Core | 32 | 0 | 6 |
+| 55 | [@korolevpavel](https://github.com/korolevpavel) | 569 | Core | 33 | 0 | 6 |
 | 56 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 57 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
