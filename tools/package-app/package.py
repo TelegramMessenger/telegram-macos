@@ -34,6 +34,32 @@ SYSTEM_LIBRARIES = ("ld-linux", "libc.", "libm.", "libdl.", "libpthread.", "libr
 INFORMATION = ("Telegram-Mac/Info.plist", "Telegram-Mac/{}.xcconfig", "Telegram.xcodeproj/project.pbxproj")
 PT_LOAD, PT_DYNAMIC, DT_STRTAB, DT_RPATH, DT_RUNPATH = 1, 2, 5, 15, 29
 BESIDE, AMONG = "$ORIGIN:$ORIGIN/lib", "$ORIGIN"
+ICONS = "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_{}.png"
+RESOURCE = """1 ICON "Telegram.ico"
+1 VERSIONINFO
+FILEVERSION {numbers}
+PRODUCTVERSION {numbers}
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Telegram"
+            VALUE "FileDescription", "Telegram"
+            VALUE "FileVersion", "{version} ({build})"
+            VALUE "OriginalFilename", "Telegram.exe"
+            VALUE "ProductName", "Telegram"
+            VALUE "ProductVersion", "{version}"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+"""
 LAUNCHER = """#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 for folder in /lib /usr/lib /lib64 /usr/lib64 /lib/*-linux-gnu /usr/lib/*-linux-gnu; do
@@ -134,14 +160,18 @@ def check_package(output, programs):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
+def copy_file(source, output):
+    if source.is_dir():
+        shutil.copytree(source, output / source.name, ignore=shutil.ignore_patterns("*.xib"), dirs_exist_ok=True)
+    else:
+        shutil.copy2(source, output / source.name)
+
+
 def copy_links(products, build, output):
     for link in sorted(products.iterdir()):
         if not link.is_symlink() or link.resolve().is_relative_to(build.resolve()):
             continue
-        if link.is_dir():
-            shutil.copytree(link, output / link.name, ignore=shutil.ignore_patterns("*.xib"), dirs_exist_ok=True)
-        else:
-            shutil.copy2(link, output / link.name)
+        copy_file(link, output)
 
 
 def named_files(tree, pattern):
@@ -251,10 +281,13 @@ def only(values, name, source):
     return found[0]
 
 
-def app_information(tree, build="Release"):
+def app_folder(tree):
     root = next((folder for folder in (tree, *tree.parents) if (folder / INFORMATION[0]).is_file()), None)
-    if root is None:
-        sys.exit(f"the app's version is read from {INFORMATION[0]}, which is in no folder at or above {tree}")
+    return root or sys.exit(f"the app's version is read from {INFORMATION[0]}, which is in no folder at or above {tree}")
+
+
+def app_information(tree, build="Release"):
+    root = app_folder(tree)
     plist, configuration, project = (root / name.format(build) for name in INFORMATION)
     for path in (configuration, project):
         if not path.is_file():
@@ -272,6 +305,26 @@ def app_information(tree, build="Release"):
         "CFBundleVersion": only([] if number is None else [str(number)], "CFBundleVersion", plist),
         "SOURCE": only(re.findall(r"^SOURCE[ \t]*=[ \t]*([^\s/]*)", configuration.read_text("utf-8"), re.M), "SOURCE", configuration),
     }
+
+
+def icon(pictures):
+    entries, data = b"", b""
+    for picture in pictures:
+        width, height = struct.unpack_from(">II", picture, 16)
+        entries += struct.pack("<BBBBHHII", width % 256, height % 256, 0, 0, 1, 32, len(picture), 6 + 16 * len(pictures) + len(data))
+        data += picture
+    return struct.pack("<HHH", 0, 1, len(pictures)) + entries + data
+
+
+def windows_resource(tree, folder, information):
+    root = app_folder(tree)
+    folder.mkdir(parents=True, exist_ok=True)
+    version = information["CFBundleShortVersionString"]
+    script = RESOURCE.format(numbers=",".join(map(str, (numbers(version) + [0, 0, 0])[:3] + [0])), version=version, build=information["CFBundleVersion"])
+    (folder / "Telegram.ico").write_bytes(icon([(root / ICONS.format(size)).read_bytes() for size in (16, 32, 64, 128, 256)]))
+    (folder / "Telegram.rc").write_text(script, "ascii")
+    run("llvm-rc", "/fo", "Telegram.res", "Telegram.rc", cwd=folder)
+    return folder / "Telegram.res"
 
 
 def numbers(version):
@@ -456,8 +509,7 @@ class App:
         self.data = description.get("data", [])
         self.desktop = description.get("desktop")
         self.programs = [PROGRAM(name) for name in description["programs"]]
-        self.prebuilt = []
-        self.helpers = []
+        self.prebuilt, self.files, self.helpers = [], [], []
         if self.script:
             self.engine = tree / description["engine"]
             self.resources = self.window = None
@@ -483,6 +535,10 @@ class App:
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
         run(sys.executable, "-B", self.engine, engine)
         run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine)
+        if SYSTEM == "Windows":
+            script = load(self.script)
+            self.files = script.files(engine)
+            return script.products(configuration, **script.variables(engine)), None
         return self.tree / ".build" / configuration, None
 
     def build(self, configuration="release"):
@@ -533,6 +589,8 @@ class App:
         if self.script:
             self.copy_helper_files(output)
             copy_links(products, self.tree / ".build", output)
+        for file in self.files:
+            copy_file(file, output)
         for pattern in self.data:
             copy_data(self.tree, pattern, output)
         if self.desktop and SYSTEM == "Linux":
@@ -550,15 +608,15 @@ def main():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint}")
     app = App(options.tree.resolve())
-    if app.script and SYSTEM != "Linux":
-        sys.exit(f"{app.script.name} builds no package for {SYSTEM} yet: only Linux is packed this way")
+    if app.script and SYSTEM == "Darwin":
+        sys.exit(f"{app.script.name} builds packages for Linux and Windows only")
     if not app.script:
         check_assembler(app.assembled)
     check_paths(app.tree, tempfile.gettempdir())
     information = app_information(app.tree, options.configuration.capitalize())
     if SYSTEM == "Windows":
         architecture, swift_folders = swift_target()
-        for folder in (*app.crates.values(), app.window["crate"]):
+        for folder in () if app.script else (*app.crates.values(), app.window["crate"]):
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.resolve()

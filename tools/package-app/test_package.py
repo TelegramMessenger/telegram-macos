@@ -213,10 +213,8 @@ class TelegramPackageTests(unittest.TestCase):
         ffmpeg = build.FFMPEG.resolve()
         for codec in package.load(build.CALLS).FFMPEG:
             self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
-        later = [ffmpeg]
-        for submodule in ("packages/Loom", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie"):
-            if not (REPOSITORY / submodule / "LICENSE").is_file():
-                later.append(REPOSITORY / submodule)
+        submodules = ("packages/Loom", "submodules/telegram-ios", "submodules/telegram-ios/third-party/td/td", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie")
+        later = [ffmpeg, build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
         for source in (app.script, app.engine, *here, HOST / app.desktop["entry"], HOST / app.desktop["icon"]):
             self.assertTrue(source.is_file(), source)
@@ -241,11 +239,54 @@ class TelegramPackageTests(unittest.TestCase):
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
-        with patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):
+        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):
             products = app.build("release")[0]
         engine = (HOST / ".build/engine").resolve()
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
+
+
+class WindowsPackageTests(unittest.TestCase):
+    def test_the_program_its_helpers_and_the_files_of_the_script_are_collected(self):
+        with tempfile.TemporaryDirectory(prefix="Telegram package ") as scratch:
+            root = Path(scratch).resolve()
+            for name in ("app/LICENSE", "engine/engine.dll", "app/data/en.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/de.lproj/Localizable.strings",
+                         "products/Telegram.exe", "products/Helper.exe", "products/loom-screens.exe", "products/Some_Some.resources/screen.loomb"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(b"x")
+            description = {"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "data": ["data/*.lproj/Localizable.strings"],
+                           "licenses": {"LICENSE.txt": "LICENSE"}, "desktop": {"entry": "telegram.desktop", "icon": "logo.png"}, "smoke": []}
+            (root / "app/package.json").write_text(json.dumps(description))
+            (root / "app/build.py").write_text("""from pathlib import Path
+HELPERS = {"Helpers": ["Helper"]}
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def variables(engine):
+    return {"TELEGRAM_ENGINE": str(engine)}
+
+
+def products(configuration, **variables):
+    return ROOT / "products"
+
+
+def files(engine):
+    return [engine / "engine.dll", ROOT / "app/data/en.lproj", ROOT / "app/data/duck.tgs"]
+
+
+def build_helpers(output, jobs):
+    (output / "Fonts_Fonts.resources").mkdir()
+    (output / "Fonts_Fonts.resources/math.otf").write_bytes(b"x")
+""")
+            output = root / "output"
+            output.mkdir()
+            with patch.object(package, "SYSTEM", "Windows"), patch.object(package, "PROGRAM", "{}.exe".format), patch.object(package, "run"), \
+                    patch.dict(os.environ, {"TELEGRAM_ENGINE": str(root / "engine")}):
+                app = package.App(root / "app")
+                app.collect(output, *app.build("release"))
+            self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
+                             {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
+                              "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf"})
 
 
 @unittest.skipIf(os.name == "nt", "links and shell scripts of a Linux package")
@@ -444,6 +485,29 @@ class InformationTests(unittest.TestCase):
             self.assertRegex(information["CFBundleShortVersionString"], r"^\d+(\.\d+)+$")
             self.assertRegex(information["CFBundleVersion"], r"^\d+$")
             self.assertEqual(information["SOURCE"], source)
+
+
+class ResourceTests(unittest.TestCase):
+    def test_the_icon_lists_every_picture_where_it_lies(self):
+        pictures = [png(size, size, 6, b"") for size in (16, 256)]
+        data = package.icon(pictures)
+        self.assertEqual(struct.unpack_from("<HHH", data), (0, 1, 2))
+        for index, (picture, side) in enumerate(zip(pictures, (16, 0))):
+            width, height, _, _, planes, bits, size, start = struct.unpack_from("<BBBBHHII", data, 6 + 16 * index)
+            self.assertEqual((width, height, planes, bits), (side, side, 1, 32))
+            self.assertEqual(data[start:start + size], picture)
+
+    def test_the_program_gets_the_version_and_the_icon_of_the_app(self):
+        app = Path(__file__).resolve().parents[2] / "packages/TelegramHost"
+        information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875"}
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+            folder = Path(scratch, "resource")
+            self.assertEqual(package.windows_resource(app, folder, information), folder / "Telegram.res")
+            script = (folder / "Telegram.rc").read_text("ascii")
+            self.assertEqual(struct.unpack_from("<HHH", (folder / "Telegram.ico").read_bytes()), (0, 1, 5))
+        self.assertEqual(run.call_args.args[0], "llvm-rc")
+        self.assertIn("FILEVERSION 13,5,0,0\n", script)
+        self.assertIn('VALUE "FileVersion", "13.5 (283875)"', script)
 
 
 class ToolTests(unittest.TestCase):
