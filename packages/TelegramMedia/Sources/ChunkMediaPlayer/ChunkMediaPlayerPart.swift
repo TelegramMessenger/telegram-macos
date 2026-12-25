@@ -5,7 +5,6 @@ import TelegramCore
 public final class ChunkMediaPlayerPart {
     public enum Id: Hashable {
         case tempFile(path: String)
-        case directStream
     }
 
     public final class TempFile {

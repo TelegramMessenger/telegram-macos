@@ -11,7 +11,7 @@ extension TelegramSkins {
     }
 
     static var officialIDs: [String] {
-        let bundled = (officialBundle.urls(forResourcesWithExtension: "tgskin", subdirectory: "OfficialSkins") ?? []).map { $0.deletingPathExtension().lastPathComponent }
+        let bundled = officialBundle.paths(forResourcesOfType: "tgskin", inDirectory: "OfficialSkins").map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
         return Array(Set(bundled + (downloadedIDs?() ?? []))).sorted()
     }
 

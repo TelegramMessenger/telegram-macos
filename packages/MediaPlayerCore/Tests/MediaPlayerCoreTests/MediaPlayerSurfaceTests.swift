@@ -559,4 +559,31 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let valid = MediaDecodeAudioFrame(data: Data([1, 2, 3, 4]), sampleCount: 1, sampleRate: 44100, channels: 2, pts: .zero, duration: MediaTime(value: 1, timescale: 44100))
         XCTAssertNotNil(isolatedMediaAudioTrackFrame(valid, reset: false))
     }
+
+    func testDecodedAudioSharesOnlyTheFormatAcrossPackets() throws {
+        func packet(_ count: Int, start: Int64, rate: Int = 44100, channels: Int = 2) -> MediaTrackFrame? {
+            let data = Data(repeating: start == 0 ? 0 : 1, count: count * channels * 2)
+            return isolatedMediaAudioTrackFrame(.init(data: data, sampleCount: count, sampleRate: rate, channels: channels, pts: .init(value: start, timescale: Int32(rate)), duration: .init(value: Int64(count), timescale: Int32(rate))), reset: start == 0)
+        }
+
+        let first = try XCTUnwrap(packet(441, start: 0))
+        let second = try XCTUnwrap(packet(1024, start: 441))
+        let firstSample = first.sampleBuffer as! CMSampleBuffer
+        let secondSample = second.sampleBuffer as! CMSampleBuffer
+        XCTAssertTrue(first.resetDecoder)
+        XCTAssertFalse(second.resetDecoder)
+        XCTAssertEqual(CMSampleBufferGetDuration(firstSample), CMSampleBufferGetPresentationTimeStamp(secondSample))
+        XCTAssertEqual(CMSampleBufferGetDuration(secondSample), CMTime(value: 1024, timescale: 44100))
+        XCTAssertEqual(CMSampleBufferGetNumSamples(firstSample), 441)
+        XCTAssertEqual(CMSampleBufferGetNumSamples(secondSample), 1024)
+        let firstData = try XCTUnwrap(CMSampleBufferGetDataBuffer(firstSample))
+        let secondData = try XCTUnwrap(CMSampleBufferGetDataBuffer(secondSample))
+        XCTAssertFalse(firstData === secondData)
+        XCTAssertEqual(CMBlockBufferGetDataLength(firstData), 441 * 4)
+        XCTAssertEqual(CMBlockBufferGetDataLength(secondData), 1024 * 4)
+        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(firstSample))
+        XCTAssertTrue(format === CMSampleBufferGetFormatDescription(secondSample))
+        XCTAssertNil(packet(441, start: 0, rate: 48000))
+        XCTAssertNil(packet(441, start: 0, channels: 1))
+    }
 }

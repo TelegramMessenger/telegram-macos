@@ -143,7 +143,7 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
     )
 }
 
-public final class SettingsRootData<Context: AccountContextProtocol> {
+public final class SettingsRootData<Context: AccountContextProtocol>: AccountPrivacyStore {
     var catalog: [SettingsSearchableItem<Context>] = []
     private let context: Context
     private let settings: Promise<(AccountPrivacySettings?, (ProxySettings, ConnectionStatus), Bool)> = Promise()
@@ -185,7 +185,7 @@ public final class SettingsRootData<Context: AccountContextProtocol> {
         syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
     }
 
-    private func updatePrivacySettings(_ mutate: @escaping (inout AccountPrivacySettings) -> Void) {
+    public func updatePrivacySettings(_ mutate: @escaping (inout AccountPrivacySettings) -> Void) {
         _ = (settings.get() |> deliverOnMainQueue |> take(1)).startStandalone(next: { [weak self] privacy, proxy, value in
             var privacy = privacy
             if var current = privacy {
@@ -196,17 +196,6 @@ public final class SettingsRootData<Context: AccountContextProtocol> {
                 self?.settings.set(.single((privacy, proxy, value)))
             }
         })
-    }
-
-    public func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {
-        updatePrivacySettings {
-            $0.noPaidMessages = noPaidMessages
-            $0.globalSettings = globalSettings
-        }
-    }
-
-    public func updatePrivacy(_ updated: SelectivePrivacySettings, kind: SelectivePrivacySettingsKind) {
-        updatePrivacySettings { $0[keyPath: kind.path] = updated }
     }
 
     var source: Signal<SettingsRootSource, NoError> {

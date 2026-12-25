@@ -38,16 +38,11 @@ enum L {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
-    enum context {
-        static var alertCopied: String { Localization.translate(key: "Context.Alert.Copied", hash: 0x62453beeeb0a5baf) }
-    }
-
     enum gallery {
         static var contactPhotoByYou: String { Localization.translate(key: "Gallery.Contact.PhotoByYou", hash: 0x8092976330532c45) }
         static var contextAlertDownloaded: String { Localization.translate(key: "Gallery.Context.Alert.Downloaded", hash: 0x00caf6f94ac61382) }
         static var contextAlertDownloading: String { Localization.translate(key: "Gallery.Context.Alert.Downloading", hash: 0x8a48ddcb1faa4a16) }
         static var publicPhoto: String { Localization.translate(key: "Gallery.PublicPhoto", hash: 0x9c7efc5cbb7f6bdc) }
-        static var subjectNotFound: String { Localization.translate(key: "Gallery.Subject.NotFound", hash: 0xa2209c520a0a6c9a) }
     }
 
     enum lockdown {

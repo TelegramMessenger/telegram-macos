@@ -69,10 +69,6 @@ func installChatUIHooks() {
     hooks.pushPeerInfo = { source, context, peerId, threadInfo, stories, mediaMode, albumId, origin in
         PeerInfoSession.push(navigation: source?.navigationController ?? context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, threadInfo: threadInfo, stories: stories, mediaMode: mediaMode, albumId: albumId, analyticsContext: origin)
     }
-    hooks.showInlineAudioPlayer = { controller, context, attachVisible in
-        let context = context.concrete
-        context.sharedContext.showInlinePlayer(InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible))
-    }
     hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context.concrete, attachVisible: attachVisible).show(in: navigation) }
     hooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
         let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
@@ -473,30 +469,15 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
             if let id = value.asString.flatMap(Int64.init) { PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: PeerId(id)) }
         })
     }
-    hooks.showLocationPicker = { LoomScreens.present(LoomScreens.modal("location.picker", context: $0.locationContext, native: ["interaction": $0, "analyticsContext": $0.captureAnalyticsContext()]), for: $0.interactionContext.window, morphRegion: $1) }
-    hooks.showLocationSelector = { LoomScreens.present("location.picker", context: $0.locationContext, state: ["destination": "select"], native: ["interaction": $0, "analyticsContext": $2, "select": $1], window: $0.interactionContext.window) }
+    hooks.showLocationPicker = { LoomScreens.present(LoomScreens.modal("location.picker", context: $0.interactionContext, native: ["interaction": $0, "analyticsContext": $0.captureAnalyticsContext()]), for: $0.interactionContext.window, morphRegion: $1) }
+    hooks.showLocationSelector = { LoomScreens.present("location.picker", context: $0.interactionContext, state: ["destination": "select"], native: ["interaction": $0, "analyticsContext": $2, "select": $1], window: $0.interactionContext.window) }
     hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: browserTabData($1)) }
     hooks.openBrowserTabWithContext = { BrowserStateContext.get($0).open(tab: browserTabData($1), analyticsContext: $2) }
     hooks.installAttachMenuBot = { installAttachMenuBot(context: $0, peer: $1, analyticsContext: $2, completion: $3) }
     hooks.openJoinChatBotWebView = { openJoinChatBotWebView(context: $0, botId: $1, url: $2, queryId: $3, joinedPeerId: $4, analyticsContext: $5) }
     hooks.setPeerPhoto = setPeerPhotoFromPanel
     hooks.editImage = editImage
-    #if DEBUG
-    hooks.showFirstGramsModal = { showFirstGramsModal(context: $0, window: $0.window) }
-    #endif
     return hooks
-}
-
-extension ChatInteraction: @retroactive LocationChatInteraction {
-    public var locationContext: (any AccountContextProtocol) {
-        return self.interactionContext
-    }
-    public var locationPeerId: PeerId {
-        return self.peerId
-    }
-    public func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?) {
-        self.sendLocation(coordinate, venue)
-    }
 }
 
 extension ChatInteraction: @retroactive NewPollChatInteraction {

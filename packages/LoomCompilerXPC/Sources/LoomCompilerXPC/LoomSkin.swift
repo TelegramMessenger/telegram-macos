@@ -292,12 +292,10 @@ public struct LoomSkinPackage: Codable {
         return result
     }
 
-    #if os(macOS)
     public func iconSet() -> LoomIconSet? {
         guard let icons, !icons.isEmpty else { return nil }
         return try? LoomIconSet(bytes: [UInt8](icons))
     }
-    #endif
 
     public static let ranges = [
         "windowControlsInset": 64...128, "windowControlsX": 0...36, "windowControlsY": 0...18,

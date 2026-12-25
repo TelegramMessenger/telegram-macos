@@ -73,7 +73,7 @@ enum PictureSample {
         } }
         var file = Array("8BPS".utf8) + big(1, 2) + [UInt8](repeating: 0, count: 6) + big(4, 2) + big(height) + big(width) + big(8, 2) + big(3, 2) + big(0)
         file += big(resources.count) + resources + big(layers.count) + layers + big(1, 2)
-        return Data(file + rows.flatMap { big($0.count, 2) } + rows.joined())
+        return Data(file + rows.flatMap { big($0.count, 2) } + Array(rows.joined()))
     }
 
     static func faxWithoutProgress(compression: Int) -> Data {

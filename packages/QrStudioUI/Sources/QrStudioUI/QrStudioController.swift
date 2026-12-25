@@ -14,33 +14,12 @@ import Foundation
 import PlatformServices; import Colors; import FoundationUtils
 import ThemeSettings
 import LoomTelegramAPI
+import TelegramEngineBackend
+import UniqueGiftBackground
+import FeatureNavigation
 
 public extension AppAction where Input == (String, String, PlatformWindow), Output == Void {
     static var qrStudioShareImage: Self { .init("qrStudio.shareImage") }
-}
-
-public extension AppAction where Input == TelegramMediaFile, Output == LoomPixelImage? {
-    static var qrStudioCachedPatternGlyph: Self { .init("qrStudio.cachedPatternGlyph") }
-}
-
-public extension AppAction where Input == TelegramMediaFile, Output == Signal<LoomPixelImage, NoError> {
-    static var qrStudioLoadPatternGlyph: Self { .init("qrStudio.loadPatternGlyph") }
-}
-
-public extension AppAction where Input == Void, Output == (images: LoomImageSource, backdrop: (StarGift.UniqueGift, CGFloat) -> String?) {
-    static var qrStudioGiftImages: Self { .init("qrStudio.giftImages") }
-}
-
-public extension AppAction where Input == Wallpaper, Output == Signal<Wallpaper, NoError> {
-    static var qrStudioMoveWallpaperToCache: Self { .init("qrStudio.moveWallpaperToCache") }
-}
-
-public extension AppAction where Input == PeerId, Output == Signal<(EnginePeer, Bool, Bool)?, NoError> {
-    static var shareTarget: Self { .init("share.target") }
-}
-
-public extension AppAction where Input == TelegramMediaFile, Output == Signal<String?, NoError> {
-    static var stickerResourcePath: Self { .init("media.stickerResourcePath") }
 }
 
 public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext? = nil) {
@@ -48,8 +27,7 @@ public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, mo
     guard !QrCard.isPresented(in: window) else { return }
     let restricted = (analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
     let presentation = restricted.beginPresentation()
-    guard let target = AppActions.perform(.shareTarget, context, peerId) else { return }
-    _ = (target |> deliverOnMainQueue).start(next: { target in
+    _ = (LoomShareArtwork.target(context.engine, peerId, context.privacy) |> deliverOnMainQueue).start(next: { target in
         defer { withExtendedLifetime(presentation) {} }
         guard let (peer, temporary, editable) = target, !QrCard.isPresented(in: window),
               let controller = LoomScreens.modal("qr.studio", context: context, state: ["contactOnly": .bool(temporary)], native: ["card": QrCard.Session(context: context, peer: peer, temporary: temporary, editable: editable, analyticsContext: restricted), "analyticsContext": restricted]) else { return }
@@ -704,7 +682,7 @@ public enum QrCard {
         private func publish(animated: Bool) {
 
             let size = self.modalSize
-            let transition: ContainedViewLayoutTransition = (animated && self.isRevealed) ? .animated(duration: 0.45, curve: .easeInEaseOut) : .immediate
+            let animates = animated && self.isRevealed
             let backdrop = self.look.backdrop
             let ink = self.look.ink
             var resolvedLink = self.link
@@ -721,11 +699,11 @@ public enum QrCard {
             let fillColors: [QrStudioColor]? = if case let .theme(themeItem) = backdrop, !themeItem.colors.isEmpty { themeItem.colors } else { nil }
             let cardSize = QrStudioCardMetrics.cardSize(showsUsername: username != nil)
             let bounceToken = backdrop.signature + resolvedLink
-            if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, transition.isAnimated {
+            if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, animates {
                 self.cardBounce += 1
             }
             self.lastBounceToken = bounceToken
-            self.codeView.apply(link: resolvedLink, ink: ink, fillColors: fillColors, cardSize: cardSize, transition: transition)
+            self.codeView.apply(link: resolvedLink, ink: ink, fillColors: fillColors, cardSize: cardSize, animates: animates)
             let usernameLabel = username.map { QrStudioUsernameLabel.make(username: $0, cardSize: cardSize) }
             self.cardState = QrStudioCardState(size: cardSize, ink: ink, fillColors: fillColors, username: usernameLabel)
             let usernameText = self.registerUsername(label: usernameLabel, ink: ink)
@@ -758,7 +736,7 @@ public enum QrCard {
                 "glassBase": .list([.double(Double(glassBase.r)), .double(Double(glassBase.g)), .double(Double(glassBase.b))]),
                 "panelIsDark": .bool(self.panelIsDark),
                 "cardBounce": .int(self.cardBounce),
-                "cardAnimates": .bool(transition.isAnimated),
+                "cardAnimates": .bool(animates),
                 "scale": .double(Double(self.pillEffects.scale)),
                 "usernameSpans": usernameText.spans,
                 "usernameX": .double(Double(usernameText.origin.x)),
@@ -791,14 +769,14 @@ public enum QrCard {
     private final class QrStudioImageSource: LoomImageSource {
         private weak var session: Session?
         private var cache: [String: LoomPixelImage] = [:]
-        private lazy var giftImages = session.flatMap { AppActions.perform(.qrStudioGiftImages, $0.context) }
+        private lazy var giftImages = session.map { UniqueGiftLoomImages(context: $0.context) }
 
         init(session: Session) { self.session = session }
         func handles(_ name: String) -> Bool { name.hasPrefix("qrStudio:") }
 
         func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (_ image: LoomPixelImage?, _ animated: Bool) -> Void) -> LoomImageRequest? {
-            if let gift = session?.gift(for: name, prefix: "qrStudio:giftBg:"), let giftImages, let backdrop = giftImages.backdrop(gift.gift, size.height) {
-                return giftImages.images.loadImage(backdrop, size: size, scale: scale, update: update)
+            if let gift = session?.gift(for: name, prefix: "qrStudio:giftBg:"), let giftImages, let backdrop = UniqueGiftBackgroundContent(gift: gift.gift) {
+                return giftImages.loadImage(giftImages.backdrop(backdrop, giftCenterY: size.height * 0.5, cornerRadius: 16), size: size, scale: scale, update: update)
             }
             let cacheKey = "\(name)@\(Int((scale * 10).rounded()))"
             if let cached = self.cache[cacheKey] {

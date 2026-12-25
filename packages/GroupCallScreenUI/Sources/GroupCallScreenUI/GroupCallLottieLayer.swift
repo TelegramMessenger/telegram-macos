@@ -18,7 +18,9 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
 
     init() {
         layer.contentsGravity = .resize
+#if canImport(AppKit)
         layer.actions = ["contents": NSNull(), "contentsScale": NSNull()]
+#endif
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {

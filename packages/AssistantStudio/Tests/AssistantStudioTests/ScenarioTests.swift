@@ -66,6 +66,7 @@ final class ScenarioTests: StudioTestCase {
     }
 
     func testMentionsPanelPreviewAndRuntimePermissionGrant() throws {
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let id = "assistant.work-mentions"
         let files = ["documents/main.loom": Sources.mentions, "tests/main.test.loom": Sources.mentionsTest, "tests/main.mock.json": Sources.mentionsMock,
                      "plugin.json": Sources.manifest(id, "Work mentions", permissions: [("chats.read", "Find groups."), ("messages.read", "Find mentions."), ("profile.read", "Know username.")],
@@ -105,6 +106,7 @@ final class ScenarioTests: StudioTestCase {
     }
 
     func testMessageMenuStarsWidgetAndSlashCommand() throws {
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let host = "api.mymemory.translated.net"
         let translateFiles = ["documents/main.loom": Sources.translate, "tests/main.test.loom": Sources.translateTest, "tests/main.mock.json": Sources.translateMock,
                               "plugin.json": Sources.manifest("assistant.translate", "Translate", permissions: [("messages.read", "Read message."), ("network", "Send text.")],
@@ -143,6 +145,7 @@ final class ScenarioTests: StudioTestCase {
     }
 
     func testS05SettingsPageForWorkHours() throws {
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let id = "assistant.work-hours"
         agent.run("work hours", Script([call("addon_new", ["kind": "settings_page", "name": "Work hours", "id": id]),
                                         call("addon_check", ["id": id]), call("addon_test", ["id": id]),
@@ -225,6 +228,7 @@ final class ScenarioTests: StudioTestCase {
     }
 
     func testS20LocalizedMultiFileRussianRequest() throws {
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let id = "assistant.unread-ru"
         let helper = "component ChatRow(title, unread) { HStack { Text(title); Text(\"\\(unread)\") } }"
         let main = "import telegram\nimport helpers from \"./helpers.loom\"\nstate context = [:]\nstate chats = nil from telegram.chats.list(folder: \"root\", count: 30)\nstate rows = []\non change(name) { if name == \"chats\" { rows = filter(chats.items ?? [], c => c.unreadCount > 0) } }\nVStack { Text(l10n(\"Title\")).id(\"title\"); for row in rows key row.id { helpers.ChatRow(title: row.title ?? \"Chat\", unread: row.unreadCount).id(\"row:\\(row.id)\") } }.fillWidth().fillHeight()"
@@ -245,6 +249,7 @@ final class ScenarioTests: StudioTestCase {
     }
 
     func testS21SmallAppWithPieChartSettingsAndLiveEvents() throws {
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let id = "assistant.inbox-balance"
         let manifest = Sources.manifest(id, "Inbox balance", permissions: [("chats.read", "Count chats."), ("store", "Save goal.")],
                                         extensions: [["point": "floatingPanel", "id": "panel", "document": "main", "title": "Inbox balance"], ["point": "settings", "id": "settings", "document": "settings", "title": "Inbox goal"]],

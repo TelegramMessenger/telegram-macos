@@ -22,12 +22,6 @@ public enum BrowserLinkKind {
     case other
 }
 
-public enum BrowserLoginWidgetResult {
-    case accepted(url: String?)
-    case cancelled
-    case failed
-}
-
 public enum BrowserPreparedShareResult: String, Equatable {
     case accepted
     case partiallyAccepted
@@ -53,20 +47,8 @@ public extension AppAction where Input == String, Output == Signal<TelegramMedia
     static var browserResolveInstantView: Self { .init("browser.resolveInstantView") }
 }
 
-public extension AppAction where Input == (String, [String]?, PeerId?, () -> Void), Output == Void {
-    static var browserShareInlineQuery: Self { .init("browser.shareInlineQuery") }
-}
-
-public extension AppAction where Input == (PlatformWindow, ([PeerId]) -> Void), Output == Void {
-    static var browserShareViaCallback: Self { .init("browser.shareViaCallback") }
-}
-
 public extension AppAction where Input == (TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Output == Void {
     static var browserOpenInvoice: Self { .init("browser.openInvoice") }
-}
-
-public extension AppAction where Input == (String, Peer, MessageActionUrlAuthResult.ClientData?, MessageActionUrlAuthResult.Flags, [String]?, EnginePeer.Id?, String, String?, (BrowserLoginWidgetResult) -> Void), Output == Void {
-    static var browserShowLoginWidget: Self { .init("browser.showLoginWidget") }
 }
 
 public extension AppAction where Input == (String, Peer, String?, PlatformWindow), Output == Void {

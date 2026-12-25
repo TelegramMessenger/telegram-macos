@@ -1,6 +1,6 @@
 {
   "files": {
-    "TelegramShare/ShareExtensionLoomLibrary.swift": {"lines": 690},
+    "TelegramShare/ShareExtensionLoomLibrary.swift": {"lines": 680},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/AudioPlayerUI/AudioPlayerLoomLibrary.swift": {"lines": 145}
   }
 }

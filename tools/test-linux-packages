@@ -30,6 +30,11 @@ def removed(before, now):
     return [name for name in before if name not in now and (ROOT / "packages" / name / "Package.swift").is_file()]
 
 
+def skipped(name, listed):
+    part = listed.get("partial", {}).get(name)
+    return part["skips"] if part and not any(ROOT.glob(part["needs"])) else None
+
+
 def build(name, prefix):
     scratch = ROOT / ".build" / f"{PLATFORM}-packages" / name
     command = [*prefix, "swift", "build", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), *ALLOW_NEWER_VISUAL_STUDIO]
@@ -57,13 +62,18 @@ def main(argv=None):
     version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
     print(version, flush=True)
     lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
+    skips = {name: reason for name in names if (reason := skipped(name, listed))}
     for name in names:
         print(f"Building {name}", flush=True)
+        if name in skips:
+            print(f"SKIPPED in {name}: {skips[name]}", flush=True)
         started = time.time()
         if build(name, options.prefix):
             failed.append(name)
-        lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built'} |")
-    lines += ["", f"{len(names) - len(failed)} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
+        lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built in part, the rest SKIPPED' if name in skips else 'built'} |")
+    if skips:
+        lines += ["", "SKIPPED, neither built nor tested:", "", *[f"- {name}: {reason}" for name, reason in skips.items()]]
+    lines += ["", f"{len({*names} - {*failed, *skips})} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
     lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items()]
     if not engine:
         lines += ["", "Not built without TELEGRAM_ENGINE, the folder of tools/engine/stage.py:", "", f"- {', '.join(listed['engine'])}"]

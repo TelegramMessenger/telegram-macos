@@ -43,7 +43,7 @@ private extension OpenChat {
         chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: text, selectionRange: text.utf16.count ..< text.utf16.count, attributes: attributes)) } }
     }
 
-    func focus(_ isKey: Bool) { NotificationCenter.default.post(name: isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: window) }
+    func focus(_ isKey: Bool) { NotificationCenter.default.post(name: isKey ? TestWindow.didBecomeKeyNotification : TestWindow.didResignKeyNotification, object: window) }
 
     func click() {
         focus(true)

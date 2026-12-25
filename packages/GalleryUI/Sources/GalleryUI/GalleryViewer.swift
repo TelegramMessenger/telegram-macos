@@ -319,7 +319,7 @@ public class GalleryViewer {
         window.setGalleryKeyHandler(interactions.next, with: self, for: .RightArrow)
         window.setGalleryKeyHandler(interactions.previous, with: self, for: .LeftArrow)
         window.closeInterceptor = { [weak self] in
-            if let event = Platform.current.input.nativeEvent { _ = self?.interactions.dismiss(event) }
+            if let event = Platform.current.input.currentEvent { _ = self?.interactions.dismiss(event) }
             return true
         }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
@@ -354,7 +354,10 @@ public class GalleryViewer {
         if let backdrop = chrome.backdrop { pager.view.layer?.insertSublayer(backdrop.layer, at: 0) }
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
-            self.window.contentHost?.attachSlot(controlsView, below: nil)
+            if let content = self.window.contentHost {
+                controlsView.frame = content.measuredFromBottom(controlsView.frame)
+                content.attachSlot(controlsView, below: nil)
+            }
             self.pager.controlsView = controlsView
         }
     }
@@ -741,7 +744,7 @@ public class GalleryViewer {
             facts.showMessage = type == .history
             if type == .history, mode == .history, message.id.peerId != repliesPeerId {
                 facts.showGallery = location.threadId == nil
-                facts.sendHere = AppActions.perform(.galleryCanSendHere, context, message) == true && message.anyMedia is TelegramMediaImage
+                facts.sendHere = message.anyMedia is TelegramMediaImage && message.peers[message.id.peerId]?.canSendMessage(media: message.media.first) == true && context.openPage((any ChatPane).self) != nil
                 if facts.sendHere {
                     actions["sendHere"] = { [weak self] in
                         self?.close(false)
@@ -749,7 +752,8 @@ public class GalleryViewer {
                             MediaBoxContent.temporaryCopy(path: path, fileName: (path as NSString).lastPathComponent)
                         }
                         _ = (copy |> deliverOnMainQueue).start(next: { file in
-                            if let file { AppActions.perform(.gallerySendHere, context, file) }
+                            guard let file, let chat = context.openPage((any ChatPane).self)?.openChat else { return }
+                            LoomScreens.present("media.preview_sender", context: context, state: ["openEditor": true], native: ["urls": [URL(fileURLWithPath: file)], "interaction": chat])
                         })
                     }
                 }
@@ -791,14 +795,14 @@ public class GalleryViewer {
                 if status == .Local {
                     showInFinder(file, account: context.account)
                 } else {
-                    AppActions.perform(.galleryOpenDownloadSearch, context)
+                    context.mainShell?.makeDownloadSearch()
                 }
             })
         })
     }
 
     public func showControlsPopover(_ control: LoomPresentationHost) {
-        guard let window = control.window else { return }
+        guard let window = control.hostWindow else { return }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
         guard let event = Platform.current.input.pointerEvent(.mouseUp, at: point, in: window) else { return }
         let _savedGifsCount: Signal<[RecentMediaItem], NoError> = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentGifs], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: 100) |> take(1) |> map {
@@ -911,7 +915,7 @@ public class GalleryViewer {
                     let point = Platform.current.input.currentEvent?.locationInWindow
                     recognition.prewarmSubjectLifting()
                     actions["copySubject"] = { [weak recognition] in recognition?.copySubject(at: point) }
-                    if let message = item.entry.message, let send = AppActions.perform(.galleryStickerSender, context, message) ?? nil {
+                    if let message = item.entry.message, let chat = context.openPage((any ChatPane).self)?.openChat, chat.peerId == message.id.peerId, let send = chat.photoStickerSender {
                         actions["sendSticker"] = { [weak self, weak recognition] in
                             recognition?.sendSubjectAsSticker(at: point) { path in
                                 self?.close()
@@ -1031,7 +1035,7 @@ public class GalleryViewer {
                 },
             ]
             let facts = Value.record(["current": mediaFacts(message), "members": .list(messages.map(mediaFacts))])
-            if let event = Platform.current.input.nativeEvent {
+            if let event = Platform.current.input.currentEvent {
                 controls.showMenu("prepareShareMenu", facts: facts, actions: actions, options: .init(event: event, anchor: control, betterInside: true))
             }
         } else {
@@ -1135,7 +1139,7 @@ public class GalleryViewer {
                 viewer = nil
                 playPipIfNeeded()
             }, addAccesoryOnCopiedView: { [weak self] stableId, view in
-                if let stableId, let native = view.appKitView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
+                if let stableId, let native = view as? LoomPlatformView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
             })
         } else {
             window.orderOut(nil)

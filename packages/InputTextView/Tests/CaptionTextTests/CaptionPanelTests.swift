@@ -192,7 +192,7 @@ final class CaptionPanelTests: XCTestCase {
         state.show(content, revealed: true, animated: false)
         let fold = LoomStoryCaptionFold(content, width: 1000, revealed: true) { content }
         state.settle(fold.shape)
-        let surface = LoomCaptionSurface(content: content, shape: fold.shape, includesLinks: true, ruler: .clusters, plain: { (self.font, self.ink) }) { _, _ in { _, _, glyphs in glyphs() } }
+        let surface = LoomCaptionSurface(content: content, shape: fold.shape, includesLinks: true, ruler: clusterRuler, plain: { (self.font, self.ink) }) { _, _ in { _, _, glyphs in glyphs() } }
         func layout() throws -> LoomHostTextLayout {
             try XCTUnwrap(state.layout(content, shape: fold.shape, surface: surface, tint: ink, spoilerColor: ink, snap: { $0 }, isEmoji: { _ in true }))
         }

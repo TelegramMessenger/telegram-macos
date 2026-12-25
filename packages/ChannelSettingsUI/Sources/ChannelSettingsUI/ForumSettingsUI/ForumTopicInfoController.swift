@@ -14,29 +14,9 @@ import TelegramCore
 import TelegramMediaResources
 import TelegramUtils
 
-public struct ForumTopicEmojiPicker {
-    public let controller: LoomScreenHost
-    public let selectLetter: (String, Int32) -> Void
-    public let selectEmoji: (Int64) -> Void
-
-    public init(controller: LoomScreenHost, selectLetter: @escaping (String, Int32) -> Void, selectEmoji: @escaping (Int64) -> Void) {
-        self.controller = controller
-        self.selectLetter = selectLetter
-        self.selectEmoji = selectEmoji
-    }
-}
-
-public extension AppAction where Input == PlatformColor, Output == TelegramMediaFile {
-    static var forumMakeGeneralIconFile: Self { .init("forum.makeGeneralIconFile") }
-}
-
-public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void), Output == ForumTopicEmojiPicker? {
-    static var forumMakeTopicEmojiPicker: Self { .init("forum.makeTopicEmojiPicker") }
-}
-
 final class ForumTopicSession: LoomBoundLibrary {
     let context: any AccountContextProtocol
-    private var picker: ForumTopicEmojiPicker?
+    private var picker: (any EmojiPicker)?
     private let readyDisposable = MetaDisposable()
     private var lastSpec: ForumTopicIconSpec?
     private var onPick: ((Value) -> Void)?
@@ -54,7 +34,7 @@ final class ForumTopicSession: LoomBoundLibrary {
         guard let context = arguments.context, let peerId = arguments.peer("peer") else { return nil }
         self.context = context
         if arguments.state["threadId"] != "1" {
-            picker = AppActions.perform(.forumMakeTopicEmojiPicker, context, (peerId, { [weak self] sticker, fromRect in
+            picker = AppActions.perform(.featureEmojiPicker, context, ("forumTopic", peerId, [], { [weak self] sticker, fromRect in
                 guard let self else { return }
                 let file = sticker.file._parse()
                 let resource = file.resource as? ForumTopicIconResource
@@ -65,6 +45,8 @@ final class ForumTopicSession: LoomBoundLibrary {
                                   title: resource?.title ?? "", color: resource?.iconColor ?? 0, isPremiumEmoji: resource == nil && sticker.file.isPremiumEmoji,
                                   from: origin.map { [$0.midX, $0.midY] }).loomValue)
             })) ?? nil
+            picker?.controller._frameRect = CGRect(x: 0, y: 0, width: context.bindings.rootNavigation().frame.width - 40, height: 250)
+            picker?.controller.loadViewIfNeeded()
         }
     }
 
@@ -105,8 +87,8 @@ final class ForumTopicSession: LoomBoundLibrary {
         guard let picker, let spec = ForumTopicIconSpec(Substring(raw)), spec != lastSpec else { return }
         lastSpec = spec
         switch spec {
-        case let .letter(color, title): picker.selectLetter(title, color)
-        case let .emoji(fileId): picker.selectEmoji(fileId)
+        case let .letter(color, title): picker.showTopic(title, color: color)
+        case let .emoji(fileId): picker.select([fileId])
         case .general: break
         }
     }
@@ -141,7 +123,7 @@ private enum ForumTopicIconSpec: Equatable {
     func file(context: any AccountContextProtocol, tint: LoomColor?) -> TelegramMediaFile? {
         switch self {
         case let .letter(color, title): return TelegramUtilsHooks.shared.topicFile?(title, color, false)
-        case .general: return tint.flatMap { AppActions.perform(.forumMakeGeneralIconFile, context, PlatformColor($0)) }
+        case .general: return tint.flatMap { AppActions.perform(.featureGeneralTopicIcon, context, PlatformColor($0)) }
         case .emoji: return nil
         }
     }

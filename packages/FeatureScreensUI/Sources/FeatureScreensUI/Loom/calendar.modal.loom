@@ -43,7 +43,7 @@ state start = nil
 state end = nil
 state heading = "MessageCalendar.Title"
 state selectButton = ["image": "icon.generalCheck", "label": "MessageCalendar.Select", "hidden": true]
-state transitionDirection = "pushFromRight"
+state transitionDirection = ""
 state busy = ""
 
 let modalOptions = ["lowYear": 2013, "canBeNoYear": false, "onlyFuture": false]
@@ -224,13 +224,17 @@ Surface(role: "page") {
                             ZStack { Label(text: weekday, role: .small, tone: .secondary) }.pixelCenter().frame(width: width, height: 24)
                         }
                     }.padding(leading: 12)
-                    VStack(spacing: 0, alignment: .leading) {
-                        for week, index in dates.weeks(grid, displayYear, displayMonth, modalOptions, nil, true) key index {
-                            CalendarWeek(week: week, width: width).id("week." + str(index))
+                    ZStack(alignment: .topLeading) {
+                        for shown in [month] key shown {
+                            VStack(spacing: 0, alignment: .leading) {
+                                for week, index in dates.weeks(grid, displayYear, displayMonth, modalOptions, nil, true) key index {
+                                    CalendarWeek(week: week, width: width).id("week." + str(index))
+                                }
+                            }.padding(leading: 12, top: 2, bottom: 10).id("month." + str(shown))
                         }
-                    }.padding(leading: 12, top: 2, bottom: 10)
-                }.id("month." + str(month))
-            }.contentTransition(transitionDirection).clip().fillWidth()
+                    }.contentTransition(transitionDirection).clip().fillWidth()
+                }
+            }.fillWidth()
             if selecting {
                 ActionButton(title: clearTitle(daysSelected()), ink: "badgeOnAccent", enabled: canClear() || busy != "", loading: busy != "", variant: .action)
                     .id("clear").onTap {
@@ -316,7 +320,7 @@ on yearPicked(year) {
         let targetGrid = dates.grid(request.year, request.month, now, appLocale.language)
         let target = dates.yearSelection(request, selectedDayNumber, targetGrid?.days, grid.today, nil)
         if target != nil {
-            transitionDirection = "pushFromRight"
+            transitionDirection = target.monthStart < month ? "pushFromLeft" : "pushFromRight"
             displayYear = target.year
             displayMonth = target.month
             month = target.monthStart

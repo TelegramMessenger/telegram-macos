@@ -71,6 +71,7 @@ static _Thread_local int64_t MDReservingOutputBytes;
 int64_t MDDecoderReservingOutputBytes(void) { return MDReservingOutputBytes; }
 
 enum { MDOutputHeadroomSurfaces = 6 };
+enum { MDLongestOpusPacket = 120 * AV_TIME_BASE / 1000 };
 enum { MDMaximumDecoderThreads = 4, MDSmallPicturePixels = 1280 * 720, MDThreadedFilmBytes = 390 << 20, MDLargePicturesHeld = 8 };
 enum { MDMaximumInputReadBytes = 512 * 1024 };
 enum { MDSkippedPacketsPerRead = 4096, MDSkippedFramePixels = 1 << 21, MDSkippedPixelsPerRead = 16 * MDSkippedFramePixels, MDReorderedPictures = 17, MDAnyPosition = -1 };
@@ -347,7 +348,7 @@ static bool open_stream_codec(MDSession *session, AVStream *stream, const MDSess
                 session->codec->opaque = session;
                 session->codec->get_buffer2 = take_picture;
             }
-            if (session->video) session->codec->pkt_timebase = stream->time_base;
+            session->codec->pkt_timebase = stream->time_base;
             if (session->video && options->hardware && platform) platform->attachHardware(session->codec, codec);
             if (requiresHardware && !session->codec->hw_device_ctx) {
                 result = AVERROR(ENOSYS);
@@ -587,6 +588,8 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
         AVRational rate = stream->avg_frame_rate.num != 0 && stream->avg_frame_rate.den != 0 ? stream->avg_frame_rate : stream->r_frame_rate;
         session->info.frameRate = video ? (rate.num != 0 && rate.den != 0 ? av_q2d(rate) : 1.0 / 24.0) : 0;
         MDReadDisplay(session->format, stream, &session->info);
+        bool fitsOnePacket = session->format->duration > 0 && session->format->duration <= MDLongestOpusPacket;
+        if (fitsOnePacket && stream->codecpar->codec_id == AV_CODEC_ID_OPUS && session->format->iformat == av_find_input_format("matroska")) av_seek_frame(session->format, session->stream, 0, AVSEEK_FLAG_BACKWARD);
         break;
     }
     if (session->stream < 0) { MDMissingTrack = !foundTrack; goto failed; }

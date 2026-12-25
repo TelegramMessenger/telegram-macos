@@ -128,6 +128,10 @@ public enum ChatLoomScreens {
             func push<C: AccountContextProtocol>(_ ctx: C) { ChatController<C>.push(input.0, in: ctx, beforePush: input.1) }
             push(context)
         }
+        AppActions.register(.chatOpenComments) { context, input in
+            func open<C: AccountContextProtocol>(_ ctx: C) { ChatController<C>.openComments(input.0, while: input.1, in: ctx) }
+            open(context)
+        }
         AppActions.register(.chatFocusMessage) { context, input in
             func focus<C: AccountContextProtocol>(_ ctx: C) -> Bool {
                 let (peerId, focusTarget, requireHistory, animated) = input
@@ -162,9 +166,6 @@ public enum ChatLoomScreens {
                 return true
             }
             return handle(context)
-        }
-        AppActions.register(.chatResolveUsername) { context, username in
-            AppActions.perform(.chatInterfaceResolveUsername, context, username) ?? .single(nil)
         }
         AppActions.register(.chatListTakeInteractiveStatus) { context, _ in
             guard let interactive = context.reactions.interactiveStatus else {

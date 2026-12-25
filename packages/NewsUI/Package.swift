@@ -28,6 +28,7 @@ let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.app
 
 let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("SharedCore", "../SharedCore"),
     ("HiddenChats", "../HiddenChats"),
     ("TelegramContext", "../TelegramContext"),
@@ -36,6 +37,7 @@ let deps: [(String, String)] = [
     ("LocalAnimations", "../LocalAnimations"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("ChatModeTypes", "../ChatModeTypes"),
+    ("ChatCompactRows", "../ChatCompactRows"),
     ("SceneEffects", "../SceneEffects"),
     ("TelegramMedia", "../TelegramMedia"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),

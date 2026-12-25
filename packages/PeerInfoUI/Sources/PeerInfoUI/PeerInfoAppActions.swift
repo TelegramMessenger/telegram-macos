@@ -32,20 +32,8 @@ public extension AppAction where Input == PeerId, Output == (raw: AnyObject, eff
     static var peerInfoMakeInviteLinksManager: Self { .init("peerInfo.makeInviteLinksManager") }
 }
 
-public extension AppAction where Input == PeerId, Output == Any? {
-    static var peerInfoWelcomeContents: Self { .init("peerInfo.welcomeContents") }
-}
-
 public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (String) -> Void), Output == Void {
     static var peerInfoOpenFragment: Self { .init("peerInfo.openFragment") }
-}
-
-public extension AppAction where Input == Peer?, Output == Value {
-    static var peerInfoPeerColors: Self { .init("peerInfo.peerColors") }
-}
-
-public extension AppAction where Input == (PeerId, (Bool) -> Void), Output == Void {
-    static var peerInfoShowDisableSharingModal: Self { .init("peerInfo.showDisableSharingModal") }
 }
 
 enum PeerInfoAppActions {
@@ -108,6 +96,6 @@ enum PeerInfoAppActions {
     }
 
     static func peerColors(_ peer: Peer?, context: any AccountContextProtocol) -> Value {
-        AppActions.perform(.peerInfoPeerColors, context, peer) ?? .list([])
+        AppActions.perform(.featurePeerColors, context, peer) ?? .list([])
     }
 }

@@ -178,3 +178,36 @@ test "history calendar title uses the Telegram language" {
     set(appLocale: ["language": "ru"], month: 1796083200, now: 1797206400, displayYear: 2026, displayMonth: 12)
     expect(contains(element("year").text, "Декабрь 2026"))
 }
+
+test "only the days belong to the month that slides, title and arrows stay" {
+    set(month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600)
+    expect(element("month.1769904000").frame.y >= element("previous").frame.y + element("previous").frame.height)
+    tap("previous")
+    expect(displayMonth == 1 && transitionDirection == "pushFromLeft")
+    expect(element("month.1767225600").exists && !element("month.1769904000").exists)
+    tap("next")
+    expect(displayMonth == 2 && transitionDirection == "pushFromRight")
+}
+
+test "opening the calendar on a date doesn't slide" {
+    set(initialDate: 1770422400, now: 1770897600)
+    handle("appear")
+    expect(displayMonth == 2 && displayYear == 2026 && transitionDirection == "")
+}
+
+test "the space bar steps on from month to month at a focused arrow" {
+    set(month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600)
+    focus("previous")
+    key("space")
+    key("space")
+    key("space")
+    expect(displayYear == 2025 && displayMonth == 11)
+}
+
+test "an earlier year slides in from the left and a later one from the right" {
+    set(month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600, selectedDayNumber: 7)
+    handle("yearPicked", args: [2024])
+    expect(displayYear == 2024 && displayMonth == 2 && transitionDirection == "pushFromLeft")
+    handle("yearPicked", args: [2025])
+    expect(displayYear == 2025 && displayMonth == 2 && transitionDirection == "pushFromRight")
+}

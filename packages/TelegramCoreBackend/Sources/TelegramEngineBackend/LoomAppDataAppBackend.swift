@@ -116,7 +116,7 @@ public struct LoomAppDataAppHooks {
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
                 update: Signal<LoomAppUpdate, NoError> = .never(), updateAction: @escaping (LoomAppDataAction) -> Void = { _ in },
                 features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, shortcuts: Shortcuts = .shared,
-                proxy: Proxy? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
+                proxy: @autoclosure () -> Proxy? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
                 speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
                 passlocked: Signal<Bool, NoError> = .single(false),
                 lockdown: Signal<LoomAppLockdown, NoError> = .never(), lockdownCommand: @escaping (LoomAppLockdownCommand, LoomCall) -> Void = { _, _ in },
@@ -128,7 +128,7 @@ public struct LoomAppDataAppHooks {
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
         self.passlocked = passlocked
-        (self.proxy, self.skins, self.lockdown, self.lockdownCommand, self.confirmSlider, self.passcodeMeasure, self.modelViewer) = (proxy, skins, lockdown, lockdownCommand, confirmSlider, passcodeMeasure, modelViewer)
+        (self.proxy, self.skins, self.lockdown, self.lockdownCommand, self.confirmSlider, self.passcodeMeasure, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, lockdownCommand, confirmSlider, passcodeMeasure, modelViewer)
     }
 }
 

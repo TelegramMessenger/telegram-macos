@@ -5,6 +5,7 @@ import InputDataUI
 import LoomCompilerXPC
 import LoomCore
 @_spi(LoomTools) import LoomUI
+import PlatformServices
 
 struct SkinReview {
     let package: LoomSkinPackage

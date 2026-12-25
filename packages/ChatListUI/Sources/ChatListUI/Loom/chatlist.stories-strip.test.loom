@@ -90,9 +90,7 @@ test "archived supergroup" {
 }
 
 test "story captions preserve upload activity, accessibility, and pixel-aligned offsets" {
-    set(progress: 0.4, backingScale: 2, systemScale: 1, uploadingTitleWidth: 42)
-    expect(storyTitleX(["width": 50, "titleWidth": 32]) == 18.5)
-    expect(storyTitleX(["width": 50, "titleWidth": 32, "uploadPercent": "75%"]) == 16.5)
+    set(progress: 0.4, backingScale: 2, systemScale: 1)
     expect(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) == 51)
     expect(storyLabel(["title": "My Story", "opensComposer": true]) == "My Story, Add Story")
     expect(storyLabel(["title": "Maya"]) == "Maya, Story")
@@ -102,22 +100,173 @@ test "story captions preserve upload activity, accessibility, and pixel-aligned 
     expect(storyRing(["opensComposer": false]))
 }
 
+test "an open strip spreads a few stories and scrolls many" {
+    scenario("crowd")
+    expect(placedStory(stories[1], 0, 3, [0, 3], 300, 66, 1, 0).x == 37.5)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).x == 125)
+    expect(placedStory(stories[1], 2, 3, [0, 3], 300, 66, 1, 0).x == 212.5)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).y == 0)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).width == 50)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).height == 66)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarX == 3)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarY == 3)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarSize == 44)
+    expect(contentWidth(0, 300) == 300 && contentWidth(3, 300) == 300 && contentWidth(12, 300) == 730)
+}
+
+test "a closed strip shows three people without the own story" {
+    scenario("crowd")
+    set(systemScale: 1)
+    expect(focusRange(stories) == [1, 4])
+    expect(focusRange([stories[1], stories[2]]) == [0, 2])
+    expect(focusRange([stories[0], stories[1], stories[2]]) == [1, 3])
+    expect(focusRange([stories[0]]) == [0, 1])
+    expect(focusRange([["mine": true, "opensComposer": false], stories[1], stories[2]]) == [0, 3])
+    expect(focusRange([["mine": true, "opensComposer": false], stories[1], stories[2], stories[3]]) == [1, 4])
+    expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).x == 13)
+    expect(placedStory(stories[1], 2, 6, [1, 4], 300, 30, 0, 0).x == 25)
+    expect(placedStory(stories[1], 3, 6, [1, 4], 300, 30, 0, 0).x == 37)
+    expect(placedStory(stories[1], 3, 6, [1, 4], 300, 30, 0, 0).width == 24)
+    expect(placedStory(stories[1], 4, 6, [1, 4], 300, 30, 0, 0).width == 12)
+    expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarX == 2)
+    expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarY == 2)
+    expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarSize == 20)
+}
+
+test "only stories near the viewport are made" {
+    expect(nearStories(40, 300, 0) == [0, 6])
+    expect(nearStories(40, 300, 600) == [9, 16])
+    expect(nearStories(40, 300, 9000) == [0, 40])
+    expect(nearStories(3, 300, 0) == [0, 3])
+}
+
 test "story clicks open the composer before upload and the viewer during upload" {
-    set(progress: 1, stripWidth: 150, stripHeight: 66,
-        stories: [["id": "own", "title": "My Story", "titleWidth": 40, "mine": true, "opensComposer": true, "focused": true,
-                   "x": 10, "y": 0, "width": 50, "height": 66, "avatarX": 3, "avatarY": 3, "avatarSize": 44, "storyCount": 0, "unseenCount": 0]])
-    expect(element("story-title-own").text == "My Story")
-    expect(!element("story-ring-own").exists)
-    tap("story-card-own")
-    expectEvent("compose", args: ["own"])
-    set(stories: [["id": "own", "title": "My Story", "titleWidth": 40, "mine": true, "opensComposer": true, "focused": true,
-                   "x": 10, "y": 0, "width": 50, "height": 66, "avatarX": 3, "avatarY": 3, "avatarSize": 44, "storyCount": 0, "unseenCount": 0,
-                   "uploadPercent": "75%"]], uploadingTitleWidth: 43)
-    expect(element("story-title-own").text == "Uploading…")
-    expect(element("story-ring-own").exists)
-    tap("story-card-own")
-    expectEvent("open", args: ["own"])
+    scenario("compose")
+    expect(element("story-title-1").text == "My Story")
+    expect(!element("story-ring-1").exists)
+    tap("story-card-1")
+    expectEvent("compose", args: ["1"])
+    set(upload: 0.75)
+    expect(element("story-title-1").text == "Uploading…")
+    expect(element("story-ring-1").exists)
+    tap("story-card-1")
+    expectEvent("open", args: ["1"])
     set(progress: 0)
     tap("stories-expand")
     expectEvent("reveal")
+}
+
+test "the strip scrolls, asks for more at its end and keeps its place while it is closed" {
+    scenario("crowd")
+    set(hasMore: true)
+    expect(element("story-card-1").exists && !element("story-card-12").exists)
+    scroll(600, id: "story-strip")
+    expect(offset == 600)
+    expect(shown == [9, 16])
+    expect(element("story-card-12").visible && !element("story-card-1").exists)
+    expectEvent("loadMore", count: 0)
+    handle("resize", args: [300, 48, 0.5, false])
+    expect(kept == 600)
+    expect(shown == nearStories(40, 300, 300))
+    handle("resize", args: [300, 66, 1, false])
+    expect(offset == 600)
+    expect(shown == [9, 16])
+    handle("resize", args: [300, 30, 0, false])
+    handle("resize", args: [300, 66, 1, false])
+    expect(offset == 0)
+    scroll(to: 2045, id: "story-strip")
+    expectEvent("loadMore")
+}
+
+test "a short list asks for more at once" {
+    handle("show", args: [[stories[1], stories[2]], false])
+    expectEvent("loadMore", count: 0)
+    handle("show", args: [[stories[1], stories[2]], true])
+    expectEvent("loadMore")
+}
+
+test "a hidden story is brought into view" {
+    scenario("crowd")
+    handle("bringIntoView", args: ["3"])
+    expect(offset == 0)
+    handle("bringIntoView", args: ["10"])
+    expect(offset == 485)
+    expect(element("story-card-10").visible)
+    handle("bringIntoView", args: ["39"])
+    expect(offset == 2110)
+    handle("bringIntoView", args: ["own"])
+    expect(offset == 0)
+}
+
+test "a pull past the first story opens the composer once" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 0, 0, "began", true, true, false])
+    handle("windowInput", args: ["scroll", 32, 1, "changed", true, true, false])
+    expect(pull == 32)
+    expect(element("stories-compose-pull").exists)
+    handle("windowInput", args: ["scroll", 38, 0, "changed", true, true, false])
+    expect(pull == 70)
+    expectEvent("compose", count: 0)
+    handle("windowInput", args: ["scroll", 0, 0, "ended", true, true, false])
+    expectEvent("compose", args: ["own"])
+    expect(pull == nil && !element("stories-compose-pull").exists)
+    handle("windowInput", args: ["scroll", 15, 0, "", true, true, true])
+    expect(pull == nil)
+}
+
+test "a longer pull opens the composer before the release" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 50, 0, "began", true, true, false])
+    handle("windowInput", args: ["scroll", 35, 0, "changed", true, true, false])
+    expectEvent("compose", args: ["own"])
+    handle("windowInput", args: ["scroll", 90, 0, "changed", true, true, false])
+    handle("windowInput", args: ["scroll", 0, 0, "ended", true, true, false])
+    expectEvent("compose", count: 1)
+    expect(pull == nil && !pullOpened)
+}
+
+test "a pull starts when the strip reaches its first story" {
+    scenario("crowd")
+    scroll(600, id: "story-strip")
+    handle("windowInput", args: ["scroll", 40, 0, "began", true, true, false])
+    expect(pull == nil)
+    scroll(to: 0, id: "story-strip")
+    handle("windowInput", args: ["scroll", 40, 0, "changed", true, true, false])
+    expect(pull == 40)
+}
+
+test "a pull that is taken back or cancelled opens nothing" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 73, 0, "began", true, true, false])
+    handle("windowInput", args: ["scroll", -14, 0, "changed", true, true, false])
+    handle("windowInput", args: ["scroll", 0, 0, "ended", true, true, false])
+    expect(released == 59)
+    advance(250)
+    expect(released == 0)
+    handle("windowInput", args: ["scroll", 74, 0, "began", true, true, false])
+    handle("windowInput", args: ["scroll", 0, 0, "cancelled", true, true, false])
+    expectEvent("compose", count: 0)
+}
+
+test "a vertical gesture, a mouse wheel and a gesture beside the strip pull nothing" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 2, 10, "began", true, true, false])
+    handle("windowInput", args: ["scroll", 80, 0, "changed", true, true, false])
+    expect(pull == nil)
+    handle("windowInput", args: ["scroll", 80, 0, "began", true, false, false])
+    expect(pull == nil)
+    handle("windowInput", args: ["scroll", 80, 0, "", false, true, false])
+    expect(pull == nil)
+    set(composes: false)
+    handle("windowInput", args: ["scroll", 80, 0, "began", true, true, false])
+    expect(pull == nil)
+    set(composes: true)
+    handle("resize", args: [300, 48, 0.5, false])
+    handle("windowInput", args: ["scroll", 80, 0, "began", true, true, false])
+    expect(pull == nil)
+}
+
+test "the hole for the plus lies under it in both directions" {
+    expect(composerAvatarMask(52, false).path == ellipse(0, 0, 26) + ellipse(34 - 1 / backingScale, 33 - 1 / backingScale, 9 + 1 / backingScale))
+    expect(composerAvatarMask(52, true).path == ellipse(0, 0, 26) + ellipse(-1 / backingScale, 33 - 1 / backingScale, 9 + 1 / backingScale))
 }

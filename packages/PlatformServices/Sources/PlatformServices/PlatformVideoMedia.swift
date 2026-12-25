@@ -22,7 +22,6 @@ public protocol PlatformVideoFrameWriter: AnyObject {
 }
 
 public protocol PlatformVideoMedia: AnyObject {
-    func sizeAndDuration(path: String) -> (size: CGSize, duration: Double)?
     func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage?
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader?
     func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter?

@@ -243,6 +243,16 @@ final class WidgetEngineXPCTests: XCTestCase {
         XCTAssertTrue(diagnostics.isEmpty)
     }
 
+    func testAValidatorRunsOnlyOnTheRequiredEngine() throws {
+        service.requiredBackend = .nova
+        let usual = QuickJSBackend.validatorDefault
+        QuickJSBackend.validatorDefault = .native
+        defer { QuickJSBackend.validatorDefault = usual }
+        let options = WidgetValidatorCall.encodeOpen(theme: "light", shared: true, icons: false)
+        let answer = try XCTUnwrap(rig.channels.open(.validator).callAndWait(WidgetValidatorCall.open.rawValue, options, timeout: 5))
+        XCTAssertEqual(WidgetEngineWire.text(answer), .some("the widget validator service runs only nova"))
+    }
+
     func testTheServiceClosesASessionThatSendsUnreadableMessages() {
         let hostile: [(WidgetServiceRole, String, (IsolatedChannel) -> Void)] = [
             (.engine, "unknown kind", { $0.send(999) }),

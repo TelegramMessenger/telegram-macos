@@ -1,33 +1,21 @@
 import Foundation
 import HLSPlayback
-import MediaDecodeFFmpeg
+import MediaDecodeSession
+import MediaDecodeValidation
 import MediaDecodeXPC
-import MediaDecodeTransport
 
 public enum MediaDecodeTimingProbe {
-    public static func read(file: FileHandle, fragment: Bool) -> [Int64]? {
-        if fragment, let data = fragmentBytes(file.fileDescriptor), let timing = HLSFragmentTiming.parse(data) {
-            return values(audio: timing.audio.map { ($0.start, $0.duration) }, video: timing.video.map { ($0.start, $0.duration) }, codec: timing.videoCodecName.flatMap { MediaDecodeTiming.codecNames.firstIndex(of: $0) } ?? 0)
-        }
-        var timing = MDMediaTiming()
-        guard MDProbeTiming(file.fileDescriptor, &timing) else { return nil }
-        return values(audio: timing.hasAudio ? (timing.audioStart, timing.audioDuration) : nil, video: timing.hasVideo ? (timing.videoStart, timing.videoDuration) : nil, codec: Int(timing.videoCodec))
+    static func values(_ timing: HLSFragmentTiming.Info) -> [Int64]? {
+        values(audio: timing.audio.map { ($0.start, $0.duration) }, video: timing.video.map { ($0.start, $0.duration) },
+               codec: timing.video == nil ? 0 : timing.videoCodecName.flatMap { MediaDecodeTiming.codecNames.firstIndex(of: $0) } ?? 0)
+    }
+
+    static func values(_ timing: MDMediaTiming) -> [Int64]? {
+        values(audio: timing.hasAudio ? (timing.audioStart, timing.audioDuration) : nil, video: timing.hasVideo ? (timing.videoStart, timing.videoDuration) : nil, codec: Int(timing.videoCodec))
     }
 
     private static func values(audio: (Double, Double)?, video: (Double, Double)?, codec: Int) -> [Int64]? {
-        let audioStart = audio?.0 ?? 0
-        let audioDuration = audio?.1 ?? 0
-        let videoStart = video?.0 ?? 0
-        let videoDuration = video?.1 ?? 0
-        guard audio != nil || video != nil, (0 ..< MediaDecodeTiming.codecNames.count).contains(codec),
-              audioStart.isFinite, audioDuration.isFinite, videoStart.isFinite, videoDuration.isFinite,
-              audioDuration >= 0, videoDuration >= 0 else { return nil }
-        return [audio == nil ? 0 : 1, MediaDecodeWire.word(audioStart), MediaDecodeWire.word(audioDuration), video == nil ? 0 : 1, MediaDecodeWire.word(videoStart), MediaDecodeWire.word(videoDuration), Int64(codec)]
-    }
-
-    private static func fragmentBytes(_ descriptor: Int32) -> Data? {
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_size <= 64 * 1024 * 1024 else { return nil }
-        return MDFileCopyBytes(descriptor, Int(info.st_size)) as Data?
+        let words = [audio, video].flatMap { part -> [Int64] in [part == nil ? 0 : 1, MediaDecodeWire.word(part?.0 ?? 0), MediaDecodeWire.word(part?.1 ?? 0)] } + [Int64(codec)]
+        return MediaDecodeTiming(values: words) == nil ? nil : words
     }
 }

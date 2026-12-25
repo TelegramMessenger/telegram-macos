@@ -85,7 +85,7 @@ ZStack(alignment: .topLeading) {
                     if panel.archived {
                         Spacer().frame(width: 40)
                     } else {
-                        SelectionButton(icon: "icon.storyMediaPin", action: "pin", title: l10n("VoiceOver.Common.Pin"))
+                        SelectionButton(icon: "theme:Icon_ChatSwipingPin:text", action: "pin", title: l10n("VoiceOver.Common.Pin"))
                             .id("pin").onTap { if mutation == nil { emit("pinSelection") } }
                     }
                     Spacer()

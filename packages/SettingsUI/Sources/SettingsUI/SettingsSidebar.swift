@@ -449,7 +449,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         let id = info.account.id.int64
         var fields = peerFields(info.peer, account: info.account, big: false)
         if unreadDisposables[id] == nil {
-            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
+            unreadDisposables[id] = (AppActions.perform(.featureAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
                 self?.setUnreadCount(count, account: id)
             })
         }

@@ -1,24 +1,13 @@
 import AVFoundation
 import Foundation
 
-public protocol ThumbnailAsset {
-    associatedtype VideoComposition
-    func thumbnails(composition: VideoComposition?) -> AssetThumbnails
-}
-
-extension AVAsset: ThumbnailAsset {
-    public func thumbnails(composition: AVVideoComposition?) -> AssetThumbnails {
-        AssetThumbnails(asset: self, composition: composition)
-    }
-}
-
 public struct AssetThumbnails {
     let asset: AVAsset
     let composition: AVVideoComposition?
 
     public static func fromPlatformAsset(_ asset: AnyObject, composition: AnyObject) -> AssetThumbnails? {
         guard let asset = asset as? AVAsset, let composition = composition as? AVVideoComposition else { return nil }
-        return asset.thumbnails(composition: composition)
+        return AssetThumbnails(asset: asset, composition: composition)
     }
 
     public var duration: (value: Int64, timescale: Int32)? {

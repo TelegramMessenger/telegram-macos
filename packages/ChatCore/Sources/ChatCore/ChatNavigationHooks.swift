@@ -234,10 +234,6 @@ public struct ChatNavigationHooks {
         origin.withChatPresentation { openJoinChatBotWebView(context, botId, url, queryId, joinedPeerId, origin) }
     }
 
-    #if DEBUG
-    public var showFirstGramsModal: (any AccountContextProtocol) -> Void = { _ in }
-    #endif
-
     public init() {}
 
     private static var storage = ChatNavigationHooks()

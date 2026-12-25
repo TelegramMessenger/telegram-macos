@@ -23,7 +23,7 @@ func makeGroupWindow(isStream: Bool) -> CallWindow {
         )
         rect.origin = CGPoint(x: origin.x, y: origin.y)
     }
-    return Hosts.current.callWindow(rect, minimum: size, name: "GroupCallWindow5", appearance: darkPalette.appearance)
+    return screenCallWindow(rect, minimum: size, name: "GroupCallWindow5", appearance: darkPalette.appearance)
 }
 
 public final class GroupCallWindow {

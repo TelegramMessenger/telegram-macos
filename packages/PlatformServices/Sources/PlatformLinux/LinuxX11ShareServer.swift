@@ -28,8 +28,8 @@ private final class LinuxX11Connection {
     private var rootSize = (width: 0, height: 0)
 
     init?(path: String, screen: Int, cookie: (name: [UInt8], data: [UInt8])) {
-        let setup = [0x6c, 0] + Self.word(11) + Self.word(0) + Self.word(cookie.name.count) + Self.word(cookie.data.count) + Self.word(0)
-            + Self.padded(cookie.name) + Self.padded(cookie.data)
+        let versionAndCounts: [UInt8] = [11, 0, cookie.name.count, cookie.data.count, 0].flatMap(Self.word)
+        let setup: [UInt8] = [0x6c, 0] + versionAndCounts + Self.padded(cookie.name) + Self.padded(cookie.data)
         guard socket.number >= 0, connect(socket.number, HandoverSocket.address(of: path), socklen_t(MemoryLayout<sockaddr_un>.size)) == 0,
               HandoverSocket.write(setup, to: socket), let head = receive(8), head[0] == 1, let body = receive(head.word(at: 6) * 4) else { return nil }
         var offset = 32 + (body.word(at: 16) + 3) / 4 * 4 + 8 * Int(body.byte(at: 21))

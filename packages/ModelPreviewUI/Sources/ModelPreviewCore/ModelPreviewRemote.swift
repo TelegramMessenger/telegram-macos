@@ -65,13 +65,13 @@ public final class ModelPreviewRemote {
         guard trust.format(of: request) != nil else { return refuse(.unreadable) }
         queue.async { [self] in
             let now = DispatchTime.now(), timeout = deadline.map { $0 > now ? Double($0.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9 : 0 } ?? .infinity
-            guard !failurePolicy.contains(file.fileDescriptor, format: format) else { return consume(.failure(.quarantined), ticket.finish) }
+            guard !failurePolicy.contains(file, format: format) else { return consume(.failure(.quarantined), ticket.finish) }
             guard failurePolicy.allowsConnection() else { return consume(.failure(.busy), ticket.finish) }
             running[id] = service().submit(trust.operation, message: request, timeout: timeout, priority: .user) { [self] result in
                 queue.async { [self] in
                     running[id] = nil
                     if case let .failure(error) = result, error.blamesInput {
-                        failurePolicy.record(file.fileDescriptor, format: format)
+                        failurePolicy.record(file, format: format)
                         failurePolicy.recordFailure()
                     }
                     consume(result.mapError(ModelPreviewRemoteError.init).flatMap(ticket.payload), ticket.finish)

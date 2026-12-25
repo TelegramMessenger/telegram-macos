@@ -13,7 +13,6 @@ import TelegramContext
 import TelegramTheme
 import InlineStickerLayer
 import ChatHistoryModel
-import TelegramHelpers
 import TelegramCallsCore
 import ChatHeaderPanels
 import ChatMessageContent
@@ -28,7 +27,6 @@ import TelegramCoreBackend
 import TelegramContextShare
 #endif
 #if !SHARE
-import HiddenChats
 import DataUsageUI
 import ChatListUI
 #endif
@@ -37,8 +35,6 @@ private var lastTimeFreeSpaceNotified: TimeInterval?
 
 final class AccountContext: AccountContextBase {
     #if !SHARE
-    let diceCache: DiceCache
-    let cachedGroupCallContexts: AccountGroupCallContextCacheImpl
     private let skinTitlebar: SkinWindowTitlebar?
     private let walletContextStorage: Any?
     private let walletAvailabilityRefresh = MetaDisposable()
@@ -103,8 +99,6 @@ final class AccountContext: AccountContextBase {
         let engine = TelegramEngine(account: account)
         var walletAvailability: ValuePromise<Bool>?
         #if !SHARE
-        self.diceCache = DiceCache(postbox: account.postbox, engine: engine)
-        self.cachedGroupCallContexts = AccountGroupCallContextCacheImpl()
         self.skinTitlebar = isExternal ? nil : SkinWindowTitlebar(window: window, unreadCount: accountBadgeCount(account, sharedContext: sharedContext))
         self.dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
 
@@ -176,9 +170,6 @@ final class AccountContext: AccountContextBase {
         observePremiumProducts(.single([]))
         #endif
 
-        #endif
-
-        #if !SHARE
         if !isExternal {
             subscriptions.add(CacheStorageEnforcement.enforce(mediaBox: account.postbox.mediaBox, accountManager: sharedContext.accountManager))
         }
@@ -267,7 +258,6 @@ final class AccountContext: AccountContextBase {
         #if !SHARE
         walletAvailabilityRefresh.dispose()
         skinTitlebar?.cleanup()
-        diceCache.cleanup()
         dockControl.clear()
         #endif
     }
@@ -376,7 +366,3 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
     |> runOn(.mainQueue())
     |> deliverOnMainQueue
 }
-
-#if !SHARE
-extension AccountContext: DiceCacheContextProviding {}
-#endif

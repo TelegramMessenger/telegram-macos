@@ -1,6 +1,7 @@
 // swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -8,23 +9,6 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let package: Package
-if portableOnly {
-package = Package(
-    name: "GroupCallScreenUI",
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
-    targets: [
-        .target(
-            name: "GroupCallScreenUI",
-            dependencies: ["PlatformServices"],
-            path: "Sources/GroupCallScreenUI/Portable"),
-        .testTarget(
-            name: "GroupCallScreenUITests",
-            dependencies: ["GroupCallScreenUI", "PlatformServices"],
-            path: "Tests/GroupCallScreenUITests/Portable"),
-    ]
-)
-} else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -41,10 +25,9 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("TgVoipWebrtc", "../../submodules/tgcalls"),
 ]
 
-package = Package(
+var package = Package(
     name: "GroupCallScreenUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -54,6 +37,7 @@ package = Package(
         .package(path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -64,10 +48,11 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS])),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/GroupCallScreenUI",
             exclude: ["Loom"],
-            swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            swiftSettings: [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"], .when(platforms: [.macOS]))], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "GroupCallScreenUITests",
             dependencies: [
@@ -89,4 +74,37 @@ package = Package(
             ]),
     ]
 )
+
+if portableOnly {
+    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+    let loom = FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path)
+    if engine.isEmpty || !loom {
+        package = Package(
+            name: "GroupCallScreenUI",
+            dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
+            targets: [
+                .target(
+                    name: "GroupCallScreenUI",
+                    dependencies: ["PlatformServices"],
+                    path: "Sources/GroupCallScreenUI/Portable"),
+                .testTarget(
+                    name: "GroupCallScreenUITests",
+                    dependencies: ["GroupCallScreenUI", "PlatformServices"],
+                    path: "Tests/GroupCallScreenUITests/Portable"),
+            ])
+    } else {
+        let native = ["TgVoipWebrtc", "LoomAppKit"]
+        package.dependencies.removeAll { native.contains($0.name ?? "") }
+        package.dependencies.append(.package(name: "TelegramEngine", path: engine))
+        for target in package.targets {
+            target.dependencies = target.dependencies.filter {
+                if case let .productItem(_, owner, _, _) = $0 { return !native.contains(owner ?? "") }
+                return true
+            } + ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+        }
+        for target in package.targets where target.name == "GroupCallScreenUITests" {
+            target.exclude = ["GroupVideoCoverageTests.swift", "PushToTalk"]
+        }
+    }
 }

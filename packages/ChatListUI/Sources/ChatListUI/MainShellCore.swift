@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import FoundationUtils
 import HiddenChats
@@ -12,10 +13,14 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 
-open class MainShellCore<Context: AccountContextProtocol> {
+func mainChatList<Context: AccountContextProtocol>(_ context: Context) -> (any ChatListControllerKind)? {
+    MainShellCore<Context>.owner(of: context.bindings.mainController())?.chatList
+}
+
+open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     public static func owner(of controller: AnyObject?) -> MainShellCore<Context>? {
-        let owner: Weak<MainShellCore<Context>>? = (controller as? LoomScreenController)?.hostObject("main.shell")
-        return owner?.value
+        let owner: Weak<AnyObject>? = (controller as? LoomScreenController)?.hostObject("main.shell")
+        return owner?.value as? MainShellCore<Context>
     }
 
     public let context: Context
@@ -77,6 +82,7 @@ open class MainShellCore<Context: AccountContextProtocol> {
     open func themeChanged() {}
     open func layoutChanged() {}
     open func navigationChanged() -> Bool { false }
+    open func newsChannelNavigationGuard() -> (() -> Bool)? { nil }
     open func tabWillEnter(_ entered: LoomScreenHost, from previous: LoomScreenHost?) {}
     open func tabDidEnter(_ entered: LoomScreenHost, from previous: LoomScreenHost?) {}
     open func tabWasUsed(_ tab: LoomScreenHost?) {}
@@ -116,7 +122,7 @@ open class MainShellCore<Context: AccountContextProtocol> {
         }
         guard let page = LoomScreens.controller("main.shell", context: context, state: ["mounted": true, "radius": 0], native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         page.isEmbeddedPage = true
-        _ = page.hostObject("main.shell") { Weak(self) }
+        _ = page.hostObject("main.shell") { Weak<AnyObject>(self) }
         page.hostedAgentScreen = { [weak self] in self?.tabController.current?.agentScreen }
         page.onEvent = { [weak self, weak page] event, args in
             guard let self, let page else { return }
@@ -289,7 +295,7 @@ open class MainShellCore<Context: AccountContextProtocol> {
         if settings.isLoaded() {
             var insets = tabController.controller.containerContentInsets
             insets.bottom += tabController.current === settings ? CGFloat(shell?.currentState["settingsInset"]?.asDouble ?? 0) : tabController.contentBottomInset
-            settings.updateContainerContentInsets(insets, transition: .immediate)
+            settings.updateContainerContentInsets(insets)
         }
     }
 

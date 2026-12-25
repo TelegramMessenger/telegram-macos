@@ -61,10 +61,10 @@ func folderMenu(r, muted) = actions.folderMenu(r, muted)
 func badgeHalfWidth(r) = floor(r.bw / 2 * m.scale) / m.scale
 func badgeRadius(r) = floor(r.bh / 2 * m.scale) / m.scale
 
-func folderMask(r) {
+func folderMask(r, rtl) {
     let box = "M0 0H\(r.iw)V\(r.ih)H0Z"
-    let x = r.iw - badgeHalfWidth(r) - 6
     let w = r.bw + 4
+    let x = rtl ? badgeHalfWidth(r) + 6 - w : r.iw - badgeHalfWidth(r) - 6
     let h = r.bh + 4
     let rx = badgeRadius(r) * w / r.bw
     let ry = badgeRadius(r) * h / r.bh
@@ -88,7 +88,7 @@ func folderMetrics(row) {
     return [...row, "spans": spans, "tw": title[0], "th": title[1], "badge": badge, "bw": badge == "" ? 0 : max(h, size[0] + 8), "bh": h]
 }
 
-func folderCutout(r) = r.badge == "" ? nil : ["path": folderMask(r), "fillRule": "evenOdd"]
+func folderCutout(r) = r.badge == "" ? nil : ["path": folderMask(r, env.rtl), "fillRule": "evenOdd"]
 func folderDimensions(r) = ["iw": r.iw, "ih": r.ih, "tw": r.tw, "th": r.th, "bw": r.bw, "bh": r.bh]
 func folderSelected(id) = id == (m.selectedId ?? "")
 func selectedFolderRowId() = any(m.rows, row => folderSelected(row.id)) ? m.selectedId : ""

@@ -321,13 +321,9 @@ public class StoryReplyModel: ChatAccessoryModel {
 
 public class SummarizeReplyModel: ChatAccessoryModel {
     public let dismiss: () -> Void
-    public let showInfo: () -> Void
 
     public init(messageId _: MessageId, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, usesHistoryText: Bool = false, dismiss: @escaping () -> Void) {
         self.dismiss = dismiss
-        self.showInfo = { [weak context] in
-            if let context { ChatHistoryModelHooks.shared.showAboutCocoonModal(context) }
-        }
         super.init(context: context, presentation: presentation, drawLine: true, usesHistoryText: usesHistoryText)
         isSummarize = true
         setReplyText(header: ChatTextSpans(L.aiSummary.title, color: self.presentation.colors.main, font: .medium(.text)),

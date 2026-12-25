@@ -45,8 +45,8 @@ public final class EmojiMedia: LoomBoundLibrary {
         let status = selected != nil, context = context
         let loading = PanelCatalogLoading().premium(status: status)
         let pause: Signal<ItemCollectionsView, NoError> = .complete() |> delay(loading.upgradeDelay, queue: prepareQueue)
-        let small = AppActions.perform(.entertainmentDiceEmojies, context, status ? .statusSmall : .reactionsSmall(loading.previewLimit ?? 0)) ?? .complete()
-        let full = AppActions.perform(.entertainmentDiceEmojies, context, status ? .status : .reactions(loading.fullLimit)) ?? .complete()
+        let lists = context.reactions, collections = status ? lists.statusCollections : lists.emojiCollections
+        let small = collections(status ? 2000 : loading.previewLimit ?? 0), full = collections(status ? 8000 : loading.fullLimit)
         let reactions = status ? .single(nil) : (context.reactions.stateValue)
         return (selected, { context.isPremium }, { context.timestamp }, prepareQueue,
                 small |> take(1) |> then(pause) |> then(full), reactions, loading.featuredDelay, status ? .status : .emoji,

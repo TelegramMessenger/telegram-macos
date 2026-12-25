@@ -1,4 +1,5 @@
 import Foundation; import PlatformServices
+import GalleryRecognition
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -22,7 +23,7 @@ final class GMagnifyView: HostedPage {
     var mouseInContent: Bool { view.mouseInContent }
 
     static func makeMagnifyView(_ contentView: LoomHost, contentSize: CGSize) -> LoomMagnifyView {
-        let view = LoomMagnifyView(contentView.appKitView!, contentSize: contentSize)
+        let view = LoomMagnifyView(contentView as? LoomPlatformView ?? LoomHostView(frame: .zero), contentSize: contentSize)
         view.autoresizesSubviews = false
         return view
     }
@@ -112,7 +113,7 @@ final class GMagnifyView: HostedPage {
         self.hasNext = hasNext
         self.dismiss = dismiss
         view.onLayout = { [weak self] in self?.viewDidLayout() }
-        view.onRelease = { [weak self] in self?.mouseUp(with: $0) }
+        view.onRelease = { [weak self] in $0.platformEvent.map { self?.mouseUp(with: $0) } }
         view.onMagnify = { [weak self] value in
             self?.magnifyUpdater.set(.single(value))
             if value != 1 {
@@ -153,14 +154,15 @@ final class GMagnifyView: HostedPage {
 enum GalleryControlsOverlayLayout {
     static func place(badge: PlatformHost?, caption: PlatformHost?, in pager: LoomLayerSlot, above controls: PlatformHost?,
                       isPhotoCaption: Bool = true, sponsored: GallerySponsoredButton? = nil, policy: GalleryInteractionPolicy = GalleryInteractionPolicy()) {
-        let controlsBottom = controls.map { Value.double($0.rect($0.bounds, toHost: pager.view).maxY) } ?? .null
+        let host = pager.view
+        let controlsBottom = controls.map { Value.double(host.measuredFromBottom($0.rect($0.bounds, toHost: host)).maxY) } ?? .null
         let size = GalleryInteractionPolicy.sizeValue
-        guard case let .record(plan) = policy.decide("pagerOverlays", .double(pager.view.frame.width), controlsBottom,
+        guard case let .record(plan) = policy.decide("pagerOverlays", .double(host.frame.width), controlsBottom,
             badge.map { size($0.frame.size) } ?? .null, caption.map { size($0.frame.size) } ?? .null, .bool(isPhotoCaption),
             sponsored.map { size($0.view.frame.size) } ?? .null) else { return }
-        badge?.frame.origin = plan.frame("badge").origin
-        caption?.frame.origin = plan.frame("caption").origin
-        sponsored?.view.setFrameOrigin(plan.frame("sponsored").origin)
+        badge?.frame.origin = host.measuredFromBottom(plan.frame("badge")).origin
+        caption?.frame.origin = host.measuredFromBottom(plan.frame("caption")).origin
+        sponsored?.view.setFrameOrigin(host.measuredFromBottom(plan.frame("sponsored")).origin)
     }
 }
 
@@ -619,7 +621,7 @@ public final class GalleryPageController: PageStripSource {
                 badge.update(isPlaying: item.isLivePlaying)
                 livePhotoButtonDisposable.set(item.livePlayingValue.start(next: { [weak badge] in badge?.update(isPlaying: $0) }))
                 let rect = pagerLayout(for: item.sizeValue).presentation
-                badge.view.setFrameOrigin(interactionPolicy.liveBadgeOrigin(frame: rect, height: badge.view.frame.height))
+                badge.view.setFrameOrigin(interactionPolicy.liveBadgeOrigin(frame: rect, size: badge.view.frame.size, in: view))
             }
         } else {
             removeLivePhotoButton()
@@ -688,7 +690,8 @@ public final class GalleryPageController: PageStripSource {
         guard let panel = captionPanel, let caption = selectedItem?.caption else { return }
         let prevSize = panel.contentSize
         caption.toggle(index)
-        panel.fold(to: GalleryCaptionFold.target(base: panel.layoutFrame, delta: caption.size.height - prevSize.height))
+        let target = GalleryCaptionFold.target(base: view.measuredFromBottom(panel.layoutFrame), delta: caption.size.height - prevSize.height)
+        panel.fold(to: view.measuredFromBottom(target))
     }
 
     public func pageTransitionEnded() {
@@ -701,7 +704,7 @@ public final class GalleryPageController: PageStripSource {
     public func pageIdentifier(for object: Any) -> String { item(for: object).identifier }
 
     private func pagerLayout(for itemSize: CGSize? = nil) -> (available: CGRect, presentation: CGRect, media: CGSize) {
-        interactionPolicy.pagerLayout(frame: frame, viewport: view.frame.size, insets: contentInset, item: itemSize)
+        interactionPolicy.pagerLayout(frame: frame, in: view, insets: contentInset, item: itemSize)
     }
 
     public var contentFrame: CGRect { pagerLayout().available }
@@ -806,7 +809,7 @@ public final class GalleryPageController: PageStripSource {
 
     private func animate(oldRect: CGRect, newRect: CGRect, opening: Bool, context: any AccountContextProtocol, contents: GPreviewValue, copy: LoomHost, completion: @escaping () -> Void, stableId: AnyHashable, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
         lockedTransition = true
-        guard let copyView = copy.appKitView else { lockedTransition = false; completion(); return }
+        guard let copyView = copy as? LoomPlatformView else { lockedTransition = false; completion(); return }
         let newView = LoomLayerSlot(flipped: false).view
         newView.frame = newRect
         newView.wantsLayer = true
@@ -875,7 +878,7 @@ public final class GalleryPageController: PageStripSource {
 
 extension MGalleryItem {
     func applyMediaRotation(_ orientation: GalleryTurn?, to host: LoomHost, setRotation: (GalleryTurn?) -> Void) {
-        let container = host.appKitView
+        let container = host as? LoomPlatformView
         if orientation != nil { container?.layer?.contents = nil }
         setRotation(orientation)
         if let magnify = magnifyPage, container?.superview === magnify.view {

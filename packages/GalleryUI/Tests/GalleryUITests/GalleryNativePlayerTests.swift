@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -59,7 +58,9 @@ final class GalleryNativePlayerTests: XCTestCase {
             XCTAssertEqual(player.view.surface.bounds.size, CGSize(width: 180, height: 101))
         }
         let settled = expectation(description: "Finished writing the temporary storage")
-        let writes = postbox.transaction { _ in }.start(completed: { settled.fulfill() })
+        let media = postbox.mediaBox
+        let opening = combineLatest(postbox.transaction { _ in }, media.storageBox.totalSize(), media.cacheStorageBox.totalSize())
+        let writes = (opening |> take(1)).start(completed: { settled.fulfill() })
         wait(for: [settled], timeout: 15)
         writes.dispose()
     }

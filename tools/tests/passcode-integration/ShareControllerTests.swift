@@ -87,11 +87,9 @@ private enum LoomImagePipeline {
 private struct ImageDecodeMainDelivery { static let shared = Self(); func deliver(_ body: @escaping () -> Void) {} }
 private enum ImageDecodeRedraw { static func perform(_ body: () -> Void) { body() } }
 private enum ImageDecodeClient { static let shared = Self.self; static func prewarm() {} }
-private struct LottieRenderPool {
-    static let shared: LottieRenderPool? = nil
-    static func install(log: @escaping (String) -> Void) -> LottieRenderPool { LottieRenderPool() }
-    func prewarm() {}
-}
+private struct LottieRenderPool { static let shared: Self? = nil; static func install(log: @escaping (String) -> Void) -> Self { Self() }; func prewarm() {} }
+private enum LottieRemoteHooks { static func makeRenderer(_ data: Data, color: Int?, fitzModifier: Int32?) -> Int? { nil } }
+private var makeLottieRenderer: ((Data, Int?, Int32?) -> Int?)?
 private func setEnglishCatalogCopyDirectory(_ url: URL?) {}
 private func installTelegramThemeHooks() {}
 private func initializeAccountManagement() {}

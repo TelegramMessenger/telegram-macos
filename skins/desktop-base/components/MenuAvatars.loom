@@ -2,11 +2,10 @@ component MenuAvatars(images, color = "grayIcon@0.14") {
     let total = count(images)
     ZStack(alignment: .topLeading) {
         for name, i in images key i {
-            ZStack {
+            SideCutout(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", width: 18, height: 18, cuts: i < total - 1) {
                 Circle().background(color).frame(width: 18, height: 18)
                 if name != "" { Image(name).contentMode("stretch").frame(width: 18, height: 18) }
-            }.frame(width: 18, height: 18)
-                .mask(path: i < total - 1 ? "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z" : nil, fillRule: "evenOdd")
+            }
                 .offset(x: (total - 1 - i) * 16, y: 0)
         }
     }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")

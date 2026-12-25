@@ -32,7 +32,7 @@ let portableDependencies: [Target.Dependency] = []
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = []
 let native: [Target.Dependency] = []
-let nativeTests = ["DecodedMediaTrackFrameBufferTests.swift", "MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
+let nativeTests = ["MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
 let nativeExclusions: [String] = []
 let portableDependencies: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")]
 #endif

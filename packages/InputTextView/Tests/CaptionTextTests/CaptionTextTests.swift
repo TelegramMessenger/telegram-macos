@@ -137,7 +137,7 @@ final class CaptionTextTests: XCTestCase {
 
     #if !canImport(CoreGraphics)
     private func surface(_ content: LoomCaptionContent, width: CGFloat = 1000, limit: Int? = nil, links: Bool = true) -> LoomCaptionSurface {
-        LoomCaptionSurface(content: content, shape: content.measure(width: width, lineLimit: limit), includesLinks: links, ruler: .clusters,
+        LoomCaptionSurface(content: content, shape: content.measure(width: width, lineLimit: limit), includesLinks: links, ruler: clusterRuler,
                            plain: { (self.font, self.ink) }) { _, _ in { _, _, glyphs in glyphs() } }
     }
 
@@ -171,7 +171,7 @@ final class CaptionTextTests: XCTestCase {
 
     private func comment(_ content: LoomCaptionContent, width: CGFloat = 1000, cutout: CGSize? = nil, emojis: [LoomCaptionBody.Emoji] = []) -> LoomHostTextLayout? {
         LoomCaptionBody(content: content, width: width, cutout: cutout, style: .init(font: font, color: ink, spoilerColor: blue),
-                        ruler: .clusters, emojis: emojis) { _, _ in nil }?.layout
+                        ruler: clusterRuler, emojis: emojis) { _, _ in nil }?.layout
     }
 
     func testCommentStartsAfterTheName() throws {
@@ -214,7 +214,7 @@ final class CaptionTextTests: XCTestCase {
         let section = LoomCaptionSection(content, font: font)
         section.measure(width: 1000)
         func layout(_ known: Bool) -> LoomCaptionSectionLayout {
-            LoomCaptionSectionLayout(section, surface: surface(content), serial: 7, tint: ink, spoilerColor: blue, ruler: .clusters,
+            LoomCaptionSectionLayout(section, surface: surface(content), serial: 7, tint: ink, spoilerColor: blue, ruler: clusterRuler,
                                      snap: { $0 }, isEmoji: { _ in known }, onReveal: {})
         }
         let first = layout(true), text = try XCTUnwrap(first.text)

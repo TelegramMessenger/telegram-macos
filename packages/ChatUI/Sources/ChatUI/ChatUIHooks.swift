@@ -69,7 +69,6 @@ public struct ChatUIHooks {
     public func showStoriesObserved(_ context: any AccountContextProtocol, _ isHidden: Bool, _ initialId: StoryInitialIndex?, _ singlePeer: Bool, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, initialId?.peerId ?? context.peerId, inherited: analyticsContext) { context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer, analyticsContext: $0) }
     }
-    public var showInlineAudioPlayer: (APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _ in }
     public var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void
     public var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }

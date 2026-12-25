@@ -14,7 +14,7 @@ extension ModelPreviewTrust {
 
     public func format(of request: IsolatedMessage) -> String? {
         guard request.attachments.files.count == 1, let format = String(data: request.data, encoding: .utf8), formats.contains(format),
-              ModelPreviewFileDescriptor.acceptable(request.attachments.files[0].fileDescriptor, maximumSize: limits.maxFileSize) else { return nil }
+              ModelPreviewFileDescriptor.acceptable(request.attachments.files[0], maximumSize: limits.maxFileSize) else { return nil }
         return format
     }
 }

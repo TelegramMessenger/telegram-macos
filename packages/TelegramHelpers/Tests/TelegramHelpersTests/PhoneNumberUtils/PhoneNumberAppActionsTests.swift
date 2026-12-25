@@ -5,20 +5,6 @@ import TelegramCore
 @testable import TelegramHelpers
 
 final class PhoneNumberAppActionsTests: XCTestCase {
-    override func tearDown() {
-        AppActions.unregister(.phoneNumberCurrentCountriesConfiguration)
-        super.tearDown()
-    }
-
-    func testPhoneNumberAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<Void, Atomic<CountriesConfiguration>>.phoneNumberCurrentCountriesConfiguration.name, "phoneNumberUtils.currentCountriesConfiguration")
-        XCTAssertFalse(AppActions.isRegistered(.phoneNumberCurrentCountriesConfiguration))
-        AppActions.register(.phoneNumberCurrentCountriesConfiguration) { _, _ in Atomic(value: CountriesConfiguration(countries: [])) }
-        XCTAssertTrue(AppActions.isRegistered(.phoneNumberCurrentCountriesConfiguration))
-        AppActions.unregister(.phoneNumberCurrentCountriesConfiguration)
-        XCTAssertFalse(AppActions.isRegistered(.phoneNumberCurrentCountriesConfiguration))
-    }
-
     func testAccountPatternsFormatMatchingNumbersAndLeaveOthersToTheGenericFormatterUnchanged() {
         let configuration = CountriesConfiguration(countries: [Country(id: "XA", name: "Lab", localizedName: nil, countryCodes: [Country.CountryCode(code: "888", prefixes: [], patterns: ["XXXX XXXX"])], hidden: false)])
         XCTAssertEqual(formatPhoneNumber(countries: configuration, number: "88812345678"), "+888 1234 5678")

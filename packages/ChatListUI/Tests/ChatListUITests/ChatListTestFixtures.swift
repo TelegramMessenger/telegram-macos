@@ -1,7 +1,7 @@
 import Foundation
 import TelegramUtils
 import FoundationUtils
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import Postbox
 import TelegramCore
 import TelegramTheme

@@ -1,3 +1,4 @@
+import FeatureNavigation
 import PlatformServices
 import FoundationUtils
 import Foundation
@@ -224,8 +225,8 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
                       row.chatInteraction.presentation.selectionState == nil {
                 if kind == "reply" {
                     ChatCompactReply.activate(row, model: reply.model)
-                } else if kind == "replyInfo", let summary = reply.model as? SummarizeReplyModel {
-                    summary.showInfo()
+                } else if kind == "replyInfo", reply.model is SummarizeReplyModel {
+                    row.context.openFeaturePage("cocoon")
                 }
             }
         }

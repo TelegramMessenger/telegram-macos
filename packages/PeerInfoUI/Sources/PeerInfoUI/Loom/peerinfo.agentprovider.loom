@@ -49,8 +49,8 @@ on close() {
 }
 
 component ProviderLabel(provider) {
-    AgentIcon(image: providerIcon(provider), name: provider.name, side: 30, ready: agentIcons[providerIcon(provider)]).padding(trailing: 10)
-    RowTitleDesc(title: provider.name, desc: provider.vendor, descColor: "secondary")
+    AgentIcon(image: providerIcon(provider), name: provider.name, side: 30, ready: agentIcons[providerIcon(provider)]).margin(trailing: 10).id("icon." + provider.id)
+    RowTitleDesc(title: provider.name, desc: provider.vendor, descColor: "secondary").id("name." + provider.id)
     Spacer()
 }
 

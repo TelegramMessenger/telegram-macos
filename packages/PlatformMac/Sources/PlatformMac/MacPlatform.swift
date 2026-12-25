@@ -106,7 +106,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let mediaEditing: PlatformMediaEditing? = MacMediaEditing()
     public func makeMediaPlayer() -> PlatformMediaPlayer? { MacMediaPlayer() }
     public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { MacLoopingVideoPlayer(url: url, range: range) }
-    public func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { MacDisplayClock(display: display, frame: frame) }
 
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()

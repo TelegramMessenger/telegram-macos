@@ -1,7 +1,7 @@
 {
   "files_total": 0,
   "types_total": 0,
-  "portables_total": 11,
+  "portables_total": 9,
   "files": [],
   "types": [],
   "portables": [
@@ -9,12 +9,10 @@
     "packages/CallVideoLayer/Sources/Portable/PeerCallWindow.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaDecodeService.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaProbe.swift",
-    "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaStream.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaThumbnail.swift",
     "packages/SharedCore/Sources/LoomSignalBridge/Portable/MatrixRain.swift",
     "packages/Svg/Sources/Svg/Portable/SvgCanvas.swift",
     "packages/Svg/Sources/Svg/Portable/SvgColorPicture.swift",
-    "packages/Svg/Sources/Svg/Portable/SvgShade.swift",
-    "packages/TelegramMedia/Sources/Portable/ScrubberFrames.swift"
+    "packages/Svg/Sources/Svg/Portable/SvgShade.swift"
   ]
 }

@@ -15,6 +15,4 @@ public struct TextInputAttributes {
     public static let formattedDate = NSAttributedString.Key(rawValue: "Attribute__FormattedDate")
 
     public static let embedded = NSAttributedString.Key(rawValue: "Attribute__EmbeddedItem")
-
-    public static let allAttributes = [TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.strikethrough, TextInputAttributes.underline, TextInputAttributes.textMention, TextInputAttributes.textUrl, TextInputAttributes.spoiler, TextInputAttributes.customEmoji, TextInputAttributes.code, TextInputAttributes.quote, TextInputAttributes.formattedDate]
 }

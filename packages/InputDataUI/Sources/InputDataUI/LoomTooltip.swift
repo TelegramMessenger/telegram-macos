@@ -53,7 +53,7 @@ public enum LoomTooltip {
         ] { loom.runtime.set(slot, value) }
         if loom.superview !== content { content.addSubview(loom) }
         else if unparks, content.subviews.last !== loom { content.addSubview(loom, positioned: .above, relativeTo: nil) }
-        tooltip.anchorRect = { [weak anchor, rect = region.rect] in anchor.flatMap { view in (view.window as? HandlerWindow).map { ($0, view.convert(rect, to: nil)) } } }
+        tooltip.anchorRect = { [weak anchor, weak content, rect = region.rect] in anchor.flatMap { view in (view.window as? HandlerWindow).map { ($0, view.convert(rect, to: content)) } } }
         tooltip.place(animated: reused)
         if unparks { loom.isHidden = false }
         if !reused { loom.runtime.set("shown", .bool(true)); loom.updateNow() }
@@ -119,11 +119,12 @@ private final class TooltipSession {
         let size = NSSize(width: ceil(natural.width), height: ceil(natural.height))
         let pointer = pointsAtMouse ? window.pointerLocation.x : target.midX
         _ = loom.runtime.handle("place", [.record(LoomRecord([
-            "midX": .double(Double(target.midX)), "maxY": .double(Double(target.maxY)), "offset": .double(Double(offset)),
+            "midX": .double(Double(target.midX)), "maxY": .double(Double(content.isFlipped ? -target.minY : target.maxY)), "offset": .double(Double(offset)),
             "pointer": .double(Double(pointer)), "windowWidth": .double(Double(window.frame.width)), "scale": .double(Double(System.backingScale)),
         ])), .double(Double(size.width))])
         guard case let .record(placement)? = loom.runtime.value(of: "placement") else { return }
-        let frame = content.convert(NSRect(x: placement["x"]?.asDouble ?? 0, y: placement["y"]?.asDouble ?? 0, width: size.width, height: size.height), from: nil)
+        let y = placement["y"]?.asDouble ?? 0
+        let frame = NSRect(x: placement["x"]?.asDouble ?? 0, y: content.isFlipped ? -y - size.height : y, width: size.width, height: size.height)
         loom.setFrameSize(size)
         loom.updateNow()
         let duration = placement["duration"]?.asDouble ?? 0

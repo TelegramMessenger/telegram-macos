@@ -12,6 +12,11 @@ final class StartLibrariesTests: XCTestCase {
 
     private func text(_ name: String, _ arguments: Value...) -> String { libraries.callPure(name, arguments).text }
 
+    func testTheFilesOfTheAppLieBesideTheProgram() throws {
+        guard Bundle.main.path(forResource: "en", ofType: "lproj") != nil else { throw XCTSkip("build.py puts the files there") }
+        for name in ["mime-types.txt", "PhoneCountries.txt", "builtin-wallpaper-svg"] { XCTAssertNotNil(Bundle.main.path(forResource: name, ofType: nil), name) }
+    }
+
     func testDocumentsGetTheDatesOfTheApp() {
         for timestamp: Int32 in [1_700_000_000, Int32(Date().timeIntervalSince1970) - 60] {
             XCTAssertFalse(text("app.fullDate", .int(Int(timestamp))).isEmpty)

@@ -7,6 +7,15 @@ import LoomUI
 import PlatformServices
 @testable import StarsUI
 final class PaymentWebLockdownTests: XCTestCase {
+    private let suite = "PaymentWebLockdownTests-\(UUID().uuidString)", previous = LockdownMode.defaults
+
+    override func setUp() { LockdownMode.defaults = UserDefaults(suiteName: suite)! }
+
+    override func tearDown() {
+        LockdownMode.defaults.removePersistentDomain(forName: suite)
+        LockdownMode.defaults = previous
+    }
+
     func testTheFormTokenIsTakenOnceFromTheMainFrame() throws {
         let harness = try PaymentPageHarness(verification: false)
         let form: (String) -> [String: Any] = { ["eventName": "payment_form_submit", "eventData": $0] }
@@ -47,13 +56,6 @@ final class PaymentWebLockdownTests: XCTestCase {
     }
 
     func testLockdownStopsUnconfirmedLinks() throws {
-        let suite = "PaymentWebLockdownTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
-        }
         let harness = try PaymentPageHarness(verification: false)
         LockdownMode.isEnabled = true
         LockdownMode.setRule(.ask, for: .webPayments)

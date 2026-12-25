@@ -312,7 +312,7 @@ public final class StickerSetMedia: LoomBoundLibrary {
         screen.layers = { [weak self] in self?.layer($0) }
     }
 
-    private var chat: (any ChatInteractionProtocol)? { AppActions.perform(.entertainmentCurrentChatInteraction, context) ?? nil }
+    private var chat: (any ChatInteractionProtocol)? { context.openPage((any ChatPane).self)?.openChat }
 
     public var binding: ([StickerPackReference], Bool, () -> (Bool, Int64?, Bool), ([String: TelegramMediaFile]) -> Void, () -> AnyObject,
                          (LoomCall, String, @escaping (String) -> Upload) -> Void,

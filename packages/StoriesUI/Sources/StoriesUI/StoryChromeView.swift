@@ -1,3 +1,4 @@
+import LoomSignalBridge
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -68,7 +69,7 @@ final class StoryChromeView {
             return nil
         }
         screen.view.onHostMagnify = { [weak self] event in
-            guard let self, let magnifyTarget = self.magnifyTarget, self.surfaceTakes(event: event) else { return false }
+            guard let self, let magnifyTarget = self.magnifyTarget, let event = (event as LoomInputEvent).platformEvent, self.surfaceTakes(event: event) else { return false }
             magnifyTarget.deliver(event)
             return true
         }
@@ -93,7 +94,7 @@ final class StoryChromeView {
     }
 
     var currentEvent: PlatformInputEvent? {
-        screen.view.menuEvent ?? Platform.current.input.currentEvent
+        (screen.view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent
     }
 
     private func surfaceTakes(_ point: CGPoint) -> Bool {

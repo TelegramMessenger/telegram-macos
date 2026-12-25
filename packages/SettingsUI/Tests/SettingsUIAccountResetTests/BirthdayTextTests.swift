@@ -7,6 +7,11 @@ import XCTest
 
 final class BirthdayTextTests: XCTestCase {
     func testTheProfileWritesEveryBirthdayAsTheSharedFormatterDoes() throws {
+        #if os(Linux)
+        let environment = ProcessInfo.processInfo.environment
+        let language = ["LC_ALL", "LC_TIME", "LANG"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? "C"
+        try XCTSkipIf(language.hasPrefix("C") || language == "POSIX", "Without a system language Loom and SystemLanguage fall back to different locales")
+        #endif
         let document = try settingsLoomScreen("settings.editAccountInfo").bundledDocument()
         var dates: [TelegramBirthday] = [TelegramBirthday(day: 29, month: 2, year: 2000), TelegramBirthday(day: 29, month: 2, year: 1900), TelegramBirthday(day: 31, month: 4, year: nil), TelegramBirthday(day: 29, month: 2, year: nil)]
         for month in Int32(1)...12 {

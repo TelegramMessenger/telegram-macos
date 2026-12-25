@@ -86,7 +86,7 @@ final class AudioPlayerLoomLibrary {
         if replaced { screen.handle("playerChanged") }
         controller.baseRate = effectivePlayingRate(for: controller)
         observer = AudioPlaybackObserver(controller, peerId: next.context.peerId, update: { [weak self] in self?.publishFacts?($0) }, completed: { [weak self] animated in
-            guard let self, AudioPlayerUIHooks.shared.getAudioPlayer(self.player.context) === self.player.controller else { return }
+            guard let self, APController.current(self.player.context) === self.player.controller else { return }
             self.observer = nil
             self.screen?.handle("completed", [.bool(animated)])
         })
@@ -104,7 +104,7 @@ final class AudioPlayerLoomLibrary {
             self?.publishHost = emit
             return {}
         }
-        bind.audioPlayer.end { [weak self] animated, _ in AudioPlayerUIHooks.shared.endInlinePlayer(self?.player.context, animated) }
+        bind.audioPlayer.end { [weak self] animated, _ in APController.shared(self?.player.context)?.endInlinePlayer(animated: animated) }
         bind.audioPlayer.openMessage { [weak self] _ in
             guard let player = self?.player, case let .song(message)? = player.controller.currentSong?.entry, player.context.peerId == player.controller.context.peerId else { return }
             player.context.openChat(.peer(message.id.peerId), focus: .init(messageId: message.id), reuse: .focus(.center(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: 0)))

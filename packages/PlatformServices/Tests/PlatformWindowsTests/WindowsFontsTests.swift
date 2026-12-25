@@ -53,6 +53,21 @@ final class WindowsFontsTests: XCTestCase {
         for name in [nil, "Segoe UI", "AppleColorEmoji"] { XCTAssertEqual(fonts.typeface(named: name, size: 10).width(of: "a👩‍🚀"), headless.typeface(named: name, size: 10).width(of: "a👩‍🚀")) }
     }
 
+    func testAPageGetsTheFileOfTheFontOfWindows() throws {
+        func outlined(_ family: String) -> [UInt8] {
+            var font = TestFont(family: family, postScript: family.filter { $0 != " " } + "-Regular", advance: 500)
+            font.hasOutlines = true
+            font.add("a")
+            return font.bytes()
+        }
+        let fonts = try fonts(["windows/Fonts/system.ttf": outlined("Segoe UI"), "user/Microsoft/Windows/Fonts/own.ttf": outlined("Own Family"), "windows/Fonts/plain.ttf": font("Arial", "a")])
+        func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
+        XCTAssertEqual(name(PlatformPDFFont(size: 12)), "system.ttf")
+        XCTAssertEqual(name(PlatformPDFFont(name: "Own Family", size: 12)), "own.ttf")
+        XCTAssertEqual(fonts.fontFile(containing: "a", for: PlatformPDFFont(size: 12)).map { ($0.path as NSString).lastPathComponent }, "system.ttf")
+        XCTAssertNil(WindowsFonts(environment: [:]).fontFile(for: PlatformPDFFont(size: 12)))
+    }
+
     func testAnEmptyFolderIsNotTheRootOfTheDrive() {
         XCTAssertEqual(WindowsFonts.directories(["LocalAppData": "", "SystemRoot": "C:\\Windows"]), ["C:/Windows/Fonts"])
     }

@@ -216,6 +216,53 @@ final class PortableLanguageRecognitionTests: XCTestCase {
         }
     }
 
+    func testJoinedSentencesInDifferentScripts() {
+        let cases = [
+            ["Hello my friend!", "Привет, как дела?"], ["Добрый вечер!", "How are you?"],
+            ["Hello my friend?", "你好世界。"], ["Okay!", "오늘 날씨가 정말 좋네요."],
+            ["Where are you?", "давай встретимся сегодня"], ["Que\u{301}?!»", "привет"],
+            ["go!?...", "界"], ["go!", "界?", "да"], ["α!", "가"], ["Hello!", "пример."],
+            ["example.com?да Hi!", "мир x?я#tag"], ["example。", "com?привет"]
+        ]
+        for expected in cases {
+            let text = expected.joined(), parts = recognition.sentences(in: text)
+            XCTAssertEqual(parts, expected)
+            XCTAssertTrue(parts.joined().utf8.elementsEqual(text.utf8))
+        }
+    }
+
+    func testJoinedSentencesKeepAddressesAndRelatedScriptsTogether() {
+        for text in [
+            "你!かな", "かな?世界", "字?ㄅ", "ㄅ!字", "go!\u{FE0F}界", "go?🙂界", "go?٣", "×!界",
+            "go!now", "go.да", "go…да", "1?2", "https://example.com/a?привет", "пример.рф?Hello",
+            "person@example.com!Привет", "Hi!домен.рф", "go?да#тег", "a?б:в", "example．com?привет",
+            "name＠example!Привет", "go?да@\u{301}tag", "Hello my friend example．com?Привет, как дела?"
+        ] {
+            XCTAssertEqual(recognition.sentences(in: text), [text])
+        }
+        for marker in ["＠", "＃", "：", "／", "＼", "．", "｡", "\\", "/"] {
+            let text = "Hi!да" + marker + "host"
+            XCTAssertEqual(recognition.sentences(in: text), [text])
+        }
+        let repeated = "a" + String(repeating: "\u{301}", count: 1000) + String(repeating: "!б?a", count: 1000)
+        let parts = recognition.sentences(in: repeated)
+        XCTAssertEqual(parts.count, 2001)
+        XCTAssertTrue(parts.joined().utf8.elementsEqual(repeated.utf8))
+        XCTAssertEqual(recognition.sentences(in: repeated + "#tag"), [repeated + "#tag"])
+    }
+
+    func testJoinedSentencesReachTheTranslationThreshold() {
+        for (text, targets) in [("Hello my friend!Привет, как дела?", ["en", "ru"]), ("Добрый вечер!How are you?", ["en", "ru"]), ("Hello my friend?你好世界。", ["en"])] {
+            for target in targets {
+                XCTAssertLessThan(probabilityOfAnotherLanguage(in: text, than: target), certain)
+                XCTAssertTrue(recognition.sentences(in: text).contains { probabilityOfAnotherLanguage(in: $0, than: target) >= certain })
+            }
+        }
+        for text in ["Hello my friend!How are you?", "Hello my friend example．com?Привет, как дела?"] {
+            XCTAssertFalse(recognition.sentences(in: text).contains { probabilityOfAnotherLanguage(in: $0, than: "en") >= certain })
+        }
+    }
+
     func testLongTextWithoutSpacesIsReadInOnePass() {
         let start = DispatchTime.now().uptimeNanoseconds
         for part in ["a", "-", "a.", "A1."] {

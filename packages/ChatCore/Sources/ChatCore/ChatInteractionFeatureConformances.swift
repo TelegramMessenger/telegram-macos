@@ -1,4 +1,7 @@
+import AppAnalytics
 import ChatPermissions
+import FeatureNavigation
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -34,5 +37,31 @@ extension ChatInteraction: ChatInteractionProtocol {
     }
     public func setIsEmojiSection(_ value: Bool) {
         self.update({ $0.withUpdatedIsEmojiSection(value) })
+    }
+}
+
+extension ChatInteraction {
+    public var photoStickerSender: ((String) -> Void)? {
+        let sticker = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: LocalFileMediaResource(fileId: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)], alternativeRepresentations: [])
+        guard let peer, peer.canSendMessage(mode.isThreadMode, media: sticker, threadData: presentation.threadInfo, cachedData: presentation.cachedData) else { return nil }
+        return { [weak self] path in
+            guard let self else { return }
+            confirmChatPaidMessages(self, count: 1, analyticsContext: captureAnalyticsContext(), invoke: { [weak self] in
+                self?.sendMedia([MediaSenderContainer(path: path, isFile: false)])
+            })
+        }
+    }
+}
+
+extension ChatInteraction: LocationChatInteraction {
+    public func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?) { sendLocation(coordinate, venue) }
+
+    public func confirmLocationSend(analyticsContext: AnalyticsContext, _ invoke: @escaping () -> Void) {
+        let origin = { [context, peerId] in Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext) }
+        let question = origin().beginPresentation()
+        defer { question.end() }
+        confirmLocationSendPayment(self, presentation: presentation, context: context, analyticsContext: origin, showPurchase: { [context] in
+            context.showStars(.buy(amount: $0), analyticsContext: $1)
+        }, invoke: invoke)
     }
 }

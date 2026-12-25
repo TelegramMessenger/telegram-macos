@@ -1,9 +1,33 @@
 import BoundedMemory
 import Foundation
-import MacVideoPixels
-import MediaDecodeFFmpeg
+import MediaDecodeSession
+import MediaDecodeValidation
 import MediaDecodeXPC
-import PlatformServices
+
+protocol MediaDecodeServerFrame {
+    var pts: Int64 { get }
+    var duration: Int64 { get }
+    var timescale: Int32 { get }
+    var audioByteCount: Int32 { get }
+    var sampleCount: Int32 { get }
+    var sampleRate: Int32 { get }
+    var channels: Int32 { get }
+    var colorMatrix: Int32 { get }
+    var colorPrimaries: Int32 { get }
+    var transferFunction: Int32 { get }
+    var fullRange: Bool { get }
+    var hardwareAccelerated: Bool { get }
+}
+
+extension MediaDecodeReply.Status {
+    init(decoded status: Int32, fitsLater: Bool = true) {
+        switch Int(status) {
+        case MDDecodeFrame: self = .frame
+        case MDDecodeEnd: self = .ended
+        default: self = Int(status) == MDDecodeBackpressure && fitsLater ? .busy : .rejected
+        }
+    }
+}
 
 final class MediaDecodeHelperStream {
     private final class Context {
@@ -12,29 +36,36 @@ final class MediaDecodeHelperStream {
     }
 
     private static let contexts = CallbackContexts<Context>()
-    private static let maximumFrames = 16
     private static let completeInputBytes = 64 * 1024
 
+    static let read: MDInputRead = { context, offset, sink, count in
+        guard let sink, let bytes = MediaDecodeHelperStream.of(MDSessionToken(context))?.input(offset: offset, count: count) else { return -1 }
+        return MediaDecodeServerDecoder.write(bytes, to: sink)
+    }
+
     let kind: MediaDecodeStreamKind
+    let size: Int64
+    let budget: MediaDecodeSurfaceBudget
+    let decoder = MediaDecodeServerDecoder()
+    private(set) var token: UInt = 0
     private(set) var isOpen = false
-    private let size: Int64
-    private let budget: MediaDecodeSurfaceBudget
-    private let owner = UUID()
+    var isRefusedMemory = false
+    var remainingInput = Int.max
     private let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
     private let framesLock = NSLock()
-    private var frames: [Int64: MacVideoPixels] = [:]
+    private var frames: [Int64: () -> Void] = [:]
     private var lastFrame: Int64 = 0
-    private var token: UInt = 0
-    private var decoder: OpaquePointer?
-    private var isRefusedMemory = false
-    private var isMaterialized = false
-    private var pictureBytes = 0
     private var completeInput: Data?
-    private var pendingVideo: MDDecodedFrame?
     private var pendingAudio: MediaDecodeAudioBatch.Packet?
     private var records: [MediaDecodeAudioBatch.Packet]?
-    private var audioEnd: Int32?
+    private var audioEnd: MediaDecodeReply.Status?
     private var hasStartedAudio = false
+
+    var owner: UUID {
+        func byte(_ index: UInt) -> UInt8 { UInt8(truncatingIfNeeded: token >> (8 * index)) }
+        return UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0)))
+    }
+    var refusal: MediaDecodeAnswer { MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
 
     init(size: Int64, kind: MediaDecodeStreamKind, budget: MediaDecodeSurfaceBudget) {
         self.kind = kind
@@ -45,15 +76,14 @@ final class MediaDecodeHelperStream {
 
     deinit { Self.contexts.remove(token) }
 
-    func open(hardware: Bool, ignoreEditList: Bool) -> MediaDecodeAnswer {
-        if case let .picture(width, height) = kind { return picture(width: width, height: height) }
-        guard budget.reserveWorking(owner: owner, bytes: 4 * 1024 * 1024) else { return MediaDecodeAnswer(.busy) }
-        return MediaDecodeAnswer(lane.start { self.opened(hardware: hardware, ignoreEditList: ignoreEditList) })
-    }
+    static func of(_ token: UInt) -> MediaDecodeHelperStream? { contexts.value(token)?.stream }
 
-    private func picture(width: Int, height: Int) -> MediaDecodeAnswer {
-        pictureBytes = width * height * 8
-        return MediaDecodeAnswer(lane.start { self.firstFrame(maximumSize: CGSize(width: width, height: height)) })
+    func open(hardware: Bool = false, ignoreEditList: Bool) -> MediaDecodeAnswer {
+        if case .picture = kind {
+            return MediaDecodeAnswer(lane.start { self.reservePicture(4 << 20) ? self.decoder.answer(self) ?? self.refusal : self.refusal })
+        }
+        guard budget.reserveWorking(owner: owner, bytes: 4 << 20) else { return MediaDecodeAnswer(.busy) }
+        return MediaDecodeAnswer(lane.start { self.decoder.answer(self) ?? self.opened(hardware: hardware, ignoreEditList: ignoreEditList) })
     }
 
     func read() -> MediaDecodeAnswer { MediaDecodeAnswer(lane.start(next)) }
@@ -62,8 +92,7 @@ final class MediaDecodeHelperStream {
 
     func seek(_ value: Int64, timescale: Int32) -> MediaDecodeAnswer {
         MediaDecodeAnswer(lane.start {
-            self.dropPendingVideo()
-            guard let decoder = self.decoder, MDDecoderSeek(decoder, value, timescale) else { return MediaDecodeAnswer(.rejected) }
+            guard self.decoder.seek(value, timescale) else { return MediaDecodeAnswer(.rejected) }
             self.pendingAudio = nil
             self.audioEnd = nil
             self.hasStartedAudio = false
@@ -72,29 +101,19 @@ final class MediaDecodeHelperStream {
     }
 
     func release(_ released: [Int64]) {
-        for frame in released {
-            guard let surface = framesLock.withLock({ frames.removeValue(forKey: frame) })?.surface else { continue }
-            budget.release(owner: owner, surface: surface.identifier)
-        }
+        for frame in released { framesLock.withLock { frames.removeValue(forKey: frame) }?() }
     }
 
     func close() {
         lane.cancel()
         framesLock.withLock { frames.removeAll() }
-        dropPendingVideo()
-        if let decoder { MDDecoderClose(decoder) }
-        decoder = nil
+        decoder.close()
         budget.release(owner: owner)
         budget.releaseWorking(owner: owner)
     }
 
-    private func dropPendingVideo() {
-        if var frame = pendingVideo { MDDecodedFrameRelease(&frame) }
-        pendingVideo = nil
-    }
-
-    private func input(offset: Int64, count: Int32) -> Data? {
-        guard offset >= 0, offset <= size, count > 0, count <= MediaDecodeNeed.maximumBytes, !lane.isCancelled else { return nil }
+    func input(offset: Int64, count: Int32) -> Data? {
+        guard offset >= 0, offset <= size, count > 0, count <= MediaDecodeNeed.maximumBytes, count <= remainingInput, !lane.isCancelled else { return nil }
         if let completeInput { return completeInput.dropFirst(Int(offset)).prefix(Int(count)) }
         var partial: MediaDecodeAnswer?
         if let ready = records, !ready.isEmpty {
@@ -103,73 +122,41 @@ final class MediaDecodeHelperStream {
         }
         let bytes = lane.input(MediaDecodeNeed(offset: offset, count: Int(count)), partial: partial)
         if offset == 0, let bytes, bytes.count == size, size <= Self.completeInputBytes { completeInput = Data(bytes) }
+        remainingInput -= bytes?.count ?? 0
         return bytes
     }
 
+    func reservePicture(_ bytes: Int) -> Bool {
+        guard budget.waitForWorking(owner: owner, bytes: bytes, cancelled: { self.lane.isCancelled }) else {
+            isRefusedMemory = !lane.isCancelled
+            return false
+        }
+        return true
+    }
+
     private func opened(hardware: Bool, ignoreEditList: Bool) -> MediaDecodeAnswer {
-        decoder = MDDecoderOpenInputWithBudget(BMContextFromToken(token), size, { context, offset, sink, count in
-            guard let sink, let bytes = MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.input(offset: offset, count: count) else { return -1 }
-            return MDInputSinkWrite(sink, bytes as CFData, 0, Int32(bytes.count))
-        }, !kind.isAudio, hardware, ignoreEditList, BMContextFromToken(token), { context, bytes in
-            bytes > 0 && MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.resizeWorking(Int(bytes)) == true
-        })
-        guard let decoder else { return MediaDecodeAnswer(isRefusedMemory ? .busy : MDDecoderLastOpenHadNoTrack() ? .missingTrack : .rejected) }
-        MDDecoderSetOutputBudget(decoder, BMContextFromToken(token), { context, surface, bytes in
-            guard bytes > 0, bytes <= MediaDecodeLimits.maximumSurfaceBytes else { return false }
-            return MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.reserveOutput(surface, bytes: Int(bytes)) == true
-        }, { context, surface in
-            MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.releaseOutput(surface)
-        })
-        let first = next()
+        guard decoder.open(self, hardware: hardware, ignoreEditList: ignoreEditList) else {
+            return isRefusedMemory || !MDDecoderLastOpenHadNoTrack() ? refusal : MediaDecodeAnswer(.missingTrack)
+        }
+        let first = MediaDecodeServerDecoder.opensWithFirstFrame ? next() : MediaDecodeAnswer(.opened)
         guard first.reply.status != .rejected, !kind.isAudio || first.reply.status != .busy else { return MediaDecodeAnswer(.rejected) }
         budget.materializeWorking(owner: owner)
-        let words = MDDecoderGetInfo(decoder).words
+        let words = decoder.info.words
         guard MediaDecodeInfo(wire: MediaDecodeWire.encode(words)) != nil else { return MediaDecodeAnswer(.rejected) }
         isOpen = true
         return MediaDecodeAnswer(MediaDecodeReply(.opened, info: words, values: first.reply.values, bytes: first.reply.bytes), surface: first.surface)
     }
 
-    private func resizeWorking(_ bytes: Int) -> Bool {
-        guard budget.resizeWorking(owner: owner, bytes: bytes, outputHeadroom: Int(MDDecoderReservingOutputBytes())) else {
-            isRefusedMemory = true
-            return false
-        }
-        budget.materializeWorking(owner: owner)
-        isMaterialized = true
-        return true
-    }
-
-    private func reserveOutput(_ surface: UInt32, bytes: Int) -> Bool {
-        if !isMaterialized {
-            isMaterialized = true
-            budget.materializeWorking(owner: owner)
-        }
-        return surface == 0 ? budget.reserveAllocation(owner: owner, bytes: bytes) : budget.reserve(owner: owner, surface: surface, bytes: bytes)
-    }
-
-    private func releaseOutput(_ surface: UInt32) {
-        surface == 0 ? budget.releaseAllocation(owner: owner) : budget.release(owner: owner, surface: surface)
-    }
-
     private func next() -> MediaDecodeAnswer { kind.isAudio ? nextAudio() : nextVideo() }
 
     private func nextVideo() -> MediaDecodeAnswer {
-        guard let decoder else { return MediaDecodeAnswer(.rejected) }
-        guard framesLock.withLock({ frames.count }) < Self.maximumFrames else { return MediaDecodeAnswer(.busy) }
-        var frame = pendingVideo ?? MDDecodedFrame()
-        let status = pendingVideo == nil ? MDDecoderRead(decoder, &frame) : Int32(MDDecodeFrame)
-        pendingVideo = nil
-        defer { MDDecodedFrameRelease(&frame) }
-        guard status == MDDecodeFrame else { return MediaDecodeAnswer(status == MDDecodeEnd ? .ended : status == MDDecodeBackpressure ? .busy : .rejected) }
-        guard let pixels = (frame.pixelBuffer?.takeUnretainedValue()).map(MacVideoPixels.init), let (surface, identifier) = pixels.surface,
-              MediaDecodeLimits.validSurface(surface) else { return MediaDecodeAnswer(.rejected) }
-        guard budget.reserve(owner: owner, surface: identifier, bytes: surface.allocationSize) else {
-            pendingVideo = frame
-            frame = MDDecodedFrame()
-            return MediaDecodeAnswer(.busy)
-        }
+        guard framesLock.withLock({ frames.count }) < MediaDecodeCommand.maximumReleasedFrames else { return MediaDecodeAnswer(.busy) }
+        let status = decoder.read(self)
+        defer { decoder.endFrame() }
+        guard status == .frame, let (surface, release) = decoder.picture else { return MediaDecodeAnswer(status == .frame ? .rejected : status) }
         lastFrame += 1
-        framesLock.withLock { frames[lastFrame] = pixels }
+        framesLock.withLock { frames[lastFrame] = release }
+        let frame: MediaDecodeServerFrame = decoder.frame
         return MediaDecodeAnswer(MediaDecodeReply(.frame, values: [
             frame.pts, frame.duration, Int64(frame.timescale), lastFrame, Int64(frame.colorMatrix), Int64(frame.colorPrimaries), Int64(frame.transferFunction),
             frame.fullRange ? 1 : 0, frame.hardwareAccelerated ? 1 : 0
@@ -177,12 +164,11 @@ final class MediaDecodeHelperStream {
     }
 
     private func nextAudio() -> MediaDecodeAnswer {
-        guard let decoder else { return MediaDecodeAnswer(.rejected) }
-        let info = MDDecoderGetInfo(decoder)
+        let info = decoder.info
         records = hasStartedAudio ? [] : nil
         var first: [MediaDecodeAudioBatch.Packet] = []
-        var status = Int32(MDDecodeFrame)
-        while let record = nextRecord(decoder, info: info, status: &status) {
+        var status = MediaDecodeReply.Status.frame
+        while let record = nextRecord(info, status: &status) {
             guard records != nil else {
                 first = [record]
                 break
@@ -199,11 +185,10 @@ final class MediaDecodeHelperStream {
         let ready = records ?? first
         records = nil
         hasStartedAudio = true
-        guard ready.isEmpty else { return audioAnswer(ready) }
-        return MediaDecodeAnswer(status == MDDecodeEnd ? .ended : status == MDDecodeBackpressure ? .busy : .rejected)
+        return ready.isEmpty ? MediaDecodeAnswer(status) : audioAnswer(ready)
     }
 
-    private func nextRecord(_ decoder: OpaquePointer, info: MDMediaInfo, status: inout Int32) -> MediaDecodeAudioBatch.Packet? {
+    private func nextRecord(_ info: MDMediaInfo, status: inout MediaDecodeReply.Status) -> MediaDecodeAudioBatch.Packet? {
         if let pendingAudio {
             self.pendingAudio = nil
             return pendingAudio
@@ -212,19 +197,19 @@ final class MediaDecodeHelperStream {
             status = audioEnd
             return nil
         }
-        var frame = MDDecodedFrame()
-        status = MDDecoderRead(decoder, &frame)
-        defer { MDDecodedFrameRelease(&frame) }
-        guard status == MDDecodeFrame else {
-            if status != MDDecodeBackpressure { audioEnd = status }
+        status = decoder.read(self)
+        defer { decoder.endFrame() }
+        guard status == .frame else {
+            if status != .busy { audioEnd = status }
             return nil
         }
-        guard frame.pixelBuffer == nil, MDDecodedFrameHasAudio(&frame), frame.timescale > 0, frame.sampleCount > 0, frame.audioByteCount > 0,
+        let frame: MediaDecodeServerFrame = decoder.frame
+        guard frame.timescale > 0, frame.sampleCount > 0, frame.audioByteCount > 0,
               frame.audioByteCount <= MediaDecodeLimits.audioCapacity - MediaDecodeAudioBatch.headerSize,
               Int(frame.audioByteCount) == Int(frame.sampleCount) * Int(info.channels) * 2,
               MediaDecodeAudioFormat.accepts(sampleRate: frame.sampleRate, channels: frame.channels, expectedRate: info.sampleRate, expectedChannels: info.channels),
-              let audio = MDDecodedFrameCopyAudio(&frame) as Data? else {
-            status = Int32(MDDecodeError)
+              let audio = decoder.sound() else {
+            status = .rejected
             audioEnd = status
             return nil
         }
@@ -232,39 +217,10 @@ final class MediaDecodeHelperStream {
     }
 
     private func audioAnswer(_ records: [MediaDecodeAudioBatch.Packet]) -> MediaDecodeAnswer {
-        guard let decoder, let data = MediaDecodeAudioBatch.encodePackets(records, channels: Int(MDDecoderGetInfo(decoder).channels)) else {
-            audioEnd = Int32(MDDecodeError)
+        guard let data = MediaDecodeAudioBatch.encodePackets(records, channels: Int(decoder.info.channels)) else {
+            audioEnd = .rejected
             return MediaDecodeAnswer(.rejected)
         }
-        return MediaDecodeAnswer(MediaDecodeReply(.audio, values: [Int64(records.count), audioEnd == Int32(MDDecodeEnd) ? 1 : 0], bytes: data))
-    }
-
-    private func firstFrame(maximumSize: CGSize) -> MediaDecodeAnswer {
-        guard reservePicture(4 * 1024 * 1024) else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
-        guard let decoder = MDDecoderOpenThumbnailInputWithBudget(BMContextFromToken(token), size, { context, offset, sink, count in
-            guard let sink, let bytes = MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.input(offset: offset, count: count) else { return -1 }
-            return MDInputSinkWrite(sink, bytes as CFData, 0, Int32(bytes.count))
-        }, { context, bytes in
-            MediaDecodeHelperStream.contexts.value(BMContextToken(context))?.stream?.materializePicture(Int(bytes)) == true
-        }) else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
-        var values: [Int64] = []
-        guard let surface = MediaDecodeThumbnail.renderFirstFrame(decoder: decoder, maximumSize: maximumSize, colorSpace: { colorSpace, sourceSize in
-            values = [colorSpace, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]
-        }), values.count == 3 else { return MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
-        return MediaDecodeAnswer(MediaDecodeReply(.picture, values: values), surface: surface)
-    }
-
-    private func reservePicture(_ bytes: Int) -> Bool {
-        guard budget.waitForWorking(owner: owner, bytes: bytes, cancelled: { self.lane.isCancelled }) else {
-            isRefusedMemory = !lane.isCancelled
-            return false
-        }
-        return true
-    }
-
-    private func materializePicture(_ bytes: Int) -> Bool {
-        guard reservePicture(bytes + pictureBytes) else { return false }
-        budget.materializeWorking(owner: owner)
-        return true
+        return MediaDecodeAnswer(MediaDecodeReply(.audio, values: [Int64(records.count), audioEnd == .ended ? 1 : 0], bytes: data))
     }
 }

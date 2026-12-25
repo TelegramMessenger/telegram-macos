@@ -27,10 +27,8 @@ public func needsPreviewWarning(_ file: TelegramMediaFile) -> Bool {
     if isRiskyFileExtension(savedFileExtension(file)) || previewWarningExtensions.contains(where: { fileName.hasSuffix("." + $0) }) {
         return true
     }
-    guard (fileName.pathWithSingleSlashes.pathExtension.isEmpty || LockdownMode.effectiveRule(for: .riskyFiles) != .allow), let ext = fileExt(file.mimeType.lowercased()) else {
-        return false
-    }
-    return isRiskyFileExtension(ext)
+    guard fileName.pathWithSingleSlashes.pathExtension.isEmpty || LockdownMode.effectiveRule(for: .riskyFiles) != .allow else { return false }
+    return fileExt(file.mimeType.lowercased()).map(isRiskyFileExtension) ?? !hasMimeTypes
 }
 
 public func canOpenRiskyFileInLockdown(_ file: TelegramMediaFile) -> Bool {
