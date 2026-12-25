@@ -70,10 +70,13 @@ extension LoomView {
         updateNow()  // the screen reader asks the document as it is, so a change still waiting is applied first
         var elements: [Element] = [runtime.root]
         runtime.root.forEachDescendant { elements.append($0) }
-        let found = try XCTUnwrap(elements.first { element in
-            element.style.accessibilityRole == "button" && (label == nil || element.style.accessibilityLabel == label) && !element.isInactiveAlternative
+        func pressable(_ element: Element) -> Bool {
+            (label == nil || element.style.accessibilityLabel == label) && !element.isInactiveAlternative
                 && !sequence(first: element, next: \.parent).contains { $0.style.hidden || $0.style.disabled }
-        })
+        }
+        // as the screen reader's own rule: a named button, or else an element that takes a tap and has no other role
+        let found = try XCTUnwrap(elements.first { $0.style.accessibilityRole == "button" && pressable($0) }
+            ?? elements.first { $0.style.accessibilityRole.isEmpty && $0.style.onTap != nil && pressable($0) })
         if let press = found.style.onAccessibilityPress { runtime.perform(action: press, on: found, arguments: []); return }
         let frame = rect(of: found)
         XCTAssertTrue(click(at: CGPoint(x: frame.midX, y: frame.midY)))

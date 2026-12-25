@@ -167,9 +167,9 @@ let macOnlyTests = [
     "ChatLoomTextBubbleMacTests", "ChatPreviewMacSupport", "ChatPreviewParagraphMacTests", "ChatPreviewRowMacTests",
     "ChatSelectionCoordinatesMacTests", "StarsEmitterPauseMacTests",
 ]
-// They need something that Linux doesn't have yet: row pins on the headless surface (ChatHistoryHeadersTests, ChatHistoryMidRunSplitTests: LoomDesktop's surface), the leases of a replaced document's rows (ChatLazyRowLeaseTests: a Loom change), and a package: the assistant's screens, the Opus writer, the HLS player, the picture and film decoders in the test process, keys for widgets, the size of the heap.
+// They need something that Linux doesn't have yet: row pins on the headless surface (ChatHistoryHeadersTests, ChatHistoryMidRunSplitTests: LoomDesktop's surface), the leases of a replaced document's rows (ChatLazyRowLeaseTests: a Loom change), the copy key on Linux (ChatHistoryCopySelectionTests: copy-selected-text, PortableHost), and a package: the assistant's screens, the Opus writer, the HLS player, the picture and film decoders in the test process, keys for widgets, the size of the heap.
 let waitingTests = [
-    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatHistoryHeadersTests", "ChatHistoryMidRunSplitTests", "ChatLazyRowLeaseTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
+    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatHistoryCopySelectionTests", "ChatHistoryHeadersTests", "ChatHistoryMidRunSplitTests", "ChatLazyRowLeaseTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
 ]
 for target in package.targets {
     target.dependencies.removeAll {
