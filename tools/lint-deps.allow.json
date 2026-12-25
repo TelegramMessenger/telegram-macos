@@ -122,6 +122,8 @@
   "ChatHeaderPanels -> ChatCore": "Uses shared chat interaction, presentation state, hooks, and base media view types.",
   "ChatHeaderPanels -> NeuralActivityViews": "Renders neural typing activity indicators in the chat header title.",
   "ChatInputPanel -> AppTooltips": "Shows rate-limited tooltips on the recording panel controls.",
+  "FeatureScreensUI -> ChatInputPanel": "The translation window converts formatted text itself instead of through closures of the app",
+  "FeatureScreensUI -> ChatMessageContent": "The translation window shows formatted text in the shared article preview instead of through a closure of the app",
   "ChatInputPanel -> ChatCore": "Uses shared chat interaction, presentation state, and reply markup types across the input composer, controls, and rich-text conversion.",
   "ChatMessageContent -> ChatCore": "Uses chat interaction, media layout parameters, and media view base classes.",
   "ChatInputPanel -> LoomTelegramAPI": "Binds native input and media to the shared suggestion records and selection actions.",
