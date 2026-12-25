@@ -87,8 +87,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 49 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 50 | [@KLFzx](https://github.com/KLFzx) | 724 | Legend | 16 | 6 | 3 |
-| 51 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
-| 52 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
+| 51 | [@TheStalin1](https://github.com/TheStalin1) | 722 | Legend | 64 | 3 | 48 |
+| 52 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 691 | Legend | 21 | 3 | 84 |
 | 54 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 55 | [@lickovan2](https://github.com/lickovan2) | 658 | Legend | 15 | 8 | – |
