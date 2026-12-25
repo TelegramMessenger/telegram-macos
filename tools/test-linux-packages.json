@@ -35,6 +35,7 @@
     "ChatHistoryModel",
     "ChatModeTypes",
     "DataUsageUI",
+    "FeatureNavigation",
     "HostedRows",
     "InAppSettings",
     "InlineStickerLayer",
