@@ -28,7 +28,7 @@ final class StarterTests: StudioTestCase {
             ok(check)
             let test = agent.perform("addon_test", ["id": id])
             XCTAssertEqual(test["passed"] as? Bool, true, "\(template.kind): \(test)")
-            if template.entries.contains(where: { !["timer", "newMessage"].contains($0["point"] as? String ?? "") }) {
+            if StudioCaptureSupport.hasSoftwareSnapshot, template.entries.contains(where: { !["timer", "newMessage"].contains($0["point"] as? String ?? "") }) {
                 let preview = agent.perform("addon_preview", ["id": id])
                 ok(preview)
                 if template.kind != "overlay" {

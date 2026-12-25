@@ -29,6 +29,7 @@
   ],
   "engine": [
     "AppAnalytics",
+    "AssistantStudio",
     "AuthUI",
     "BusinessUI",
     "CallVideoLayer",

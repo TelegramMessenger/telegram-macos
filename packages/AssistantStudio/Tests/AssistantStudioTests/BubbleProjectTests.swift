@@ -51,6 +51,7 @@ final class BubbleProjectTests: StudioTestCase {
         XCTAssertEqual(view.element(id: "score")?.style.text, "0 pts")
         XCTAssertTrue(try XCTUnwrap(view.runtime.libraries).libraries.keys.allSatisfy { !["telegram", "store", "network", "plugin"].contains($0) })
 
+        try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")
         let preview = agent.perform("addon_preview", ["id": id, "theme": "night"])
         ok(preview)
         png(preview)

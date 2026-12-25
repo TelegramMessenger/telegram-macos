@@ -1,8 +1,9 @@
 {
-  "total": 334,
+  "total": 336,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
+    "AssistantStudio",
     "AuthUI",
     "AvatarEditorUI",
     "BoundedInflate",
@@ -92,7 +93,7 @@
     "AIAssistantUI": ["AssistantMotion", "AssistantRules", "WidgetHTMLCompiler"],
     "ApiCredentials": ["ApiCredentials"],
     "AppAnalytics": ["AppAnalytics"],
-    "AssistantStudio": ["StudioCore"],
+    "AssistantStudio": ["AssistantStudio", "AssistantStudioGuide", "StudioCore"],
     "AuthUI": ["AuthUI"],
     "AvatarEditorUI": ["AvatarEditorUI"],
     "BoundedInflate": ["BoundedInflate", "BoundedInflateNative", "BoundedMemory", "ContentDigest", "UpdateDelta", "WalletBackupEnvelopes", "ZipArchive", "ZipDeflate", "Zlib"],
