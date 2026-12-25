@@ -380,7 +380,7 @@ public final class HiddenSpaceStore {
             header.setRecord(try HiddenSpaceHeader.seal(rootSecret: rootSecret, keys: keys, index: index), at: index)
             try header.randomizePadding()
             let directory = self.slotDirectory(salt: salt, index: index)
-            leftovers = try self.emptyDirectory(directory)
+            try self.emptyDirectory(directory, into: &leftovers)
             guard FileManager.default.createFile(atPath: directory.appendingPathComponent(HiddenSpaceStore.reservedName).path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
                 throw HiddenSpaceError.slotChanged
             }
@@ -424,7 +424,7 @@ public final class HiddenSpaceStore {
             try header.randomizeRecord(at: slot.index)
             try header.randomizePadding()
             try self.writeHeader(header)
-            leftovers = try self.emptyDirectory(slot.directory)
+            try self.emptyDirectory(slot.directory, into: &leftovers)
         }
     }
 
@@ -494,22 +494,23 @@ public final class HiddenSpaceStore {
         return contents.isEmpty
     }
 
-    private func emptyDirectory(_ url: URL) throws -> URL? {
+    private func emptyDirectory(_ url: URL, into leftovers: inout URL?) throws {
         let fileManager = FileManager.default
         if !fileManager.fileExists(atPath: url.path) {
             try fileManager.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            return nil
+            return
         }
         let contents = try fileManager.contentsOfDirectory(atPath: url.path)
         guard !contents.isEmpty else {
-            return nil
+            return
         }
         let trash = self.directory.appendingPathComponent(".trash-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: trash, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        for name in contents {
-            try fileManager.moveItem(at: url.appendingPathComponent(name), to: trash.appendingPathComponent(name))
+        leftovers = trash
+        let kept = contents.filter { !HiddenSpaceFiles.move(url.appendingPathComponent($0), over: trash.appendingPathComponent($0)) }
+        guard kept.isEmpty else {
+            throw HiddenSpaceError.slotChanged
         }
-        return trash
     }
 
     private func discard(_ url: URL?) {
