@@ -679,7 +679,15 @@ final class LoomUpdatesTests: XCTestCase {
         guard case .installed = checked(updater) else { return XCTFail() }
         let served = store.servedHashes; XCTAssertEqual(served, ["chat.info": LoomUpdateFormat.sha256(screen)])
 
-        guard case let .success(catalog)? = resolved(makeSources(ch), served: served) else { return XCTFail() }
+        let sources = makeSources(ch), manager = FileManager.default, stale = ["stable", "beta/283599"]
+        for root in [sources.directory, fixture.directory] {
+            for path in stale { try manager.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true) }
+        }
+        guard case let .success(catalog)? = resolved(sources, served: served) else { return XCTFail() }
+        for path in stale {
+            XCTAssertFalse(manager.fileExists(atPath: sources.directory.appendingPathComponent(path).path))
+            XCTAssertTrue(manager.fileExists(atPath: fixture.directory.appendingPathComponent(path).path))
+        }
         XCTAssertEqual(catalog.revision?.revision, 10); XCTAssertEqual(catalog.revision?.commit, "fedcba9876543210")
         let found = catalog.sources(served: served)
         XCTAssertEqual(found.keys.sorted(), ["chat.info", "chat.row"])
