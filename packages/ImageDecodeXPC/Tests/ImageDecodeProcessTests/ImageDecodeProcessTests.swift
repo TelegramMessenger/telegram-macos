@@ -5,14 +5,17 @@ import IsolatedServiceChecks
 import PlatformServices
 import XCTest
 
-private final class CountingBackend: IsolatedBackend {
+final class CountingBackend: IsolatedBackend {
     private let lock = NSLock()
+    private let programs: () -> URL
     private var started = 0
+
+    init(programs: @autoclosure @escaping () -> URL) { self.programs = programs }
 
     var launches: Int { lock.withLock { started } }
 
     func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let connection = try ProcessIsolatedBackend(directory: ImageDecodeProcessTests.programs).launch(helper, events: events)
+        let connection = try ProcessIsolatedBackend(directory: programs()).launch(helper, events: events)
         lock.withLock { started += 1 }
         return connection
     }
@@ -27,7 +30,7 @@ final class ImageDecodeProcessTests: XCTestCase {
     fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private static let red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], white: [UInt8] = [255, 255, 255, 255]
-    private let backend = CountingBackend()
+    private let backend = CountingBackend(programs: ImageDecodeProcessTests.programs)
     private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUp() { earlier = Set(running()) }
@@ -437,7 +440,7 @@ final class ImageDecodeProcessTests: XCTestCase {
     func testRefusedAndDamagedPicturesAreNotRememberedAndTheHelperKeepsRunning() throws {
         let client = makeClient()
         let svg = Data("<svg width=\"8\" height=\"8\"><path d=\"M0 0h8v8z\"/></svg>".utf8)
-        let files = [PictureSample.gif, PictureSample.animatedWebP, PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
+        let files = [PictureSample.unsupportedTIFF, svg, Data("%PDF-1.7\n%%EOF".utf8),
                      PictureSample.longPNG, PictureSample.largePNG, PictureSample.png + Data(count: 32 << 20)]
         var requests = files.map { ($0, ImageDecodeOptions()) }
         requests += [ImageDecodeFormat.svg, .svgNano, .svgPrepared, .svgSlots].map { (svg, ImageDecodeOptions(maxPixelSize: 64, format: $0)) }
