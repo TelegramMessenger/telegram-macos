@@ -67,16 +67,39 @@ private struct StagedDownload {
     }
 }
 
+private func normalizedPathComponents(_ url: URL) -> [String] {
+    let prefix = url.path.hasPrefix("//") ? ["//"] : []
+    let parts = prefix + url.pathComponents
+    #if os(Windows)
+    return parts.map { $0.lowercased() }
+    #else
+    return parts
+    #endif
+}
+
+private func isSameDownloadPath(_ folder: String, _ standard: String) -> Bool {
+    guard !folder.isEmpty, !standard.isEmpty else { return false }
+    return normalizedPathComponents(URL(fileURLWithPath: folder).standardizedFileURL)
+        == normalizedPathComponents(URL(fileURLWithPath: standard).standardizedFileURL)
+}
+
 func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDownloadSettings.defaultSettings.downloadFolder, home: String) {
     let manager = FileManager.default
-    guard !manager.fileExists(atPath: folder) else { return }
+    guard !folder.isEmpty, !home.isEmpty, !manager.fileExists(atPath: folder) else { return }
+    #if os(Windows)
+    let hasTraversal = folder.split(whereSeparator: { $0 == "/" || $0 == "\\" }).contains("..")
+    #else
+    let hasTraversal = folder.split(separator: "/").contains("..")
+    #endif
+    guard !hasTraversal else { return }
+    let isStandard = isSameDownloadPath(folder, standard)
     let parents = sequence(first: folder.nsstring.deletingLastPathComponent) { path in
         let parent = path.nsstring.deletingLastPathComponent
-        return folder == standard && parent != path ? parent : nil
+        return isStandard && parent != path ? parent : nil
     }
-    func components(_ path: String) -> [String] { URL(fileURLWithPath: path).resolvingSymlinksInPath().pathComponents }
+    func components(_ path: String) -> [String] { normalizedPathComponents(URL(fileURLWithPath: path).followingLinks) }
     guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }), components(parent).starts(with: components(home)) else { return }
-    try? manager.createDirectory(atPath: folder, withIntermediateDirectories: folder == standard)
+    try? manager.createDirectory(atPath: folder, withIntermediateDirectories: isStandard)
 }
 
 public func copyToDownloads(_ file: TelegramMediaFile, postbox: Postbox, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
