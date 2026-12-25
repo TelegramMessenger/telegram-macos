@@ -113,9 +113,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 75 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 76 | [@vexi1es](https://github.com/vexi1es) | 361 | Core | 9 | 3 | – |
-| 77 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
-| 78 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
-| 79 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
+| 77 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
+| 78 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
+| 79 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 81 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
 | 82 | [@jettsba](https://github.com/jettsba) | 289 | Regular | 10 | 1 | – |
