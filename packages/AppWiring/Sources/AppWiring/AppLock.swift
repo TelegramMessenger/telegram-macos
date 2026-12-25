@@ -83,7 +83,7 @@ public final class AppLock {
             }
             isResolved = true
             update { $0.isPasscodeLocked = isLocked }
-            if isLocked { host.checkingLock(false) }
+            host.checkingLock(false)
         }))
         idleLimit.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)) |> map { $0.data.isLockable ? $1.timeout : nil })
         trigger.installIdleTrigger(idleCheck(.single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart))

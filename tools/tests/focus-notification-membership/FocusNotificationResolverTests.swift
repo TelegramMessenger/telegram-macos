@@ -56,6 +56,17 @@ enum FocusNotificationResolverTests {
         pending.removeAll()
         source.policy = FocusFilterPolicy(configuration: originalConfiguration)
         resolver.resolve(identifier: identifier) { decisions.append($0) }
+        let updatedCatalog = FocusFilterCatalog(folders: [.init(id: originalFolder, title: "Current folder", peerIds: [identifier.peerId])])
+        source.policy = FocusFilterPolicy(configuration: originalConfiguration, catalog: updatedCatalog)
+        pending[0].complete(nil)
+        precondition(decisions.count == 1 && decisions[0].allowsNotification)
+        precondition(decisions[0].filterCriteria == "telegram-focus:71:4294967338;|folder:71:4|")
+        print("PASS timed out lookup uses the updated catalog when the configuration stays the same")
+
+        decisions.removeAll()
+        pending.removeAll()
+        source.policy = FocusFilterPolicy(configuration: originalConfiguration)
+        resolver.resolve(identifier: identifier) { decisions.append($0) }
         var listOnly = originalConfiguration
         listOnly.effect = .chatList
         source.policy = FocusFilterPolicy(configuration: listOnly)
