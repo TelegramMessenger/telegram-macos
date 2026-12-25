@@ -1,10 +1,15 @@
 import XCTest
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
+import LoomCore
 @testable import RichTextEditorViews
 @testable import RichTextEditorCore
 
 @available(macOS 12, *)
-final class CodeLanguageRegionTests: XCTestCase {
+final class CodeLanguageRegionTests: AppKitTestCase {
     private func makeBox(language: String?, code: String, width: CGFloat = 300) -> CodeBlockBox {
         let box = CodeBlockBox(code: CodeBlock(id: BlockID("c"), language: language, runs: [TextRun(text: code)]),
                                mapper: AttributedStringMapper(), width: width)
@@ -30,8 +35,8 @@ final class CodeLanguageRegionTests: XCTestCase {
         XCTAssertEqual(regions[0].length, 5)
         XCTAssertEqual(regions[1].ref, .code(BlockID("c")))
         XCTAssertEqual(regions[1].globalStart, box.textStart)
-        let font = box.languageLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
-        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
+        let font = LoomFont.stored(box.languageLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil))
+        XCTAssertTrue(font?.isBold == true)
         XCTAssertEqual(box.currentCode().language, "Swift")
         XCTAssertNil(makeBox(language: "  ", code: "ab").currentCode().language)
 
@@ -63,8 +68,8 @@ final class CodeLanguageRegionTests: XCTestCase {
         XCTAssertTrue(v.isCaretInCodeBlock())
         v.commitText("s")
         let box = codeBox(v.boxes[0])
-        XCTAssertEqual(box.languageLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as? NSFont,
-                       CodeBlockBox.languageAttributes(appearance: box.mapper.appearance)[.font] as? NSFont)
+        XCTAssertEqual(LoomFont.stored(box.languageLayout.attributedString.attribute(.font, at: 0, effectiveRange: nil)),
+                       LoomFont.stored(CodeBlockBox.languageAttributes(appearance: box.mapper.appearance)[.font]))
         v.commitText("h")
         XCTAssertEqual(box.currentCode().language, "sh")
         XCTAssertEqual(box.currentCode().text, "x")

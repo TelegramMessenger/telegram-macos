@@ -51,6 +51,7 @@
     "PeerModerationUI",
     "PollResultsUI",
     "PremiumUI",
+    "RichTextEditorViews",
     "SharedCore",
     "TelegramCallsCore",
     "TelegramContext",
