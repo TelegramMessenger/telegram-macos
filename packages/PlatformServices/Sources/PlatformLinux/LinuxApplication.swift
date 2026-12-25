@@ -7,15 +7,18 @@ public protocol LinuxApplicationHost: DesktopApplicationHost {
     func requestAttention(critical: Bool) -> Int
 }
 
-public final class LinuxApplication: DesktopApplication, PlatformApplication {
+public final class LinuxApplication: DesktopApplication, PlatformApplication, PlatformWindowListing {
     private let host: LinuxApplicationHost
     private let launcher: LinuxLauncherBadge?
     private let displayAwake: PortalDisplayAwake?
+    private let windowNumberAt: ((CGPoint, Int) -> Int)?
 
-    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil, displayAwake: PortalDisplayAwake? = nil) {
+    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil,
+                displayAwake: PortalDisplayAwake? = nil, windowNumberAt: ((CGPoint, Int) -> Int)? = nil) {
         self.host = host
         self.launcher = launcher
         self.displayAwake = displayAwake
+        self.windowNumberAt = windowNumberAt
         super.init(host: host, center: center, eventPrefix: "PlatformLinux")
         badgeDidChange()
     }
@@ -30,6 +33,32 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         host.requestAttention(critical: request == .critical)
     }
     public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
+
+    public var windows: [AnyObject] { host.windows }
+    public var hasModalWindow: Bool { false }
+
+    public func window(number: Int) -> PlatformWindow? {
+        host.windows.compactMap { $0 as? PlatformWindow }.first { $0.windowNumber == number }
+    }
+
+    public func windowNumber(at screenPoint: CGPoint, below number: Int) -> Int {
+        windowNumberAt?(screenPoint, number) ?? Platform.current.screens.windowNumber(at: screenPoint, below: number)
+    }
+
+    public func windows(above window: PlatformWindow) -> [PlatformWindow] { [] }
+
+    public func receiver(at screenPoint: CGPoint, below window: PlatformWindow) -> PlatformWindow? {
+        var number = window.windowNumber
+        for _ in 0 ..< 8 {
+            number = windowNumber(at: screenPoint, below: number)
+            guard number > 0, let found = self.window(number: number) else { return nil }
+            let state = host.windowState(found)
+            if found !== window && state.isOrderedIn && !state.isMinimized {
+                return found
+            }
+        }
+        return nil
+    }
 
     #if os(Linux)
     var flatpakInfo = "/.flatpak-info"

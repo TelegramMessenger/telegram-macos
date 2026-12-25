@@ -30,34 +30,20 @@ final class LinuxServicesTests: XCTestCase {
         }
     }
 
-    private final class Network: PlatformNetwork {
-        func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
-    private final class Passkeys: PlatformPasskeys {
-        func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
-    }
+    private final class Network: PlatformNetwork { func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation {} } }
+    private final class Passkeys: PlatformPasskeys { func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) } }
 
     private final class Elsewhere: PlatformServicing {
         let base = Platform.headless()
-        var workspace: PlatformWorkspace { base.workspace }
-        var accessibility: PlatformAccessibility { base.accessibility }
-        var pasteboard: PlatformPasteboard { base.pasteboard }
-        var screens: PlatformScreens { base.screens }
-        var cursor: PlatformCursor { base.cursor }
-        var haptics: PlatformHaptics { base.haptics }
-        var sounds: PlatformSounds { base.sounds }
-        var notifications: PlatformNotifications { base.notifications }
-        var filePanels: PlatformFilePanels { base.filePanels }
-        var sharing: PlatformSharing { base.sharing }
-        var mediaControls: PlatformMediaControls { base.mediaControls }
-        var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-        var location: PlatformLocation { base.location }
-        var userVerification: PlatformUserVerification { base.userVerification }
-        var application: PlatformApplication { base.application }
-        var input: PlatformInput { base.input }
-        var glass: PlatformGlassFactory { base.glass }
-        var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
+        var workspace: PlatformWorkspace { base.workspace }; var accessibility: PlatformAccessibility { base.accessibility }
+        var pasteboard: PlatformPasteboard { base.pasteboard }; var screens: PlatformScreens { base.screens }
+        var cursor: PlatformCursor { base.cursor }; var haptics: PlatformHaptics { base.haptics }
+        var sounds: PlatformSounds { base.sounds }; var notifications: PlatformNotifications { base.notifications }
+        var filePanels: PlatformFilePanels { base.filePanels }; var sharing: PlatformSharing { base.sharing }
+        var mediaControls: PlatformMediaControls { base.mediaControls }; var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
+        var location: PlatformLocation { base.location }; var userVerification: PlatformUserVerification { base.userVerification }
+        var application: PlatformApplication { base.application }; var input: PlatformInput { base.input }
+        var glass: PlatformGlassFactory { base.glass }; var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
         var compositor: PlatformCompositor { base.compositor }
         func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
     }
@@ -146,6 +132,19 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertFalse(platform.captureProtection.setProtected(true, for: .window(1)))
     }
 
+    private final class Displays: LinuxDisplaySource {
+        func currentMonitors() -> [LinuxMonitor] { [LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), isPrimary: true)] }
+        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    }
+    private final class Windows: LinuxWindowSource {
+        func window(_ handle: UInt) -> LinuxWindowDetails? { handle == 42 ? LinuxWindowDetails(window: LinuxWindowRecord(handle: 42, processIdentifier: 700, applicationName: "Editor"), title: "Doc", frameBounds: LinuxRect(x: 100, y: 50, width: 400, height: 300)) : nil }
+    }
+    func testScreensOptionWiresWindowSource() {
+        let platform = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(displays: Displays(), windows: Windows()))
+        XCTAssertEqual(platform.screens.windowInfo(number: 42), PlatformWindowInfo(processIdentifier: 700, layer: 0, ownerName: "Editor", title: "Doc", frame: CGRect(x: 100, y: 730, width: 400, height: 300)))
+        XCTAssertNil(platform.screens.windowInfo(number: 99))
+    }
+
     func testTheScreensAndWindowsAreListedInALocalX11SessionOnly() {
         let names = ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"], before = names.map { ProcessInfo.processInfo.environment[$0] }
         defer {
@@ -157,6 +156,7 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
         setenv("DISPLAY", ":0", 1)
         XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
+        XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screens is LinuxScreens)
     }
 
     func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {

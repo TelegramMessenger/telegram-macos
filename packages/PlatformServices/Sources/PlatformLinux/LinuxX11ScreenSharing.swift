@@ -73,6 +73,24 @@ struct LinuxX11Display: Equatable {
         return isLatin1 ? String(String.UnicodeScalarView(bytes.map { Unicode.Scalar($0) })) : String(decoding: bytes, as: UTF8.self)
     }
 
+    static func className(_ value: ArraySlice<UInt8>) -> String? {
+        let parts = value.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        if parts.count >= 2 && !parts[1].isEmpty { return parts[1] }
+        return parts.first.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    static func scale(fromResources text: String?) -> Double {
+        guard let text else { return 1 }
+        for line in text.split(whereSeparator: \.isNewline) {
+            let trimmed = line.drop { $0 == " " || $0 == "\t" }
+            guard trimmed.hasPrefix("Xft.dpi:") else { continue }
+            guard let dpi = Double(trimmed.dropFirst(8).trimmingCharacters(in: .whitespaces)), dpi.isFinite, dpi > 0 else { continue }
+            let scale = dpi / 96.0
+            if scale >= 0.5 && scale <= 4.0 { return scale }
+        }
+        return 1
+    }
+
     init?(environment: [String: String]) {
         if environment["XDG_SESSION_TYPE"]?.hasPrefix("wayland") == true, environment["WAYLAND_DISPLAY"] != nil { return nil }
         guard let name = environment["DISPLAY"], let colon = name.lastIndex(of: ":"), ["", "unix"].contains(name[..<colon]) else { return nil }

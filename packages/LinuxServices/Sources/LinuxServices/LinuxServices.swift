@@ -19,22 +19,28 @@ public enum LinuxServices {
         public var callSound: PlatformCallSound?
         public var timeZone: LinuxTimeZoneBus?
         public var followsTimeZone: Bool
+        public var displays: LinuxDisplaySource?
+        public var windows: LinuxWindowSource?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     glass: (host: LinuxGlassHost, capability: LinuxGlassMode)? = nil, sharing: DesktopShareTransport? = nil,
                     hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
-                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true) {
+                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true,
+                    displays: LinuxDisplaySource? = nil, windows: LinuxWindowSource? = nil) {
             (self.geocoder, self.transport, self.glass, self.sharing, self.hyprland) = (geocoder, transport, glass, sharing, hyprland)
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
-            (self.timeZone, self.followsTimeZone) = (timeZone, followsTimeZone)
+            (self.timeZone, self.followsTimeZone, self.displays, self.windows) = (timeZone, followsTimeZone, displays, windows)
         }
     }
 
     private static var installed: PlatformServicing?
 
     public static func base(isolatedHelpers: IsolatedBackend, options: Options = Options()) -> PlatformServicing {
-        Platform.headless(
+        let x11 = LinuxX11ShareServer()
+        let screens = (options.displays ?? x11).map { LinuxScreens(source: $0, windows: options.windows ?? x11) }
+        return Platform.headless(
             isolatedHelpers: isolatedHelpers,
+            screens: screens,
             input: options.input,
             network: options.network,
             passkeys: options.passkeys,
@@ -44,7 +50,7 @@ public enum LinuxServices {
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             glass: options.glass.map { LinuxGlassFactory(host: $0.host, capability: $0.capability) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
-            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0) })
+            screenSharing: x11.map { LinuxX11ScreenSharing(system: $0) })
     }
 
     private static let followed = NSLock()

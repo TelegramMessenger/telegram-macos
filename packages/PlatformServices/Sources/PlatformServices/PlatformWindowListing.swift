@@ -9,6 +9,16 @@ public protocol PlatformWindowListing: AnyObject {
     func receiver(at screenPoint: CGPoint, below window: PlatformWindow) -> PlatformWindow?
 }
 
+public protocol PlatformWindowStacking: AnyObject {
+    func windowNumber(at screenPoint: CGPoint, below number: Int) -> Int
+}
+
+public extension PlatformScreens {
+    func windowNumber(at screenPoint: CGPoint, below number: Int) -> Int {
+        (self as? PlatformWindowStacking)?.windowNumber(at: screenPoint, below: number) ?? 0
+    }
+}
+
 public extension PlatformApplication {
     private var listing: PlatformWindowListing? { self as? PlatformWindowListing }
     var openWindows: [AnyObject] { listing?.windows ?? [] }

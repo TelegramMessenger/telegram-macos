@@ -1,9 +1,10 @@
 import Foundation
 
-public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, PlatformWindowInspecting {
+public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, PlatformWindowInspecting, PlatformWindowStacking {
     private let readLayout: () -> Layout
     private let readScreens: (Layout) -> [PlatformScreen]
     private let readWindow: ((Int, Layout) -> PlatformWindowInfo?)?
+    private let readWindowNumber: ((CGPoint, Int, Layout) -> Int)?
     private let lock = NSLock()
     private var layout: Layout
     private var refreshGeneration: UInt64 = 0
@@ -17,12 +18,14 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, Pla
         readLayout: @escaping () -> Layout,
         readScreens: @escaping (Layout) -> [PlatformScreen],
         readWindow: ((Int, Layout) -> PlatformWindowInfo?)? = nil,
+        readWindowNumber: ((CGPoint, Int, Layout) -> Int)? = nil,
         observeChanges: (@escaping () -> Void) -> PlatformObservation
     ) {
         self.layout = initial
         self.readLayout = readLayout
         self.readScreens = readScreens
         self.readWindow = readWindow
+        self.readWindowNumber = readWindowNumber
         self.sourceObservation = observeChanges { [weak self] in
             self?.refresh()
         }
@@ -43,6 +46,10 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, Pla
 
     public func inspectWindow(number: Int) -> PlatformWindowInfo? {
         readWindow?(number, currentLayout())
+    }
+
+    public func windowNumber(at screenPoint: CGPoint, below number: Int) -> Int {
+        readWindowNumber?(screenPoint, number, currentLayout()) ?? 0
     }
 
     public func currentLayout() -> Layout {
