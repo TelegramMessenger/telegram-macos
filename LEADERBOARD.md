@@ -184,9 +184,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 145 | [@Nel1r](https://github.com/Nel1r) | 69 | Contributor | 17 | 1 | – |
 | 146 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
 | 147 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
-| 148 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
-| 149 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
-| 150 | [@quatr3ll](https://github.com/quatr3ll) | 54 | Contributor | 7 | 0 | – |
+| 148 | [@quatr3ll](https://github.com/quatr3ll) | 64 | Contributor | 8 | 0 | – |
+| 149 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
+| 150 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
 | 151 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
 | 152 | [@kaktyz](https://github.com/kaktyz) | 50 | Contributor | 3 | 0 | – |
 | 153 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
