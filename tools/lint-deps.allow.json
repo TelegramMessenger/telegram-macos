@@ -425,5 +425,7 @@
   "QrStudioUI -> TelegramMedia": "Prepares a theme's wallpaper with the shared wallpaper cache.",
   "QrStudioUI -> UniqueGiftBackground": "Draws the backdrop and the pattern of a gift with the shared gift pictures.",
   "QrStudioUI -> TelegramEngineBackend": "Reads whom a code belongs to and the files of its stickers.",
-  "TelegramWalletBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend"
+  "TelegramWalletBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend",
+  "WebAppUI -> LocalAnimations": "Uses the bundled folder bot animation directly instead of a hook from the Mac app",
+  "WebAppUI -> TelegramLinks": "Uses the shared URL formatting helpers directly instead of hooks from the Mac app"
 }
