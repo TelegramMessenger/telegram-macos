@@ -88,7 +88,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 49 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 792 | Legend | 21 | 3 | 185 |
 | 51 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 52 | [@tkorsi](https://github.com/tkorsi) | 779 | Legend | 12 | 10 | 3 |
+| 52 | [@tkorsi](https://github.com/tkorsi) | 782 | Legend | 13 | 10 | 3 |
 | 53 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 54 | [@SrlDnk](https://github.com/SrlDnk) | 732 | Legend | 23 | 6 | – |
 | 55 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
@@ -141,9 +141,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 102 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 103 | [@tazhate](https://github.com/tazhate) | 196 | Regular | 58 | 0 | 12 |
 | 104 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
-| 105 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
-| 106 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 107 | [@egorprh](https://github.com/egorprh) | 168 | Regular | 15 | 0 | – |
+| 105 | [@egorprh](https://github.com/egorprh) | 178 | Regular | 16 | 0 | – |
+| 106 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
+| 107 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 108 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 109 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 110 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
