@@ -17,6 +17,10 @@ public struct LinuxRect: Equatable {
     public var isEmpty: Bool {
         width <= 0 || height <= 0
     }
+
+    var windowBounds: PlatformWindowBounds {
+        PlatformWindowBounds(left: x, top: y, right: x + width, bottom: y + height)
+    }
 }
 
 public struct LinuxMonitor: Equatable {
@@ -58,6 +62,8 @@ public struct LinuxMonitor: Equatable {
 
 public struct LinuxDisplayLayout: Equatable {
     public let screens: [PlatformScreen]
+    private let monitors: [LinuxMonitor]
+    private let logicalBounds: Bool
 
     public init(_ monitors: [LinuxMonitor]) {
         self.init(monitors, logicalBounds: false)
@@ -65,6 +71,8 @@ public struct LinuxDisplayLayout: Equatable {
 
     fileprivate init(_ monitors: [LinuxMonitor], logicalBounds: Bool) {
         let active = Self.ordered(monitors.filter { !$0.geometry.isEmpty })
+        self.monitors = active
+        self.logicalBounds = logicalBounds
         guard let primary = active.first else { screens = []; return }
         let ids = Self.displayIDs(active)
         let origins = logicalBounds ? nil : Self.origins(active)
@@ -83,6 +91,27 @@ public struct LinuxDisplayLayout: Equatable {
                                   backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
                                   maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
         }
+    }
+
+    public func screen(for window: LinuxRect) -> PlatformScreen? {
+        index(for: window).map { screens[$0] }
+    }
+
+    public func frame(of window: LinuxRect) -> CGRect? {
+        guard let primary = monitors.first, let index = index(for: window) else { return nil }
+        if logicalBounds {
+            return CGRect(x: window.x - primary.geometry.x, y: primary.geometry.y + primary.geometry.height - window.y - window.height,
+                          width: window.width, height: window.height)
+        }
+        let monitor = monitors[index]
+        let screen = screens[index].frame
+        return PlatformScreen.logicalFrame(left: window.x - monitor.geometry.x, bottom: window.y + window.height - monitor.geometry.y,
+                                           width: window.width, height: window.height, topY: screen.maxY,
+                                           origin: CGPoint(x: screen.minX, y: 0), scale: monitor.scale)
+    }
+
+    private func index(for window: LinuxRect) -> Int? {
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors.map(\.geometry.windowBounds))
     }
 
     private static func origins(_ monitors: [LinuxMonitor]) -> [CGPoint] {
@@ -174,12 +203,21 @@ public protocol LinuxDisplaySource: AnyObject {
 public typealias LinuxScreens = PlatformScreensStore<LinuxDisplayLayout>
 
 public extension PlatformScreensStore where Layout == LinuxDisplayLayout {
-    convenience init(source: LinuxDisplaySource) {
+    convenience init(source: LinuxDisplaySource, windows: LinuxWindowSource? = nil) {
         self.init(
             initial: LinuxDisplayLayout([]),
             readLayout: { LinuxDisplayLayout(source.currentMonitors(), logicalBounds: true) },
             readScreens: { $0.screens },
+            readWindow: { number, layout in windows?.info(number: number, in: layout) },
             observeChanges: source.observeDisplayChanges
         )
+    }
+
+    func screen(for window: LinuxRect) -> PlatformScreen? {
+        currentLayout().screen(for: window)
+    }
+
+    func frame(of window: LinuxRect) -> CGRect? {
+        currentLayout().frame(of: window)
     }
 }
