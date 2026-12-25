@@ -11,12 +11,14 @@ import LoomCore
 import LoomUI
 
 final class PaymentWebSession: LoomScreenLibrary {
-    let url: String, analytics: AnalyticsContext, verification: Bool
+    let url: String, analytics: AnalyticsContext, verification: Bool, meUrlHost: String?
     var token: BotCheckoutPaymentWebToken?
     var verified = false
     private var page: PaymentWebPage?
 
-    init(_ url: String, analytics: AnalyticsContext, verification: Bool = false) { (self.url, self.analytics, self.verification) = (url, analytics, verification) }
+    init(_ url: String, analytics: AnalyticsContext, verification: Bool = false, meUrlHost: String? = nil) {
+        (self.url, self.analytics, self.verification, self.meUrlHost) = (url, analytics, verification, meUrlHost)
+    }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["blocked"] = .bool(LockdownMode.effectiveRule(for: .webPayments) == .never)
@@ -148,7 +150,7 @@ final class PaymentWebPage {
                 return
             }
             if self.verification, let host = navigation.url?.host {
-                if host == PaymentsHooks.shared.meUrlHost() || host == "telegram.me" {
+                if host == self.session.meUrlHost || host == "telegram.me" {
                     let done = self.changed
                     self.finish()
                     decision(false)

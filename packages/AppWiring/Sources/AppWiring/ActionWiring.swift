@@ -135,7 +135,6 @@ public enum AppHooks {
         AudioPlayerUIHooks.install(audioPlayer(account))
         InstantPageRenderHooks.install(instantPageRenderHooks())
         StarsHooks.install(.init())
-        installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         ChatHistoryUIHooks.install(history)
