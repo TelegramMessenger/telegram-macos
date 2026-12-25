@@ -39,24 +39,19 @@ public final class DesktopNotificationCenter: DesktopNotifications {
     }
 
     private let bus: DesktopNotificationBus
-    private let play: (String) -> Void
-    private let soundPause: TimeInterval
     private var server = Server.connecting
     private var connection = 0
     private var store = DesktopNotificationStore()
     private var queued: [Post] = []
     private var sent: [UInt64: Post] = [:]
     private var waiting: [(DesktopNotificationCapabilities?) -> Void] = []
-    private var lastSound = -TimeInterval.infinity
     private var quitting: NSObjectProtocol?
 
     public init(bus: DesktopNotificationBus, isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
-                play: @escaping (String) -> Void = DesktopNotificationCenter.playSound, soundPause: TimeInterval = 0.5) {
+                sounds: @escaping () -> PlatformSounds = { Platform.current.sounds }, soundPause: TimeInterval = 0.5) {
         self.bus = bus
-        self.play = play
-        self.soundPause = soundPause
-        super.init(label: "org.telegram.desktop-notifications", isolate: isolate, deliver: deliver)
+        super.init(label: "org.telegram.desktop-notifications", isolate: isolate, deliver: deliver, sounds: sounds, soundPause: soundPause)
         keep(bus.observe { [weak self] signal in self?.onQueue { $0.receive(signal) } })
         onQueue { $0.connect() }
     }
@@ -182,27 +177,16 @@ public final class DesktopNotificationCenter: DesktopNotifications {
         let id = id ?? 0
         apply(store.acknowledge(ticket: ticket, id: id))
         guard let post = sent.removeValue(forKey: ticket) else { return }
-        if id != 0 { playSound(of: post.request) }
+        if id != 0 { playSoundIfServerCannot(of: post.request) }
         finish(post, id == 0 ? .rejected : nil)
     }
 
-    private func playSound(of request: PlatformNotificationRequest) {
-        guard case let .ready(capabilities) = server, !capabilities.sound, let sound = request.soundName else { return }
+    private func playSoundIfServerCannot(of request: PlatformNotificationRequest) {
+        guard case let .ready(capabilities) = server, !capabilities.sound, request.soundName != nil else { return }
         bus.isInhibited { [weak self] isInhibited in
             guard !(isInhibited ?? capabilities.inhibitions) else { return }
-            self?.onQueue { center in
-                let now = ProcessInfo.processInfo.systemUptime
-                guard now - center.lastSound >= center.soundPause else { return }
-                center.lastSound = now
-                center.dispatch { center.play(sound) }
-            }
+            self?.onQueue { $0.playSound(of: request, defaultSound: DesktopNotificationCall.soundName) }
         }
-    }
-
-    public static func playSound(_ sound: String) {
-        let sounds = Platform.current.sounds
-        if sound.unicodeScalars.first == "/" { sounds.playInterfaceEffect(contentsOf: URL(fileURLWithPath: sound)) }
-        else { sounds.sound(named: DesktopNotificationCall.soundName)?.play() }
     }
 
     private func apply(_ update: DesktopNotificationStore.Update) {

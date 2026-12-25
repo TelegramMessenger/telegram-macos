@@ -51,9 +51,10 @@ public struct DesktopNotificationCall: Equatable {
             }
         }
         if capabilities.sound {
-            if let sound = request.soundName {
-                let isFile = sound.unicodeScalars.first == "/" && !sound.utf8.contains(0)
-                hints[isFile ? "sound-file" : "sound-name"] = .string(isFile ? sound : Self.soundName)
+            if let file = request.soundFile {
+                hints["sound-file"] = .string(file)
+            } else if request.soundName != nil {
+                hints["sound-name"] = .string(Self.soundName)
             } else {
                 hints["suppress-sound"] = .flag(true)
             }

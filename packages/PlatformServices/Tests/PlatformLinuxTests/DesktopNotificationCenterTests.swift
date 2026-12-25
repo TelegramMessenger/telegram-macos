@@ -52,14 +52,14 @@ final class DesktopNotificationCenterTests: XCTestCase {
     }
 
     func testTheAppPlaysTheSoundWhenTheServerCannot() {
-        XCTAssertEqual(sounds(of: ["default", nil, "/tone.ogg"], server: ["body"]), ["default", "/tone.ogg"])
+        XCTAssertEqual(sounds(of: ["default", nil, "/tone.ogg"], server: ["body"]), ["message-new-instant", "/tone.ogg"])
         XCTAssertEqual(sounds(of: ["default"], server: ["body", "sound"]), [])
         XCTAssertEqual(sounds(of: ["default"], server: ["body"], rejects: true), [])
-        XCTAssertEqual(sounds(of: ["default", "/tone.ogg"], server: ["body"], pause: 60), ["default"])
+        XCTAssertEqual(sounds(of: ["default", "/tone.ogg"], server: ["body"], pause: 60), ["message-new-instant"])
     }
 
     func testDoNotDisturbKeepsTheAppSilent() {
-        for (isInhibited, played) in [(nil, []), (true, []), (false, ["default"])] as [(Bool?, [String])] {
+        for (isInhibited, played) in [(nil, []), (true, []), (false, ["message-new-instant"])] as [(Bool?, [String])] {
             XCTAssertEqual(sounds(of: ["default"], server: ["body", "inhibitions"], isInhibited: isInhibited), played)
         }
         XCTAssertEqual(sounds(of: ["default"], server: ["body"], isInhibited: true), [])
@@ -616,11 +616,11 @@ final class DesktopNotificationCenterTests: XCTestCase {
     private func sounds(of names: [String?], server: [String], isInhibited: Bool? = nil, rejects: Bool = false, pause: TimeInterval = 0) -> [String] {
         let daemon = FakeDaemon()
         (daemon.names, daemon.isInhibited, daemon.rejects) = (server, isInhibited, rejects)
-        var played: [String] = []
-        let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() }, play: { played.append($0) }, soundPause: pause)
+        let sounds = PlayedSounds()
+        let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() }, sounds: { sounds }, soundPause: pause)
         for (index, name) in names.enumerated() { center.post(PlatformNotificationRequest(identifier: "m\(index)", title: "", body: "", soundName: name), completion: nil) }
         XCTAssertEqual(daemon.calls.count, names.count)
-        return played
+        return sounds.played
     }
 
     private func delivered() -> [String] { labels(center.delivered) }
@@ -650,6 +650,26 @@ private final class Delegate: PlatformNotificationsDelegate {
         case let .replied(text): log.append("replied \(text) " + label(notification))
         case .dismissedWithButton: log.append("dismissed " + label(notification))
         }
+    }
+}
+
+private final class PlayedSounds: PlatformSounds, PlatformSound {
+    private(set) var played: [String] = []
+    private var opened = ""
+    var volume: Float = 1
+
+    func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
+    func beep() {}
+    func playSystemSound(contentsOf url: URL) -> Bool { false }
+    func sound(named name: String) -> PlatformSound? { open(name) }
+    func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { open(url.path) }
+    func sound(data: Data) -> PlatformSound? { nil }
+    func play() -> Bool { played.append(opened); return true }
+    func stop() -> Bool { true }
+
+    private func open(_ sound: String) -> PlatformSound {
+        opened = sound
+        return self
     }
 }
 
