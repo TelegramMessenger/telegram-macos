@@ -28,3 +28,16 @@ test "the chats row expands and its switch selects every chat section" {
     expect(contains(state("sections"), "personal_chats"))
     expect(contains(state("sections"), "public_channels"))
 }
+
+test "folder picker and media group toggles update state" {
+    tap("folder")
+    expectCall("ui.pickFolder", args: ["folderPicked"], count: 1)
+    tap("media")
+    expect(state("mediaExpanded") == true && element("_id_export_voice").exists)
+    tap("_id_export_voice")
+    expect(contains(state("excluded"), "_id_export_voice"))
+    tap("media_all")
+    expect(count(state("excluded")) == 7)
+    tap("media_all")
+    expect(count(state("excluded")) == 0)
+}

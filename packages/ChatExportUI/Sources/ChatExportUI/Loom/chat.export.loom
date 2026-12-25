@@ -21,17 +21,6 @@ state until = nil
 state encrypted = true
 state submitting = false
 
-func media() = [
-    ["id": "_id_export_photos", "title": "ChatExport.Photos"],
-    ["id": "_id_export_video_files", "title": "ChatExport.VideoFiles"],
-    ["id": "_id_export_voice", "title": "ChatExport.VoiceMessages"],
-    ["id": "_id_export_video_messages", "title": "ChatExport.VideoMessages"],
-    ["id": "_id_export_stickers", "title": "ChatExport.Stickers"],
-    ["id": "_id_export_gifs", "title": "ChatExport.Gifs"],
-    ["id": "_id_export_files", "title": "ChatExport.Files"]
-]
-
-func selected() = filter(media(), item => !contains(excluded, item.id))
 func rangeDateTitle(seconds) = formatDate(seconds, "medium", appLocale.language)
 func dateMenu(label, day) = [
     ["title": l10n(label), "id": "clear", "checked": day == nil],
@@ -40,7 +29,7 @@ func dateMenu(label, day) = [
 
 on select(id) {
     if id == "size" {
-        ui.menu("sizePicked", map(sizes, mb => ["id": mb, "title": exportSizeText(mb).title, "checked": mb == size]))
+        ui.menu("sizePicked", exportSizeMenu(sizes, size))
     } else if id == "from" {
         ui.menu("fromMenu", dateMenu("ChatExport.Controller.RangeOldest", from))
     } else if id == "until" {
@@ -49,9 +38,12 @@ on select(id) {
 }
 
 on menu(id) { emit("select", id) }
-
+on pickFolder() { ui.pickFolder("folderPicked") }
 on sizePicked(mb) { size = mb }
 on folderPicked(value) { folder = value }
+on toggleExpanded(id) { expanded = !expanded }
+on toggleAll(id) { excluded = count(exportSelectedMedia(excluded)) == 0 ? [] : map(exportMediaItems(), "id") }
+on toggleMedia(id) { excluded = exportToggleId(excluded, id) }
 
 on fromMenu(choice) {
     if choice == "clear" { from = nil }
@@ -76,7 +68,7 @@ on primary() {
             ui.shake("folder")
         } else {
             submitting = true
-            ui.done(["media": map(selected(), "id"), "size": size, "path": folder.path, "from": from.start, "until": until.next, "encrypted": encrypted])
+            ui.done(["media": map(exportSelectedMedia(excluded), "id"), "size": size, "path": folder.path, "from": from.start, "until": until.next, "encrypted": encrypted])
         }
     }
 }
@@ -92,37 +84,8 @@ FormPage(sections: [
     ["footer": l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), "rows": [
         ["kind": "switch", "id": "encrypted", "title": l10n("EncryptedExport.EncryptExport"), "value": $encrypted]]]
 ]) {
-    slot row(r) {
-        Row(id: r.id) {
-            RowTitle(text: l10n("ChatExport.Folder"))
-            Spacer()
-            Label(text: exportFolderTitle(folder.path) ?? l10n("ChatExport.ChoosePath"), role: .rowValue).lineLimit(1).padding(top: 1)
-        }.onTap { ui.pickFolder("folderPicked") }
-    }
+    slot row(r) { ExportFolderRow(id: r.id, path: folder.path) }
     slot section(s) {
-        Card {
-            let countOn = count(selected())
-            Row(id: "media") {
-                RowTitle(text: l10n("ChatExport.MediaSection"))
-                Spacer().frame(width: 8)
-                HStack(spacing: 6) {
-                    Label(text: "\(countOn)/\(count(media()))", role: .secondary)
-                    Icon(name: expanded ? "Icon_Small_Chevron_Up" : "Icon_Small_Chevron_Down", role: .secondary, size: 16)
-                }.padding(bottom: 2).pixelCenter()
-                Spacer()
-                HStack(spacing: 0) { RowSwitch(on: countOn > 0) }
-                    .id("allMedia").onTap { excluded = countOn == 0 ? [] : map(media(), "id") }
-            }.onTap { expanded = !expanded }
-            if expanded {
-                for item in media() key item.id {
-                    RowSeparator()
-                    SwitchRow(title: l10n(item.title), on: !contains(excluded, item.id), id: item.id)
-                        .onTap {
-                            if contains(excluded, item.id) { excluded = filter(excluded, id => id != item.id) }
-                            else { excluded.append(item.id) }
-                        }
-                }
-            }
-        }
+        Card { ExportMediaGroup(excluded: excluded, expanded: expanded, allId: "allMedia") }
     }
 }

@@ -22,3 +22,10 @@ test "a failed export and a failed chat explain what went wrong" {
     set(data: ["phase": "completed", "failed": [["peerId": "102", "reason": ["kind": "unverified"]]]])
     expect(element("failure.102").text == "Could not check this chat")
 }
+
+test "copying the password publishes and shows a toast" {
+    scenario("chat")
+    tap("export_copy_password")
+    expectCall("ui.publish", args: ["copyPassword"], count: 1)
+    expectCall("ui.toast", count: 1)
+}

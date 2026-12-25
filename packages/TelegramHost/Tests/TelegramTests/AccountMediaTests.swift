@@ -102,11 +102,6 @@ final class AccountMediaTests: XCTestCase {
         return outcome
     }
 
-    static func context(_ environment: LoomUIEnvironment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }) -> StartContext {
-        StartTheme.install { .standart }
-        return StartContext(account, shared: shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
-    }
-
     static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
@@ -415,9 +410,19 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 
-    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+    func showAccount() -> StartContext {
+        StartTheme.install { .standart }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let context = Self.context(environment)
+        return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+    }
+
+    func testTheShownAccountAsksForItsContacts() {
+        let account = showAccount().account
+        XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
+    }
+
+    func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
+        let context = showAccount(), environment = context.loomUI
         let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
         var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
         let hooks = videoRecorderPresentationHooks { _, native, onResult in
