@@ -15,6 +15,8 @@ The program uses Telegram's test servers unless it gets `--production`.
 
 One copy runs for each folder. A second start with a `tg:` link as the first argument after its own options hands the link to the running copy and ends (`StartLinks`), without a link it stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
 
+The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there.
+
 `Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
 
 ## Build and run

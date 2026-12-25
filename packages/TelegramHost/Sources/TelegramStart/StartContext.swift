@@ -18,7 +18,8 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
     let hasActiveCall = false
     private let lock: PlatformFileLock
     private let listener: AnyObject?
-    var callStatusBarMenuItems: (() -> [ContextMenuItem])?
+    var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.tray.refresh() } } }
+    private lazy var tray = StartTray(self)
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, key: AppEncryptionParameters, lock: PlatformFileLock, listener: AnyObject?) {
         (appEncryptionValue, self.lock, self.listener) = (key, lock, listener)
@@ -27,8 +28,11 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
 
     func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }
-    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
-    override func baseSettingsChanged() { applyEffects() }
+    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { tray.refreshTooltip() }
+    override func baseSettingsChanged() {
+        applyEffects()
+        tray.show(baseSettings.statusBar)
+    }
     override func batteryChanged() { applyEffects() }
 
     private func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
