@@ -183,11 +183,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 144 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
 | 145 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 64 | Contributor | 12 | 0 | 6 |
 | 146 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
-| 147 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
-| 148 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
-| 149 | [@kaktyz](https://github.com/kaktyz) | 50 | Contributor | 3 | 0 | – |
-| 150 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 151 | [@Mnilax](https://github.com/Mnilax) | 50 | Contributor | 5 | 0 | – |
+| 147 | [@Mnilax](https://github.com/Mnilax) | 60 | Contributor | 6 | 0 | – |
+| 148 | [@EF-Code](https://github.com/EF-Code) | 57 | Contributor | 7 | 0 | – |
+| 149 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
+| 150 | [@kaktyz](https://github.com/kaktyz) | 50 | Contributor | 3 | 0 | – |
+| 151 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 152 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 153 | [@Saidkamron123](https://github.com/Saidkamron123) | 44 | Newcomer | 3 | 0 | – |
 | 154 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
