@@ -37,12 +37,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14080 | Legend | 196 | 120 | 2332 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12053 | Legend | 740 | 112 | 1231 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 14288 | Legend | 196 | 120 | 2540 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12173 | Legend | 740 | 112 | 1351 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
-| 5 | [@vedma1337](https://github.com/vedma1337) | 5686 | Legend | 151 | 38 | 1358 |
-| 6 | [@lincoln-study](https://github.com/lincoln-study) | 5673 | Legend | 106 | 65 | 75 |
+| 5 | [@lincoln-study](https://github.com/lincoln-study) | 5736 | Legend | 106 | 65 | 138 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 5696 | Legend | 151 | 38 | 1368 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3717 | Legend | 80 | 29 | 2133 |
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
@@ -109,9 +109,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 70 | [@niikmynick](https://github.com/niikmynick) | 535 | Core | 14 | 5 | – |
 | 71 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 72 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 73 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 74 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
-| 75 | [@Zebatuq](https://github.com/Zebatuq) | 470 | Core | 17 | 0 | – |
+| 73 | [@Zebatuq](https://github.com/Zebatuq) | 508 | Core | 18 | 0 | – |
+| 74 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
+| 75 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 76 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 77 | [@jettsba](https://github.com/jettsba) | 455 | Core | 16 | 1 | – |
 | 78 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
