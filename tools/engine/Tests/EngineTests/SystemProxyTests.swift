@@ -103,6 +103,10 @@ final class SystemProxyTests: XCTestCase {
         RustNetworkSession.webEndpointOverride = nil
     }
 
+    private static func http(_ part: Int, _ bytes: Data) -> Data? {
+        bytes.starts(with: Data("CONNECT ".utf8)) ? Data("HTTP/1.1 200 Connection established\r\n\r\n".utf8) : nil
+    }
+
     private static func socks(_ part: Int, _ bytes: Data) -> Data? {
         switch part {
         case 0: return Data([5, 0])
@@ -129,6 +133,8 @@ final class SystemProxyTests: XCTestCase {
 
     private func settings(_ port: LocalPort) -> MTSocksProxySettings { MTSocksProxySettings(ip: "127.0.0.1", port: port.number, username: nil, password: nil, secret: nil) }
     private func endpoint(_ port: LocalPort) -> SystemProxyResolution { .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: port.number)) }
+    private func http(_ port: LocalPort) -> SystemProxyResolution { .http(SystemProxyEndpoint(host: "127.0.0.1", port: port.number)) }
+    private func tunnels(_ port: LocalPort) -> Int { port.requests.filter { $0.starts(with: Data("CONNECT 127.0.0.1:\(telegram.number) HTTP/1.1\r\n".utf8)) }.count }
     private func choose(_ port: LocalPort?) { context.updateApiEnvironment { [self] in $0?.withUpdatedSocksProxySettings(port.map(settings)) } }
 
     private func waits(_ seconds: TimeInterval = 15, for condition: () -> Bool) -> Bool {
@@ -229,6 +235,54 @@ final class SystemProxyTests: XCTestCase {
         XCTAssertTrue(waits { telegram.connections > 0 })
     }
 
+    func testAnHTTPProxyOfTheSystemCarriesTheConnection() throws {
+        let proxy = try XCTUnwrap(LocalPort(answer: Self.http))
+        defer { proxy.stop() }
+        for hasKey in [false, true] {
+            service.say(http(proxy))
+            let before = (tunnels(proxy), proxy.requests.count)
+            connect(hasKey: hasKey)
+            XCTAssertTrue(waits { tunnels(proxy) > before.0 && proxy.requests.count > before.1 + 1 }, "has a key: \(hasKey)")
+            let asked = service.questions
+            service.say(.unavailable)
+            network.move(to: 2)
+            XCTAssertTrue(waits { service.questions > asked + 2 })
+            reaches(proxy)
+            XCTAssertEqual(telegram.connections, 0, "has a key: \(hasKey)")
+            disconnect()
+        }
+    }
+
+    func testAnHTTPProxyThatRefusesIsNotPassedBy() throws {
+        for status in ["403 Forbidden", "407 Proxy Authentication Required", "502 Bad Gateway"] {
+            let proxy = try XCTUnwrap(LocalPort { _, _ in Data("HTTP/1.1 \(status)\r\nContent-Length: 0\r\n\r\n".utf8) })
+            defer { proxy.stop() }
+            service.say(http(proxy))
+            connect()
+            XCTAssertTrue(waits { proxy.connections > 2 }, status)
+            XCTAssertEqual(telegram.connections, 0, status)
+            disconnect()
+        }
+    }
+
+    func testTheSameAddressMayBecomeAProxyOfAnotherKind() throws {
+        let proxy = try XCTUnwrap(LocalPort { part, bytes in bytes.first == 5 ? Self.socks(part, bytes) : Self.http(part, bytes) })
+        defer { proxy.stop() }
+        service.say(endpoint(proxy))
+        connect()
+        XCTAssertTrue(waits { proxy.requests.contains { $0.first == 5 } })
+        XCTAssertEqual(tunnels(proxy), 0)
+        service.say(http(proxy))
+        network.move(to: 2)
+        XCTAssertTrue(waits { tunnels(proxy) > 0 })
+        service.say(endpoint(proxy))
+        network.move(to: 3)
+        XCTAssertTrue(waits { context.apiEnvironment.systemProxy == .socks5(host: "127.0.0.1", port: proxy.number) })
+        let before = proxy.requests.count
+        XCTAssertTrue(waits { proxy.requests.dropFirst(before).contains { $0.first == 5 } })
+        XCTAssertEqual(telegram.connections, 0)
+    }
+
     func testAnUnusableProxyThatWasNeverUsedConnectsAsBefore() {
         service.say(.unavailable)
         connect()
@@ -284,8 +338,12 @@ final class SystemProxyTests: XCTestCase {
         let system = start.withUpdatedSystemProxy(.socks5(host: "proxy.example.com", port: 1080))
         XCTAssertEqual(system.socksProxySettings?.description, "proxy.example.com:1080+socks5")
         XCTAssertNil(system.chosenProxySettings)
+        let http = start.withUpdatedSystemProxy(.http(host: "proxy.example.com", port: 1080))
+        XCTAssertEqual(http.socksProxySettings?.description, "proxy.example.com:1080+http")
+        XCTAssertNotEqual(http.socksProxySettings, system.socksProxySettings)
+        XCTAssertTrue(http.isBehindSystemProxy)
         XCTAssertEqual(system.withUpdatedSocksProxySettings(chosen).socksProxySettings, chosen)
-        for answer in [system, start.withUpdatedSystemProxy(.direct)] {
+        for answer in [system, http, start.withUpdatedSystemProxy(.direct)] {
             XCTAssertEqual(answer.withUpdatedSocksProxySettings(chosen).withUpdatedSocksProxySettings(nil).systemProxy, .waiting, "an old answer is not trusted after a chosen proxy")
         }
         XCTAssertNil(start.withUpdatedSocksProxySettings(chosen).withUpdatedSocksProxySettings(nil).systemProxy)

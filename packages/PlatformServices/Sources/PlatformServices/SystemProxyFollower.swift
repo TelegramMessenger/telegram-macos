@@ -5,6 +5,7 @@ public enum SystemProxyRoute: Hashable, Sendable {
     case waiting
     case direct
     case socks5(SystemProxyEndpoint)
+    case http(SystemProxyEndpoint)
 }
 
 public struct SystemProxyStatus: Hashable, Sendable {
@@ -36,7 +37,7 @@ public final class SystemProxyFollower {
     private var status: SystemProxyStatus {
         didSet { if status != oldValue { observers.values.forEach { $0(status) } } }
     }
-    private var proxyInUse: SystemProxyEndpoint?
+    private var proxyInUse: SystemProxyRoute?
     private var openQuestions: Set<UInt64> = [], lastQuestion: UInt64 = 0, asksAgain = false, failures = 0
     private var hasWayOut = false, address: Data?
     private var networkChanges, firstAnswerLimit, retry: PlatformObservation?
@@ -55,11 +56,12 @@ public final class SystemProxyFollower {
 
     deinit { [networkChanges, firstAnswerLimit, retry].forEach { $0?.cancel() } }
 
-    static func route(for answer: SystemProxyResolution, using proxy: SystemProxyEndpoint?) -> SystemProxyRoute {
+    static func route(for answer: SystemProxyResolution, using proxy: SystemProxyRoute?) -> SystemProxyRoute {
         switch answer {
         case .direct: return .direct
         case .socks5(let endpoint): return .socks5(endpoint)
-        case .unavailable: return proxy.map(SystemProxyRoute.socks5) ?? .direct
+        case .http(let endpoint): return .http(endpoint)
+        case .unavailable: return proxy ?? .direct
         }
     }
 
@@ -100,7 +102,7 @@ public final class SystemProxyFollower {
     }
 
     private func resting(isEnabled: Bool) -> SystemProxyStatus {
-        SystemProxyStatus(isEnabled: isEnabled, answer: nil, route: isEnabled ? proxyInUse.map(SystemProxyRoute.socks5) ?? .waiting : .direct)
+        SystemProxyStatus(isEnabled: isEnabled, answer: nil, route: isEnabled ? proxyInUse ?? .waiting : .direct)
     }
 
     private func start() {
@@ -159,7 +161,7 @@ public final class SystemProxyFollower {
         firstAnswerLimit?.cancel()
         firstAnswerLimit = nil
         status = SystemProxyStatus(isEnabled: true, answer: answer, route: Self.route(for: answer, using: proxyInUse))
-        if case .socks5(let endpoint) = status.route { proxyInUse = endpoint } else { proxyInUse = nil }
+        proxyInUse = status.route == .direct ? nil : status.route
         guard answer == .unavailable, let longest = limits.retries.last else { return }
         let delay = failures < limits.retries.count ? limits.retries[failures] : longest
         failures += 1

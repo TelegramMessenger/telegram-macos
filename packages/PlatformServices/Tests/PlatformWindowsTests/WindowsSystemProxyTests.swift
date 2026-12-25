@@ -145,14 +145,30 @@ final class WindowsSystemProxyTests: XCTestCase {
     }
 
     func testAProxyThatCannotBeUsedIsNotADirectConnection() {
-        for proxy in ["10.0.0.1:8080", "[::1]:1080", "http=10.0.0.1:8080;https=10.0.0.1:8443", "http://10.0.0.1:8080", "PROXY 10.0.0.1:8080", "PROXY 10.0.0.1:8080; DIRECT",
-                      "PROXY", "SOCKS4 127.0.0.1:1080", "SOCKS5 proxy:0; DIRECT", "socks=proxy:0", "HTTPS proxy.example.com:443; DIRECT"] {
+        for proxy in ["PROXY", "PROXY 10.0.0.1:0", "PROXY name:word@10.0.0.1:8080; DIRECT", "name:word@10.0.0.1:8080", "https=name:word@10.0.0.1:8080", "https=", "https=https://10.0.0.1:8443", "https://10.0.0.1:8443", "ftp://10.0.0.1:21",
+                      "SOCKS4 127.0.0.1:1080", "SOCKS4A 127.0.0.1:1080", "SOCKS5 proxy:0; DIRECT", "socks=proxy:0", "HTTPS proxy.example.com:443; DIRECT"] {
             XCTAssertEqual(WindowsSystemProxy.parseProxyString(proxy), .unavailable, proxy)
         }
         for proxy in ["", " ; ", "DIRECT", "direct;", "DIRECT; PROXY 10.0.0.1:8080", "http=10.0.0.1:8080", "ftp=10.0.0.1:21"] {
             XCTAssertEqual(WindowsSystemProxy.parseProxyString(proxy), .direct, proxy)
         }
-        XCTAssertEqual(WindowsSystemProxy.parseProxyString("http=10.0.0.1:8080", scheme: "http"), .unavailable)
+    }
+
+    func testAnHTTPProxyIsUsedWhenNoSocksProxyIsNamed() {
+        let proxies: [(String, String, UInt16)] = [
+            ("10.0.0.1:8080", "10.0.0.1", 8080), ("proxy.example", "proxy.example", 80), ("[::1]:3128", "::1", 3128), ("http://10.0.0.1:8080/", "10.0.0.1", 8080), ("10.0.0.1:8080 10.0.0.2:8080", "10.0.0.1", 8080),
+            ("http=10.0.0.1:8080;https=10.0.0.2:8443", "10.0.0.2", 8443), ("https=http://10.0.0.2:8443 ftp=10.0.0.3:21", "10.0.0.2", 8443), ("socks=proxy:0;https=10.0.0.2:8443", "10.0.0.2", 8443),
+            ("PROXY 10.0.0.1:8080", "10.0.0.1", 8080), ("proxy 10.0.0.1:8080; DIRECT", "10.0.0.1", 8080), ("HTTP 10.0.0.1:8080; DIRECT", "10.0.0.1", 8080), ("PROXY [2001:db8::1]:3128", "2001:db8::1", 3128),
+            ("PROXY 10.0.0.1:8080; PROXY 10.0.0.2:8080; DIRECT", "10.0.0.1", 8080), ("PROXY 10.0.0.1:0; PROXY 10.0.0.2:8080", "10.0.0.2", 8080), ("HTTPS 10.0.0.1:443; PROXY 10.0.0.2:8080; DIRECT", "10.0.0.2", 8080),
+            ("SOCKS4 10.0.0.1:1080; PROXY 10.0.0.2:8080", "10.0.0.2", 8080), ("PROXY 10.0.0.1:8080; DIRECT; SOCKS 127.0.0.1:1080", "10.0.0.1", 8080),
+        ]
+        for (text, host, port) in proxies {
+            XCTAssertEqual(WindowsSystemProxy.parseProxyString(text), .http(SystemProxyEndpoint(host: host, port: port)), text)
+        }
+        XCTAssertEqual(WindowsSystemProxy.parseProxyString("http=10.0.0.1:8080", scheme: "http"), .http(SystemProxyEndpoint(host: "10.0.0.1", port: 8080)))
+        for text in ["socks=127.0.0.1:1080;https=10.0.0.1:8443", "https=10.0.0.1:8443;socks=127.0.0.1:1080", "SOCKS 127.0.0.1:1080; PROXY 10.0.0.1:8080"] {
+            XCTAssertEqual(WindowsSystemProxy.parseProxyString(text), .socks5(SystemProxyEndpoint(host: "127.0.0.1", port: 1080)), text)
+        }
     }
 
     func testAPACFileThatCannotBeReadIsNotADirectConnection() {
@@ -162,7 +178,9 @@ final class WindowsSystemProxyTests: XCTestCase {
         let pac = "https://corp.example.com/proxy.pac"
         XCTAssertEqual(resolution(SystemProxySettings(autoConfigURL: pac)), .unavailable)
         XCTAssertEqual(resolution(SystemProxySettings(autoDetect: true, autoConfigURL: pac, proxy: "")), .unavailable)
-        XCTAssertEqual(resolution(SystemProxySettings(autoConfigURL: pac, proxy: "10.0.0.1:8080")), .unavailable)
+        XCTAssertEqual(resolution(SystemProxySettings(autoConfigURL: pac, proxy: "SOCKS4 10.0.0.1:1080")), .unavailable)
+        XCTAssertEqual(resolution(SystemProxySettings(autoConfigURL: pac, proxy: "10.0.0.1:8080")), .http(SystemProxyEndpoint(host: "10.0.0.1", port: 8080)))
+        XCTAssertEqual(resolution(SystemProxySettings(proxy: "10.0.0.1:8080", proxyBypass: "149.*")), .direct)
         XCTAssertEqual(resolution(SystemProxySettings(autoConfigURL: pac, proxy: "socks=127.0.0.1:1080", proxyBypass: "149.*")), .direct)
         XCTAssertEqual(resolution(SystemProxySettings(autoDetect: true)), .direct)
         XCTAssertEqual(NoopSystemProxy().resolve(host: " "), .unavailable)
@@ -228,7 +246,7 @@ final class WindowsSystemProxyTests: XCTestCase {
         for address in ["wss://other.example.org/", "ws://files.example.org/", "https://[::2]/"] {
             XCTAssertEqual(resolution(address), .socks5(SystemProxyEndpoint(host: "10.0.0.5", port: 1080)), address)
         }
-        XCTAssertEqual(resolution("wss://other.example.org/", "https=10.0.0.1:8443"), .unavailable)
+        XCTAssertEqual(resolution("wss://other.example.org/", "https=10.0.0.1:8443"), .http(SystemProxyEndpoint(host: "10.0.0.1", port: 8443)))
     }
 
     func testPACResolutionWithAutoConfigURLAndWPAD() {
