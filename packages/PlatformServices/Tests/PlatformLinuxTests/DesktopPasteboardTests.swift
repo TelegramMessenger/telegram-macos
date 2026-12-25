@@ -206,6 +206,22 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.filePaths, ["/tmp/one", "/tmp/two"])
     }
 
+    func testUnusableURIListFallsBackWithinTheSameCopy() throws {
+        let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+        clipboard.copyElsewhere([uri: Data("file:///tmp/".utf8) + [0xff], gnome: Data("copy\nfile:///tmp/a".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/a"])
+        XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
+        XCTAssertEqual(clipboard.reads, [uri, gnome])
+        clipboard.copyElsewhere([uri: Data(), "text/x-moz-url": try XCTUnwrap("https://telegram.org/\nTitle".data(using: .utf16LittleEndian))])
+        XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/")
+    }
+
+    func testBadFileBytesDoNotRenameOrHideOtherFiles() {
+        let data = Data("file:///tmp/a".utf8) + [0xff] + Data("\r\nfile:///tmp/b\n".utf8)
+        clipboard.copyElsewhere(["text/uri-list": data])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/b"])
+    }
+
     func testUnsafeFileAddressesAreIgnored() {
         let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "file:localhost/a", "file:/bad%00", "javascript:alert(1)", "/etc/passwd", "http://"]
         clipboard.copyElsewhere(["text/uri-list": Data(list.joined(separator: "\r\n").utf8)])
