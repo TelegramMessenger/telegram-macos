@@ -93,11 +93,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 54 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 55 | [@korolevpavel](https://github.com/korolevpavel) | 569 | Core | 33 | 0 | 6 |
 | 56 | [@govbss-spec](https://github.com/govbss-spec) | 557 | Core | 11 | 7 | 6 |
-| 57 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 58 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 59 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
-| 60 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
-| 61 | [@lickovan2](https://github.com/lickovan2) | 507 | Core | 12 | 7 | – |
+| 57 | [@lickovan2](https://github.com/lickovan2) | 545 | Core | 13 | 7 | – |
+| 58 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 59 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 60 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
+| 61 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
 | 62 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 63 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 64 | [@waitmyhomie](https://github.com/waitmyhomie) | 450 | Core | 16 | 1 | 34 |
