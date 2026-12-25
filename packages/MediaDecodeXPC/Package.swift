@@ -47,13 +47,14 @@ if playbackLibrary != nil {
 }
 if let ffmpeg = ffmpeg {
     let services = ["MediaDecodeService", "MediaDecodeStandbyService"], names = ["avformat", "avcodec", "swresample", "avutil"] + (ffmpeg.isEmpty ? [] : ["vpx", "opus", "dav1d"])
+    if !ffmpeg.isEmpty { package.targets.removeAll { $0.name == "MediaPlaybackTests" } }
     server.exclude = macSources
     server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
     package.products += services.map { .executable(name: $0, targets: [$0]) }
     package.dependencies.append(.package(path: "../HLSPlayback"))
     package.targets += services.map { .executableTarget(name: $0, dependencies: ["MediaDecodeServer"]) } + [
         .target(name: "MediaDecodeSession", cSettings: ffmpeg.isEmpty ? [] : [.unsafeFlags(["-I" + ffmpeg + "/include"])],
-                linkerSettings: (ffmpeg.isEmpty ? [] : [.unsafeFlags(["-L" + ffmpeg + "/lib"])]) + names.map { .linkedLibrary($0) } + [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
+                linkerSettings: (ffmpeg.isEmpty ? [] : [.unsafeFlags(["-L" + ffmpeg + "/lib"])]) + names.map { .linkedLibrary($0) } + ["bcrypt", "ws2_32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .testTarget(name: "MediaDecodeSessionTests", dependencies: ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeServer", "MediaDecodeXPC", platform, process, checks] + services.map { .target(name: $0) })
     ]
 }

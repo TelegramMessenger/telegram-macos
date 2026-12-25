@@ -105,7 +105,8 @@ final class MediaDecodeProcessTests: XCTestCase {
             data.replaceSubrange(start ..< start + values.count * 4, with: values.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } })
         }
         let values = matrix.map { Int32($0 * 65536) }
-        write([values[0], values[1], 0, values[2], values[3], 0, 0, 0, corner, pixels[0] * 16 * 65536 / pixels[1], 8 * 65536], 40, after: "tkhd")
+        let width: Int32 = pixels[0] * 16 * 65536 / pixels[1], height: Int32 = 8 * 65536
+        write([values[0], values[1], 0, values[2], values[3], 0, 0, 0, corner, width, height], 40, after: "tkhd")
         write(pixels, 0, after: "pasp")
         return data
     }

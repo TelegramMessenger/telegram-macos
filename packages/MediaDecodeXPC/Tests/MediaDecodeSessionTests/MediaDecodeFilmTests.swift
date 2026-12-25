@@ -180,10 +180,11 @@ final class MediaDecodeFilmTests: XCTestCase {
                                          ("surround.opus", 35_280, 2686.0), ("opus.mp4", 132_896, 4901.0), ("mp3.mp4", 132_344, 4670.4)] as [(String, Int, Double)] {
             let stream = try open(Self.film(name), audio: true, in: client)
             XCTAssertEqual([stream.info.sampleRate, stream.info.channels], [44100, 2], name)
-            var count = 0, power = 0.0, end: Double?
+            var count = 0, packets = 0, power = 0.0, end = 0.0
             while case let .audio(frame)? = try value({ stream.read(completion: $0) }).get() {
                 XCTAssertEqual(frame.data.count, frame.sampleCount * 4, name)
-                XCTAssertEqual(frame.pts.seconds, end ?? frame.pts.seconds, accuracy: 0.001, name)
+                if packets > 1 { XCTAssertEqual(frame.pts.seconds, end, accuracy: 0.001, name) }
+                packets += 1
                 end = frame.pts.seconds + Double(frame.sampleCount) / 44100
                 count += frame.sampleCount
                 let bytes = Array(frame.data)

@@ -125,7 +125,8 @@ final class MediaDecodeWideChromaTests: XCTestCase {
             let expected = (0 ..< 64).flatMap { index -> [UInt8] in
                 let xs = [index % 8 * 2, min(index % 8 * 2 + 1, side - 1)], ys = [index / 8 * 2, min(index / 8 * 2 + 1, side - 1)]
                 let positions = ys.flatMap { y in xs.map { (x: $0, y: y) } }
-                return [positions.reduce(2) { $0 + 100 + ($1.x * 5 + $1.y * 3) % 11 }, positions.reduce(2) { $0 + 150 + ($1.x * 3 + $1.y * 7) % 13 }].map { UInt8($0 / 4) }
+                let blue: Int = positions.reduce(2) { $0 + 100 + ($1.x * 5 + $1.y * 3) % 11 }, red: Int = positions.reduce(2) { $0 + 150 + ($1.x * 3 + $1.y * 7) % 13 }
+                return [UInt8(blue / 4), UInt8(red / 4)]
             }
             XCTAssertEqual(bytes, expected)
         }
