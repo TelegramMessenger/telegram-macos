@@ -344,7 +344,7 @@ class EngineTests(FolderTests):
         text = stage.manifest()
         self.assertEqual(set(re.findall(r'^    (?:module\(|suite\(|\.target\(\s*name: )"(\w+)"', text, re.M)), modules)
         needed = {name for names in re.findall(r'^    module\("\w+", \[(.*?)\]', text, re.M | re.S) for name in re.findall(r'"(\w+)"', names)}
-        self.assertEqual(needed - modules, {"PlatformServices"})
+        self.assertEqual(needed - modules, {"PlatformServices", "BoundedInflate", "WalletBackupEnvelopes", "WalletEngine", "WalletEngineFFI"})
         self.assertIn(f'let servicesPackage = "{stage.SERVICES.resolve().as_posix()}"\n', text)
         found = 0
         for package in sorted((stage.REPO / "packages").glob("*/Package.swift")):

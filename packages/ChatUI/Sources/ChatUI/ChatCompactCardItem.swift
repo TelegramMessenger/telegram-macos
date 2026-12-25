@@ -774,8 +774,6 @@ extension ChatCompactCardItem: ChatLoomWebpageHost {
 
     func openAdMedia(_ message: Message) {
         guard let layout = webpageLayout as? WPMediaLayout else { return }
-        showChatGallery(context: context, message: message, chatHistory, layout.parameters, type: .alone,
-                        chatMode: chatInteraction.mode, chatLocation: chatInteraction.chatLocation, cachedPeerData: chatInteraction.presentation.cachedData,
-                        analyticsContext: chatInteraction.captureAnalyticsContext())
+        chatInteraction.openGallery(message, from: chatHistory, interactions: layout.parameters)
     }
 }

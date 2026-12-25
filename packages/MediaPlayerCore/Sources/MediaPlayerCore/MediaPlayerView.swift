@@ -11,6 +11,22 @@ public func makeSampleVideoLayer(_ layer: LoomVideoLayer) -> PlatformSampleVideo
     #endif
 }
 
+public func makeSampleSynchronizer(_ layer: LoomVideoLayer?) -> (any PlatformSampleSynchronizer)? {
+    #if canImport(AppKit)
+    Platform.current.makeSampleSynchronizer(videoDisplay: layer)
+    #else
+    PortableSampleSynchronizer(videoDisplay: layer ?? LoomEffects.videoLayer(), sound: PortableSoundClock(audio: Platform.current.audio))
+    #endif
+}
+
+public var sampleBuffers: (any PlatformSampleBuffers)? {
+    #if canImport(AppKit)
+    Platform.current.sampleBuffers
+    #else
+    PortableSampleBuffers.shared
+    #endif
+}
+
 public final class MediaPlayerSurface: VideoPlayerSurface {
     private enum PollStatus {
         case waitingForLayer

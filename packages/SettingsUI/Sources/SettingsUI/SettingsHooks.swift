@@ -25,12 +25,6 @@ public protocol AppearanceDrawnPreview: AnyObject {
 public protocol AboutInAppLink {
 }
 
-public enum AppearanceInAppLink {
-    case wallpaperSlug(String, WallpaperSettings)
-    case wallpaperGradient([UInt32], rotation: Int32?)
-    case other
-}
-
 public enum SettingsSearchInAppLink {
     case instantView(link: String, webpage: TelegramMediaWebpage, anchor: String?)
     case other

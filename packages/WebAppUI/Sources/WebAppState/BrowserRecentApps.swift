@@ -1,4 +1,3 @@
-import FoundationUtils
 import IdentifiedEquatable
 import SwiftSignalKit
 import TelegramCore

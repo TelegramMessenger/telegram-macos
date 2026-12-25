@@ -7,7 +7,6 @@ import FeatureScreensUI
 import ApiCredentials
 import ChatUI
 import GalleryUI
-import PreviewSenderUI
 import TelegramContext
 import InputDataUI
 
@@ -51,9 +50,10 @@ private func sendCrashReports(_ reports: [CrashReport], caption: String, context
             LoomAppUI.toast(L.crashReport.couldNotOpenBot(crashReportsBotUsername), for: context.window)
             return
         }
-        navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peer.id), callback: { controller in
+        context.openChat(.peer(peer.id), opened: { page in
+            guard let interaction = ChatController.binding(page)?.chatInteraction else { return }
             LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": false],
-                native: ["urls": reports.map { $0.url }, "interaction": controller.chatInteraction, "caption": Updated_ChatTextInputState(string: caption)])
+                native: ["urls": reports.map { $0.url }, "interaction": interaction, "caption": Updated_ChatTextInputState(string: caption)])
         })
     })
 }
@@ -77,12 +77,7 @@ func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signa
 }
 
 func installChatListUIHooks() {
-    var hooks = ChatListUIHooks(appPasslock: { (Platform.current.application.delegate as? AppDelegate)?.passlock },
-        externalContext: { appDelegate?.supportAccountContextValue?.getExternalContext(peerId: $0, accountId: $1) })
-    hooks.showRecentDownloadedGallery = { context, message, interaction in
-        showChatGallery(context: context, message: message, interaction, nil, type: .recentDownloaded, chatMode: nil, chatLocation: nil)
-    }
-    hooks.showQuickLookPreview = { QuickLookPreview.current.show(context: $0, with: $1, stableId: $2, $3) }
+    var hooks = ChatListUIHooks(appPasslock: { (Platform.current.application.delegate as? AppDelegate)?.passlock })
     ChatListUIHooks.install(hooks)
     AppActions.register(.forumMakeGeneralIconFile) { _, color in return ForumUI.makeGeneralIconFile(color: color) }
 }

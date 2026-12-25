@@ -57,8 +57,8 @@ public final class ModelPreviewStore {
     private let limits: ModelPreviewLimits
     private let decodeQueue = DispatchQueue(label: "org.telegram.modelpreview.decode", qos: .userInitiated)
     private let renderQueue = DispatchQueue(label: "org.telegram.modelpreview.render", qos: .userInitiated)
-    private let models = NSCache<NSString, ModelPreviewModel>()
-    private let images = NSCache<NSString, ModelPreviewSnapshot>()
+    private let models = PlatformCache<NSString, ModelPreviewModel>()
+    private let images = PlatformCache<NSString, ModelPreviewSnapshot>()
     private struct Loading {
         let source: ModelPreviewSource
         var deadline: DispatchTime

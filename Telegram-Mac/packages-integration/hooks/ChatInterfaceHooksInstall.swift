@@ -1,5 +1,4 @@
 import LoomUI
-import TelegramUtils
 import SwiftSignalKit
 import ChatUI
 import TelegramContext
@@ -38,7 +37,7 @@ func installChatInterfaceUIHooks() {
         let (peerTypes, text) = input
         let object = ShareCallbackPeerTypesObject(context, peerTypes: peerTypes, callback: { peerIds in
             if let peerId = peerIds.first {
-                openChatWithLockdown(context, peerId: peerId, initialAction: .inputText(text: .init(inputText: text), behavior: .automatic))
+                context.pushChat(peerId, action: .inputText(text: .init(inputText: text), behavior: .automatic))
             }
             return .complete()
         })

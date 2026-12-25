@@ -28,7 +28,7 @@ final class WidgetFeedFixture {
             space.slots = [slot]
             WidgetFeed.shared.attach(space)
             WidgetFeed.shared.update()
-            WidgetFeedFixture.pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
+            WidgetTestCase.pump(10, until: { state.twidgetHost?.diagnostics.loaded == true && state.twidgetHost?.diagnostics.rendered == true })
             bubble = try XCTUnwrap(HTMLInteractiveBubble())
         } catch {
             WidgetFeed.shared.detach(space)
@@ -41,15 +41,8 @@ final class WidgetFeedFixture {
         WidgetFeed.shared.update()
     }
 
-    static func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline && !(until?() ?? false) {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-    }
-
     func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) {
-        WidgetFeedFixture.pump(seconds, until: until)
+        WidgetTestCase.pump(seconds, until: until)
     }
 
     func settledRenderer<Renderer>(_ state: HTMLBubbleState) throws -> Renderer {

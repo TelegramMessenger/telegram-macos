@@ -13,7 +13,7 @@ import ThemeSettings
 import XCTest
 
 #if !canImport(Darwin)
-private func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
+func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
 #endif
 
 final class SkinIconsTests: XCTestCase {

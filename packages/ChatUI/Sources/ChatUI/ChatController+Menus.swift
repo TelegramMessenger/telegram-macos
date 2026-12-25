@@ -1,3 +1,4 @@
+import ChatModeTypes
 import ChatCore
 import Foundation
 import LoomUI; import PlatformServices
@@ -273,8 +274,8 @@ extension ChatController {
                 SetOpenStoryDisposable(self.genericView.bubblesView.pushStoryLoading(signal: signal))
             }), true, analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: peerId))
         } else if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
-                  let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage, let page {
-            ChatNavigationHooks.shared.showPhotosGallery(chatInteraction.interactionContext, peer.id, large.resource.id.stringRepresentation, page)
+                  let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage {
+            chatInteraction.interactionContext.openGallery(.photos(peer.id, stableId: large.resource.id.stringRepresentation), from: bubbles)
         }
     }
 

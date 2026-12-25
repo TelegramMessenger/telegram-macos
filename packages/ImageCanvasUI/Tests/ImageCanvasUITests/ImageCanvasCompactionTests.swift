@@ -1,14 +1,13 @@
-import AppKit
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import LoomAppKit; import Colors; import PhotoEditing
+import PhotoEditing
 import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
-func canvasFixture(_ image: CGImage, _ entities: [EditImageCanvasEntity]) -> EditImageCanvasSession {
+func canvasFixture(_ image: LoomPixelImage, _ entities: [EditImageCanvasEntity]) -> EditImageCanvasSession {
     EditImageCanvasSession(image: image, actions: [], entities: entities, context: nil, updatedImage: { _, _ in },
         closeHandler: {}, options: EditImageCanvasOptions(), initialToolSettings: .init(),
         persistToolSettings: false)
@@ -24,7 +23,7 @@ extension EditImageCanvasSession {
 
 final class ImageCanvasCompactionTests: XCTestCase {
     func testDrawingActionsUseTheBundledHandlers() throws {
-        let image = try XCTUnwrap(CGContext(data: nil, width: 80, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let image = try canvasBitmap(80, 60)
         let screen = canvasFixture(image, [])
         let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
         let libraries = LoomLibraries([LoomTelegramLibraries.ui])
@@ -73,7 +72,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
     }
 
     func testCanvasImagesComeFromTheThemeExceptSnapshots() throws {
-        let fallback = try XCTUnwrap(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let fallback = try canvasBitmap(2, 2)
         let base = LoomUIEnvironment {
             var theme = LoomTheme.light
             theme.images = { _ in fallback }
@@ -86,7 +85,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
     }
 
     func testCanvasLayersComeFromTheArea() throws {
-        let image = try XCTUnwrap(CGContext(data: nil, width: 80, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let image = try canvasBitmap(80, 60)
         let screen = canvasFixture(image, [])
         func element(_ name: String) -> Element {
             let node = Node(kind: .media, props: [Prop(.image, .constant(.string(name)))])

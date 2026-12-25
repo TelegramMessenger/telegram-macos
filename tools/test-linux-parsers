@@ -23,6 +23,7 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "tlottie": True},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "TelegramXPC", "suite": "WidgetEngineXPCTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "platform": "linux"},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "submodules": []},
@@ -35,6 +36,7 @@ SUITES = [
     {"package": "DocumentXPC", "suite": "DocumentProcessTests", "submodules": ["packages/Loom"]},
     {"package": "DocumentXPC", "suite": "DocumentXPCTests", "submodules": ["packages/Loom"], "platform": "windows"},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
+    {"package": "WidgetRenderXPC", "suite": "WidgetRenderProcessTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "platform": "linux"},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
@@ -180,6 +182,7 @@ SUITES = [
     {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": []},
     {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedMemoryTests", "submodules": []},
+    {"package": "EntertainmentUI", "suite": "GifPickerStateTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -391,6 +394,8 @@ def run(entry, scratch, prefix):
     targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
+    if "SecurityKeyFixtures" in targets:
+        libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
     if entry.get("tlottie"):
         subprocess.run(["bash", str(TLOTTIE)], check=True)
     report = scratch / (entry["suite"] + ".xml")

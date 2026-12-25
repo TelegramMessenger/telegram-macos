@@ -772,10 +772,10 @@ final class AuthorizedApplicationContext: NSObject {
             context.bindings.rootNavigation().push(controller, context.layout == .single)
         case let .openChat(peerId):
             leftController.showChatList()
-            navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(peerId), animated: context.layout == .single)
+            context.openChat(.peer(peerId), animated: context.layout == .single)
         case let .story(peerId):
             leftController.showChatList()
-            StoryModalController.ShowStories(context: context, isHidden: false, initialId: StoryInitialIndex(peerId: peerId, id: nil, messageId: nil), singlePeer: true)
+            context.showStories(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil))
         case nil:
             leftController.showChatList()
         }

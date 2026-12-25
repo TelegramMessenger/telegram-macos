@@ -1,5 +1,4 @@
 import Foundation
-import InAppSettings
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
@@ -10,7 +9,6 @@ import SceneEffects
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 
 public final class PremiumFeaturePages: LoomBoundLibrary {
     private let context: any AccountContextProtocol, configuration: PremiumPromoConfiguration, size: CGSize, back: () -> Void

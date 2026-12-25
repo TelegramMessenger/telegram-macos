@@ -1,8 +1,11 @@
 import AppKit
 import Colors
 import LoomAppKit
+import LoomCore
+import LoomUI
 import XCTest
 @testable import RichTextEditorViews
+import PlatformServices
 import RichTextEditorCore
 
 private final class LeadingControls: NSView {
@@ -15,27 +18,29 @@ final class DocumentReplayTests: AppKitTestCase {
     private let selectionColor = NSColor(srgbRed: 0, green: 0.8, blue: 0, alpha: 1)
     private let coverColor = NSColor(srgbRed: 0.8, green: 0, blue: 0.8, alpha: 1)
 
-    private func editor(_ blocks: [CanvasModelBlock], dark: Bool, height: CGFloat = 400) throws -> (DocumentCanvasSession, NSScrollView) {
-        let canvas = DocumentCanvasSession()
+    private func editor(_ blocks: [CanvasModelBlock], dark: Bool, height: CGFloat = 400) throws -> (DocumentCanvasSession, RichTextEditorView) {
+        let scroll = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 420, height: height)), canvas = scroll.canvas
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: height))
-        window.contentView = scroll
+        window.contentView = scroll.view
         canvas.editorAppearance = EditorAppearance {
             ($0.caretColor, $0.spoilerCoverColor) = (PlatformColor(caretColor), PlatformColor(coverColor))
             ($0.selectionFocused, $0.selectionUnfocused) = (PlatformColor(selectionColor), PlatformColor(selectionColor))
             ($0.defaultForeground, $0.isDark) = (dark ? .white : .black, dark)
         }
-        scroll.documentView = canvas.view
-        canvas.frame = CGRect(x: 0, y: 0, width: 420, height: height)
         canvas.setModelBlocks(blocks, width: 420)
         layout(canvas)
-        canvas.setFrameSize(NSSize(width: 420, height: max(canvas.documentHeight, height)))
-        layout(canvas)
+        scroll.view.needsLayout = true
+        scroll.layoutSubtreeIfNeeded()
         XCTAssertTrue(window.makeFirstResponder(canvas.view))
-        addTeardownBlock { window.close() }
+        addTeardownBlock { withExtendedLifetime(scroll) { window.close() } }
         return (canvas, scroll)
+    }
+
+    private func scroll(_ canvas: DocumentCanvasSession, to offset: CGFloat) throws {
+        let view = try XCTUnwrap(canvas.view.window?.contentView as? LoomView)
+        view.scroll(try XCTUnwrap(view.element(withId: "editor-scroll")), toOffset: offset, animated: false)
     }
 
     private func bothThemes(_ body: (Bool) throws -> Void) rethrows { for dark in [false, true] { try body(dark) } }
@@ -55,9 +60,9 @@ final class DocumentReplayTests: AppKitTestCase {
             layout(canvas)
             XCTAssertEqual(canvas.currentModelBlocks(), command == "undo:" ? before : after, line: line)
             XCTAssertEqual([manager.canUndo, manager.canRedo], [command != "undo:", command == "undo:"], line: line)
-            let caret = canvas.currentCaretRect(), scroll = try XCTUnwrap(canvas.view.enclosingScrollView, line: line)
+            let caret = canvas.currentCaretRect()
             for offset in [max(0, caret.midY - 100), max(0, caret.midY - 40)] {
-                scroll.contentView.scroll(to: CGPoint(x: 0, y: offset))
+                try self.scroll(canvas, to: offset)
                 assertCaretAgrees(canvas, line: line)
                 XCTAssertTrue(snapshot(canvas).shows(caretColor, in: caret), line: line)
             }
@@ -87,7 +92,7 @@ final class DocumentReplayTests: AppKitTestCase {
             XCTAssertTrue(snapshot(canvas).shows(dark ? .white : .black, in: underline))
             XCTAssertTrue(snapshot(canvas).shows(caretColor, in: canvas.currentCaretRect()))
             assertCaretAgrees(canvas)
-            scroll.contentView.scroll(to: CGPoint(x: 0, y: 200))
+            try self.scroll(canvas, to: 200)
             assertCaretAgrees(canvas)
             XCTAssertTrue(canvas.hasMarkedText())
             canvas.view.insertText("漢字", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -157,13 +162,39 @@ final class DocumentReplayTests: AppKitTestCase {
             let (canvas, scroll) = try editor((0 ..< 600).map { .core(para("l\($0)", "Item", list: ListMembership(marker: .ordered, level: 0))) }, dark: dark)
             for index in [599, 300, 0] {
                 let box = canvas.boxes[index]
-                scroll.contentView.scroll(to: CGPoint(x: 0, y: min(max(0, box.frame.midY - 200), canvas.bounds.height - 400)))
-                let picture = snapshot(scroll), marker = try XCTUnwrap(canvas.decorationFrame("marker", of: box))
+                try self.scroll(canvas, to: min(max(0, box.frame.midY - 200), canvas.bounds.height - 400))
+                let picture = snapshot(scroll.view), marker = try XCTUnwrap(canvas.decorationFrame("marker", of: box))
                 for rect in [marker, CGRect(x: box.textOrigin.x, y: box.frame.minY, width: 30, height: box.frame.height)] {
-                    let shown = scroll.convert(rect, from: canvas.view)
+                    let shown = scroll.view.convert(rect, from: canvas.view)
                     XCTAssertTrue((0 ... 10).contains { picture.shows(NSColor(white: dark ? 1 : 0, alpha: 1 - CGFloat($0) * 0.05), in: shown, tolerance: 0.2) })
                 }
             }
+        }
+    }
+
+    func testTheCaretStaysInViewWhileTypingSelectingAndResizing() throws {
+        let (canvas, editor) = try editor((0 ..< 40).map { .core(para("p\($0)", "Line \($0)")) }, dark: false, height: 200)
+        let steps: [() -> Void] = [{ editor.moveCaretToEnd() }, { canvas.commitText("\nmore") }, { editor.setFrameSize(CGSize(width: 160, height: 90)) },
+                                   { editor.selectedRange = (canvas.boxes[0].textStart, canvas.boxes[0].textStart) }]
+        for step in steps {
+            step()
+            editor.scrollCaretToVisible()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertTrue(editor.bounds.insetBy(dx: -4, dy: -1).contains(canvas.view.convert(canvas.currentCaretRect(), to: editor.view)))
+        }
+        XCTAssertEqual(try XCTUnwrap(canvas.scrolledRect).minY, 0, accuracy: 1)
+    }
+
+    func testTheTextIsPaintedWhereASurroundingScreenScrollsTo() throws {
+        let (canvas, editor) = try editor((0 ..< 60).map { .core(para("p\($0)", "Line \($0)")) }, dark: false, height: 200), height = Double(editor.contentHeight)
+        let outer = LoomView(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
+        editor.isScrollEnabled = false
+        editor.view.window?.contentView = outer
+        outer.runtime.handle("layoutViewport", [.double(420), .double(200), .double(height), .bool(true), .bool(false), .double(0)])
+        outer.updateNow()
+        for offset in [0, height / 2, height - 200] {
+            try scroll(canvas, to: offset)
+            XCTAssertTrue(snapshot(canvas).shows(.black, in: try XCTUnwrap(canvas.boxes.first { $0.frame.minY > offset + 20 }).frame), "\(offset)")
         }
     }
 
@@ -179,7 +210,7 @@ final class DocumentReplayTests: AppKitTestCase {
             XCTAssertEqual(canvas.tableResizeKnob(at: CGPoint(x: lower.x, y: lower.y + 20)), .upper)
             try drag(canvas, .leftMouseDown, CGPoint(x: lower.x, y: lower.y + 20))
             for offset in [CGFloat(200), 400] {
-                scroll.contentView.scroll(to: CGPoint(x: 0, y: offset))
+                try self.scroll(canvas, to: offset)
                 try drag(canvas, .leftMouseDragged, CGPoint(x: lower.x, y: offset + 250))
             }
             try drag(canvas, .leftMouseUp, lower)

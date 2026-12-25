@@ -54,3 +54,8 @@ public extension ChatHistoryMessageRow {
         }
     }
 }
+
+public protocol ChatMediaParentRowItem: AnyObject {
+    var peer: Peer? { get }
+    var chatInteraction: ChatInteraction { get }
+}

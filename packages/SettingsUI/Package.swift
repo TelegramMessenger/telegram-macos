@@ -44,6 +44,7 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ApiCredentials", "../ApiCredentials"),
     ("ChatModeTypes", "../ChatModeTypes"),
+    ("TelegramLinks", "../TelegramLinks"),
     ("InputDataUI", "../InputDataUI"),
     ("LockdownMode", "../LockdownMode"),
     ("TelegramContext", "../TelegramContext"),
@@ -77,7 +78,7 @@ package = Package(
         .target(
             name: "SettingsUI",
             dependencies: [
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 "AccountResetSupport", "SettingsRules", "SettingsState",
                 .product(name: "LoomUI", package: "Loom"),

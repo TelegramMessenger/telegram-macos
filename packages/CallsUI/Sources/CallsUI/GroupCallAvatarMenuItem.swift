@@ -110,13 +110,13 @@ private final class ParticipantPhotoGallery {
     }
 }
 
-public final class GroupCallAvatarMenuItem: ContextMenuItem {
+final class GroupCallAvatarMenuItem: ContextMenuItem {
     private static let size = NSSize(width: 190, height: 194)
     private static let source = LoomScreenSource.bundled(id: "calls.participant.photos", bundle: .module)
     private let name: String
     private let makeMedia: () -> LoomViewSlot
     private lazy var media = makeMedia()
-    public init(_ peer: Peer, context: any AccountContextProtocol) {
+    init(_ peer: Peer, context: any AccountContextProtocol) {
         name = peer.displayTitle
         makeMedia = { LoomViewSlot(Self.makeView(peer: peer, context: context)) }
         super.init("")

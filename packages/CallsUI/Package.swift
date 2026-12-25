@@ -15,6 +15,7 @@ let deps: [(String, String)] = [
     ("TelegramCallsCore", "../TelegramCallsCore"),
     ("PrivateCallScreen", "../PrivateCallScreen"),
     ("CallVideoLayer", "../CallVideoLayer"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
     ("TgVoipWebrtc", "../../submodules/tgcalls"),
 ]

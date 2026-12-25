@@ -51,6 +51,30 @@ final class TIFFPictureTests: XCTestCase {
         XCTAssertEqual(reds(reversed.file), [255, 255, 255, 0, 255, 0, 0, 0])
     }
 
+    func testAPictureLooksTheSameHoweverItsSamplesAreStored() {
+        let width = 7, height = 5
+        for (samples, photometric) in [(1, 0), (1, 1), (3, 2), (4, 5)] {
+            let values = (0 ..< width * height * samples).map { UInt8(truncatingIfNeeded: $0 * 37 + $0 / 9) }
+            var differences = values
+            for index in values.indices where index % (width * samples) >= samples { differences[index] = values[index] &- values[index - samples] }
+            let rowBytes = width * samples, stored = (0 ..< height).flatMap { row -> [UInt8] in [UInt8(rowBytes - 1)] + values[row * rowBytes ..< (row + 1) * rowBytes] }
+            var predicted = TIFFWriter(width, height, samples: samples, photometric: photometric, compression: 5, cells: [packed([(256, 9)] + differences.flatMap { [(Int($0), 9), (256, 9)] })])
+            predicted.fields[317] = [2]
+            var wide = TIFFWriter(width, height, bits: 16, samples: samples, photometric: photometric, cells: [values.flatMap { [$0, $0] }])
+            wide.fields[258] = [Int](repeating: 16, count: samples)
+            var planes = TIFFWriter(width, height, samples: samples, photometric: photometric, cells: (0 ..< samples).map { sample in stride(from: sample, to: values.count, by: samples).map { values[$0] } })
+            planes.fields[284] = [2]
+            let plain = TIFFWriter(width, height, samples: samples, photometric: photometric, cells: [values]), packs = TIFFWriter(width, height, samples: samples, photometric: photometric, compression: 32773, cells: [stored])
+            for size in [(7, 5), (3, 2), (1, 1)] {
+                let expected = pixels(plain.file, width: size.0, height: size.1)
+                XCTAssertNotNil(expected)
+                for (name, writer) in [("packed", packs), ("predicted", predicted), ("16 bits", wide), ("planes", planes)] {
+                    XCTAssertEqual(pixels(writer.file, width: size.0, height: size.1), expected, "\(name) \(samples) \(size)")
+                }
+            }
+        }
+    }
+
     func testAlphaIsReadAsOnTheMac() {
         let color: [UInt8] = [200, 100, 50, 128]
         for (extra, expected) in [([1], [128, 100, 50, 128]), ([2], [100, 50, 25, 128]), ([0], [100, 50, 25, 128]), (nil, [100, 50, 25, 128])] as [([Int]?, [UInt8])] {

@@ -167,7 +167,7 @@ public final class DownloadResources: MessagePermissionSource, LoomBoundLibrary 
             let navigation = context.bindings.rootNavigation()
             let target = ChatFocusTarget(messageId: message.id, string: nil)
             if AppActions.perform(.chatFocusMessage, context, (message.id.peerId, target, false, true)) != true {
-                AppActions.perform(.chatNavigateToChatWithFocus, context, (.peer(message.id.peerId), target, nil))
+                context.openChat(.peer(message.id.peerId), focus: target)
             }
         case "open":
             interaction = screen.interactionContent { [weak self] stableId in
@@ -175,9 +175,9 @@ public final class DownloadResources: MessagePermissionSource, LoomBoundLibrary 
                 return self?.messages.first { $0.value.id == entry.id }.map { "thumb_" + $0.key }
             }
             if file.isGraphicFile, lockdownFileRule(file) == .allow {
-                ChatListUIHooks.shared.showRecentDownloadedGallery(context, message, interaction)
+                context.openGallery(.message(message, type: .recentDownloaded), from: interaction)
             } else {
-                ChatListUIHooks.shared.showQuickLookPreview(context, file, message.chatStableId, interaction)
+                context.openGallery(.file(file, message), from: interaction)
             }
         default: break
         }

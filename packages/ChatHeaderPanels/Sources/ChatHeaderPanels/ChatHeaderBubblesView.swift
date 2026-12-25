@@ -292,7 +292,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         })
 
         clusterPart.onAction = { [weak self] action in self?.performClusterAction(action) }
-        applyTheme(theme)
+        applyAppearance(theme)
         refreshPluginHeader()
     }
 
@@ -313,9 +313,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         needsLayout = true
     }
 
-    public func updateLocalizationAndTheme(theme: TelegramPresentationTheme) { applyTheme(theme) }
-
-    private func applyTheme(_ theme: TelegramPresentationTheme) {
+    public func applyAppearance(_ theme: TelegramPresentationTheme) {
         currentChatTheme = theme
 
         backLoomView.push(.record(["icons": .record([

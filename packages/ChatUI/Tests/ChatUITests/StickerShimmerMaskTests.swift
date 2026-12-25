@@ -1,0 +1,55 @@
+import AppKit
+@testable import ChatInputPanel
+@testable import InlineStickerLayer
+import LoomCore
+import LoomUI
+import XCTest
+
+final class StickerShimmerMaskTests: XCTestCase {
+    func testStickerArtworkBlankMaskRoundsLikeLegacyAndKeepsThumbnailSilhouettes() throws {
+        UITestBootstrap.install()
+        installImageDecodeFixture()
+        let radius = InputContextLoomMedia.stickerShimmer.blankCornerRadius
+        XCTAssertEqual(radius, 10)
+        let size = CGSize(width: 40, height: 40)
+        func check(_ host: LoomLayerHost, id: String, size: CGSize, radius: CGFloat) throws {
+            let el = try XCTUnwrap(host.element(id: id))
+            XCTAssertEqual(host.frame(of: el), CGRect(origin: .zero, size: size))
+            XCTAssertEqual(el.style.cornerRadius, radius)
+        }
+        func mask(_ host: LoomLayerHost) throws -> NSBitmapImageRep {
+            guard case let .record(fields)? = host.value(of: "silhouette"), let name = fields["image"]?.asString else { throw NSError(domain: "mask", code: 1) }
+            let images = try XCTUnwrap(host.images)
+            XCTAssertTrue(images.handles(name))
+            var image: CGImage?
+            let req = images.loadImage(name, size: size, scale: 1) { loaded, _ in image = loaded }
+            let deadline = Date().addingTimeInterval(2)
+            while image == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            withExtendedLifetime(req) {}
+            return NSBitmapImageRep(cgImage: try XCTUnwrap(image))
+        }
+
+        let blank = StickerSilhouetteShimmer()
+        blank.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size, blankCornerRadius: radius)
+        let blankHost = try XCTUnwrap(blank.host)
+        XCTAssertTrue(blankHost.element(id: "silhouette") == nil)
+        try check(blankHost, id: "blank", size: size, radius: 10)
+        blank.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size)
+        try check(blankHost, id: "blank", size: size, radius: 4)
+
+        let thumbnail = Data([0, 128, 203, 40, 128, 203, 40, 168, 203, 0, 168])
+        let rounded = StickerSilhouetteShimmer(), inline = StickerSilhouetteShimmer()
+        rounded.update(foregroundColor: .black, shimmeringColor: .white, data: thumbnail, size: size, imageSize: size, blankCornerRadius: radius)
+        inline.update(foregroundColor: .black, shimmeringColor: .white, data: thumbnail, size: size, imageSize: size)
+        let rHost = try XCTUnwrap(rounded.host), iHost = try XCTUnwrap(inline.host)
+        XCTAssertNil(rHost.element(id: "blank")); XCTAssertNotNil(rHost.element(id: "silhouette"))
+        let s1 = try mask(rHost), s2 = try mask(iHost)
+        XCTAssertEqual(s1.colorAt(x: 3 * s1.pixelsWide / 40, y: s1.pixelsHigh / 40)?.alphaComponent, 1)
+        XCTAssertEqual(s1.tiffRepresentation, s2.tiffRepresentation)
+
+        let largeSize = CGSize(width: 72, height: 72)
+        let large = StickerShimmer()
+        large.update(backgroundColor: nil, data: nil, size: largeSize, imageSize: largeSize, cornerRadius: radius)
+        try check(try XCTUnwrap(large.host), id: "sweep", size: largeSize, radius: 10)
+    }
+}

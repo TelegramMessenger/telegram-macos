@@ -4,13 +4,10 @@ import QuartzCore
 import InputDataUI
 import LoomUI
 import Postbox
-import PremiumUI
 import FeatureScreensUI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramUtils
-import TelegramTheme
 
 extension ChatListFolderDropTarget: SidebarFolderDropTarget {}
 
@@ -73,7 +70,7 @@ extension AccountContext: SidebarUIEnvironment {
     }
 
     func showFolderTagsPremium() {
-        prem(with: LoomScreens.controller("premium.boarding", context: self, state: ["sourceName": "folderTags", "openFeatures": .bool(true)]), for: window)
+        showPremium(.folder_tags, features: true)
     }
 
     func selectPeers(defaultSelectedIds: Set<PeerId>, categories: [Peer], limit: Int, limitReachedText: String, callback: @escaping ([PeerId]) -> Signal<Never, NoError>) {

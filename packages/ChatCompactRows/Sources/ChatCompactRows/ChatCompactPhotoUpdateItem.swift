@@ -41,8 +41,7 @@ public final class ChatCompactPhotoUpdateItem: ChatCompactPillCardItem {
     public func open() -> Bool {
         guard let message else { return false }
         let interaction = chatInteraction
-        ChatCompactRowsHooks.shared.showChatGallery(context, message, nil, nil, .alone, interaction.mode, interaction.chatLocation, nil,
-                        interaction.presentation.cachedData, interaction.captureAnalyticsContext())
+        interaction.openGallery(message)
         return true
     }
 

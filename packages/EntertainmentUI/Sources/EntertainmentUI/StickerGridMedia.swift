@@ -321,7 +321,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
 
     func showPack(_ reference: StickerPackReference) {
         guard let peerId = chat.chatInteraction?.peerId else { return }
-        LoomScreens.present(stickerSetScreen(context: context, [.stickers(reference)], peerId: peerId), for: context.window)
+        context.showStickerPacks([.stickers(reference)], peerId: peerId)
     }
 
     func send(_ file: TelegramMediaFile, name: String, packId: String, silent: Bool, schedule: Bool) {

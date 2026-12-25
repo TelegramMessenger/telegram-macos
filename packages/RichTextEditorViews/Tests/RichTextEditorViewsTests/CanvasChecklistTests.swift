@@ -50,7 +50,6 @@ final class CanvasChecklistTests: AppKitTestCase {
         XCTAssertEqual((v.boxes[0] as? BlockBox)?.listMembership?.checked, false, "undo restores unchecked")
     }
 
-    #if os(macOS)
     func test_tapInsideCheckbox_resolvesChecklistBox() throws {
         let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
@@ -62,7 +61,6 @@ final class CanvasChecklistTests: AppKitTestCase {
         v.setList(.bullet)
         XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.midX, y: area.midY)), "bullets have no box to tap")
     }
-    #endif
 
     func test_checklistMembership_codableRoundTrips() throws {
         let m = ListMembership(marker: .checklist, level: 1, checked: true)

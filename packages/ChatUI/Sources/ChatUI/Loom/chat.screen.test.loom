@@ -1,18 +1,18 @@
 test "an animated wallpaper move slides from where the wallpaper top was" {
     handle("open", args: [400, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
-    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0.3, "spring"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], ["duration": 0.3, "curve": "spring"]])
     expect(state("slide").n == 0)
-    handle("place", args: [["w": 400, "h": 700, "windowHeight": 730, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0.3, "spring"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 730, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], ["duration": 0.3, "curve": "spring"]])
     expect(state("slide") == ["y": 30, "d": 0.3, "c": "easeOut", "n": 1])
-    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0, "easeOut"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], nil])
     expect(state("slide").n == 1)
-    handle("place", args: [["w": 400, "h": 700, "windowHeight": 712, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0.2, "easeInOut"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 712, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], ["duration": 0.2, "curve": "easeInOut"]])
     expect(state("slide") == ["y": 12, "d": 0.2, "c": "easeInOut", "n": 2])
 }
 
 test "a new wallpaper keeps the frame of the last layout" {
     handle("open", args: [400, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
-    handle("place", args: [["w": 400, "h": 700, "windowHeight": 760, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0, "easeOut"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 760, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], nil])
     handle("wallpaper", args: [["colors": ["#FF0000FF"], "pattern": ""]])
     expect(state("wall") == [0, -60, 400, 760])
     expect(element("screen.wallpaper").frame.height == 760)
@@ -22,12 +22,12 @@ test "the document places the photos, topics, theme selector and covers, and lea
     handle("open", args: [600, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
     handle("slots", args: [["history": [["id": "photos", "kind": "fill"], ["id": "date"]], "input": [["id": "field"]], "header": [], "overlay": [["id": "themes", "kind": "selector"]]]])
     handle("topics", args: [["sidebar": false, "layout": "vertical", "animated": true]])
-    handle("place", args: [[...["w": 600, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 600, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true]], [:], 0, "easeOut"])
+    handle("place", args: [[...["w": 600, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 600, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true]], [:], nil])
     expect(element("photos").frame.width == 600 && element("photos").frame.height == 700)
     expect(element("date").frame.width == 0 && element("field").frame.height == 0)
     expect(element("screen.topics").frame.x == 12 && element("screen.topics").frame.y == 62 && element("screen.topics").frame.width == 80 && element("screen.topics").frame.height == 628)
     expect(element("themes").frame.y == 470 && element("themes").frame.width == 600 && element("themes").frame.height == 230)
-    handle("place", args: [["w": 500, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 500, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0.2, "easeOut"])
+    handle("place", args: [["w": 500, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 500, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], "panels"])
     expect(state("placing") == ["d": 0.2, "c": "easeOut"])
     expect(element("photos").frame.width == 500 && element("themes").frame.y == 410)
     expect(element("screen.topics").frame.x == 12 && element("screen.topics").frame.height == 568)
@@ -50,7 +50,7 @@ test "the document places the header over its panels and slides it on the host's
     handle("open", args: [600, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
     handle("initialScreen", args: [600, 700, 62, false, [:]])
     expect(element("screen.header").frame.width == 600 && element("screen.header").frame.height == 62)
-    handle("place", args: [["w": 500, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 500, "overflow": 20, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], 0.2, "spring"])
+    handle("place", args: [["w": 500, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 500, "overflow": 20, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], ["duration": 0.2, "curve": "spring"]])
     expect(element("screen.header").frame.y == 20 && element("screen.header").frame.width == 500 && headerArea[3] == 102)
     expect(nativeCurve("spring") == "cubic-bezier(0.5, 1.133333, 1, 1)" && nativeCurve("easeOut") == "easeOut")
 }
@@ -64,17 +64,17 @@ test "an open theme selector sets the space below the history" {
 test "placing the chat lays out the header bar and keeps a lone panel inside it when it fits" {
     handle("open", args: [900, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
     handle("initialScreen", args: [900, 700, 62, false, [:]])
-    handle("place", args: [["w": 900, "h": 700, "panels": [["key": "p1", "kind": "search"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 900, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "panels": [["key": "p1", "kind": "search"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 900, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(doc.on && doc.pill.shown && doc.duration == 0.2 && doc.background == [1, 1, 1, 1])
     expect(doc.height == 62 && headerArea[3] == 62)
     expect(barPlaced.plan.accessory != nil && doc.pill.x + doc.pill.w + 10 == barPlaced.plan.accessory[0])
-    handle("place", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "search"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "search"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])
     expect(barPlaced.plan.accessory == nil && doc.height == 102 && headerArea[3] == 102)
 }
 
 test "a status that leaves the bar in place needs no new layout" {
     handle("initialScreen", args: [900, 700, 62, false, [:]])
-    handle("place", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])
     handle("barFits", args: [["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "connecting...", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
     expectEvent("headerResult", args: [["fits": true]])
     handle("barFits", args: [["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false], "call": true]])
@@ -83,7 +83,7 @@ test "a status that leaves the bar in place needs no new layout" {
 
 test "a compact title that a longer status would widen needs a new layout" {
     handle("initialScreen", args: [900, 700, 62, false, [:]])
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 900, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 900, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])
     handle("barFits", args: [["w": 900, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "a status that is much wider than the title of this chat", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
     expectEvent("headerResult", args: [["fits": false]])
 }
@@ -271,6 +271,13 @@ test "a topic shows the running video chat beside Reopen Topic" {
     expect(!panelPlan(["width": 700, "topic": [:], "channel": ["admin": true], "mode": "preview", "call": ["participants": 3]]).voice)
 }
 
+test "a layout takes its time from the reason or the record" {
+    expect(moveDuration("panels") == 0.2)
+    expect(moveDuration("header") == 0.22)
+    expect(moveDuration(["duration": 0.4, "curve": "spring"]) == 0.4)
+    expect(moveDuration(nil) == 0)
+}
+
 test "a short input measurement cannot displace the bottom of a flat composer" {
     expect(initialPlacement(600, 700, 54, false, ["composer": "bar", "tokens": ["composerHeight": 46]]).input == [0, 654, 600, 46])
     expect(initialPlacement(600, 700, 54, false, [:]).input == [0, 650, 600, 50])
@@ -307,7 +314,7 @@ test "the counters and the loading spinner repaint the last layout and report wh
     handle("unread", args: [["messages": 3, "mentions": 0, "reactions": 0, "pollVotes": 0]])
     expect(count(nav) == 0)
     expectEvent("anchor", count: 0)
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": false], [:], nil])
     expectEvent("anchor", args: [nil, 0, "easeOut"], count: 1)
     handle("scroll", args: [200, true, false, false])
     expect(nav[0].id == "scroller" && nav[0].count == 3 && nav[0].d == 0)
@@ -386,10 +393,10 @@ test "VoiceOver reads only the security cover while it shows" {
 }
 
 test "floating buttons show their badges, take taps and reset when the counters clear" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(!element("nav.scroller").exists)
     handle("scroll", args: [200, true, false, false])
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("unread", args: [["mentions": 1901, "reactions": 2]])
     expect(element("nav.scroller").exists && element("nav.scroller").text == "")
     expect(element("nav.mentions").text == "1.9K" && navSpokenCount(nav[1]) == "1.9K")
@@ -400,7 +407,7 @@ test "floating buttons show their badges, take taps and reset when the counters 
     expectEvent("tap", args: ["mentions"], count: 1)
     handle("scroll", args: [0, true, false, false])
     handle("unread", args: [[:]])
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(!element("nav.scroller").exists && !element("nav.mentions").exists && !element("nav.reactions").exists)
     expectEvent("pointerRegions", args: [[], []], count: 3)
 }
@@ -413,23 +420,23 @@ test "the scroller fades in only when it returns and the other buttons shrink aw
 
 test "history loading shows and clears its indicator in place" {
     set(historyLoading: true)
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(element("progress").frame.x == 335 && element("progress").frame.y == 120 && element("progress").frame.width == 30)
-    handle("chrome", args: [["w": 620, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 620, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false, "serviceBlur": true], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 620, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 620, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false, "serviceBlur": true], [:], nil])
     expect(element("progress").frame.x == 295 && element("progress").frame.y == 120)
     set(historyLoading: false)
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0.2, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], "panels"])
     expect(!element("progress").exists)
 }
 
 test "a toast sits under the header, follows a resize and leaves on its own deadline" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("toast", args: ["A copy was saved"])
     expect(element("toast").frame.y == 70 && element("toast").frame.height == 36)
     expect(element("toast.text").text == "A copy was saved")
     expect(element("toast").frame.x == round((700 - element("toast").frame.width) / 2))
     advance(2000)
-    handle("chrome", args: [["w": 400, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 106, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 400, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 106, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(element("toast").frame.y == 114 && element("toast").frame.x == round((400 - element("toast").frame.width) / 2))
     advance(999)
     expect(element("toast").exists)
@@ -438,7 +445,7 @@ test "a toast sits under the header, follows a resize and leaves on its own dead
 }
 
 test "a second toast replaces the first and restarts the deadline" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("toast", args: ["One"])
     advance(2000)
     handle("toast", args: ["Two"])
@@ -458,7 +465,7 @@ test "toast text wraps inside a narrow chat" {
 }
 
 test "stars add up for one message, start again for another and undo once" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("star", args: ["a", 2, "#3E88F7FF"])
     expect(star.count == 2 && noticeMotion.d == 0 && element("star").frame.y == 72 && element("star").frame.height == 44)
     advance(3000)
@@ -479,7 +486,7 @@ test "stars add up for one message, start again for another and undo once" {
 }
 
 test "a published video replaces the processing notice in place and opens from View only" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 12, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 12, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("video", args: [false, false])
     expect(element("video").frame.y == 84 && element("video.info").exists && !element("video.action").exists)
     expect(video.id == 1)
@@ -496,7 +503,7 @@ test "a published video replaces the processing notice in place and opens from V
 }
 
 test "waking the Mac clears every transient notice" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("toast", args: ["One"])
     handle("star", args: ["a", 1, "#3E88F7FF"])
     handle("video", args: [false, true])
@@ -508,16 +515,16 @@ test "waking the Mac clears every transient notice" {
 
 test "the header and the topic column track the pointer" {
     set(stripMetrics: ["panelInset": 12])
-    handle("place", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], 0, "easeOut"])
+    handle("place", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], nil])
     expectEvent("pointerRegions", args: [[[0, 0, 700, 102]], []])
     expect(pointerAreas() == [[0, 0, 700, 102]])
     set(stripMetrics: ["panelInset": 12])
-    handle("place", args: [["w": 0, "h": 0, "windowHeight": 0, "shadowX": 0, "shadowWidth": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], 0, "easeOut"])
+    handle("place", args: [["w": 0, "h": 0, "windowHeight": 0, "shadowX": 0, "shadowWidth": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], nil])
     expect(count(pointerAreas()) == 0)
 }
 
 test "only visible buttons and notices track the pointer" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("unread", args: [["mentions": 1]])
     expectEvent("pointerRegions", args: [[[636, 200, 64, 64]], []])
     handle("toast", args: ["One"])
@@ -552,16 +559,16 @@ test "Edge gradients match the previous sampled stops and clip to the available 
 }
 
 test "the composer edge moves with the layout and snaps when selection starts" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": false], [:], 0, "easeOut"])
-    handle("chrome", args: [["w": 700, "h": 360, "windowHeight": 360, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": false], [:], 0.3, "easeInOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": false], [:], nil])
+    handle("chrome", args: [["w": 700, "h": 360, "windowHeight": 360, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": false], [:], ["duration": 0.3, "curve": "easeInOut"]])
     expect(edges[1].id == "bottom" && edges[1].d == 0.3 && edges[1].c == "easeInOut")
-    handle("chrome", args: [["w": 700, "h": 400, "windowHeight": 400, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": true], [:], 0.3, "easeInOut"])
+    handle("chrome", args: [["w": 700, "h": 400, "windowHeight": 400, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true, "selecting": true], [:], ["duration": 0.3, "curve": "easeInOut"]])
     expect(edges[1].d == 0 && edges[1].c == "easeOut")
 }
 
 test "Primary chat still pins the top edge during an animated header resize" {
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0, "easeOut"])
-    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], 0.3, "easeOut"])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
+    handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], ["duration": 0.3, "curve": "easeOut"]])
     expect(edges[0].id == "top" && edges[0].d == 0 && element("edge.top").frame.height == 226)
 }
 
@@ -1014,16 +1021,16 @@ test "the shared activity indicator follows the available line" {
 }
 
 test "panel transfers keep their slot without crossfading it twice" {
-    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(stack.shown && stack.duration == 0 && stack.x == 12 && stack.y == 62 && stack.h == 40 && stackWidth == 476 && !inline.shown)
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(stack.shown && stack.animated == false)
     expectEvent("screenResult", args: [["again": true]])
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(!stack.shown && inline.shown && inline.slot.key == "p1" && !inline.appears && inline.duration == 0.2 && inline.h == 40)
-    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(inline.shown && inline.animated == false)
-    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(stack.shown && !inline.shown && stack.immediateSlot == "p1")
     handle("headerRemoval", args: [true])
     expect(stack.animated && stack.immediateSlot == nil)
@@ -1031,20 +1038,20 @@ test "panel transfers keep their slot without crossfading it twice" {
 }
 
 test "a new inline panel fades in once and moves with the bar" {
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": []], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": []], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(inline.shown && inline.appears && inline.duration == 0)
-    handle("place", args: [["w": 1000, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 1000, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 1000, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 1000, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(inline.shown && !inline.appears && inline.duration == 0.2)
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": []], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": []], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(!inline.shown && inline.animated && !stack.shown)
 }
 
 test "the document stacks the panels, takes the pinned one into the bar and gives each its width" {
-    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "m", "kind": "monoforum"], ["key": "p1", "kind": "pinned"], ["key": "t", "kind": "translate"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "m", "kind": "monoforum"], ["key": "p1", "kind": "pinned"], ["key": "t", "kind": "translate"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(count(stack.slots) == 3 && stack.slots[0].key == "m" && stack.slots[1] == ["key": "p1", "kind": "pinned", "tags": "", "h": 40] && stack.slots[2].h == 36 && stack.h == 116 && doc.height == 178)
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "m", "kind": "monoforum"], ["key": "p1", "kind": "pinned"], ["key": "t", "kind": "translate"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
-    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "m", "kind": "monoforum"], ["key": "p1", "kind": "pinned"], ["key": "t", "kind": "translate"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "m", "kind": "monoforum"], ["key": "p1", "kind": "pinned"], ["key": "t", "kind": "translate"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
+    handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "m", "kind": "monoforum"], ["key": "p1", "kind": "pinned"], ["key": "t", "kind": "translate"]]], ["w": 900, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     expect(count(stack.slots) == 2 && stack.slots[0].key == "m" && stack.slots[1].key == "t" && stack.h == 76 && inline.slot == ["key": "p1", "kind": "pinned", "tags": ""])
     expect(panelWidths(["panels": [["key": "m"], ["key": "p1"]], "pin": ["key": "p1"]], ["pinned": [0, 0, 300, 40], "header": [12, 62, 876, 76]]) == [876, 300])
     expect(panelWidths(["panels": [["key": "s"], ["key": "p1", "beside": true]], "pin": ["key": "p1"]], ["header": [12, 62, 476, 40]]) == [476, 0])
@@ -1066,7 +1073,7 @@ test "a report grows with its status and a shared contact goes into the bar" {
 }
 
 test "the header claims its bubbles and panels, not the space between them" {
-    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0.2, "easeOut"])
+    handle("place", args: [["w": 500, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "p1", "kind": "pinned"]]], ["w": 500, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], "panels"])
     handle("headerClaims", args: [40, 30])
     expectEvent("headerResult", args: [["claims": true]])
     expect(holdsPoint([...stack, "w": stackWidth], 40, 80) && !holdsPoint([...stack, "w": stackWidth], 5, 80) && !holdsPoint([...stack, "w": stackWidth], 40, 102))
@@ -1142,7 +1149,7 @@ test "the group call countdown stops when the stack retires the panel" {
     expect(groupCallMotionState.remaining == 1)
     advance(500)
     expect(groupCallMotionState.previousRemaining == 1)
-    handle("place", args: [["w": 380, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": []], ["w": 380, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0, "easeOut"])
+    handle("place", args: [["w": 380, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": []], ["w": 380, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])
     advance(1500)
     expect(!groupCallVisible())
 }
@@ -1160,7 +1167,7 @@ test "a nonanimated update keeps the original countdown placement until the firs
     expect(groupCallMotionState.previousRemaining == 61)
     expect(groupCallMotionState.tickAnimation == false)
     expect(element("call|timer").frame.x == 302)
-    handle("place", args: [["w": 404, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "call", "kind": "groupcall"]]], ["w": 404, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], 0, "easeOut"])
+    handle("place", args: [["w": 404, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true, "animated": true, "panels": [["key": "call", "kind": "groupcall"]]], ["w": 404, "inset": 12, "back": true, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])
     expect(groupCallMotionState.tickAnimation == nil)
     expect(element("call|timer").frame.x == 327)
 }
@@ -3069,10 +3076,10 @@ test "Placing the screen moves the composer's rows and glass with it, and leaves
     set(composerDoc: ["on": true, "w": 600, "h": 100, "top": 20])
     set(composerParts: [["key": "a", "kind": "none", "x": 0, "y": 30, "w": 10, "h": 10, "cy": 30, "d": 0.4]])
     set(glass: ["on": true, "w": 600, "h": 100, "tint": [1, 1, 1, 0.4], "appearance": "", "members": [["id": "glass.text", "y": 20, "d": 0.3, "c": "linear"]]])
-    handle("place", args: [["w": 600, "h": 140, "windowHeight": 140, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 80, "hasHistory": true], [:], 0.2, "spring"])
+    handle("place", args: [["w": 600, "h": 140, "windowHeight": 140, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 80, "hasHistory": true], [:], ["duration": 0.2, "curve": "spring"]])
     expect(composerDoc.top == 60 && composerDoc.h == 140 && composerDoc.d == 0.2 && composerParts[0].y == 70 && composerParts[0].cy == 70 && composerParts[0].d == 0.2)
     expect(composerParts[0].c == nativeCurve("spring") && glass.h == 140 && glass.members[0].y == 60 && glass.members[0].d == 0.2)
-    handle("place", args: [["w": 600, "h": 140, "windowHeight": 140, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 90, "hasHistory": true], [:], 0, "easeOut"])
+    handle("place", args: [["w": 600, "h": 140, "windowHeight": 140, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 90, "hasHistory": true], [:], nil])
     expect(composerDoc.top == 60 && composerParts[0].y == 70 && glass.members[0].y == 60)
 }
 
@@ -4085,7 +4092,7 @@ test "Older messages above the viewport leave the visible photos alone, and noth
 test "The history's dates and photos follow the size, the top line and the bottom inset the document already knows" {
     scenario("pins-photos")
     handle("open", args: [400, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
-    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], 0, "easeOut"])
+    handle("place", args: [["w": 400, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], nil])
     handle("inputInset", args: [80, 0])
     expect(state("photoRise") > 80)
     expect(element("screen.pins").frame.width == 400 && element("screen.pins").frame.height == 700)

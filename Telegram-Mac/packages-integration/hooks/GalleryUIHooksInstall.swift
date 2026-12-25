@@ -7,10 +7,6 @@ import GalleryUI
 
 extension MediaPlaybackControlCenter: @retroactive GalleryMediaPlaybackControl {}
 
-func galleryInstantMedia(_ media: InstantPageMedia) -> GalleryInstantMedia {
-    return GalleryInstantMedia(index: media.index, media: media.media, webpage: media.webpage, url: media.url.map(AnyHashable.init), caption: media.caption, credit: media.credit)
-}
-
 func installGalleryUIHooks() {
     var hooks = GalleryHooks(executeLink: { link, afterComplete in
         if let link = link as? inAppLink {
@@ -30,8 +26,11 @@ func installGalleryUIHooks() {
         return { cancellation.cancel() }
     }
     hooks.instantPageMedias = { webpage in
-        instantPageMedias(for: webpage).map(galleryInstantMedia)
+        instantPageMedias(for: webpage).map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }
     }
+    #if DEBUG
+    hooks.previewLoomFile = LoomDebugPreview.open
+    #endif
     hooks.addCaptureExclusion = { context, window, view in
         guard let manager = accountCaptureExclusionManager(for: context) else {
             return nil

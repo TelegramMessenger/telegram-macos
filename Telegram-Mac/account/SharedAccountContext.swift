@@ -2,7 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import FoundationUtils; import LoomUI; import PlatformServices
+import LoomUI; import PlatformServices
 import BuildConfig
 import AccountResetSupport
 import ApiCredentials
@@ -147,7 +147,7 @@ final class SharedAccountContext: SharedAccountCore {
             #if SHARE
             setupAccount(account)
             #else
-            setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+            setupMedia(account)
             #endif
         }, closed: { [weak self] id in
             #if !SHARE

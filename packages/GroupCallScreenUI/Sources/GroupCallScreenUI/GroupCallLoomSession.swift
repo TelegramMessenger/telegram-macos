@@ -630,7 +630,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         guard let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
         let accountContext = data.call.accountContext
         guard !accountContext.isExternal || (AppActions.perform(.groupCallIsExternalChatOpen, accountContext) ?? false) else { return }
-        AppActions.perform(.groupCallPushPeerInfo, accountContext, (accountContext.bindings.rootNavigation(), peerId))
+        accountContext.openProfile(peerId)
         accountContext.window.orderFrontRegardless()
     }
 
@@ -657,7 +657,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     func openMessageLink(messageID: Int, token: String) {
         guard let message = messageTexts[messageID], let location = Int(token),
-              let link = AppActions.perform(.groupCallMessageLink, data.call.accountContext, (message.text, message.entities, location)) ?? nil,
+              let link = data.call.accountContext.link(in: message.text, message.entities, at: location),
               let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
         LinkHooks.shared.openLink(link)
     }

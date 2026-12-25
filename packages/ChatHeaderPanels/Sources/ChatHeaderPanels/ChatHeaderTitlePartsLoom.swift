@@ -231,7 +231,7 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
     static func avatarSignal(_ spec: ChatHeaderTitleAvatarSpec, account: Account, size: CGSize, scale: CGFloat) -> Signal<(LoomPixelImage?, Bool), NoError> {
         if spec.deleted {
             let icon = theme.icons[.deletedAccount], colors = theme.colors.peerColors(Int(spec.peer.id.id._internalGetInt64Value() % 7))
-            return .single((renderEmptyPhoto(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(min(50, size.width - 20), min(size.height - 20, 50))), cornerRadius: nil), bubble: spec.peer.isMonoForum), false))
+            return .single((emptyAvatarImage(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(min(50, size.width - 20), min(size.height - 20, 50))), cornerRadius: nil), bubble: spec.peer.isMonoForum), false))
         }
         let photo: PeerPhoto = .peer(spec.peer, spec.representation, spec.nameColor, spec.letters, nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(12), synchronousLoad: false, disableForum: spec.disableForum)
@@ -253,7 +253,7 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
             inset = 12
         }
         let colors = theme.colors.peerColors(5)
-        return .single(renderEmptyPhoto(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
+        return .single(emptyAvatarImage(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
     }
 
     static func topicImage(_ file: TelegramMediaFile, side: CGFloat, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {

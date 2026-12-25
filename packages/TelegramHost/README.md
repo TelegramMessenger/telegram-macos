@@ -5,7 +5,7 @@ Telegram off the Mac: the repository's own packages and `.loom` documents, with 
 - `TelegramStart` is the start code that every platform shares. It opens the account database, installs the theme, the strings and the libraries of the documents, follows the night theme, shows the sign-in of `AuthUI` while nobody is signed in, and opens a screen by its id through `LoomScreens`. `OpenAccounts` in `TelegramContext` and `SignIn` in `AuthUI` are the same code that the Mac app runs.
 - `TelegramLinux` is the program for Linux, called `Telegram`. It reads the arguments and shows the window of `TelegramStart` with `LoomHostProgram` of Loom's desktop kit, which also installs `PlatformLinux`.
 
-A screen needs no code here. It opens when its package is a dependency of `TelegramStart` and its libraries are installed in `StartLibraries.swift`. `PeerMediaUI` is in: its documents open by id and its hooks read the account data of `TelegramCoreBackend`. The documents of `PeerMediaUI` need a chat or a profile to call them, so `--open` can't show them yet. After the sign-in the window shows `settings.general`, until the main window is ready. Pages that read their data through `app.*`, such as `settings.notifications` and `settings.sessions`, open too. A page with a Swift part of its own, such as `settings.privacy`, stops the program until that part of its package compiles on Linux.
+A screen needs no code here. It opens when its package is a dependency of [`AppWiring`](../AppWiring), the wiring that this program and the Mac app share: the hooks of the packages, the theme of the documents, the app data `app.*` and the functions `ui.*`, `navigate.*` and `account.*` whose packages compile for Linux. Storage, Premium, business, invite permissions, chat export and shared media come from there. What only this program needs is in `StartLibraries.swift`. A button whose page or function isn't here yet shows a message instead of doing nothing. The documents of `PeerMediaUI` need a chat or a profile to call them, so `--open` can't show them yet. After the sign-in the window shows `settings.general`, until the main window is ready. Pages that read their data through `app.*`, such as `settings.notifications` and `settings.sessions`, open too. A page with a Swift part of its own, such as `settings.privacy`, stops the program until that part of its package compiles on Linux.
 
 `StartShared` and `StartContext` are the shared and the account context of this program. Almost everything in them comes from `SharedAccountCore` and `AccountContextCore` in `TelegramContext`, the base classes of the Mac app's contexts too.
 
@@ -19,7 +19,7 @@ One copy runs for each folder. A second start with a `tg:` link as the first arg
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md) and [Loom's desktop kit](../Loom/Devkit/desktop/README.md) need on Linux, and stage the engine once:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md) and [our FFmpeg](../../core-xprojects/calls/README.md#only-ffmpeg) need on Linux, and stage the engine once. The first build also builds FFmpeg, in about a minute, and the helpers that read photos, films and sounds, and puts them beside the program. The helpers are always built as release, because a debug one needs several seconds for a photo:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>

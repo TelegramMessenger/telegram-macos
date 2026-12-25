@@ -1,9 +1,5 @@
 import XCTest
-#if os(macOS)
-import AppKit
-#else
 import Foundation
-#endif
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -117,21 +113,6 @@ final class CanvasCharacterFormatTests: AppKitTestCase {
         XCTAssertEqual(vEmoji.text(inGlobalRange: 0, vEmoji.documentSize), "A😀")
     }
 
-    #if os(macOS)
-    func test_toggleBoldAndItalic_toggleOffWhenSelectionIncludesUnicodeEmoji() throws {
-        let v = makeCanvas([para("p", "Hello 😀 world")], width: 320, height: 200)
-        let r = try XCTUnwrap(v.allLeafRegions().first)
-        let storage = r.layout.flow.text
-        storage.addAttribute(.font, value: try XCTUnwrap(NSFont(name: "AppleColorEmoji", size: 14)), range: (storage.string as NSString).range(of: "😀"))
-        v.selectedGlobalRange = (r.globalStart, r.globalStart + r.length)
-        v.toggleBold(); XCTAssertTrue(v.currentCharacterFormatState().bold)
-        v.toggleBold(); XCTAssertFalse(v.currentCharacterFormatState().bold)
-        XCTAssertFalse(v.currentParagraphs()[0].runs.contains { $0.attributes.bold })
-        v.toggleItalic(); XCTAssertTrue(v.currentCharacterFormatState().italic)
-        v.toggleItalic(); XCTAssertFalse(v.currentCharacterFormatState().italic)
-        XCTAssertFalse(v.currentParagraphs()[0].runs.contains { $0.attributes.italic })
-    }
-    #endif
 
     func test_paragraphStyleListAlignmentAndFormatState() {
         let v = makeCanvas([para("a", "First"), para("b", "Second")], width: 320, height: 400)

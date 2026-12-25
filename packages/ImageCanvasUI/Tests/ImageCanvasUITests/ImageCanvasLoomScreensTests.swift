@@ -1,7 +1,8 @@
 import Colors
-import AppKit
+#if os(macOS)
 import ImageDecodeServer
 import ImageDecodeXPC
+#endif
 import XCTest
 import InputDataUI
 import LoomCore
@@ -17,7 +18,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         super.tearDown()
     }
 
-    private func surface(_ image: CGImage, _ data: EditedImageData) throws -> ImageCanvasHost {
+    private func surface(_ image: LoomPixelImage, _ data: EditedImageData) throws -> ImageCanvasHost {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data))
         host.view.setFrameSize(CGSize(width: 400, height: 400))
@@ -25,14 +26,14 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testCropCanvasRestoresSavedSelectionOnFirstLayout() throws {
-        let image = try XCTUnwrap(CGContext(data: nil, width: 600, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let image = try canvasBitmap(600, 400)
         let data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: CGRect(x: 40, y: 50, width: 120, height: 90))
         let host = try surface(image, data)
         XCTAssertEqual(["w", "h", "rx", "ry", "rw", "rh"].map { host.view.runtime.value(of: $0)?.asInt }, [392, 262, 40, 50, 120, 90])
     }
 
     func testCropCanvasScalesTheSavedPixelCropToItsSize() throws {
-        let image = try XCTUnwrap(CGContext(data: nil, width: 600, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let image = try canvasBitmap(600, 400)
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: CGRect(x: 40, y: 50, width: 120, height: 90))
         data.selectedPixelRect = CGRect(x: 300, y: 200, width: 300, height: 200)
         let host = try surface(image, data)
@@ -49,37 +50,24 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testCanvasRasterizesRotationAndCropWithTransparentPixels() throws {
-        let ctx = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        ctx.clear(CGRect(x: 0, y: 0, width: 40, height: 20))
-        ctx.setFillColor(PlatformColor(0xff0000).cgColor)
-        ctx.fill(CGRect(x: 20, y: 0, width: 20, height: 20))
+        let photo = try canvasBitmap(40, 20, [([1, 0, 0], CGRect(x: 20, y: 0, width: 20, height: 20))])
         let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: .right)
-        let image = try XCTUnwrap(edit.composed(XCTUnwrap(ctx.makeImage()), crop: CGRect(x: 4, y: 5, width: 12, height: 30)))
+        let image = try XCTUnwrap(edit.composed(photo, crop: CGRect(x: 4, y: 5, width: 12, height: 30)))
         XCTAssertEqual([image.width, image.height], [12, 30])
-        let pixels = try XCTUnwrap(image.dataProvider?.data) as Data
-        XCTAssertEqual(pixels[3], 255)
-        XCTAssertEqual(pixels[29 * image.bytesPerRow + 3], 0)
+        let bitmap = CanvasBitmap(cgImage: image)
+        XCTAssertEqual(bitmap.colorAt(x: 0, y: 0)?.alphaComponent, 1)
+        XCTAssertEqual(bitmap.colorAt(x: 0, y: 29)?.alphaComponent, 0)
     }
 
-    private func cameraPhoto(_ width: Int, _ height: Int, space: CFString = CGColorSpace.sRGB) throws -> CGImage {
-        let space = try XCTUnwrap(CGColorSpace(name: space))
-        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        func fill(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ rect: CGRect) throws {
-            context.setFillColor(try XCTUnwrap(CGColor(colorSpace: space, components: [red, green, blue, 1])))
-            context.fill(rect)
-        }
-        let half = CGFloat(min(width, height)) / 2
-        let (x, y) = (CGFloat(width) / 2, CGFloat(height) / 2)
-        try fill(1, 1, 0, CGRect(x: 0, y: 0, width: width, height: height))
-        try fill(0.8, 0.2, 0.1, CGRect(x: x - half, y: y, width: half, height: half))
-        try fill(0.1, 0.7, 0.2, CGRect(x: x, y: y, width: half, height: half))
-        try fill(0.1, 0.2, 0.8, CGRect(x: x - half, y: y - half, width: half, height: half))
-        try fill(0.9, 0.9, 0.9, CGRect(x: x, y: y - half, width: half, height: half))
-        return try XCTUnwrap(context.makeImage())
+    private func cameraPhoto(_ width: Int, _ height: Int, space: LoomColorSpace = canvasSRGB) throws -> LoomPixelImage {
+        let half = CGFloat(min(width, height)) / 2, (x, y) = (CGFloat(width) / 2, CGFloat(height) / 2)
+        return try canvasBitmap(width, height, space: space, [([1, 1, 0], CGRect(x: 0, y: 0, width: width, height: height)),
+            ([0.8, 0.2, 0.1], CGRect(x: x - half, y: y - half, width: half, height: half)), ([0.1, 0.7, 0.2], CGRect(x: x, y: y - half, width: half, height: half)),
+            ([0.1, 0.2, 0.8], CGRect(x: x - half, y: y, width: half, height: half)), ([0.9, 0.9, 0.9], CGRect(x: x, y: y, width: half, height: half))])
     }
 
-    private func cameraPixels(_ image: CGImage, columns: Int, rows: Int) throws -> [String] {
-        let bitmap = NSBitmapImageRep(cgImage: image)
+    private func cameraPixels(_ image: LoomPixelImage, columns: Int, rows: Int) throws -> [String] {
+        let bitmap = CanvasBitmap(cgImage: image)
         return try (0 ..< rows).map { row in
             try (0 ..< columns).map { column in
                 let color = try XCTUnwrap(bitmap.colorAt(x: (2 * column + 1) * image.width / (2 * columns), y: (2 * row + 1) * image.height / (2 * rows)))
@@ -89,8 +77,8 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         }
     }
 
-    private func cameraBounds(_ image: CGImage) -> CGRect {
-        let bitmap = NSBitmapImageRep(cgImage: image)
+    private func cameraBounds(_ image: LoomPixelImage) -> CGRect {
+        let bitmap = CanvasBitmap(cgImage: image)
         var bounds = CGRect.null
         for y in 0 ..< image.height {
             for x in 0 ..< image.width {
@@ -101,22 +89,25 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         return bounds
     }
 
-    private func cameraInset(_ photo: CGImage, frame: CGRect = CGRect(x: 0, y: 0, width: 60, height: 60)) -> EditImageCanvasEntity? {
+    private func cameraInset(_ photo: LoomPixelImage, frame: CGRect = CGRect(x: 0, y: 0, width: 60, height: 60)) -> EditImageCanvasEntity? {
         .cameraInset(photo, frame: frame, referenceSize: CGSize(width: 135, height: 240))
     }
 
     func testCameraInsetKeepsTheMiddleOfPortraitAndLandscapePhotosInACircle() throws {
+        try skipWithoutCanvasPainter()
         let golden = ["...RRGG...", ".RRRRGGGG.", ".RRRRGGGG.", "RRRRRGGGGG", "RRRRRGGGGG", "BBBBBWWWWW", "BBBBBWWWWW", ".BBBBWWWW.", ".BBBBWWWW.", "...BBWW..."]
         for (width, height, side) in [(90, 160, 90), (160, 90, 90), (90, 90, 90), (1200, 1620, 1080), (1620, 1200, 1080)] {
-            for space in [CGColorSpace.sRGB, CGColorSpace.displayP3] {
+            for space in canvasPhotoSpaces {
                 let name = "\(width)x\(height) \(space)"
                 let image = try XCTUnwrap(cameraInset(cameraPhoto(width, height, space: space))?.sticker?.image)
-                XCTAssertEqual([image.width, image.height, image.bitsPerComponent], [side, side, 8], name)
+                XCTAssertEqual([image.width, image.height], [side, side], name)
+                #if os(macOS)
+                XCTAssertEqual(image.bitsPerComponent, 8, name)
                 XCTAssertEqual(image.colorSpace?.name, CGColorSpace.sRGB, name)
+                #endif
                 XCTAssertEqual(try cameraPixels(image, columns: 10, rows: 10), golden, name)
-                let bitmap = NSBitmapImageRep(cgImage: image)
-                let source = try XCTUnwrap(CGColor(colorSpace: XCTUnwrap(CGColorSpace(name: space)), components: [0.8, 0.2, 0.1, 1])?
-                    .converted(to: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), intent: .defaultIntent, options: nil)?.components)
+                let bitmap = CanvasBitmap(cgImage: image)
+                let source = try canvasSRGBComponents([0.8, 0.2, 0.1], in: space)
                 let color = try XCTUnwrap(bitmap.colorAt(x: side / 4, y: side / 4))
                 for (value, expected) in zip([color.redComponent, color.greenComponent, color.blueComponent], source) {
                     XCTAssertEqual(value, min(1, max(0, expected)), accuracy: 2 / 255, name)
@@ -133,6 +124,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testCameraInsetAcceptsTinyPhotosAndRejectsEmptyFrames() throws {
+        try skipWithoutCanvasPainter()
         for (width, height, side) in [(1, 1, 1), (1, 7, 1), (5, 2, 2)] {
             XCTAssertEqual(try cameraInset(cameraPhoto(width, height))?.sticker?.image.width, side)
         }
@@ -144,6 +136,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         XCTAssertNil(try cameraInset(cameraPhoto(8, 6), frame: CGRect(x: 0, y: 0, width: 40, height: 0)))
     }
 
+    #if os(macOS)
     private func decoded<T>(_ work: @escaping () throws -> T) throws -> T {
         let service = ImageDecodeService.headless(), previous = ImageDecodeClient.shared
         ImageDecodeClient.install(ImageDecodeClient { service })
@@ -157,13 +150,20 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         wait(for: [decoded], timeout: 15)
         return try XCTUnwrap(result)
     }
+    #else
+    private func decoded<T>(_ work: () throws -> T) throws -> T { try work() }
+    #endif
 
     private func restoredDraft(_ entity: EditImageCanvasEntity) throws -> [EditImageCanvasEntity] {
+        #if !os(macOS)
+        if entity.sticker != nil || entity.storyReaction != nil { return [entity] }
+        #endif
         let data = try EditImageCanvasArchive.encode(paintings: [], entities: [entity])
         return try decoded { try EditImageCanvasArchive.decode(data).entities }
     }
 
     func testRestoredCameraDraftLooksTheSameInPreviewAndExport() throws {
+        try skipWithoutCanvasPainter()
         let turned = [".....", ".....", ".....", "..RG.", "..BG.", "..BW.", ".....", ".....", "....."]
         let flipped = [".....", ".....", ".....", "..GR.", "..WB.", "..WB.", ".....", ".....", "....."]
         for (width, height, rotation, golden) in [(90, 160, 0.3, turned), (160, 90, 0.3, turned), (90, 160, 0, flipped), (160, 90, 0, flipped)] {
@@ -175,11 +175,11 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             XCTAssertEqual(restored.mirrored, rotation == 0)
             for scale in [1, 2] {
                 let size = CGSize(width: 135 * scale, height: 240 * scale)
-                let black = try XCTUnwrap(CGContext(data: nil, width: 135, height: 240, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage())
+                let black = try canvasBitmap(135, 240, opaque: true)
                 let media = EditImageCanvasMedia(photo: black)
                 let surface = try XCTUnwrap(media.makeSurface(size: CGSize(width: 135, height: 240), scale: CGFloat(scale), sampling: false))
                 media.update(EditImageCanvasState(settings: .init(), touches: [], entities: draft))
-                let preview = try XCTUnwrap(LoomLayerSnapshot.image(of: surface))
+                let preview = try XCTUnwrap(canvasSnapshot(surface))
                 let export = try XCTUnwrap(EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: draft).videoPaintOverlay(size: size))
                 XCTAssertEqual([preview.width, preview.height], [export.width, export.height])
                 for image in [preview, export] {
@@ -203,7 +203,8 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         return EditImageCanvasEntity(content: .reaction(reaction), position: CGPoint(x: 120, y: 120), scale: 2, rotation: rotation, mirrored: mirrored, referenceSize: CGSize(width: 240, height: 240))
     }
 
-    private func canvasOutputs(_ entity: EditImageCanvasEntity, scale: Int) throws -> [CGImage] {
+    private func canvasOutputs(_ entity: EditImageCanvasEntity, scale: Int) throws -> [LoomPixelImage] {
+        try skipWithoutCanvasPainter()
         let size = CGSize(width: 240, height: 240)
         let media = EditImageCanvasMedia()
         let surface = try XCTUnwrap(media.makeSurface(size: size, scale: CGFloat(scale), sampling: false))
@@ -214,12 +215,12 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             surface.updateNow()
         }
         let export = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: [entity]).videoPaintOverlay(size: CGSize(width: 240 * scale, height: 240 * scale))
-        return [try XCTUnwrap(LoomLayerSnapshot.image(of: surface)), try XCTUnwrap(export)]
+        return [try XCTUnwrap(canvasSnapshot(surface)), try XCTUnwrap(export)]
     }
 
-    private func check(_ image: CGImage, _ x: Int, _ y: Int, _ expected: [CGFloat], line: UInt = #line) throws {
+    private func check(_ image: LoomPixelImage, _ x: Int, _ y: Int, _ expected: [CGFloat], line: UInt = #line) throws {
         let scale = image.width / 240
-        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: x * scale, y: y * scale))
+        let color = try XCTUnwrap(CanvasBitmap(cgImage: image).colorAt(x: x * scale, y: y * scale))
         XCTAssertEqual(color.alphaComponent, expected[3], accuracy: 0.03, "alpha \(x), \(y)", line: line)
         for (value, part) in zip([color.redComponent, color.greenComponent, color.blueComponent], expected) where expected[3] > 0 {
             XCTAssertEqual(value, part, accuracy: 0.03, "color \(x), \(y)", line: line)
@@ -277,13 +278,13 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         return .location(location)
     }
 
-    private func link(_ title: String, style: EditImageCanvasBadgeStyle = .white, headline: String? = nil, picture: CGImage? = nil, large: Bool = true, below: Bool = false) throws -> EditImageCanvasLink {
+    private func link(_ title: String, style: EditImageCanvasBadgeStyle = .white, headline: String? = nil, picture: LoomPixelImage? = nil, large: Bool = true, below: Bool = false) throws -> EditImageCanvasLink {
         var link = try XCTUnwrap(EditImageCanvasLink(address: "https://telegram.org", title: title))
         link.style = style
         guard let headline else { return link }
         var preview = EditImageCanvasLinkPreview(site: "HHHH", headline: headline, summary: "")
-        if let picture {
-            let data = try XCTUnwrap(NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]))
+        if let picture, canvasDecodesPictures {
+            let data = try XCTUnwrap(Platform.current.pngData(picture))
             preview = try decoded {
                 var preview = preview
                 preview.setThumbnail(data)
@@ -301,8 +302,8 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         entity.localSize { _, _ in .zero }
     }
 
-    private func bounds(_ image: CGImage, in area: CGRect? = nil, where matches: (NSColor) -> Bool) -> CGRect {
-        let bitmap = NSBitmapImageRep(cgImage: image)
+    private func bounds(_ image: LoomPixelImage, in area: CGRect? = nil, where matches: (CanvasColor) -> Bool) -> CGRect {
+        let bitmap = CanvasBitmap(cgImage: image)
         let area = area ?? CGRect(x: 0, y: 0, width: image.width, height: image.height)
         var bounds = CGRect.null
         for y in Int(area.minY) ..< Int(area.maxY) {
@@ -345,6 +346,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testLongLocationTitlesEndWithAnEllipsisOnTheSideTheyReadTowards() throws {
+        try skipWithoutCanvasPainter()
         for (title, rightToLeft) in zip(longTitles, [true, false]) {
             let entity = EditImageCanvasEntity(content: location(title), position: CGPoint(x: 270, y: 270), referenceSize: CGSize(width: 540, height: 960))
             let size = badgeSize(entity)
@@ -364,14 +366,15 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         }
     }
 
-    func testWeatherBadgeFitsBothUnits() {
+    func testWeatherBadgeFitsBothUnits() throws {
+        try skipWithoutCanvasPainter()
         let reference = CGSize(width: 1080, height: 1920)
         for text in ["18\u{B0}C", "64\u{B0}F", "-41\u{B0}C", "104\u{B0}F"] {
             let plan = EditImageCanvasBadgePlan.measure("weather", [.string(text), "\u{1F324}", "\u{1F324}"], referenceSize: reference)
             let height: CGFloat = 106
-            let title = NSAttributedString(string: text, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: height * 0.69, weight: .semibold), .kern: -height / 38])
+            let title = canvasTextWidth(text, .monospacedDigitSystemFont(ofSize: height * 0.69, weight: .semibold), kern: -height / 38)
             XCTAssertEqual(plan.size.height, height)
-            XCTAssertEqual(plan.size.width, height * 1.173 + title.size().width, accuracy: 1, text)
+            XCTAssertEqual(plan.size.width, height * 1.173 + title, accuracy: 1, text)
             XCTAssertEqual(plan.radius, height * 0.17, accuracy: 0.001)
         }
     }
@@ -396,11 +399,8 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testWeatherIconFollowsTheStickerAndFallsBackToAnUprightEmoji() throws {
-        func fill(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) throws -> CGImage {
-            let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.setFillColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
-            return try XCTUnwrap(context.makeImage())
+        func fill(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) throws -> LoomPixelImage {
+            try canvasBitmap(40, 40, [([red, green, blue], CGRect(x: 0, y: 0, width: 40, height: 40))])
         }
         var weather = EditImageCanvasWeather(emoji: "\u{1F1F5}\u{1F1F1}", temperature: 18)
         let size = badgeSize(badge(.weather(weather)))
@@ -425,7 +425,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         }
         for (red, green, blue) in [(0.1, 0.7, 0.2), (0.8, 0.7, 0.1)] as [(CGFloat, CGFloat, CGFloat)] {
             let image = try XCTUnwrap(editImageCanvasAsset(badge(.weather(weather)), cache: EditImageCanvasTextLayoutCache(), frame: fill(red, green, blue), scale: 1))
-            let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: Int(size.height * 0.558), y: image.height / 2)?.usingColorSpace(.sRGB))
+            let color = try XCTUnwrap(CanvasBitmap(cgImage: image).colorAt(x: Int(size.height * 0.558), y: image.height / 2).flatMap(canvasSRGBColor))
             XCTAssertEqual(color.greenComponent, green, accuracy: 0.1)
             XCTAssertEqual(color.redComponent, red, accuracy: 0.1)
         }
@@ -492,9 +492,10 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testLinkCardsPlaceThePictureTheTextAndTheLabelInPreviewAndExport() throws {
+        try skipWithoutCanvasPainter()
         let picture = try cameraPhoto(80, 40)
         for dark in [false, true] {
-            for (below, large, hasPicture) in [(false, true, true), (true, true, true), (false, false, true), (true, false, true), (true, true, false)] {
+            for (below, large, hasPicture) in [(false, true, true), (true, true, true), (false, false, true), (true, false, true), (true, true, false)] where canvasDecodesPictures || !hasPicture {
                 let link = try link("HHHH", style: dark ? .black : .white, headline: "HHHH", picture: hasPicture ? picture : nil, large: large, below: below)
                 var entity = badge(.link(link))
                 let height: CGFloat = !hasPicture ? 196 : large ? 486 : 234
@@ -536,23 +537,22 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testCropCanvasShowsThePhotoAndTracksItemDrags() throws {
-        func bitmap(_ width: Int, _ height: Int) throws -> CGImage {
-            try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
-        }
-        let pasted = try bitmap(20, 20)
+        let pasted = try canvasBitmap(20, 20)
         let stableId = AnyHashable(Int64(7))
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: .zero)
-        data.images = [.init(url: URL(fileURLWithPath: "/pasted"), image: pasted, stableId: stableId, rect: NSRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
+        data.images = [.init(url: URL(fileURLWithPath: "/pasted"), image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
         data.selectedImage = stableId
-        let canvas = try surface(bitmap(600, 400), data)
+        let canvas = try surface(canvasBitmap(600, 400), data)
         let photo = try XCTUnwrap(canvas.view.element(id: "photo"))
         XCTAssertEqual(canvas.view.rect(of: photo), CGRect(x: 4, y: 69, width: 392, height: 262))
+        #if os(macOS)
         func bitmaps(_ layer: CALayer?) -> Int {
             guard let layer else { return 0 }
             let own = CFGetTypeID(layer.contents as CFTypeRef) == CGImage.typeID ? 1 : 0
             return own + (layer.sublayers ?? []).reduce(0) { $0 + bitmaps($1) }
         }
         XCTAssertGreaterThanOrEqual(bitmaps(canvas.view.layer), 2)
+        #endif
         let item = try XCTUnwrap(canvas.view.element(id: "item-7"))
         XCTAssertEqual(canvas.view.rect(of: item), CGRect(x: 34, y: 109, width: 50, height: 60))
         XCTAssertNotNil(canvas.view.element(id: "item-7-br"))

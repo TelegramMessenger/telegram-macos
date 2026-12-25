@@ -1,28 +1,36 @@
-import LoomAppKit; import FoundationUtils; import Colors
+#if os(macOS)
+import LoomAppKit
+#endif
+import Colors
+import Foundation
+import FoundationUtils
+import LoomCore
+import LoomUI
+import PlatformServices
 import XCTest
 @testable import InputView
 @testable import ChatInputText
 
 class ComposerMeasurementTests: XCTestCase {
-    func testLoomHeightAndLineCountMatchIndependentLayoutThroughEditsAndResizes() throws {
+    override func setUp() { prepareEditors() }
+
+    func testLoomHeightAndLineCountMatchIndependentLayoutThroughEditsAndResizes() {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
         let view = input.textView
-        let storage = try XCTUnwrap(view.textStorage)
-        let layout = try XCTUnwrap(view.layoutManager)
-        let container = try XCTUnwrap(view.textContainer)
+        let storage = view.textStorage
         let width: CGFloat = 186
         input.updateTextLayout(size: NSMakeSize(width, 80))
 
         func check(_ proposed: CGFloat, line: UInt = #line) {
             let selection = view.selectedRange()
-            layout.ensureLayout(for: container)
+            view.layout.complete()
             let heightOnly = input.loomLayoutMeasurement(forWidth: proposed, countLines: false)
             let full = input.loomLayoutMeasurement(forWidth: proposed, countLines: true)
             let expected = input.textHeightForWidth(proposed)
             XCTAssertEqual(heightOnly.height, expected, line: line)
             XCTAssertEqual(full.height, expected, line: line)
             XCTAssertEqual(view.selectedRange(), selection, line: line)
-            XCTAssertEqual(view.textContainer?.size.width, width, line: line)
+            XCTAssertEqual(view.layout.size.width, width, line: line)
         }
 
         check(width)

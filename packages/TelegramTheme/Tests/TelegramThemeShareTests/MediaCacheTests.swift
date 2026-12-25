@@ -7,6 +7,9 @@ import TelegramCore
 import TelegramThemeShare
 import LoomUI; import FoundationUtils; import Colors
 import XCTest
+#if !os(macOS)
+import ThemeTestSupport
+#endif
 import LoomCore
 
 final class MediaCacheTests: XCTestCase {

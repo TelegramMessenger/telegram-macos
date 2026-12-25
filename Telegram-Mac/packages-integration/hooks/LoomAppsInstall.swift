@@ -104,9 +104,9 @@ enum TelegramLoomApps {
         let navigation = context.bindings.rootNavigation()
         if let message, let target = TelegramReadMessageID(message), target.peer == parsed {
             let messageId = MessageId(peerId: peerId, namespace: target.namespace, id: target.id)
-            navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId, string: nil))
+            context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId, string: nil))
         } else {
-            navigateToChat(navigation: navigation, context: context, chatLocation: .peer(peerId))
+            context.openChat(.peer(peerId), in: navigation)
         }
         Platform.current.application.activate(ignoringOtherApps: true)
         context.window.makeKeyAndOrderFront(nil)

@@ -9,7 +9,7 @@ final class BlockQuoteBox {
     static let trailingInset = BlockMetrics.shared["quoteTrailing"]
 
     static func previewAttributes(mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
-        [.font: mapper.styleSheet.font(for: .body, attributes: .plain).stored,
+        [.font: mapper.styleSheet.font(for: .body, attributes: .plain),
          .foregroundColor: mapper.appearance.defaultForeground.ink,
          .paragraphStyle: mapper.styleSheet.paragraphStyle(for: .body, attributes: .default, truncates: true).attribute]
     }

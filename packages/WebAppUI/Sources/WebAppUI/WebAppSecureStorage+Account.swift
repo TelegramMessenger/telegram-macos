@@ -1,7 +1,6 @@
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 import WebAppState
 
 extension WebAppSecureStorage.Account {

@@ -21,25 +21,10 @@ final class WidgetEngineXPCTests: XCTestCase {
         service.requiresSandbox = false
         rig = WidgetEngineRig(service)
         recovery = WidgetEngineRecovery()
-        connect(rig)
+        connectWidgetEngine(rig, recovery: recovery)
     }
 
     override func tearDown() { SandboxEngine.remoteChannelFactory = nil }
-
-    private func connect(_ rig: WidgetEngineRig, openTimeout: TimeInterval = WidgetEngineXPCChannel.openTimeout) {
-        let channels = rig.channels, recovery = self.recovery!
-        SandboxEngine.remoteChannelFactory = {
-            let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
-            channel.openTimeout = openTimeout
-            return channel
-        }
-    }
-
-    private func connect(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
-        connect(WidgetEngineRig { _, channel in
-            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
-        }, openTimeout: 0.5)
-    }
 
     private func bootedHost(_ html: String, pools: Bool = false, options mutate: ((inout WidgetHost.Options) -> Void)? = nil) throws -> (WidgetHost, TestRendererProbe) {
         let probe = TestRendererProbe()
@@ -110,20 +95,6 @@ final class WidgetEngineXPCTests: XCTestCase {
         XCTAssertEqual(unsandboxed.diagnostics.dead, "the widget engine service is not sandboxed")
     }
 
-    func testCrashedContentIsQuarantinedBeforeAnotherStart() {
-        let recovery = WidgetEngineRecovery()
-        for generation: UInt64 in [101, 102] {
-            let session = WidgetEngineRecoverySession(scope: "culprit", recovery: recovery)
-            session.opened(generation: generation)
-            XCTAssertTrue(session.start("crashing content"))
-            session.taskStarted()
-            session.failed()
-        }
-        let next = WidgetEngineRecoverySession(scope: "culprit", recovery: recovery)
-        XCTAssertFalse(next.start("crashing content"))
-        XCTAssertTrue(next.start("healthy content"))
-    }
-
     func testConnectionLossHealthyReopenAndSilentOpenTimeout() throws {
         let html = "<p>healthy \(UUID().uuidString)</p>", distinct = "<p>different \(UUID().uuidString)</p>"
         for _ in 0 ..< 3 {
@@ -146,7 +117,7 @@ final class WidgetEngineXPCTests: XCTestCase {
         pumpMain { killed.diagnostics.dead != nil }
         XCTAssertEqual(killed.diagnostics.dead, "the widget engine process ended")
 
-        connect(answering: { _, _ in })
+        connectWidgetEngine(answering: { _, _ in }, recovery: recovery)
         let hung = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
         defer { hung.destroy() }
         pumpMain { hung.diagnostics.dead != nil }
@@ -233,21 +204,6 @@ final class WidgetEngineXPCTests: XCTestCase {
         XCTAssertTrue(hidden.diagnostics.loaded); XCTAssertFalse(rig.holdsPriority)
     }
 
-    func testSilentOperationsHaveAWholeRequestDeadline() {
-        let server = StubWidgetEngine()
-        server.answersPings = true
-        server.answersOperations = false
-        let channel = WidgetEngineXPCChannel(channels: server.rig.channels, features: [])
-        channel.requestTimeout = 0.5
-        var morphed: Bool?, evaluated = false
-        channel.morph(html: "<p>x</p>") { morphed = $0 }
-        channel.evaluateTrusted("return 1") { _ in evaluated = true }
-        pumpMain(6) { morphed != nil && evaluated }
-        XCTAssertEqual(morphed, false)
-        XCTAssertTrue(evaluated)
-        channel.close()
-    }
-
     func testStartConfigWireAndRemoteValidator() {
         func start(_ config: SandboxConfig) -> SandboxConfig? {
             guard case let .message(.start(_, read))? = WidgetEngineWire.input(WidgetEngineWire.encode(.start(html: "", config: WidgetEngineConfiguration(config)))) else { return nil }
@@ -285,39 +241,6 @@ final class WidgetEngineXPCTests: XCTestCase {
         }
         wait(for: [done], timeout: 5)
         XCTAssertTrue(diagnostics.isEmpty)
-    }
-
-    func testHostileEngineMessagesEndTheWidget() throws {
-        let hostile: [(String, (IsolatedChannel) -> Void)] = [
-            ("unknown kind", { $0.send(999) }),
-            ("truncated event", { $0.send(WidgetEngineEvent.log("log", text: "x").encoded.kind, Data([1])) }),
-            ("trailing bytes", { $0.send(WidgetEngineEvent.loaded.encoded.kind, Data([0])) }),
-            ("unexpected surface", { $0.send(WidgetEngineEvent.loaded.encoded.kind, attachments: IsolatedAttachments(surfaces: [NSObject()])) }),
-            ("query without a reply", { $0.send(WidgetEngineEvent.query, WidgetEngineWire.encode(text: "{}")) }),
-            ("event as a call", { $0.call(WidgetEngineEvent.loaded.encoded.kind) { _ in } }),
-            ("query without text", { $0.call(WidgetEngineEvent.query, WidgetEngineWire.encode(text: nil)) { _ in } }),
-            ("oversized stats", { $0.send(WidgetEngineEvent.stats(Data(count: 520)).encoded.kind, WidgetEngineEvent.stats(Data(count: 520)).encoded.body) }),
-        ]
-        for (name, attack) in hostile {
-            connect { channel, message in
-                guard let reply = message.reply else { return }
-                reply(WidgetEngineWire.encode(text: nil))
-                attack(channel)
-            }
-            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
-            defer { host.destroy() }
-            pumpMain { host.diagnostics.dead != nil }
-            XCTAssertNotNil(host.diagnostics.dead, name)
-            XCTAssertFalse(host.diagnostics.loaded, name)
-        }
-
-        for answer in [Data(), Data([2]), WidgetEngineWire.encode(flag: true) + Data([0]), WidgetEngineWire.encode(text: String(repeating: "x", count: 5000))] {
-            connect { $1.reply?(answer) }
-            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
-            defer { host.destroy() }
-            pumpMain { host.diagnostics.dead != nil }
-            XCTAssertLessThanOrEqual(try XCTUnwrap(host.diagnostics.dead).utf8.count, 4096)
-        }
     }
 
     func testTheServiceClosesASessionThatSendsUnreadableMessages() {

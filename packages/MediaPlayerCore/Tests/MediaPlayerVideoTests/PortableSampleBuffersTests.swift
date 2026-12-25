@@ -1,4 +1,3 @@
-#if !canImport(AppKit)
 import Foundation
 import MediaDecodeXPC
 @testable import MediaPlayerVideo
@@ -63,4 +62,3 @@ final class PortableSampleBuffersTests: XCTestCase {
     }
 
 }
-#endif

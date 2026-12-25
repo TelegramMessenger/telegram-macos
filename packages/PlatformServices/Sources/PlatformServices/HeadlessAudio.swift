@@ -1,46 +1,5 @@
 import Foundation
 
-public final class HeadlessMediaClock: PlatformMediaClock {
-    private let now: () -> Double
-    private let lock = NSLock()
-    private var anchorSeconds = 0.0
-    private var anchorTime: Double
-    private var speed = 0.0
-
-    public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
-        self.now = now
-        self.anchorTime = now()
-    }
-
-    public var nativeClock: AnyObject { self }
-    public var seconds: Double { lock.withLock { current() } }
-    public var rate: Double { lock.withLock { speed } }
-
-    public func setRate(_ rate: Double) -> Bool {
-        lock.withLock { anchor(current(), rate: rate) }
-        return true
-    }
-
-    public func setTime(_ seconds: Double) {
-        lock.withLock { anchor(seconds, rate: speed) }
-    }
-
-    public func setRate(_ rate: Double, anchoredAt seconds: Double) -> Bool {
-        lock.withLock { anchor(seconds, rate: rate) }
-        return true
-    }
-
-    private func current() -> Double {
-        anchorSeconds + (now() - anchorTime) * speed
-    }
-
-    private func anchor(_ seconds: Double, rate: Double) {
-        anchorSeconds = seconds
-        anchorTime = now()
-        speed = rate
-    }
-}
-
 public final class HeadlessPCMOutput: PlatformPCMOutput {
     public let format: PlatformPCMFormat
     private let lock = NSLock()
@@ -117,15 +76,23 @@ public final class HeadlessPCMOutput: PlatformPCMOutput {
 public final class UnavailableAudio: PlatformAudio {
     public init() {}
     public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? { nil }
-    public func makeOutputClock() -> PlatformMediaClock { HeadlessMediaClock() }
-    public func makeHostClock() -> PlatformMediaClock { HeadlessMediaClock() }
+    public func makeOutputClock() -> PlatformMediaClock { PortableMediaClock() }
+    public func makeHostClock() -> PlatformMediaClock { PortableMediaClock() }
     public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
 }
 
 public final class HeadlessAudio: PlatformAudio {
-    public private(set) var outputs: [HeadlessPCMOutput] = []
-    public var opens = true
-    public var starts = true
+    private let lock = NSLock()
+    private var state = (outputs: [HeadlessPCMOutput](), opens: true, starts: true)
+    public var outputs: [HeadlessPCMOutput] { lock.withLock { state.outputs } }
+    public var opens: Bool {
+        get { lock.withLock { state.opens } }
+        set { lock.withLock { state.opens = newValue } }
+    }
+    public var starts: Bool {
+        get { lock.withLock { state.starts } }
+        set { lock.withLock { state.starts = newValue } }
+    }
     private let now: () -> Double
 
     public init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
@@ -134,14 +101,13 @@ public final class HeadlessAudio: PlatformAudio {
 
     public func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
         guard opens else { return nil }
-        outputs.removeAll { $0.isClosed }
         let output = HeadlessPCMOutput(format: format, speed: speed, gain: gain, source: source) { [weak self] in self?.starts ?? false }
-        outputs.append(output)
+        lock.withLock { state.outputs = state.outputs.filter { !$0.isClosed } + [output] }
         return output
     }
 
-    public func makeOutputClock() -> PlatformMediaClock { HeadlessMediaClock(now: now) }
-    public func makeHostClock() -> PlatformMediaClock { HeadlessMediaClock(now: now) }
+    public func makeOutputClock() -> PlatformMediaClock { PortableMediaClock(now: now) }
+    public func makeHostClock() -> PlatformMediaClock { PortableMediaClock(now: now) }
 
     public func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? { nil }
 }

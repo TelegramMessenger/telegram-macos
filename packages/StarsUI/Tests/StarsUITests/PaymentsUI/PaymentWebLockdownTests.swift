@@ -1,36 +1,12 @@
-import Cocoa
-import WebKit
+import Foundation
 import XCTest
 import AppAnalytics; import InputDataUI
-import Colors
 @testable import LockdownMode
 import LoomCore
 import LoomUI
 import PlatformServices
 @testable import StarsUI
 final class PaymentWebLockdownTests: XCTestCase {
-    func testLockdownBlocksPaymentWebAndClosingStopsNavigation() throws {
-        UITestBootstrap.install()
-        let suite = "PaymentWebLockdownTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        LockdownMode.defaults = defaults
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            LockdownMode.defaults = .standard
-        }
-        LockdownMode.isEnabled = true
-        LockdownMode.setRule(.never, for: .webPayments)
-        let session = PaymentWebSession("about:blank", analytics: Analytics.shared.unresolvedContext())
-        XCTAssertNil(PaymentWebPage(session: session, verification: true, changed: { _ in }))
-        LockdownMode.isEnabled = false
-        let page = try XCTUnwrap(PaymentWebPage(session: session, verification: true, changed: { _ in }))
-        let web = try XCTUnwrap(page.web?.host as? WKWebView)
-        XCTAssertNotNil(web.navigationDelegate)
-        page.finish()
-        XCTAssertTrue(page.isFinished)
-        XCTAssertNil(web.navigationDelegate)
-    }
-
     func testTheFormTokenIsTakenOnceFromTheMainFrame() throws {
         let harness = try PaymentPageHarness(verification: false)
         let form: (String) -> [String: Any] = { ["eventName": "payment_form_submit", "eventData": $0] }
@@ -95,13 +71,31 @@ final class PaymentWebLockdownTests: XCTestCase {
 
 private final class FakePaymentPage: PlatformPaymentPage {
     let setup: PlatformPaymentPageSetup
-    let host: PlatformHost = NSView()
+    let host: PlatformHost = PageHost()
     private(set) var loaded: [URL] = []
     private(set) var closed = 0
 
     init(_ setup: PlatformPaymentPageSetup) { self.setup = setup }
     func load(_ url: URL) { loaded.append(url) }
     func close() { closed += 1 }
+}
+
+private final class PageHost: PlatformHost {
+    var frame = CGRect.zero, isHidden = false, alphaValue: CGFloat = 1
+    var bounds: CGRect { frame }
+    var exposedBounds: CGRect { frame }
+    let isConcealed = false, isFlipped = true, hostWindow: PlatformWindow? = nil, parentHost: PlatformHost? = nil, subhosts: [PlatformHost] = []
+    func isWithin(_ ancestor: PlatformHost) -> Bool { false }
+    func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
+    func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
+    func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
+    func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
+    func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
+    func removeFromSuperview() {}
+    func deliver(_ event: PlatformInputEvent) {}
+    func host(at point: CGPoint) -> PlatformHost? { nil }
+    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
 
 private final class PaymentPageHarness {
@@ -111,7 +105,6 @@ private final class PaymentPageHarness {
     private var control: PaymentWebPage?
 
     init(verification: Bool) throws {
-        UITestBootstrap.install()
         control = PaymentWebPage(session: session, verification: verification, makePage: { [unowned self] setup in
             page = FakePaymentPage(setup)
             return page

@@ -78,7 +78,7 @@ Read [docs/START_HERE.md](docs/START_HERE.md) before your first task. Loom work 
 ## Architecture
 
 ### Project structure
-- **Telegram-Mac/** - The thin app target: launch and hook installation (`app/`), the concrete `AccountContext` (`account/`), hook installers and bridges (`packages-integration/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`)
+- **Telegram-Mac/** - The thin app target: launch and hook installation (`app/`), the concrete `AccountContext` (`account/`), the hook installers that don't build for Linux yet (`packages-integration/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`)
 - **packages/** - Swift packages; almost every feature and screen lives here
 - **packages/Loom/** - The UI engine checkout pinned to a commit of `TelegramMessenger/Loom`
 - **tools/agent-harness/** - Dictator, the agent harness app, pinned to a commit of `TelegramMessenger/Dictator`; it builds against `packages/` and has agent-desktop as its own submodule
@@ -118,7 +118,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 - Add the screen to the package it belongs to. Create a new package only for a standalone multi-file feature: copy `packages/PremiumUI/Package.swift`, add the package to the `Packages` group and link it to the `Telegram` target
 - **Package size:** every package adds about 0.2 s to every Debug build, even a no-op one, and 6 to 9 CPU-seconds to a clean Release build, which keeps all cores busy. A package under 3,000 lines of Swift and Loom fails `lint-deps` (`small_package`) unless `"<Package> -> small package": "<reason>"` is in `tools/lint-deps.allow.json`; put small code in the package that uses it. Split a package only when `tools/build-speed/measure.py` and a clean Release build show it is faster; splitting into many packages made every build slower (owner decision, 2026-12-11)
 - A screen is a `.loom` document in the package's `Loom/` folder that holds its logic, a per-screen `<Feature>LoomLibrary.swift` that only reads data and runs side effects, and a host that only calls `LoomScreens.make` or registers the id ([START_HERE §5](docs/START_HERE.md#5-creating-a-new-screen))
-- App-only code (`AccountContext`, app singletons) is reached through a `<Name>Hooks` struct in the package, installed from `Telegram-Mac/packages-integration/hooks/` and `app/main.swift`
+- App-only code (`AccountContext`, app singletons) is reached through a `<Name>Hooks` struct in the package. Install it in `packages/AppWiring`, which the Mac app and `TelegramHost` share, as soon as the packages it names build for Linux, and until then from `Telegram-Mac/packages-integration/hooks/`. Only the two apps depend on `AppWiring`
 - Shared hooks go in the package that owns the contract. Give a new shared contract its own small package when its callers differ from those of existing contracts. Keep `InputDataUI` hooks specific to screen and menu hosting
 - Other features' screens are opened through `FeatureNavigationHooks`, `LoomScreens.open(id)` or `navigate.*` in a document, never by importing the package
 - Release builds compile packages with `-Osize`. A package on a hot path (chat, chat list, media, calls) is listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`

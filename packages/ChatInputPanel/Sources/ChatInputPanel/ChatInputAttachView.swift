@@ -173,7 +173,7 @@ enum ChatInputAttachMenu {
                     let picked = ChatInputRootPlanner.shared.resolve("attachmentChecklistPick", [.bool(context.isPremium)], document: nil)
                     switch picked["action"]?.asString {
                     case "premium":
-                        AppActions.perform(.featureShowPremiumBoardingPromptFromRegion, context, (context.window, .todo, true, nil, morphRegion))
+                        context.showPremium(.todo, features: true, from: .region(morphRegion))
                     case "checklist":
                         ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, morphRegion)
                     default: break

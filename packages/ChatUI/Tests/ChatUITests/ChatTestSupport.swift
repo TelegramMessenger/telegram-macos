@@ -13,6 +13,22 @@ import XCTest
 @testable import ChatUI
 
 extension TestWindow {
+    func showChanges() {
+        #if canImport(AppKit)
+        displayIfNeeded()
+        #else
+        root.layoutSubtreeIfNeeded()
+        #endif
+    }
+
+    func resize(to size: CGSize) {
+        #if canImport(AppKit)
+        setContentSize(size)
+        #else
+        setFrame(CGRect(origin: frame.origin, size: size), display: true)
+        #endif
+    }
+
     func mount(_ host: LoomHost) {
         #if canImport(AppKit)
         host.appKitView.map { contentView?.addSubview($0) }
@@ -64,6 +80,10 @@ enum ChatDecorationProbe {
 
     static func pixels(_ view: LoomView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
         let image = try XCTUnwrap(view.snapshotImage(scale: scale))
+        return (pixels(image), image.width)
+    }
+
+    static func pixels(_ image: LoomPixelImage) -> [UInt8] {
         var drawing = LoomPictureDrawing(size: CGSize(width: image.width, height: image.height), space: LoomColorSpace(name: LoomColorSpace.sRGB))
         drawing.draw(image, in: drawing.bounds)
         var bytes: [UInt8] = []
@@ -72,6 +92,6 @@ enum ChatDecorationProbe {
                 for start in stride(from: row * bytesPerRow, to: row * bytesPerRow + width * 4, by: 4) { bytes += [pixels[start + 2], pixels[start + 1], pixels[start], pixels[start + 3]] }
             }
         }
-        return (bytes, image.width)
+        return bytes
     }
 }

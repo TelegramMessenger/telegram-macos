@@ -34,6 +34,12 @@ public struct WindowsDisplayLayout: Equatable {
         }
     }
 
+    public func location(x: Int, y: Int) -> CGPoint? {
+        let pixels = monitors.map { $0.bounds.nearestPixel(x: x, y: y) }
+        let nearest = pixels.min { hypot(Double($0.x - x), Double($0.y - y)) < hypot(Double($1.x - x), Double($1.y - y)) }
+        return nearest.flatMap { frame(of: WindowsRect(left: $0.x, top: $0.y, right: $0.x, bottom: $0.y))?.origin }
+    }
+
     private func index(for window: WindowsRect) -> Int? {
         guard !window.isEmpty else { return monitors.firstIndex { $0.bounds.contains(x: window.left, y: window.top) } }
         var best: Int?

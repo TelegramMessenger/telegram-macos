@@ -310,11 +310,32 @@ class PrecommitTests(unittest.TestCase):
         cases = [(["skins/desktop/theme.json", screen], [], 1800), ([screen, preview], ["--changed", screen, preview], 900)]
         for paths, args, timeout in cases:
             with self.subTest(paths=paths), mock.patch.object(tgprecommit, "WINDOWS", False), \
+                    mock.patch.object(tgprecommit, "MACOS", True), \
                     mock.patch.object(tgprecommit, "run_tool") as run:
                 tgprecommit.check_skins(FakeChange([{"path": path, "status": "M"} for path in paths]), SilentReport())
                 run.assert_called_once()
                 self.assertEqual(run.call_args.args[1], verify + args)
                 self.assertEqual(run.call_args.kwargs["timeout"], timeout)
+
+    def test_skin_gates_select_builtin_on_linux_without_loom_bin(self):
+        screen = "packages/EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.emoji.catalog.loom"
+        verify = [sys.executable, "-B", os.path.join(tgprecommit.ROOT, "tools", "skins", "verify")]
+        clean_env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
+        with mock.patch.object(tgprecommit, "WINDOWS", False), \
+                mock.patch.object(tgprecommit, "MACOS", False), \
+                mock.patch.dict(os.environ, clean_env, clear=True), \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[1], verify + ["builtin", "--base", "HEAD", "--changed", screen])
+            self.assertEqual(run.call_args.kwargs["timeout"], 900)
+        with mock.patch.object(tgprecommit, "WINDOWS", False), \
+                mock.patch.object(tgprecommit, "MACOS", False), \
+                mock.patch.dict(os.environ, {**clean_env, "LOOM_BIN": "/tmp/loomc"}, clear=True), \
+                mock.patch.object(tgprecommit, "run_tool") as run:
+            tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[1], verify + ["--base", "HEAD", "--changed", screen])
 
     def test_deletions_trigger_the_relevant_generator_checks(self):
         l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]

@@ -580,7 +580,7 @@ extension ChatLoomDrawnRichActions {
             return
         }
         if layout.isGalleryAssemble {
-            showChatGallery(context: layout.context, message: layout.parent, layout.historyModel, type: .alone, chatMode: layout.chatInteraction.mode, chatLocation: layout.chatInteraction.chatLocation, cachedPeerData: layout.chatInteraction.presentation.cachedData, analyticsContext: layout.chatInteraction.captureAnalyticsContext())
+            layout.chatInteraction.openGallery(layout.parent, from: layout.historyModel)
         } else if layout.isStory {
             layout.openStory()
         } else if let wallpaper = layout.wallpaper {

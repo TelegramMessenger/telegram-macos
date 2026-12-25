@@ -180,6 +180,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1 << 20))
         let (turning, finish) = stream(WideChromaFilm.turning, budget)
         XCTAssertEqual(finish(turning.open(ignoreEditList: false)).reply.status, .opened)
+        XCTAssertTrue(budget.resizeWorking(owner: other, bytes: 2200 << 10))
         for index in 0 ..< 4 {
             if index == 2 {
                 for _ in 0 ..< 2 { XCTAssertEqual(finish(turning.read()).reply.status, .busy) }
@@ -188,10 +189,12 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
             XCTAssertEqual(finish(turning.read()).surface?.bytes, WideChromaFilm.all[0].planes(index % 2, tenBit: false).map { UInt8($0) })
         }
         turning.close()
-        let (large, finishLarge) = stream(WideChromaFilm.large, MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes))
-        XCTAssertEqual(finishLarge(large.open(ignoreEditList: false)).reply.status, .opened)
-        XCTAssertEqual(finishLarge(large.read()).reply.status, .rejected)
-        large.close()
+        for (film, status) in [(WideChromaFilm.large, .frame), (WideChromaFilm.huge, .rejected)] as [(Data, MediaDecodeReply.Status)] {
+            let (large, finishLarge) = stream(film, MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes))
+            XCTAssertEqual(finishLarge(large.open(ignoreEditList: false)).reply.status, .opened)
+            XCTAssertEqual(finishLarge(large.read()).reply.status, status)
+            large.close()
+        }
     }
 
     func testASecondFilmWaitsAtOpenWhileTheFirstPlays() throws {
@@ -205,6 +208,39 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(finishLater(later.open(ignoreEditList: false)).reply.status, .opened)
         XCTAssertEqual(finishLater(later.read()).reply.status, .frame)
         later.close()
+    }
+
+    func testFilmsOfOneHelperTakeTurnsInItsMemory() throws {
+        let backend = WatchedBackend(), service = Platform.headless(isolatedHelpers: backend).isolatedService(.mediaDecode), client = MediaDecodeClient { service }
+        func rest(_ stream: MediaDecodeStream) throws -> [MediaDecodeVideoFrame] {
+            var frames: [MediaDecodeVideoFrame] = []
+            while let frame = try picture(stream) { frames.append(frame) }
+            return frames
+        }
+        func check(_ shown: [MediaDecodeVideoFrame], _ expected: [MediaDecodeVideoFrame], line: UInt = #line) {
+            XCTAssertEqual(shown.map(\.pts), expected.map(\.pts), line: line)
+            XCTAssertTrue(shown.map { $0.pixels.native?.bytes } == expected.map { $0.pixels.native?.bytes }, line: line)
+        }
+        let single = try open(WideChromaFilm.full, in: client), course = try rest(single)
+        XCTAssertEqual(course.count, 6)
+        single.close()
+        for _ in 0 ..< 2 {
+            let films = try (0 ..< 3).map { _ in try open(WideChromaFilm.full, in: client) }, first = films.map { try? picture($0) }
+            XCTAssertEqual(first.filter { $0 == nil }.count, 1)
+            let waiting = try films[XCTUnwrap(first.firstIndex { $0 == nil })]
+            func checkWaits(line: UInt = #line) { XCTAssertThrowsError(try picture(waiting), line: line) { XCTAssertEqual($0 as? MediaDecodeError, .busy, line: line) } }
+            checkWaits()
+            XCTAssertTrue(try value { waiting.seek(toSeconds: 0.05, preferredTimescale: 1000, completion: $0) })
+            checkWaits()
+            for (film, frame) in zip(films, first) { if let frame { check([frame] + (try rest(film)), course) } }
+            check(try rest(waiting), Array(course.suffix(3)))
+            for film in films { film.close() }
+        }
+        #if os(Linux)
+        let status = try String(contentsOfFile: "/proc/\(XCTUnwrap(backend.helpers.first))/status", encoding: .utf8)
+        let peak = try XCTUnwrap(status.components(separatedBy: "VmHWM:").last?.split(whereSeparator: \.isWhitespace).first.flatMap { Int($0) })
+        XCTAssertLessThan(peak, 432 << 10)
+        #endif
     }
 
     func testAnHLGFilmLooksLikeOnTheMacScreenInPlaybackAndFirstFrame() throws {
@@ -290,7 +326,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
     }
 
     func testClosingWhileTheHelperWaitsForInputFreesItsStream() throws {
-        let core = PortableMediaDecodeService(maximum: 1, reservedForAudio: 0), freed = expectation(description: "freed")
+        let core = MediaDecodeHelperCore(maximum: 1, reservedForAudio: 0), freed = expectation(description: "freed")
         let service = HeadlessIsolatedHelpers.service(.mediaDecode) { request, isCancelled in
             defer { if request.operation == MediaDecodeCommand.Kind.close.id { freed.fulfill() } }
             return core.answer(request, isCancelled: isCancelled)
@@ -312,7 +348,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
     }
 
     func testABadSupplyEndsOnlyItsOwnStream() throws {
-        let core = PortableMediaDecodeService(maximum: 2, reservedForAudio: 0), service = HeadlessIsolatedHelpers.service(.mediaDecode, work: core.answer)
+        let core = MediaDecodeHelperCore(maximum: 2, reservedForAudio: 0), service = HeadlessIsolatedHelpers.service(.mediaDecode, work: core.answer)
         func send(_ command: MediaDecodeCommand) throws -> MediaDecodeReply {
             try XCTUnwrap(MediaDecodeFrames(IsolatedMessage(service.submitAndWait(command.kind.id, payload: command.data, timeout: 10)))).reply
         }

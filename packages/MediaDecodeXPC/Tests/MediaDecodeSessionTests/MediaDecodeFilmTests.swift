@@ -173,6 +173,16 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         }
     }
 
+    func testAFilmWithoutAMemoryLimitLeavesTheGraphicsCardToo() throws {
+        var options = MDSessionOptions(), frame = MDSessionFrame(), times: [Int64] = []
+        (options.video, options.hardware) = (true, true)
+        try MediaDecodeSessionTests.withSession(Self.film("card-changes.mp4"), options) { session in
+            let session = try XCTUnwrap(session)
+            while MDSessionRead(session, &frame) == Int32(MDDecodeFrame) { times.append(frame.pts * 24 / Int64(frame.timescale)) }
+        }
+        XCTAssertEqual(times, Array(0 ..< 24))
+    }
+
     func testTheProcessorGoesOnWhereTheGraphicsCardCannot() throws {
         try checkTheCardAgainstTheProcessor("card-changes.mp4", pictures: 45, seekTo: 0.125, in: client())
     }

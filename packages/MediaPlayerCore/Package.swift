@@ -2,6 +2,14 @@
 
 import PackageDescription
 
+#if os(Windows)
+let linux: [Target.Dependency] = []
+let linuxOnly = ["LinuxSoundServerTests.swift"]
+#else
+let linux: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
+let linuxOnly: [String] = []
+#endif
+
 let audio: [Target] = [
     .target(
         name: "MediaPlayerAudio",
@@ -9,7 +17,8 @@ let audio: [Target] = [
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
-        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")]),
+        dependencies: ["MediaPlayerAudio", .product(name: "PlatformServices", package: "PlatformServices")] + linux,
+        exclude: linuxOnly),
 ]
 
 #if os(macOS)

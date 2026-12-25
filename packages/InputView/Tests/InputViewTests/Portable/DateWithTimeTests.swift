@@ -183,7 +183,7 @@ final class DateWithTimeTests: XCTestCase {
 
     func testTheOwnDateFormatOfALanguage() throws {
         for (language, cases, others) in [
-            ("vi", [("24 tháng 12 lúc 21:00", "2026-12-24 21:00"), ("5 tháng 3, 2028 lúc 9:05", "2028-03-05 09:05"), ("5 tháng 3 năm 2028 lúc 9:05", "2028-03-05 09:05"), ("24 tháng 12 18:30", "2026-12-24 18:30")], ["tháng 12 lúc 21:00", "tháng 3, 2028 lúc 9:00", "31 tháng 2 lúc 9:00", "24 tháng 13 lúc 9:00"]),
+            ("vi", [("24 tháng 12 lúc 21:00", "2026-12-24 21:00"), ("5 tháng 3, 2028 lúc 9:05", "2028-03-05 09:05"), ("5 tháng 3 năm 2028 lúc 9:05", "2028-03-05 09:05"), ("24 tháng 12 18:30", "2026-12-24 18:30"), ("30 thg 12 lúc 18:30", "2026-12-30 18:30"), ("5 thg 3, 2028 9:05", "2028-03-05 09:05"), ("18:30 ngày 30 thg 12", "2026-12-30 18:30"), ("18:30 ngày 30 tháng 12, 2026", "2026-12-30 18:30"), ("18:30 thứ tư ngày 30 tháng 12", "2026-12-30 18:30")], ["31 thg 2 lúc 9:00", "thg 12 lúc 21:00", "tháng 12 lúc 21:00", "tháng 3, 2028 lúc 9:00", "31 tháng 2 lúc 9:00", "24 tháng 13 lúc 9:00"]),
             ("ko", [("12월 25일 18:30", "2026-12-25 18:30"), ("2028년 3월 5일 9:05", "2028-03-05 09:05"), ("12월 25일 오후 6:30", "2026-12-25 18:30")], ["12월 18:30", "13월 25일 18:30", "2월 30일 18:30"]),
             ("ja", [("12月25日 18:30", "2026-12-25 18:30"), ("2028年3月5日 9:05", "2028-03-05 09:05"), ("18:30 12月25日", "2026-12-25 18:30")], ["12月 18:30", "13月25日 18:30", "2月30日 18:30", "112月25日 18:30", "明日 18:30 JSTに"]),
             ("zh-hans", [("12月25日 18:30", "2026-12-25 18:30"), ("2028年3月5日 9:05", "2028-03-05 09:05")], ["12月 18:30", "2月30日 18:30"]),
@@ -193,7 +193,10 @@ final class DateWithTimeTests: XCTestCase {
             ("hu", [("december 25. 18:30", "2026-12-25 18:30"), ("2028. március 5. 9:05", "2028-03-05 09:05")], ["április 31. 9:00"]),
             ("kk", [("25 желтоқсан 18:30", "2026-12-25 18:30"), ("2028 ж. 5 наурыз 9:05", "2028-03-05 09:05")], ["31 сәуір 9:00"]),
             ("lv", [("25. decembris 18:30", "2026-12-25 18:30"), ("2028. gada 5. marts 9:05", "2028-03-05 09:05")], ["31. aprīlis 9:00"]),
-            ("lt", [("gruodžio 25 d. 18:30", "2026-12-25 18:30"), ("2028 m. kovo 5 d. 9:05", "2028-03-05 09:05")], ["balandžio 31 d. 9:00"]),
+            ("cs", [("27. 12. 2026 v 18:30", "2026-12-27 18:30"), ("18:30 27. 12. 2026", "2026-12-27 18:30")], ["27. 12. v 18:30", "31. 2. 2027 v 18:30"]),
+            ("sk", [("27. 12. 2026 o 18:30", "2026-12-27 18:30")], []),
+            ("mn", [("12-р сарын 27 18:30", "2026-12-27 18:30"), ("2028 оны 3-р сарын 5 9:05", "2028-03-05 09:05")], ["2-р сарын 31 9:00"]),
+            ("lt", [("gruodžio 25 d. 18:30", "2026-12-25 18:30"), ("2028 m. kovo 5 d. 9:05", "2028-03-05 09:05")], ["balandžio 31 d. 9:00", "12-27 18:30"]),
         ] {
             let words = try DateWords(language: language)
             check(cases, words: words)
@@ -270,6 +273,33 @@ final class DateWithTimeTests: XCTestCase {
         XCTAssertEqual(found("12월 25일 오후 6시 30분에 만나요", words: try DateWords(language: "ko")), [])
         let english = try DateWords(language: "en")
         for text in ["in 5 hours", "Today I leave in 5 hours 2 friends come"] { XCTAssertEqual(found(text, words: english), ["in 5 hours = 2026-12-23 17:00"], text) }
+    }
+
+    func testShortHourWordsAfterTheWordBeforeATime() throws {
+        for (language, cases, durations, others) in [
+            ("pt", [("amanhã às 18h", "2026-12-24 18:00"), ("25 de dezembro às 18 h", "2026-12-25 18:00"), ("amanhã às 18h30", "2026-12-24 18:30")], ["amanhã em 18h": "em 18h", "em 18h": "em 18h", "amanhã 18h de trabalho": "18h", "às 18h": "18h", "Encontro às 18h. Amanhã não posso.": "18h", "encontro às 18h. amanhã não posso": "18h"], ["amanhã às 9h", "amanhã às 18h 30 no bar", "às 6h de amanhã", "Amanhã às 18h em Lisboa", "Às 18h amanhã em Lisboa"]),
+            ("ru", [("завтра в 18 ч", "2026-12-24 18:00"), ("завтра в 6 ч вечера", "2026-12-24 18:00"), ("завтра в 18 ч 30", "2026-12-24 18:30"), ("18 ч завтра", "2026-12-24 18:00")], ["завтра через 18 ч": "через 18 ч", "завтра 18 ч работы": "18 ч", "встреча в 18 ч, завтра выходной": "18 ч"], ["завтра в 6 ч", "завтра в 6 часов", "завтра в 2 ч езды от Москвы", "завтра в 18 ч 30 мин", "завтра в 18 ч. МСК"]),
+            ("en", [("tomorrow at 18h", "2026-12-24 18:00")], ["tomorrow in 18h": "in 18h", "tomorrow 8h of work": "8h"], ["tomorrow at 6h", "tomorrow at 24h"]),
+            ("es", [], ["mañana a 18 h del centro": "18 h"], []),
+            ("pl", [("jutro o 18 godz.", "2026-12-24 18:00")], ["Jutro o 18 g mniej cukru": "18 g"], []),
+            ("it", [("domani alle 18h", "2026-12-24 18:00")], ["domani tra 18h": "tra 18h"], []),
+        ] as [(String, [(String, String)], [String: String], [String])] {
+            let words = try DateWords(language: language)
+            for (text, date) in cases { XCTAssertEqual(found(text.hasPrefix("18") ? "в " + text : text, words: words), ["\(text) = \(date)"], text) }
+            for (text, duration) in durations {
+                let results = extractDates(from: text, referenceDate: reference, words: words)
+                XCTAssertEqual(results.map { (text as NSString).substring(with: NSRange($0.range)) }, [duration], text)
+                XCTAssertTrue(results.allSatisfy { if case .relative = $0.format { true } else { false } }, text)
+            }
+            for text in others { XCTAssertEqual(found(text, words: words), [], text) }
+        }
+        for (language, text, dates) in [
+            ("pt", "Jogo às 18h hoje e às 20h amanhã", ["18h hoje = 2026-12-23 18:00", "20h amanhã = 2026-12-24 20:00"]),
+            ("ru", "Сегодня в 18 ч завтра в 20 ч", ["Сегодня в 18 ч = 2026-12-23 18:00", "завтра в 20 ч = 2026-12-24 20:00"]),
+            ("cs", "ve čtvrtek v 18 h 24. 12. 2026", ["18 h 24. 12. 2026 = 2026-12-24 18:00"]),
+            ("de", "Donnerstag um 18 Uhr 24. Dezember", ["18 Uhr 24. Dezember = 2026-12-24 18:00"]),
+        ] { XCTAssertEqual(found(text, words: try DateWords(language: language)), dates, text) }
+        XCTAssertEqual(found("Завтра в 18 ч. Приходите все", words: try DateWords(language: "ru")), ["Завтра в 18 ч = 2026-12-24 18:00"])
     }
 
     func testCapitalLettersAfterTheTime() throws {

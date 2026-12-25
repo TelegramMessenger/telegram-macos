@@ -1,6 +1,6 @@
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
-import Postbox
+import Postbox; import ChatModeTypes
 import SwiftSignalKit
 import ChatHistoryModel
 import TelegramContext
@@ -147,7 +147,7 @@ extension ChatController {
                     })
                 }
                 if let message = message?._asMessage() {
-                    ChatUIHooks.shared.showReplyForward(context, message, subject, resetCurrent)
+                    LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.reply(message, subject, reset: resetCurrent)])
                 }
             })
         }

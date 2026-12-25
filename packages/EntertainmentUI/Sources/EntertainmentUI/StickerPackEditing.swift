@@ -100,16 +100,7 @@ private func uploadedStickerFile(context: any AccountContextProtocol, image: Ent
 }
 
 func showAddedToStickerPack(context: any AccountContextProtocol, info: StickerPackCollectionInfo, analyticsContext: AnalyticsContext) {
-    let presentation = analyticsContext.beginPresentation()
-    let controller = stickerSetScreen(context: context, [.stickers(.id(id: info.id.id, accessHash: info.accessHash))], analyticsContext: analyticsContext)
-    guard let controller else { return }
-    controller.analyticsContext = analyticsContext
-    let onDeinit = controller.onDeinit
-    controller.onDeinit = {
-        onDeinit?()
-        presentation.end()
-    }
-    LoomScreens.present(controller, for: context.window)
+    guard context.showStickerPacks([.stickers(.id(id: info.id.id, accessHash: info.accessHash))], analyticsContext: analyticsContext) else { return }
     StickerCreationPresentation.feedback("packAdded", title: info.title, context: context, analyticsContext: analyticsContext)
 }
 
@@ -293,11 +284,7 @@ func showExistingStickerPicker(context: any AccountContextProtocol, control: Loo
     LoomPopovers.show(controller, for: control, edge: .maxY, isStatic: true)
 }
 
-public func stickerSetScreen(context: any AccountContextProtocol, _ sources: [StickerPackPreviewSource], peerId: PeerId? = nil, analyticsContext: AnalyticsContext? = nil, state: [String: Value] = [:], onResult: ((Value) -> Void)? = nil) -> LoomScreenModal? {
-    LoomScreens.modal("stickers.set", context: context, state: state, native: ["set": StickerSetMedia(context, peerId, sources, analyticsContext)], onResult: onResult)
-}
-
-public final class StickerSetMedia: LoomScreenLibrary {
+public final class StickerSetMedia: LoomBoundLibrary {
     public typealias Upload = Signal<Bool, Void>
     private let context: any AccountContextProtocol
     private let peerId: PeerId
@@ -307,10 +294,11 @@ public final class StickerSetMedia: LoomScreenLibrary {
     private let uploads = DisposableSet()
     private var media: [String: TelegramMediaFile] = [:]
 
-    init(_ context: any AccountContextProtocol, _ peer: PeerId?, _ sets: [StickerPackPreviewSource], _ inherited: AnalyticsContext?) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let sets: [StickerPackPreviewSource] = arguments.native("packs") else { return nil }
         self.context = context
-        peerId = peer ?? context.peerId
-        origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
+        peerId = arguments.peer() ?? context.peerId
+        origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         references = sets.map(\.reference)
         if case .emoji = sets.first { emoji = true } else { emoji = false }
     }

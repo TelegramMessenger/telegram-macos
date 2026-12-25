@@ -1,4 +1,3 @@
-import ColorPalette
 import Foundation
 import Localization
 import PlatformServices
@@ -263,12 +262,6 @@ public enum LoomAppUI {
     public static func info(_ text: String, title: String? = "Telegram", ok: String? = nil, plain: Bool = false, palette: String? = nil, disclaimer: String? = nil, for window: PlatformWindow, closed: @escaping (LoomAskAnswer) -> Void = { _ in }) {
         ask(text, title: title, ok: ok ?? translate(key: "Modal.OK", []), single: true, plain: plain, palette: palette, disclaimer: disclaimer, for: window, reply: closed)
     }
-}
-
-public enum LockdownConfirmationEntry { public static var handler: ((PlatformWindow, String, String, String, Bool, @escaping (Bool) -> Void) -> Void)? }
-public func confirmLockdownAction(for window: PlatformWindow, title: String, information: String, action: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
-    guard let handler = LockdownConfirmationEntry.handler else { completion(false); return }
-    handler(window, title, information, action, useLoomCaption, completion)
 }
 
 public func showProtectedCopyAlert(_ message: Message, for window: PlatformWindow) {

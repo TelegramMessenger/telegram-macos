@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)

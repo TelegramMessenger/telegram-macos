@@ -19,6 +19,13 @@ enum L {
         static var done: String { Localization.translate(key: "Modal.Done", hash: 0xfe2c5945525e8101) }
     }
 
+    enum richTextEditor {
+        static var menuCopy: String { Localization.translate(key: "RichTextEditor.Menu.Copy", hash: 0x46c0869b3e354083) }
+        static var menuCut: String { Localization.translate(key: "RichTextEditor.Menu.Cut", hash: 0x9441163631972e5b) }
+        static var menuPaste: String { Localization.translate(key: "RichTextEditor.Menu.Paste", hash: 0xe3d1ec8718c9f330) }
+        static var menuSelectAll: String { Localization.translate(key: "RichTextEditor.Menu.SelectAll", hash: 0x83f1548ca46687dc) }
+    }
+
     enum voiceOver {
         static var commonEmoji: String { Localization.translate(key: "VoiceOver.Common.Emoji", hash: 0xd701160e404c01cc) }
     }

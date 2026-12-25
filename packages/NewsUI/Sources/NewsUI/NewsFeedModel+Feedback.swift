@@ -3,7 +3,6 @@ import Foundation
 import NewsRules
 import SwiftSignalKit
 import Postbox
-import TelegramContext
 import TelegramUtils
 import PlatformServices
 

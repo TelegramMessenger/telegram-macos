@@ -10,12 +10,6 @@ public extension PlatformTextAttachment {
     static func attribute(_ value: Any?) -> Self? { Platform.current.textStyles.attachment(in: value) as? Self }
 }
 
-public protocol PlatformTextScroller: AnyObject {
-    var surface: PlatformHost { get }
-    var content: PlatformHost? { get set }
-    var showsBar: Bool { get set }
-}
-
 public struct PlatformTextFlowLine {
     public let paragraphStart: Int
     public let range: NSRange

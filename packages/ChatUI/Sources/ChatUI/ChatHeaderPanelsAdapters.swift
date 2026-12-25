@@ -31,6 +31,10 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 }
 
+extension ContainedViewLayoutTransition {
+    var motion: Value { isAnimated ? ["duration": .double(duration), "curve": .string(timingFunction.loomMotionCurve)] : .null }
+}
+
 private let installChatHeaderPanelsHooksOnce: Void = {
     ChatHeaderPanelsHooks.shared = ChatHeaderPanelsHooks(
         chatMenuItems: { message, chatInteraction in

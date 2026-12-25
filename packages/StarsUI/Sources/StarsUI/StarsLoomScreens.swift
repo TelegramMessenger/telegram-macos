@@ -18,9 +18,6 @@ public enum StarsLoomScreens {
         AppActions.register(.featureShowMultigift) { context, input in
             multigift(context: context, selected: input.0, morphSource: input.1)
         }
-        AppActions.register(.featureShowStarsProlongSubscriptionTopup) { context, input in
-            showStarsTopup(context: context, source: .prolongSubscription(input.1, input.2), for: input.0)
-        }
     }
 }
 

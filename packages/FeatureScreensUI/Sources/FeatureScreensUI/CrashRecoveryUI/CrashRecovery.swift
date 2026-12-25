@@ -118,7 +118,7 @@ private final class CrashRecoveryWindowController {
         if let quitMonitor { quitMonitor.cancel() }
         disposable.dispose()
         window.removeAllHandlers(for: self)
-        window.hideDialog()
+        window.orderOut(nil)
         return result
     }
 

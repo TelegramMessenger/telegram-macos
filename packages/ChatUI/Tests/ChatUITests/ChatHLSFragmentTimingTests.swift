@@ -1,7 +1,6 @@
 import XCTest
 import Foundation
 import HLSPlayback
-import TelegramMediaPlayer
 import MediaDecodeXPC
 import MediaDecodeServer
 
@@ -14,18 +13,18 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
         repositoryRoot.appendingPathComponent("submodules/telegram-ios/submodules/MediaPlayer/Tests/Fixtures/\(name).mp4")
     }
 
-    private func assertTrack(_ actual: MediaDecodeTiming.Track?, _ expected: FFMpegMediaInfo.Info?, _ label: String) {
-        XCTAssertEqual(actual == nil, expected == nil, label)
-        if let actual, let expected {
-            XCTAssertEqual(actual.start, expected.startTime.seconds, accuracy: 0.000001, label)
-            XCTAssertEqual(actual.duration, expected.duration.seconds, accuracy: 0.000001, label)
+    private func assertTrack(_ actual: MediaDecodeTiming.Track?, _ probed: MediaDecodeTiming.Track?, _ label: String) {
+        XCTAssertEqual(actual == nil, probed == nil, label)
+        if let actual, let probed {
+            XCTAssertEqual(actual.start, probed.start, accuracy: 0.000001, label)
+            XCTAssertEqual(actual.duration, probed.duration - probed.start, accuracy: 0.000001, label)
         }
     }
 
-    private func timing(_ url: URL) throws -> MediaDecodeTiming {
+    private func timing(_ url: URL, fragment: Bool = true) throws -> MediaDecodeTiming {
         let file = try FileHandle(forReadingFrom: url)
         defer { file.closeFile() }
-        let values = try XCTUnwrap(MediaDecodeTimingProbe.read(file: file, fragment: true))
+        let values = try XCTUnwrap(MediaDecodeTimingProbe.read(file: file, fragment: fragment))
         return try XCTUnwrap(MediaDecodeTiming(values: values))
     }
 
@@ -34,11 +33,11 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
             let url = fixture(name)
             let data = try Data(contentsOf: url)
             XCTAssertNotNil(HLSFragmentTiming.parse(data), name)
-            let expected = try XCTUnwrap(extractFFMpegMediaInfo(path: url.path), name)
+            let expected = try timing(url, fragment: false)
             let actual = try timing(url)
             assertTrack(actual.audio, expected.audio, name + " audio")
             assertTrack(actual.video, expected.video, name + " video")
-            XCTAssertEqual(actual.videoCodecName, expected.video?.codecName, name)
+            XCTAssertEqual(actual.videoCodecName, expected.videoCodecName, name)
         }
     }
 
@@ -46,12 +45,12 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
         let url = repositoryRoot.appendingPathComponent("tools/tests/video-playback/fixtures/h264.mp4")
         let data = try Data(contentsOf: url)
         XCTAssertNil(HLSFragmentTiming.parse(data))
-        let expected = try XCTUnwrap(extractFFMpegMediaInfo(path: url.path))
+        let expected = try timing(url, fragment: false)
         XCTAssertNotNil(expected.audio)
         XCTAssertNotNil(expected.video)
         let actual = try timing(url)
         assertTrack(actual.audio, expected.audio, "fallback audio")
         assertTrack(actual.video, expected.video, "fallback video")
-        XCTAssertEqual(actual.videoCodecName, expected.video?.codecName)
+        XCTAssertEqual(actual.videoCodecName, expected.videoCodecName)
     }
 }

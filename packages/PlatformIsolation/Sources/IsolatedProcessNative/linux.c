@@ -121,6 +121,13 @@ void isolated_process_wait(isolated_process process) {
     while (waitid(P_PID, (id_t)process.process, &info, WEXITED | WNOWAIT) && errno == EINTR) {}
 }
 
+int32_t isolated_process_end_status(isolated_process process, int32_t *signal) {
+    siginfo_t info = { 0 };
+    while (waitid(P_PID, (id_t)process.process, &info, WEXITED | WNOWAIT) && errno == EINTR) {}
+    *signal = info.si_code == CLD_EXITED ? 0 : info.si_status;
+    return info.si_code == CLD_EXITED ? info.si_status : 0;
+}
+
 void isolated_process_close(isolated_process process) {
     while (waitpid((pid_t)process.process, NULL, 0) < 0 && errno == EINTR) {}
     close((int)process.input);

@@ -12,7 +12,7 @@ public struct MediaDecodeNeed: Equatable {
 
 public enum MediaDecodeCommand: Equatable {
     public enum Kind: UInt32, CaseIterable {
-        case warmUp = 1, open, read, supply, seek, release, close, firstFrame, timing, metadata, artwork
+        case warmUp = 1, open, read, supply, seek, release, close, firstFrame, timing, metadata, artwork, encode, write, finish
 
         public var id: IsolatedOperationID { IsolatedOperationID(rawValue: rawValue) }
         public init?(_ id: IsolatedOperationID) { self.init(rawValue: id.rawValue) }
@@ -34,6 +34,9 @@ public enum MediaDecodeCommand: Equatable {
     case timing(fragment: Bool)
     case metadata(fileExtension: String)
     case artwork
+    case encode(stream: Int64, MediaEncodeFormat)
+    case write(stream: Int64, time: Int64, bytes: Data)
+    case finish(stream: Int64)
 
     public var kind: Kind {
         switch self {
@@ -48,6 +51,9 @@ public enum MediaDecodeCommand: Equatable {
         case .timing: return .timing
         case .metadata: return .metadata
         case .artwork: return .artwork
+        case .encode: return .encode
+        case .write: return .write
+        case .finish: return .finish
         }
     }
 
@@ -72,7 +78,15 @@ public enum MediaDecodeCommand: Equatable {
             writer.put(value)
             writer.put(timescale)
             writer.put(frames) { $0.put($1) }
-        case let .close(stream): writer.put(stream)
+        case let .close(stream), let .finish(stream): writer.put(stream)
+        case let .encode(stream, format):
+            writer.put(stream)
+            format.write(to: &writer)
+        case let .write(stream, time, bytes):
+            writer = IsolatedWriter(capacity: bytes.count + 32)
+            writer.put(stream)
+            writer.put(time)
+            writer.put(bytes)
         case let .firstFrame(stream, size, width, height):
             writer.put(stream)
             writer.put(size)
@@ -112,13 +126,16 @@ public enum MediaDecodeCommand: Equatable {
         case .timing: return try .timing(fragment: reader.bool())
         case .metadata: return try .metadata(fileExtension: reader.string(maximum: 16))
         case .artwork: return .artwork
+        case .encode: return try .encode(stream: stream(&reader), MediaEncodeFormat(&reader))
+        case .write: return try .write(stream: stream(&reader), time: reader.integer(in: 0 ... Int64.max), bytes: reader.slice(maximum: MediaEncodeFormat.maximumBytes))
+        case .finish: return try .finish(stream: stream(&reader))
         }
     }
 }
 
 public struct MediaDecodeReply {
     public enum Status: UInt8 {
-        case done = 0, waiting, opened, frame, audio, ended, sought, picture, facts, rejected, busy, missingTrack, unknownStream, artwork
+        case done = 0, waiting, opened, frame, audio, ended, sought, picture, facts, rejected, busy, missingTrack, unknownStream, artwork, encoded
     }
 
     public static let infoWords = 16
@@ -147,7 +164,7 @@ public struct MediaDecodeReply {
                 status, need: need,
                 info: reader.array(maximum: Self.infoWords) { try $0.integer() },
                 values: reader.array(maximum: Self.infoWords) { try $0.integer() },
-                bytes: reader.slice(maximum: status == .artwork ? MediaDecodeLimits.maximumArtworkBytes : MediaDecodeLimits.audioCapacity),
+                bytes: reader.slice(maximum: status == .artwork || status == .encoded ? MediaDecodeLimits.maximumArtworkBytes : MediaDecodeLimits.audioCapacity),
                 title: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) },
                 performer: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) }
             )
@@ -190,7 +207,7 @@ public struct MediaDecodeReply {
         case .audio: return info.isEmpty && values.count == 2 && !bytes.isEmpty
         case .picture: return info.isEmpty && values.count == 3 && bytes.isEmpty
         case .facts: return info.isEmpty && !values.isEmpty && bytes.isEmpty
-        case .artwork: return info.isEmpty && values.isEmpty && !bytes.isEmpty
+        case .artwork, .encoded: return info.isEmpty && values.isEmpty && !bytes.isEmpty
         default: return info.isEmpty && values.isEmpty && bytes.isEmpty
         }
     }
@@ -201,19 +218,20 @@ public struct MediaDecodeReply {
         case .warmUp, .release, .close: return status == .done
         case .open: return [.waiting, .opened, .rejected, .busy, .missingTrack].contains(status)
         case .read: return [.waiting, .frame, .audio, .ended, .rejected, .busy, .unknownStream].contains(status)
-        case .supply: return ![.done, .facts, .artwork].contains(status)
+        case .supply: return ![.done, .facts, .artwork, .encoded].contains(status)
         case .seek: return [.waiting, .sought, .rejected, .busy, .unknownStream].contains(status)
         case .firstFrame: return [.waiting, .picture, .rejected, .busy].contains(status)
         case .timing: return status == .rejected || status == .facts && values.count == 7 && title == nil && performer == nil
         case .metadata: return status == .rejected || status == .facts && values.count == 9
         case .artwork: return status == .rejected || status == .artwork
+        case .encode, .write, .finish: return [.encoded, .rejected, .busy, .unknownStream].contains(status)
         }
     }
 }
 
 extension MediaDecodeCommand.Kind {
     fileprivate var isolated: IsolatedOperation {
-        IsolatedOperation(id: id, maximumRequestBytes: MediaDecodeCommand.maximumBytes, maximumReplyBytes: MediaDecodeFrames.maximumReplyBytes, timeLimit: MediaDecodeLimits.watchdog,
+        IsolatedOperation(id: id, maximumRequestBytes: self == .write ? MediaEncodeFormat.maximumBytes + 32 : MediaDecodeCommand.maximumBytes, maximumReplyBytes: MediaDecodeFrames.maximumReplyBytes, timeLimit: MediaDecodeLimits.watchdog,
                           requestAttachments: MediaDecodeFrames.requestAttachments(self), replyAttachments: MediaDecodeFrames.attachments(takesFile ? 0 : 1),
                           validateRequest: { MediaDecodeFrames.accepts(self, $0.data) },
                           validateReply: { reply, _ in MediaDecodeFrames(reply)?.answers(self, surfaces: MediaDecodeFrames.count(in: reply)) == true })
