@@ -1,5 +1,5 @@
+import Foundation
 import XCTest; import PlatformServices
-import AppKit
 import ChatHistoryModel
 import Postbox
 import TelegramCore
@@ -7,7 +7,7 @@ import HostedRows
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 @testable import ChatUI
 @testable import ChatCore
 
@@ -62,13 +62,19 @@ private final class FlowSurface: ChatHistoryTestSurface {
 }
 
 final class ChatLoomHistoryModelFlowTests: XCTestCase {
-    private var hostWindows: [NSWindow] = []
+    private var hostWindows: [TestWindow] = []
+
+    override func setUp() {
+        super.setUp()
+        UITestBootstrap.install()
+    }
+
     override func tearDown() { hostWindows.forEach { $0.close() }; hostWindows.removeAll(); super.tearDown() }
 
-    private func makeModel(rows count: Int, height: CGFloat = 50, viewport: CGFloat = 400, in window: NSWindow? = nil) -> (ChatLoomHistoryModel, FlowSurface) {
+    private func makeModel(rows count: Int, height: CGFloat = 50, viewport: CGFloat = 400, in window: TestWindow? = nil) -> (ChatLoomHistoryModel, FlowSurface) {
         let model = ChatLoomHistoryModel(); model.container.frame = NSMakeRect(0, 0, 400, viewport)
-        let w = window ?? NSWindow(contentRect: NSMakeRect(0, 0, 400, viewport), styleMask: [.borderless], backing: .buffered, defer: true)
-        w.isReleasedWhenClosed = false; w.contentView?.addSubview(model.container); hostWindows.append(w)
+        let w = window ?? UITestBootstrap.window(size: CGSize(width: 400, height: viewport))
+        w.contentView?.addSubview(model.container); hostWindows.append(w)
         let surface = FlowSurface(); surface.model = model; model.surface = surface; model.container.addSubview(surface.surfaceView)
         merge(model, inserted: (0 ..< count).map { ($0, FlowRow($0, height: height)) }, state: .down(false))
         return (model, surface)
@@ -91,7 +97,6 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
     }
 
     func testEmptyNoticeWheelSettleRoundVideoPIPAndLayoutLookup() throws {
-        UITestBootstrap.install()
         let (emptyModel, _) = makeModel(rows: 0)
         var shown: [Bool] = []
         emptyModel.onEmpty = { empty, _ in shown.append(empty) }
@@ -205,12 +210,17 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         merge(editModel, updated: [(5, unrealized)], animated: true)
         XCTAssertTrue(editSurface.motions.last?.resizes == false && editSurface.morphSignals.count == mc)
 
-        final class ScaleWindow: NSWindow { var scale: CGFloat = 1; override var backingScaleFactor: CGFloat { scale } }
+        #if canImport(AppKit)
+        final class ScaleWindow: Window { var scale: CGFloat = 1; override var backingScaleFactor: CGFloat { get { scale } set { scale = newValue } } }
         let sw = ScaleWindow(contentRect: NSMakeRect(0, 0, 400, 400), styleMask: [.borderless], backing: .buffered, defer: true)
+        sw.isReleasedWhenClosed = false
+        #else
+        let sw = UITestBootstrap.window(size: CGSize(width: 400, height: 400))
+        #endif
         let (scaleModel, _) = makeModel(rows: 10, in: sw)
-        for factor in [2, 1] {
-            sw.scale = CGFloat(factor); merge(scaleModel, updated: [(5, FlowRow(5, height: 50 / sw.scale))])
-            XCTAssertTrue(scaleModel.item(at: 5).height == 50 / sw.scale && scaleModel.item(at: 6).height == 50 && scaleModel.documentHeight == 450 + 50 / sw.scale)
+        for scale in [2, 1] as [CGFloat] {
+            sw.backingScaleFactor = scale; merge(scaleModel, updated: [(5, FlowRow(5, height: 50 / scale))])
+            XCTAssertTrue(scaleModel.item(at: 5).height == 50 / scale && scaleModel.item(at: 6).height == 50 && scaleModel.documentHeight == 450 + 50 / scale)
         }
 
         let detached = ChatLoomHistoryModel(); detached.container.frame = NSMakeRect(0, 0, 400, 400)
@@ -218,8 +228,8 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         let beforeFocus = ChatHistoryPositionBridge.highlightStarts
         merge(detached, inserted: (0 ..< 40).map { ($0, FlowRow($0)) }, state: .center(id: AnyHashable(12), innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         XCTAssertEqual(ChatHistoryPositionBridge.highlightStarts, beforeFocus)
-        let win = NSWindow(contentRect: NSMakeRect(0, 0, 400, 400), styleMask: [.borderless], backing: .buffered, defer: true)
-        win.isReleasedWhenClosed = false; hostWindows.append(win); win.contentView?.addSubview(detached.container)
+        let win = UITestBootstrap.window(size: CGSize(width: 400, height: 400))
+        hostWindows.append(win); win.contentView?.addSubview(detached.container)
         RunLoop.current.run(until: Date().addingTimeInterval(0.05)); XCTAssertEqual(ChatHistoryPositionBridge.highlightStarts, beforeFocus + 1)
         merge(detached, updated: [(5, FlowRow(5, height: 90))]); RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(ChatHistoryPositionBridge.highlightStarts, beforeFocus + 1)
@@ -291,7 +301,7 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         XCTAssertTrue(isurf.removing.last == [] && isurf.motions.last?.fadeOut == [] && isurf.motions.last?.slides == false)
         isurf.userScroll(toDistance: -30); im.setClipOrigin(NSMakePoint(0, 120), cancel: false)
         XCTAssertTrue(im.clipBounds.minY == 120 && isurf.distance == 120 && im.twidgetCount == 20 && im.twidgetVisibleRows(0) == im.visibleRows())
-        let inner = NSView(frame: NSMakeRect(0, 0, 10, 10)); im.container.addSubview(inner)
+        let inner = LoomPlatformView(frame: NSMakeRect(0, 0, 10, 10)); im.container.addSubview(inner)
         XCTAssertTrue(inner.enclosingChatHistoryModel === im)
     }
 }
