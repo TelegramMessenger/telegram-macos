@@ -156,13 +156,11 @@ public enum WindowsClipboardCodec {
         let bytes = Array(data)
         var units: [UInt16] = []
         units.reserveCapacity(bytes.count / 2)
-        var index = 0
+        var index = bytes.starts(with: [0xFF, 0xFE]) ? 2 : 0
         while index + 1 < bytes.count {
             let unit = UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
             index += 2
-            if unit == 0 {
-                break
-            }
+            if unit == 0 { break }
             if unit == 0x000D {
                 if index + 1 < bytes.count {
                     let next = UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
@@ -182,7 +180,8 @@ public enum WindowsClipboardCodec {
         guard data.count <= maxTextBytes else { return nil }
         let bytes = Array(data)
         let end = bytes.firstIndex(of: 0) ?? bytes.count
-        guard let decoded = String(bytes: bytes[..<end], encoding: .utf8) else { return nil }
+        guard var decoded = String(bytes: bytes[..<end], encoding: .utf8) else { return nil }
+        if decoded.utf8.count == end, decoded.unicodeScalars.first == "\u{feff}" { decoded.unicodeScalars.removeFirst() }
         return decoded
             .replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
             .replacingOccurrences(of: "\r", with: "\n", options: .literal)
@@ -270,12 +269,12 @@ public enum WindowsClipboardCodec {
 
     public static func encodeDropFiles(_ urls: [URL]) -> Data? {
         var paths: [String] = []
-        var seen = Set<String>()
+        var seen = Set<[UInt16]>()
         for url in urls {
             guard paths.count < maxFiles,
                   let path = WindowsFilePath.windowsPath(from: url),
                   isAllowedClipboardFilePath(path) else { continue }
-            let key = path.lowercased()
+            let key = Array(path.lowercased().utf16)
             if seen.insert(key).inserted {
                 paths.append(path)
             }
@@ -307,7 +306,7 @@ public enum WindowsClipboardCodec {
         let isWide = readUInt32LE(bytes, at: 16) != 0
         guard offset >= 20, offset <= bytes.count else { return [] }
         var paths: [String] = []
-        var seen = Set<String>()
+        var seen = Set<[UInt16]>()
         var cursor = offset
         if isWide {
             while cursor + 1 < bytes.count && paths.count < maxFiles {
@@ -561,7 +560,7 @@ public enum WindowsClipboardCodec {
     }
 
     static func isAllowedClipboardFilePath(_ path: String) -> Bool {
-        path.count > 3 && !path.utf8.contains(127) && WindowsFilePath.isLocalItem(path)
+        path.utf8.count > 3 && !path.utf8.contains(127) && WindowsFilePath.isLocalItem(path)
     }
 
     static func fileURL(from path: String) -> URL? {
@@ -593,10 +592,10 @@ public enum WindowsClipboardCodec {
         }
     }
 
-    private static func appendValidatedPath(_ raw: String, to paths: inout [String], seen: inout Set<String>) {
+    private static func appendValidatedPath(_ raw: String, to paths: inout [String], seen: inout Set<[UInt16]>) {
         guard let normalized = WindowsFilePath.normalizeReturnedPath(raw),
               isAllowedClipboardFilePath(normalized) else { return }
-        let key = normalized.lowercased()
+        let key = Array(normalized.lowercased().utf16)
         if seen.insert(key).inserted {
             paths.append(normalized)
         }

@@ -41,6 +41,7 @@ public struct ChatWalletSendHandlers {
 
 @available(macOS 10.15, *)
 public final class ChatWalletTransferAnimation {
+    private static let dismissal = LoomKeyframePlayer(bundled: "chat.wallet.transfer.presentation", bundle: .module)
     private let findTransferViews: (PlatformHost, Bool) -> [ChatWalletTransferSurface]
     enum ArrivalState {
         case queued(rise: Bool)
@@ -423,10 +424,8 @@ public final class ChatWalletTransferAnimation {
             view.setAwaitingTransferFlight(false, animated: animated)
         }
         flight.source?.diamond.isRenderingEnabled = false
-        if animated, let overlay = flight.overlay, let layer = overlay.layer {
-            ContainedViewLayoutTransition.animated(duration: 0.15, curve: .easeOut).updateAlpha(layer: layer, alpha: 0, completion: { _ in
-                overlay.removeFromSuperview()
-            })
+        if animated, let overlay = flight.overlay {
+            Self.dismissal.play("dismissFlight", [], [.hold("flight", on: overlay.layer)]) { overlay.removeFromSuperview() }
         } else {
             flight.overlay?.removeFromSuperview()
         }

@@ -18,7 +18,12 @@ enum PictureDecoder {
 
     static func decode(_ source: [UInt8], pixelCount: Int, maximumSide: Int) -> PlatformImage? {
         guard let (pixels, width, height) = read(source, pixelCount: pixelCount) else { return nil }
-        let rgba = PlatformPixels(premultipliedRGBA: Data(pixels)), ratio = min(1, Double(maximumSide) / Double(max(width, height)))
-        return PlatformImage(width: width, height: height, pixels: rgba)?.resized(width: max(1, Int(Double(width) * ratio)), height: max(1, Int(Double(height) * ratio)))
+        return picture(Data(pixels), width: width, height: height, maximumSide: maximumSide)
+    }
+
+    static func picture(_ pixels: Data, width: Int, height: Int, maximumSide: Int) -> PlatformImage? {
+        let ratio = min(1, Double(maximumSide) / Double(max(width, height)))
+        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels))?
+            .resized(width: max(1, Int(Double(width) * ratio)), height: max(1, Int(Double(height) * ratio)))
     }
 }

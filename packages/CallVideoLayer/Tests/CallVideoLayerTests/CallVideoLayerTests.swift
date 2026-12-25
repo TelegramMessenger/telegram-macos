@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import XCTest
 import CallParts
 import LoomCore
@@ -43,13 +42,13 @@ final class CallVideoLayerTests: XCTestCase {
         video.resize(to: bounds, curve: nil)
         video.setShown(true)
         frames.putNext(picture)
-        pump(until: { video.content.contents != nil })
+        pump(until: { video.layers.content.contents != nil })
         return (video, frames)
     }
 
     func testATurnedAndMirroredFrameIsDrawnByTheRuleOfTheMacShader() throws {
         let video = shown(frame(16, 8, turns: 1, mirrored: true, luma: quadrants)).video
-        XCTAssertEqual(size(video.content), [8, 16])
+        XCTAssertEqual(size(video.layers.content), [8, 16])
         XCTAssertEqual(video.videoMetrics?.turns, 1)
         XCTAssertEqual(video.videoMetrics?.displayResolution, CGSize(width: 8, height: 16))
         let angle = -(video.videoMetrics?.rotationAngle ?? 0)
@@ -58,54 +57,54 @@ final class CallVideoLayerTests: XCTestCase {
             let turned = (x: quad.x * cos(angle) + quad.y * sin(angle) + 0.5, y: -quad.x * sin(angle) + quad.y * cos(angle) + 0.5)
             let uv = (x: 1 - turned.x, y: 1 - turned.y)
             let luma = Int(quadrants(Int(uv.x * 16), Int(uv.y * 8)))
-            XCTAssertEqual(pixel(video.content, column, row)?[1], luma - 1, "at \(column), \(row)")
+            XCTAssertEqual(pixel(video.layers.content, column, row)?[1], luma - 1, "at \(column), \(row)")
         }
     }
 
     func testTheBackdropIsTheBlurredPictureOfTheMacShader() throws {
         let video = shown(frame(64, 36, luma: { _, _ in 235 })).video
-        XCTAssertEqual(size(video.backdrop), [128, 128])
-        XCTAssertEqual(pixel(video.backdrop, 64, 64), [120, 120, 120, 255])
-        XCTAssertEqual(video.backdrop.opacity, 0.2)
-        XCTAssertFalse(video.backdrop.isHidden)
-        XCTAssertEqual(video.backdrop.frame.height, 64)
-        XCTAssertEqual(video.backdrop.frame.width, 64 * 64 / 36, accuracy: 0.001)
+        XCTAssertEqual(size(video.layers.backdrop), [128, 128])
+        XCTAssertEqual(pixel(video.layers.backdrop, 64, 64), [120, 120, 120, 255])
+        XCTAssertEqual(video.layers.backdrop.opacity, 0.2)
+        XCTAssertFalse(video.layers.backdrop.isHidden)
+        XCTAssertEqual(video.layers.backdrop.frame.height, 64)
+        XCTAssertEqual(video.layers.backdrop.frame.width, 64 * 64 / 36, accuracy: 0.001)
     }
 
     func testTheBackdropOfATurnedFrameIsTurnedWithIt() throws {
         let video = shown(frame(16, 8, turns: 1, mirrored: true, luma: quadrants)).video
         let corners = [(2, 2), (125, 2), (2, 125), (125, 125)]
-        let backdrop = corners.map { pixel(video.backdrop, $0.0, $0.1)?[1] ?? 0 }
-        let picture = [(1, 2), (6, 2), (1, 13), (6, 13)].map { pixel(video.content, $0.0, $0.1)?[1] ?? 0 }
+        let backdrop = corners.map { pixel(video.layers.backdrop, $0.0, $0.1)?[1] ?? 0 }
+        let picture = [(1, 2), (6, 2), (1, 13), (6, 13)].map { pixel(video.layers.content, $0.0, $0.1)?[1] ?? 0 }
         XCTAssertEqual(backdrop.indices.sorted { backdrop[$0] < backdrop[$1] }, picture.indices.sorted { picture[$0] < picture[$1] })
     }
 
     func testTheBackdropHidesWhenThePictureCoversTheView() {
         let video = shown(frame(64, 64, luma: { _, _ in 100 })).video
-        XCTAssertTrue(video.backdrop.isHidden)
+        XCTAssertTrue(video.layers.backdrop.isHidden)
         video.resize(to: CGSize(width: 128, height: 64), curve: nil)
-        XCTAssertFalse(video.backdrop.isHidden)
-        XCTAssertEqual(video.backdrop.frame, CGRect(x: 0, y: -32, width: 128, height: 128))
+        XCTAssertFalse(video.layers.backdrop.isHidden)
+        XCTAssertEqual(video.layers.backdrop.frame, CGRect(x: 0, y: -32, width: 128, height: 128))
         video.setGravity(fills: true)
-        XCTAssertTrue(video.backdrop.isHidden)
-        XCTAssertEqual(video.content.contentsGravity, .resizeAspectFill)
+        XCTAssertTrue(video.layers.backdrop.isHidden)
+        XCTAssertEqual(video.layers.content.contentsGravity, .resizeAspectFill)
     }
 
     func testAPausedOrCoveredVideoTakesNoFramesAndCatchesUpAfterwards() {
         let (video, frames) = shown(frame(64, 36, luma: { _, _ in 50 }))
-        let first = pixel(video.content, 0, 0)
+        let first = pixel(video.layers.content, 0, 0)
         video.isPaused = true
         frames.putNext(frame(64, 36, luma: { _, _ in 200 }))
         pump(0.3)
-        XCTAssertEqual(pixel(video.content, 0, 0), first)
+        XCTAssertEqual(pixel(video.layers.content, 0, 0), first)
         video.isPaused = false
         frames.putNext(frame(64, 36, luma: { _, _ in 200 }))
-        pump(until: { pixel(video.content, 0, 0) != first })
-        XCTAssertEqual(pixel(video.content, 0, 0)?[1], 199)
+        pump(until: { pixel(video.layers.content, 0, 0) != first })
+        XCTAssertEqual(pixel(video.layers.content, 0, 0)?[1], 199)
         video.video = nil
-        XCTAssertNil(video.content.contents)
+        XCTAssertNil(video.layers.content.contents)
         XCTAssertNil(video.videoMetrics)
-        XCTAssertTrue(video.backdrop.isHidden)
+        XCTAssertTrue(video.layers.backdrop.isHidden)
     }
 
     func testTheDocumentShowsTheVideoLayerItsCallerSizes() {
@@ -240,4 +239,3 @@ final class CallVideoLayerTests: XCTestCase {
         XCTAssertEqual(sizes.first, CGSize(width: 400, height: 300))
     }
 }
-#endif

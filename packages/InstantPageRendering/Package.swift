@@ -79,7 +79,8 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "ChatInputText", package: "InputView"),
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
-            ] + (portableOnly ? [] : nativeRendering)),
+            ] + (portableOnly ? [] : nativeRendering),
+            exclude: portableOnly ? [] : ["Portable"]),
         .testTarget(
             name: "InstantPageRenderingTests",
             dependencies: [

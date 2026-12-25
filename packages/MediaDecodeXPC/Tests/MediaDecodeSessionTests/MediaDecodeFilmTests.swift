@@ -1,0 +1,139 @@
+import Foundation
+import MediaDecodeValidation
+import XCTest
+@testable import MediaDecodeXPC
+
+final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
+    private static let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private static let tone = try! film("tone.mp4")
+    private static let tenBitHEVC = Data(base64Encoded: "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAACZ21kYXQAAAIfKAGvCmDNf9MGX5KiiwuWp/WY3P+EY7n2jdMT3f6SyJL3sSzMX9/oNwXhB4b2lQBBGaoWBrXnd1y5ynO2WMsur1wGLWo8I+kta1G4M8DqCfX/fZveOWUuGLCJMHWNgAXkRcTS6Q5nBOo1ikQm3LnQ/znY2/6UoV7CGUKjM3dlZ1x+W25Ez6h+ptZUCCLuASRpbOwXGgD3+YvDScdX1ix6ECdXxdlj1K/w4hN62N1daXtCCubdsVYInMVrXyGtzIT3Rxr4EZ3RAbwjzskWdvMfYcPzikBCMXxshck6gjSos5F2hZ8LtFKN1MdU92+FS4fiRfMmxo+zhqmjWuXmhMdwPWMbu+DAqP/li8+/BkUUtxuMz6lR5IOnRpm7n+mObnUDu4KRUTnVJ/xXvSNi9wWih8gw3rOHUqxxzsEgZTWzNKZx2qxSLtTbuiW6x/DaNoD2DygxZRUfWuR+35HAGqflh1w/SXFQOElzdWh4A5oN32DFE9vcLBaAG6D6VGMzLQUDUeEZ3TCKGQBuO528eoPYEhlHESfzqMV/Cz1JHA8gM2kcZyV8bGQCc+KNv95dqfRFjXjHeXYtEyK+0RsUM8YlrH1rQSucTF3amZRbEYXuqDt+lGCmvIHfcTlwrDPnvIQVAW9LXN4XdS8ZxwdH9TkckQu2xLW2WSk0eWe7ypbvv/Tc71QGHqzUoboTvG8A14gawR20alUfut5/KDnrvO1+AAAAHgIB0BFXhDIUQP6w4+2nP//vCdh9tySz9jbIMe/m2AAAABYAAeAkv4EMIYzyIPDIu11nU2HepcQUAAADlG1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAAEsAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAALjdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAAEsAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAMAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAABLAAACAAAAQAAAAACW21kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAKAAAAAwAVcQAAAAAAC1oZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAgZtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAHGc3RibAAAAQtzdHNkAAAAAAAAAAEAAAD7aHZjMQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAABAADAASAAAAEgAAAAAAAAAAQxMYXZjIGxpYngyNjUAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAAHdodmNDAQIgAAAAkAAAAAAAHvAA/P36+gAADwOgAAEAGUABDAH//wIgAAADAJAAAAMAAAMAHpmKAkChAAEAKkIBAQIgAAADAJAAAAMAAAMAHqAggxNlmYq5G2vAWgIAAAMAAgAAAwAUEKIAAQAGRAHBc9iJAAAACmZpZWwBAAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAD86AAA/OgAAABhzdHRzAAAAAAAAAAEAAAADAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAD3NkdHAAAAAAIBAYAAAAKGN0dHMAAAAAAAAAAwAAAAEAAAgAAAAAAQAADAAAAAABAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAwAAAAEAAAAgc3RzegAAAAAAAAAAAAAAAwAAAiMAAAAiAAAAGgAAABRzdGNvAAAAAAAAAAEAAAAsAAAAPXVkdGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAIaWxzdA==")!
+    private static let tenBitAV1 = Data(base64Encoded: "AAAAIGZ0eXBpc29tAAACAGlzb21hdjAxaXNvMm1wNDEAAAAIZnJlZQAAAb9tZGF0CgoAAAACr/ef/zgIMt8CFAAxwAAQggoFfAjeGNwhf6ZHQRowGS2uq6+kvV5ouGZ/PqcAx6Z7GbHt6Cd/udUBjN86rsnP8Vj99D9E0o18D482Ixyf9+bOlTqRbFZjHZ/KqCJypbaMmmSzpkyOPObrt7lpZ15CyPj0fgSobgOpiysRfSBYYzTMn/OPD/l8fiAfmY0bZGpkXOxhIGnNhrHMW7TaJ26cuKwwvq57fQasmnbw8s+NNjaPmJeryNMEXG2bHI5K++IdUehuIZWWe1yGtRqhxEbOG2P2d2NjoVq0NiwQgZna3nVXAz6lr4mLvEKnppNMn3xs/z8mW6Kyn/9xpin3T+oj4SsZdKCwCGb+5Mrv5JWn+ST3US1aButbewfy9+EkMsRwYeCZpuOfbfPA/g0bCLLKie4YKXlhE8yP+YbTRubzuWfEn0jUuVP1/LRBS0JGBzR2KoA3u3ZEUHe+xNsPwvcObjh40YceOQ4QMiQyAeBAAAADbMAQYYEUHOAEAN4cYeykFs6Cv4Bdf4sDixTdx5oyITIC4IIAAANtAAxygRRvuAQA3azQ9SH7EZ54EAnuJJA5cAAAAv5tb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAABLAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACTXRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAABLAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAQAAAADAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAASwAAAAAAAEAAAAAAcVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAAAMAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAFwbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABMHN0YmwAAACsc3RzZAAAAAAAAAABAAAAnGF2MDEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAQAAwAEgAAABIAAAAAAAAAAEPTGF2YyBsaWJhb20tYXYxAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAYYXYxQ4EATAAKCgAAAAKv95//OAgAAAAKZmllbAEAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAALboAAC26AAAAGHN0dHMAAAAAAAAAAQAAAAMAAAQAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAMAAAABAAAAIHN0c3oAAAAAAAAAAAAAAAMAAAFuAAAAJgAAACMAAAAUc3RjbwAAAAAAAAABAAAAMAAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3Q=")!
+
+    private static func fixture(_ name: String) throws -> Data { try Data(contentsOf: package.appendingPathComponent("../../tools/tests/video-playback/fixtures/" + name).standardized) }
+
+    private func fingerprint(_ planes: MediaPlaneBuffer) -> UInt64 {
+        let luma = planes.width * planes.height, chroma = planes.bytes[luma...]
+        func add(_ hash: UInt64, _ byte: UInt8) -> UInt64 { (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        var hash = planes.bytes[..<luma].reduce(0xcbf2_9ce4_8422_2325, add)
+        for part in 0 ... 1 { hash = stride(from: luma + part, to: luma + chroma.count, by: 2).reduce(hash) { add($0, planes.bytes[$1]) } }
+        return hash
+    }
+
+    private static func turned(_ film: Data, _ matrix: [Int32]) -> Data {
+        var data = film
+        let start = data.range(of: Data("tkhd".utf8))!.upperBound + 40, words = [matrix[0], matrix[1], 0, matrix[2], matrix[3], 0, 0, 0, 1 << 30].enumerated()
+        let bytes = words.map { $0.offset < 8 ? $0.element * 65536 : $0.element }.flatMap { value in [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } }
+        data.replaceSubrange(start ..< start + 36, with: bytes)
+        return data
+    }
+
+    func testEveryPictureIsTheOneTheStandardAsksFor() throws {
+        let client = client()
+        for (name, film, count, expected) in try [
+            ("H.264", Self.tone, 120, 0xf33f_04ef_dfc7_dcc5), ("H.264 with weights", Self.film("weighted.mp4"), 35, 0xc2f3_8989_fde7_6c57),
+            ("H.264 in quarters", Self.film("direct-quarter.mp4"), 13, 0xf8ef_fad3_fd99_b0dc), ("H.264 with raw blocks", Self.film("raw-blocks.mp4"), 3, 0xd841_b7ac_caf7_e68c),
+            ("HEVC", Self.fixture("hevc.mp4"), 30, 0x367a_8801_6aba_7a3e), ("AV1", Self.fixture("av1.mp4"), 30, 0x429c_e9b8_d6ad_0d69),
+            ("HEVC in 10 bits", Self.tenBitHEVC, 3, 0x6a98_728a_2e48_d0a6), ("AV1 in 10 bits", Self.tenBitAV1, 3, 0x46f9_f202_f222_e641)
+        ] as [(String, Data, Int, UInt64)] {
+            let stream = try open(film, ignoreEditList: true, in: client)
+            var hash: UInt64 = 0, times: [MediaTime] = []
+            while let frame = try picture(stream) {
+                let pixels = try XCTUnwrap(frame.pixels.native)
+                XCTAssertEqual([pixels.width, pixels.height], [Int(stream.info.width), Int(stream.info.height)])
+                XCTAssertEqual(pixels.format, .videoRange)
+                hash = ((hash << 1 | hash >> 63) ^ fingerprint(pixels)) &* 0x100_0000_01b3
+                times.append(frame.pts)
+            }
+            XCTAssertEqual(times.count, count, name)
+            XCTAssertEqual(times.map(\.seconds), times.map(\.seconds).sorted(), name)
+            XCTAssertEqual(hash, expected, name)
+            stream.close()
+        }
+    }
+
+    func testAFilmSaysHowItIsShownAndGoesOnAfterASeek() throws {
+        let stream = try open(Self.tone, in: client()), info = stream.info
+        XCTAssertEqual([info.width, info.height], [320, 180])
+        XCTAssertEqual(info.frameRate, 30)
+        XCTAssertEqual(info.sampleAspectRatio, 1)
+        XCTAssertEqual(info.duration.seconds, 4)
+        var whole: [(pts: MediaTime, bytes: [UInt8]?)] = []
+        while let frame = try picture(stream) { whole.append((frame.pts, frame.pixels.native?.bytes)) }
+        XCTAssertEqual(whole.map { ($0.pts.seconds * 30).rounded() }, (0 ..< 120).map(Double.init))
+        for index in [90, 7, 119, 0, 45] {
+            XCTAssertTrue(try value { stream.seek(toSeconds: Double(index) / 30 + 0.001, preferredTimescale: 15360, completion: $0) })
+            for expected in whole[index...].prefix(2) {
+                let frame = try picture(stream)
+                XCTAssertEqual(frame?.pts, expected.pts)
+                XCTAssertEqual(frame?.pixels.native?.bytes, expected.bytes)
+            }
+        }
+        XCTAssertTrue(try value { stream.seek(toSeconds: 60, preferredTimescale: 600, completion: $0) })
+        XCTAssertNil(try picture(stream))
+        stream.close()
+    }
+
+    func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {
+        let client = client()
+        func pixels(_ data: Data, _ width: Int, _ height: Int) throws -> (MediaDecodeFirstFrame, [UInt8]) {
+            let frame = try firstFrame(data, width, height, in: client)
+            return (frame, Array(try XCTUnwrap(frame.image.pixels).premultipliedRGBA))
+        }
+        let (upright, plain) = try pixels(Self.tone, 320, 320), (turned, quarter) = try pixels(Self.turned(Self.tone, [0, 1, -1, 0]), 320, 320)
+        XCTAssertEqual([upright.image.width, upright.image.height], [320, 180])
+        XCTAssertEqual(upright.sourceSize, CGSize(width: 320, height: 180))
+        XCTAssertEqual([turned.image.width, turned.image.height], [180, 320])
+        XCTAssertEqual(turned.sourceSize, CGSize(width: 180, height: 320))
+        var expected: [UInt8] = []
+        for y in 0 ..< 320 {
+            for x in 0 ..< 180 {
+                let start = ((179 - x) * 320 + y) * 4
+                expected += plain[start ..< start + 4]
+            }
+        }
+        XCTAssertTrue(quarter == expected)
+        XCTAssertGreaterThan(Set(plain).count, 100)
+        let small = try firstFrame(Self.tone, 80, 45, in: client), size = try XCTUnwrap(MediaDecodeFramePlan.fit(upright.sourceSize, within: CGSize(width: 80, height: 45))).size
+        XCTAssertEqual([small.image.width, small.image.height], [Int(size.width), Int(size.height)])
+        XCTAssertEqual(small.sourceSize, upright.sourceSize)
+    }
+
+    func testSoundOfEveryKindComesInOneFormat() throws {
+        let client = client()
+        for (name, length, loudness) in [("tone.mp4", 177_152, 2035.0), ("tone.mp3", 44_100, 1945.2), ("voice.ogg", 132_300, 2020.1), ("flac.mp4", 132_300, 98.3),
+                                         ("surround.opus", 35_280, 2686.0), ("opus.mp4", 132_896, 4901.0), ("mp3.mp4", 132_344, 4670.4), ("vorbis.ogg", 21_922, 2057.0)] as [(String, Int, Double)] {
+            let stream = try open(Self.film(name), audio: true, in: client)
+            XCTAssertEqual([stream.info.sampleRate, stream.info.channels], [44100, 2], name)
+            var count = 0, packets = 0, power = 0.0, end = 0.0
+            while case let .audio(frame)? = try value({ stream.read(completion: $0) }).get() {
+                XCTAssertEqual(frame.data.count, frame.sampleCount * 4, name)
+                if packets > 1 { XCTAssertEqual(frame.pts.seconds, end, accuracy: 0.001, name) }
+                packets += 1
+                end = frame.pts.seconds + Double(frame.sampleCount) / 44100
+                count += frame.sampleCount
+                let bytes = Array(frame.data)
+                for index in stride(from: 0, to: bytes.count, by: 2) { power += pow(Double(Int16(truncatingIfNeeded: Int(bytes[index]) | Int(bytes[index + 1]) << 8)), 2) }
+            }
+            XCTAssertLessThanOrEqual(abs(count - length), 64, "\(name): \(count)")
+            XCTAssertEqual((power / Double(count * 2)).squareRoot(), loudness, accuracy: loudness / 100, name)
+            stream.close()
+        }
+    }
+
+    func testDamagedAndForeignFilesAreRefusedAndTheNextOneOpens() throws {
+        let client = client()
+        for (index, data) in [Self.tone.prefix(40), Data(Self.tone.reversed()), Self.tone.prefix(3000)].enumerated() {
+            XCTAssertThrowsError(try open(data, in: client), "\(index)") { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+            XCTAssertThrowsError(try firstFrame(data, 32, 32, in: client), "\(index)") { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        }
+        XCTAssertThrowsError(try open(Self.film("tone.mp3"), in: client)) { XCTAssertEqual($0 as? MediaDecodeError, .missingTrack) }
+        XCTAssertThrowsError(try open(Self.tone, in: client) { _ in Data() }) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
+        XCTAssertNotNil(try picture(open(Self.tone, in: client)))
+    }
+
+    func testInputInSmallPartsGivesTheSamePictures() throws {
+        let client = client(), whole = try open(Self.tone, in: client), parts = try open(Self.tone, in: client) { $0.prefix(40_000) }
+        for _ in 0 ..< 5 { XCTAssertEqual(try picture(parts)?.pixels.native?.bytes, try picture(whole)?.pixels.native?.bytes) }
+        [whole, parts].forEach { $0.close() }
+    }
+}

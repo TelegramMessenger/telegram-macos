@@ -2,7 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import TelegramMedia
-import LoomAppKit; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 

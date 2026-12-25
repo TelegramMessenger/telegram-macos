@@ -39,11 +39,13 @@ let package = Package(
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-        .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "VoiceFixtures", dependencies: ["VoiceRecording"], path: "Tests/VoiceFixtures"),
+        .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceFixtures", "VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(
             name: "MediaRecorderTests",
             dependencies: [
-                "MediaRecorder", "VoiceRecording",
+                "MediaRecorder", "VoiceFixtures", "VoiceRecording",
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ] + opus,
@@ -54,7 +56,7 @@ let package = Package(
 if portableOnly && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
-package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
+package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceFixtures", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
 }
 
 #if os(Windows)

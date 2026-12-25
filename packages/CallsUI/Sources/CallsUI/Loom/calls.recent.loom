@@ -56,10 +56,10 @@ func messageListDate(ts, now, locale, zone) {
 func callWhen(ts, now, locale, zone) {
     let p = dateParts(ts, zone)
     let n = dateParts(floor(now), zone)
-    let y = dateParts(floor(now) - 86400, zone)
+    let diff = dayDiff(p, n)
     let time = clockTime(p, locale)
-    return p.year == n.year && p.dayOfYear == n.dayOfYear ? time
-        : p.year == y.year && p.dayOfYear == y.dayOfYear ? l10n("Time.YesterdayAt", time)
+    return diff == 0 ? time
+        : diff == -1 ? l10n("Time.YesterdayAt", time)
         : p.year == n.year ? l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), time)
         : l10n("Time.PreciseDate_m" + str(p.month), str(p.day), str(p.year), time)
 }

@@ -18,7 +18,7 @@ let portableOnly = true
 let onMac = TargetDependencyCondition.when(platforms: [.macOS])
 let offMac = TargetDependencyCondition.when(platforms: [.linux, .windows])
 
-var package = Package(
+let package = Package(
     name: "CallVideoLayer",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -35,7 +35,6 @@ var package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
-        .package(name: "TelegramCallsCore", path: "../TelegramCallsCore"),
         .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
         .package(name: "YuvConversion", path: "../../submodules/telegram-ios/submodules/YuvConversion"),
     ],
@@ -49,13 +48,12 @@ var package = Package(
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "LoomAppKit", package: "LoomAppKit", condition: onMac),
                            .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "CallParts", package: "CallsMediaIsolation", condition: offMac),
+                           .product(name: "CallParts", package: "CallsMediaIsolation"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: onMac),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: onMac),
-                           .product(name: "CallEngine", package: "TelegramCallsCore", condition: onMac),
                            .product(name: "YuvConversion", package: "YuvConversion", condition: onMac)],
             path: "Sources/",
-            exclude: ["Loom", "CallVideoCore"],
+            exclude: ["Loom", "CallVideoCore", portableOnly ? "Mac" : "Portable"],
             resources: [.copy("CallScreenShaders.metal")],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     ]
@@ -65,10 +63,11 @@ if portableOnly {
     let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
     if engine.isEmpty || !FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path) {
-        package = Package(name: "CallVideoLayer", products: [.library(name: "CallVideoCore", targets: ["CallVideoCore"])],
-                          dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: videoCoreTargets)
+        package.products.removeAll { $0.name != "CallVideoCore" }
+        package.dependencies.removeAll { $0.name != "PlatformServices" }
+        package.targets = videoCoreTargets
     } else {
-        let native = ["PlatformMac", "LoomAppKit", "MetalEngine", "TgVoipWebrtc", "TelegramCallsCore", "YuvConversion"]
+        let native = ["PlatformMac", "LoomAppKit", "MetalEngine", "TgVoipWebrtc", "YuvConversion"]
         let added: [Target.Dependency] = [.product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "SwiftSignalKit", package: "TelegramEngine")]
         package.dependencies.removeAll { native.contains($0.name ?? "") }
         package.dependencies.append(.package(name: "TelegramEngine", path: engine))

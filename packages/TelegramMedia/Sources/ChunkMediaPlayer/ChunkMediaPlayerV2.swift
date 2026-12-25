@@ -4,9 +4,6 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import PlatformServices
-#if canImport(AVFoundation)
-import TelegramMediaPlayer
-#endif
 import MediaPlayerCore
 import MediaDecodeXPC
 

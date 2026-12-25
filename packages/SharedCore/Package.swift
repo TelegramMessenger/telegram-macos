@@ -64,7 +64,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
-        .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")]),
+        .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")], exclude: ["Portable"]),
         .target(
             name: "SharedCoreExports",
             path: "Sources/SharedCoreExports",
@@ -99,7 +99,7 @@ let package = Package(
                 .product(name: "NumberPluralization", package: "NumberPluralization"),
                 .product(name: "ObjcUtils", package: "FoundationUtils", condition: mac),
                 .product(name: "OpenSSLEncryption", package: "OpenSSLEncryption", condition: mac),
-                .product(name: "PasscodeCore", package: "PasscodeCore", condition: mac),
+                .product(name: "PasscodeCore", package: "PasscodeCore"),
                 .product(name: "Postbox", package: "Postbox"),
                 .product(name: "RangeSet", package: "RangeSet"),
                 .product(name: "Reachability", package: "Reachability"),
@@ -142,7 +142,7 @@ let package = Package(
 
 let engineModules = [
     "Crc32", "CryptoUtils", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "LeanRuntime", "LeanSyncCoreC",
-    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "Postbox", "RangeSet", "Reachability",
+    "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NetworkPrimitives", "PasscodeCore", "Postbox", "RangeSet", "Reachability",
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [

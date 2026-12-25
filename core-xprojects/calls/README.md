@@ -2,7 +2,7 @@
 
 `calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. From them it links `libcall_engine.so`, the one library the app needs. At the end it runs three programs: [probe.cpp](probe.cpp) is linked with every object of the two libraries and creates and destroys an instance of each call version, [engine_probe.cpp](engine_probe.cpp) connects two calls through `libcall_engine.so` and quits at 300 moments of a call, and [group_probe.cpp](group_probe.cpp) runs the group call tests of the Mac: members of group and conference calls talk through a small media server in the same process.
 
-`calls_windows.py` does the same on Windows x64 and makes `call_engine.dll` with its import library, see [Windows](#windows).
+`calls_windows.py` does the same on Windows x64 and ARM64 and makes `call_engine.dll` with its import library, see [Windows](#windows).
 
 ## Build
 
@@ -72,7 +72,8 @@ You need:
 - Visual Studio 2022 or its Build Tools with the C++ tools and a Windows SDK. The script finds them by itself, no developer prompt is needed.
 - Swift for Windows. Its clang compiles everything except tde2e, and its SDK has the zlib that is linked in.
 - Git for Windows. Its `perl` and `sh` run the configure scripts.
-- CMake, Ninja, Meson, NASM and GNU Make on the `PATH`.
+- CMake, Ninja, Meson and GNU Make on the `PATH`. NASM is only needed for x64.
+- For ARM64, use native Windows, Python and Swift for ARM64, and the ARM64 C++ tools from Visual Studio. The build runs the native test programs, not an x64 executable under emulation.
 
 After the same submodule commands:
 
@@ -80,6 +81,20 @@ After the same submodule commands:
 python -B core-xprojects/calls/calls_windows.py <folder>
 $env:PATH = "<folder>\x64\lib;$env:PATH"
 ```
+
+For ARM64, install GNU Make in MSYS2. On `PATH`, put Git for Windows' `cmd` before MSYS2's `usr/bin`, followed by Git's `usr/bin` and `bin`. Check with `where.exe` that `git` and `perl` resolve to Git for Windows, but both `sh` and `make` resolve to the same MSYS2 installation. This is needed by libvpx's recursive Make build.
+
+For Windows ARM64 instead, use:
+
+```powershell
+python -B core-xprojects/calls/calls_windows.py <folder> --arch arm64
+```
+
+The output is `<folder>/arm64/lib`; the original command still builds x64.
+
+If the latest Visual Studio toolset needs a newer clang than Swift provides, use a compatible installed ARM64 toolset. For example, Swift 6.4.4 uses clang 21, while Visual Studio 2026's MSVC 14.52 headers require clang 22. Install the Visual Studio 2022 v143 ARM64 C++ tools (14.44) and select them with `--arch arm64 --msvc-version 14.44`. This passes the requested toolset version to Visual Studio, not a compiler-version-check override. The script stops if that ARM64 toolset is unavailable or a different compiler was selected. The x64 command is unchanged.
+
+On a standard Windows 11 ARM64 runner with Swift 6.4.4 and MSVC 14.44.35207, `--arch arm64 --msvc-version 14.44.35207 --jobs 3` built all eight libraries, both DLLs and ran the three native probes in 16 minutes 12 seconds.
 
 Keep `<folder>` short, such as `C:\calls`: the paths of some sources are long.
 
@@ -93,10 +108,23 @@ What differs from Linux:
 - OpenSSL is built with `nmake`, which has no parallel jobs. The script starts several for separate objects.
 - The perl of Git has no `Locale::Maketext::Simple`, `ExtUtils::MakeMaker` and `Pod::Usage`. `windows/perl` has the few functions of them that OpenSSL's configure script calls. `windows/pkg-config` answers FFmpeg's question about Opus, and `windows/zlib.h` declares the functions of the zlib in the Swift SDK, which comes without a header.
 - Sound goes through WASAPI, cameras through DirectShow and screens through DXGI and GDI. WebRTC's capture through Windows.Graphics.Capture is left out: it needs a newer SDK than 10.0.22621.
-- arm64 isn't built yet.
+- ARM64 uses the native ARM64 Visual Studio environment, Swift SDK zlib, ARM64 OpenSSL/libvpx/FFmpeg targets and Opus NEON without its ARM32 runtime detection. Only an explicit ARM64 build checks that the C and C++ compilers both target native ARM64 before selecting the NEON sources. The script checks the PE architecture of both DLLs and each probe before running the native probes.
 - Two builds work the same but don't give the same bytes.
 
 With 11 jobs on a laptop that was also doing other work, OpenSSL, the codecs, mozjpeg and tde2e took 13 minutes and everything 28.
+
+## Only FFmpeg
+
+`packages/MediaDecodeXPC` decodes films and sounds with FFmpeg in a confined process, on the Mac and on Linux. `packages/CallsMediaIsolation` reads broadcast parts with it. `--ffmpeg` builds only FFmpeg and the codecs it uses, in about a minute, and needs only `submodules/telegram-ios`:
+
+```sh
+python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg
+swift test --manifest-cache none --package-path packages/MediaDecodeXPC
+```
+
+The two packages look for it in `core-xprojects/ffmpeg/build/<arch>`. Without it they have only the side of the app. SwiftPM keeps what it found, so pass `--manifest-cache none` once after building or removing it.
+
+The version, decoders, demuxers, parsers and muxers come from `core-xprojects/ffmpeg/ffmpeg/build.sh`, the build for the Mac: a format that is added there is also added here. What Apple's libraries do there, FFmpeg does itself here: ALAC, MS GSM and the AAC encoder. The H.264 encoder is OpenH264, and libvpx also reads VP9 with 10 and 12 bits. Never enable x264 or x265: their licence is not compatible with FFmpeg's LGPL build.
 
 ## Only Opus
 
@@ -127,10 +155,10 @@ With 32 jobs for each architecture, both at the same time, on an AMD Threadrippe
 | tgcalls | pinned commit | `submodules/tgcalls` | The files of the package for macOS, with `platform/tdesktop` for `platform/darwin` |
 | OpenSSL | 3.5.10 | `core-xprojects/openssl` | Libraries only, without modules, and it never reads a configuration file |
 | Opus | 1.6.1 | `submodules/telegram-ios` | DRED, with weights that the program hands over |
-| libvpx | 1.17.0 | `core-xprojects/libvpx` | VP8 and VP9 |
+| libvpx | 1.17.0 | `core-xprojects/libvpx` | VP8 and VP9, on Linux also with 10 and 12 bits |
 | OpenH264 | 2.7.0 | `core-xprojects/OpenH264` | The encoder and decoder for H.264 |
 | dav1d | 1.5.5 | `core-xprojects/dav1d` | The decoder for AV1 |
-| FFmpeg | 8.1.4 | `submodules/telegram-ios` | The decoders for H.264 and Opus (through libopus), and the readers for MP4 and Ogg, for group call broadcasts |
+| FFmpeg | 8.1.4 | `submodules/telegram-ios` | On Linux the formats of the build for macOS, see [Only FFmpeg](#only-ffmpeg). On Windows only the decoders for H.264 and Opus and the readers for MP4 and Ogg, for group call broadcasts |
 | mozjpeg | 4.1.5 | `submodules/telegram-ios` | For cameras that send JPEG |
 | tde2e | pinned commit | `submodules/telegram-ios` | The encryption of conference calls, from TDLib |
 | RNNoise | pinned commit | `submodules/telegram-ios` | Its functions get the prefix `rnnoise_`, because Opus has the same names |

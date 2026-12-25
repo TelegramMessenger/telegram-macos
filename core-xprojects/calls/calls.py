@@ -25,6 +25,8 @@ PINS = {
     "opus": PROJECTS / "libopus/libopus/build.sh",
     "ffmpeg": PROJECTS / "ffmpeg/ffmpeg/build.sh",
 }
+FFMPEG = ("opus", "vpx", "openh264", "dav1d", "ffmpeg")
+PORTABLE_CODECS = {"alac_at": "alac", "gsm_ms_at": "gsm_ms", "aac_at": "aac"}
 DOWNLOADS = {"openssl": PROJECTS / "openssl", "opus": IOS / "third-party/opus"}
 TREES = {
     "vpx": PROJECTS / "libvpx/source",
@@ -42,10 +44,9 @@ RECIPES = {
     "opus": [
         "./configure --host={target} --disable-shared --enable-static --with-pic --disable-extra-programs --disable-doc --disable-asm --enable-intrinsics --enable-dred 'CFLAGS=-Os -DNDEBUG -DUSE_WEIGHTS_FILE'",
         "make -j{jobs}",
-        "sed -i s/libopus.la/libopus.a/ opus-uninstalled.pc",
     ],
     "vpx": [
-        "./configure --target={vendor}-linux-gcc --enable-pic --disable-examples --disable-unit-tests --disable-tools --disable-docs --enable-vp8 --enable-vp9 --size-limit=8192x8192",
+        "./configure --target={vendor}-linux-gcc --enable-pic --disable-examples --disable-unit-tests --disable-tools --disable-docs --enable-vp8 --enable-vp9 --enable-vp9-highbitdepth --size-limit=8192x8192",
         "make -j{jobs}",
     ],
     "openh264": ["make -j{jobs} OS=linux ARCH={vendor} 'CC={c}' 'CXX={cxx}' AR=llvm-ar-18 libopenh264.a"],
@@ -58,8 +59,9 @@ RECIPES = {
         "ninja -C build -j{jobs} jpeg-static",
     ],
     "ffmpeg": [
-        "env PKG_CONFIG_LIBDIR={output}/build/opus ./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
-        " --enable-pic --disable-all --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-avcodec --enable-avformat --enable-libopus --enable-decoder=h264,libopus --enable-demuxer=mov,ogg --enable-parser=h264 --enable-bsf=h264_mp4toannexb",
+        "cp {pkgconfig} codecs-pkg-config",
+        "./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
+        " --pkg-config=./codecs-pkg-config --enable-pic --enable-pthreads --enable-safe-bitstream-reader {formats}",
         "make -j{jobs}",
     ],
     "tde2e": [
@@ -91,7 +93,7 @@ ARCHIVES = {
     "openh264": ("libopenh264.a",),
     "dav1d": ("build/src/libdav1d.a",),
     "jpeg": ("build/libjpeg.a",),
-    "ffmpeg": ("libavformat/libavformat.a", "libavcodec/libavcodec.a", "libavutil/libavutil.a"),
+    "ffmpeg": ("libavformat/libavformat.a", "libavcodec/libavcodec.a", "libswresample/libswresample.a", "libavutil/libavutil.a"),
     "tde2e": ("build/tde2e/libtde2e.a", "build/tdutils/libtdutils.a"),
 }
 HEADERS = {
@@ -104,7 +106,7 @@ HEADERS = {
     "td/e2e": "tde2e/tde2e/td/e2e",
     "jconfig.h": "jpeg/build/jconfig.h",
     **{name: f"jpeg/{name}" for name in ("jerror.h", "jmorecfg.h", "jpeglib.h")},
-    **{name: f"ffmpeg/{name}" for name in ("libavcodec", "libavformat", "libavutil")},
+    **{name: f"ffmpeg/{name}" for name in ("libavcodec", "libavformat", "libavutil", "libswresample")},
 }
 STUB = re.compile(r"^(\w[\w ]*?[ *]+)(pw_\w+)\((.*)\);$", re.M)
 
@@ -116,6 +118,14 @@ def run(*command, cwd=None, **options):
 def pinned(name):
     values = dict(re.findall(r'^\s*(\w+)="([\w.]+)"$', PINS[name].read_text(), re.M))
     return next(value for key, value in values.items() if key.endswith("_VERSION")), values.get("SOURCE_ARCHIVE_SHA256")
+
+
+def ffmpeg_formats():
+    flags = shlex.split(re.search(r'^CONFIGURE_FLAGS="([^"]*)"', PINS["ffmpeg"].read_text(), re.M)[1])
+    shared = [flag for flag in flags if re.match(r"--enable-(av\w+|swresample|lib\w+|bsf=|decoder=|demuxer=|encoder=|muxer=|parser=|protocol=)", flag)]
+    names = re.compile("|".join(PORTABLE_CODECS))
+    chosen = [names.sub(lambda name: PORTABLE_CODECS[name[0]], flag) for flag in shared]
+    return " ".join(["--disable-all", "--disable-everything", "--disable-autodetect", "--disable-doc", "--disable-debug", *chosen, "--enable-libopenh264", "--enable-encoder=libopenh264", "--enable-zlib"])
 
 
 def unpack(archive, checksum, target):
@@ -146,7 +156,7 @@ def native(arch):
 def values(arch, jobs, output):
     machine = MACHINES[arch]
     target = f"{machine}-linux-gnu"
-    known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "output": output, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}"}
+    known = {"machine": machine, "target": target, "vendor": "arm64" if arch == "arm64" else machine, "jobs": jobs, "output": output, "c": f"clang-18 --target={target}", "cxx": f"clang++-18 --target={target}", "pkgconfig": HERE / "pkg-config", "formats": ffmpeg_formats()}
     tools = {name: shutil.which(f"llvm-{name}-18") for name in ("ar", "ranlib", "objcopy")}
     emulator = "" if native(arch) else shutil.which(f"qemu-{machine}-static")
     return known | {"toolchain": TOOLCHAIN.format(**known, **tools, emulator=emulator)}
@@ -161,21 +171,24 @@ def clean_environment(output, known):
     return kept | {
         "LC_ALL": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "315532800", "GIT_CEILING_DIRECTORIES": str(output),
         "CC": known["c"], "CXX": known["cxx"], "LDFLAGS": "-fuse-ld=lld-18", "AR": "llvm-ar-18", "NM": "llvm-nm-18", "RANLIB": "llvm-ranlib-18",
+        "CALLS_OUTPUT": str(output), "CALLS_CXX_LIBRARIES": "-lstdc++",
         "PKG_CONFIG_LIBDIR": f"/usr/lib/{known['target']}/pkgconfig:/usr/share/pkgconfig",
     }
 
 
-def check(arch):
+def check(arch, names=tuple(RECIPES)):
     missing = {package for tool, package in TOOLS.items() if shutil.which(tool) is None}
     if not native(arch) and shutil.which(f"qemu-{MACHINES[arch]}-static") is None:
         missing.add("qemu-user-static")
     if missing:
         sys.exit(f"install {' '.join(sorted(missing))}")
+    if not DOWNLOADS["opus"].is_dir():
+        sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
+    if "tde2e" not in names:
+        return
     status = run("git", "submodule", "status", "--", *SUBMODULES, cwd=REPO, capture_output=True, text=True).stdout
     if any(not line.startswith(" ") for line in status.splitlines()):
         sys.exit(f"check out the pinned commits: git submodule update --init -- {' '.join(SUBMODULES)}")
-    if not DOWNLOADS["opus"].is_dir():
-        sys.exit(f"check out {IOS.relative_to(REPO).as_posix()} as core-xprojects/calls/README.md says")
     if not (TREES["tde2e"] / "CMakeLists.txt").is_file():
         sys.exit("check out submodules/telegram-ios/third-party/td/td: git -C submodules/telegram-ios submodule update --init -- third-party/td/td")
 
@@ -216,6 +229,8 @@ def build(name, output, known, environment):
 
 def link_headers(output):
     for name, target in HEADERS.items():
+        if not (output / "build" / target).exists():
+            continue
         path = output / "include" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.symlink_to(os.path.relpath(output / "build" / target, path.parent))
@@ -233,10 +248,12 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--arch", choices=MACHINES, default=next(filter(native, MACHINES), "x64"))
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--ffmpeg", action="store_true", help="build only FFmpeg and the codecs it uses, for packages/MediaDecodeXPC")
     options = parser.parse_args()
     if sys.platform != "linux":
         sys.exit("run this on Linux")
-    check(options.arch)
+    names = FFMPEG if options.ffmpeg else tuple(RECIPES)
+    check(options.arch, names)
     output = options.output.resolve() / options.arch
     known = values(options.arch, options.jobs, output)
     if output.exists():
@@ -246,12 +263,13 @@ def main():
     (output / "build/machine.ini").write_text(MACHINE_FILE.format(**known))
     environment = clean_environment(output, known)
     started = time.monotonic()
-    for name in RECIPES:
+    for name in names:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
-    prepare(output / "sources", environment)
     link_headers(output)
-    build_calls(output, known, environment)
+    if not options.ffmpeg:
+        prepare(output / "sources", environment)
+        build_calls(output, known, environment)
     sums = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted((output / "lib").iterdir()))
     (output / "SHA256SUMS").write_text(sums)
     print(f"{sums}{options.arch} is ready after {time.monotonic() - started:.0f} s")

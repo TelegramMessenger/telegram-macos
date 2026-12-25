@@ -3,6 +3,7 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+@testable import SecurityKeyFixtures
 import XCTest
 
 final class DamagedSecurityKeyTests: XCTestCase {

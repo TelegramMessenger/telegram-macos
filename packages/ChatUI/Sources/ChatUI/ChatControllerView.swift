@@ -101,7 +101,7 @@ public final class ChatControllerView: ChatInputDelegate {
         didSet {
             guard chatTheme != oldValue else { return }
             if appliedChatTheme != chatTheme ?? theme {
-                updateLocalizationAndTheme(theme: chatTheme ?? theme)
+                applyChatTheme()
             } else {
                 bubblesView.updatePresentation(chatInteraction.presentation, force: true)
             }
@@ -157,8 +157,8 @@ public final class ChatControllerView: ChatInputDelegate {
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
         header.glassStack = bubblesView
-        bubblesView.updateHeaderLayout = { [weak self] transition in
-            self?.updateLayout(transition: transition)
+        bubblesView.updateHeaderLayout = { [weak self] animated in
+            self?.updateLayout(transition: animated ? .animated(duration: ChatHeaderPanelsHooks.shared.fieldMotionDuration, curve: .easeOut) : .immediate)
         }
         inputView.delegate = self
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
@@ -229,7 +229,7 @@ public final class ChatControllerView: ChatInputDelegate {
             screen = planScreen("place", transition) ?? screen
         }
         updateHeaderInsets(screen)
-        mountHeader(screen, transition: transition)
+        mountHeader(screen, animated: transition.isAnimated)
         loomHistoryList.holdContent(transition) { screenHost.flush() }
         mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
@@ -240,15 +240,10 @@ public final class ChatControllerView: ChatInputDelegate {
         return inputView.responder
     }
 
-    public func updateLocalizationAndTheme(theme: PresentationTheme) {
-        for child in view.subviews where !screenHost.slots.contains(ObjectIdentifier(child)) {
-            (child as? AppearanceViewProtocol)?.updateLocalizationAndTheme(theme: theme)
-        }
-        inputView.applyAppearance(theme as! TelegramPresentationTheme)
-
-        let chatTheme = self.chatTheme ?? theme as! TelegramPresentationTheme
+    func applyChatTheme() {
+        let chatTheme = self.chatTheme ?? theme
         appliedChatTheme = chatTheme
-
+        inputView.applyAppearance(chatTheme)
         header.updateLocalizationAndTheme(theme: chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }
         loomHistoryList.list.updateTheme(chatTheme)

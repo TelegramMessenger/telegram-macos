@@ -1,4 +1,3 @@
-#if !canImport(Darwin)
 import XCTest
 @testable import CallVideoCore
 
@@ -9,6 +8,8 @@ final class CallVideoPictureMakerTests: XCTestCase {
         let first: UInt8
     }
 
+    private var kept: Set<CallVideoPictureSize> = []
+
     private func source(_ width: Int, _ height: Int, value: UInt8 = 100, turns: Int = 0, mirrored: Bool = false, cut: Int = 0) throws -> CallVideoSource {
         let layout = try XCTUnwrap(CallVideoFrame.I420Layout(width: width, height: height))
         let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: layout.luma, uv: layout.chroma), turns: turns, deviceTurns: nil, horizontal: mirrored, vertical: false))
@@ -17,11 +18,11 @@ final class CallVideoPictureMakerTests: XCTestCase {
                                                            v: [UInt8](repeating: 128, count: chroma), strideV: layout.chroma.width))
     }
 
-    private func maker(_ conversions: @escaping () -> Void = {}) -> CallVideoPictureMaker<Picture> {
-        CallVideoPictureMaker { bitmap in
+    private func maker(_ conversions: @escaping () -> Void = {}) -> CallVideoPictureMaker<CallVideoSource, CallVideoSource, Picture> {
+        CallVideoPictureMaker(source: { $0.isComplete ? $0 : nil }, frame: { $0.frame }, picture: { source, size in
             conversions()
-            return Picture(width: bitmap.width, height: bitmap.height, first: bitmap.bytes[0])
-        }
+            return source.upright(size).map { Picture(width: $0.width, height: $0.height, first: $0.bytes[0]) }
+        }, keep: { self.kept = $0 })
     }
 
     func testPicturesAreAsLargeAsTheWatchersNeedAndNeverLarger() throws {
@@ -34,6 +35,7 @@ final class CallVideoPictureMakerTests: XCTestCase {
         var conversions = 0
         let shown = try XCTUnwrap(self.maker { conversions += 1 }.make(source(640, 360), for: [1: CGSize(width: 320, height: 180), 2: CGSize(width: 320, height: 100), 3: CGSize(width: 64, height: 36)]))
         XCTAssertEqual(conversions, 2)
+        XCTAssertEqual(kept, [.init(width: 320, height: 180), .init(width: 64, height: 36)])
         XCTAssertEqual(shown.pictures.count, 3)
         XCTAssertEqual(shown.pictures[1], shown.pictures[2])
     }
@@ -75,4 +77,3 @@ final class CallVideoPictureMakerTests: XCTestCase {
         XCTAssertNil(self.maker().make(try source(64, 48, cut: 1), for: [1: CGSize(width: 64, height: 48)]))
     }
 }
-#endif

@@ -1,7 +1,7 @@
 test "private and group call controls open, mute and leave" {
     handle("resize", args: [380, 47])
     handle("call", args: [["chatTitle": "Alex", "phase": "requesting", "reached": true, "muted": false], false, 0])
-    set(clockText: "Ringing")
+    set(callStatus: ["kind": "speaker", "name": "Ringing"])
     expect(element("title").text == "Alex" && element("status").text == "Ringing")
     tap("call")
     tap("mute")
@@ -27,13 +27,13 @@ test "duration and active speaker updates keep mute and leave geometry stable" {
     handle("call", args: [["chatTitle": "Design", "phase": "requesting", "reached": true, "muted": true], false, 0])
     expect(element("mute").frame.x == 22)
     expect(element("leave").frame.x == 329)
-    set(clockText: "01:25")
+    set(callStatus: ["kind": "speaker", "name": "01:25"])
     expect(element("status").text == "01:25")
-    set(clockText: "Ali\nRosa")
+    set(callStatus: ["kind": "speaker", "name": "Ali\nRosa"])
     expect(element("status").frame.width > 20 && element("status").frame.width < 40)
-    set(clockText: "AliRosa")
+    set(callStatus: ["kind": "speaker", "name": "AliRosa"])
     expect(element("status").frame.width > 40)
-    set(clockText: "Taylor")
+    set(callStatus: ["kind": "speaker", "name": "Taylor"])
     expect(element("status").text == "Taylor")
     expect(element("mute").frame.x == 22)
     expect(element("leave").frame.x == 329)
@@ -41,27 +41,27 @@ test "duration and active speaker updates keep mute and leave geometry stable" {
 
 test "elapsed call presentation shows hours from the first full hour and skips unchanged text" {
     handle("call", args: [["phase": "active", "start": 1000], false, 4599.8])
-    expect(state("clockText") == "59:59")
+    expect(clockText() == "59:59")
     handle("callVisibility", args: [true])
     handle("callTick", args: [4599.9])
-    expect(clockText == "59:59")
+    expect(clockText() == "59:59")
     handle("callTick", args: [4600])
-    expect(clockText == "01:00:00")
+    expect(clockText() == "01:00:00")
     handle("callTick", args: [4601])
-    expect(clockText == "01:00:01")
+    expect(clockText() == "01:00:01")
     handle("callVisibility", args: [false])
     handle("callTick", args: [4602])
-    expect(state("clockText") == "01:00:01")
+    expect(clockText() == "01:00:01")
 }
 
 test "scheduled calls localize long waits and preserve the signed countdown" {
     handle("call", args: [["group": true, "connected": false, "schedule": 100000], false, 1000])
-    expect(state("clockText") == "Starts in 1 days")
+    expect(clockText() == "Starts in 1 days")
     handle("callVisibility", args: [true])
     handle("callTick", args: [96399.9])
-    expect(clockText == "Starts in 01:00:01")
+    expect(clockText() == "Starts in 01:00:01")
     handle("callTick", args: [100001.2])
-    expect(clockText == "Starts in -00:01")
+    expect(clockText() == "Starts in -00:01")
 }
 
 test "call waves keep their independent overflow frame behind the header controls" {
@@ -137,7 +137,7 @@ test "a group call shows its schedule, the first speaker or the number of people
 test "a group call is titled by itself, then its chat, then the generic name" {
     expect(callTitle(["group": true, "callTitle": "Standup", "chatTitle": "Design"]) == "Standup")
     expect(callTitle(["group": true, "callTitle": "", "chatTitle": "Design"]) == "Design")
-    expect(callTitle(["group": true, "callTitle": nil, "chatTitle": nil]) == "Group Call")
+    expect(callTitle(["group": true, "callTitle": nil, "chatTitle": nil]) == nil)
     expect(callTitle(["chatTitle": nil]) == "")
 }
 
@@ -192,4 +192,13 @@ test "the call state names the tone a skin colours the bar with" {
     expect(waveTone(["group": true, "isConnected": true, "canUnmute": false]) == "forceMuted")
     expect(waveTone(["group": true, "isConnected": true, "canUnmute": true, "muted": true]) == "muted")
     expect(waveTone(["group": true, "isConnected": true, "canUnmute": true, "muted": false]) == "live")
+}
+
+test "a group call without a title and its status are worded when the bar is drawn" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["group": true, "connected": false], false, 0])
+    expect(bar.title == nil && callStatus == ["kind": "phase", "phase": "groupConnecting"])
+    expect(element("title").text == "Group Call" && element("status").text == "Connecting...")
+    handle("call", args: [["group": true, "chatTitle": "Design", "connected": true, "top": [], "count": 4, "isStream": false], false, 0])
+    expect(element("title").text == "Design" && element("status").text == "4 participants")
 }

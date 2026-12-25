@@ -149,3 +149,12 @@ test "The sent card samples the legacy bounce and returns to its normal scale" {
     expect(walletCardMotion(["kind": "", "serial": 0, "landing": 0, "power": 0]).scale == nil)
     expect(count(walletLandingBump(1)) == 121 && last(walletLandingBump(1)) == 1)
 }
+
+test "cancelling successive flights restarts the fade without a transfer card" {
+    set(card: nil)
+    expect(!element("flight").exists)
+    handle("dismissFlight")
+    expect(element("flight").exists && !element("wallet-card").exists)
+    handle("dismissFlight")
+    expect(dismissal == 2 && element("flight").exists)
+}

@@ -7,7 +7,7 @@ import PlatformServices
 public final class WindowInput: DesktopInputHost {
     private static var monitor: LoomEventMonitor?
 
-    public static func install() {
+    public static func start() -> PlatformInput {
         let host = WindowInput(), input = DesktopInput(host: host)
         monitor = LoomView.input.monitor([
             .primaryDown, .primaryDragged, .primaryUp, .secondaryDown, .secondaryDragged, .secondaryUp, .otherDown, .otherDragged, .otherUp,
@@ -16,7 +16,7 @@ public final class WindowInput: DesktopInputHost {
             host.followButtons(event.eventKind)
             return Self.event(event).map { input.dispatchLocal($0, isHardware: true) == nil } == true
         }
-        Platform.install(Platform.headless(input: input))
+        return input
     }
 
     func followButtons(_ kind: LoomEventKind) {

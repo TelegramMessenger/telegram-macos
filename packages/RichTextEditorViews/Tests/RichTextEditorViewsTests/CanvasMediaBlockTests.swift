@@ -1,12 +1,24 @@
 import Colors
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+#endif
+import LoomCore
+import PlatformServices
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasMediaBlockTests: AppKitTestCase {
-    private func seeded() -> (DocumentCanvasSession, NSWindow) {
+    #if os(macOS)
+    private typealias HostedWindow = NSWindow
+    #else
+    private typealias HostedWindow = TestWindow
+    #endif
+
+    private func seeded() -> (DocumentCanvasSession, HostedWindow) {
         let v = DocumentCanvasSession()
         v.setBlocks([para("p", "hello")], width: 400)
         let win = hostInWindow(v)
@@ -44,8 +56,12 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         captioned.nodeStart = 5
         XCTAssertTrue((captioned.textLength, captioned.nodeSize, captioned.textStart) == (3, 8, 7))
         let capAttrs = captioned.caption.attributedString.attributes(at: 0, effectiveRange: nil)
+        #if os(macOS)
         XCTAssertEqual((capAttrs[.paragraphStyle] as? NSParagraphStyle)?.alignment, .left)
-        XCTAssertEqual((capAttrs[.font] as? NSFont)?.pointSize ?? 0, 12, accuracy: 0.5)
+        #else
+        XCTAssertNotNil(capAttrs[.paragraphStyle])
+        #endif
+        XCTAssertEqual(LoomFont.stored(capAttrs[.font])?.pointSize ?? 0, 12, accuracy: 0.5)
         XCTAssertEqual(PlatformColor.attribute(capAttrs[.foregroundColor]), EditorAppearance.default.secondaryForeground)
 
         let emptyBox = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
@@ -179,6 +195,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
             }
         }
 
+        #if os(macOS)
         let (host, _) = seeded()
         host.frame = NSMakeRect(0, 0, 200, 200)
         let child = NSView(frame: NSMakeRect(10, 10, 50, 50))
@@ -197,8 +214,10 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         XCTAssertEqual(mediaBoxes(vh).first?.hostHeight, 80)
         vh.setBlocks([para("q", "bye")], width: 400); vh.layoutSubtreeIfNeeded()
         XCTAssertTrue(vh.mediaBlockViews.isEmpty && vh.mediaBlockHost.subviews.isEmpty)
+        #endif
     }
 
+    #if os(macOS)
     func test_mediaControlsAreaFramesHeightCapsSubpixelReuseAndLifecycle() throws {
         let vc = modelCanvas([.mediaGroup(MediaGroupBlock(id: BlockID("c"), kind: .collage, mediaIDs: ["a", "b"]))])
         let cg = vc.boxes[0] as! MediaControlsProviding
@@ -239,4 +258,5 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         vf.mediaControlsProvider = hostedControls { _ in NSView() }; vf.layoutSubtreeIfNeeded()
         XCTAssertNil(vf.mediaControlsViews["f"])
     }
+    #endif
 }

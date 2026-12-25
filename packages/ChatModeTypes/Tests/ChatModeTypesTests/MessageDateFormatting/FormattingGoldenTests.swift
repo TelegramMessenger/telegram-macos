@@ -65,14 +65,6 @@ final class FormattingGoldenTests: XCTestCase {
         return lines
     }
 
-    private func withTimeZone<T>(_ identifier: String, _ body: () -> T) -> T {
-        let previous = NSTimeZone.default
-        setenv("TZ", identifier, 1)
-        (NSTimeZone.default, _) = (TimeZone(identifier: identifier)!, tzset())
-        defer { (NSTimeZone.default, _, _) = (previous, unsetenv("TZ"), tzset()) }
-        return body()
-    }
-
     private func recorded() throws -> [String] {
         try String(contentsOf: FormattingGoldenTests.fixture, encoding: .utf8).split(whereSeparator: \.isNewline).map(String.init)
     }
@@ -95,6 +87,14 @@ final class FormattingGoldenTests: XCTestCase {
     }
 
     #if os(macOS)
+    private func withTimeZone<T>(_ identifier: String, _ body: () -> T) -> T {
+        let previous = NSTimeZone.default
+        setenv("TZ", identifier, 1)
+        (NSTimeZone.default, _) = (TimeZone(identifier: identifier)!, tzset())
+        defer { (NSTimeZone.default, _, _) = (previous, unsetenv("TZ"), tzset()) }
+        return body()
+    }
+
     func testFormattingMatchesTheRecordedOutput() throws {
         let lines = ["UTC", "Asia/Dubai", "America/Los_Angeles"].flatMap { zone in
             withTimeZone(zone) { render().map { "\(zone) \($0)" } }
