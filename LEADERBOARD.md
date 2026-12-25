@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 16438 | Legend | 213 | 126 | 3992 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13544 | Legend | 762 | 120 | 1818 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 13559 | Legend | 763 | 120 | 1818 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 5 | [@lincoln-study](https://github.com/lincoln-study) | 7021 | Legend | 120 | 70 | 830 |
@@ -51,22 +51,22 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@Jevga22](https://github.com/Jevga22) | 2804 | Legend | 66 | 25 | 57 |
 | 13 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 14 | [@adirov](https://github.com/adirov) | 2645 | Legend | 40 | 23 | 328 |
-| 15 | [@scarexx](https://github.com/scarexx) | 2572 | Legend | 86 | 25 | 154 |
+| 15 | [@scarexx](https://github.com/scarexx) | 2582 | Legend | 87 | 25 | 154 |
 | 16 | [@prorok210](https://github.com/prorok210) | 2484 | Legend | 63 | 25 | 114 |
 | 17 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 18 | [@korolevpavel](https://github.com/korolevpavel) | 2333 | Legend | 121 | 6 | 141 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2173 | Legend | 43 | 23 | 51 |
 | 20 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
-| 22 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
-| 23 | [@shttrkk](https://github.com/shttrkk) | 1977 | Legend | 55 | 19 | 79 |
+| 22 | [@shttrkk](https://github.com/shttrkk) | 2052 | Legend | 56 | 20 | 79 |
+| 23 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1956 | Legend | 56 | 20 | 18 |
 | 25 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1811 | Legend | 70 | 11 | 314 |
 | 27 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 28 | [@null00x](https://github.com/null00x) | 1708 | Legend | 33 | 17 | 353 |
 | 29 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
-| 30 | [@vezmenov](https://github.com/vezmenov) | 1550 | Legend | 43 | 7 | 154 |
+| 30 | [@vezmenov](https://github.com/vezmenov) | 1600 | Legend | 44 | 8 | 154 |
 | 31 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 32 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 33 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
@@ -77,7 +77,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 39 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 40 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
-| 41 | [@yakushevhk](https://github.com/yakushevhk) | 1098 | Legend | 69 | 5 | 243 |
+| 41 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 42 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 43 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
@@ -113,7 +113,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 74 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 75 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
 | 76 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 77 | [@jettsba](https://github.com/jettsba) | 500 | Core | 19 | 1 | – |
+| 77 | [@jettsba](https://github.com/jettsba) | 515 | Core | 20 | 1 | – |
 | 78 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 79 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 80 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
