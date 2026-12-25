@@ -56,9 +56,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@fizicore](https://github.com/fizicore) | 1797 | Legend | 35 | 19 | 51 |
 | 18 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 19 | [@Breakdownx](https://github.com/Breakdownx) | 1610 | Legend | 41 | 19 | 18 |
-| 20 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
-| 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
-| 22 | [@adirov](https://github.com/adirov) | 1530 | Legend | 21 | 15 | 103 |
+| 20 | [@adirov](https://github.com/adirov) | 1605 | Legend | 22 | 16 | 103 |
+| 21 | [@null00x](https://github.com/null00x) | 1570 | Legend | 30 | 16 | 353 |
+| 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 1545 | Legend | 28 | 17 | – |
 | 23 | [@scarexx](https://github.com/scarexx) | 1480 | Legend | 55 | 17 | 154 |
 | 24 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 25 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
