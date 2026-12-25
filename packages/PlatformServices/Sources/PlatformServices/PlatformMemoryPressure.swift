@@ -30,6 +30,8 @@ public final class PlatformMemoryShortages: PlatformObservation {
 
     deinit { cancel() }
 
+    package var isActive: Bool { lock.withLock { handler != nil } }
+
     public func follow(_ source: PlatformObservation) {
         let unused: PlatformObservation? = lock.withLock {
             guard handler != nil else { return source }
@@ -57,11 +59,11 @@ public final class PlatformMemoryShortages: PlatformObservation {
     }
 
     public func cancel() {
-        let source: PlatformObservation? = lock.withLock {
-            defer { (self.source, handler) = (nil, nil) }
-            return self.source
+        let stopped = lock.withLock {
+            defer { (source, handler) = (nil, nil) }
+            return (source: source, handler: handler)
         }
-        source?.cancel()
+        withExtendedLifetime(stopped.handler) { stopped.source?.cancel() }
     }
 
     private func deliver() {
