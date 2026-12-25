@@ -194,7 +194,8 @@ on emailResetConfirmed() {
 
 ZStack {
     for step in slice(stepKeys(), 0, 1) key step {
-        Media("authStep:\(step)").frame(width: 380).fillHeight().id("step-" + step)
+        Media("authStep:\(step)").frame(width: 380).fillHeight()
+            .margin(v: step == "token" && (updateVisible || languageVisible()) ? 40 : 0).id("step-" + step)
             .transition("nativeSoftGrow@1.15/0.3|shrink@0.75/0.2/easeOut")
     }
     if languageVisible() {

@@ -55,7 +55,7 @@ on change(name) {
     }
 }
 
-ZStack {
+ScrollView {
     if data.ready {
         VStack(spacing: 0) {
             QrLoginCard(image: imageName(), cycle: qrLoad.loadingCycle, revealed: revealed, matrix: matrixVisible, loading: loading(), title: l10n("Login.QR.Title"), steps: [l10n("Login.QR1.Help1"), l10n("Login.QR2.Help2"), l10n("Login.QR1.Help3")])
@@ -69,6 +69,6 @@ ZStack {
                 .opacity(data.passkeyAvailable ? 1 : 0).disabled(!data.passkeyAvailable)
                 .accessibility(l10n("Auth.LoginWithPasskey"), role: data.passkeyAvailable ? "button" : "none")
                 .onTap { if data.passkeyAvailable { auth.passkey() } }
-        }.pixelCenter("round").fillWidth()
+        }.justify(.center).pixelCenter("round").fillWidth().fillHeight()
     }
-}.pixelCenter("round").fillWidth().fillHeight()
+}.fillWidth().fillHeight().elastic("none").id("qr-scroll")
