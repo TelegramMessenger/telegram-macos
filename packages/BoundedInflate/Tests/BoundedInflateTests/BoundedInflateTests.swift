@@ -550,6 +550,40 @@ final class BoundedInflateTests: XCTestCase {
         }
     }
 
+    func testOutputBeforeTheEndOfADamagedStreamIsKeptOnlyWhenAsked() {
+        var literals = [Int](repeating: 0, count: 257)
+        (literals[65], literals[66], literals[256]) = (1, 2, 2)
+        let whole = block(literals: literals, distances: [0], final: false) { bits, codes, _ in
+            for _ in 0 ..< 40 { bits.put(code: codes[65], 1) }
+            bits.put(code: codes[256], 2)
+        }.bytes
+        func decoded(_ bytes: [UInt8], _ limit: Int, keepsPartialOutput: Bool) -> [UInt8]? { BoundedInflate.decompress(bytes, in: 0 ..< bytes.count, format: .raw, maximumOutputSize: limit, keepsPartialOutput: keepsPartialOutput) }
+        for (limit, count) in [(100, 40), (40, 40), (7, 7), (0, 0)] {
+            XCTAssertNil(decoded(whole, limit, keepsPartialOutput: false))
+            XCTAssertEqual(decoded(whole, limit, keepsPartialOutput: true), [UInt8](repeating: 65, count: count))
+        }
+        XCTAssertEqual(decoded(whole + [7], 100, keepsPartialOutput: true), [UInt8](repeating: 65, count: 40))
+        XCTAssertEqual(decoded([7], 100, keepsPartialOutput: true), [])
+        literals = [Int](repeating: 0, count: 258)
+        (literals[65], literals[256], literals[257]) = (1, 2, 2)
+        var ends: [(bit: Int, count: Int)] = [(0, 0)]
+        let long = block(literals: literals, distances: [1]) { bits, codes, distances in
+            for step in 0 ..< 400 {
+                let isCopy = step % 3 == 2
+                bits.put(code: codes[isCopy ? 257 : 65], isCopy ? 2 : 1)
+                if isCopy { bits.put(code: distances[0], 1) }
+                ends.append((bits.count, ends[step].count + (isCopy ? 3 : 1)))
+            }
+            bits.put(code: codes[256], 2)
+        }.bytes
+        for size in 1 ..< long.count {
+            let count = ends.last { $0.bit <= size * 8 }?.count ?? 0
+            for limit in [count / 2, max(0, count - 1), count, 2000] {
+                XCTAssertEqual(decoded(Array(long.prefix(size)), limit, keepsPartialOutput: true), [UInt8](repeating: 65, count: min(count, limit)), "\(size) \(limit)")
+            }
+        }
+    }
+
     func testNativeServerInflationBoundsAndStreams() throws {
         XCTAssertNil(NativeBoundedInflate.decompress(Data(), maximumOutputSize: 0))
         XCTAssertNil(NativeBoundedInflate.decompress(Data(count: BoundedInflate.maximumInputSize + 1), maximumOutputSize: 1))
