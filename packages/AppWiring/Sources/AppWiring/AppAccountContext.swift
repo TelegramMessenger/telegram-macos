@@ -13,9 +13,7 @@ import TelegramCore
 import TelegramEngineBackend
 import TelegramUtils
 
-public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProviding, LoomUIContextProviding, SidebarUIEnvironment, FolderSharingUIEnvironment {
-    var loomAppData: LoomAppDataAccountBackend { get }
-    var mediaContentSettings: ValuePromise<ContentSettingsConfiguration> { get }
+public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProviding, LoomUIContextProviding, SidebarUIEnvironment, FolderSharingUIEnvironment, LoomAppDataAccountProviding {
     var meUrlHost: String { get }
     var layout: SplitViewState { get set }
     var visibleRecentlyPeerUsed: [PeerId] { get }

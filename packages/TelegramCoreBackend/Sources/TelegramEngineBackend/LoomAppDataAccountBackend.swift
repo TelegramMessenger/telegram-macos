@@ -27,6 +27,10 @@ public protocol LoomMemberRequests {
     func updateMemberBannedRights(peerId: PeerId, memberId: PeerId, bannedRights: TelegramChatBannedRights?) -> Signal<Void, NoError>
     func updateMemberAdminRights(peerId: PeerId, memberId: PeerId, adminRights: TelegramChatAdminRights?, rank: String?, guardBotId: PeerId?) -> Signal<PeerId, UpdateChannelAdminRightsError>
 }
+public protocol LoomAppDataAccountProviding: AnyObject {
+    var loomAppData: LoomAppDataAccountBackend { get }
+    var mediaContentSettings: ValuePromise<ContentSettingsConfiguration> { get }
+}
 public protocol LoomBackendContext: AnyObject {
     associatedtype Members: LoomMemberRequests
     var peerChannelMemberCategoriesContextsManager: Members { get }

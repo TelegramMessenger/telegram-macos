@@ -8,49 +8,18 @@ import InputDataUI
 import InputView
 import LoomCore
 import LoomUI
-import PeerMediaPaging
 import PeerMediaUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramMedia
 import TelegramTheme
 
 public func peerMediaHooks() -> PeerMediaUIHooks {
     var hooks = PeerMediaUIHooks()
-    hooks.sharedMedia = { context, input in
-        guard let context = context as? any AppAccountContext else { return nil }
-        return context.loomAppData.sharedMedia(settings: context.mediaContentSettings.get(), state: input.state, page: input.page, fetch: input.fetch, cancel: input.cancel, save: input.save)
-    }
-    hooks.searchMedia = { context, location, query, requests, delay in
-        (context as? any AppAccountContext)?.loomAppData.searchMedia(peerMediaSearchMessages, location: location, query: query, loadMore: requests, pageDelay: delay) ?? .single([])
-    }
-    hooks.audioTracks = { context in
-        guard let context = context as? any AppAccountContext else { return nil }
-        return context.loomAppData.audioTracks(messages: peerMediaSearchMessages, results: sendAudioBotSearchResults, bot: { [weak context] in
-            context?.appConfiguration.data?["music_search_username"] as? String
-        }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
-    }
-    hooks.mediaHistory = { context, peerId, saved, input in
-        (context as? any AppAccountContext)?.loomAppData.mediaHistory(peerId: peerId, saved: saved, observe: input.observe, page: input.page, vote: input.vote, close: input.close, reveal: input.reveal, search: input.search)
-    }
-    hooks.inAppLink = { url, context, peerId, openInfo, applyProxy in
-        let link = ChatHistoryLink.inApp(for: url as NSString, context: context, peerId: peerId, openInfo: openInfo, applyProxy: applyProxy, confirm: false)
-        guard case let .external(address, _) = link.chatHistoryInAppLink else { return PeerMediaInAppLink(externalUrl: nil, raw: link) }
-        return PeerMediaInAppLink(externalUrl: address, raw: link)
-    }
-    hooks.previewLinks = { text, context, openInfo in
-        detectedTextLinks(in: text).map { match in
-            let link = ChatHistoryLink.inApp(for: match.text as NSString, context: context, openInfo: openInfo)
-            let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
-            return (entity, link.link, link)
-        }
-    }
     hooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
-    hooks.executeLink = { ChatHistoryLink.execute(inapp: $0) }
     return hooks
 }
 
