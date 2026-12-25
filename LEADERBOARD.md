@@ -119,10 +119,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 81 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 82 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 83 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 85 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 357 | Core | 10 | 2 | 3 |
-| 86 | [@howdeploy](https://github.com/howdeploy) | 345 | Core | 10 | 2 | – |
+| 83 | [@howdeploy](https://github.com/howdeploy) | 370 | Core | 11 | 2 | – |
+| 84 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 85 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 86 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 357 | Core | 10 | 2 | 3 |
 | 87 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 88 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
 | 89 | [@Tomato1337](https://github.com/Tomato1337) | 316 | Core | 7 | 5 | – |
