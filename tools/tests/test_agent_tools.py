@@ -63,6 +63,14 @@ class AffectedTestsTests(unittest.TestCase):
     def test_a_package_without_a_manifest_hides_nothing(self):
         self.assertIsNone(tgprecommit.manifest_tests("packages/NoSuchPackage"))
 
+    def test_manifest_tests_decodes_utf8_output(self):
+        payload = '{"targets": [{"name": "ПроверкаTests", "type": "test"}]}'
+        completed = subprocess.CompletedProcess([], 0, stdout=payload, stderr="")
+        with mock.patch.object(tgprecommit.subprocess, "run", return_value=completed) as run:
+            self.assertEqual(tgprecommit.manifest_tests("packages/Example"), {"ПроверкаTests"})
+        self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
+        self.assertEqual(run.call_args.kwargs.get("errors"), "replace")
+
 
 class PrecommitTests(unittest.TestCase):
     def test_invalid_precommit_options_stop_before_change_selection(self):
@@ -288,22 +296,7 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(report.failed)
         self.assertEqual(report.rows[0][2], ["packages/A/Sources/A/File.swift:4: comment: // explain"])
 
-    def test_skin_gates_skip_only_the_mac_cli_on_windows(self):
-        for path in ("skins/desktop/theme.json", "packages/ChatUI/Loom/chat.loom", "packages/ChatUI/Loom/chat.mock.json"):
-            with self.subTest(path=path), mock.patch.object(tgprecommit, "WINDOWS", True), \
-                    mock.patch.object(tgprecommit, "run_tool") as run:
-                change = FakeChange([{"path": path, "status": "M"}])
-                report = SilentReport()
-                tgprecommit.check_skins(change, report)
-                run.assert_not_called()
-                self.assertEqual(report.rows[0][:2], ("skin gates", "skip"))
-                self.assertIn("Windows", report.rows[0][2][0])
-                self.assertIn("LoomTelegramCLI", report.rows[0][2][0])
-                if path.endswith(".loom"):
-                    tgprecommit.check_skin_coverage(change, report)
-                    run.assert_called_once()
-
-    def test_skin_gates_preserve_full_and_changed_checks_outside_windows(self):
+    def test_skin_gates_preserve_full_and_changed_checks_on_macos(self):
         screen = "packages/ChatUI/Loom/chat.loom"
         preview = "packages/ChatUI/Loom/chat.mock.json"
         verify = [sys.executable, "-B", os.path.join(tgprecommit.ROOT, "tools", "skins", "verify"), "--base", "HEAD"]
@@ -317,25 +310,28 @@ class PrecommitTests(unittest.TestCase):
                 self.assertEqual(run.call_args.args[1], verify + args)
                 self.assertEqual(run.call_args.kwargs["timeout"], timeout)
 
-    def test_skin_gates_select_builtin_on_linux_without_loom_bin(self):
+    def test_skin_gates_select_builtin_off_macos_without_loom_bin(self):
         screen = "packages/EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.emoji.catalog.loom"
         verify = [sys.executable, "-B", os.path.join(tgprecommit.ROOT, "tools", "skins", "verify")]
         clean_env = {k: v for k, v in os.environ.items() if k != "LOOM_BIN"}
-        with mock.patch.object(tgprecommit, "WINDOWS", False), \
-                mock.patch.object(tgprecommit, "MACOS", False), \
-                mock.patch.dict(os.environ, clean_env, clear=True), \
-                mock.patch.object(tgprecommit, "run_tool") as run:
-            tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
-            run.assert_called_once()
-            self.assertEqual(run.call_args.args[1], verify + ["builtin", "--base", "HEAD", "--changed", screen])
-            self.assertEqual(run.call_args.kwargs["timeout"], 900)
-        with mock.patch.object(tgprecommit, "WINDOWS", False), \
-                mock.patch.object(tgprecommit, "MACOS", False), \
-                mock.patch.dict(os.environ, {**clean_env, "LOOM_BIN": "/tmp/loomc"}, clear=True), \
-                mock.patch.object(tgprecommit, "run_tool") as run:
-            tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
-            run.assert_called_once()
-            self.assertEqual(run.call_args.args[1], verify + ["--base", "HEAD", "--changed", screen])
+        for windows in (False, True):
+            with self.subTest(windows=windows, loom_bin=False), \
+                    mock.patch.object(tgprecommit, "WINDOWS", windows), \
+                    mock.patch.object(tgprecommit, "MACOS", False), \
+                    mock.patch.dict(os.environ, clean_env, clear=True), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[1], verify + ["builtin", "--base", "HEAD", "--changed", screen])
+                self.assertEqual(run.call_args.kwargs["timeout"], 900)
+            with self.subTest(windows=windows, loom_bin=True), \
+                    mock.patch.object(tgprecommit, "WINDOWS", windows), \
+                    mock.patch.object(tgprecommit, "MACOS", False), \
+                    mock.patch.dict(os.environ, {**clean_env, "LOOM_BIN": "/tmp/loomc"}, clear=True), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                tgprecommit.check_skins(FakeChange([{"path": screen, "status": "M"}]), SilentReport())
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[1], verify + ["--base", "HEAD", "--changed", screen])
 
     def test_deletions_trigger_the_relevant_generator_checks(self):
         l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]
@@ -387,7 +383,7 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(any("flow tests of the changed screens" in line and "FrozenAccountFlowTests" in line for line in lines), lines)
         self.assertTrue(runnable)
 
-    def test_tests_run_through_the_platform_shell(self):
+    def test_tests_run_without_a_shell_for_tgtest(self):
         command = "swift test --package-path packages/PeerInfoUI --filter PeerInfoUITests"
         tgtest_path = os.path.join(tgprecommit.HERE, "tgtest")
         for windows in (False, True):
@@ -395,13 +391,13 @@ class PrecommitTests(unittest.TestCase):
                     mock.patch.object(tgprecommit, "coordination_tool", return_value=None), \
                     mock.patch.object(tgprecommit, "run_tool") as run:
                 tgprecommit.run_tests([command], SilentReport())
-            self.assertEqual(run.call_args.kwargs, {"timeout": 3600, "missing": "FAIL", "shell": windows})
+            self.assertEqual(run.call_args.kwargs, {"timeout": 3600, "missing": "FAIL", "shell": False})
             name, invoked = run.call_args.args[:2]
             self.assertTrue(name.startswith("tests: "), name)
             if windows:
-                self.assertEqual(invoked, '"%s" "-B" "%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % (sys.executable, tgtest_path))
+                self.assertEqual(invoked, [sys.executable, "-B", tgtest_path, "--package", "packages/PeerInfoUI", "PeerInfoUITests"])
             else:
-                self.assertEqual(invoked, ["/bin/bash", "-c", '"%s" "--package" "packages/PeerInfoUI" "PeerInfoUITests"' % tgtest_path])
+                self.assertEqual(invoked, [tgtest_path, "--package", "packages/PeerInfoUI", "PeerInfoUITests"])
 
     def test_a_windows_change_runs_tests_without_the_coordination_cache(self):
         command = '../loom-ui-refactoring/tools/testcache.sh "$PWD" -- --filter PanelTests'
@@ -410,10 +406,9 @@ class PrecommitTests(unittest.TestCase):
                 mock.patch.object(tgprecommit, "run_tool") as run:
             tgprecommit.run_tests([command], SilentReport())
         tool.assert_not_called()
+        self.assertEqual(run.call_args.kwargs["shell"], False)
         invoked = run.call_args.args[1]
-        self.assertIsInstance(invoked, str)
-        self.assertNotIn("testcache.sh", invoked)
-        self.assertTrue(invoked.startswith('"%s" "-B" "%s" "PanelTests"' % (sys.executable, os.path.join(tgprecommit.HERE, "tgtest"))), invoked)
+        self.assertEqual(invoked, [sys.executable, "-B", os.path.join(tgprecommit.HERE, "tgtest"), "PanelTests"])
 
     def test_a_missing_test_shell_fails_instead_of_skipping(self):
         with mock.patch.object(tgprecommit.subprocess, "run", side_effect=FileNotFoundError("/bin/bash")):
@@ -622,6 +617,19 @@ class TgtestTests(unittest.TestCase):
             run.assert_not_called()
             self.assertTrue(tgtest.run_package(self.package, ["ExampleTests", "PanelTests"], 2, True, False, self.root))
             run.assert_called_once()
+
+    def test_tgtest_logs_preserve_utf8_output(self):
+        log_path = os.path.join(self.root, "build.log")
+        listing = subprocess.CompletedProcess([], 0, stdout="Suite.ПроверкаTests/testOpen\n")
+        with mock.patch.object(subprocess, "run", return_value=listing) as run:
+            code, _, output = tgtest.run_swift_test_build(self.package, log_path, True)
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
+        self.assertEqual(run.call_args.kwargs.get("errors"), "replace")
+        self.assertIn("ПроверкаTests", output)
+        self.assertIn("ПроверкаTests", Path(log_path).read_text(encoding="utf-8"))
+        Path(log_path).write_text("file.swift:1: error: Ошибка 例子\n", encoding="utf-8")
+        self.assertEqual(tgtest.failure_lines(log_path), ["file.swift:1: error: Ошибка 例子"])
 
 
 class TgcheckTests(unittest.TestCase):
