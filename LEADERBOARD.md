@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@savvax](https://github.com/savvax) | 3525 | Legend | 70 | 33 | 146 |
 | 10 | [@markovvii](https://github.com/markovvii) | 2992 | Legend | 55 | 29 | 121 |
 | 11 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2451 | Legend | 144 | 41 | 452 |
-| 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2322 | Legend | 71 | 26 | – |
+| 12 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 13 | [@Jevga22](https://github.com/Jevga22) | 2229 | Legend | 51 | 20 | 57 |
 | 14 | [@set-night](https://github.com/set-night) | 2034 | Legend | 72 | 10 | 334 |
 | 15 | [@CBEPX](https://github.com/CBEPX) | 1979 | Legend | 32 | 19 | 12 |
@@ -75,8 +75,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 37 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 38 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 39 | [@le-sanzhar](https://github.com/le-sanzhar) | 948 | Legend | 16 | 10 | 84 |
-| 40 | [@amrual](https://github.com/amrual) | 941 | Legend | 21 | 4 | 191 |
+| 39 | [@amrual](https://github.com/amrual) | 991 | Legend | 22 | 5 | 191 |
+| 40 | [@le-sanzhar](https://github.com/le-sanzhar) | 948 | Legend | 16 | 10 | 84 |
 | 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 940 | Legend | 24 | 7 | 314 |
 | 42 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 43 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
