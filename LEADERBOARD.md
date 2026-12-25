@@ -127,8 +127,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
 | 89 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 90 | [@toolittlecakes](https://github.com/toolittlecakes) | 292 | Regular | 10 | 1 | – |
-| 91 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 92 | [@howdeploy](https://github.com/howdeploy) | 254 | Regular | 6 | 2 | – |
+| 91 | [@howdeploy](https://github.com/howdeploy) | 279 | Regular | 7 | 2 | – |
+| 92 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 93 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 94 | [@synt2x](https://github.com/synt2x) | 251 | Regular | 23 | 0 | 3 |
 | 95 | [@starsinc1708](https://github.com/starsinc1708) | 251 | Regular | 56 | 0 | – |
