@@ -42,6 +42,7 @@ public final class IsolatedChannel {
     }
 
     public var isOpen: Bool { lock.withLock { !hasEnded } }
+    public var hasLostService: Bool { table.isLost }
 
     public func send(_ kind: UInt16, _ body: Data = Data(), attachments: IsolatedAttachments = IsolatedAttachments()) {
         guard isOpen else { return }
@@ -220,6 +221,7 @@ final class IsolatedChannelTable {
     }
 
     var isEmpty: Bool { lock.withLock { channels.isEmpty } }
+    var isLost: Bool { lock.withLock { hasEnded } }
     subscript(id: UInt64) -> IsolatedChannel? { lock.withLock { channels[id] } }
     var count: Int { lock.withLock { channels.count } }
 

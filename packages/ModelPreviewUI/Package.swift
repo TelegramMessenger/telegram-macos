@@ -17,18 +17,13 @@ let deps: [(String, String)] = [
 let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 #if os(Linux) || os(Windows)
 let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]
+let checks: [Target.Dependency] = [.product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
 #else
 let isolation: [Target.Dependency] = []
+let checks: [Target.Dependency] = []
 #endif
 
 let bulk: [Target.Dependency] = portableOnly ? [] : [.product(name: "IsolatedBulk", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
-#if os(Windows)
-let posixSources = ["ModelPreviewFailurePolicy.swift", "ModelPreviewHelper.swift", "ModelPreviewRemote.swift"]
-let posixTests = ["ModelPreviewAdmissionTests.swift", "ModelPreviewBytesTests.swift", "ModelPreviewRemoteTests.swift"]
-#else
-let posixSources: [String] = []
-let posixTests: [String] = []
-#endif
 
 let targets: [Target] = [
     .target(name: "ModelPreviewPolicy"),
@@ -40,7 +35,7 @@ let targets: [Target] = [
     ]),
     .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
         "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services, .product(name: "Loom3D", package: "Loom"),
-    ] + isolation),
+    ] + isolation + checks),
     .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
     .target(name: "ModelPreviewReaders", dependencies: [
         .product(name: "LoomModelPayload", package: "Loom"),
@@ -54,10 +49,10 @@ let targets: [Target] = [
         "ModelPreviewPolicy", "ModelPreviewMessages", services,
         .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "LoomModelPayload", package: "Loom"),
-    ] + bulk, exclude: posixSources),
+    ] + bulk),
     .testTarget(name: "ModelPreviewClientTests", dependencies: [
         "ModelPreviewCore", services,
-    ] + bulk, exclude: posixTests),
+    ] + bulk),
 ]
 
 let macProducts: [Product] = portableOnly ? [] : [
