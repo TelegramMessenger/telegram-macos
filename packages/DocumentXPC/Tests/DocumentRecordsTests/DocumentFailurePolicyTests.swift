@@ -5,6 +5,7 @@ final class DocumentFailurePolicyTests: XCTestCase {
     private final class Ledger: DocumentFailurePolicy.Store {
         var keys: [Data] = []
         var available = true
+        var crashOfAnotherWriter: Data?
         var lookups: [Data] = []
         var currentGeneration: UInt64? { available ? UInt64(keys.count) : nil }
 
@@ -22,6 +23,8 @@ final class DocumentFailurePolicyTests: XCTestCase {
 
         func record(_ key: Data) -> Bool {
             guard available else { return false }
+            if let other = crashOfAnotherWriter { keys.append(other) }
+            crashOfAnotherWriter = nil
             if !keys.contains(key) { keys.append(key) }
             return true
         }
@@ -57,6 +60,15 @@ final class DocumentFailurePolicyTests: XCTestCase {
         ledger.lookups.removeAll()
         XCTAssertTrue(policy.contains(key(2)))
         XCTAssertEqual(ledger.lookups, [key(2)])
+    }
+
+    func testACrashThatAnotherWriterAddsDuringARecordIsFound() {
+        let ledger = Ledger()
+        var policy = DocumentFailurePolicy(store: ledger)
+        ledger.crashOfAnotherWriter = key(2)
+        policy.record(key(1))
+        XCTAssertTrue(policy.contains(key(2)))
+        XCTAssertFalse(policy.contains(key(3)))
     }
 
     func testFullSnapshotConsultsStoreForOlderAndEvictedKeys() {
