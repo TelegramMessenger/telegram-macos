@@ -355,6 +355,7 @@ final class PortableHosts: HostProvider {
     func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
     func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
 
+    func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { PortablePointerPlugin(handler) }
     func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(PortablePointerPlugin.self)?.handler }

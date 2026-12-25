@@ -1,7 +1,7 @@
-import AppKit
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import SwiftSignalKit
 import XCTest
 @testable import ImageCanvasUI
 
@@ -9,7 +9,7 @@ final class VideoEditorConfigurationTests: XCTestCase {
     private let url = URL(fileURLWithPath: "/unused-video-fixture.mp4")
 
     func testCropAndToolsDeliverNativeResults() throws {
-        let still = try XCTUnwrap(CGContext(data: nil, width: 40, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let still = try canvasBitmap(40, 24)
         let crop = CGRect(x: 0.1, y: 0.2, width: 0.6, height: 0.5)
         let orientation = EditVideoOrientation(degrees: 90, mirrored: true)
         var result: (EditVideoOrientation, CGRect?)?
@@ -30,7 +30,7 @@ final class VideoEditorConfigurationTests: XCTestCase {
         let images = tools.images
         XCTAssertTrue(images.handles("videoTools:preview:0"))
         XCTAssertFalse(images.handles("other:preview"))
-        var delivered: CGImage?
+        var delivered: LoomPixelImage?
         _ = images.loadImage("videoTools:preview:0", size: CGSize(width: 40, height: 24), scale: 1) { image, _ in delivered = image }
         XCTAssertEqual(delivered?.width, 40)
         XCTAssertEqual(delivered?.height, 24)
@@ -53,5 +53,23 @@ final class VideoEditorConfigurationTests: XCTestCase {
         _ = runtime.flush()
         for _ in 0..<2 { XCTAssertTrue(runtime.handle("discard")) }
         XCTAssertEqual(cancelled, 1)
+    }
+
+    func testAnExportWithoutAVideoEditorFailsAndLeavesNoFile() {
+        let previous = Platform.current
+        Platform.install(Platform.headless())
+        defer { Platform.install(previous) }
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        for (tools, isStreaming) in [([:], true), ([.contrast: 20], true), ([.contrast: 20], false)] as [([EditVideoTool: Int], Bool)] {
+            let spec = EditVideoRenderSpec(url: url, trimStart: 0, trimEnd: 1, isMuted: false, tools: tools), done = expectation(description: "finished")
+            var results: [Bool] = []
+            let export = EditVideoExport.exportProgressively(spec, to: output, useStreamingWriter: isStreaming).start(next: { event in
+                if case let .completed(isSaved) = event { results.append(isSaved) }
+            }, completed: { done.fulfill() })
+            wait(for: [done], timeout: 10)
+            export.dispose()
+            XCTAssertEqual(results, [false])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        }
     }
 }
