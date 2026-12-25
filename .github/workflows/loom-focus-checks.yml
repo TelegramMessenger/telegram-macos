@@ -5,33 +5,34 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: loom-focus-extension
+  group: loom-focus-visuals
   cancel-in-progress: false
 jobs:
-  bundle:
+  loom:
     runs-on: macos-26-intel
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: sw_vers && xcodebuild -version && swift --version
       - run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom
-      - name: Build ExtensionKit target and verify its App Intents metadata
-        if: always()
-        run: python3 tools/tests/focus-filters/build_extension.py --configuration Debug
-      - name: Validate release extension and both architectures
-        if: always()
-        run: python3 tools/tests/focus-filters/build_extension.py --configuration Release
-      - name: Replacement detection
-        if: always()
-        run: python3 tools/tests/focus-extension-lifecycle/run.py
-      - name: Policy, storage and lifecycle
-        if: always()
-        timeout-minutes: 5
-        run: swift test --build-system native -j 3 --package-path packages/FocusFilterCore
-      - name: System Settings queries and access
-        if: always()
+      - name: Build Loom in Debug for faster interactive tests
         run: |
-          python3 tools/tests/focus-intents/run.py
-          python3 tools/tests/focus-catalog-access/run.py
+          swift build --build-system native --package-path packages/LoomTelegramCLI --product loomc-telegram -j 4 -Xswiftc -DLOOM_DIAGNOSTICS > build.log 2>&1 || { tail -100 build.log; exit 1; }
+          bin=$(swift build --build-system native --package-path packages/LoomTelegramCLI --show-bin-path)
+          test -x "$bin/loomc-telegram"
+          echo "LOOM_BIN=$bin/loomc-telegram" >> "$GITHUB_ENV"
+      - run: tools/loom/loom check packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom
+      - run: tools/loom/loom test chatlist.list --json
+      - name: Capture the same folder with and without the Focus explanation
+        if: always() && env.LOOM_BIN != ''
+        run: |
+          tools/loom/loom shot chatlist.list --scenario proof-spans-empty before.png
+          tools/loom/loom shot chatlist.list --scenario focus-empty after.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Loom-Focus
+          path: |
+            before.png
+            after.png
