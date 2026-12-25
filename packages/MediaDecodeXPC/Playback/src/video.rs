@@ -574,6 +574,11 @@ impl<'a, 's> Plane<'a, 's> {
         &self.scratch.line
     }
 
+    fn is_row_zero(&self, at: usize) -> bool {
+        let (top, bottom) = span(at, self.height, self.rows);
+        (top..bottom).all(|y| self.data[y * self.stride..y * self.stride + self.width].iter().fold(0u8, |any, &a| any | a) == 0)
+    }
+
     fn average_into(mut self, out: &mut Vec<u8>) {
         if self.direct && self.stride == self.width {
             out.extend_from_slice(&self.data[..self.width * self.height]);
@@ -691,12 +696,22 @@ pub(crate) fn convert_with_scratch(
     out: &mut Vec<u8>,
     scratch: &mut ConvertScratch,
 ) -> Option<()> {
+    convert_ref_with_scratch(colour.as_ref(), alpha.map(playback_vp9::Picture::as_ref), size, out, scratch)
+}
+
+pub(crate) fn convert_ref_with_scratch(
+    colour: playback_vp9::PictureRef<'_>,
+    alpha: Option<playback_vp9::PictureRef<'_>>,
+    size: (u32, u32),
+    out: &mut Vec<u8>,
+    scratch: &mut ConvertScratch,
+) -> Option<()> {
     let (width, height) = (colour.width, colour.height);
     let [sy, su, sv] = colour.strides;
-    let [y, u, v] = &colour.planes;
+    let [y, u, v] = colour.planes;
     let luma = Plane::with_scratch(y, sy, (width, height), size, &mut scratch.luma)?;
     let mask = match alpha {
-        Some(a) => Some(Plane::with_scratch(&a.planes[0], a.strides[0], (a.width, a.height), size, &mut scratch.mask)?),
+        Some(a) => Some(Plane::with_scratch(a.planes[0], a.strides[0], (a.width, a.height), size, &mut scratch.mask)?),
         None => None,
     };
     rgba(luma, mask, [(u, su), (v, sv)], colour.is_bt709, colour.is_full_range, out, &mut scratch.chroma)
@@ -754,11 +769,20 @@ fn rows<M: Matrix>(
     let offset = out.len();
     out.resize(offset + rows * cols * 4, 0);
     for (row, line) in out[offset..].as_chunks_mut::<4>().0.chunks_exact_mut(cols).enumerate() {
+        let alpha_row = match &mut mask {
+            Some(a) => {
+                if !a.direct && a.is_row_zero(row) {
+                    continue;
+                }
+                let r = a.row(row);
+                if (!direct || !straight) && r.iter().fold(0, |any, &x| any | x) == 0 {
+                    continue;
+                }
+                Some(r)
+            }
+            None => None,
+        };
         let y_row = luma.row(row);
-        let alpha_row = mask.as_mut().map(|a| a.row(row));
-        if !straight && alpha_row.is_some_and(|row| row.iter().fold(0, |any, &a| any | a) == 0) {
-            continue;
-        }
         let mid = if direct { row / 2 } else { middle(row, height, rows) };
         let (mut u_row, mut v_row) = (&u[mid * su..=mid * su + u_max], &v[mid * sv..=mid * sv + v_max]);
         if !straight {
@@ -1210,6 +1234,68 @@ mod tests {
                     assert_eq!(got, convert_reference(&colour, mask, (cw as u32, ch as u32)));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn convert_ref_matches_reference_for_transparent_and_mismatched_alpha_rows() {
+        let (w, h) = (64usize, 64usize);
+        let (cw, ch) = (w / 2, h / 2);
+        let mut seed = 0x51a7_3c19u32;
+        let mut byte = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        };
+        let colour = playback_vp9::Picture {
+            width: w,
+            height: h,
+            strides: [w, cw, cw],
+            planes: [
+                (0..w * h).map(|_| byte()).collect(),
+                (0..cw * ch).map(|_| byte()).collect(),
+                (0..cw * ch).map(|_| byte()).collect(),
+            ],
+            is_bt709: true,
+            is_full_range: false,
+        };
+        let mut a_plane = vec![0u8; w * h];
+        a_plane[16 * w + 7] = 1;
+        for row in 24..40 {
+            for col in 8..56 {
+                a_plane[row * w + col] = if col % 9 == 0 { byte() } else { 255 };
+            }
+        }
+        let alpha = playback_vp9::Picture {
+            width: w,
+            height: h,
+            strides: [w, cw, cw],
+            planes: [a_plane, vec![128; cw * ch], vec![128; cw * ch]],
+            is_bt709: true,
+            is_full_range: false,
+        };
+        let small_alpha = playback_vp9::Picture {
+            width: 16,
+            height: 16,
+            strides: [16, 8, 8],
+            planes: [
+                (0..256).map(|i| if i < 64 || i >= 192 { 0 } else { 200 }).collect(),
+                vec![128; 64],
+                vec![128; 64],
+            ],
+            is_bt709: true,
+            is_full_range: false,
+        };
+        let mut scratch = ConvertScratch::default();
+        for &(dst, mask) in &[
+            ((64u32, 64u32), &alpha),
+            ((32, 32), &alpha),
+            ((16, 16), &alpha),
+            ((16, 16), &small_alpha),
+            ((21, 17), &alpha),
+        ] {
+            let mut got = Vec::new();
+            convert_ref_with_scratch(colour.as_ref(), Some(mask.as_ref()), dst, &mut got, &mut scratch).unwrap();
+            assert_eq!(got, convert_reference(&colour, Some(mask), dst), "mismatch {dst:?}");
         }
     }
 }
