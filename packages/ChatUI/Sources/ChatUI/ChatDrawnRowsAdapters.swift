@@ -188,13 +188,6 @@ extension ChatLoomDrawnRows {
     }
 }
 
-extension ChatLoomDrawnCardState {
-    var list: ChatLoomHistoryList? {
-        get { listStorage as? ChatLoomHistoryList }
-        set { listStorage = newValue }
-    }
-}
-
 extension ChatLoomDrawnRowChrome {
     static func addFactCheck(_ layout: FactCheckMessageLayout, frame: CGRect, into chrome: inout Self) -> Bool {
         let main = layout.presentation.activity.main

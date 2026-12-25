@@ -78,6 +78,7 @@
   "AvatarEditorUI -> small package": "The standalone avatar editor, opened through hooks by the profile, chat, stories, assistant and app actions; the skin migration trimmed it just below the limit",
   "ChannelSettingsUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "ChatCompactRows -> ChatDrawnRows": "Renders compact history rows, chrome, cards, and drawn reactions using shared drawn-row primitives.",
+  "ChatCompactRows -> ChatMessageContent": "Reads service message content and media sizes directly instead of through ChatCompactRowsHooks.",
   "ChatCompactRows -> LoomWidgets": "Measures and hosts Loom widget sessions inside a compact history row.",
   "ChatCompactRows -> NeuralActivityViews": "Renders the assistant activity spinner in drawn activity rows.",
   "ChatCore -> ChatHistoryChanges": "Computes chat history change events and motion plans in the core history model.",

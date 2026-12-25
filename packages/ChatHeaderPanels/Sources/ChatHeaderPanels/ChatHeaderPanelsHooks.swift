@@ -26,7 +26,6 @@ public struct ChatHeaderPanelsHooks {
     public var chatMenuItems: (Message, ChatInteraction) -> Signal<[ContextMenuItem], NoError>
     public var emojiImage: (TelegramMediaFile, Account, NSSize, CGFloat, PlatformColor) -> Signal<LoomPixelImage?, NoError>
     public var fieldMotionDuration: Double
-    public var scrambleSymbols: [String]
     public var makeSearchInputContextHelper: (ChatInteraction) -> any ChatSearchInputContextHelper
     public var makeAccessoryEmoji: (TextInputTextCustomEmojiAttribute, CGSize, PlatformColor, any AccountContextProtocol) -> LoomInlineMedia?
 
@@ -34,14 +33,12 @@ public struct ChatHeaderPanelsHooks {
         chatMenuItems: @escaping (Message, ChatInteraction) -> Signal<[ContextMenuItem], NoError> = { _, _ in .single([]) },
         emojiImage: @escaping (TelegramMediaFile, Account, NSSize, CGFloat, PlatformColor) -> Signal<LoomPixelImage?, NoError> = { _, _, _, _, _ in .single(nil) },
         fieldMotionDuration: Double = 0.22,
-        scrambleSymbols: [String] = ["ᔑ", "ʖ", "ᓵ", "↸", "ᒷ", "⎓", "⊣", "⍑", "╎", "⋮", "ꖌ", "ꖎ", "ᒲ", "リ", "ᑑ", "∷", "ᓭ", "ℸ", "⚍", "⍊", "∴", "⨅", "⟟", "⟒", "⏃", "⋏", "⍜", "⌇", "⊑", "⍀", "⟊", "☊"],
         makeSearchInputContextHelper: @escaping (ChatInteraction) -> any ChatSearchInputContextHelper = { _ in ChatHeaderPanelsHooks.placeholderSearchInputContextHelper() },
         makeAccessoryEmoji: @escaping (TextInputTextCustomEmojiAttribute, CGSize, PlatformColor, any AccountContextProtocol) -> LoomInlineMedia? = { _, _, _, _ in nil }
     ) {
         self.chatMenuItems = chatMenuItems
         self.emojiImage = emojiImage
         self.fieldMotionDuration = fieldMotionDuration
-        self.scrambleSymbols = scrambleSymbols
         self.makeSearchInputContextHelper = makeSearchInputContextHelper
         self.makeAccessoryEmoji = makeAccessoryEmoji
     }

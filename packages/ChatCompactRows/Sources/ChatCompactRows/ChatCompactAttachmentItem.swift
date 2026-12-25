@@ -184,7 +184,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     private static func transcription(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                                       grayText: PlatformColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData? {
         if entry.additionalData.usesLocalVoiceTranscription {
-            return ChatCompactRowsHooks.shared.localVoiceTranscription(message, entry, interaction, presentation, grayText, incoming, bubbled)
+            return .local(message, entry: entry, interaction: interaction, theme: presentation, grayText: grayText, incoming: incoming, bubbled: bubbled)
         }
         let context = interaction.interactionContext
         guard interaction.mode.customChatContents?.kind.isAIAssistant != true, canTranscribeMessage(message, context: context) else { return nil }
@@ -212,7 +212,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
                                   incoming: Bool, bubbled: Bool, query: String? = nil) -> ChatMediaVoiceLayoutParameters.Transcript {
         let mayItems = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
         let interactions = TextViewInteractions()
-        ChatCompactRowsHooks.shared.restrictCopyingWhen(interactions, message, interaction, { !mayItems })
+        restrictCopying(interactions, message: message, chatInteraction: interaction, isBlocked: { !mayItems })
         let bubble = presentation.chat.bubble(incoming, bubbled)
         if let query, !query.isEmpty {
             let source = text.hasPrefix("\n") ? String(text.dropFirst()) : text

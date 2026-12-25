@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import LoomCore
 import LoomUI
@@ -12,15 +13,7 @@ public final class ChatDictationTextEffect {
         var symbol: Int?
     }
 
-    public static let scrambleDuration: TimeInterval = 0.3
     private static let inPlaceLimit = 4, maxReveals = 64
-    public static let allSymbols: [String] = ["ᔑ", "ʖ", "ᓵ", "↸", "ᒷ", "⎓", "⊣", "⍑", "╎", "⋮", "ꖌ", "ꖎ", "ᒲ", "リ", "ᑑ", "∷", "ᓭ", "ℸ", "⚍", "⍊", "∴", "⨅", "⟟", "⟒", "⏃", "⋏", "⍜", "⌇", "⊑", "⍀", "⟊", "☊"]
-
-    public static let symbols: [String] = {
-        let available = allSymbols.filter(Platform.current.fonts.typeface(named: nil, size: LoomFont.systemFontSize).renders)
-        return available.isEmpty ? ["∴", "⋮", "∷"] : available
-    }()
-
     private struct Shimmer {
         var range: NSRange
         var length: Int
@@ -259,7 +252,7 @@ public final class ChatDictationTextEffect {
     @discardableResult
     private func moveReveals(_ event: String, at now: TimeInterval) -> Double {
         guard !reveals.isEmpty else { return 0 }
-        let plan = motion("dictationReveals", [.string(event), .list(reveals.map(\.motion)), .double(now), .int(Int.random(in: 0 ..< 1 << 30)), .int(Self.symbols.count)])
+        let plan = motion("dictationReveals", [.string(event), .list(reveals.map(\.motion)), .double(now), .int(Int.random(in: 0 ..< 1 << 30)), .int(ScrambledText.drawable.count)])
         guard let motions = plan["reveals"]?.asList, motions.count == reveals.count else { return 0 }
         for index in motions.indices { reveals[index].motion = motions[index] }
         return plan["settle"]?.asDouble ?? 0
@@ -301,7 +294,7 @@ public final class ChatDictationTextEffect {
             if let symbol = pose["shows"]?.asInt, let opacity = pose["ghost"]?.asDouble {
                 let rect = editor.textRect(forCharacterRange: reveal.range), ghost = reveal.ghost ?? LoomTextGhost(scale: scale, name: "dictationScramble")
                 if reveal.ghost == nil { editor.attach(ghost) }
-                if reveal.symbol != symbol, let glyph = image(Self.symbols[symbol], font: editor.textFont(at: reveal.range.location), color: color, scale: scale) {
+                if reveal.symbol != symbol, let glyph = image(ScrambledText.drawable[symbol], font: editor.textFont(at: reveal.range.location), color: color, scale: scale) {
                     ghost.mark(glyph.image)
                     ghost.center(in: rect, atLeast: glyph.size)
                     reveal.symbol = symbol
