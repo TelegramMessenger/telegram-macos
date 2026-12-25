@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@KLFzx](https://github.com/KLFzx) | 598 | Core | 13 | 5 | 3 |
 | 61 | [@waitmyhomie](https://github.com/waitmyhomie) | 591 | Core | 20 | 2 | 34 |
 | 62 | [@RealMidnightman](https://github.com/RealMidnightman) | 591 | Core | 14 | 7 | – |
-| 63 | [@larrymandes](https://github.com/larrymandes) | 563 | Core | 29 | 2 | 29 |
+| 63 | [@larrymandes](https://github.com/larrymandes) | 573 | Core | 30 | 2 | 29 |
 | 64 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 65 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 66 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
