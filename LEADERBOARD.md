@@ -68,7 +68,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@shttrkk](https://github.com/shttrkk) | 1297 | Legend | 39 | 13 | 21 |
 | 30 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 31 | [@bozzhik](https://github.com/bozzhik) | 1167 | Legend | 22 | 11 | 103 |
-| 32 | [@korolevpavel](https://github.com/korolevpavel) | 1062 | Legend | 48 | 4 | 106 |
+| 32 | [@korolevpavel](https://github.com/korolevpavel) | 1087 | Legend | 49 | 4 | 106 |
 | 33 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 34 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 35 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
