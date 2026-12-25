@@ -609,13 +609,9 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             }
             self.pendingReturn = { [weak self] fly in
                 guard let self else { return }
-                #if arch(arm64)
                 let source = fly ? self.amountHero.takeTransferDiamond(beforeRelease: {
                     _ = self.screen?.handle("transferLeaves")
                 }) : nil
-                #else
-                let source: DiamondFlight? = nil
-                #endif
                 if !transferAnimation(presentationId, source) {
                     source?.discard()
                 }

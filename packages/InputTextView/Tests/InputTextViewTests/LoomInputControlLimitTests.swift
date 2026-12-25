@@ -114,4 +114,14 @@ final class LoomInputControlLimitTests: XCTestCase {
             XCTAssertEqual(growing.selection, expected)
         }
     }
+
+    func testOnlyADisabledSecretFieldRefusesText() throws {
+        for (secret, disabled, accepted) in [("test.secret", false, true), ("test.secret", true, false), ("", true, true)] {
+            let (control, field) = try makeControl([Prop(.secretField, .constant(.string(secret))), Prop(.disabled, .constant(.bool(disabled)))])
+            XCTAssertEqual(control.allowsFieldEditing, accepted, "\(secret) \(disabled)")
+            XCTAssertEqual(field.isEditable, accepted, "\(secret) \(disabled)")
+            control.fieldTextChanged("canary")
+            XCTAssertEqual(changes, accepted ? ["canary"] : [], "\(secret) \(disabled)")
+        }
+    }
 }
