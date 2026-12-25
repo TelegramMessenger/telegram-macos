@@ -5,6 +5,7 @@ import UniqueGiftBackground
 import TelegramCore
 import Postbox
 import SwiftSignalKit
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
@@ -40,7 +41,7 @@ extension StarGiftNftSource {
     }
 }
 
-public final class GiftPresentation: LoomBoundLibrary {
+public final class GiftPresentation: LoomBoundLibrary, LoomGiftDetails {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["detailWidth"] = .int(LoomSkinHost.token("giftDetailWidth", screen: "stars.gift.nft") ?? 0)
         screen.layers = { [weak self] in self?.makeHostedLayer($0.style.image) }

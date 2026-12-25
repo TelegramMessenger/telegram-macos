@@ -82,7 +82,7 @@ public final class ChatHeaderDocumentView {
             self.onWindowChange?(change)
         }
         if customTitle {
-            view.runtime.set("symbols", .list(ChatHeaderPanelsHooks.shared.scrambleSymbols.map(Value.string)))
+            view.runtime.set("symbols", .list(ScrambledText.all.map(Value.string)))
         }
         if stripMetrics != .record(LoomRecord()) { view.runtime.set("stripMetrics", stripMetrics) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in self?.skinChanged() }

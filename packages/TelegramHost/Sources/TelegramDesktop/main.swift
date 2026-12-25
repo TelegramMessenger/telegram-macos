@@ -40,14 +40,14 @@ let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
 var windowButtons: CGPoint?
 
-func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
+func report(_ message: String) { try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8)) }
 
 do {
     #if os(macOS)
     Platform.install(MacPlatform(input: WindowInput.start()))
     windowButtons = CGPoint(x: 19, y: 19)
     #elseif os(Linux)
-    LinuxServices.install(options: LinuxServices.Options(input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make()))
+    LinuxServices.install(options: StartServices.options())
     StartSound.install()
     #elseif os(Windows)
     WindowsServices.install(options: WindowsServices.Options(input: WindowInput.start(), films: StartFilms.make()))
@@ -55,7 +55,11 @@ do {
     Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
     #endif
     let program = try LoomHostProgram(arguments, size: TelegramStart.size)
+    #if os(Windows)
+    WindowsTimeZone.repairCurrent()
+    #endif
     let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
+    registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
     } else if let screen {

@@ -7,6 +7,7 @@ import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
+import Strings
 import TelegramContext
 
 public final class TelegramStart {
@@ -45,7 +46,12 @@ public final class TelegramStart {
         window = PortableWindow(size: size)
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
-        StartMenuKeys.install(in: window, quit: { Platform.current.application.terminate() }, minimize: { Platform.current.application.hide() })
+        let hide = { Platform.current.application.hide() }
+        var menuKeys: [KeyboardKey: () -> Void] = [.Q: { Platform.current.application.terminate() }, .M: hide]
+        #if os(macOS)
+        menuKeys[.H] = hide
+        #endif
+        StartMenuKeys.install(menuKeys, in: window)
         let open = { [unowned self] (encryption: ValueBoxEncryptionParameters) in
             let app = StartApp(folder, encryption: encryption, window: window, scale: screenScale.scale, isDark: isDark, usesTestServers: usesTestServers, language: language, warn: warn)
             self.app = app

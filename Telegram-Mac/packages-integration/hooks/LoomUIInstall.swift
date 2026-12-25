@@ -11,7 +11,6 @@ import LoomTools
 import Loom2D
 import Loom3D
 import LoomAudio
-import ModelPreviewCore
 import SceneEffects
 import TelegramCoreBackend
 import InputDataUI
@@ -117,7 +116,6 @@ func installLoomEngines() {
         return LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: context)
     })
     LoomShaders.allowsDocumentPrograms = false
-    installLoomAppMenu()
     installLoomSandboxNatives()
     LoomModalView.installWindowEscapeHandler = { window, handleEscape in
         guard let window = window as? Window else { return nil }
@@ -141,43 +139,16 @@ func installLoomEngines() {
     Loom2D.install()
     Loom3D.install()
     LoomAudio.install()
+    AppScenes.install()
+    #if DEBUG
     Loom3D.modelLoader = { name, completion in
-        guard !name.contains("/"), !name.contains("\\"), !name.hasPrefix(".") else { completion(nil); return }
-        let ext = (name as NSString).pathExtension.lowercased()
-        let base = (name as NSString).deletingPathExtension
-        func importFile(_ path: String) {
-            ModelPreviewRemote.shared.importModel(path: path, fileExtension: ext) {
-                if case let .success(data) = $0 { completion(data) } else { completion(nil) }
-            }
-        }
-        if ModelPreviewFormat.importExtensions.contains(ext), let url = Bundle.main.url(forResource: base, withExtension: ext) {
-            importFile(url.path)
-            return
-        }
-        #if DEBUG
-        if name == "hero.usdz" { completion(DemoCharacter3D.payload().encoded()); return }
-        if name == DemoGLTF3D.name {
-            let demo = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("loom-demo-" + DemoGLTF3D.name)
-            if (try? DemoGLTF3D.glb().write(to: demo, options: .atomic)) != nil { importFile(demo.path); return }
-        }
-        #endif
-        completion(nil)
+        if name == "hero.usdz" { return completion(DemoCharacter3D.payload().encoded()) }
+        guard name == DemoGLTF3D.name else { return AppScenes.load(name, completion: completion) }
+        let demo = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("loom-demo-" + DemoGLTF3D.name)
+        do { try DemoGLTF3D.glb().write(to: demo, options: .atomic) } catch { return completion(nil) }
+        AppScenes.read(demo, completion: completion)
     }
-}
-
-let loomMenuMedia: LoomNativeControlFactory = { element, _ in LoomMediaControl.menu(element.style.image) }
-
-func installLoomAppMenu() {
-    LoomAppMenuHooks.media = loomMenuMedia
-    LoomAppMenuHooks.hasIcon = { LocalAnimatedSticker(rawValue: $0) != nil }
-    LoomAppMenuHooks.images = { view in
-        guard let context = (LoomScreenController.account(of: view) as? AccountContext) ?? appDelegate?.currentContext else { return nil }
-        let images = LoomImagePipeline()
-        images.inlineMediaFactory = { [weak context] id, size, tint in
-            context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0, animated: true) }
-        }
-        return images
-    }
+    #endif
 }
 
 let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { telegramLoomRetheme(&$0, theme) }) {
@@ -233,7 +204,7 @@ private func loomAppImage(_ name: String, presentation: TelegramPresentationThem
     case "icon.walletStakingPlus":
         let color = presentation.colors.underSelectedColor
         return Hosts.current.symbol("plus.circle.fill", color: color, size: 17, weight: .regular) ?? TelegramVectorIcons.named(NSImage.addTemplateName)?.precomposed(color)
-    default: return name.hasPrefix("resource:") ? LoomImage(named: String(name.dropFirst("resource:".count)))?.nsImage._cgImage : nil
+    default: return nil
     }
 }
 

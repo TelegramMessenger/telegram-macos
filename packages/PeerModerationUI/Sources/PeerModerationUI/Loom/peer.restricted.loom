@@ -12,6 +12,7 @@ meta analytics = "peer_info.permissions.exception"
 
 import "telegram:rights"
 import "./peer.permissions.order.loom"
+import peerInfo from "./peer.presence.loom"
 import ui
 import peers
 import account
@@ -40,8 +41,7 @@ state now = 0 from time.now(60000)
 let forever = 2147483647
 let intervals = [86400, 604800, 2592000, 2147483647]
 func available() = chat == nil || member == nil ? false : chat.defaults != nil
-func peerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : peer.title
-func attribution() = author == nil || bannedAt == nil ? nil : ["author": peerTitle(author), "date": bannedAt]
+func attribution() = author == nil || bannedAt == nil ? nil : ["author": peerInfo.title(author), "date": bannedAt]
 func initialFlags() = banFlags ?? chat.defaults
 func initialUntil() = banUntil ?? forever
 func hasException() = banFlags != nil
@@ -62,13 +62,8 @@ func intervalText(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
 func attributionDate(timestamp) = dates.sameDay(dateParts(timestamp), dateParts(reference))
     ? l10n("Time.TodayAt", shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
     : dates.fullDate(timestamp)
-func memberPresence(peer) = peer.kind == "bot" || peer.presence == nil ? nil
-    : peer.presence.status == "online" || peer.presence.status == "offline" ? ["status": "present", "timestamp": peer.presence.at]
-    : peer.presence.status == "recently" ? ["status": "recently", "lastActivity": peer.presence.at]
-    : peer.presence.status == "longAgo" ? ["status": "none"]
-    : ["status": peer.presence.status]
-func memberStatus(peer) = dates.userPresence(memberPresence(peer), now, timeDifference) ?? l10n(peer.kind == "bot" ? "Presence.bot" : "Peer.Status.recently")
-func memberOnline(peer) = dates.userOnline(memberPresence(peer), now, timeDifference)
+func memberStatus(peer) = dates.userPresence(peerInfo.presence(peer, true), now, timeDifference) ?? l10n(peer.kind == "bot" ? "Presence.bot" : "Peer.Status.recently")
+func memberOnline(peer) = dates.userOnline(peerInfo.presence(peer, true), now, timeDifference)
 func duration(expiry) = expiry == 0 || expiry == forever ? l10n("Timer.Forever") : intervalText(expiry - reference)
 
 func selectedInterval() = until() == 0 || until() == forever ? forever : until() - reference
@@ -133,7 +128,7 @@ FormPage(ready: available(), sections: [
                     HStack(spacing: 10) {
                         Avatar(image: "peer:" + member.id, size: 40)
                         VStack(spacing: 1, alignment: .leading) {
-                            Label(text: peerTitle(member), role: .title).lineLimit(1)
+                            Label(text: peerInfo.title(member), role: .title).lineLimit(1)
                             Label(text: memberStatus(member), role: .row, tone: memberOnline(member) ? "accent" : "secondary").lineLimit(1)
                         }
                         Spacer()

@@ -1,12 +1,10 @@
+import "./chat.menu.shared.loom"
+
 state items = []
 
 on menu(m) {
     items = avatarMenu(m)
 }
-
-func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
-
-func present(list) = filter(list, item => item != nil)
 
 func canEditTag(a) = !a.broadcast && ((a.isSelf && a.canEditRank) || a.canManageRanks)
 
@@ -14,7 +12,7 @@ func restrictRow(m, a) = m.log ? ["custom": "moderation"]
     : a.canBan ? entry(l10n("Channel.Member.Restrict"), "menu_restrict", "restrict")
     : nil
 
-func adminRows(m, a) = [["separator": true]] + present([
+func adminRows(m, a) = [separator()] + present([
     canEditTag(a) ? entry(l10n("Channel.Member.EditTag"), "menu_tag_rename", "editTag") : nil,
     restrictRow(m, a),
     a.canAddAdmins ? entry(l10n("Channel.Member.Promote"), "menu_promote", "promote") : nil

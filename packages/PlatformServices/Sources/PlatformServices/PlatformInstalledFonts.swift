@@ -1,6 +1,6 @@
 import Foundation
 
-public final class PlatformInstalledFonts {
+open class PlatformInstalledFonts: PlatformFonts {
     private struct Face {
         let file: PlatformFontFile
         let isBold: Bool
@@ -21,7 +21,9 @@ public final class PlatformInstalledFonts {
         (self.installed, self.families, self.monospacedFamilies) = (installed, families, monospacedFamilies)
     }
 
-    public func file(for font: PlatformPDFFont) -> PlatformFontFile? {
+    public final func typeface(named name: String?, size: CGFloat) -> PlatformTypeface { installed.typeface(named: name, size: size) }
+
+    public final func fontFile(for font: PlatformPDFFont) -> PlatformFontFile? {
         let installed = lock.withLock { installedFaces().names }
         let names = [font.name].compactMap { $0 } + (font.isMonospaced ? monospacedFamilies : families)
         for name in names {
@@ -34,7 +36,7 @@ public final class PlatformInstalledFonts {
         return nil
     }
 
-    public func file(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile? {
+    public final func fontFile(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile? {
         lock.withLock {
             if let everyScalar, !everyScalar.contains(scalar.value) { return nil }
             let installed = installedFaces()

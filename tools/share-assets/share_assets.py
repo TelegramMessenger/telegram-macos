@@ -24,7 +24,6 @@ THEME_IMAGES = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/
 APPEARANCE = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/Appearance.swift')
 ICONS_THEME = os.path.join(ROOT, 'packages/TelegramIconsTheme/Sources/TelegramIconsTheme.swift')
 PROJECT = os.path.join(ROOT, 'Telegram.xcodeproj/project.pbxproj')
-MENU_ANIMATIONS = ('Resources/tgs/menu', 'Resources/tgs/menu/folders', 'Resources/tgs')
 SHARE_SOURCES_PHASE = 'C232EA8D1E1D07E700C4D38C'
 SHARE_PACKAGES = [
     'CalendarUtils', 'ColorPalette', 'Colors', 'DateUtils', 'FastBlur', 'FoundationUtils',
@@ -150,21 +149,11 @@ def appearance_mapping(hooks):
     return result, eager
 
 
-def menu_frames():
-    names = set()
-    for folder in MENU_ANIMATIONS:
-        path = os.path.join(ROOT, folder)
-        if os.path.isdir(path):
-            names.update(f[:-4] for f in os.listdir(path) if f.startswith('menu_') and f.endswith('.tgs'))
-    return names
-
-
 def collect():
     sets = asset_sets()
     symbols = {symbol(name): name for name in sets}
     hooks = theme_image_mapping()
     vectors = {os.path.splitext(f)[0] for f in os.listdir(VECTOR_ICONS) if f.endswith('.svg')} if os.path.isdir(VECTOR_ICONS) else set()
-    vectors |= menu_frames()
     for name in hooks.values():
         if name not in sets and name not in vectors:
             sys.exit('TelegramThemeImage: no app catalog asset or vector icon named %s' % name)

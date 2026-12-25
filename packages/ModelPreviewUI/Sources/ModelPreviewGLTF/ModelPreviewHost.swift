@@ -5,7 +5,7 @@ import ModelPreviewReaders
 import PlatformServices
 
 extension ModelPreviewGLTF {
-    package static func host() -> IsolatedChannelHost {
+    public static func host() -> IsolatedChannelHost {
         IsolatedChannelHost(limits: ModelPreviewRequest.messages, maximumChannels: 2) { channel, kind, body in
             guard kind == ModelPreviewRequest.open, let request = ModelPreviewRequest.read(body) else { return nil }
             let session = ImportSession(request)

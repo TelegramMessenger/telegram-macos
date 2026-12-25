@@ -6,11 +6,13 @@ final class HostedEmojiLayer {
     private let attachment: EditorEmojiLayer
     private let renderSize: CGSize
     private(set) var canvasFrame: CGRect
+    private var placedFrame: CGRect
     private var playable = false
 
     init(_ attachment: EditorEmojiLayer, canvasFrame: CGRect, overlay: LoomPresentationHost) {
         self.attachment = attachment
         self.canvasFrame = canvasFrame
+        placedFrame = canvasFrame
         renderSize = canvasFrame.size
         attachment.setPlayable(false)
         attachment.layer.frame = canvasFrame
@@ -27,7 +29,10 @@ final class HostedEmojiLayer {
     func place(at frame: CGRect) {
         canvasFrame = frame
         let renderFrame = CGRect(origin: frame.origin, size: renderSize)
-        if attachment.layer.frame != renderFrame { attachment.layer.frame = renderFrame }
+        if placedFrame != renderFrame {
+            placedFrame = renderFrame
+            attachment.layer.frame = renderFrame
+        }
     }
 
     func update(visible: CGRect, prefetched: CGRect) {

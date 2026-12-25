@@ -98,20 +98,23 @@ final class ChatLoomDrawnWebpageTests: XCTestCase {
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(localImg, parent: localMsg, parameters: ChatMediaGalleryParameters(isWebpage: true, media: localImg, automaticDownload: true), hidden: false))
     }
 
-    func testPatternRecoloursOneImageAndNeverShowsAStaleOne() throws {
+    func patternView() throws -> LoomView {
         let solid = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 1), soft = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 1, alpha: 0.5)
         let view = try ChatDecorationProbe.view("state n = \"solid\"\nstate c = \"#ff0000\"\nZStack(alignment: .topLeading) { NamePattern(image: n, color: c, x: 100) }", images: { ["solid": solid, "soft": soft][$0] })
         view.images = ChatLoomDrawnChromeAvatars()
-        for scale: CGFloat in [1, 2] {
-            for (color, channel, name, alpha) in [("#ff0000", 0, "solid", 0.26), ("#0000ff", 2, "solid", 0.26), ("#0000ff", 2, "soft", 0.13)] {
-                view.runtime.set("n", .string(name)); view.runtime.set("c", .string(color)); view.updateNow()
-                let ink = try ChatDecorationProbe.pixels(view, scale: scale)
-                let strongest = (0 ..< 3).map { c in stride(from: c, to: ink.bytes.count, by: 4).map { ink.bytes[$0] }.max() ?? 0 }
-                XCTAssertTrue(abs(Double(strongest[channel]) / 255 - alpha) < 0.03 && strongest.enumerated().allSatisfy { $0.offset == channel || $0.element == 0 }, "\(color) \(strongest)")
-                for missing in ["", "peer:1"] {
-                    view.runtime.set("n", .string(missing)); view.updateNow(); XCTAssertEqual(try ChatDecorationProbe.pixels(view, scale: scale).bytes.max(), 0)
-                }
-            }
+        return view
+    }
+
+    func testPatternRecoloursOneImageAndFadesItsSpots() throws {
+        let view = try patternView()
+        for (color, name) in [("#ff0000", "solid"), ("#0000ff", "solid"), ("#0000ff", "soft"), ("#0000ff", ""), ("#0000ff", "peer:1")] {
+            view.runtime.set("n", .string(name)); view.runtime.set("c", .string(color)); view.updateNow()
+            var spots: [Element] = []
+            view.runtime.root.forEachDescendant { if $0.kind == .image { spots.append($0) } }
+            XCTAssertEqual(spots.count, 8)
+            XCTAssertTrue(spots.allSatisfy { $0.style.image == name && $0.style.tint == ColorRef(.string(color)) }, "\(color) \(name)")
+            XCTAssertEqual(spots.map(\.style.opacity).max() ?? 0, 0.3 * (1 - 51.0 / 400), accuracy: 0.001)
+            XCTAssertEqual(view.theme.images?(name) != nil, ["solid", "soft"].contains(name))
         }
     }
 

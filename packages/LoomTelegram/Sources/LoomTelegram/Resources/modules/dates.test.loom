@@ -41,3 +41,83 @@ test "near days keep their names across New Year" {
     expect(messageListDate(1861444800 - dateParts(1861444800).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "Tue")
     expect(messageListDate(1861358400 - dateParts(1861358400).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "25.12.28")
 }
+
+
+test "a list shows the time today, the weekday for six days and then the date" {
+    expect(messageListDateIn(1797483600, 1797496072, "en_US", "America/New_York") == "12:00 AM")
+    expect(messageListDateIn(1797569999, 1797496072, "en_US", "America/New_York") == "11:59 PM")
+    expect(messageListDateIn(1797483599, 1797496072, "en_US", "America/New_York") == "Wed")
+    expect(messageListDateIn(1796965200, 1797496072, "en_US", "America/New_York") == "Fri")
+    expect(messageListDateIn(1796965199, 1797496072, "en_US", "America/New_York") == "12/10/26")
+    expect(messageListDateIn(1797570000, 1797496072, "en_US", "America/New_York") == "12/18/26")
+    expect(messageListDateIn(1765960072, 1797496072, "en_US", "America/New_York") == "12/17/25")
+    expect(messageListDateIn(1734337672, 1797496072, "en_US", "America/New_York") == "12/16/24")
+}
+
+test "last seen names today and yesterday from midnight to midnight" {
+    expect(lastSeenIn(1797483600, 1797496072, "en_US", "America/New_York") == "today at 12:00 AM")
+    expect(lastSeenIn(1797483599, 1797496072, "en_US", "America/New_York") == "yesterday at 11:59 PM")
+    expect(lastSeenIn(1797397200, 1797496072, "en_US", "America/New_York") == "yesterday at 12:00 AM")
+    expect(lastSeenIn(1797397199, 1797496072, "en_US", "America/New_York") == "12/15/26")
+    expect(lastSeenIn(1797570000, 1797496072, "en_US", "America/New_York") == "12/18/26")
+}
+
+test "a later date names tomorrow and then the month" {
+    expect(mediumDateIn(1797496071, 1797496072, "en_US", "America/New_York") == "today at 3:27 AM")
+    expect(mediumDateIn(1797429900, 1797496072, "en_US", "America/New_York") == "yesterday at 9:05 AM")
+    expect(mediumDateIn(1797343500, 1797496072, "en_US", "America/New_York") == "12/15/26")
+    expect(mediumDateIn(1797569999, 1797496072, "en_US", "America/New_York") == "today at 11:59 PM")
+    expect(mediumDateIn(1797570000, 1797496072, "en_US", "America/New_York") == "tomorrow at " + shortTime(0, 0, "en_US"))
+    expect(mediumDateIn(1797656399, 1797496072, "en_US", "America/New_York") == "tomorrow at " + shortTime(23, 59, "en_US"))
+    expect(mediumDateIn(1797656400, 1797496072, "en_US", "America/New_York") == "Dec 19 at " + shortTime(0, 0, "en_US"))
+    expect(mediumDateIn(1860654472, 1797496072, "en_US", "America/New_York") == "Dec 17 at " + shortTime(3, 27, "en_US"))
+}
+
+test "days follow each other across a year, a leap year and a clock change" {
+    expect(messageListDateIn(1798304400, 1798822800, "en_US", "America/New_York") == "Sat")
+    expect(messageListDateIn(1798218000, 1798822800, "en_US", "America/New_York") == "12/25/26")
+    expect(messageListDateIn(1767200400, 1798822800, "en_US", "America/New_York") == "12/31/25")
+    expect(messageListDateIn(1798822800, 1798736400, "en_US", "America/New_York") == "1/1/27")
+    expect(messageListDateIn(1861462800, 1861981200, "en_US", "America/New_York") == "Tue")
+    expect(messageListDateIn(1861376400, 1861981200, "en_US", "America/New_York") == "12/25/28")
+    expect(lastSeenIn(1798736400, 1798822800, "en_US", "America/New_York") == "yesterday at 12:00 PM")
+    expect(lastSeenIn(1798650000, 1798822800, "en_US", "America/New_York") == "12/30/26")
+    expect(lastSeenIn(1861894800, 1861981200, "en_US", "America/New_York") == "yesterday at 12:00 PM")
+    expect(lastSeenIn(1861808400, 1861981200, "en_US", "America/New_York") == "12/30/28")
+    expect(lastSeenIn(1835456400, 1835542800, "en_US", "America/New_York") == "yesterday at 12:00 PM")
+    expect(lastSeenIn(1803834000, 1803920400, "en_US", "America/New_York") == "yesterday at 12:00 PM")
+    expect(lastSeenIn(1793473200, 1793593800, "en_US", "America/New_York") == "yesterday at 3:00 PM")
+    expect(lastSeenIn(1772947800, 1773029400, "en_US", "America/New_York") == "yesterday at 12:30 AM")
+    expect(mediumDateIn(1798822800, 1798736400, "en_US", "America/New_York") == "tomorrow at " + shortTime(12, 0, "en_US"))
+    expect(mediumDateIn(1798909200, 1798736400, "en_US", "America/New_York") == "Jan 2 at " + shortTime(12, 0, "en_US"))
+    expect(mediumDateIn(1861981200, 1861894800, "en_US", "America/New_York") == "tomorrow at " + shortTime(12, 0, "en_US"))
+    expect(mediumDateIn(1835456400, 1835370000, "en_US", "America/New_York") == "tomorrow at " + shortTime(12, 0, "en_US"))
+    expect(mediumDateIn(1793593800, 1793419800, "en_US", "America/New_York") == "tomorrow at " + shortTime(23, 30, "en_US"))
+    expect(mediumDateIn(1773029400, 1772947800, "en_US", "America/New_York") == "tomorrow at " + shortTime(0, 10, "en_US"))
+    expect(mediumDateIn(1830358800, 1798736400, "en_US", "America/New_York") == "Jan 1 at " + shortTime(12, 0, "en_US"))
+}
+
+test "the clock and the order of day and month come from the locale" {
+    expect(messageListDateIn(1780805100, 1780837200, "en_US", "America/New_York") == "12:05 AM")
+    expect(messageListDateIn(1780851900, 1780837200, "en_US", "America/New_York") == "1:05 PM")
+    expect(messageListDateIn(1244394300, 1780837200, "en_US", "America/New_York") == "6/7/09")
+    expect(messageListDateIn(1780787100, 1780819200, "en_GB", "Europe/London") == "00:05")
+    expect(messageListDateIn(1780833900, 1780819200, "en_GB", "Europe/London") == "13:05")
+    expect(messageListDateIn(1244376300, 1780819200, "en_GB", "Europe/London") == "7/06/09")
+    expect(messageListDateIn(1780758300, 1780790400, "de_DE", "Asia/Tokyo") == "00:05")
+    expect(messageListDateIn(1780805100, 1780790400, "de_DE", "Asia/Tokyo") == "13:05")
+    expect(messageListDateIn(1244347500, 1780790400, "de_DE", "Asia/Tokyo") == "7.06.09")
+    expect(messageListDateIn(1780779900, 1780812000, "ru_RU", "Europe/Moscow") == "00:05")
+    expect(messageListDateIn(1780826700, 1780812000, "ru_RU", "Europe/Moscow") == "13:05")
+    expect(messageListDateIn(1244365500, 1780812000, "ru_RU", "Europe/Moscow") == "7.06.09")
+    expect(messageListDateIn(1780783500, 1780815600, "nl_NL", "Europe/Amsterdam") == "00:05")
+    expect(messageListDateIn(1780830300, 1780815600, "nl_NL", "Europe/Amsterdam") == "13:05")
+    expect(messageListDateIn(1244372700, 1780815600, "nl_NL", "Europe/Amsterdam") == "7-06-09")
+    expect(messageListDateIn(1780848300, 1780837200, "en_US", "America/New_York") == "12:05 PM")
+}
+
+test "a full date has its year and its own zone" {
+    expect(fullDateIn(1798758000, "en_US", "America/New_York") == "Dec 31, 2026 at " + shortTime(18, 0, "en_US"))
+    expect(fullDateIn(1798758000, "en_US", "Pacific/Auckland") == "Jan 1, 2027 at " + shortTime(12, 0, "en_US"))
+    expect(fullDateIn(1709161500, "de_DE", "Europe/Berlin") == "Feb 29, 2024 at " + shortTime(0, 5, "de_DE"))
+}

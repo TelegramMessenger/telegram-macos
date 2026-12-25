@@ -552,20 +552,16 @@ public final class WalletSendSession: LoomBoundLibrary {
             guard let self, self.isFormVisible else { return }
             let walletState = self.walletContext.stateValue
             if walletState.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) {
-                #if arch(arm64)
                 let source = fly ? self.hero.takeTransferDiamond() : nil
-                #else
-                let source: DiamondFlight? = nil
-                #endif
                 if !transferAnimation(presentationId, source) {
                     source?.discard()
                 }
             }
             finish()
         }
-        #if arch(arm64)
-        transferPreparation = { [weak self] in self?.transferAnimationWillStart?(presentationId) }
-        #endif
+        if walletDrawsDiamond {
+            transferPreparation = { [weak self] in self?.transferAnimationWillStart?(presentationId) }
+        }
         transferLaunch = launch
         if screen?.handle("transferRegistered") != true {
             launchTransfer(fly: false)

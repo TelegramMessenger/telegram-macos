@@ -59,6 +59,10 @@ final class WindowsRunningApplicationTests: XCTestCase {
     func testReusedPIDDoesNotReplaceApplicationMetadata() throws {
         shell.add(pid: 100, name: "Mail", appID: "Contoso.Mail", start: 7)
         let mail = try XCTUnwrap(workspace.runningApplication(processIdentifier: 100))
+        shell.current = 100
+        XCTAssertTrue(mail.isCurrent)
+        shell.add(pid: 100, name: "Mail Renamed", appID: "Contoso.Mail", start: 7)
+        XCTAssertEqual(mail.localizedName, "Mail Renamed")
         shell.add(pid: 100, name: "Photos", appID: "Contoso.Photos", start: 8)
         XCTAssertTrue(mail.isTerminated)
         XCTAssertNil(mail.localizedName)

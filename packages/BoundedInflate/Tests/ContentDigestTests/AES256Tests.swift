@@ -110,4 +110,38 @@ final class AES256Tests: XCTestCase {
         substituted.write(to: &output)
         XCTAssertEqual(output, input)
     }
+
+    func testBitSlicedSingleMatchesMultiBlockLaneZero() {
+        let patterns: [[UInt8]] = [
+            [UInt8](repeating: 0x00, count: 16),
+            [UInt8](repeating: 0xff, count: 16),
+            (0 ..< 16).map { UInt8($0 * 0x11) },
+            (0 ..< 16).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 13) },
+        ]
+        let cipher = AES256(key: (0 ..< 32).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+        let singleKeys = cipher.roundKeys.map(\.lane0)
+        for pattern in patterns {
+            let padded = pattern + [UInt8](repeating: 0xa5, count: BitSlicedBlocks.byteCount - 16)
+            func roundTrip(_ applySingle: (inout BitSlicedSingle) -> Void, _ applyBlocks: (inout BitSlicedBlocks) -> Void) {
+                var single = BitSlicedSingle(singleBlock: AES256.word(pattern, at: 0), AES256.word(pattern, at: 8))
+                var blocks = BitSlicedBlocks(bytes: padded)
+                applySingle(&single)
+                applyBlocks(&blocks)
+                let (w0, w1) = single.finishSingleBlock()
+                var singleBytes = [UInt8](repeating: 0, count: 16)
+                AES256.storeWord(w0, to: &singleBytes, at: 0)
+                AES256.storeWord(w1, to: &singleBytes, at: 8)
+                var multiBytes = [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount)
+                blocks.write(to: &multiBytes)
+                XCTAssertEqual(singleBytes, Array(multiBytes.prefix(16)))
+            }
+            roundTrip({ $0.substituteBytes() }, { $0.substituteBytes() })
+            roundTrip({ $0.substituteBytes(); $0.shiftRows() }, { $0.substituteBytes(); $0.shiftRows() })
+            roundTrip({ $0.substituteBytes(); $0.shiftRows(); $0.mixColumns() }, { $0.substituteBytes(); $0.shiftRows(); $0.mixColumns() })
+            roundTrip(
+                { AES256.encrypt(&$0, roundKeys: singleKeys) },
+                { AES256.encrypt(&$0, roundKeys: cipher.roundKeys) }
+            )
+        }
+    }
 }

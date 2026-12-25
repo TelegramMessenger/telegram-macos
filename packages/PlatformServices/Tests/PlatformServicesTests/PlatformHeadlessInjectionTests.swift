@@ -23,16 +23,6 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         }
     }
 
-    private final class Glass: PlatformGlassFactory {
-        var available: Bool { true }
-        var enabled = true
-        var blurEnabled = true
-        func makeSurface(_ style: PlatformGlassStyle) -> PlatformGlassSurface? { nil }
-        func makeGroup(flipped: Bool, spacing: CGFloat) -> PlatformGlassGroup? { nil }
-        func beginRecording() {}
-        func endRecording() {}
-    }
-
     private final class CodeSigning: PlatformCodeSigning {
         var runningIdentity: PlatformCodeIdentity? { nil }
         func identity(ofBundleAt url: URL) -> PlatformCodeIdentity? { nil }
@@ -52,12 +42,11 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         XCTAssertFalse(platform.glass.available)
     }
 
-    func testGeocoderSharingAndGlassGivenToTheHeadlessPlatformAreTheOnesItAnswersWith() {
-        let geocoder = Geocoder(), sharing = Sharing(), glass = Glass(), codeSigning = CodeSigning()
-        let platform = Platform.headless(geocoder: geocoder, sharing: sharing, glass: glass, codeSigning: codeSigning)
+    func testGeocoderAndSharingGivenToTheHeadlessPlatformAreTheOnesItAnswersWith() {
+        let geocoder = Geocoder(), sharing = Sharing(), codeSigning = CodeSigning()
+        let platform = Platform.headless(geocoder: geocoder, sharing: sharing, codeSigning: codeSigning)
         XCTAssertTrue(platform.geocoder === geocoder)
         XCTAssertTrue(platform.sharing === sharing)
-        XCTAssertTrue(platform.glass === glass)
         XCTAssertTrue(platform.codeSigning === codeSigning)
         XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
         var coordinate: PlatformCoordinate?, shared: Bool?
@@ -66,7 +55,6 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         XCTAssertEqual(coordinate, PlatformCoordinate(latitude: 1, longitude: 2))
         XCTAssertEqual(shared, true)
         XCTAssertEqual(sharing.shared.count, 1)
-        XCTAssertTrue(platform.glass.available)
     }
 
     func testEachGivenServiceReplacesOnlyItsOwn() {

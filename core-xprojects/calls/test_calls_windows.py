@@ -1,4 +1,6 @@
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -238,6 +240,16 @@ class CallsWindowsTests(unittest.TestCase):
                 calls_windows.main()
             self.assertEqual(error.exception.code, 2)
             visual.assert_not_called()
+
+    def test_prefers_swift_clang_over_visual_studio(self):
+        studio, swift = self.folder / "Visual Studio", self.folder / "Swift"
+        for folder, tool in ((studio, "cl"), (swift, "swiftc")):
+            folder.mkdir()
+            for name in (tool, "clang", "clang-cl"):
+                (folder / (name + (".exe" if os.name == "nt" else ""))).touch(mode=0o755)
+        path = calls_windows.swift_first(f"{studio}{os.pathsep}{swift}")
+        for name in ("clang", "clang-cl", "cl"):
+            self.assertEqual(Path(shutil.which(name, path=path)).parent, studio if name == "cl" else swift)
 
     def test_selects_zlib_for_the_requested_architecture(self):
         clang = self.folder / "Toolchains/Swift/usr/bin/clang.exe"

@@ -209,5 +209,24 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertEqual(panel.frame, CGRect(x: 0, y: 0, width: 160, height: 120))
         XCTAssertTrue(panel.superview === popup.contentHost as AnyObject?)
     }
+
+    func testPageClipMasksBelowTheHeaderAndClearsWithoutTouchingOtherMasks() throws {
+        let host = LoomHostView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        Hosts.current.clip(host, below: (top: 20, cornerRadius: 12))
+        let first = try XCTUnwrap(host.layer?.mask)
+        XCTAssertEqual(first.frame, CGRect(x: 0, y: 20, width: 200, height: 80))
+        XCTAssertEqual(first.cornerRadius, 12)
+        XCTAssertEqual(first.maskedCorners, [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+        Hosts.current.clip(host, below: (top: 30, cornerRadius: 8))
+        XCTAssertTrue(host.layer?.mask === first)
+        XCTAssertEqual(first.frame, CGRect(x: 0, y: 30, width: 200, height: 70))
+        XCTAssertEqual(first.cornerRadius, 8)
+        Hosts.current.clip(host, below: nil)
+        XCTAssertNil(host.layer?.mask)
+        let other = SimpleLayer()
+        host.layer?.mask = other
+        Hosts.current.clip(host, below: nil)
+        XCTAssertTrue(host.layer?.mask === other)
+    }
 }
 #endif

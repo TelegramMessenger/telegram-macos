@@ -1,5 +1,9 @@
+import Foundation
+import LoomUI
 import PlatformServices
-import AppKit
+#if os(macOS)
+import LoomAppKit
+#endif
 import InputView
 import XCTest
 @testable import InputTextView
@@ -13,16 +17,14 @@ final class EditingSessionEditorAPITests: XCTestCase {
     func testFocusAndResponderFollowTheMountedEditor() throws {
         let session = InputEditingSession(size: NSSize(width: 300, height: 80))
         XCTAssertFalse(session.focus())
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
+        let mounted = EditorWindow(size: CGSize(width: 320, height: 120)), window = mounted.window
         let surface = try XCTUnwrap(session.makeLoomSurface())
-        window.contentView?.addSubview(surface)
+        mounted.add(surface)
         XCTAssertIdentical(session.editorWindow, window)
         XCTAssertTrue(session.focus())
-        XCTAssertIdentical(window.firstResponder, session.responder)
+        XCTAssertIdentical(mounted.focused, session.responder)
         window.makeFirstResponder(nil)
-        XCTAssertFalse(window.firstResponder === session.responder)
+        XCTAssertFalse(mounted.focused === session.responder)
     }
 
     func testEditingStateSelectionAndMarkedTextGoThroughTheSession() {
@@ -45,14 +47,21 @@ final class EditingSessionEditorAPITests: XCTestCase {
         session.isSelectable = false
         XCTAssertFalse(session.isSelectable)
         (session.layout.lineLimit, session.layout.truncatesTail) = (1, true)
+        XCTAssertEqual(session.layout.lineLimit, 1)
+        XCTAssertTrue(session.layout.truncatesTail)
+        session.inputView.showsFocusRing = false
+        XCTAssertFalse(session.inputView.showsFocusRing)
+        session.inputView.appearance = .dark
+        XCTAssertEqual(session.inputView.appearance, .dark)
+        XCTAssertTrue(session.inputView.isDark)
+        session.setEditorAccessibilityLabel("Caption")
+        #if os(macOS)
         let container = session.inputView.native.textLayout.container
         XCTAssertEqual(container.maximumNumberOfLines, 1)
         XCTAssertEqual(container.lineBreakMode, .byTruncatingTail)
-        session.inputView.showsFocusRing = false
         XCTAssertEqual(session.inputView.native.view.focusRingType, .none)
-        session.inputView.appearance = .dark
         XCTAssertEqual(session.inputView.native.view.appearance?.name, PlatformAppearance.dark.nsAppearance.name)
-        session.setEditorAccessibilityLabel("Caption")
         XCTAssertEqual((session.responder as? NSView)?.accessibilityLabel(), "Caption")
+        #endif
     }
 }

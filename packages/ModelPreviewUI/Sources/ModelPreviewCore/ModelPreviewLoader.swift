@@ -8,6 +8,16 @@ public protocol ModelPreviewLoader: AnyObject {
     func cancel(_ id: UUID)
 }
 
+public extension ModelPreviewLoader {
+    @discardableResult
+    func importModel(path: String, fileExtension: String, completion: @escaping (Result<Data, ModelPreviewRemoteError>) -> Void) -> UUID {
+        importModel(path: path, fileExtension: fileExtension, deadline: nil) { result, release in
+            defer { release() }
+            completion(result)
+        }
+    }
+}
+
 extension ModelPreviewRemote: ModelPreviewLoader {
     public func importModel(path: String, fileExtension: String, deadline: DispatchTime?, consume: @escaping Consumer) -> UUID {
         importModel(path: path, fileExtension: fileExtension, trust: .standard, deadline: deadline, consume: consume)
@@ -22,7 +32,7 @@ public final class ModelPreviewHelperLoader: ModelPreviewLoader {
 
     public init(client: ModelPreviewClient) { self.client = client }
 
-    public var isAvailable: Bool { Platform.current.modelPreview != nil }
+    public var isAvailable: Bool { Platform.current.modelPreview != nil && Platform.current.isolatedService(ModelPreviewRequest.helper).isInstalled }
 
     public func importModel(path: String, fileExtension: String, deadline: DispatchTime?, consume: @escaping ModelPreviewRemote.Consumer) -> UUID {
         let id = UUID()

@@ -101,8 +101,6 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
         }
         return rates
     }
-    public func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
-    public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 
     private var devices: WindowsDevices {
         let inputs = selection(.capture), outputs = selection(.render)

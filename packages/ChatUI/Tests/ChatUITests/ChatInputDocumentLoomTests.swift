@@ -10,10 +10,6 @@ import LoomAppKit; import PlatformLoom; import FoundationUtils; import Colors
 @testable import ChatUI
 @testable import ChatInputPanel
 
-extension Value { static func slot(_ frame: NSRect, _ style: LoomRecord = [:]) -> Value { .record(style.merging(["frame": ChatInputRootPlanner.rectValue(frame)])) } }
-extension ChatInputDocumentHost {
-    func place(_ next: [String: Value], motion: Value? = nil) { planningRuntime.set("placements", .record(LoomRecord(next))); planningRuntime.set("entrance", true); place(motion: motion) }
-}
 final class ChatInputDocumentLoomTests: XCTestCase {
     private final class Flipped: NSView { override var isFlipped: Bool { true } }
     private func makeEnv() -> LoomUIEnvironment { LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }

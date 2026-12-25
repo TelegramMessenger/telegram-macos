@@ -31,15 +31,14 @@ let package = Package(
         .target(name: "DocumentXPC", dependencies: [
             "DocumentClientCore",
             "DocumentMessages",
-            .target(name: "DocumentNative", condition: mac),
             "DocumentRecords",
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices")
-        ], exclude: ["Portable"], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface"), .linkedLibrary("sqlite3")]),
-        .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo"), .linkedLibrary("sqlite3")]),
+        ], exclude: ["Portable"], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface")]),
+        .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
         .testTarget(name: "DocumentClientCoreTests", dependencies: ["DocumentClientCore", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")]),
@@ -72,11 +71,8 @@ for target in package.targets where target.name == "DocumentXPC" {
     target.linkerSettings = nil
     target.exclude = ["Mac"]
     target.dependencies.removeAll {
-        switch $0 {
-        case let .productItem(_, package, _, _): return package == "PlatformMac"
-        case let .targetItem(name, _), let .byNameItem(name, _): return macOnly.contains(name)
-        @unknown default: return false
-        }
+        guard case let .productItem(_, package, _, _) = $0 else { return false }
+        return package == "PlatformMac"
     }
 }
 package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom")]))
@@ -87,7 +83,7 @@ package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process], exclude: $0 == "DocumentRecognitionService" ? [otherRecognition] : []) }
-package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords"], sources: ["DocumentPoisonFileTests.swift"]))
+package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")], sources: ["DocumentPoisonCoherenceTests.swift", "DocumentPoisonFileTests.swift", "DocumentPoisonRecoveryTests.swift"]))
 #if os(Linux)
 package.targets.append(.target(name: "CLinuxOCR", linkerSettings: [.linkedLibrary("dl")]))
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore"]

@@ -503,13 +503,15 @@ component ProfileMediaListRow(label, mode, height, previews = []) {
     }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
 }
 component ProfileLinkTile(initial, thumbnail) {
-    if thumbnail != "" {
-        RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
-    } else {
-        let ink = "accent"
-        RoundedFill(color: ink, radius: 4) {
-            TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
-        }.frame(width: 51, height: 51)
+    ZStack {
+        if thumbnail != "" {
+            RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
+        } else {
+            let ink = "accent"
+            RoundedFill(color: ink, radius: 4) {
+                TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
+            }.frame(width: 51, height: 51)
+        }
     }
 }
 component ContactEditor(title, avatar, name, phone, labels, focused, filled, invalid, actions, info, saving) {

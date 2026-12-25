@@ -446,12 +446,12 @@ func headerSubtitleFadeSince(fade, previous) {
         ? fade.now - headerSubtitleFadeDuration + elapsed : fade.now
 }
 
-component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0) {
+component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0, anchor = nil) {
     let d = record
     ProfileIdentityAlignment {
         slot align(leading) {
             let g = headerIdentityGeometryAligned(d, leading)
-            let path = headerIdentityPath(d, leading, g, home)
+            let path = anchor == nil ? nil : headerIdentityPath(anchor, leading, headerIdentityGeometryAligned(anchor, leading), home)
             ZStack(alignment: .topLeading) {
                 if d.leftW > 0 && d.left != nil {
                     HeaderBadge(id: "left", badge: d.left, x: g.leftX, y: g.leftY, w: d.leftW, h: d.leftH, scale: g.badgeScale, moving: g.moving)
@@ -581,8 +581,11 @@ component HeaderStoryRing(d) {
             .transition(ring.animated ? "softGrow/0.2|fade" : "")
             .animation(duration: 0.2, curve: "easeOut")
             .id("peerHeader:storyRing")
-    }.frame(width: d.w, height: d.h).scale(d.scale).margin(leading: d.x, top: d.y)
+    }.frame(width: d.w, height: d.h).scale(d.scale)
+        .scrollPath(offset: 0, at: headerAvatarShrinks(d) ? [0, d.scroll.height] : [], x: [0, d.w / 2], y: [0, d.h / 2], scale: [1, 0]).margin(leading: d.x, top: d.y)
 }
+
+func headerAvatarShrinks(d) = d.scroll != nil && (d.scroll.unique || d.scroll.emoji) && d.expanded != true
 
 func headerLiveBadgeOrigin(d, backing) = ["x": round((d.w - 35) / 2), "y": d.h - floor(21 * 0.7 * backing) / backing]
 
@@ -596,7 +599,9 @@ func headerLiveBadgeFrame(d, backing) {
 component HeaderLiveBadge(d, backing) {
     let frame = headerLiveBadgeFrame(d, backing)
     ProfileLiveBadge(monochrome: d.live.monochrome == true)
-        .scale(d.scale).margin(leading: frame.x, top: frame.y)
+        .scale(d.scale)
+        .scrollPath(offset: 0, at: headerAvatarShrinks(d) ? [0, d.scroll.height] : [], x: [0, d.x + d.w / 2 - frame.x], y: [0, d.y + d.h / 2 - frame.y], scale: [1, 0])
+        .margin(leading: frame.x, top: frame.y)
         .accessibility(l10n("VoiceOver.Common.Live"), role: "image").id("peerHeader:live")
         .transition(d.ring.animated ? "fade/0.2|fade/0.2" : "")
 }
@@ -709,7 +714,7 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
     let topic = d.topicFrame
     let tap = d.editing == true ? "" : headerAvatarTap(d)
     let move = d.move == true ? 0.2 : 0
-    let shrinks = d.scroll != nil && (d.scroll.unique || d.scroll.emoji) && d.expanded != true && (morph == nil || morph.closing != true)
+    let shrinks = headerAvatarShrinks(d) && (morph == nil || morph.closing != true)
     ZStack(alignment: .topLeading) {
         ProfileAvatarFrame(width: d.w, height: d.h, move: move, interactive: d.expanded != true && d.editing != true) {
             ZStack(alignment: .topLeading) {
@@ -740,7 +745,7 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
             .accessibility(headerAvatarLabel(d), role: "button")
             .id("peerHeader:avatar")
     }.frame(width: d.w, height: d.h).scale(d.scale)
-        .scrollPath(offset: d.scroll.offset, at: shrinks ? [0, d.scroll.height] : [], x: [0, d.w / 2], y: [0, d.h / 2], scale: [1, 0])
+        .scrollPath(offset: 0, at: shrinks ? [0, d.scroll.height] : [], x: [0, d.w / 2], y: [0, d.h / 2], scale: [1, 0])
         .keyframes(scale: release != nil && release.run > 0 ? [release.from, 1] : [], duration: 0.2, curve: "easeOut", restart: release.run ?? 0)
         .margin(leading: d.x, top: d.y)
         .animation(duration: move, curve: "easeOut")
@@ -760,7 +765,7 @@ component HeaderPhotoEdit(d, hoverOnly, visible) {
         .scale(d.scale).margin(leading: d.x, top: d.y)
 }
 
-component ProfileViewportBackdrop(d, fade = nil) {
+component ProfileViewportBackdrop(d, scroll = 0, fade = nil) {
     ZStack(alignment: .topLeading) {
         if !d.nativeLighting {
             let height = max(437, d.h)
@@ -771,6 +776,7 @@ component ProfileViewportBackdrop(d, fade = nil) {
             Media("peerHeader:profilePattern").frame(width: d.w, height: d.h)
                 .opacity(fade == nil || fade.shown ? 1 : 0)
                 .keyframes(opacity: fade != nil && fade.at != nil ? (fade.shown ? [0, 1] : [1, 0]) : [], duration: 0.2, curve: "easeOut", since: fade != nil ? fade.at : nil)
+                .offset(y: 0 - scroll).scrollPath(offset: scroll, at: [0 - headerPathReach, headerPathReach], y: [headerPathReach, 0 - headerPathReach])
                 .id("peerHeader:profilePattern")
         }
     }.frame(width: d.w, height: d.h).offset(x: 0 - d.x, y: 0 - d.y)

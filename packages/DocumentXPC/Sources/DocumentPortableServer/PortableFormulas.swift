@@ -5,16 +5,14 @@ import PlatformServices
 import SwiftMath
 
 struct PortableFormulaPicture {
-    private static let scale: CGFloat = 2
-
     let formula: MTMathRenderedFormula
 
-    var byteCount: Int { Int(ceil(formula.size.width * Self.scale)) * Int(ceil(formula.size.height * Self.scale)) * 4 }
+    var byteCount: Int { Int(ceil(formula.size.width * DocumentFormulaRaster.renderScale)) * Int(ceil(formula.size.height * DocumentFormulaRaster.renderScale)) * 4 }
 
     func draw() -> DocumentFormulaRaster? {
-        guard let picture = formula.drawing.raster(scale: Self.scale, color: PlatformColor(red: 0, green: 0, blue: 0)),
+        guard let picture = formula.drawing.raster(scale: DocumentFormulaRaster.renderScale, color: PlatformColor(red: 0, green: 0, blue: 0)),
               let image = DocumentImagePreview(image: picture, size: formula.size) else { return nil }
-        return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
+        return DocumentFormulaRaster(image: image, fontSize: DocumentFormulaRaster.defaultFontSize, ascent: Double(formula.ascent), descent: Double(formula.descent))
     }
 }
 
@@ -29,13 +27,13 @@ enum PortableFormulas {
     static func prepare() { _ = isFontLoaded }
 
     static func picture(_ latex: String, isBlock: Bool) -> PortableFormulaPicture? {
-        guard isFontLoaded, let formula = formula(latex, isBlock: isBlock), formula.size.width <= 2048, formula.size.height <= 1024,
+        guard isFontLoaded, let formula = formula(latex, isBlock: isBlock), DocumentFormulaRaster.fits(formula.size),
               hasEveryLetter(formula.drawing) else { return nil }
         return PortableFormulaPicture(formula: formula)
     }
 
     private static func formula(_ latex: String, isBlock: Bool) -> MTMathRenderedFormula? {
-        MTMathRenderer.render(latex: latex, fontSize: 20, mode: isBlock ? .display : .text, fonts: fonts)
+        MTMathRenderer.render(latex: latex, fontSize: CGFloat(DocumentFormulaRaster.defaultFontSize), mode: isBlock ? .display : .text, fonts: fonts)
     }
 
     private static func hasEveryLetter(_ drawing: PlatformFormulaDrawing) -> Bool {

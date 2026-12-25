@@ -16,45 +16,6 @@ import HiddenChats
 
 
 public struct ForumUI {
-    
-    public static let topicColors: [([UInt32], [UInt32])] = [
-                           ([0x6FB9F0, 0x0261E4], [0x026CB5, 0x064BB7]),
-                           ([0x6FB9F0, 0x0261E4], [0x026CB5, 0x064BB7]),
-                           ([0xFFD67E, 0xFC8601], [0xDA9400, 0xFA5F00]),
-                           ([0xCB86DB, 0x9338AF], [0x812E98, 0x6F2B87]),
-                           ([0x8EEE98, 0x02B504], [0x02A01B, 0x009716]),
-                           ([0xFF93B2, 0xE23264], [0xFC447A, 0xC80C46]),
-                           ([0xFB6F5F, 0xD72615], [0xDC1908, 0xB61506])
-                       ]
-    
- 
-    public static func topicColor(_ iconColor: Int32 = 0) -> ([PlatformColor], [PlatformColor]) {
-        let colors = topicColors.first { $0.0.contains(UInt32(bitPattern: iconColor)) } ?? topicColors[0]
-        return (colors.0.map { PlatformColor($0) }, colors.1.map { PlatformColor($0) })
-    }
-    
-    public static func makeIconFile(title: String, iconColor: Int32 = 0, isGeneral: Bool = false) -> TelegramMediaFile {
-        if isGeneral {
-            return makeGeneralIconFile(color: theme.chatList.badgeMutedBackgroundColor)
-        }
-
-        return makeLetterIconFile(title: title, iconColor: iconColor).file
-    }
-
-    public static func makeGeneralIconFile(color: PlatformColor) -> TelegramMediaFile {
-        return TelegramMediaFile(fileId: .init(namespace: 0, id: 523134), partialReference: nil, resource: LocalBundleResource(name: "Icon_Topic_General", ext: "", color: color), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
-    }
-
-    static func makeLetterIconFile(title: String, iconColor: Int32) -> (file: TelegramMediaFile, resourceId: String) {
-        let colors = topicColor(iconColor)
-        let resource = ForumTopicIconResource(title: title.prefix(1), bgColors: colors.0, strokeColors: colors.1, iconColor: iconColor)
-        let resourceId = resource.id.stringRepresentation
-        let id = Int64(resourceId.hashValue)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
-        return (file, resourceId)
-    }
-    
-    
     public static func open(_ peerId: PeerId, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) {
         open(peerId, addition: addition, context: context, threadId: threadId, fullWidth: fullWidth, initialAction: initialAction, analyticsContext: nil, navigationStyle: navigationStyle)
     }

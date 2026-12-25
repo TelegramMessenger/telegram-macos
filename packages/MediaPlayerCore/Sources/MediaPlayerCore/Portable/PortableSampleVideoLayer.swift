@@ -39,7 +39,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
     private var turn = 0
     private let schedule: (Double, @escaping () -> Void) -> Void
 
-    init(_ layer: LoomVideoLayer, schedule: @escaping (Double, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }) {
+    init(_ layer: LoomVideoLayer, schedule: @escaping (Double, @escaping () -> Void) -> Void = PortableSampleVideoLayer.onTime()) {
         self.layer = layer
         self.schedule = schedule
         turns = layer.quarterTurns
@@ -47,6 +47,14 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
             guard let self else { return }
             lock.withLock { self.turns = self.layer.quarterTurns }
             draw()
+        }
+    }
+
+    static func onTime() -> (Double, @escaping () -> Void) -> Void {
+        let timer = PlatformTimer(queue: .main)
+        return { delay, action in
+            timer.onFire = action
+            timer.schedule(after: delay)
         }
     }
 

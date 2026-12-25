@@ -305,7 +305,7 @@ private func singleChatActivity(_ activity: PeerInputActivity, name: String?) ->
     switch activity {
     case .recordingVoice: return (.recording, name.map(L.peer.activityChatRecordingAudio) ?? L.peer.activityUserRecordingAudio)
     case .uploadingFile: return (.uploading, name.map(L.peer.activityChatSendingFile) ?? L.peer.activityUserSendingFile)
-    case .uploadingVideo: return (.uploading, name.map(L.peer.activityChatSendingVideo) ?? L.peer.activityUserSendingVideo)
+    case .uploadingVideo, .uploadingInstantVideo: return (.uploading, name.map(L.peer.activityChatSendingVideo) ?? L.peer.activityUserSendingVideo)
     case .uploadingPhoto: return (.uploading, name.map(L.peer.activityChatSendingPhoto) ?? L.peer.activityUserSendingPhoto)
     case .choosingSticker: return (.choosingSticker, name.map(L.peer.activityChatChoosingSticker) ?? L.peer.activityUserChoosingSticker)
     case let .seeingEmojiInteraction(e): return (.choosingSticker, name.map { L.peer.activityChatEnjoyingAnimations($0, e) } ?? L.peer.activityUserEnjoyingAnimations(e))
@@ -331,7 +331,7 @@ public func resolveChatActivity(_ activities: (PeerId, [(Peer, PeerInputActivity
         case .recordingVoice: anim = .recording; format = L.peer.activityChatMultiRecordingAudio1
         case .uploadingFile: anim = .uploading; format = L.peer.activityChatMultiSendingFile1
         case .uploadingPhoto: anim = .uploading; format = L.peer.activityChatMultiSendingPhoto1
-        case .uploadingVideo: anim = .uploading; format = L.peer.activityChatMultiSendingVideo1
+        case .uploadingVideo, .uploadingInstantVideo: anim = .uploading; format = L.peer.activityChatMultiSendingVideo1
         case .recordingInstantVideo: anim = .recording; format = L.peer.activityChatMultiRecordingVideo1
         case .choosingSticker: anim = .choosingSticker; format = L.peer.activityChatMultiChoosingSticker1
         case .playingGame: format = L.peer.activityChatMultiPlayingGame1

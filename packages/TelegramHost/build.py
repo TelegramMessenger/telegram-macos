@@ -8,9 +8,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+PACKAGE = Path(__file__).resolve().parent
+sys.path.insert(0, str(PACKAGE))
 import mac
 
-PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
@@ -19,7 +20,7 @@ FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/package-app"))
 from package import app_information
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["LottieRenderService"]}
+HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -35,16 +36,31 @@ def call_engine(system, jobs):
     return next(CALL_ENGINE.glob(library)).parent
 
 
+def build_helper(output, jobs, package, name, suffix=""):
+    folder = ROOT / "packages" / package
+    flags = ["--manifest-cache", "none", "--configuration", "release", "--jobs", jobs]
+    run("swift", "build", *flags, "--product", name, cwd=folder)
+    binaries = Path(run("swift", "build", *flags, "--show-bin-path", cwd=folder, output=subprocess.PIPE).strip())
+    shutil.copy2(binaries / (name + suffix), output)
+
+
+def build_windows_helper(output, jobs):
+    build_helper(output, jobs, "ModelPreviewUI", "ModelPreviewService", ".exe")
+    runtime = next((Path(path) for path in os.get_exec_path() if (Path(path) / "swiftCore.dll").is_file()), None)
+    if runtime is None:
+        sys.exit("Add the Swift runtime folder to PATH to build ModelPreviewService")
+    for library in runtime.glob("*.dll"):
+        shutil.copy2(library, output)
+
+
 def build_helpers(output, jobs):
     run("bash", ROOT / "core-xprojects/loom-media/build.sh")
     run("sh", ROOT / "core-xprojects/tlottie/build.sh")
     if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
     for package, names in HELPERS.items():
-        folder = ROOT / "packages" / package
         for name in names:
-            run("swift", "build", "--manifest-cache", "none", "--product", name, "--configuration", "release", "--jobs", jobs, cwd=folder)
-            shutil.copy2(folder / ".build/release" / name, output / name)
+            build_helper(output, jobs, package, name)
 
 
 def main():
@@ -77,15 +93,18 @@ def main():
         shutil.copyfile(library / "loom_gpui.dll.lib", library / "loom_gpui.lib")
         flags += ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
     else:
+        if system == "Linux":
+            folders["VOICE_OPUS_LIBRARY"] = calls.parent.as_posix()
         flags += mac.FLAGS if system == "Darwin" else ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     run("swift", "build", *(["--build-tests"] if options.test else []), *flags, **folders)
     output = Path(run("swift", "build", *flags, "--show-bin-path", output=subprocess.PIPE, **folders).strip())
     (output / "Info.plist").write_bytes(plistlib.dumps(app_information(PACKAGE, options.configuration.capitalize())))
-    resources = [*(ROOT / "Resources/tgs").glob("*.tgs"), *(file for folder in ("notifies", "sounds") for file in (ROOT / "Resources" / folder).glob("[!.]*")), *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg", "mime-types.txt", "countries")), ROOT / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png"]
+    resources = [*(ROOT / "Resources/tgs").rglob("*.tgs"), *(file for folder in ("notifies", "premium", "sounds") for file in (ROOT / "Resources" / folder).glob("[!.]*")), *(ROOT / "Resources/data" / name for name in ("PhoneCountries.txt", "builtin-wallpaper-svg", "mime-types.txt", "countries")), ROOT / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png"]
     files = [ROOT / "Telegram-Mac/en.lproj", *resources]
     if system == "Windows":
+        build_windows_helper(output, options.jobs)
         for file in [*files, library / "loom_gpui.dll", calls / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")]:
             (shutil.copytree if file.is_dir() else shutil.copy2)(file, output / file.name, **({"dirs_exist_ok": True} if file.is_dir() else {}))
     else:

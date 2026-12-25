@@ -69,6 +69,31 @@ final class WindowsDisplayLayoutTests: XCTestCase {
         XCTAssertEqual(layout.frame(of: above.bounds)?.minY, 1160)
     }
 
+    func testStackedDisplaysBesideAScaledPrimaryHaveDistinctCoordinates() {
+        let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
+        let upper = monitor("upper", 3840, 0, 1920, 1080)
+        let lower = monitor("lower", 3840, 1080, 1920, 1080)
+        let layout = WindowsDisplayLayout([lower, main, upper])
+        XCTAssertEqual(layout.screens[1].frame.minY, layout.screens[2].frame.maxY)
+        XCTAssertNotEqual(layout.location(x: 4000, y: 600), layout.location(x: 4000, y: 1140))
+    }
+
+    func testAdjacentDisplaysBelowAScaledPrimaryHaveDistinctCoordinates() {
+        let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
+        let left = monitor("left", 0, 2160, 1920, 1080)
+        let right = monitor("right", 1920, 2160, 1920, 1080)
+        let layout = WindowsDisplayLayout([main, left, right])
+        XCTAssertEqual(layout.screens[1].frame.maxX, layout.screens[2].frame.minX)
+    }
+
+    func testRoundingDoesNotMoveATouchingDisplayAway() {
+        let main = monitor("main", 0, 0, 2560, 1440, dpi: 96, primary: true)
+        let left = monitor("left", -3840, -360, 3840, 2160, dpi: 144)
+        let lower = monitor("lower", -2560, 1800, 2560, 1600, dpi: 144)
+        let layout = WindowsDisplayLayout([main, left, lower])
+        XCTAssertEqual(layout.screens[1].frame.minY, layout.screens[2].frame.maxY, accuracy: 0.001)
+    }
+
     func testSharedEdgeTakesPrecedenceOverPrimaryCorner() {
         let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
         let right = monitor("right", 3840, 0, 1920, 2160)

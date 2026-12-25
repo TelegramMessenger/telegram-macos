@@ -436,7 +436,7 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
                 let load = (signal |> deliverOnMainQueue).start(next: { update($0, false) })
                 return LoomImageRequest { load.dispose() }
             }
-            guard let file = TelegramUtilsHooks.shared.topicFile?(topic.info.title, topic.info.iconColor, topic.id == 1) else { return nil }
+            let file = TopicIcon.file(title: topic.info.title, iconColor: topic.info.iconColor, isGeneral: topic.id == 1)
             if let resource = file.resource as? LocalBundleResource {
                 update(TelegramVectorIcons.named(resource.name)?.precomposed(resource.color, scale: scale), false)
                 return nil

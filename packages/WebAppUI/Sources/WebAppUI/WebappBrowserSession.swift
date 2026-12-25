@@ -126,7 +126,7 @@ final class WebappBrowserSession {
         }
         return account.avatars(sites)
     }()
-    private let toolbarLottieHost: (any BrowserToolbarLottieHost)?
+    private let toolbarLottie = BrowserToolbarLottie()
     private var menuApps: [String: EnginePeer] = [:]
     private weak var window: PageWindow?
     private weak var owner: WebappBrowserController?
@@ -159,7 +159,6 @@ final class WebappBrowserSession {
     init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
         self.context = context; self.account = account; self.window = window; self.initialTab = initialTab
         self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
-        self.toolbarLottieHost = BrowserHooks.shared.makeToolbarLottieHost()
         pageFind.onStatusChange = { [weak self] status in
             self?.findResult.set(.record(["status": .string(status)]))
         }
@@ -468,7 +467,7 @@ final class WebappBrowserSession {
         return element.style.image.hasPrefix(prefix) ? WebappBrowserPageControl(entry: pageEntry(for: String(element.style.image.dropFirst(prefix.count)))) : nil
     }
 
-    func hostedLayer(_ element: Element) -> LoomHostedLayer? { toolbarLottieHost?.hostedLayer(element) }
+    func hostedLayer(_ element: Element) -> LoomHostedLayer? { toolbarLottie.hostedLayer(element) }
 
     private func makeRecord(_ snapshot: Snapshot) -> Value {
         let peers = snapshot.tabs.compactMap { $0.peer?._asPeer() }

@@ -27,6 +27,8 @@ final class PortableDeliveryTests: XCTestCase {
         func unmark() { markedRange = NSRange(location: NSNotFound, length: 0) }
         func paste(_ text: String) {}
         func select(_ range: NSRange) {}
+        func accessibilitySelect(_ range: NSRange) {}
+        func accessibilityRect(for range: NSRange) -> CGRect { .zero }
         func rect(for proposedRange: NSRange) -> (rect: CGRect, range: NSRange)? { nil }
         func index(at point: CGPoint) -> Int { 0 }
         func handleKey(_ event: LoomInputEvent) -> Bool {
@@ -37,8 +39,30 @@ final class PortableDeliveryTests: XCTestCase {
         func performCommand(_ name: String) -> Bool { commands.append(name); return true }
     }
 
-    private func makeView(in parent: LoomHostView) throws -> LoomView {
-        let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 100, height: 100)"), frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
+    private final class Measurer: TextMeasurer {
+        func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize { .zero }
+        func imageSize(_ element: Element) -> CGSize { .zero }
+    }
+
+    private final class ScrollingSurface: LoomViewSurface {
+        let session: LoomLayoutSession
+        var inputCaptureHint: String?
+        var points: [CGPoint] = [], scrolls = true
+
+        init(_ request: LoomViewSurfaceRequest) {
+            session = LoomLayoutSession(document: request.document, state: request.state, measurer: Measurer(), environment: request.environment,
+                                        libraries: request.context.libraries, trust: request.trust)
+        }
+
+        func wear(_ theme: LoomTheme) {}
+        func scroll(_ event: LoomInputEvent, at point: CGPoint) -> Bool {
+            points.append(point)
+            return scrolls
+        }
+    }
+
+    private func makeView(_ source: String = "Rect().frame(width: 100, height: 100)", in parent: LoomHostView) throws -> LoomView {
+        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
         parent.addSubview(view)
         return view
     }
@@ -74,6 +98,41 @@ final class PortableDeliveryTests: XCTestCase {
         }
         window.sendEvent(event(.scroll, in: window))
         XCTAssertEqual([offered, received], [1, 1])
+    }
+
+    func testAWheelTurnGivenToAListDoesNotComeBack() throws {
+        LoomView.makeSurface = { ScrollingSurface($0) }
+        defer { LoomView.makeSurface = nil }
+        let window = makeWindow(), chat = try makeView(in: window.root), list = try makeView("ScrollView { Rect().frame(width: 100, height: 400) }.fillWidth().fillHeight().id(\"list\")", in: chat)
+        list.updateNow()
+        let scroll = try XCTUnwrap(list.element(id: "list")), surface = try XCTUnwrap(list.surface as? ScrollingSurface)
+        (chat.surface as? ScrollingSurface)?.scrolls = false
+        surface.scrolls = false
+        var handed = 0
+        chat.onUnconsumedScrollWheel = { [weak list] event in
+            handed += 1
+            if handed < 3 { event.platformEvent.map { list?.scroll($0, in: scroll) } }
+            return true
+        }
+        list.scrollWheel(with: try XCTUnwrap(event(.scroll, in: window).loomEvent))
+        XCTAssertEqual(handed, 1)
+        XCTAssertEqual(surface.points.count, 2)
+    }
+
+    func testAWheelTurnGivenToAListScrollsItWithThePointerBesideIt() throws {
+        LoomView.makeSurface = { ScrollingSurface($0) }
+        defer { LoomView.makeSurface = nil }
+        let window = makeWindow()
+        let page = try makeView("VStack(spacing: 0) { Rect().frame(height: 60)\nScrollView { Rect().frame(width: 100, height: 400) }.fillWidth().frame(height: 40).id(\"list\") }", in: window.root)
+        page.updateNow()
+        let scroll = try XCTUnwrap(page.element(id: "list")), turn = event(.scroll, in: window)
+        XCTAssertEqual(page.rect(of: scroll), CGRect(x: 0, y: 60, width: 100, height: 40))
+        page.scroll(turn, in: scroll)
+        page.shouldScroll = { _ in false }
+        page.scroll(turn, in: scroll)
+        let points = try XCTUnwrap(page.surface as? ScrollingSurface).points
+        XCTAssertEqual(points.count, 1)
+        XCTAssertTrue(points.allSatisfy(page.rect(of: scroll).contains))
     }
 
     func testAWindowHandlerHandsAPressToAView() throws {

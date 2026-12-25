@@ -8,6 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
@@ -58,7 +59,7 @@ extension PaymentSheet {
     }
 }
 
-public final class PaymentSheet: LoomBoundLibrary {
+public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
     private let context: any AccountContextProtocol
     private let submission = CheckoutPaymentSubmission()
     let analytics: AnalyticsContext

@@ -3,7 +3,7 @@ meta analytics = "settings.devices"
 meta commandBackKeyPassThrough = true
 
 import shared from "./sessions.shared.loom"
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
 import app
 import sessions
 import session
@@ -145,7 +145,7 @@ component SessionRow(s) {
     let app = shared.formatApp(s.appName, s.appVersion, s.platform, s.systemVersion)
     let location = shared.formatLocation(s.ip, s.country)
     let mark = s.simBindPrimary == true ? l10n("SimBinding.SessionMark") : ""
-    let date = s.current ? l10n("Peer.Status.online") : messageListDate(s.activityDate, now, nil, nil)
+    let date = s.current ? l10n("Peer.Status.online") : dates.messageListDateIn(s.activityDate, now, nil, nil)
     if groupedDevices {
         let info = shared.joined(s.appName, s.appVersion)
         let place = trim(s.country) == "" ? trim(s.ip) : trim(s.country)

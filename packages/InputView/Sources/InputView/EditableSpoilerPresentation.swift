@@ -103,15 +103,15 @@ final class EditableSpoilerPresentation {
     }
 }
 
-private final class EditableSpoilerLayer: LoomLayerProvider {
+final class EditableSpoilerLayer: LoomLayerProvider {
     private let particles = SpoilerDust.make()
     var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
     func setPlayable(_ playable: Bool) { SpoilerDust.freeze(particles, !playable) }
     private(set) var words: [CGRect] = []
     private var size: CGSize?
-    private var color: LoomColor?
-    private var rate: Float = 0
+    private(set) var color: LoomColor?
+    private(set) var rate: Float = 0
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 

@@ -208,12 +208,10 @@ extension ChatLoomDrawnCard {
         if let state = env.state {
             state.observe(env.key, "activity.motion", signal: { ActivityMotion.signal(id) })
             if running {
-                let listStorage = state.listStorage
-                let key = env.key
+                let list = state.list, key = env.key
                 state.observe(key, "activity.clock.\(activity.start)", signal: {
-                    ChatLoomDrawnActivityClock.ticks(while: { [weak listStorage] in
-                        guard let listStorage else { return false }
-                        return (ChatCompactRowsHooks.shared.historyListItem(listStorage, key) as? ChatCompactActivityItem)?.activity.state == .running
+                    ChatLoomDrawnActivityClock.ticks(while: { [weak list] in
+                        (list?.item(for: key) as? ChatCompactActivityItem)?.activity.state == .running
                     })
                 })
             }

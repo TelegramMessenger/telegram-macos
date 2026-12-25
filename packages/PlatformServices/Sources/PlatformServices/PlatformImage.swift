@@ -9,6 +9,15 @@ public struct PlatformPixels: Equatable {
     public init(premultipliedRGBA: Data, colorSpace: PlatformColorSpace = .sRGB) {
         (self.premultipliedRGBA, self.colorSpace) = (premultipliedRGBA, colorSpace)
     }
+
+    func forEachRGBABatch(_ consume: (inout [UInt8]) -> Void) {
+        let source = premultipliedRGBA, batchSize = 16_384 * 4
+        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
+            let end = start + min(batchSize, source.endIndex - start)
+            var bytes = Array(source[start ..< end])
+            consume(&bytes)
+        }
+    }
 }
 
 public protocol PlatformImageStorage: AnyObject {

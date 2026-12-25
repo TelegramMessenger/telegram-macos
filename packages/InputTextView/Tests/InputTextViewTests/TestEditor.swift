@@ -1,3 +1,6 @@
+import LoomCore
+import XCTest
+#if os(macOS)
 import AppKit
 import LoomAppKit
 
@@ -5,4 +8,97 @@ extension PlatformTextEditor {
     var native: MacTextEditor { self as! MacTextEditor }
     var layoutManager: NSLayoutManager? { native.textLayout.manager }
     var undoManager: UndoManager? { native.editor.undoManager }
+    var history: EditHistory { EditHistory(manager: native.editor.undoManager!) }
 }
+
+struct EditHistory {
+    let manager: UndoManager
+    var canUndo: Bool { manager.canUndo }
+    func undo() { manager.undo() }
+    func redo() { manager.redo() }
+
+    func group(_ edits: () -> Void) {
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        edits()
+        manager.endUndoGrouping()
+    }
+}
+
+final class EditorWindow {
+    let window: NSWindow
+    var focused: AnyObject? { window.firstResponder }
+
+    init(size: CGSize) {
+        window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+    }
+
+    deinit { window.close() }
+
+    var content: LoomHost? { window.contentView }
+    func add(_ view: NSView) { window.contentView?.addSubview(view) }
+    func focus(_ view: NSView?) { window.makeFirstResponder(view) }
+
+    func pressShiftReturn(in view: NSView) throws {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
+        view.keyDown(with: try XCTUnwrap(event))
+    }
+}
+
+func clips(_ view: LoomView) -> Bool { view.layer?.masksToBounds ?? true }
+
+func paste(_ text: String, into view: LoomView) throws {
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+    XCTAssertTrue(pasteboard.setString(text, forType: .string))
+    XCTAssertTrue(view.readSelection(from: pasteboard))
+}
+#else
+import Foundation
+import LoomNavigation
+import LoomSignalBridge
+import PlatformServices
+@testable import LoomUI
+
+extension PlatformTextEditor {
+    var history: EditHistory { EditHistory(editor: (surface as! LoomView).documentTextInput as! LoomTypesetEditor) }
+}
+
+struct EditHistory {
+    let editor: LoomTypesetEditor
+    var canUndo: Bool { editor.allowsAction("undo:") == true }
+    func undo() { _ = editor.performCommand("undo:") }
+    func redo() { _ = editor.performCommand("redo:") }
+
+    func group(_ edits: () -> Void) {
+        editor.history.beginUndoGrouping()
+        edits()
+        editor.history.endUndoGrouping()
+    }
+}
+
+final class EditorWindow {
+    let window: PortableWindow
+    var focused: AnyObject? { window.focusTarget }
+
+    init(size: CGSize) { window = PortableWindow(size: size) }
+
+    var content: LoomHost? { window.root }
+    func add(_ view: LoomHostView) { window.root.addSubview(view) }
+    func focus(_ view: LoomView?) { _ = window.makeFirstResponder(view) }
+
+    func pressShiftReturn(in view: LoomView) throws {
+        XCTAssertTrue(window.makeFirstResponder(view))
+        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: "\r", charactersIgnoringModifiers: "\r",
+                                           keyPress: 36, modifiers: .shift, location: .zero))
+    }
+}
+
+func clips(_ view: LoomView) -> Bool { view.masksToBounds }
+
+func paste(_ text: String, into view: LoomView) throws {
+    XCTAssertTrue(Platform.current.pasteboard.setString(text, forType: .string))
+    XCTAssertEqual(view.documentTextInput?.performCommand("paste:"), true)
+}
+#endif

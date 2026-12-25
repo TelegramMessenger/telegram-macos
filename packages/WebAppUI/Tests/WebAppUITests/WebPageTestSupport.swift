@@ -61,6 +61,7 @@ class WebPageTestCase: XCTestCase {
     private(set) var context: WebTestContext!
     private(set) var webViews: HeadlessWebViews!
     private(set) var windows: HeadlessWindows!
+    let permissions = HeadlessCapturePermissions()
     private(set) var opened: [String] = []
     private(set) var leavesApp: [Bool] = []
     private(set) var questions: [(text: String, answer: (Bool) -> Void)] = []
@@ -80,7 +81,7 @@ class WebPageTestCase: XCTestCase {
         previous = Platform.current
         webViews = HeadlessWebViews()
         windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows, webViews: webViews))
+        Platform.install(Platform.headless(windows: windows, webViews: webViews, capturePermissions: permissions))
         LockdownMode.defaults = UserDefaults(suiteName: suite)!
         window = Window(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

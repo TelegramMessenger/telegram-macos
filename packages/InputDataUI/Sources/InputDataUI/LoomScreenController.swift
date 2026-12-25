@@ -444,10 +444,14 @@ extension LoomView {
     }
 }
 public enum LoomScreenCatalog {
+    static func bundles(in root: URL) -> [URL] {
+        let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
+        return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
+    }
+
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
-        guard let root, let bundles = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
         var out: [(String, URL)] = []
-        for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
+        for bundle in root.map(bundles(in:)) ?? [] {
             let dir = bundle.appendingPathComponent(bundle.pathExtension == "bundle" ? "Contents/Resources/Loom" : "Loom")
             for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "loomb" {
                 let source = file.deletingPathExtension().appendingPathExtension("loom")

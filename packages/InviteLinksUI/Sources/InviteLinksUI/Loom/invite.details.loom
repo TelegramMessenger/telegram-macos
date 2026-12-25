@@ -10,6 +10,7 @@ meta titleState = "heading"
 meta analytics = "peer_info.invite_links.link"
 
 import app
+import invite from "./invite.shared.loom"
 import navigate
 import peers
 import time
@@ -25,21 +26,10 @@ state revoking = false
 state heading = nil
 
 func expired() = details.expiresAt != nil && details.expiresAt <= now
-func exhausted() = (details.usageLimit ?? 0) > 0 && (details.usedCount ?? 0) >= details.usageLimit
+func exhausted() = invite.exhausted(details.usedCount, details.usageLimit)
 func canShare() = !details.revoked && !expired() && !exhausted()
-func linkLabel(link) = substring(link, 0, 8) == "https://" ? substring(link, 8) : link
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
-func fallbackTitle(anonymous) = anonymous ? l10n("ChatList.AuthorHidden") : l10n("Peer.DeletedUser")
-func peerTitle(peer) {
-    let user = peer.user
-    let first = user.firstName
-    let last = user.lastName
-    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
-    return user == nil ? peer.title
-        : user.anonymous || (first == nil && last == nil) ? fallbackTitle(user.anonymous)
-        : name != "" ? name
-        : user.phone != nil && user.phone != "" ? user.phone : " "
-}
+func peerTitle(peer) = invite.peerTitle(peer)
 func usdPerStar() = 0.013
 func monthlyPrice(pricing) {
     let stars = parseDouble(pricing.stars)
@@ -141,7 +131,7 @@ Screen {
             VStack(spacing: 0) {
                 Surface(role: .surface, shape: .button) {
                 HStack(spacing: 0) {
-                    Label(text: linkLabel(details.link)).lineLimit(1).lineBreak(.head).textAlign(.center).padding(top: 1, bottom: 1)
+                    Label(text: invite.label(details.link)).lineLimit(1).lineBreak(.head).textAlign(.center).padding(top: 1, bottom: 1)
                         .accessibility(role: "none")
                     Spacer()
                     RowTrailing(pending: revoking) {
@@ -153,7 +143,7 @@ Screen {
                     }
                 }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter("round")
                 }.pressScale(1.03)
-                    .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(details.link))
+                    .accessibility(l10n("VoiceOver.Common.Link"), value: invite.label(details.link))
                     .id("link")
                     .onTap { emit("copy") }
                     .onMenu { emit("linkMenu") }

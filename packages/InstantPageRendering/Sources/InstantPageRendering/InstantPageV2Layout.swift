@@ -1133,20 +1133,9 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
     }
 
     let fontSize = attributes.font.size
-    guard let highlighted = InstantPageHooks.shared.highlightCode(
-        textValue,
-        language.lowercased(),
-        isDark,
-        baseColor,
-        LoomFont.code(fontSize),
-        LoomFont.italicMonospace(fontSize),
-        LoomFont.semiboldMonospace(fontSize),
-        highlightColors
-    ) else {
-        return nil
-    }
-
-    return spans.highlighting(highlighted)
+    let syntax = SyntaxterTheme(dark: isDark, textColor: baseColor, textFont: .code(fontSize), italicFont: .italicMonospace(fontSize),
+                                mediumFont: .semiboldMonospace(fontSize), themeKeys: highlightColors)
+    return CodeSyntax.cachedSyntax(code: textValue, language: language.lowercased(), theme: syntax).flatMap(spans.highlighting)
 }
 
 private func layoutCodeBlockV2(

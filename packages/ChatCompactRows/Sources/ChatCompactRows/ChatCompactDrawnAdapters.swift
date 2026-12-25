@@ -26,12 +26,10 @@ public extension ChatLoomDrawnCard {
             card.add(.picture(image, bounds, flipped: false))
         case let .card(model):
             if model.clock?.isRunning == true, let state = env.state {
-                let listStorage = state.listStorage
-                let key = env.key
+                let list = state.list, key = env.key
                 state.observe(key, "assistantWidget.clock", signal: {
-                    ChatLoomDrawnActivityClock.ticks(while: { [weak listStorage] in
-                        guard let listStorage else { return false }
-                        return (ChatCompactRowsHooks.shared.historyListItem(listStorage, key) as? ChatCompactAssistantWidgetItem)?.hasRunningClock == true
+                    ChatLoomDrawnActivityClock.ticks(while: { [weak list] in
+                        (list?.item(for: key) as? ChatCompactAssistantWidgetItem)?.hasRunningClock == true
                     })
                 })
             }

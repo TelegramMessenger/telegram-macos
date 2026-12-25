@@ -703,7 +703,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     signal = chatMessageSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
                 case "bundle/topic":
                     if let resource = file.resource as? ForumTopicIconResource {
-                        signal = TelegramUtilsHooks.shared.topicImage!(resource.title, resource.iconColor)
+                        signal = makeTopicIcon(resource.title, resource.iconColor)
                     } else {
                         signal = .complete()
                     }

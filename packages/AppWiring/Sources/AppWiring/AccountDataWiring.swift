@@ -54,9 +54,10 @@ public extension LoomAppDataAccountHooks {
     static func visibility(_ account: Account) -> Signal<LoomTelegramReadVisibility, NoError> { HiddenChatsContext.context(for: account).visibility |> map(\.readVisibility) }
 
     mutating func connect(_ context: any AppAccountContext) {
+        connectSettings(context)
         let account = context.account
         setPages(present: { [weak context] peers, call in context.flatMap { LoomPeerRecords.avatars(call, $0) }?.update(peers) }, openPeer: { [weak context] peerId, call in
-            if let context { pushProfile(peerId, context, in: call.ownerScreen) }
+            if let context { pushProfile(context, peerId, from: call.ownerScreen, origin: call.ownerScreen?.analyticsContext) }
         }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: AppCall.originWindow($1)) }, share: { [weak context] url, call in
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
             LoomScreens.present(modal, for: AppCall.originWindow(call) ?? context.window)
@@ -64,7 +65,7 @@ public extension LoomAppDataAccountHooks {
         discovery = (recent: { [weak context] in context?.visibleRecentlyPeerUsed ?? [] }, avatars: { [weak context] accounts, call in
             guard let context, let avatars = LoomPeerRecords.avatars(call, context) else { return }
             for (other, peer, _) in accounts { avatars.updateAccount(other, peer: peer) }
-        }, icon: { ForumUI.makeIconFile(title: $0, iconColor: $1, isGeneral: $2) })
+        }, icon: { TopicIcon.file(title: $0, iconColor: $1, isGeneral: $2) })
         openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
@@ -308,10 +309,6 @@ public extension LoomAppDataAccountHooks {
             if !images.secretFiles.isEmpty { media.update(images.secretFiles.mapValues { ref in LoomMediaImages.Item(media: ref.media, dimensions: ref.media.dimensions?.size ?? ref.media.previewRepresentations.last?.dimensions.size) { chatSecretMessageVideo(account: account, fileReference: ref, scale: $0) } }) }
         }
     }
-}
-
-private func pushProfile<Context: AccountContextProtocol>(_ peerId: PeerId, _ context: Context, in screen: LoomScreenController?) {
-    PeerInfoSession.push(navigation: screen?.navigationController ?? context.bindings.rootNavigation(), context: context, peerId: peerId, analyticsContext: screen?.analyticsContext)
 }
 
 private func setBlocked(_ peerId: PeerId, _ block: Bool, _ context: any AppAccountContext) {

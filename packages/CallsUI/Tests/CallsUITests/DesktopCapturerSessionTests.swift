@@ -13,6 +13,12 @@ private final class TestCamera: PlatformCaptureInput {
     let isConnected = true, isSuspended = false, capturesVideo = true, capturesMuxedMedia = false
 }
 
+private final class PictureLayer: SimpleLayer, PlatformVideoSurface {
+    func setAspectFill(_ fill: Bool) { contentsGravity = fill ? .resizeAspectFill : .resizeAspect }
+    func show(_ frame: PlatformVideoFrame) { contents = "picture" }
+    func clear() { contents = nil }
+}
+
 private final class TestPreview: PlatformSharePreview {
     let content: AnyObject = LoomHostView(frame: .zero)
 
@@ -54,6 +60,28 @@ final class DesktopCapturerSessionTests: XCTestCase {
 
     func testSettingsPreviewNeedsAKnownCamera() {
         XCTAssertNil(DesktopCaptureCameraLayer(settingsDeviceID: "missing-\(UUID().uuidString)"))
+    }
+
+    func testThePickerShowsTheCameraWhileItsWindowIsVisible() throws {
+        let previous = Platform.current, devices = HeadlessCaptureDevices(), camera = try XCTUnwrap(HeadlessCameraSession(width: 4, height: 2))
+        devices.cameras = [TestCamera()]
+        Platform.install(Platform.headless(captureDevices: devices, cameraSession: { _, _ in camera }))
+        Platform.makeCameraSurface = { PictureLayer() }
+        defer {
+            Platform.makeCameraSurface = nil
+            Platform.install(previous)
+        }
+        let window = ValuePromise<Bool>(false, ignoreRepeated: true)
+        let picker = try XCTUnwrap(DesktopCaptureCameraLayer(cameraID: "test-camera", fills: false, visibility: window.get(), startDelay: 0))
+        let layer = try XCTUnwrap(picker.nativeContent as? SimpleLayer)
+        XCTAssertEqual(layer.contentsGravity, .resizeAspect)
+        picker.setPlayable(true)
+
+        for (time, isVisible) in [false, true, false].enumerated() {
+            window.set(isVisible)
+            camera.tick(timestampNanoseconds: Int64(time))
+            XCTAssertEqual(layer.contents != nil, isVisible)
+        }
     }
 
     func testTheMicrophoneSourceNamesItsStickerAndPlayback() {

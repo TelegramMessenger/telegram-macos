@@ -2,7 +2,7 @@ import PlatformServices
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
-import Foundation; import InputTextView
+import Foundation; import InputDataUI; import InputTextView
 import LoomCore
 import Postbox
 import TelegramContext
@@ -50,7 +50,7 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
         parameters = ChatMediaMapLayoutParameters(map: map, resource: resource,
             presentation: .make(for: message, account: context.account, renderType: data.render, theme: presentation),
             automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message), execute: {
-                ChatCompactRowsHooks.shared.openLocationPreview(context, map, message.effectiveAuthor, message.id)
+                openLocationPreview(context: context, map: map, peer: message.effectiveAuthor, messageId: message.id)
             })
         let bubbled = data.render == .bubble
         reply = ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
@@ -157,4 +157,21 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
         parameters.execute()
         return true
     }
+}
+
+public func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, peer: Peer?, messageId: MessageId) {
+    var native: [String: Any] = [:]
+    if let peer {
+        native["peer"] = peer
+    }
+    LoomScreens.open(
+        "location.livepreview",
+        context: context,
+        state: [
+            "coordinate": .record(["latitude": .double(map.latitude), "longitude": .double(map.longitude)]),
+            "message": .string("\(messageId.peerId.toInt64())_\(messageId.namespace)_\(messageId.id)"),
+        ],
+        native: native,
+        presentation: .modal
+    )
 }

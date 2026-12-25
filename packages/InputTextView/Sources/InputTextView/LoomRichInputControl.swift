@@ -575,8 +575,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
     }
 
     private func matchesText(_ previous: String?, _ text: String) -> Bool {
-        guard let previous else { return false }
-        return (previous as NSString).isEqual(to: text)
+        previous?.utf16.elementsEqual(text.utf16) == true
     }
 
     private func didEdit(_ state: Updated_ChatTextInputState) {

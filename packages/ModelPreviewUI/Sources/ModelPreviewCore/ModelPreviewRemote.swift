@@ -42,14 +42,6 @@ public final class ModelPreviewRemote {
     }
 
     @discardableResult
-    public func importModel(path: String, fileExtension: String, completion: @escaping (Result<Data, ModelPreviewRemoteError>) -> Void) -> UUID {
-        importModel(path: path, fileExtension: fileExtension, consume: { result, release in
-            defer { release() }
-            completion(result)
-        })
-    }
-
-    @discardableResult
     public func importModel(path: String, fileExtension: String, trust: ModelPreviewTrust = .standard, deadline: DispatchTime? = nil,
                             consume: @escaping Consumer) -> UUID {
         let id = UUID(), format = fileExtension.lowercased()

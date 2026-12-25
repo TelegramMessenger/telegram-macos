@@ -27,6 +27,14 @@ test "Only sticker cutout can submit the whole photo" {
     expect(state("closing") == false)
 }
 
+test "Without a way to cut out, the whole photo is offered without a hint" {
+    set(canCutOut: false, allowsWholeImage: true)
+    expect(!element("photo").exists)
+    expect(!element("hint").exists)
+    tap("done")
+    expectCall("ui.publish", args: [["action": "prepare", "cut": false, "outlined": false]], count: 1)
+}
+
 test "the modal fits the window less 80 pt, at least 113 x 169" {
     expect(fitWindow(1200, 800) == [1120, 720])
     expect(fitWindow(150, 200) == [113, 169])

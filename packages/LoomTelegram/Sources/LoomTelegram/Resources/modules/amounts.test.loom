@@ -1,0 +1,38 @@
+test "A typed amount counts to the last nanoton, with a point or a comma" {
+    expect(typedNanotons("1.5") == 1500000000)
+    expect(typedNanotons("1,5") == 1500000000)
+    expect(typedNanotons(".5") == 500000000)
+    expect(typedNanotons(",25") == 250000000)
+    expect(typedNanotons("2.") == 2000000000)
+    expect(typedNanotons(" 007 ") == 7000000000)
+    expect(typedNanotons("2.01") == 2010000000)
+    expect(typedNanotons("0.000000001") == 1)
+    expect(typedNanotons("1000000.000000001") == 1000000000000001)
+}
+
+test "Nothing typed yet is zero" {
+    expect(typedNanotons("") == 0)
+    expect(typedNanotons(".") == 0)
+    expect(typedNanotons("0.") == 0)
+}
+
+test "Text that is no amount has none" {
+    expect(typedNanotons("1a") == nil)
+    expect(typedNanotons("-1") == nil)
+    expect(typedNanotons("1 5") == nil)
+    expect(typedNanotons("1.2.3") == nil)
+    expect(typedNanotons("1,000.5") == nil)
+    expect(typedNanotons("0.0000000000") == nil)
+    expect(typedNanotons("1.0000000001") == nil)
+    expect(typedNanotons("99999999999999999999") == nil)
+}
+
+test "A field keeps the digits, the first separator as a point and the decimals it has room for" {
+    expect(typedGrams("12,3456", 2) == "12.34")
+    expect(typedGrams("12,3456", 9) == "12.3456")
+    expect(typedGrams("a1b2.3.4,5", 2) == "12.34")
+    expect(typedGrams(".5", 2) == ".5")
+    expect(typedGrams("1.", 2) == "1.")
+    expect(typedGrams("７7", 2) == "7")
+    expect(typedGrams("", 2) == "")
+}

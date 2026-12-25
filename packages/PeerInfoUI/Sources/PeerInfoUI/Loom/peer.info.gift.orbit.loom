@@ -13,8 +13,12 @@ state concealed = nil
 state landing = false
 state probe = nil
 state ready = false
-state gate = ["shows": false, "cancels": true, "music": false, "runs": false, "freezes": false, "reduce": false, "cruise": 0.35, "lens": true]
+state gate = ["shows": false, "cancels": true, "music": false, "runs": false, "awake": false, "freezes": false, "reduce": false, "cruise": 0.35, "lens": true]
 state reduced = false
+state page = nil
+state swallow = nil
+state swallowKey = ""
+state swallowCurve = map(range(17), i => 1 - suckWindow(1 - i / 16))
 state morphFrame = nil
 state takes = false
 state touch = nil
@@ -51,14 +55,18 @@ func cruiseFor(holding, reduce) = holding || reduce || count(slots) > 0 ? 0 : cr
 
 func heldShown() = held != nil && (concealed != held || landing) && count(filter(placements, g => g.id == held && g.drawn)) > 0
 
+on scrolled(scroll) { page = scroll }
+
 on facts(shown, transition, scheduled, avatarW, avatarH, areaW, areaH, sprites, moving) {
-    let shows = shown && transition < 1 && !scheduled && avatarW != 0 && avatarH != 0 && areaW != 0 && areaH != 0
+    let awake = transition < 1
+    let shows = shown && (awake || page != nil) && !scheduled && avatarW != 0 && avatarH != 0 && areaW != 0 && areaH != 0
     reduced = env.reduceMotion
     gate = [
         "shows": shows,
         "cancels": !shows || transition >= 0.05,
-        "music": shows && sprites > 0 && !reduced,
-        "runs": shows && (held != nil || moving || intro != nil),
+        "music": shows && awake && sprites > 0 && !reduced,
+        "awake": awake,
+        "runs": shows && awake && (held != nil || moving || intro != nil),
         "freezes": heldShown(),
         "reduce": reduced,
         "cruise": cruiseFor(held != nil, reduced),
@@ -133,10 +141,22 @@ func suckAmount(fraction, t) {
     return 1 - suckWindow(max(0, min(0.8, t - position)) / 0.8)
 }
 
+func swallowPath(x, y, delay, span) = [
+    "offset": 0, "at": map(range(17), i => (delay + i / 20) / (1.8 * 1.33) * span),
+    "x": map(swallowCurve, s => x * s), "y": map(swallowCurve, s => y * s),
+    "scale": map(swallowCurve, s => 1 - s), "opacity": map(swallowCurve, s => 1 - s)
+]
+
 func orbitScale(width) = min(1, max(0.25, (width - 16) / orbitWidth))
 
-on prepare(width, avatar, area, transition, club, ripple, colored) {
+on prepare(width, avatar, area, fraction, club, ripple, colored) {
     let scale = orbitScale(width)
+    let transition = page == nil ? fraction : 0
+    let key = page == nil ? "" : str(avatar.x + avatar.w / 2) + ":" + str(avatar.y + avatar.h / 2) + ":" + str(page.span)
+    if key != swallowKey {
+        swallowKey = key
+        swallow = page == nil ? nil : map(range(6), wave => swallowPath(avatar.x + avatar.w / 2, avatar.y + avatar.h / 2, wave / 10, page.span))
+    }
     let fade = clampUnit(2 * (1 - transition))
     let groove = clampUnit(club) * fade * fade * (3 - 2 * fade)
     prepared = [
@@ -243,6 +263,7 @@ func placement(p, m, now, reduceMotion, intro) {
         "time": time,
         "sticker": m.glass ? glassSticker(m, radius, time, reduceMotion) : nil,
         "plays": m.playing == true && !reduceMotion, "halts": reduceMotion,
+        "wave": round(delay * 10),
         "stars": ["step": !reduceMotion && m.plain != true, "stepRadius": m.glass ? radius : m.radius, "radius": m.glass ? radius : bubbleDiameter / 2,
                   "grow": m.glass ? clampUnit(m.grow) : m.grow]
     ]
@@ -281,7 +302,7 @@ func pinnedPlacement(p, m, slot, now) {
         "id": m.id, "back": true, "glass": false, "plain": true, "z": 0,
         "x": x + (target[0] - x) * amount * (2 - amount), "y": y + (target[1] - y) * amount,
         "tint": m.tint, "radius": look.plain.sticker / 2, "drawn": true, "opacity": progress,
-        "plays": !reduced && intro != nil, "halts": reduced, "stars": ["step": false]
+        "plays": !reduced && intro != nil, "halts": reduced, "stars": ["step": false], "wave": 0
     ]
 }
 
@@ -311,7 +332,7 @@ on frame(now, moments, orbiting, moving) {
         let tints = unique(map(filter(moments, m => m.plain != true && !m.glass), m => m.tint ?? "#ffffff"))
         paints = groupBy(map(tints, t => ["tint": t, "paint": bubblePaint(look, t)]), x => x.tint)
     }
-    gate = [...gate, "runs": gate.shows && (held != nil || moving || intro != nil), "freezes": heldShown()]
+    gate = [...gate, "runs": gate.shows && gate.awake && (held != nil || moving || intro != nil), "freezes": heldShown()]
 }
 
 on animateIn(now) {
@@ -600,6 +621,13 @@ component OrbitSprite(g, hidden) {
 
 func planeSprites(placements, back) = filter(placements, g => g.drawn && g.back == back)
 
+func swallowed(g) = swallow == nil || intro != nil ? nil : swallow[g.wave]
+
+component Swallowed(path, z) {
+    ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight().zIndex(z)
+        .scrollPath(offset: path.offset, at: path.at, x: path.x, y: path.y, scale: path.scale, opacity: path.opacity).pixelSnap(false).accessibility(role: "none")
+}
+
 func concealedNow(id) = concealed == id && !landing
 
 func spriteGlints(id) {
@@ -609,11 +637,11 @@ func spriteGlints(id) {
 
 ZStack(alignment: .topLeading) {
     for g in slice(planeSprites(placements, true), 0, 24) key g.id {
-        OrbitSprite(g: g, hidden: concealedNow(g.id))
+        Swallowed(path: swallowed(g), z: g.z) { OrbitSprite(g: g, hidden: concealedNow(g.id)) }
     }
     ZStack(alignment: .topLeading) {
         for g in slice(planeSprites(placements, false), 0, 24) key g.id {
-            OrbitSprite(g: g, hidden: concealedNow(g.id))
+            Swallowed(path: swallowed(g), z: g.z) { OrbitSprite(g: g, hidden: concealedNow(g.id)) }
         }
     }.fillWidth().fillHeight().aboveNatives()
 }.fillWidth().fillHeight().layoutDirection(.leftToRight).accessibility(role: "none")

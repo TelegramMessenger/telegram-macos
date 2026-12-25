@@ -55,3 +55,12 @@ test "Trailing CRLF keeps the additional separator while a bare LF stands alone"
         ["input": 2, "before": "", "after": "", "newline": false]
     ])
 }
+
+test "A heading that ends in the letter r is a whole line and gets no second line break" {
+    handle("selectedRanges", args: [[
+        ["input": 0, "id": 0, "position": 1, "index": 0, "message": ["author": "Ann", "reply": ["author": "Bob", "quote": false, "firstLine": "See you later"]], "valid": true, "location": 0, "length": 0, "textLength": 0],
+        ["input": 1, "id": 1, "position": 0, "index": 0, "message": ["author": "Bob"], "lastUnit": 116, "valid": true, "location": 0, "length": 4, "textLength": 4]
+    ], 2])
+    expect(endsWith(state("output")[0].before, "See you later\n"))
+    expect(state("output")[0].newline == false)
+}

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSignalKit
 import PlatformServices
 import ChatCore
 import HostedRows
@@ -9,7 +10,7 @@ extension ChatLoomHistoryModel: @retroactive HTMLTwidgetHistory {
         HTMLTwidgetHistories.resolve = { $0.enclosingChatHistoryModel }
     }()
 
-    public var twidgetViewportSource: HTMLTwidgetViewportSource { .changes(viewportChanges) }
+    public var twidgetViewportChanges: Signal<Void, NoError> { viewportChanges }
     public var twidgetViewport: CGRect { clipBounds }
     public var twidgetWindow: PlatformWindow? { container.hostWindow }
     public func twidgetRect(for view: PlatformHost) -> CGRect? {

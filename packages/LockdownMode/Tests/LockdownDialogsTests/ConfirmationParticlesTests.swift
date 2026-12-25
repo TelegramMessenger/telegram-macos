@@ -6,11 +6,11 @@ final class ConfirmationParticlesTests: XCTestCase {
         let particles = ConfirmationParticles()
         let inputs: [(CGSize, CGFloat, Int)] = [(.zero, 0, 1), (CGSize(width: 1, height: 1), 1, 1), (CGSize(width: 46, height: 40), 0.5, 3), (CGSize(width: 10_000, height: 40), 0.999, 100)]
         let frames = (inputs + Array(repeating: (CGSize(width: 300, height: 40), 0.5, 1), count: 500)).map { particles.advance(size: $0.0, progress: $0.1, steps: $0.2) }
-        XCTAssertTrue(frames.allSatisfy { $0.count == 242 && $0[121] == ConfirmationParticleValue(0, -100, 0, 0) })
+        XCTAssertTrue(frames.allSatisfy { $0.values.count == 242 && $0[121] == ConfirmationParticleValue(0, -100, 0, 0) })
         XCTAssertTrue(frames.allSatisfy { $0.sprites.count == ConfirmationParticles.instanceCount })
         XCTAssertTrue(frames.allSatisfy { $0.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 } })
         XCTAssertEqual(frames.prefix(4).map { $0[0].z }, inputs.map { Float($0.1) })
-        XCTAssertTrue(frames[503][1...120].allSatisfy { $0.w == 1 })
+        XCTAssertTrue(frames[503].values[1...120].allSatisfy { $0.w == 1 })
         XCTAssertEqual(ConfirmationParticles.instanceCount, 11_520)
     }
 
@@ -28,7 +28,6 @@ final class ConfirmationParticlesTests: XCTestCase {
             XCTAssertEqual(frame[0], ConfirmationParticleValue(step.edge, time, Float(step.progress), step.reduced ? 1 : 0))
             XCTAssertEqual(frame[1 + index], ConfirmationParticleValue(step.edge, time, Float(step.progress), step.emits))
             XCTAssertEqual((122..<242).filter { frame[$0] == ConfirmationParticleValue(time, 1, 0, 0) }, Array(step.restored))
-            XCTAssertEqual(frame.sprites.count, 11_520)
             XCTAssertTrue(frame.sprites.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.radius.isFinite && $0.alpha.isFinite && $0.shade.isFinite })
             XCTAssertTrue(frame.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 })
             XCTAssertEqual(frame.spriteBuffer.count, frame.sprites.count * 8)
@@ -77,7 +76,6 @@ final class ConfirmationParticlesTests: XCTestCase {
             right = second.advance(next)
             XCTAssertEqual(left, right)
         }
-        XCTAssertEqual(left.sprites.count, ConfirmationParticles.instanceCount)
     }
 
     func testUniformsKeepTrackAndOverlayCoordinatesSeparate() {

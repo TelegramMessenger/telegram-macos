@@ -263,9 +263,9 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
             return nil
         }
         let size = NSMakeSize(side, side)
-        guard let resource = file.resource as? ForumTopicIconResource, let make = TelegramUtilsHooks.shared.topicImage else { return nil }
+        guard let resource = file.resource as? ForumTopicIconResource else { return nil }
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, emptyColor: nil)
-        let disposable = (make(resource.title, resource.iconColor) |> map { data -> LoomPixelImage? in
+        let disposable = (makeTopicIcon(resource.title, resource.iconColor) |> map { data -> LoomPixelImage? in
             let context = data.execute(arguments, data.data)
             return context?.displayImage(content: true)
         } |> deliverOnMainQueue).start(next: { image in
@@ -372,8 +372,8 @@ extension ChatHeaderTitleLoomView {
     }
 
     static func topicFile(_ presentation: ChatPresentationInterfaceState) -> TelegramMediaFile? {
-        guard let threadInfo = presentation.threadInfo, threadInfo.info.icon == nil, let make = TelegramUtilsHooks.shared.topicFile else { return nil }
-        return make(threadInfo.info.title, threadInfo.info.iconColor, presentation.chatLocation.threadId == 1)
+        guard let threadInfo = presentation.threadInfo, threadInfo.info.icon == nil else { return nil }
+        return TopicIcon.file(title: threadInfo.info.title, iconColor: threadInfo.info.iconColor, isGeneral: presentation.chatLocation.threadId == 1)
     }
 
     func installParts() {

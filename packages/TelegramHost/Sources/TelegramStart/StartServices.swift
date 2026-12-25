@@ -1,0 +1,12 @@
+#if os(Linux)
+import LinuxServices
+import PlatformServices
+#endif
+
+public enum StartServices {
+    #if os(Linux)
+    public static func options() -> LinuxServices.Options {
+        LinuxServices.Options(passkeys: StartPasskeys.make(), input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make())
+    }
+    #endif
+}
