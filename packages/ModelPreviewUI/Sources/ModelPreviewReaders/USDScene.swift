@@ -122,10 +122,10 @@ struct USDScene {
         guard let faces = try stage.faces(node, maxTriangles: limits.maxTriangles) else { return }
         var source = ModelMeshSource(positions: points)
         let normals = stage.primvar(node, "primvars:normals", width: 3, fallback: .constant)
-            ?? stage.primvar(node, "normals", width: 3, fallback: .vertex)
-        let texcoords = stage.textureCoordinates(node)
-        source.normals = normals?.values ?? []
-        source.texcoords = texcoords?.values ?? []
+            ?? stage.primvar(node, "normals", width: 3, fallback: .vertex) ?? .none
+        let texcoords = stage.textureCoordinates(node) ?? .none
+        source.normals = normals.values
+        source.texcoords = texcoords.values
         for index in stride(from: 1, to: source.texcoords.count, by: 2) {
             source.texcoords[index] = 1 - source.texcoords[index]
         }
@@ -154,18 +154,19 @@ struct USDScene {
 
         for group in groups {
             var corners: [ModelCorner] = []
+            corners.reserveCapacity(group.faces.reduce(0) { $0 + max(0, faces.counts[$1] - 2) * 3 })
             for face in group.faces {
                 let count = faces.counts[face]
                 let start = faces.starts[face]
                 guard count >= 3 else { continue }
                 for step in 1 ..< count - 1 {
-                    for offset in [0, step, step + 1] {
-                        let corner = start + (leftHanded ? count - 1 - offset : offset)
+                    for place in 0 ..< 3 {
+                        let offset = place == 0 ? 0 : step + place - 1, corner = start + (leftHanded ? count - 1 - offset : offset)
                         let position = faces.indices[corner]
                         corners.append(ModelCorner(
                             position: UInt32(exactly: position) ?? ModelCorner.absent,
-                            normal: normals?.index(position: position, face: face, corner: corner) ?? ModelCorner.absent,
-                            texcoord: texcoords?.index(position: position, face: face, corner: corner) ?? ModelCorner.absent))
+                            normal: normals.index(position: position, face: face, corner: corner),
+                            texcoord: texcoords.index(position: position, face: face, corner: corner)))
                     }
                 }
             }

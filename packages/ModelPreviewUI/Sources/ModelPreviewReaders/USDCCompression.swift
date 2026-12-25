@@ -69,11 +69,11 @@ enum USDCCompression {
         result.reserveCapacity(count)
         var previous: Int64 = 0
         for index in 0 ..< count {
-            let code = (encoded[codes.lowerBound + index / 4] >> UInt8(index % 4 * 2)) & 3
+            let code = (encoded[codes.lowerBound &+ index >> 2] &>> UInt8(truncatingIfNeeded: (index & 3) &* 2)) & 3
             let delta: Int64
             switch code {
             case 0: delta = common
-            case 1: delta = try signed(&header, width: wide ? 2 : 1)
+            case 1: delta = wide ? try signed(&header, width: 2) : Int64(Int8(bitPattern: try header.u8()))
             case 2: delta = try signed(&header, width: wide ? 4 : 2)
             default: delta = try signed(&header, width: width)
             }

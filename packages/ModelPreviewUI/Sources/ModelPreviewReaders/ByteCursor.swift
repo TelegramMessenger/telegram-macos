@@ -148,8 +148,13 @@ struct ByteCursor {
     }
 
     private mutating func decimal(in limit: Int) -> Double? {
+        while offset < limit, ByteCursor.isSpace(bytes[offset]) { offset += 1 }
+        return ByteCursor.decimal(bytes, &offset, limit: limit)
+    }
+
+    @inline(__always)
+    static func decimal(_ bytes: [UInt8], _ offset: inout Int, limit: Int) -> Double? {
         var index = offset, mantissa: UInt64 = 0, exponent = 0
-        while index < limit, ByteCursor.isSpace(bytes[index]) { index += 1 }
         let isNegative = index < limit && bytes[index] == UInt8(ascii: "-")
         if isNegative { index += 1 }
         let whole = index
@@ -180,7 +185,7 @@ struct ByteCursor {
         }
         guard index >= limit || ByteCursor.isSpace(bytes[index]), abs(exponent) <= 22 else { return nil }
         offset = index
-        let size = exponent < 0 ? Double(mantissa) / Self.powers[-exponent] : Double(mantissa) * Self.powers[exponent]
+        let size = exponent < 0 ? Double(mantissa) / ByteCursor.powers[-exponent] : Double(mantissa) * ByteCursor.powers[exponent]
         return isNegative ? -size : size
     }
 
