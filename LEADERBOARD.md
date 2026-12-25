@@ -109,11 +109,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 70 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 71 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 72 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 73 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 363 | Core | 11 | 3 | – |
-| 74 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 75 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
-| 76 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
-| 77 | [@amrual](https://github.com/amrual) | 326 | Core | 8 | 3 | – |
+| 73 | [@amrual](https://github.com/amrual) | 364 | Core | 9 | 3 | – |
+| 74 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 363 | Core | 11 | 3 | – |
+| 75 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
+| 76 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
+| 77 | [@vexi1es](https://github.com/vexi1es) | 336 | Core | 8 | 3 | – |
 | 78 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 79 | [@SrlDnk](https://github.com/SrlDnk) | 309 | Core | 14 | 1 | – |
 | 80 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
