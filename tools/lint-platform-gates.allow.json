@@ -1,0 +1,48 @@
+{
+  "allow": [
+    {
+      "path": "packages/CallVideoLayer/Sources/Portable/CallVideoLayers.swift",
+      "reason": "shows call pictures in Loom's layers; the Mac's file drives Metal layers and the cover rule is shared in CallVideoCore"
+    },
+    {
+      "path": "packages/CallVideoLayer/Sources/Portable/CallVideoPixels.swift",
+      "reason": "turns call planes into Loom pictures; the Mac makes Metal textures of them, and the frame rules are shared in CallVideoCore"
+    },
+    {
+      "path": "packages/ChatModeTypes/Sources/ChatModeTypes/Portable/PortableTextLine.swift",
+      "reason": "reads measures from Loom's shaped line as MacTextLine does from CoreText; the span rule is shared in PlatformServices"
+    },
+    {
+      "path": "packages/DocumentXPC/Sources/DocumentXPC/Portable/DocumentPixels.swift",
+      "reason": "carries pixels inside the message; the Mac passes IOSurfaces between processes"
+    },
+    {
+      "path": "packages/InstantPageRendering/Sources/InstantPageRendering/Portable/InstantPageLines.swift",
+      "reason": "reads runs and glyph boxes from Loom's shaped line as MacTextLine does from CoreText"
+    },
+    {
+      "path": "packages/MediaPlayerCore/Sources/MediaPlayerCore/Portable/PortableSampleVideoLayer.swift",
+      "reason": "queues and shows decoded frames; on the Mac the system's sample buffer layer does that"
+    },
+    {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableDragging.swift",
+      "reason": "follows drags inside the app's own windows; on the Mac AppKit's drag session does that"
+    },
+    {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableHost.swift",
+      "reason": "windows and events over Loom's portable windows; the counterpart of LoomAppKit"
+    },
+    {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableRowHosts.swift",
+      "reason": "hands pointer events of Loom's portable views on; the counterpart of LoomAppKit's plugin"
+    },
+    {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableSurfaces.swift",
+      "reason": "layers and pages over Loom's portable layers; the Mac uses Metal layers and NSPageController"
+    },
+    {
+      "path": "packages/Strings/Sources/Colors/Portable/LoomColors.swift",
+      "reason": "converts between platform values and Loom's colors and pictures; on the Mac those are CoreGraphics types"
+    }
+  ]
+}

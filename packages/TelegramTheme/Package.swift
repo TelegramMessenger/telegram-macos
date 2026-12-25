@@ -11,6 +11,7 @@ let portableOnly = true
 let systemPackages: [Package.Dependency] = [portableOnly ? .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC") : .package(name: "PlatformMac", path: "../PlatformMac")]
 let images: [Target.Dependency] = portableOnly ? [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")] : []
 let nativeTests: [Target.Dependency] = [.product(name: "LoomCompiler", package: "Loom")] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")])
+let macOnly = portableOnly ? [] : ["Portable"]
 let nativeThemeTests = ["SkinIconsMacTests.swift"]
 let nativeShareTests = ["ShareThemeConstructionMacTests.swift", "ThemeImageDrawingMacTests.swift"]
 
@@ -44,13 +45,13 @@ let package = Package(
             name: "TelegramTheme",
             dependencies: dependencies + [.product(name: "ApiCredentials", package: "ApiCredentials")],
             path: "Sources/TelegramTheme",
-            exclude: ["ResourcesQueue.swift", "Icons"],
+            exclude: ["ResourcesQueue.swift", "Icons"] + macOnly,
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(
             name: "TelegramThemeShare",
             dependencies: dependencies,
             path: "Sources/TelegramThemeShare",
-            exclude: ["ResourcesQueue.swift"],
+            exclude: ["ResourcesQueue.swift"] + macOnly,
             swiftSettings: [.define("SHARE")]),
         .testTarget(name: "TelegramThemeTests", dependencies: ["TelegramTheme"] + [sharedCore, loomCore, loomUI] + nativeTests + (portableOnly ? ["ThemeInk"] : []),
                     exclude: portableOnly ? nativeThemeTests : []),

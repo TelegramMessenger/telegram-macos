@@ -165,6 +165,7 @@ public class ChatHeaderController {
 
     private let pinnedViews = NSHashTable<ChatPinnedLoomView>(options: [.weakMemory, .objectPointerPersonality])
     private var isCopyProtectionEnabled = false
+    private var language = appCurrentLanguage
 
     public func updateCopyProtection(_ enabled: Bool) {
         isCopyProtectionEnabled = enabled
@@ -179,33 +180,35 @@ public class ChatHeaderController {
     
     public func updateLocalizationAndTheme(theme: PresentationTheme) {
         guard document != nil else { return }
-        for part in documentParts {
-            part.updateLocalizationAndTheme(theme: theme)
+        let translated = language !== appCurrentLanguage
+        language = appCurrentLanguage
+        for part in documentParts where ChatHeaderLoomPanels.followsHeaderState(type(of: part).screenId) {
+            if translated { part.update(with: part.headerState, animated: false) } else { part.push(part.stateRecord()) }
         }
         if let presentation = theme as? TelegramPresentationTheme {
             searchController?.updateTheme(presentation)
         }
     }
 
-    public func updateLayout(_ widths: [Value], transition: ContainedViewLayoutTransition) {
+    public func updateLayout(_ widths: [Value], animated: Bool) {
         document?.batch {
             for (slot, width) in zip(slots, widths) {
-                slot.resize?(CGFloat(width.asFiniteDouble ?? 0), transition)
+                slot.resize?(CGFloat(width.asFiniteDouble ?? 0), animated)
             }
         }
     }
 
     public var facts: (panels: Value, animated: Bool) { (.list(slots.map(\.facts)), documentAnimated) }
 
-    private var slots: [(facts: Value, resize: ((CGFloat, ContainedViewLayoutTransition) -> Void)?)] {
-        func slot(_ part: ChatHeaderLoomPanelView?, beside: Bool = false) -> (facts: Value, resize: ((CGFloat, ContainedViewLayoutTransition) -> Void)?)? {
+    private var slots: [(facts: Value, resize: ((CGFloat, Bool) -> Void)?)] {
+        func slot(_ part: ChatHeaderLoomPanelView?, beside: Bool = false) -> (facts: Value, resize: ((CGFloat, Bool) -> Void)?)? {
             guard let part, let kind = ChatHeaderLoomPanels.documentKind(part) else { return nil }
             let pinned = part as? ChatPinnedLoomView
             return (["key": .string(part.documentKey), "kind": .string(kind), "beside": .bool(beside)], pinned.map { pinned in { width, _ in pinned.resize(width) } })
         }
         let search = searchController.map { search in
             (facts: ["key": .string(search.documentRowKey), "kind": "search", "tags": .string(search.documentTagsKey)] as Value,
-             resize: { search.updateLayout(width: $0, transition: $1) } as ((CGFloat, ContainedViewLayoutTransition) -> Void)?)
+             resize: search.updateLayout as ((CGFloat, Bool) -> Void)?)
         }
         return [slot(documentMonoforum), slot(secondView), slot(primaryView), search, slot(thirdView), slot(fourthView), slot(besideSearchPinnedView, beside: true)].compactMap { $0 }
     }

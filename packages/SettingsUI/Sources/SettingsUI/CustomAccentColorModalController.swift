@@ -36,7 +36,6 @@ func showAccentPicker(context: any AccountContextProtocol, updateColor: @escapin
                   let accent = AccentTint.accent(colors, messages: draft[0].isTruthy, components: components) {
             presentation = presentation.withUpdatedColors(colors.withoutAccentColor().withAccentColor(accent, disableTint: false))
             preview.update(presentation: presentation)
-            modal?.updateLocalizationAndTheme(theme: presentation)
             modal?.screen.set("data", palette())
         }
     }

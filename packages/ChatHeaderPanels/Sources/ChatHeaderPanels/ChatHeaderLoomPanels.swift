@@ -17,11 +17,11 @@ import TelegramUtils
 final class HeaderMediaSlot: LoomHostedArtwork {
     private(set) var content: LoomHostedLayer?
 
-    func replace(_ next: LoomHostedLayer?, animated: Bool) {
+    func replace(_ next: LoomHostedLayer?) {
         guard next !== content else { return }
         if let content {
             content.setPlayable(false)
-            performSublayerRemoval(content.layer, animated: animated)
+            content.layer.removeFromSuperlayer()
         }
         content = next
         if let next {
@@ -44,7 +44,6 @@ class ChatHeaderLoomPanelView {
     let chatInteraction: ChatInteraction
     private(set) var headerState: ChatHeaderState
     let images: LoomImageSource?
-    private var language = ObjectIdentifier(appCurrentLanguage)
 
     class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         usesNamedImages ? ChatHeaderClusterImages() : nil
@@ -71,15 +70,6 @@ class ChatHeaderLoomPanelView {
 
     func initialRecord(_ state: ChatHeaderState) -> Value {
         type(of: self).record(state, chatInteraction: chatInteraction)
-    }
-
-    func updateLocalizationAndTheme(theme: PresentationTheme) {
-        let current = ObjectIdentifier(appCurrentLanguage)
-        guard current != language else { return }
-        language = current
-        if ChatHeaderLoomPanels.followsHeaderState(type(of: self).screenId) {
-            update(with: headerState, animated: false)
-        }
     }
 
     func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {}

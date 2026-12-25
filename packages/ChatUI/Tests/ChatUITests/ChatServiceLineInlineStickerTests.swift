@@ -9,7 +9,7 @@ import TelegramTheme
 import TelegramMediaResources
 import TelegramMedia
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import InputView
 import InputTextView
 import XCTest

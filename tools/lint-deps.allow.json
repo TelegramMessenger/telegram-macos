@@ -112,7 +112,6 @@
   "FeatureScreensUI -> LoomTelegramAPI": "Implements scoped feature session host protocols for LoomAppData",
   "NewsUI -> SceneEffects": "News reaction landing plays the existing emoji effect views",
   "SettingsUI -> LoomDeveloperClient": "Telegram's own executable serves the Loom Developer MCP server when an AI tool launches it with --loom-mcp, so installed users need no checkout",
-  "WalletUI -> WidgetSandbox": "Preserves the widget wallet request and result types while WalletUI runs approval and submission.",
   "WebAppUI -> LockdownDialogs": "Shows Lockdown confirmation dialogs when opening links and web apps.",
   "LoomPluginPublishing -> ContentDigest": "Creates publisher keys and signs plugin packages with Ed25519 without CryptoKit",
   "LoomPluginPublishing -> AudioDecodeServer": "The CI plugin publisher decodes bundled sounds with the audio decode service's own decoder, in process, on trusted official sources.",
@@ -248,7 +247,6 @@
   "IsolatedXPC -> PlatformServices": "The XPC backend implements IsolatedBackend; helpers link it without AppKit",
   "PlatformIsolation -> small package": "The sandboxed process backends for Linux, Windows and Android and the checks every backend shares; PlatformServices is a dynamic library, so its own package cannot build a helper program that links it",
   "HotKey -> small package": "Key names in plain Swift without dependencies, so they build and are tested on Linux; GroupCallScreenUI, which uses them, still needs AppKit",
-  "NeuralActivityViews -> small package": "CPU particle raster built at -O even in Debug and shared by chat rows, the chat header, the assistant and Dictator; merging it into a caller would drop that setting or make Dictator link a UI package",
   "AIAssistantUI -> NeuralActivityViews": "Hosts the neural activity and mosaic surfaces as Loom layers for the sidebar, the floating bubble and the duck chat bubble",
   "WidgetRenderCore -> BoundedInflateNative": "The widget service inflates payloads on macOS with the bounded system zlib, as before",
   "WidgetRenderCore -> BoundedInflate": "A Linux helper inflates widget payloads with the memory-safe Swift decoder",
@@ -316,7 +314,6 @@
   "WidgetEngineXPC -> WidgetRenderContract": "Opens engine and validator sessions on the channels of the widget helper",
   "DocumentXPC -> PlatformRasterMac": "CoreGraphics rasters of the document service and its client live in the platform layer (#966)",
   "ModelPreviewImport -> PlatformRasterMac": "The CoreGraphics raster of model textures lives in the platform layer (#966)",
-  "ModelPreviewUI -> small package": "Standalone 3D model preview feature and its isolated XPC import helper (#1542)",
   "ModelPreviewMessages -> PlatformServices": "Reads bounded regular files and exchanges checked model pages over isolated service channels",
   "PlatformRasterMac -> BoundedMemory": "Rasters are drawn into the bounds-checked heap and surface memory of BoundedMemory (#966)",
   "PlatformWindows -> PlatformWindowsAudioNative": "WindowsAudio.swift imports it inside #if os(Windows), which the lint does not read",
@@ -355,6 +352,7 @@
   "LinuxServices -> IsolatedProcess": "Installs the process backend of the isolated helpers once, as ProcessIsolatedBackend.install(services:) of the start file",
   "LinuxServices -> PlatformLinux": "Puts the Linux services (fonts, geocoder, sharing, glass, capture protection) behind Platform.current",
   "LinuxServicesTests -> LinuxGeocoderHelper": "The tests start this helper program from the build folder",
+  "TelegramLinux -> LinuxServices": "The start file of the app on Linux installs the Linux services once, before the window opens (#3284)",
   "LinuxServices -> small package": "The start seam of the app on Linux: the one call that installs the Linux services behind Platform.current, with the helper program of the geocoder; it stays apart from the Mac build",
   "TelegramHost -> small package": "The start code of the app off the Mac and the start file of each platform (#3284); no Mac target links it, so it costs the Mac builds nothing",
   "TelegramLinux -> LoomDesktopHost": "Loom's window for Linux; its module is called LoomDesktop",
@@ -368,5 +366,9 @@
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it",
   "NewsRules -> PlatformServices": "Saves liked news posts through the shared settings, which reach the disk on Linux and Windows",
   "GalleryPlayerTests -> PlatformMac": "Only for linking: the players find the Mac clock and sample queue by class name, so the test bundle has to carry the provider",
-  "GalleryPlayer -> TelegramMedia": "The gallery players play through ChunkMediaPlayerV2 and make HLS parts with HLSStreaming."
+  "GalleryPlayer -> TelegramMedia": "The gallery players play through ChunkMediaPlayerV2 and make HLS parts with HLSStreaming.",
+  "PlatformLinuxTests -> SecurityKeyFixtures": "LinuxPasskeysTests.swift imports it inside #if os(Linux), which the lint does not read",
+  "SecurityKeyFixtures -> ContentDigest": "SimulatedSecurityKey.swift imports it inside #if os(Linux), which the lint does not read",
+  "SecurityKeyFixtures -> PlatformLinux": "SimulatedSecurityKey.swift imports it inside #if os(Linux), which the lint does not read",
+  "SecurityKeyFixtures -> PlatformServices": "SimulatedSecurityKey.swift imports it inside #if os(Linux), which the lint does not read"
 }

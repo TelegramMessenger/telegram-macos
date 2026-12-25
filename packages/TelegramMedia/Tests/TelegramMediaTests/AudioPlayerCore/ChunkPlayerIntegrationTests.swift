@@ -4,7 +4,6 @@ import MediaPlayerCore
 import PlatformServices
 import Postbox
 import SwiftSignalKit
-import TelegramMediaPlayer
 import XCTest
 @testable import MediaDecodeServer
 @testable import TelegramMedia

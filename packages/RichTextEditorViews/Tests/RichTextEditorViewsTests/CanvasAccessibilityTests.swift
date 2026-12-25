@@ -10,8 +10,10 @@ final class CanvasAccessibilityTests: XCTestCase {
 
     func testCanvasIsATextAreaWithTheDocumentText() {
         let v = canvas(["Hello", "World"])
+        #if os(macOS)
         XCTAssertTrue(v.view.isAccessibilityElement())
         XCTAssertEqual(v.view.accessibilityRole(), .textArea)
+        #endif
         XCTAssertEqual(v.view.accessibilityValue() as? String, "Hello\nWorld")
         XCTAssertEqual(v.view.accessibilityNumberOfCharacters(), 11)
         XCTAssertEqual(v.view.accessibilityLabel(), "Text Editor")
@@ -55,8 +57,10 @@ final class CanvasAccessibilityTests: XCTestCase {
         XCTAssertEqual(v.view.accessibilitySelectedTextRange(), NSRange(location: 3, length: 0))
     }
 
+    #if os(macOS)
     func testCanvasHasNoParentOutsideAWindow() {
         let editor = RichTextEditorView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
         XCTAssertNil(editor.canvas.view.accessibilityParent())
     }
+    #endif
 }

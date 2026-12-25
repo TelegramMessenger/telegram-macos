@@ -1,12 +1,14 @@
 #include "MediaDecodeInput.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/avstring.h>
@@ -27,6 +29,14 @@ int32_t MDInputSinkWriteBytes(MDInputSink *sink, const uint8_t *bytes, int64_t l
     return count;
 }
 
+#if !defined(_WIN32)
+int MDFileReadBytes(int fd, int64_t offset, uint8_t *bytes, int count) {
+    ssize_t result;
+    do { result = pread(fd, bytes, count, offset); } while (result < 0 && errno == EINTR);
+    return result < 0 ? AVERROR(errno) : (int)result;
+}
+#endif
+
 int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_t *bytes, int32_t count) {
     MDInputSink sink = { bytes, count, 0 };
     int32_t result = read(context, offset, &sink, count);
@@ -36,7 +46,7 @@ int32_t MDInputReadBytes(MDInputRead read, void *context, int64_t offset, uint8_
 
 bool MDInputOptions(AVDictionary **options, bool webM) {
     if (av_dict_set(options, "protocol_whitelist", "", 0) < 0) return false;
-#if defined(__linux__)
+#if !defined(__APPLE__)
     if (av_dict_set(options, "format_whitelist", webM ? "matroska" : "aac,mov,m4v,mp3,ogg,flac,wav,aiff,matroska,mpegts", 0) < 0 ||
         av_dict_set(options, "codec_whitelist", "mjpeg,mjpegb,prores,mpeg4,h264,libvpx-vp9,vp9,hevc,libopus,opus,mp3,mp3float,aac,flac,alac,pcm_s16le,pcm_s24le,pcm_f32le,gsm_ms,vorbis,libdav1d", 0) < 0) {
         av_dict_free(options);
@@ -109,16 +119,21 @@ static int read_bytes(void *opaque, uint8_t *buffer, int count) {
     MDSession *session = opaque;
     if (count <= 0 || session->offset < 0 || session->offset >= session->size) return AVERROR_EOF;
     if (count > session->size - session->offset) count = (int)(session->size - session->offset);
-    if (session->inputRead) count = FFMIN(count, MDMaximumInputReadBytes);
-    ssize_t result;
-    do {
-        result = session->inputRead ? MDInputReadBytes(session->inputRead, session->inputContext, session->offset, buffer, count) : pread(session->fd, buffer, count, session->offset);
-    } while (!session->inputRead && result < 0 && errno == EINTR);
-    if (result < 0) return session->inputRead ? AVERROR(EIO) : AVERROR(errno);
-    if (result > count) return AVERROR(EIO);
+    int result;
+#if !defined(_WIN32)
+    if (!session->inputRead) {
+        result = MDFileReadBytes(session->fd, session->offset, buffer, count);
+        if (result < 0) return result;
+    } else
+#endif
+    {
+        count = FFMIN(count, MDMaximumInputReadBytes);
+        result = MDInputReadBytes(session->inputRead, session->inputContext, session->offset, buffer, count);
+        if (result < 0 || result > count) return AVERROR(EIO);
+    }
     if (result == 0) return AVERROR_EOF;
     session->offset += result;
-    return (int)result;
+    return result;
 }
 
 static int64_t seek_bytes(void *opaque, int64_t offset, int whence) {
@@ -171,7 +186,9 @@ void MDSessionClose(MDSession *session) {
     avformat_close_input(&session->format);
     if (session->io) av_freep(&session->io->buffer);
     avio_context_free(&session->io);
+#if !defined(_WIN32)
     if (session->fd >= 0) close(session->fd);
+#endif
     thumbnail_input_free(session->thumbnailInput);
     free(session);
 }
@@ -315,7 +332,11 @@ void MDReadDisplay(AVFormatContext *format, AVStream *stream, MDMediaInfo *info)
 static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead read, const MDSessionOptions *options, bool thumbnail, MDThumbnailReserve reserve) {
     MDSession *session = calloc(1, sizeof(*session));
     if (!session) return NULL;
+#if defined(_WIN32)
+    session->fd = fd;
+#else
     session->fd = fd >= 0 ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+#endif
     session->size = size;
     session->workingContext = options->workingContext;
     session->reserveWorking = options->reserveWorking;
@@ -355,7 +376,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
     session->format->io_open = refuse_nested_io;
     session->format->max_streams = 32;
     AVDictionary *formatOptions = NULL;
-#if defined(__linux__)
+#if !defined(__APPLE__)
     bool webM = options->webMThumbnail;
 #else
     bool webM = false;
@@ -425,6 +446,7 @@ failed:
     return NULL;
 }
 
+#if !defined(_WIN32)
 MDSession *MDSessionOpenFile(int fd, const MDSessionOptions *options) {
     MDMissingTrack = false;
     struct stat status;
@@ -432,6 +454,7 @@ MDSession *MDSessionOpenFile(int fd, const MDSessionOptions *options) {
     if (!options || flags < 0 || (flags & O_ACCMODE) != O_RDONLY || fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > INT64_C(68719476736)) return NULL;
     return open_session(fd, NULL, status.st_size, NULL, options, false, NULL);
 }
+#endif
 
 MDSession *MDSessionOpenInput(void *input, int64_t size, MDInputRead read, const MDSessionOptions *options) {
     MDMissingTrack = false;

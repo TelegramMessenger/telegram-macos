@@ -1,4 +1,3 @@
-#if os(Linux)
 import DocumentXPC
 import Foundation
 import PlatformServices
@@ -40,4 +39,3 @@ final class LinuxRecognitionTests: XCTestCase {
         }
     }
 }
-#endif

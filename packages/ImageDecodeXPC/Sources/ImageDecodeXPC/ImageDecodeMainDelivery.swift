@@ -1,53 +1,6 @@
 import Foundation
-import BoundedMemory
-
 #if canImport(CoreGraphics)
-private final class ImageDecodeMainRunLoopSource {
-    private final class PendingTurn {
-        let lock = NSLock()
-        var action: (() -> Void)?
-
-        func perform() {
-            lock.lock()
-            let action = self.action
-            self.action = nil
-            lock.unlock()
-            action?()
-        }
-    }
-
-    private static let turns = CallbackContexts<PendingTurn>()
-
-    private let pending = PendingTurn()
-    private let token: UInt
-    private let source: CFRunLoopSource
-
-    init() {
-        token = Self.turns.register(pending)
-        var context = CFRunLoopSourceContext(version: 0, info: BMContextFromToken(token), retain: nil, release: nil, copyDescription: nil, equal: nil, hash: nil, schedule: nil, cancel: nil, perform: { info in
-            ImageDecodeMainRunLoopSource.turns.value(BMContextToken(info))?.perform()
-        })
-        source = CFRunLoopSourceCreate(nil, 0, &context)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-    }
-
-    func schedule(_ action: @escaping () -> Void) {
-        pending.lock.lock()
-        pending.action = action
-        pending.lock.unlock()
-        CFRunLoopSourceSignal(source)
-        CFRunLoopWakeUp(CFRunLoopGetMain())
-    }
-
-    deinit {
-        CFRunLoopSourceInvalidate(source)
-        Self.turns.remove(token)
-    }
-}
-#else
-private struct ImageDecodeMainRunLoopSource {
-    func schedule(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
-}
+import MacPixels
 #endif
 
 public final class ImageDecodeMainDelivery {
@@ -62,8 +15,12 @@ public final class ImageDecodeMainDelivery {
     private var scheduled = false
 
     public init(maximumTurnWork: TimeInterval = 0.001, maximumCallbacksPerTurn: Int = 8) {
-        let source = ImageDecodeMainRunLoopSource()
+        #if canImport(CoreGraphics)
+        let source = MainRunLoopSource()
         self.scheduleTurn = { source.schedule($0) }
+        #else
+        self.scheduleTurn = { DispatchQueue.main.async(execute: $0) }
+        #endif
         self.maximumTurnWork = max(0.0001, maximumTurnWork)
         self.maximumCallbacksPerTurn = max(1, maximumCallbacksPerTurn)
     }

@@ -1,5 +1,11 @@
 import Colors
+#if os(macOS)
 import AppKit
+#else
+import Foundation
+private typealias UndoManager = RichTextEditorViews.UndoManager
+#endif
+import PlatformServices
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -7,6 +13,8 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasMarkedTextTests: AppKitTestCase {
     private let unspecifiedRange = NSRange(location: NSNotFound, length: 0)
+    private let purple = PlatformColor(red: 0.5, green: 0, blue: 0.5)
+    private let blue = PlatformColor(red: 0, green: 0, blue: 1)
 
     private func canvas(_ text: String = "") -> DocumentCanvasSession {
         let view = makeCanvas([para("body", text)], width: 400, height: 200)
@@ -55,13 +63,13 @@ final class CanvasMarkedTextTests: AppKitTestCase {
 
     func testRepeatedDraftAppearanceKeepsLiveCompositionAndSelection() {
         let view = canvas("ab")
-        view.editorAppearance = EditorAppearance { $0.linkColor = .purple; $0.codeAccent = .blue }
+        view.editorAppearance = EditorAppearance { $0.linkColor = purple; $0.codeAccent = blue }
         let start = view.firstRenderableGlobal() + 1
         view.setCaret(global: start)
         mark("ni", in: view, selection: NSRange(location: 1, length: 1))
         let block = view.boxes[0]
 
-        view.editorAppearance = EditorAppearance { $0.linkColor = .purple; $0.codeAccent = .blue }
+        view.editorAppearance = EditorAppearance { $0.linkColor = purple; $0.codeAccent = blue }
 
         XCTAssertTrue(view.boxes[0] === block)
         XCTAssertEqual(view.view.markedRange(), NSRange(location: start, length: 2))
@@ -75,9 +83,9 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         let view = canvas("ab")
         let start = view.firstRenderableGlobal()
         view.selectedGlobalRange = (start + 2, start)
-        view.editorAppearance = EditorAppearance { $0.defaultForeground = .purple }
+        view.editorAppearance = EditorAppearance { $0.defaultForeground = purple }
         let text = view.boxes[0].textLayout.attributedString
-        XCTAssertEqual(PlatformColor.attribute(text.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .purple)
+        XCTAssertEqual(PlatformColor.attribute(text.attribute(.foregroundColor, at: 0, effectiveRange: nil)), purple)
         XCTAssertEqual(view.anchor, start + 2)
         XCTAssertEqual(view.head, start)
     }
@@ -89,7 +97,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         view.toggleBold()
         mark("ni", in: view, selection: NSRange(location: 1, length: 1))
 
-        view.editorAppearance = EditorAppearance { $0.defaultForeground = .purple }
+        view.editorAppearance = EditorAppearance { $0.defaultForeground = purple }
 
         XCTAssertEqual(view.view.markedRange(), NSRange(location: start, length: 2))
         XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 1, length: 1))
@@ -99,7 +107,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 2, length: 0))
         XCTAssertFalse(view.hasMarkedText())
         let paragraph = view.boxes[0] as! BlockBox
-        XCTAssertEqual(PlatformColor.attribute(paragraph.textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
+        XCTAssertEqual(PlatformColor.attribute(paragraph.textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), purple)
         XCTAssertEqual(paragraph.currentParagraph().runs.first { $0.text == "你好" }?.attributes.bold, true)
     }
 
@@ -108,16 +116,17 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         let start = view.firstRenderableGlobal()
         view.selectedGlobalRange = (start + 4, start + 1)
         mark("ka", in: view)
-        view.editorAppearance = EditorAppearance { $0.defaultForeground = .purple }
+        view.editorAppearance = EditorAppearance { $0.defaultForeground = purple }
         view.cancelMarkedText()
 
         XCTAssertEqual(text(view), "before")
         XCTAssertEqual(view.anchor, start + 4)
         XCTAssertEqual(view.head, start + 1)
         XCTAssertFalse(view.hasMarkedText())
-        XCTAssertEqual(PlatformColor.attribute(view.boxes[0].textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
+        XCTAssertEqual(PlatformColor.attribute(view.boxes[0].textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), purple)
     }
 
+    #if os(macOS)
     func testDeleteCommandEndsComposition() throws {
         let view = canvas("prefix")
         let window = hostInWindow(view)
@@ -128,6 +137,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(text(view), "prefix")
         XCTAssertFalse(view.hasMarkedText())
     }
+    #endif
 
     func testCompositionReplacesSelectedTextAndPreservesSuffix() {
         let view = canvas("hello world")
@@ -149,7 +159,11 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         mark("n", in: view)
         mark("ni", in: view)
         XCTAssertEqual(text(view), "hnio world")
+        #if os(macOS)
         view.view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #else
+        view.cancelMarkedText()
+        #endif
 
         XCTAssertEqual(view.currentModelBlocks(), originalBlocks)
         XCTAssertEqual(text(view), "hello world")
@@ -352,6 +366,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(text(view), "new!")
     }
 
+    #if os(macOS)
     func testLosingFocusEndsComposition() {
         let view = canvas()
         let window = hostInWindow(view)
@@ -361,6 +376,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertFalse(view.hasMarkedText())
         XCTAssertEqual(text(view), "¨")
     }
+    #endif
 
     func testCompositionPreservesPendingFormatting() {
         let view = canvas()

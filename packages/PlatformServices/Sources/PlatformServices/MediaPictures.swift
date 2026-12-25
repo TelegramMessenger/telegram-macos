@@ -1,14 +1,17 @@
 import Foundation
 
-private final class MediaPictureCursor {
-    private static let longestSkip = MediaTicks(edit: 2)
+final class MediaPictureCursor {
+    let longestSkip: MediaTicks
     let track: MediaTimeline
     private let decoder: PlatformMediaDecoding
     private var reader: (url: URL, value: PlatformMediaPictureReader)?
     private var current: PlatformMediaPicture?
     private var upcoming: PlatformMediaPicture?
+    var isCancelled: () -> Bool
 
-    init(_ track: MediaTimeline, _ decoder: PlatformMediaDecoding) { (self.track, self.decoder) = (track, decoder) }
+    init(_ track: MediaTimeline, _ decoder: PlatformMediaDecoding, _ longestSkip: Double, _ isCancelled: @escaping () -> Bool) {
+        (self.track, self.decoder, self.longestSkip, self.isCancelled) = (track, decoder, MediaTicks(edit: longestSkip), isCancelled)
+    }
 
     func frame(at time: MediaTicks) throws -> PlatformVideoFrame? {
         guard let index = track.index(at: time) else { return nil }
@@ -30,7 +33,7 @@ private final class MediaPictureCursor {
             (reader, current, upcoming) = ((segment.url, opened), nil, nil)
         }
         let isBehind = current.map { MediaTicks($0.time) > position } ?? true
-        let isFar = upcoming.map { position - MediaTicks($0.time) > Self.longestSkip } ?? false
+        let isFar = upcoming.map { position - MediaTicks($0.time) > longestSkip } ?? false
         if isBehind || isFar {
             guard let start = position.time, reader?.value.seek(to: start) == true else { throw MediaDecodingFailure() }
             (current, upcoming) = (try read(), nil)
@@ -42,6 +45,7 @@ private final class MediaPictureCursor {
     }
 
     private func read() throws -> PlatformMediaPicture? {
+        guard !isCancelled() else { throw MediaDecodingFailure() }
         switch reader?.value.read() {
         case let .next(picture)?:
             guard picture.frame.look.turn == .none else { throw MediaDecodingFailure() }
@@ -54,6 +58,7 @@ private final class MediaPictureCursor {
 
 final class MediaPictures {
     static let look = PlatformVideoFrame.Look()
+    static let longestSkip = 2.0
     private static let gridScale: Float = 90_000
     private static let gridLengths: ClosedRange<Float> = 1 ... 90_000 * 3600
     private static let black = PlatformColor(space: .sRGB, components: [0, 0, 0, 1])
@@ -61,6 +66,7 @@ final class MediaPictures {
     let size: (width: Int, height: Int)
     private let pictures: PlatformPictures
     private let cursors: [Int32: MediaPictureCursor]
+    var firstCursor: MediaPictureCursor? { composition.pictures.first.flatMap { cursors[$0.id] } }
     private let step: MediaFrameStep
     private var placedLook: PlatformVideoFrame.Look?
     private lazy var renderer: PlatformPictureRenderer = {
@@ -68,14 +74,16 @@ final class MediaPictures {
         return pictures.renderer(managesColor: true)
     }()
 
-    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, after earlier: MediaPictures? = nil) {
+    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, _ output: PlatformPictures, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }, after earlier: MediaPictures? = nil) {
         let size = composition.renderSize
         guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
               PlatformVideoFrame.bytes(width: width, height: height) > 0, let first = composition.pictures.first else { return nil }
         (self.composition, pictures, self.size) = (composition, output, (width, height))
+        let skip = MediaTicks(edit: longestSkip)
         cursors = Dictionary(uniqueKeysWithValues: composition.pictures.map { track in
-            let open = earlier?.cursors[track.id].flatMap { $0.track.segments.elementsEqual(track.segments) { $0.hasSamePictures(as: $1) } ? $0 : nil }
-            return (track.id, open ?? MediaPictureCursor(track, decoder))
+            let open = earlier?.cursors[track.id].flatMap { $0.longestSkip == skip && $0.track.segments.elementsEqual(track.segments) { $0.hasSamePictures(as: $1) } ? $0 : nil }
+            open?.isCancelled = isCancelled
+            return (track.id, open ?? MediaPictureCursor(track, decoder, longestSkip, isCancelled))
         })
         switch composition.rule {
         case let .filter(_, step?, _, _): self.step = step
