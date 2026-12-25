@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 14569 | Legend | 201 | 120 | 2728 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12458 | Legend | 746 | 114 | 1401 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 12496 | Legend | 747 | 114 | 1401 |
 | 3 🥉 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 7578 | Legend | 349 | 62 | 3431 |
 | 5 | [@vedma1337](https://github.com/vedma1337) | 6022 | Legend | 154 | 39 | 1543 |
@@ -143,11 +143,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 104 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
 | 105 | [@07MAXQ](https://github.com/07MAXQ) | 177 | Regular | 11 | 0 | – |
 | 106 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 107 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 108 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 109 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
-| 110 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
-| 111 | [@egorprh](https://github.com/egorprh) | 158 | Regular | 14 | 0 | – |
+| 107 | [@egorprh](https://github.com/egorprh) | 168 | Regular | 15 | 0 | – |
+| 108 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 109 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
+| 110 | [@viteax](https://github.com/viteax) | 162 | Regular | 10 | 1 | 10 |
+| 111 | [@MrMeddox](https://github.com/MrMeddox) | 158 | Regular | 10 | 0 | – |
 | 112 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 153 | Regular | 5 | 1 | 3 |
 | 113 | [@esurvanov](https://github.com/esurvanov) | 151 | Regular | 3 | 1 | – |
 | 114 | [@0443n](https://github.com/0443n) | 151 | Regular | 8 | 1 | – |
