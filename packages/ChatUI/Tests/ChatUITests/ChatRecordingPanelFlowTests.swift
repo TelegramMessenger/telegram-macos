@@ -13,7 +13,7 @@ import XCTest
 @testable import ChatUI
 @testable import MediaRecorder
 
-private final class ScriptedRecorder: ChatRecordingState {
+final class ScriptedRecorder: ChatRecordingState {
     let levels = ValuePipe<Float>(), statuses = ValuePromise<ChatRecordingStatus>(.recording(duration: 1)), trims = ValuePipe<Bool>()
     var stops = 0
     override var micLevel: Signal<Float, NoError> { levels.signal() }
@@ -42,7 +42,7 @@ private final class ScriptedDictation: ChatDictationEngine, ChatVoiceTranscripti
 }
 
 extension ChatHistoryMediaModeTests {
-    private struct Stage {
+    struct Stage {
         let window: TestWindow, host: ChatInputDocumentHost, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder
         var level: Double? { panel.overlayScreen?.value(of: "level")?.asDouble }
         func trim(isEnd: Bool, from: Double, to: Double) {
@@ -71,7 +71,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
+    func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
         UITestBootstrap.install()
         let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
         var counts = (sent: 0, cleared: 0)
@@ -89,50 +89,6 @@ extension ChatHistoryMediaModeTests {
         defer { panel.setWindow(nil); window.close() }
         stage.settle()
         try run(stage) { counts }
-    }
-
-    func testAShortPressSendsOnceAndTheClosedRecorderHearsNothing() throws {
-        try recording { stage, counts in
-            try stage.point(at: 0)
-            stage.recorder.levels.putNext(0)
-            stage.settle()
-            XCTAssertEqual(stage.level, 0)
-            stage.recorder.levels.putNext(2)
-            stage.settle()
-            XCTAssertEqual(stage.level, 2)
-            for _ in 0 ..< 2 {
-                try stage.point(at: 0)
-                stage.release()
-            }
-            XCTAssertEqual(counts().sent, 1)
-            XCTAssertEqual(stage.recorder.stops, 1)
-            stage.panel.animateOut {}
-            stage.recorder.levels.putNext(4)
-            stage.settle()
-            XCTAssertEqual(stage.level, 2, "no microphone level reaches a dismissed recorder")
-            stage.release()
-            XCTAssertEqual(counts().sent, 1)
-        }
-    }
-
-    func testReleasingAwayFromTheButtonDiscardsUntilTheRecordingIsLocked() throws {
-        try recording { stage, counts in
-            try stage.point(at: 160)
-            stage.release()
-            XCTAssertTrue(stage.recorder.isCancelled)
-            XCTAssertEqual(counts().sent, 0)
-            XCTAssertEqual(counts().cleared, 1)
-        }
-        try recording { stage, counts in
-            try stage.point(at: 160)
-            stage.panel.dragged(dx: 0, dy: 60)
-            XCTAssertFalse(stage.recorder.isCancelled)
-            stage.panel.dragged(dx: 0, dy: 120)
-            stage.settle()
-            stage.release()
-            XCTAssertFalse(stage.recorder.isCancelled, "a locked recording survives the release")
-            XCTAssertEqual(counts().sent, 0)
-        }
     }
 
     func testATrimmedRangeSurvivesAResizeAndIsSentOnce() throws {
