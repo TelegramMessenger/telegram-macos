@@ -85,12 +85,9 @@ final class ScreensTests: XCTestCase {
     }
 
     func testAnUnknownScreenOfAnOpenedAccountEndsTheProgramToo() throws {
-        for id in ["no.such.screen"] {
-            var result = try run(["--sample", folder.path, "--open", id, "--wait", "3"])
-            if result.status == 0 { result = try run(["--sample", folder.path, "--open", id, "--wait", "3"]) }
-            XCTAssertEqual(result.status, 1, result.log)
-            XCTAssertTrue(result.log.contains("\(id) can't be opened"), result.log)
-        }
+        let result = try run(["--sample", folder.path, "--open", "no.such.screen", "--wait", "5"])
+        XCTAssertEqual(result.status, 1, result.log)
+        XCTAssertTrue(result.log.contains("no.such.screen can't be opened"), result.log)
     }
 
     func testARowWhosePageIsNotInTheProgramSaysSoAndLeavesTheSettingsBehind() throws {

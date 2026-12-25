@@ -401,13 +401,7 @@ let telegramLoomLibraries: LoomLibraries = {
         guard args.count >= 2, let reaction = LoomAppDataAccountBackend.reaction(args[0]), let window = window(call) else { return }
         ChatNavigationHooks.shared.showEditTagLabelObserved(context, reaction, args[1].text, analyticsContext: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext(), entry: args.count > 2 && args[2].text == "searchTagMenu" ? .searchTagMenu : nil) { LoomScreens.present($0, for: window) }
     }
-    accountAction("navigate.premium") { context, args, call in
-        guard let window = window(call) else { return }
-        let source = PremiumLogEventsSource(loomName: args.first?.text ?? "")
-        let presentation = args.count > 2 && args[2].text == "dark" ? TelegramThemeHooks.shared.darkAppearance() : theme
-        let anchor = args.count > 3 ? args[3].text : nil
-        prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["openFeatures": .bool(args.count > 1 && args[1].isTruthy)], native: ["source": source, "theme": presentation, "analytics": call.ownerScreen?.analyticsContext as Any]), for: window, morphSource: anchor.map { id in { [weak view = call.origin as? LoomView] in view?.interactionView(id: id) } })
-    }
+    PremiumLoomScreens.install(libraries, window: { window($0) }, account: { account($0) })
     libraries.implementAction("navigate.communityRequests") { _, call in communityDialogs(call)?.openRequests() }
     libraries.implementAction("navigate.editCommunity") { _, call in communityDialogs(call)?.edit() }
     libraries.implementAction("ui.pickCommunityChat") { args, call in communityDialogs(call)?.pick(args[0].text, call) }
