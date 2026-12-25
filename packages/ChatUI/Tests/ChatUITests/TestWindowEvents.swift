@@ -67,6 +67,7 @@ extension LoomView {
         if isFirst { XCTAssertTrue(elements.first === button) }
         XCTAssertTrue(button.accessibilityPerformPress())
         #else
+        updateNow()  // the screen reader asks the document as it is, so a change still waiting is applied first
         var elements: [Element] = [runtime.root]
         runtime.root.forEachDescendant { elements.append($0) }
         let found = try XCTUnwrap(elements.first { element in
