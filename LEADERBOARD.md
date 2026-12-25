@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 15 | [@Jevga22](https://github.com/Jevga22) | 1812 | Legend | 43 | 18 | 57 |
 | 16 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 17 | [@CBEPX](https://github.com/CBEPX) | 1688 | Legend | 27 | 17 | 12 |
+| 17 | [@CBEPX](https://github.com/CBEPX) | 1726 | Legend | 28 | 17 | 12 |
 | 18 | [@null00x](https://github.com/null00x) | 1545 | Legend | 29 | 16 | 353 |
 | 19 | [@fizicore](https://github.com/fizicore) | 1533 | Legend | 30 | 17 | 51 |
 | 20 | [@Ampermetorka](https://github.com/Ampermetorka) | 1507 | Legend | 27 | 17 | – |
