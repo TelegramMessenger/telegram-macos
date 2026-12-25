@@ -107,7 +107,7 @@ if portableOnly {
         .target(name: "ImageDecodeValidation"),
         .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate")]),
         .testTarget(name: "ImageDecodeTIFFTests", dependencies: ["ImageDecodeTIFF"]),
-        .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeValidation"]),
+        .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeTIFF", "ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeHEIFTests", dependencies: ["ImageDecodeHEIF"], exclude: ["Samples"]),
         .target(name: "ImageDecodeTransport", dependencies: ["ImageDecodeValidation", memory, services]),
         .target(name: "ImageDecodeXPC", dependencies: ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")]),

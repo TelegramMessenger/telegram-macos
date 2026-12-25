@@ -19,6 +19,7 @@ public struct HEIFPicture {
         let cell: (width: Int, height: Int)
         let size: (width: Int, height: Int)
         let pictures: [Coded]
+        let color: HEIFColor
     }
 
     struct Area: Equatable {
@@ -38,6 +39,7 @@ public struct HEIFPicture {
     let colour: Layer
     let alpha: Layer?
     let area: Area
+    let bytes: [UInt8]
 
     public static func hasHeader(_ data: Data) -> Bool {
         data.count >= 12 && data.dropFirst(4).starts(with: Array("ftyp".utf8))
@@ -74,7 +76,7 @@ public struct HEIFPicture {
                 break
             }
         }
-        (self.type, self.colour, self.alpha, self.area) = (type, colour, alpha, area)
+        (self.type, self.colour, self.alpha, self.area, self.bytes) = (type, colour, alpha, area, bytes)
         (width, height, orientation) = (area.width, area.height, Self.orientation(turn))
     }
 
@@ -111,9 +113,11 @@ public struct HEIFPicture {
     private static func layer(_ id: Int, _ bytes: [UInt8], _ items: HEIFItems) -> Layer? {
         guard items.kinds[id] == HEIFBox.code("grid") else {
             guard let one = coded(id, bytes, items) else { return nil }
-            return Layer(codec: one.codec, columns: 1, rows: 1, cell: one.size, size: one.size, pictures: [one.picture])
+            var color = HEIFColor()
+            color.read(bytes, properties(id, items) ?? [])
+            return Layer(codec: one.codec, columns: 1, rows: 1, cell: one.size, size: one.size, pictures: [one.picture], color: color)
         }
-        guard properties(id, items) != nil, let extents = items.extents[id],
+        guard let own = properties(id, items), let extents = items.extents[id],
               let tiles = items.references.first(where: { $0.kind == HEIFBox.code("dimg") && $0.from == id })?.to, tiles.count <= maximumTiles else { return nil }
         var data: [UInt8] = []
         for extent in extents { data += bytes[extent].prefix(16 - data.count) }
@@ -131,7 +135,10 @@ public struct HEIFPicture {
         }
         guard let first = found, covers(width, lastColumn + 1, first.size.width), covers(height, lastRow + 1, first.size.height),
               pictures.count * first.size.width * first.size.height <= 2 * ImageDecodeLimits.maximumSourcePixels else { return nil }
-        return Layer(codec: first.codec, columns: lastColumn + 1, rows: lastRow + 1, cell: first.size, size: (width, height), pictures: pictures)
+        var color = HEIFColor()
+        color.read(bytes, own)
+        color.read(bytes, properties(tiles[0], items) ?? [])
+        return Layer(codec: first.codec, columns: lastColumn + 1, rows: lastRow + 1, cell: first.size, size: (width, height), pictures: pictures, color: color)
     }
 
     private static func covers(_ whole: Int, _ count: Int, _ side: Int) -> Bool {
