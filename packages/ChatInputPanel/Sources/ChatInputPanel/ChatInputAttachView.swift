@@ -17,7 +17,6 @@ import ChatHistoryModel
 import LocalAnimations
 import FeatureNavigation
 import InputDataUI
-import HiddenChats
 
 enum ChatInputAttachMenu {
     static let buttonSize: CGFloat = 40
@@ -87,12 +86,7 @@ enum ChatInputAttachMenu {
                 "editorSupported": .bool(supportsEditor), "editor": .bool(context.appConfiguration.isRichTextEditorEnabled),
                 "assistantLayout": .bool(chatInteraction.assistantLayout), "restricted": .bool(presentation.textRestriction != nil),
             ]))
-            if presentation.attachItems.isEmpty {
-                bots = []
-            } else {
-                let hiddenChats = HiddenChatsContext.context(for: context.account).current
-                bots = presentation.attachItems.filter { hiddenChats.allowsActivity(from: $0.peer.id) }
-            }
+            bots = chatInteraction.visibleAttachItems
             let botFacts: [Value] = bots.enumerated().map { index, bot in
                 .record(LoomRecord([
                     "index": .int(index), "title": .string(bot.shortName), "inMenu": .bool(bot.flags.contains(.showInAttachMenu)),

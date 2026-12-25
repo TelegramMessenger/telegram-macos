@@ -30,3 +30,12 @@ test "a stale recipient cannot start a confirmation" {
     expect(!confirming)
     expectCall("ui.publish", args: ["3"], count: 0)
 }
+
+test "a pasted link offers the person in it" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "https://t.me/ada")
+    expectCall("peers.searchPublic", args: ["@ada"], count: 1)
+    set(search: ["query": "@ada", "complete": true, "peers": [["id": "3", "title": "Ada", "username": "ada", "avatar": "", "kind": "user"]]])
+    expect(element("search.3").exists)
+    tap("search.3")
+    expectCall("ui.publish", args: ["3"], count: 1)
+}

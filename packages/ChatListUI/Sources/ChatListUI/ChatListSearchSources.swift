@@ -223,8 +223,7 @@ struct ChatListSearchSources {
                         resolveUsername(username: link.username, context: context)
                     }
                 } else { inLink = .single(nil) }
-                let terms = ([query.lowercased()] + query.transformKeyboard).uniqueElements
-                let matches = combineLatest(terms.map { engine.contacts.searchLocalPeers(query: $0) }) |> map { $0.joined().map(RenderedPeer.init) }
+                let matches = combineLatest(query.typedSpellings.map { engine.contacts.searchLocalPeers(query: $0) }) |> map { $0.joined().map(RenderedPeer.init) }
                 let peers = (groupId == .root ? matches : (matches |> mapToSignal { engine.searchPeersInGroup($0, group: groupId) }))
                 |> mapToSignal { peers in
                     engine.searchUnreadBadges(peers.map { ($0.peerId, $0.peer) }, requiresMembership: false) |> map { (peers, $0) }

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -166,13 +167,7 @@ extension LoomAppDataAccountBackend {
                 var participation: Int32?
                 if case let .channel(channel) = peer { participation = channel.participationStatus.rawValue }
                 let botWebApp: Bool? = if case let .user(u) = peer { u.botInfo?.flags.contains(.hasWebApp) } else { nil }
-                let title: String = switch peer {
-                case let .user(u): [u.firstName, u.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-                case let .legacyGroup(g): g.title
-                case let .channel(c): c.title
-                case let .community(c): c.title
-                case .secretChat: ""
-                }
+                let title = PeerDisplayRule.named(peer._asPeer())
                 let best = messages.first(where: { !$0.text.isEmpty }) ?? messages.first
                 return [
                     "id": .peerKey(peer.id), "title": .string(title), "participation": .optionalInt(participation),

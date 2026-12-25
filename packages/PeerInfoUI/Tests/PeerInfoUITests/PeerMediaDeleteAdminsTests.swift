@@ -1,3 +1,4 @@
+import ChatPermissions
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -25,6 +26,27 @@ final class PeerMediaDeleteAdminsTests: XCTestCase {
         update?(state([admin(1), admin(2)], .ready(hasMore: false)))
         XCTAssertEqual(delivered, [[testUser(id: 1).id]])
         XCTAssertTrue(disposed)
+    }
+
+    func testAnAdminDecidesAboutEveryChosenMemberWhoIsNoAdmin() {
+        let deletion = deletion([1, 2, 3, 2])
+        XCTAssertEqual(PeerMediaModeration.members(deletion, admins: []), [1, 2, 3].map { testUser(id: $0).id })
+        XCTAssertEqual(PeerMediaModeration.members(deletion, admins: [admin(1)]), [2, 3].map { testUser(id: $0).id })
+        XCTAssertEqual(PeerMediaModeration.members(deletion, admins: [admin(1), admin(2), admin(3)]), [])
+    }
+
+    func testOnlyAnAdminWhoBansMembersIsOfferedBanning() {
+        XCTAssertEqual(PeerMediaModeration.choices(deletion([1], rights: [.canDeleteMessages, .canBanUsers])), [.delete, .ban, .reportSpam, .deleteAll])
+        XCTAssertEqual(PeerMediaModeration.choices(deletion([1])), [.delete, .reportSpam, .deleteAll])
+    }
+
+    private func deletion(_ authors: [Int64], rights: TelegramChatAdminRightsFlags = .canDeleteMessages) -> MessageDeletion {
+        let chat = testChannel(id: 4, adminRights: .init(rights: rights))
+        let messages = authors.map { author in
+            Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: .Incoming, tags: [], globalTags: [], localTags: [],
+                    customTags: [], forwardInfo: nil, author: testUser(id: author), text: "", attributes: [], media: [], peers: SimpleDictionary([chat.id: chat]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        }
+        return MessageDeletion(messages, account: .init(peerId: testUser(id: 9).id, limits: .defaultValue, timestamp: 0))
     }
 
     private func state(_ list: [RenderedChannelParticipant], _ loadingState: ChannelMemberListLoadingState) -> ChannelMemberListState {

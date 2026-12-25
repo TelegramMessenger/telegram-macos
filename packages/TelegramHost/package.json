@@ -21,7 +21,8 @@
     "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE",
     "LICENSE-OpenSSL.txt": "../../core-xprojects/calls/build/*/build/openssl/LICENSE.txt",
     "LICENSE-mozjpeg.txt": "../../submodules/telegram-ios/third-party/mozjpeg/mozjpeg/LICENSE.md",
-    "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt"
+    "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt",
+    "LICENSE-tinyasr-tinylid.txt": "../../submodules/tinyasr/LICENSE"
   },
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
   "smoke": ["--open", "settings.general", "--wait", "10"]

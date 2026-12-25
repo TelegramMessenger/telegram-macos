@@ -36,7 +36,6 @@ public struct AppLinks {
     public var window: () -> PlatformWindow
     public var wallet: (any WalletLinks)?
     public var conference: (any AppAccountContext, GroupCallSummary, String) -> LoomPresentable? = { _, _, _ in nil }
-    public var faq: (any AppAccountContext) -> Signal<Void, NoError> = { _ in .complete() }
     public var plugin: (String, any AppAccountContext) -> Bool = { _, _ in false }
     public var loginCode: (String) -> Void = { _ in }
     public var update: (Bool) -> Void = { _ in }

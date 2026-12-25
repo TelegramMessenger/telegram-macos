@@ -5,14 +5,20 @@ import LoomUI
 final class LockdownPainter: SpriteProgram {
     struct Caption: SpriteMask {
         let picture: LoomPixelImage
+        let pixels: [UInt8]
         let rect: CGRect
+
+        init?(picture: LoomPixelImage, rect: CGRect) {
+            guard let pixels = LoomBitmap.packedRows(picture) else { return nil }
+            (self.picture, self.pixels, self.rect) = (picture, pixels, rect)
+        }
 
         func sample(_ x: Float, _ y: Float) -> SIMD4<Float> {
             let across = min(max(x * Float(picture.width) - 0.5, 0), Float(picture.width - 1)), down = min(max(y * Float(picture.height) - 0.5, 0), Float(picture.height - 1))
             let column = Int(across), row = Int(down), right = min(column + 1, picture.width - 1), below = min(row + 1, picture.height - 1)
             func texel(_ x: Int, _ y: Int) -> SIMD4<Float> {
-                let at = y * picture.bytesPerRow + x * 4
-                return SIMD4(Float(picture.pixels[at]), Float(picture.pixels[at + 1]), Float(picture.pixels[at + 2]), Float(picture.pixels[at + 3])) / 255
+                let at = (y * picture.width + x) * 4
+                return SIMD4(Float(pixels[at]), Float(pixels[at + 1]), Float(pixels[at + 2]), Float(pixels[at + 3])) / 255
             }
             let part = across - Float(column), upper = texel(column, row) * (1 - part) + texel(right, row) * part, lower = texel(column, below) * (1 - part) + texel(right, below) * part
             return upper + (lower - upper) * (down - Float(row))
@@ -121,7 +127,7 @@ final class LockdownPainter: SpriteProgram {
 
     func mask(_ label: LoomCoreTextBackend.Label, rect: CGRect, scale: CGFloat) -> SpriteMask? {
         guard scale > 0, scale.isFinite, !rect.isEmpty, !rect.isInfinite else { return nil }
-        return label.picture(size: rect.size, at: CGPoint(x: 0, y: rect.height - label.size.height), scale: scale).map { Caption(picture: $0, rect: rect) }
+        return label.picture(size: rect.size, at: CGPoint(x: 0, y: rect.height - label.size.height), scale: scale).flatMap { Caption(picture: $0, rect: rect) }
     }
 
     func draw(on background: SpriteSurface, overlay: SpriteSurface, mask: SpriteMask?, values: [SIMD4<Float>], instances: [Float],

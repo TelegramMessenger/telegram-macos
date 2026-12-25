@@ -10,6 +10,7 @@ meta ready = "data"
 import navigate
 import peers
 import ui
+import usernames from "telegram:usernames"
 
 state peerId = ""
 state isChannel = true
@@ -82,12 +83,7 @@ func showWrite() = typeOptions() ? isSupergroup() || (isBroadcast() && effective
 func showStatus() = currentCheck() && checkRecord().status != "checking"
 func validationTone(check) = check.status == "available" ? "accent" : (check.status == "purchaseAvailable" ? "secondary" : (check.status == "checking" ? "primary" : "destructive"))
 func validationText(check) = check.status == "available" ? l10n("UsernameSettings.available", check.name) :
-    l10n(check.status == "purchaseAvailable" ? "Channel.Username.UsernamePurchaseAvailable" :
-        check.status == "taken" ? "Error.Username.AlreadyTaken" :
-        check.format == "underscoreStart" ? "Error.Username.UnderscopeStart" :
-        check.format == "underscoreEnd" ? "Error.Username.UnderscopeEnd" :
-        check.format == "digitStart" ? "Error.Username.NumberStart" :
-        check.format == "tooShort" ? "Error.Username.MinimumLength" : "Error.Username.Invalid")
+    check.status == "purchaseAvailable" ? l10n("Channel.Username.UsernamePurchaseAvailable") : usernames.refusal(check.status == "taken" ? "taken" : check.format)
 func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 func usernameStatus(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
@@ -120,10 +116,10 @@ on change(name) {
 
 on typed(value) {
     edited = true
-    username = value
+    username = usernames.typed(value)
     validation = nil
     bar = barState()
-    if value != "" && value != data.addressName {
+    if username != "" && username != data.addressName {
         try { await ui.request(["step", "edit_username"]) } catch _ {}
     }
 }
@@ -335,7 +331,7 @@ component TypeOptions() {
 component UsernameInput() {
     Card {
         HStack(spacing: 0) {
-            PlainTextInput(text: $username).prefix(data.prefix).limit(32).id("username").fillWidth()
+            PlainTextInput(text: $username).prefix(data.prefix).limit(128).id("username").fillWidth()
                 .onChange { emit("typed", newValue) }.accessibility(l10n("VoiceOver.Common.Link"))
             if currentCheck() && checkRecord().status == "checking" { RowLoading().padding(leading: 8) }
         }.padding(leading: typeOptions() ? 22 : 14, top: 12, bottom: 11, trailing: typeOptions() ? 22 : 14).fillWidth()

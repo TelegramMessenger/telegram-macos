@@ -11,6 +11,7 @@ meta returnKey = "primary"
 meta focusState = "focused"
 
 import app
+import typedName from "telegram:typedName"
 import peers
 import ui
 
@@ -49,15 +50,14 @@ on failed() {
 }
 on primary() {
     if saving { return }
-    let a = trim(first)
-    let b = trim(last)
-    invalid = a == "" && b == ""
+    let name = typedName.person(first, last)
+    invalid = name.first == ""
     if invalid { ui.focus("firstName"); return }
-    let rename = a != (draft.firstName ?? "") || b != (draft.lastName ?? "")
+    let rename = name != typedName.person(draft.firstName, draft.lastName)
     let changed = note != (draft.note ?? "") || entities != (draft.entities ?? [])
     if !rename && !changed { ui.done(); return }
     saving = true
-    app.contactSave(rename ? (a == "" ? b : a) : nil, rename ? (a == "" ? "" : b) : nil, changed ? note : nil, entities)
+    app.contactSave(rename ? name.first : nil, rename ? name.last : nil, changed ? note : nil, entities)
 }
 on cancel() { if !saving { ui.done() } }
 on perform(action) {
@@ -84,10 +84,10 @@ ContactEditor(title: l10n("PeerInfo.ContactActions.Edit"), avatar: user.avatar ?
               invalid: invalid, actions: contactActions(contactName()), info: l10n("UserInfo.SetPhoto.BlockInfo", contactName()), saving: saving) {
     slot field(id, size) {
         if id == "firstName" {
-            TextInput(size: size, text: $first, fill: "#00000000").limit(64).id("firstName").fillWidth().disabled(saving)
+            TextInput(size: size, text: $first, fill: "#00000000").limit(typedName.personLimit()).id("firstName").fillWidth().disabled(saving)
                 .onChange { invalid = false }.onTap { ui.focus("lastName") }
         } else if id == "lastName" {
-            TextInput(size: size, text: $last, fill: "#00000000").limit(64).id("lastName").fillWidth().disabled(saving)
+            TextInput(size: size, text: $last, fill: "#00000000").limit(typedName.personLimit()).id("lastName").fillWidth().disabled(saving)
                 .onChange { invalid = false }.onTap { emit("primary") }
         } else {
             PlainTextInput(text: $note, fill: "#00000000").rich(["entities": entities, "transforms": true, "counter": true, "emoji": true, "play": "loop"])

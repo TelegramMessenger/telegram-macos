@@ -12,6 +12,7 @@ meta structuralAnimation = 0
 import ui
 import account
 import peers
+import usernames from "telegram:usernames"
 import "./select.peers.row.loom"
 
 state initData = ["ready": false, "selected": [], "limit": 0, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
@@ -81,7 +82,7 @@ on request(args) { try { await ui.request(args) } catch _ {} }
 
 on searchChanged(text) {
     query = text
-    emit("request", ["search", text])
+    emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {

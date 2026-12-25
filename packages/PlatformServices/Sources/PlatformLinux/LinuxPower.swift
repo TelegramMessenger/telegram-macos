@@ -32,11 +32,11 @@ public final class LinuxPower: PlatformPower {
     private let clock: () -> TimeInterval
     private let schedule: PollSchedule
 
-    public convenience init() { self.init(bus: nil, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }, schedule: Self.poll) }
+    public convenience init() { self.init(bus: nil, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }) }
 
-    public convenience init(bus: UPowerBus) { self.init(bus: bus, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }, schedule: Self.poll) }
+    public convenience init(bus: UPowerBus) { self.init(bus: bus, readSystemBattery: Self.readSysfs, clock: { PlatformClock.now }) }
 
-    init(bus: UPowerBus?, readSystemBattery: @escaping SystemBatteryRead, clock: @escaping () -> TimeInterval, schedule: @escaping PollSchedule) {
+    init(bus: UPowerBus?, readSystemBattery: @escaping SystemBatteryRead, clock: @escaping () -> TimeInterval, schedule: @escaping PollSchedule = { PlatformBlockObservation.repeating(every: 30, after: 30, $0) }) {
         self.bus = bus
         self.readSystemBattery = readSystemBattery
         self.clock = clock
@@ -45,14 +45,6 @@ public final class LinuxPower: PlatformPower {
 
     private static func readSysfs(_ reply: @escaping (PlatformBattery?) -> Void) {
         DispatchQueue.global(qos: .utility).async { reply(battery(in: URL(fileURLWithPath: "/sys/class/power_supply"))) }
-    }
-
-    private static func poll(_ action: @escaping () -> Void) -> PlatformObservation {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.setEventHandler(handler: action)
-        timer.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(3))
-        timer.resume()
-        return PlatformBlockObservation(timer.cancel)
     }
 
     public func observeBattery(on queue: DispatchQueue, _ handler: @escaping (PlatformBattery) -> Void) -> PlatformObservation {

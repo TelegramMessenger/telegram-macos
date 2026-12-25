@@ -1,5 +1,6 @@
 import AppWiring
 import ChatListUI
+import ChatUI
 import FeatureNavigation
 import Foundation
 import InputDataUI
@@ -60,6 +61,8 @@ final class MainWindow {
     }
 
     func hide(_ isHidden: Bool) { panes.columns.split.view.isHidden = isHidden }
+
+    func saveChat(until deadline: DispatchTime) { ChatController<StartContext>.binding(pages.controller)?.saveBeforeLeaving(until: deadline) }
 
     func close() { panes.columns.split.view.removeFromSuperview() }
 }

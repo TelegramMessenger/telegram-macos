@@ -46,15 +46,14 @@ public extension AppAction where Input == (GroupCallInfo, InternalGroupCallRefer
 public struct PhoneCallUIHooks {
     public let getCrossAccountCallSession: (any SharedAccountContextProtocol) -> PCallSession?
     public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?
-    public let groupCallMinFullScreenSize: () -> NSSize
     public let applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void
     public let isPasscodeLocked: () -> Bool
 
-    public init(getCrossAccountCallSession: @escaping (any SharedAccountContextProtocol) -> PCallSession?, getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?, groupCallMinFullScreenSize: @escaping () -> NSSize, applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void, isPasscodeLocked: @escaping () -> Bool = { false }) {
-        (self.getCrossAccountCallSession, self.getCrossAccountGroupCall, self.groupCallMinFullScreenSize, self.applyGroupCallResult, self.isPasscodeLocked) = (getCrossAccountCallSession, getCrossAccountGroupCall, groupCallMinFullScreenSize, applyGroupCallResult, isPasscodeLocked)
+    public init(getCrossAccountCallSession: @escaping (any SharedAccountContextProtocol) -> PCallSession?, getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?, applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void, isPasscodeLocked: @escaping () -> Bool = { false }) {
+        (self.getCrossAccountCallSession, self.getCrossAccountGroupCall, self.applyGroupCallResult, self.isPasscodeLocked) = (getCrossAccountCallSession, getCrossAccountGroupCall, applyGroupCallResult, isPasscodeLocked)
     }
 
-    public static let placeholder = PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, groupCallMinFullScreenSize: { NSMakeSize(700, 540) }, applyGroupCallResult: { _, _ in })
+    public static let placeholder = PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, applyGroupCallResult: { _, _ in })
     private static var box = HookBox("PhoneCallUIHooks", placeholder: placeholder)
     public static var isInstalled: Bool { box.isInstalled }
     public static var shared: PhoneCallUIHooks { box.shared }

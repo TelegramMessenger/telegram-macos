@@ -26,7 +26,6 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
     }
 
     private let context: any AccountContextProtocol
-    private let environment: WalletUIEnvironment
     private let updates = ValuePromise<Value>(.null, ignoreRepeated: true)
     private let request = MetaDisposable()
     private(set) var content: Content?
@@ -35,9 +34,8 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
     private weak var model: WalletCollectibleModelHost?
     private weak var lottiePlayer: WalletCollectibleLottieLayer?
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, content: Content?) {
+    init(context: any AccountContextProtocol, content: Content?) {
         self.context = context
-        self.environment = environment
         update(content)
     }
 
@@ -79,7 +77,7 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
             if parts[1] != "photo", parts.count > 3, let argument = Double(parts[3]), argument.isFinite {
                 deliver(self.artwork.image(String(parts[1]), argument, address: self.content?.collectible.address ?? "", size: size, scale: scale), true)
             } else if parts[1] == "photo", let image = walletCollectibleWebFile(self.content?.image) {
-                return walletCollectiblePhoto(image, context: self.context, environment: self.environment, size: size, scale: scale, actualDimensions: true, deliver: deliver)
+                return walletCollectiblePhoto(image, context: self.context, size: size, scale: scale, actualDimensions: true, deliver: deliver)
             } else {
                 deliver(nil, true)
             }

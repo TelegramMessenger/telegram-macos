@@ -13,6 +13,7 @@ let package = Package(
     products: [
         .library(name: "PeerPresenceRefresh", targets: ["PeerPresenceRefresh"]),
         .library(name: "LocalizedDateFormatting", targets: ["LocalizedDateFormatting"]),
+        .library(name: "PeerDisplayName", targets: ["PeerDisplayName"]),
         .library(name: "RepliesPeerIds", targets: ["RepliesPeerIds"]),
         .library(name: "TelegramUtils", targets: ["TelegramUtils"]),
         .library(name: "TelegramUtilsShare", targets: ["TelegramUtilsShare"]),
@@ -27,6 +28,7 @@ let package = Package(
     targets: [
         .target(name: "PeerPresenceRefresh", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "LocalizedDateFormatting", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")]),
+        .target(name: "PeerDisplayName", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "RepliesPeerIds", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "TelegramUtils",
@@ -34,6 +36,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 "LocalizedDateFormatting",
+                "PeerDisplayName",
                 "RepliesPeerIds",
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
@@ -42,6 +45,7 @@ let package = Package(
         .target(
             name: "TelegramUtilsShare",
             dependencies: common + [
+                "PeerDisplayName",
                 "RepliesPeerIds",
                 .product(name: "TelegramThemeShare", package: "TelegramTheme", condition: nil), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
@@ -49,7 +53,7 @@ let package = Package(
             swiftSettings: [.define("SHARE")]),
         .testTarget(
             name: "TelegramUtilsTests",
-            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"),
+            dependencies: ["TelegramUtils", "LocalizedDateFormatting", "PeerDisplayName", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/TelegramUtilsTests"),
     ]
@@ -62,7 +66,7 @@ let portableOnly = true
 #endif
 let hasEngine = ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 if portableOnly {
-    let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "RepliesPeerIds"] + (hasEngine ? ["TelegramUtils"] : [])
+    let portable = ["PeerPresenceRefresh", "LocalizedDateFormatting", "PeerDisplayName", "RepliesPeerIds"] + (hasEngine ? ["TelegramUtils"] : [])
     package.products = portable.map { .library(name: $0, targets: [$0]) }
     package.targets.removeAll { !portable.contains($0.name) && !(hasEngine && $0.name == "TelegramUtilsTests") }
     package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore")] + (hasEngine ? [

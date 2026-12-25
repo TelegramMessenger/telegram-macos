@@ -1,3 +1,4 @@
+import PeerDisplayName
 import Postbox
 import TelegramCore
 import XCTest
@@ -28,21 +29,72 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertFalse(peerIsChannelForum(user(firstName: "Bot", lastName: nil, botInfo: BotUserInfo(flags: [.hasForum], inlinePlaceholder: nil))))
     }
 
-    func testCompleteAndRawTitlesKeepTheOriginalNameSpacingAndFallbacks() {
+    func testCompleteAndRawTitlesJoinOnlyTheNamePartsThatExist() {
         let samples: [(String?, String?, String?, String, String)] = [
             ("Ada", "Lovelace", nil, "Ada Lovelace", "Ada Lovelace"),
-            ("", "Lovelace", nil, " Lovelace", " Lovelace"),
-            ("Ada", "", nil, "Ada ", "Ada "),
-            ("", "", "1555", " ", " "),
+            ("", "Lovelace", nil, "Lovelace", "Lovelace"),
+            ("Ada", "", nil, "Ada", "Ada"),
+            ("", "", "1555", "", "1555"),
             ("", nil, "1555", "", "1555"),
+            ("", nil, nil, "", " "),
             (nil, "", nil, "", " "),
+            (nil, "Lovelace", nil, "Lovelace", "Lovelace"),
             (nil, nil, "1555", "", TelegramUtils.L.peer.deletedUser),
         ]
         for (first, last, phone, raw, displayed) in samples {
             let peer: Peer = user(firstName: first, lastName: last, phone: phone)
-            XCTAssertEqual(peer.rawDisplayTitle, raw)
-            XCTAssertEqual(peer.displayTitle, displayed)
+            XCTAssertEqual(peer.rawDisplayTitle, raw, "\(String(describing: first)) \(String(describing: last)) \(String(describing: phone))")
+            XCTAssertEqual(peer.displayTitle, displayed, "\(String(describing: first)) \(String(describing: last)) \(String(describing: phone))")
+            XCTAssertEqual(PeerDisplayRule.title(peer), displayed)
         }
+    }
+
+    func testTheRuleAnswersTheSameForEveryKindOfPeer() {
+        let hidden = user(firstName: "Hidden", lastName: nil, id: 2_666_000)
+        XCTAssertTrue(hidden.id.isAnonymousSavedMessages)
+        XCTAssertEqual(PeerDisplayRule.title(hidden), L.chatList.authorHidden)
+        XCTAssertEqual(PeerDisplayRule.compact(hidden), L.chatList.authorHidden)
+        let bot = user(firstName: "Helper", lastName: "Bot", botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil))
+        XCTAssertEqual(PeerDisplayRule.title(bot), "Helper Bot")
+        XCTAssertEqual(PeerDisplayRule.title(channel(title: "News", flags: [])), "News")
+        XCTAssertEqual(PeerDisplayRule.title(channel(title: "", flags: [])), " ")
+        XCTAssertEqual(PeerDisplayRule.raw(channel(title: "", flags: [])), "")
+        let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6)), accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+        XCTAssertEqual(PeerDisplayRule.title(secret), " ")
+        XCTAssertEqual(secret.displayTitle, " ")
+    }
+
+    func testNamedAnswersNothingWhereTheTitleWouldBeABlankAndCanLeaveTheNumberOut() {
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "", lastName: nil)), "")
+        XCTAssertEqual(PeerDisplayRule.named(channel(title: "", flags: [])), "")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "", lastName: "", phone: "1555")), "1555")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "", lastName: "", phone: "1555"), phone: false), "")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: "Ada", lastName: "Lovelace", phone: "1555"), phone: false), "Ada Lovelace")
+        XCTAssertEqual(PeerDisplayRule.named(user(firstName: nil, lastName: nil, phone: "1555"), phone: false), TelegramUtils.L.peer.deletedUser)
+    }
+
+    func testCompactTitlesTakeTheFirstNameThenTheLastNameThenThePhone() {
+        let samples: [(String?, String?, String?, String)] = [
+            ("Ada", "Lovelace", nil, "Ada"),
+            ("", "Lovelace", nil, "Lovelace"),
+            (nil, "Lovelace", "1555", "Lovelace"),
+            ("", "", "1555", "1555"),
+            ("", nil, nil, " "),
+            (nil, nil, "1555", "1555"),
+            (nil, nil, nil, TelegramUtils.L.peer.deletedUser),
+        ]
+        for (first, last, phone, compact) in samples {
+            let peer: Peer = user(firstName: first, lastName: last, phone: phone)
+            XCTAssertEqual(peer.compactDisplayTitle, compact)
+            XCTAssertEqual(PeerDisplayRule.compact(peer), compact)
+        }
+        XCTAssertEqual(channel(title: "News", flags: []).compactDisplayTitle, "News")
+    }
+
+    func testFolderAndRepostObjectsKeepTheirOwnTitles() {
+        XCTAssertEqual(TelegramFilterCategory(category: .contacts).displayTitle, TelegramUtils.L.chatList.filterContacts)
+        XCTAssertEqual(TelegramFilterCategory(category: .contacts).compactDisplayTitle, TelegramUtils.L.chatList.filterContacts)
+        XCTAssertEqual(TelegramFilterCategory(category: [.contacts, .bots]).displayTitle, " ")
     }
 
     func testFilterCategoryTitlesAreAvailableOnlyForSingleCategories() {

@@ -12,17 +12,6 @@ public protocol ChatMediaHostView: AnyObject {
 }
 
 public struct ChatMessageContentHooks {
-    public static var shared = ChatMessageContentHooks()
-
-    let makeMediaView: (CGRect) -> (any ChatMediaHostView)?
-    let clearChatTextSelection: () -> Void
-
-    public init(
-        makeMediaView: @escaping (CGRect) -> (any ChatMediaHostView)? = { _ in nil },
-        clearChatTextSelection: @escaping () -> Void = {},
-        showSingleTimeMedia _: @escaping (any AccountContextProtocol, Message) -> Void = { _, _ in }
-    ) {
-        self.makeMediaView = makeMediaView
-        self.clearChatTextSelection = clearChatTextSelection
-    }
+    public static var makeMediaView: (CGRect) -> (any ChatMediaHostView)? = { _ in nil }
+    public static var clearChatTextSelection: () -> Void = {}
 }

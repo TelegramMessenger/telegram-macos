@@ -23,7 +23,7 @@ public enum ChatSilentSendShortcut {
             && presentation.state == .normal
             && presentation.slowMode?.hasLocked != true
             && presentation.recording == nil
-            && interaction.voiceTranscriptionStorage.map(ChatCoreHooks.shared.isVoiceTranscriptionActive) != true
+            && interaction.voiceTranscriptionStorage?.isActive != true
     }
 
     public static func invoke(in items: [ContextMenuItem]?) {

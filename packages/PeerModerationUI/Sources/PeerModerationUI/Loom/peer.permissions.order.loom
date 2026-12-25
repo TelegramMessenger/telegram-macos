@@ -1,9 +1,0 @@
-func displayRights(rows, grouped) {
-    let order = ["text", "media", "addMembers", "topics", "pinMessages", "editRank", "changeInfo"]
-    return grouped ? sortBy(rows, row => findIndex(order, kind => kind == row.kind)) : rows
-}
-
-func displayMedia(rows, grouped) {
-    let order = ["photos", "videos", "videoMessages", "music", "voice", "files", "gifs", "links", "polls", "reactions"]
-    return grouped ? sortBy(rows, row => findIndex(order, kind => kind == row.kind)) : rows
-}

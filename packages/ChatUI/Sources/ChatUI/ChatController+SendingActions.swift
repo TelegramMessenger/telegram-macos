@@ -487,7 +487,13 @@ extension ChatController {
                                         let forwardingPresentation = forwardingContext.beginPresentation()
                                         defer { forwardingPresentation.end() }
                                         startSending()
+                                        let unsent = Atomic<ChatInterfaceState?>(value: presentation.interfaceState)
+                                        controller.forwardsAfterText = unsent
                                         return forwardingContext.preservingPresentation(makeTextSignal(forwardingContext) |> then(deferred {
+                                            guard unsent.swap(nil) != nil else {
+                                                resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
+                                                return .complete()
+                                            }
                                             if messages.count != fwdIds.count {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                             }

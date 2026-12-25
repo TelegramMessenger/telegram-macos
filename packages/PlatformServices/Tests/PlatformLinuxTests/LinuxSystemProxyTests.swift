@@ -366,8 +366,11 @@ final class LinuxSystemProxyTests: XCTestCase {
     func testPortalUnusableEntriesAreRememberedAndContinue() {
         XCTAssertEqual(portalResult([]), .unavailable)
         XCTAssertEqual(portalResult([""]), .unavailable)
-        XCTAssertEqual(portalResult(["http://proxy:8080"]), .unavailable)
         XCTAssertEqual(portalResult(["https://proxy:443"]), .unavailable)
+        XCTAssertEqual(portalResult(["proxy:8080"]), .unavailable)
+        XCTAssertEqual(portalResult(["http://"]), .unavailable)
+        XCTAssertEqual(portalResult(["http://proxy:0", "direct://"]), .unavailable)
+        XCTAssertEqual(portalResult(["http://user:pass@proxy:8080", "direct://"]), .unavailable)
         XCTAssertEqual(portalResult(["socks4://host:1080"]), .unavailable)
         XCTAssertEqual(portalResult(["socks4a://host:1080"]), .unavailable)
         XCTAssertEqual(portalResult(["ftp://host:1080"]), .unavailable)
@@ -375,7 +378,6 @@ final class LinuxSystemProxyTests: XCTestCase {
         XCTAssertEqual(portalResult([" socks5://host:1080 "]), .unavailable)
         XCTAssertEqual(portalResult(["socks5://"]), .unavailable)
         XCTAssertEqual(portalResult(["socks5://host:0"]), .unavailable)
-        XCTAssertEqual(portalResult(["http://proxy:8080", "direct://"]), .unavailable)
         XCTAssertEqual(portalResult(["not-a-url", "direct://"]), .unavailable)
         XCTAssertEqual(portalResult(["socks5://bad:0", "direct://"]), .unavailable)
         XCTAssertEqual(
@@ -383,9 +385,20 @@ final class LinuxSystemProxyTests: XCTestCase {
             .socks5(SystemProxyEndpoint(host: "good", port: 1080))
         )
         XCTAssertEqual(
-            portalResult(["http://proxy:8080", "direct://", "socks5://good:1080"]),
+            portalResult(["https://proxy:443", "direct://", "socks5://good:1080"]),
             .unavailable
         )
+    }
+
+    func testAnHTTPProxyIsUsedWhenThePortalNamesNoSocksProxy() {
+        let http = SystemProxyResolution.http(SystemProxyEndpoint(host: "proxy", port: 8080)), socks = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "good", port: 1080))
+        for entries in [["http://proxy:8080"], ["HTTP://proxy:8080/", "direct://"], ["http://proxy:8080", "http://other:8080"], ["http://proxy:8080", "direct://", "socks5://good:1080"], ["https://other:443", "http://proxy:8080", "direct://"], ["socks5://bad:0", "http://proxy:8080"]] {
+            XCTAssertEqual(portalResult(entries), http, "\(entries)")
+        }
+        XCTAssertEqual(portalResult(["http://[2001:db8::1]"]), .http(SystemProxyEndpoint(host: "2001:db8::1", port: 80)))
+        XCTAssertEqual(portalResult(["socks5://good:1080", "http://proxy:8080"]), socks)
+        XCTAssertEqual(portalResult(["direct://", "http://proxy:8080"]), .direct)
+        XCTAssertEqual(portalResult(["http://proxy:8080/" + String(repeating: "a", count: 2048)]), .unavailable)
     }
 
     func testPortalEntryLengthLimit() {
@@ -401,7 +414,7 @@ final class LinuxSystemProxyTests: XCTestCase {
     }
 
     func testPortalEntryCountLimit() {
-        let unusable = Array(repeating: "http://bad:8080", count: 64)
+        let unusable = Array(repeating: "https://bad:8080", count: 64)
         XCTAssertEqual(portalResult(unusable + ["socks5://good:1080"]), .unavailable)
         XCTAssertEqual(portalResult(Array(unusable.prefix(63)) + ["socks5://good:1080"]), .socks5(SystemProxyEndpoint(host: "good", port: 1080)))
         XCTAssertEqual(portalResult(Array(unusable.prefix(63)) + ["socks5://good:1080", "direct://"]), .socks5(SystemProxyEndpoint(host: "good", port: 1080)))
@@ -412,7 +425,7 @@ final class LinuxSystemProxyTests: XCTestCase {
         let bus = FakeBus.immediate(.proxies(["socks5://portal:1080"]))
         let proxy = makeProxy(bus: bus, env: ["no_proxy": "*"])
         XCTAssertEqual(proxy.resolve(for: makeURL("https://example.com/")), .socks5(SystemProxyEndpoint(host: "portal", port: 1080)))
-        let unusable = FakeBus.immediate(.proxies(["http://proxy:8080", "direct://"]))
+        let unusable = FakeBus.immediate(.proxies(["https://proxy:8080", "direct://"]))
         XCTAssertEqual(makeProxy(bus: unusable, env: ["no_proxy": "*"]).resolve(for: makeURL("https://example.com/")), .unavailable)
     }
 
@@ -566,11 +579,22 @@ final class LinuxSystemProxyTests: XCTestCase {
         )
     }
 
+    func testAnHTTPProxyOfTheEnvironment() {
+        let proxies: [(String, String, UInt16)] = [("http://proxy:8080", "proxy", 8080), (" HTTP://proxy:8080/ ", "proxy", 8080), ("http://proxy", "proxy", 80), ("proxy:8080", "proxy", 8080), ("http://[::1]:3128", "::1", 3128)]
+        for (text, host, port) in proxies {
+            for name in ["https_proxy", "HTTPS_PROXY", "all_proxy"] {
+                XCTAssertEqual(resolveWithEnv("https://example.com/", env: [name: text]), .http(SystemProxyEndpoint(host: host, port: port)), "\(name)=\(text)")
+            }
+        }
+        XCTAssertEqual(resolveWithEnv("https://example.com/", env: ["https_proxy": "http://proxy:8080", "no_proxy": "example.com"]), .direct)
+        XCTAssertEqual(resolveWithEnv("https://example.com/", env: ["http_proxy": "http://proxy:8080"]), .direct)
+    }
+
     func testEnvironmentRejectsEverythingElse() {
         let target = "https://example.com/"
-        XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "http://proxy:8080"]), .unavailable)
         XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "https://proxy:443"]), .unavailable)
-        XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "host:8080"]), .unavailable)
+        XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "http://user:pass@proxy:8080"]), .unavailable)
+        XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "http://proxy:0"]), .unavailable)
         XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "socks4://host:1080"]), .unavailable)
         XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "ftp://host:1080"]), .unavailable)
         XCTAssertEqual(resolveWithEnv(target, env: ["https_proxy": "socks5://host:0"]), .unavailable)

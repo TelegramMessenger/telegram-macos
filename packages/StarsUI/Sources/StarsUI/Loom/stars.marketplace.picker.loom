@@ -16,6 +16,7 @@ requires account
 
 import ui
 import account
+import names from "telegram:names"
 import "./stars.marketplace.format.loom"
 
 state kind = ""
@@ -65,8 +66,7 @@ func changed() = count(checked) != count(initial) ? true
     : initialAll ? false
     : checked == initial ? false : sort(checked) != sort(initial)
 func visible() {
-    let q = lower(trim(query))
-    let filtered = q == "" ? items : filter(items, item => contains(lower(item.name), q))
+    let filtered = names.matching(items, "name", query)
     return byPrice
         ? sortBy(filtered, item => item.floorStars ?? 9007199254740991)
         : sortBy(filtered, item => -item.count)

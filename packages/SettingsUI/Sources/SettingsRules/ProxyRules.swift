@@ -143,6 +143,15 @@ public func proxyServerRecord(_ server: ProxyServerSettings, id: String, setting
     ]
 }
 
+public func proxyServersRecord(_ settings: ProxySettings, _ connection: ConnectionStatus, id: (ProxyServerSettings) -> String,
+                               status: (ProxyServerSettings) -> ProxyServerStatus?, failure: (ProxyServerSettings) -> ProxyFailure? = { _ in nil }) -> Value {
+    let network = proxyNetworkState(connection)
+    func record(_ server: ProxyServerSettings) -> Value {
+        proxyServerRecord(server, id: id(server), settings: settings, network: network, status: status(server), failure: failure(server))
+    }
+    return ["saved": .list(settings.servers.map(record)), "active": settings.effectiveActiveServer.map(record) ?? .null]
+}
+
 public func proxyNetworkState(_ connection: ConnectionStatus) -> String {
     switch connection {
     case .connecting: return "connecting"

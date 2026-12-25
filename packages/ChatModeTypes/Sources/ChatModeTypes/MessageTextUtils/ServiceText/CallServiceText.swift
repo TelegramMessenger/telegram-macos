@@ -24,7 +24,7 @@ extension ServiceTextContext {
             }
         case let .groupPhoneCall(_, _, scheduledDate, duration):
             text = groupCallServiceText(duration: duration, scheduledDate: scheduledDate, authorName: authorName,
-                                        isChannel: peer.isChannel, authoredByAccount: authorId == accountPeerId, preview: true)
+                                        isChannel: peer.isChannel, authoredByAccount: authorId == accountPeerId)
         case  let .inviteToGroupPhoneCall(_, _, peerIds):
             let list = peerIds.compactMap { message.peers[$0]?.displayTitle }.joined(separator: ", ")
             if authorId == accountPeerId {
@@ -54,8 +54,7 @@ func phoneCallDurationServiceText(_ duration: String, isVideo: Bool, outgoing: B
     return outgoing ? L.chatList.serviceCallOutgoing(duration) : L.chatList.serviceCallIncoming(duration)
 }
 
-func groupCallServiceText(duration: Int32?, scheduledDate: Int32?, authorName: String, isChannel: Bool,
-                                 authoredByAccount: Bool, preview: Bool, insert: (String) -> String = { $0 }) -> String {
+func groupCallServiceText(duration: Int32?, scheduledDate: Int32?, authorName: String, isChannel: Bool, authoredByAccount: Bool) -> String {
     if let duration {
         let elapsed = autoremoveLocalized(Int(duration))
         if isChannel { return L.chat.serviceVoiceChatFinishedChannel1(elapsed) }
@@ -64,14 +63,10 @@ func groupCallServiceText(duration: Int32?, scheduledDate: Int32?, authorName: S
     }
     let date = scheduledDate.map { stringForMediumDate(timestamp: $0) }
     if isChannel {
-        if let date { return preview ? L.chatList.serviceVoiceChatScheduledChannel1(date) : L.chat.serviceVoiceChatScheduledChannel1(date) }
-        return preview ? L.chatList.serviceVoiceChatStartedChannel1 : L.chat.serviceVoiceChatStartedChannel1
+        return date.map { L.chatList.serviceVoiceChatScheduledChannel1($0) } ?? L.chatList.serviceVoiceChatStartedChannel1
     }
     if authoredByAccount {
-        if let date { return preview ? L.chatList.serviceVoiceChatScheduledYou(date) : L.chat.serviceVoiceChatScheduledYou(date) }
-        return preview ? L.chatList.serviceVoiceChatStartedYou : L.chat.serviceVoiceChatStartedYou
+        return date.map { L.chatList.serviceVoiceChatScheduledYou($0) } ?? L.chatList.serviceVoiceChatStartedYou
     }
-    let author = insert(authorName)
-    if let date { return preview ? L.chatList.serviceVoiceChatScheduled(author, date) : L.chat.serviceVoiceChatScheduled(author, date) }
-    return preview ? L.chatList.serviceVoiceChatStarted(author) : L.chat.serviceVoiceChatStarted(author)
+    return date.map { L.chatList.serviceVoiceChatScheduled(authorName, $0) } ?? L.chatList.serviceVoiceChatStarted(authorName)
 }

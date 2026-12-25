@@ -3,7 +3,6 @@ import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
-import Strings
 import SwiftSignalKit
 import TelegramCore
 
@@ -13,7 +12,7 @@ func onMainQueue<T, E>(until isLast: @escaping (T) -> Bool) -> (Signal<T, E>) ->
 
 final class LoomShareSession {
     private struct Entry {
-        let main: Peer, peer: Peer, rendered: RenderedPeer, presence: Any?, autoDeletion: Int32?
+        let main: Peer, peer: Peer, rendered: RenderedPeer, presence: Any?, autoDeletion: Int32?, cachedData: CachedPeerData?
         var isSecret: Bool { main.id.namespace == Namespaces.Peer.SecretChat }
     }
     private typealias AITarget = (id: Int32, title: String, status: String, peer: Peer, date: Int32, badge: Bool)
@@ -90,7 +89,7 @@ final class LoomShareSession {
         return Self.makeRow(id: "secret:\(idStr)", kind: "secret", peerId: idStr, avatar: hooks.avatarName(peer.id), title: info.title, tokenTitle: info.tokenTitle, isSelf: peer.id == engine.account.peerId, selectable: true, countsTowardLimit: info.countsTowardLimit)
     }
 
-    private func peerRow(peer: Peer, renderedPeer: RenderedPeer? = nil, presence: Any? = nil, autoDeletion: Int32? = nil, section: String = "", selectable: Bool = true, premiumRequired: Bool = false) -> Value {
+    private func peerRow(peer: Peer, renderedPeer: RenderedPeer? = nil, presence: Any? = nil, autoDeletion: Int32? = nil, cachedData: CachedPeerData? = nil, section: String = "", selectable: Bool = true, premiumRequired: Bool = false) -> Value {
         guard let host else { return .null }
         let info = host.sharePeerDisplay(peer, rendered: renderedPeer, presence: presence, autoDeletion: autoDeletion)
         let idStr = String(peer.id.toInt64()), isSelf = peer.id == engine.account.peerId
@@ -98,21 +97,22 @@ final class LoomShareSession {
             id: "peer:\(idStr)", kind: "peer", peerId: idStr, avatar: hooks.avatarName(peer.id),
             title: info.title, tokenTitle: info.tokenTitle, status: info.status, statusActive: info.statusActive, autoDeletion: autoDeletion,
             isScam: peer.isScam, isFake: peer.isFake, isPremium: peer.isPremium, hasEmojiStatus: peer.emojiStatus != nil, hasVerificationIcon: peer.verificationIconFileId != nil,
-            isSelf: isSelf, isVerified: peer.isVerified, paidStars: Int((peer as? TelegramChannel)?.sendPaidMessageStars?.value ?? 0),
+            isSelf: isSelf, isVerified: peer.isVerified, paidStars: isSelf ? 0 : Int(paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: false)?.value ?? 0),
             section: section, selectable: selectable, isCommunity: peer is TelegramCommunity,
             isForum: info.isForum, isMonoforum: peer.isMonoForum, premiumRequired: premiumRequired, countsTowardLimit: info.countsTowardLimit
         )
     }
 
-    private func loadPresencesAndSelf(_ peerIds: [PeerId]) -> Signal<([PeerId: Any], Peer), NoError> {
+    private func loadPresencesAndSelf(_ peerIds: [PeerId]) -> Signal<([PeerId: Any], Peer, [PeerId: CachedPeerData]), NoError> {
         let views = engine.account.postbox.combinedView(keys: peerIds.map { .peer(peerId: $0, components: .all) })
         let accountPeer = engine.account.postbox.loadedPeerWithId(engine.account.peerId)
         return combineLatest(views, accountPeer) |> take(1) |> map { [weak host] values, selfPeer in
-            var presences: [PeerId: Any] = [:]
+            var presences: [PeerId: Any] = [:], cachedData: [PeerId: CachedPeerData] = [:]
             for case let view as PeerView in values.views.values {
+                cachedData[view.peerId] = view.cachedData
                 if let formatted = host?.shareFormatPresence(view) { presences[view.peerId] = formatted }
             }
-            return (presences, selfPeer)
+            return (presences, selfPeer, cachedData)
         }
     }
 
@@ -132,7 +132,7 @@ final class LoomShareSession {
         return { disposable.dispose(); premiumDisposable.dispose() }
     }
 
-    private func collectEntries(from candidates: [(main: Peer, peer: Peer, rendered: RenderedPeer, mono: Peer?, autoDeletion: Int32?)], presences: [PeerId: Any], seen: inout Set<PeerId>, allPeers: inout [Peer], checkPremiumIds: inout [PeerId]) -> [Entry] {
+    private func collectEntries(from candidates: [(main: Peer, peer: Peer, rendered: RenderedPeer, mono: Peer?, autoDeletion: Int32?)], presences: [PeerId: Any], cachedData: [PeerId: CachedPeerData], seen: inout Set<PeerId>, allPeers: inout [Peer], checkPremiumIds: inout [PeerId]) -> [Entry] {
         guard let host else { return [] }
         var entries: [Entry] = []
         for c in candidates where !seen.contains(c.main.id) && host.shareCanDisplayPeer(c.main) {
@@ -140,14 +140,14 @@ final class LoomShareSession {
             allPeers.append(c.peer)
             if let mono = c.mono { allPeers.append(mono) }
             if c.main.id.namespace != Namespaces.Peer.SecretChat && c.main.id != engine.account.peerId { checkPremiumIds.append(c.main.id) }
-            entries.append(Entry(main: c.main, peer: c.peer, rendered: c.rendered, presence: presences[c.peer.id], autoDeletion: c.autoDeletion))
+            entries.append(Entry(main: c.main, peer: c.peer, rendered: c.rendered, presence: presences[c.peer.id], autoDeletion: c.autoDeletion, cachedData: cachedData[c.main.id]))
         }
         return entries
     }
 
     private func renderEntry(_ item: Entry, premiumIds: Set<PeerId>) -> Value {
         item.isSecret ? secretRow(peer: item.peer, secretPeerId: item.main.id)
-            : peerRow(peer: item.main, renderedPeer: item.rendered, presence: item.presence, autoDeletion: item.autoDeletion, premiumRequired: premiumIds.contains(item.main.id))
+            : peerRow(peer: item.main, renderedPeer: item.rendered, presence: item.presence, autoDeletion: item.autoDeletion, cachedData: item.cachedData, premiumRequired: premiumIds.contains(item.main.id))
     }
 
     func observe(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
@@ -251,9 +251,14 @@ final class LoomShareSession {
     }
 
     private func subscribeFocusedPeers(update: @escaping (Value) -> Void) -> () -> Void {
-        let signal = combineLatest(engine.account.postbox.loadedPeerWithId(engine.account.peerId), engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), hooks.visibility) |> take(1) |> deliverOnMainQueue
+        let signal = combineLatest(engine.account.postbox.loadedPeerWithId(engine.account.peerId), engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), hooks.visibility) |> take(1)
+            |> mapToSignal { [weak self] user, top, recent, visibility -> Signal<(Peer, RecentPeers, [RecentlySearchedPeer], LoomTelegramReadVisibility, [PeerId: CachedPeerData]), NoError> in
+                guard let self else { return .complete() }
+                let topIds: [PeerId] = if case let .peers(peers) = top { peers.map(\.id) } else { [] }
+                return self.loadPresencesAndSelf(topIds + recent.map(\.peer.peerId)) |> map { (user, top, recent, visibility, $0.2) }
+            } |> deliverOnMainQueue
         return subscribeWithPremiumCheck(signal, update: update) { session, values in
-            let (user, rawTop, rawRecent, visibility) = values
+            let (user, rawTop, rawRecent, visibility, cachedData) = values
             let recent = rawRecent.filter { visibility.allowsActivity(from: $0.peer.peerId) }
             let top: [Peer] = if case let .peers(peers) = rawTop { peers.filter { visibility.allowsActivity(from: $0.id) } } else { [] }
             var seen: Set<PeerId> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = []
@@ -264,7 +269,7 @@ final class LoomShareSession {
                 if let peer = rendered.peer.chatMainPeer, session.host?.shareCanDisplayPeer(peer) == true, recentIds.insert(peer.id).inserted { entries.append((peer, rendered.peer, "recent")) }
             }
             return (entries.map(\.peer), Array(seen.union(recentIds)), user.isPremium, true, { premiumIds in
-                entries.map { session.peerRow(peer: $0.peer, renderedPeer: $0.rendered, section: $0.section, premiumRequired: premiumIds.contains($0.peer.id)) }
+                entries.map { session.peerRow(peer: $0.peer, renderedPeer: $0.rendered, cachedData: cachedData[$0.peer.id], section: $0.section, premiumRequired: premiumIds.contains($0.peer.id)) }
             })
         }
     }
@@ -280,24 +285,25 @@ final class LoomShareSession {
             }).dispose
         }
         let predicateSig: Signal<ChatListFilterPredicate?, NoError> = (hooks.foldersHost()?.filterPredicates(call) ?? .single({ _ in nil })) |> take(1) |> map { $0(filter) }
+        let topIds = (host?.shareTopItems?.items ?? []).compactMap { ($0.peer as? Peer)?.id }
         let fullSignal = combineLatest(predicateSig, hooks.visibility |> take(1))
             |> mapToSignal { [engine] predicate, visibility in
                 engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: 50) |> map { (EngineChatList($0.0, accountPeerId: engine.account.peerId), visibility) }
             }
-            |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [PeerId: Any], Peer, LoomTelegramReadVisibility), NoError> in
+            |> mapToSignal { [weak self] list, visibility -> Signal<(EngineChatList, [PeerId: Any], Peer, LoomTelegramReadVisibility, [PeerId: CachedPeerData]), NoError> in
                 guard let self else { return .complete() }
-                return self.loadPresencesAndSelf(list.items.map(\.renderedPeer.peerId)) |> map { (list, $0.0, $0.1, visibility) }
-            } |> onMainQueue(until: { list, _, _, _ in !list.isLoading || !list.items.isEmpty })
+                return self.loadPresencesAndSelf(list.items.map(\.renderedPeer.peerId) + topIds) |> map { (list, $0.0, $0.1, visibility, $0.2) }
+            } |> onMainQueue(until: { list, _, _, _, _ in !list.isLoading || !list.items.isEmpty })
         return subscribeWithPremiumCheck(fullSignal, update: update) { session, values in
             guard let host = session.host else { return ([], [], false, true, { _ in [] }) }
-            let (list, presences, selfPeer, visibility) = values
+            let (list, presences, selfPeer, visibility, cachedData) = values
             var prefixRows: [Value] = [], allPeers: [Peer] = [selfPeer], checkPremiumIds: [PeerId] = [], seen = Set<PeerId>(), sepIndex = 0
             if let addition = host.shareTopItems {
                 if !addition.topSeparator.isEmpty { sepIndex += 1; prefixRows.append(Self.makeRow(id: "sep:top:\(sepIndex)", kind: "separator", title: addition.topSeparator, selectable: false, separator: false)) }
                 for item in addition.items {
                     guard let peer = item.peer as? Peer else { continue }
                     allPeers.append(peer)
-                    prefixRows.append(session.peerRow(peer: peer, presence: item.status ?? "", selectable: addition.selectable))
+                    prefixRows.append(session.peerRow(peer: peer, presence: item.status ?? "", cachedData: cachedData[peer.id], selectable: addition.selectable))
                 }
                 if !addition.bottomSeparator.isEmpty { sepIndex += 1; prefixRows.append(Self.makeRow(id: "sep:bot:\(sepIndex)", kind: "separator", title: addition.bottomSeparator, selectable: false, separator: false)) }
             }
@@ -306,15 +312,14 @@ final class LoomShareSession {
                 guard let main = item.renderedPeer.peer?._asPeer(), visibility.allowsActivity(from: main.id), let peer = item.renderedPeer.chatMainPeer?._asPeer() else { return nil }
                 return (main, peer, Self.renderedPeer(item.renderedPeer), item.renderedPeer.chatOrMonoforumMainPeer?._asPeer(), item.autoremoveTimeout)
             }
-            let visibleItems = session.collectEntries(from: candidates, presences: presences, seen: &seen, allPeers: &allPeers, checkPremiumIds: &checkPremiumIds)
+            let visibleItems = session.collectEntries(from: candidates, presences: presences, cachedData: cachedData, seen: &seen, allPeers: &allPeers, checkPremiumIds: &checkPremiumIds)
             return (allPeers, checkPremiumIds, selfPeer.isPremium, !list.isLoading, { premiumIds in prefixRows + visibleItems.map { session.renderEntry($0, premiumIds: premiumIds) } })
         }
     }
 
     private func subscribeSearch(query: String, folderId: Int32, update: @escaping (Value) -> Void) -> () -> Void {
         let isAIFolder: Bool = if case let .filter(id, _, _, _) = (filtersById[folderId] ?? .allChats) { id == host?.shareAIFolderId } else { false }
-        let queries = Array(Set([query.lowercased()] + query.transformKeyboard))
-        let localPeers = combineLatest(queries.map { engine.contacts.searchLocalPeers(query: $0) }) |> map { $0.joined().map(Self.renderedPeer) }
+        let localPeers = engine.contacts.searchTypedPeers(query) |> map { $0.map(Self.renderedPeer) }
         let remotePeers = Signal<([RenderedPeer], Bool), NoError>.single(([], false))
             |> then(Signal<Void, NoError>.single(()) |> delay(0.2, queue: .concurrentDefaultQueue()) |> mapToSignal { [engine] _ in
                 engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { ($0.0.map { RenderedPeer(peer: $0.peer) } + $0.1.map { RenderedPeer(peer: $0.peer) }, true) }
@@ -323,13 +328,13 @@ final class LoomShareSession {
             let (remote, completed) = remoteValue
             let strangers = (host?.shareFilterStrangers(remote, query: query) ?? []).compactMap { $0 as? RenderedPeer }
             return ((local + remote).filter { visibility.allowsActivity(from: $0.peerId) } + strangers, completed)
-        } |> mapToSignal { [weak self] peers, completed -> Signal<([RenderedPeer], [PeerId: Any], Peer, Bool), NoError> in
+        } |> mapToSignal { [weak self] peers, completed -> Signal<([RenderedPeer], [PeerId: Any], Peer, Bool, [PeerId: CachedPeerData]), NoError> in
             guard let self else { return .complete() }
-            return self.loadPresencesAndSelf(peers.map(\.peerId)) |> map { (peers, $0.0, $0.1, completed) }
+            return self.loadPresencesAndSelf(peers.map(\.peerId)) |> map { (peers, $0.0, $0.1, completed, $0.2) }
         }
         return subscribeWithPremiumCheck(combineLatest(searchSignal, aiTargetsSignal()) |> deliverOnMainQueue, update: update) { session, values in
             guard let host = session.host else { return ([], [], false, true, { _ in [] }) }
-            let ((peers, presences, selfPeer, completed), aiTargets) = values
+            let ((peers, presences, selfPeer, completed, cachedData), aiTargets) = values
             var seen = Set<PeerId>(), allPeers: [Peer] = [selfPeer], checkPremiumIds: [PeerId] = [], prefixRows: [Value] = []
             if (host.shareIsSavedMessagesQuery(query) || peers.contains(where: { $0.peerId == selfPeer.id })), !host.shareExcludedPeerIds.contains(selfPeer.id.toInt64()) {
                 seen.insert(selfPeer.id); prefixRows.append(session.peerRow(peer: selfPeer))
@@ -343,7 +348,7 @@ final class LoomShareSession {
                 guard let main = r.peer, let peer = r.chatMainPeer else { return nil }
                 return (main, peer, r, r.chatOrMonoforumMainPeer, nil)
             }
-            let foundPeers = session.collectEntries(from: candidates, presences: presences, seen: &seen, allPeers: &allPeers, checkPremiumIds: &checkPremiumIds)
+            let foundPeers = session.collectEntries(from: candidates, presences: presences, cachedData: cachedData, seen: &seen, allPeers: &allPeers, checkPremiumIds: &checkPremiumIds)
             return (allPeers, checkPremiumIds, selfPeer.isPremium, completed, { premiumIds in prefixRows + foundPeers.map { session.renderEntry($0, premiumIds: premiumIds) } })
         }
     }
@@ -354,11 +359,11 @@ final class LoomShareSession {
             var prices: [Int64: Int64] = [:], unresolved: [PeerId] = []
             for id in ids where id != account.peerId {
                 guard let peer = tx.getPeer(id) else { continue }
-                if let channel = peer as? TelegramChannel {
-                    if case .group = channel.info, channel.adminRights == nil, !channel.flags.contains(.isCreator), let price = channel.sendPaidMessageStars, price.value > 0 { prices[id.toInt64()] = price.value }
-                } else if case let .stars(price)? = localRequirementToContact(peer: peer, cachedData: tx.getPeerCachedData(peerId: id)) {
-                    if let price, price.value > 0 { prices[id.toInt64()] = price.value }
-                    else if price == nil, peer.isPremium { unresolved.append(id) }
+                let cachedData = tx.getPeerCachedData(peerId: id)
+                if let price = paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: id.namespace == Namespaces.Peer.SecretChat) {
+                    prices[id.toInt64()] = price.value
+                } else if case .stars(.none)? = localRequirementToContact(peer: peer, cachedData: cachedData), peer.isPremium {
+                    unresolved.append(id)
                 }
             }
             return (prices, unresolved)

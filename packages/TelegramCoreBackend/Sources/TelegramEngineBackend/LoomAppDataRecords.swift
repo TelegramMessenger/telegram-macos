@@ -2,6 +2,7 @@ import Foundation
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import TelegramCore
 
@@ -52,23 +53,24 @@ struct LoomAppDataRecords {
     func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: avatarName(peer.id), fields: fields) }
     static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
-        var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, directMessages = false, paidMessageStars: Value = .null
+        var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, deleted = false, directMessages = false, paidMessageStars: Value = .null
         var monoforumId: Value = .null
         switch peer {
         case let .user(user):
             (isUser, kind, firstName, lastName) = (true, user.botInfo == nil ? "user" : "bot", user.firstName ?? "", user.lastName ?? "")
-            (title, phone) = ([firstName, lastName].filter { !$0.isEmpty }.joined(separator: " "), user.phone ?? "")
-        case let .legacyGroup(group): (kind, title) = ("group", group.title)
-        case let .channel(channel): (kind, title, directMessages) = ("group", channel.title, channel.linkedMonoforumId != nil)
+            deleted = user.firstName == nil && user.lastName == nil
+            (title, phone) = (PeerDisplayRule.named(user), user.phone ?? "")
+        case let .legacyGroup(group): (kind, title) = ("group", PeerDisplayRule.named(group))
+        case let .channel(channel): (kind, title, directMessages) = ("group", PeerDisplayRule.named(channel), channel.linkedMonoforumId != nil)
             if case let .broadcast(info) = channel.info { (kind, directMessages) = ("channel", directMessages && info.flags.contains(.hasMonoforum)) }
             paidMessageStars = channel.sendPaidMessageStars.map { .integer($0.value) } ?? .null
             monoforumId = channel.linkedMonoforumId.map { .peerKey($0) } ?? .null
-        case let .community(community): (kind, title) = ("community", community.title)
-        case .secretChat: kind = "secret"
+        case let .community(community): (kind, title) = ("community", PeerDisplayRule.named(community))
+        case .secretChat: (kind, title) = ("secret", PeerDisplayRule.named(peer._asPeer()))
         }
         let usernames = peer.usernames.filter { $0.flags.contains(.isActive) }.map { Value.string($0.username) }
         var fields: LoomRecord = ["avatar": .string(avatarName(peer.id)), "directMessages": .bool(directMessages), "paidMessageStars": paidMessageStars,
-                                  "deleted": .bool(isUser && firstName.isEmpty && lastName.isEmpty), "emojiStatus": .bool(peer.emojiStatus != nil),
+                                  "deleted": .bool(deleted), "emojiStatus": .bool(peer.emojiStatus != nil),
                                   "fake": .bool(peer.isFake), "firstName": .string(firstName), "id": .peerKey(peer.id),
                                   "isSelf": .bool(peer.id == accountPeerId), "kind": .string(kind), "lastName": .string(lastName),
                                   "monoforumId": monoforumId, "phone": .string(phone), "photo": .bool(peer.largeProfileImage != nil),
@@ -83,8 +85,7 @@ struct LoomAppDataRecords {
         }
         return .record(fields)
     }
-    private static let communityFlags: [String: TelegramChatAdminRightsFlags] = [
-        "changeInfo": .canChangeInfo, "manageLinkedPeers": .canManageLinkedPeers, "banUsers": .canBanUsers, "addAdmins": .canAddAdmins]
+    private static let communityFlags: [String: TelegramChatAdminRightsFlags] = Dictionary(uniqueKeysWithValues: [AdminRight.changeInfo, .manageLinkedPeers, .banUsers, .addAdmins].map { ($0.name, $0.flag) })
     static func communityRights(_ value: Value) -> TelegramChatAdminRights? {
         guard case let .record(fields) = value else { return nil }
         var flags = TelegramChatAdminRightsFlags()

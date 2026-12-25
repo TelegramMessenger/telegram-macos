@@ -23,6 +23,13 @@ final class WalletUITests: WalletUITestCase {
         super.tearDown()
     }
 
+    func testCollectiblesCannotBeTradedUntilTheAppAllowsIt() {
+        XCTAssertTrue(walletRestrictsTrading)
+        let gift = WalletContext.Collectible(address: "nft", name: "Gift", kind: .gift, giftSlug: "gift-1")
+        XCTAssertNil(WalletRecipientMode.collectible(gift).giftForMove(restrictsTrading: walletRestrictsTrading))
+        XCTAssertEqual(WalletRecipientMode.collectible(gift).giftForMove(restrictsTrading: false)?.slug, "gift-1")
+    }
+
     private func state(_ phase: WalletContext.Phase = .empty, balance: WalletContext.Resource<Int64> = .idle, fiat: WalletContext.FiatState = .init(selectedCurrency: .usd, rates: .idle)) -> WalletContext.State {
         WalletContext.State(phase: phase, balance: balance, transactions: .init(items: [], offset: 0, canLoadMore: false, isLoadingMore: false, error: nil), pendingTransfers: [], activeOperation: nil, fiat: fiat)
     }

@@ -40,7 +40,7 @@ public struct SpeechSettingsSnapshot: Equatable {
     public let hasDownloads: Bool
 }
 
-private struct SpeechModelEntry: Codable {
+struct SpeechModelEntry: Codable {
     let document: TelegramMediaFile
     let languages: [String]
     let version: Int32
@@ -53,7 +53,7 @@ private struct SpeechModelEntry: Codable {
     var id: Int64 { document.fileId.id }
 }
 
-private struct SpeechCatalog: Codable {
+struct SpeechCatalog: Codable {
     let version: UInt32
     let appBuild: String
     let lastSuccess: Date
@@ -188,7 +188,7 @@ public final class SpeechModels: @unchecked Sendable {
     private let fileManager = FileManager.default
     private let directory: URL
     private let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-    private let libraryVersion = tinyasr_version()
+    let libraryVersion = tinyasr_version()
     private var account: Account?
     private var catalog: SpeechCatalog?
     private var entries: [String: SpeechModelEntry] = [:]
@@ -212,7 +212,6 @@ public final class SpeechModels: @unchecked Sendable {
     private var wifi = false
     private var monitor: PlatformObservation?
     private var revisionValue = 0
-    private var keyboardLanguages: () -> [String] = { [] }
 
     init(directory: URL) {
         self.directory = directory
@@ -236,10 +235,9 @@ public final class SpeechModels: @unchecked Sendable {
         }
     }
 
-    public func bind(accounts: Signal<Account?, NoError>, keyboardLanguages: @escaping () -> [String]) {
+    public func bind(accounts: Signal<Account?, NoError>) {
         guard #available(macOS 10.15, *) else { return }
         queue.async { [self] in
-            self.keyboardLanguages = keyboardLanguages
             guard self.monitor == nil else { return }
             self.monitor = Platform.current.network.observePath(on: self.queue) { [weak self] path in
                 guard let self = self else { return }
@@ -386,8 +384,7 @@ public final class SpeechModels: @unchecked Sendable {
         async let chat = first(Self.chatLanguages(account, peerId), fallback: [], seconds: 1.5)
         async let phone = first(account.postbox.transaction { ($0.getPeer(account.peerId) as? TelegramUser)?.phone }, fallback: nil, seconds: 1.5)
         let keyboards: [String] = await withCheckedContinuation { continuation in
-            let keyboardLanguages = queue.sync { self.keyboardLanguages }
-            DispatchQueue.main.async { continuation.resume(returning: keyboardLanguages()) }
+            DispatchQueue.main.async { continuation.resume(returning: Platform.current.input.typingLanguages) }
         }
         let hints = await chat
         let phoneLanguages = Self.phoneLanguages(await phone)
@@ -406,8 +403,7 @@ public final class SpeechModels: @unchecked Sendable {
 
     @available(macOS 10.15, *)
     @MainActor func startingCaptions() -> SpeechRoute? {
-        let keyboards = queue.sync { keyboardLanguages }()
-        let languages = keyboards + [appCurrentLanguage.primaryLanguage.languageCode] + SystemLanguage.preferredLanguages
+        let languages = Platform.current.input.typingLanguages + [appCurrentLanguage.primaryLanguage.languageCode] + SystemLanguage.preferredLanguages
         return queue.sync {
             guard available else { return nil }
             guard preferences.detectsAutomatically else { return routing.starting(candidates: preferences.languages, fallback: false) }
@@ -1061,11 +1057,7 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     private static func chatLanguages(_ account: Account, _ peerId: PeerId?) -> Signal<[String], NoError> {
-        #if os(macOS)
         return TelegramEngine(account: account).messages.getTranscriptionLanguages(peerId: peerId)
-        #else
-        return .single([])
-        #endif
     }
 
     private static func phoneLanguages(_ phone: String?) -> [String] {

@@ -2,6 +2,7 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import FoundationUtils
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import LoomUI
@@ -27,9 +28,9 @@ final class ChannelAdminCallbacks: LoomBoundLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         let fields: [String: Value] = switch participant {
         case let .creator(_, info, _):
-            ["kind": "creator", "admin": .bool(info != nil), "rights": adminRightNames(info?.rights.rights), "editable": false]
+            ["kind": "creator", "admin": .bool(info != nil), "rights": AdminRight.value(of: info?.rights.rights), "editable": false]
         case let .member(_, _, adminInfo, _, _, _):
-            ["kind": "member", "admin": .bool(adminInfo != nil), "rights": adminRightNames(adminInfo?.rights.rights), "editable": .bool(adminInfo.map { $0.canBeEditedByAccountPeer || $0.promotedBy == accountPeerId } ?? false)]
+            ["kind": "member", "admin": .bool(adminInfo != nil), "rights": AdminRight.value(of: adminInfo?.rights.rights), "editable": .bool(adminInfo.map { $0.canBeEditedByAccountPeer || $0.promotedBy == accountPeerId } ?? false)]
         case nil: ["kind": "none", "admin": false, "rights": .null, "editable": false]
         }
         let rank: Value = participant?.rank.map(Value.string) ?? .null

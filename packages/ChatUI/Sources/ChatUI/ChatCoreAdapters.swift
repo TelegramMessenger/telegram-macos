@@ -3,10 +3,8 @@ import ChatMessageContent
 import Localization
 import ChatHistoryModel
 import ChatHistoryPosition
-import ChatInputPanel
 import HostedRows
 import InputDataUI
-import LockdownDialogs
 import Postbox
 import SwiftSignalKit
 import LoomUI
@@ -14,67 +12,10 @@ import TelegramContext
 import TelegramMedia
 import TelegramTheme
 
-func openEditPostSuggestion(_ interaction: ChatInteraction, _ data: ChatInterfaceState.ChannelSuggestPost) {
-    let mode: String
-    switch data.mode {
-    case .new: mode = "new"
-    case .edit: mode = "edit"
-    case .suggest: mode = "suggest"
-    }
-    LoomScreens.open("chat.edit_post_suggestion", context: interaction.interactionContext, state: [
-        "peerId": .string(String(interaction.peerId.toInt64())), "mode": .string(mode),
-        "date": data.date.map { .int(Int($0)) } ?? .null,
-        "opening": data.amount.map { .record(["currency": .string($0.currency.stringValue), "amount": .int(Int($0.amount.value)), "nanos": .int(Int($0.amount.nanos))]) } ?? .null,
-    ], presentation: .modal, onResult: { [weak interaction] result in
-        guard case let .record(fields) = result, let amount = fields["amount"]?.asInt,
-              let nanos = fields["nanos"]?.asInt.flatMap(Int32.init(exactly:)), let currency = fields["currency"]?.asString else { return }
-        let post = ChatInterfaceState.ChannelSuggestPost(
-            amount: .init(amount: .init(value: Int64(amount), nanos: nanos), currency: .init(currency)),
-            date: fields["date"]?.asInt.flatMap(Int32.init(exactly:)), mode: data.mode
-        )
-        interaction?.update { $0.updatedInterfaceState { $0.withUpdatedSuggestPost(post) } }
-    })
-}
-
 private let installChatCoreHooksOnce: Void = {
-    ChatCoreHooks.inlineResults = { context, bot, chat, text, offset in
-        Signal { subscriber in
-            let provider = ChatUIHooks.shared.inlineResults(context)
-            let cancel = provider.request(.init(bot: bot.toInt64(), chat: chat.toInt64(), text: text, offset: offset), {
-                subscriber.putNext($0?.attachment)
-            }, subscriber.putCompletion)
-            return ActionDisposable(action: cancel)
-        }
-    }
     ChatCoreBundle.overrideBundle = Bundle.module
-    ChatCoreHooks.shared = ChatCoreHooks(
-        openEditPostSuggestion: openEditPostSuggestion,
-        richTextOutgoingMedia: { page in
-            richTextOutgoing(from: page).media.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map(\.value)
-        },
-        reactionMenu: { message, entry, interaction in
-            ChatHistoryRowActions.makeReactionMenu(for: message, entry: entry, interaction: interaction)
-        },
-        makeShortcutsPanel: { chips, context in
-            ChatActionChipsLoom.popup(chips: chips, context: context)
-        },
-        onMonoforumThreadRemoved: { context, peerId, threadId in
-            if let threadId = threadId, peerId == context.peerId {
-                SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
-                return true
-            }
-            if let threadId, let controller = (context.bindings.rootNavigation().controller as? LoomScreenController)?.pageSession as? ChatInterfaceController, controller.chatInteraction.chatLocation.peerId == peerId, controller.chatInteraction.presentation.monoforumState != nil {
-                if controller.chatInteraction.chatLocation.threadId == threadId {
-                    controller.chatInteraction.updateChatLocationThread(nil)
-                }
-                return true
-            }
-            return false
-        },
-        dismissVoiceTranscription: { ( $0 as? ChatVoiceTranscription)?.dismiss(animated: false) },
-        isVoiceTranscriptionActive: { ($0 as? ChatVoiceTranscription)?.isActive ?? false },
-        confirmLockdownDestructiveAction: { confirmLockdownDestructiveActionSignal(for: $0.window, scope: .extended, title: $1, information: $2, action: $3) }
-    )
+    ChatCoreHooks.reactionMenu = { ChatHistoryRowActions.makeReactionMenu(for: $0, entry: $1, interaction: $2) }
+    ChatCoreHooks.makeShortcutsPanel = { ChatActionChipsLoom.popup(chips: $0, context: $1) }
 }()
 
 func installChatCoreHooksIfNeeded() {
@@ -98,16 +39,6 @@ extension ChatInteraction {
         let value = (width, presentation, language, fonts, layout)
         _ = layouts.modify { $0.merging([bubbled: value]) { _, current in current } }
         return layout
-    }
-
-    var voiceSendFlight: ChatVoiceSendFlight? {
-        get { voiceSendFlightStorage as? ChatVoiceSendFlight }
-        set { voiceSendFlightStorage = newValue }
-    }
-
-    var voiceTranscription: ChatVoiceTranscription? {
-        get { voiceTranscriptionStorage as? ChatVoiceTranscription }
-        set { voiceTranscriptionStorage = newValue }
     }
 
     public var mediaSendFlight: ChatMediaSendFlight? {
@@ -179,9 +110,9 @@ extension ChatLoomHistoryListHost {
 
     public func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? {
         guard let loom = list.loomView, let scroll = list.scrollElement, rowCount > 0 else { return nil }
-        let offset = targetOffset(of: scroll)
-        let modelOffset = scale.px(Double(offset - scroll.contentInsetTop - scroll.contentLead))
-        let residual = loom.visualScrollOffset(of: scroll).y - offset
+        let resting = loom.restingScrollOffset(of: scroll)
+        let modelOffset = scale.px(Double(resting - scroll.contentInsetTop - scroll.contentLead))
+        let residual = loom.visualScrollOffset(of: scroll).y - resting
         return (modelOffset, modelOffset + scale.px(Double(residual)))
     }
 

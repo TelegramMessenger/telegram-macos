@@ -147,3 +147,11 @@ test "searching for a new target requires confirmation before reassignment" {
     expectCall("ui.ask", count: 1)
     expectCall("payments.assignUsername", count: 0)
 }
+
+test "a pasted link searches for the person in it, a domain stays a domain" {
+    handle("input", args: ["address", "https://t.me/ada"])
+    expect(address == "https://t.me/ada" && query == "@ada")
+    expectCall("payments.searchRecipients", args: ["@ada"], count: 1)
+    handle("input", args: ["address", "ada.t.me"])
+    expectCall("payments.searchRecipients", args: ["ada.t.me"], count: 1)
+}

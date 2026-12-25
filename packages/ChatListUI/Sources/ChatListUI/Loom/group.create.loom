@@ -10,6 +10,7 @@ requires account
 import "./compose.username_status.loom"
 import account
 import navigate
+import typedName from "telegram:typedName"
 import peers
 import ui
 
@@ -71,7 +72,8 @@ on change(slot) {
 
 on done() {
     if options.ready && !creating {
-        if trim(name) == "" {
+        let title = typedName.title(name)
+        if title == "" {
             ui.shake("name")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
@@ -81,7 +83,7 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let id = await peers.createGroup(name, peerIds, autoremove, requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
+                let id = await peers.createGroup(title, peerIds, autoremove, requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
                 ui.publish([id, photo])
             } catch err {
                 if err != "cancelled" { ui.publish(nil) }
@@ -211,7 +213,7 @@ FormPage(ready: options.ready, sections: [
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
         } else {
             CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder")) {
-                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(140).id("name").fillWidth().onChange { ui.publish("change_title") } }
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(typedName.titleLimit()).id("name").fillWidth().onChange { ui.publish("change_title") } }
             }
         }
     }

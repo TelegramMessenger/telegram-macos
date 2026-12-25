@@ -53,7 +53,6 @@ let telegramLoomLibraries: LoomLibraries = {
         return ((context?.loomUI ?? telegramLoomUI).context, LoomMediaControl.menuFactory(context))
     }))
 
-    accountAction("navigate.faq") { context, _, _ in openFaq(context: context) }
     accountAction("navigate.aiChat") { context, _, _ in openAIAssistantChat(context) }
     accountAction("navigate.plugins") { context, _, _ in SettingsPluginHooks.open?(context) }
     accountAction("navigate.loomDeveloper") { context, _, _ in if DeveloperLoomTools.showsInGeneralSettings { LoomDeveloperWindow.open(context: context) } }

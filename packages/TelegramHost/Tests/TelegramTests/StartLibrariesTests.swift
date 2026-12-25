@@ -5,6 +5,7 @@ import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
+import SwiftSignalKit
 import TelegramUtils
 import XCTest
 @testable import TelegramStart
@@ -75,7 +76,7 @@ final class StartLibrariesTests: XCTestCase {
     }
 
     func testAQuickReactionCanBeChosen() {
-        AppLibrary.install(libraries)
+        AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         XCTAssertFalse(libraries.unimplemented.contains("app.pickQuickReaction"))
     }
 }

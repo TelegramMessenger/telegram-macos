@@ -9,6 +9,7 @@ public enum LinuxServices {
         public var geocoder: URL?
         public var transport: LinuxGeocoder.Transport
         public var sharing: DesktopShareTransport?
+        public var shareSurface: () -> PlatformShareSurface?
         public var hyprland: ((String) -> String)?
         public var network: PlatformNetwork?
         public var passkeys: PlatformPasskeys?
@@ -22,9 +23,9 @@ public enum LinuxServices {
         public var systemProxy: PlatformSystemProxy?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
-                    sharing: DesktopShareTransport? = nil, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
+                    sharing: DesktopShareTransport? = nil, shareSurface: @escaping () -> PlatformShareSurface? = { nil }, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
                     timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil) {
-            (self.geocoder, self.transport, self.sharing, self.hyprland) = (geocoder, transport, sharing, hyprland)
+            (self.geocoder, self.transport, self.sharing, self.shareSurface, self.hyprland) = (geocoder, transport, sharing, shareSurface, hyprland)
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
             (self.timeZone, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, followsTimeZone, films, systemProxy)
         }
@@ -43,7 +44,7 @@ public enum LinuxServices {
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
-            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0) }, films: options.films, systemProxy: options.systemProxy)
+            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0, makeSurface: options.shareSurface) }, films: options.films, systemProxy: options.systemProxy)
     }
 
     private static let followed = NSLock()

@@ -5,6 +5,12 @@ public struct IsolatedWriter {
 
     public init(capacity: Int = 0) { data.reserveCapacity(capacity) }
 
+    public static func write(capacity: Int = 0, _ body: (inout IsolatedWriter) -> Void) -> Data {
+        var writer = IsolatedWriter(capacity: capacity)
+        body(&writer)
+        return writer.data
+    }
+
     @inlinable public mutating func put<T: FixedWidthInteger>(_ value: T) { put(word: UInt64(truncatingIfNeeded: value), bytes: T.bitWidth / 8) }
 
     @usableFromInline mutating func put(word: UInt64, bytes: Int) {
@@ -14,6 +20,7 @@ public struct IsolatedWriter {
     }
 
     public mutating func put(_ value: Bool) { data.append(value ? 1 : 0) }
+    public mutating func put(_ value: Float) { put(value.bitPattern) }
     public mutating func put(_ value: Double) { put(value.bitPattern) }
 
     public mutating func put(_ value: Data) {
@@ -77,7 +84,18 @@ public struct IsolatedReader {
         return value
     }
 
+    public mutating func raw<T: RawRepresentable>(_: T.Type = T.self) throws -> T where T.RawValue: FixedWidthInteger {
+        guard let value = T(rawValue: try integer()) else { throw IsolatedFailureCode.malformedInput }
+        return value
+    }
+
     public mutating func bool() throws -> Bool { try integer(UInt8.self, in: 0 ... 1) == 1 }
+
+    public mutating func float() throws -> Float {
+        let value = Float(bitPattern: try integer())
+        try check(value.isFinite)
+        return value
+    }
 
     public mutating func double() throws -> Double {
         let value = Double(bitPattern: try integer())
@@ -107,9 +125,9 @@ public struct IsolatedReader {
         try bool() ? try read(&self) : nil
     }
 
-    public mutating func array<T>(maximum: Int, _ read: (inout IsolatedReader) throws -> T) throws -> [T] {
+    public mutating func array<T>(maximum: Int, minimumBytes: Int = 1, _ read: (inout IsolatedReader) throws -> T) throws -> [T] {
         let count = Int(try integer(UInt32.self))
-        try check(count <= maximum && count <= data.endIndex - position)
+        try check(count <= maximum && count <= (data.endIndex - position) / max(minimumBytes, 1))
         return try (0 ..< count).map { _ in try read(&self) }
     }
 }

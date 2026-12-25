@@ -11,40 +11,30 @@ public protocol PortalCameraBus: AnyObject {
 
 public final class PortalCapturePermissions: PlatformCapturePermissions {
     private let bus: PortalCameraBus
-    private let deliver: (@escaping () -> Void) -> Void
+    private let waiters: PlatformPermissionWaiters
     private let lock = NSLock()
     private var camera = PlatformPermissionStatus.undetermined
     private var activeRequest: DesktopFilePanel<PlatformPermissionStatus>?
-    private var waiting: [(Bool) -> Void] = []
 
     public init(bus: PortalCameraBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.bus = bus
-        self.deliver = deliver
+        waiters = PlatformPermissionWaiters(deliver: deliver)
     }
 
     public func status(of device: PlatformCaptureDevice) -> PlatformPermissionStatus {
-        switch device {
-        case .audio: return .granted
-        case .video: return lock.withLock { camera }
-        }
+        device == .audio ? .granted : lock.withLock { camera }
     }
 
     public func request(_ device: PlatformCaptureDevice, completion: @escaping (_ granted: Bool) -> Void) {
-        guard status(of: device) != .granted else { return deliver { completion(true) } }
-        let started: DesktopFilePanel<PlatformPermissionStatus>? = lock.withLock {
-            waiting.append(completion)
-            guard activeRequest == nil else { return nil }
-            let panel = DesktopFilePanel<PlatformPermissionStatus> { [self] _, outcome in
-                if case let .chosen(status) = outcome {
-                    finish(status)
-                } else {
-                    finish(.undetermined)
-                }
+        guard status(of: device) != .granted else { return waiters.respond(true, to: completion) }
+        guard waiters.enqueue(device, completion) else { return }
+        let panel = DesktopFilePanel<PlatformPermissionStatus> { [self] _, outcome in
+            let status: PlatformPermissionStatus = if case let .chosen(value) = outcome { value } else { .undetermined }
+            waiters.finish(device, granted: status == .granted) { [self] in
+                lock.withLock { (camera, activeRequest) = (status, nil) }
             }
-            activeRequest = panel
-            return panel
         }
-        guard let panel = started else { return }
+        lock.withLock { activeRequest = panel }
         let token = PortalFileChooserRequest.makeToken()
         runPortalRequest(
             panel: panel,
@@ -52,24 +42,8 @@ public final class PortalCapturePermissions: PlatformCapturePermissions {
             onResponse: bus.onResponse,
             onServiceLoss: bus.onServiceLoss,
             send: { bus.accessCamera(token: token, reply: $0) },
-            mapResponse: { code in
-                switch code {
-                case 0: return .chosen(.granted)
-                case 1: return .chosen(.denied)
-                default: return .chosen(.undetermined)
-                }
-            },
+            mapResponse: { $0 == 0 ? .chosen(.granted) : $0 == 1 ? .chosen(.denied) : .chosen(.undetermined) },
             failure: .chosen(.undetermined)
         )
-    }
-
-    private func finish(_ status: PlatformPermissionStatus) {
-        let completions: [(Bool) -> Void] = lock.withLock {
-            defer { waiting = [] }
-            camera = status
-            activeRequest = nil
-            return waiting
-        }
-        deliver { completions.forEach { $0(status == .granted) } }
     }
 }

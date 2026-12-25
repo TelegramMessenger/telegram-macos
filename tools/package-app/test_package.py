@@ -64,6 +64,59 @@ def png(width, height, colour, rows, chunk_size=9, padding=b""):
     return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data)) for kind, data in chunks)
 
 
+class CallEngineArchitectureTests(unittest.TestCase):
+    def setUp(self):
+        with patch.object(sys, "path", [str(HOST), *sys.path]):
+            self.build = package.load(HOST / "build.py")
+
+    def test_selects_or_builds_only_the_requested_architecture(self):
+        for system, filename in (("Windows", "call_engine.dll"), ("Linux", "libcall_engine.so")):
+            for machine, arch in (("AMD64", "x64"), ("x86_64", "x64"), ("ARM64", "arm64"), ("aarch64", "arm64")):
+                for cache in ("empty", "requested", "opposite", "both"):
+                    with self.subTest(system=system, machine=machine, cache=cache), tempfile.TemporaryDirectory() as scratch:
+                        root = Path(scratch)
+                        opposite = "arm64" if arch == "x64" else "x64"
+                        target = root / arch / "lib" / filename
+                        other = root / opposite / "lib" / filename
+
+                        def put(path):
+                            path.parent.mkdir(parents=True, exist_ok=True)
+                            path.touch()
+
+                        if cache in ("opposite", "both"):
+                            put(other)
+                        if cache in ("requested", "both"):
+                            put(target)
+
+                        def build_library(*command):
+                            flags = list(command)
+                            chosen = flags[flags.index("--arch") + 1] if "--arch" in flags else arch
+                            put(root / chosen / "lib" / filename)
+
+                        with patch.object(self.build, "CALL_ENGINE", root), patch.object(self.build.platform, "machine", return_value=machine), patch.object(self.build, "run", side_effect=build_library) as run:
+                            selected = self.build.call_engine(system, 3)
+                            self.assertEqual(selected, target.parent)
+                            if cache in ("requested", "both"):
+                                run.assert_not_called()
+                            else:
+                                script = self.build.CALLS.with_name("calls_windows.py") if system == "Windows" else self.build.CALLS
+                                run.assert_called_once_with(sys.executable, "-B", script, root, "--jobs", 3, "--arch", arch)
+                            if cache in ("opposite", "both"):
+                                self.assertTrue(other.is_file())
+
+    def test_unsupported_machine_does_not_run_a_builder(self):
+        with patch.object(self.build.platform, "machine", return_value="riscv64"), patch.object(self.build, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "Unsupported call engine architecture"):
+                self.build.call_engine("Linux", 3)
+            run.assert_not_called()
+
+    def test_reports_missing_requested_library_after_builder(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(self.build, "CALL_ENGINE", Path(scratch)), patch.object(self.build.platform, "machine", return_value="AMD64"), patch.object(self.build, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "Call engine library not found"):
+                self.build.call_engine("Windows", 3)
+            run.assert_called_once()
+
+
 class LinuxLibraryTests(unittest.TestCase):
     def test_library_paths_with_spaces_are_preserved(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run, patch("shutil.copy2") as copy:
@@ -213,7 +266,7 @@ class TelegramPackageTests(unittest.TestCase):
         ffmpeg = build.FFMPEG.resolve()
         for codec in package.load(build.CALLS).FFMPEG:
             self.assertTrue(any(source.is_relative_to(ffmpeg) and f"/build/{codec}/" in source.as_posix() for source in sources), f"no license of {codec}")
-        submodules = ("packages/Loom", "submodules/telegram-ios", "submodules/telegram-ios/third-party/td/td", "submodules/tg_owt", "submodules/tgcalls", "submodules/tlottie")
+        submodules = ("packages/Loom", "submodules/telegram-ios", "submodules/telegram-ios/third-party/td/td", "submodules/tg_owt", "submodules/tgcalls", "submodules/tinyasr", "submodules/tlottie")
         later = [ffmpeg, build.CALL_ENGINE.resolve(), *(folder for folder in map(REPOSITORY.joinpath, submodules) if not folder.is_dir() or not any(folder.iterdir()))]
         here = [source for source in sources if not any(source.is_relative_to(folder) for folder in later)]
         for source in (app.script, app.engine, *here, HOST / app.desktop["entry"], HOST / app.desktop["icon"]):

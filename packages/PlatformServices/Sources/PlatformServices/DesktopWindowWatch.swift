@@ -40,14 +40,9 @@ public extension DesktopWindowWatchHost {
 }
 
 open class DesktopWindowWatch<Scale: Equatable>: DesktopWindowWatching {
-    private typealias Observer = (events: [PlatformWindowEvent], handler: (PlatformWindowEvent) -> Void)
-
     private var current: DesktopWindowStateSnapshot<Scale>
     private var pending: DesktopWindowStateSnapshot<Scale>?
-    private var delivering = false
-    private var closed = false
-    private var observers: [Int: Observer] = [:]
-    private var nextID = 0
+    private let observers = PlatformWindowObservers()
     private var native: PlatformObservation?
     public private(set) var lastFocus: UInt64 = 0
 
@@ -63,13 +58,13 @@ open class DesktopWindowWatch<Scale: Equatable>: DesktopWindowWatching {
         detached?.cancel()
     }
 
-    public var state: PlatformWindowState { closed ? PlatformWindowState() : current.state }
+    public var state: PlatformWindowState { isClosed ? PlatformWindowState() : current.state }
     public var scale: Scale { current.scale }
     public var latestSnapshot: DesktopWindowStateSnapshot<Scale> { pending ?? current }
-    public var isClosed: Bool { closed }
+    public var isClosed: Bool { observers.isClosed }
 
     public final func keep(_ observation: PlatformObservation?) {
-        if closed { observation?.cancel(); return }
+        if isClosed { observation?.cancel(); return }
         guard native !== observation else { return }
         let previous = native
         native = observation
@@ -77,62 +72,41 @@ open class DesktopWindowWatch<Scale: Equatable>: DesktopWindowWatching {
     }
 
     public func observe(_ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        guard !closed, !events.isEmpty else { return PlatformBlockObservation {} }
-        nextID += 1
-        let id = nextID
-        observers[id] = (events, handler)
-        return PlatformBlockObservation { [weak self] in _ = self?.observers.removeValue(forKey: id) }
+        observers.add(events, handler)
     }
 
     public final func commit(_ snapshot: DesktopWindowStateSnapshot<Scale>) {
-        guard !closed else { return }
+        guard !isClosed else { return }
         pending = snapshot
-        drain()
+        observers.deliver(advance)
     }
 
     open func willClose() {}
 
     public func close() {
-        guard !closed else { return }
-        closed = true
+        guard !isClosed else { return }
+        observers.close()
         willClose()
         pending = nil
         let detached = native
         native = nil
         detached?.cancel()
-        drain()
+        observers.deliver(advance)
     }
 
     private func noteFocus() {
         if current.state.isKey { lastFocus = DispatchTime.now().uptimeNanoseconds }
     }
 
-    private func drain() {
-        guard !delivering else { return }
-        delivering = true
-        defer { delivering = false }
+    private func advance() -> [PlatformWindowEvent]? {
         while let next = pending {
             pending = nil
             let previous = current
             guard next != previous else { continue }
             current = next
-            let ids = observers.keys.sorted()
-            if previous.state.isKey != next.state.isKey { noteFocus(); send(.focus, to: ids) }
-            if previous.state.isMinimized != next.state.isMinimized { send(.minimization, to: ids) }
-            if previous.state.isVisible != next.state.isVisible { send(.occlusion, to: ids) }
-            if previous.scale != next.scale { send(.scale, to: ids) }
+            if previous.state.isKey != next.state.isKey { noteFocus() }
+            return next.state.events(since: previous.state) + (previous.scale == next.scale ? [] : [.scale])
         }
-        if closed {
-            send(.close, to: observers.keys.sorted())
-            var retired: [Int: Observer] = [:]
-            swap(&observers, &retired)
-        }
-    }
-
-    private func send(_ event: PlatformWindowEvent, to ids: [Int]) {
-        for id in ids {
-            if closed && event != .close { return }
-            if let observer = observers[id], observer.events.contains(event) { observer.handler(event) }
-        }
+        return nil
     }
 }

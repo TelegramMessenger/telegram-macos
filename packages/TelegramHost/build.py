@@ -22,38 +22,57 @@ CALL_ENGINE = ROOT / "core-xprojects/calls/build"
 FFMPEG = ROOT / "core-xprojects/ffmpeg/build"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/package-app"))
-from package import PROGRAM, SYSTEM, app_information, windows_resource
-VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
-ARCH = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
-HELPER_BUILD = ["--build-system", "native"] if SYSTEM == "Windows" else []
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, windows_resource
+HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService"]}
+NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
     return subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True, stdout=output, encoding="utf-8").stdout
 
 
-def call_engine(jobs=os.cpu_count() or 1):
-    library = "*/lib/call_engine.dll" if SYSTEM == "Windows" else "*/lib/libcall_engine.so"
-    if not any(CALL_ENGINE.glob(library)):
-        arch = ["--arch", ARCH] if SYSTEM == "Windows" else []
-        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs, *arch)
-    return next(CALL_ENGINE.glob(library)).parent
-
-
-def bash():
-    if SYSTEM != "Windows":
-        return "bash"
-    git = shutil.which("git")
-    found = [folder / "bin/bash.exe" for folder in Path(git).resolve().parents if (folder / "bin/bash.exe").is_file()] if git else []
-    return found[0] if found else sys.exit("Install Git for Windows and put its cmd folder on PATH: its bash builds the library that reads photos")
-
-
-def build_ffmpeg(jobs):
+def bash(script, *arguments):
+    program = "bash"
     if SYSTEM == "Windows":
-        run(sys.executable, "-B", FFMPEG.parent / "ffmpeg_windows.py", FFMPEG / ARCH, "--jobs", jobs)
-    else:
-        run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
+        folders = Path(shutil.which("git") or "").resolve().parents
+        program = next((folder / "bin/bash.exe" for folder in folders if (folder / "bin/bash.exe").is_file()), None) or sys.exit("Install Git for Windows, its bash runs the scripts of the libraries")
+    run(program, ROOT / "core-xprojects" / script, *arguments)
+
+
+def architecture():
+    machine = platform.machine().lower()
+    arch = ARCHITECTURES.get(machine, machine)
+    if arch not in ("x64", "arm64"):
+        sys.exit(f"Unsupported call engine architecture: {machine}")
+    return arch
+
+
+def call_engine(system, jobs=os.cpu_count() or 1):
+    windows = system == "Windows"
+    arch = architecture()
+    library = CALL_ENGINE / arch / "lib" / ("call_engine.dll" if windows else "libcall_engine.so")
+    if not library.is_file():
+        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if windows else CALLS, CALL_ENGINE, "--jobs", jobs, "--arch", arch)
+    if not library.is_file():
+        sys.exit(f"Call engine library not found: {library}")
+    return library.parent
+
+
+def helper_packages():
+    return list(HELPERS)
+
+
+def build_helper(output, jobs, package, name, suffix=""):
+    folder = ROOT / "packages" / package
+    flags = ["--manifest-cache", "none", "--jobs", jobs]
+    if suffix:
+        flags += ["--build-system", "native", *NEWER_VISUAL_STUDIO]
+    run("swift", "build", "--configuration", "release", "--product", name, *flags, cwd=folder)
+    built = products("release", *flags, cwd=folder)
+    shutil.copy2(built / (name + suffix), output)
+    if suffix:
+        for bundle in built.glob("*.resources"):
+            shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True)
 
 
 def copy_swift_runtime(output):
@@ -64,29 +83,35 @@ def copy_swift_runtime(output):
         shutil.copy2(library, output)
 
 
+def build_ffmpeg(jobs):
+    arch = architecture()
+    if (FFMPEG / arch / "include/libavformat/avformat.h").is_file():
+        return
+    if SYSTEM == "Windows":
+        run(sys.executable, "-B", FFMPEG.with_name("ffmpeg_windows.py"), FFMPEG / arch, "--jobs", jobs, "--arch", arch)
+    else:
+        run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs, "--arch", arch)
+
+
 def build_helpers(output, jobs):
-    for library in ("loom-media", "tlottie"):
-        run(bash(), ROOT / "core-xprojects" / library / "build.sh")
-    if not any(FFMPEG.glob("*/include/libavformat/avformat.h")):
-        build_ffmpeg(jobs)
-    flags = ["--manifest-cache", "none", "--jobs", jobs, *VISUAL_STUDIO]
-    for package, names in HELPERS.items():
-        folder = ROOT / "packages" / package
-        built = products("release", *HELPER_BUILD, cwd=folder)
-        for name in names:
-            run("swift", "build", "--configuration", "release", "--product", name, *HELPER_BUILD, *flags, cwd=folder)
-            shutil.copy2(built / PROGRAM(name), output / PROGRAM(name))
-        for resources in built.glob("*.resources") if SYSTEM == "Windows" else ():
-            shutil.copytree(resources, output / resources.name, dirs_exist_ok=True)
+    for library in ("loom-media", "tlottie", "tinyasr"):
+        bash(library + "/build.sh")
+    build_ffmpeg(jobs)
+    for package in helper_packages():
+        for name in HELPERS[package]:
+            build_helper(output, jobs, package, name, ".exe" if SYSTEM == "Windows" else "")
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
 
 
-def variables(engine):
-    calls = {} if SYSTEM == "Darwin" else {"CLIENT_CALLS_LIBRARY": call_engine().as_posix()}
-    if SYSTEM == "Linux":
-        calls["VOICE_OPUS_LIBRARY"] = call_engine().parent.as_posix()
-    return {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": LIBRARY.as_posix()} | calls
+def variables(engine, jobs=os.cpu_count() or 1):
+    folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": LIBRARY.as_posix()}
+    if SYSTEM != "Darwin":
+        calls = call_engine(SYSTEM, jobs)
+        folders["CLIENT_CALLS_LIBRARY"] = calls.as_posix()
+        if SYSTEM == "Linux":
+            folders["VOICE_OPUS_LIBRARY"] = calls.parent.as_posix()
+    return folders
 
 
 def products(configuration, *flags, **options):
@@ -124,7 +149,7 @@ def resources():
 
 
 def files(engine):
-    return [ROOT / "Telegram-Mac/en.lproj", *resources()] + ([LIBRARY / "loom_gpui.dll", call_engine() / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
+    return [ROOT / "Telegram-Mac/en.lproj", *resources()] + ([LIBRARY / "loom_gpui.dll", call_engine(SYSTEM) / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
 
 
 def place(file, output):
@@ -156,20 +181,20 @@ def main():
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     run("cargo", "build", "--release", "--jobs", options.jobs, cwd=engine / "native")
     run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+    folders, information = variables(engine, options.jobs), app_information(PACKAGE, options.configuration.capitalize())
     if SYSTEM != "Darwin":
-        call_engine(options.jobs)
-    folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
-    flags = ["--configuration", options.configuration, "--jobs", options.jobs, *VISUAL_STUDIO]
+        bash("speech-native/speech-native/build.sh", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
+    flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
-        flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
+        flags += [*NEWER_VISUAL_STUDIO, "-Xlinker", windows_resource(PACKAGE, scratch, information)]
     else:
         flags += mac.FLAGS if SYSTEM == "Darwin" else ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     with short_folder(scratch) as short:
         run("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
-    output = products(options.configuration, "--scratch-path", scratch, **folders)
+    output = products(options.configuration, "--manifest-cache", "none", "--scratch-path", scratch, **folders)
     if SYSTEM != "Darwin":
         build_helpers(output, options.jobs)
     for file in files(engine):
