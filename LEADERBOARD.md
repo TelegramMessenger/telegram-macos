@@ -99,8 +99,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@RealMidnightman](https://github.com/RealMidnightman) | 516 | Core | 13 | 6 | – |
 | 61 | [@DemidPT](https://github.com/DemidPT) | 515 | Core | 8 | 7 | – |
 | 62 | [@KLFzx](https://github.com/KLFzx) | 508 | Core | 11 | 4 | 3 |
-| 63 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
-| 64 | [@waitmyhomie](https://github.com/waitmyhomie) | 488 | Core | 17 | 1 | 34 |
+| 63 | [@waitmyhomie](https://github.com/waitmyhomie) | 503 | Core | 18 | 1 | 34 |
+| 64 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 65 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 66 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 67 | [@tkorsi](https://github.com/tkorsi) | 428 | Core | 6 | 6 | 3 |
