@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 1658 | Legend | 30 | 18 | – |
 | 24 | [@null00x](https://github.com/null00x) | 1645 | Legend | 31 | 17 | 353 |
 | 25 | [@shttrkk](https://github.com/shttrkk) | 1588 | Legend | 45 | 16 | 21 |
-| 26 | [@amrual](https://github.com/amrual) | 1548 | Legend | 33 | 9 | 266 |
+| 26 | [@amrual](https://github.com/amrual) | 1586 | Legend | 34 | 9 | 266 |
 | 27 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 28 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 29 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
