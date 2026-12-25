@@ -19,7 +19,7 @@ def recorded(base):
     if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", base + "^{commit}"], stdout=subprocess.DEVNULL).returncode:
         raise SystemExit(f"error: {base} is not a commit in this checkout")
     shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{LIST}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return [] if shown.returncode else whole(json.loads(shown.stdout))
+    return {"packages": []} if shown.returncode else json.loads(shown.stdout)
 
 
 def whole(listed):
@@ -56,8 +56,12 @@ def main(argv=None):
     names = options.packages or (whole(listed) if engine else listed["packages"])
     if unknown := [name for name in names if not (ROOT / "packages" / name / "Package.swift").is_file()]:
         parser.error(f"no such package: {', '.join(unknown)}")
-    if lost := removed(recorded(options.base), whole(listed)) if options.base else []:
+    before = recorded(options.base) if options.base else {"packages": []}
+    if lost := removed(whole(before), whole(listed)):
         print(f"error: {LIST} lost {', '.join(lost)}\n{RULE}")
+        return 1
+    if moved := removed(before["packages"], listed["packages"]):
+        print(f"error: {LIST} now requires TELEGRAM_ENGINE for {', '.join(moved)}. {RULE}")
         return 1
     version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
     print(version, flush=True)

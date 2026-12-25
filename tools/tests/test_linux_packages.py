@@ -135,6 +135,16 @@ class ScriptTests(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.run_tool("Missing")
 
+    def test_a_default_build_cannot_silently_become_engine_only(self):
+        self.git("init", "-q")
+        self.git("add", tool.LIST)
+        self.git("commit", "-q", "-m", "default packages")
+        self.record("First", engine=["Second"])
+        code, output = self.run_tool("--base", "HEAD")
+        self.assertEqual(code, 1)
+        self.assertIn("requires TELEGRAM_ENGINE for Second", output)
+        self.assertFalse((self.root / "calls").exists())
+
     def test_the_list_only_grows(self):
         (self.root / tool.LIST).unlink()
         self.git("init", "-q")
@@ -144,7 +154,7 @@ class ScriptTests(unittest.TestCase):
         self.git("add", tool.LIST)
         self.git("commit", "-q", "-m", "list")
         self.record("First", "Second", "Broken")
-        self.assertEqual(tool.removed(tool.recorded("HEAD"), ["First", "Second", "Broken"]), [])
+        self.assertEqual(self.run_tool("First", "--base", "HEAD")[0], 0)
         self.record("First")
         code, output = self.run_tool("--base", "HEAD")
         self.assertEqual(code, 1)
