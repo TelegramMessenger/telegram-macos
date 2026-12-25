@@ -439,7 +439,7 @@ final class ImageDecodeProcessTests: XCTestCase {
             let probe = try XCTUnwrap(decode(client, data, ImageDecodeOptions(frameIndex: index, probeOnly: true)).result)
             XCTAssertEqual(probe.typeIdentifier, "com.microsoft.ico")
             XCTAssertEqual(probe.frameCount, 2)
-            XCTAssertEqual(probe.originalSize, CGSize(width: side, height: side))
+            XCTAssertEqual(probe.originalSize, CGSize(width: CGFloat(side), height: CGFloat(side)))
             XCTAssertNil(probe.raster)
         }
         try assertCorners(decode(client, data, ImageDecodeOptions(frameIndex: 1)).result?.raster, "DIB", [Self.red, [0, 0, 0, 0], [0, 128, 0, 128], Self.blue], within: 0)

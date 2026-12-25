@@ -36,7 +36,7 @@ public struct PortableIcon {
         let width, height, depth: Int
         let range: Range<Int>
         let header: Int, alpha: Alpha
-        var size: CGSize { CGSize(width: width, height: height) }
+        var size: CGSize { CGSize(width: CGFloat(width), height: CGFloat(height)) }
 
         func rank(for target: CGSize?) -> (Int, Int, Int) {
             let fits = target.map { size.width >= $0.width && size.height >= $0.height } ?? false
@@ -159,6 +159,6 @@ struct IconPixels {
     }
 
     func preview(_ size: CGSize?) -> DocumentImagePreview {
-        DocumentImagePreview(data: Data(bytes), width: width, height: height, size: size ?? CGSize(width: width, height: height))
+        DocumentImagePreview(data: Data(bytes), width: width, height: height, size: size ?? CGSize(width: CGFloat(width), height: CGFloat(height)))
     }
 }
