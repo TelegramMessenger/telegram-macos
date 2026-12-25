@@ -18,6 +18,7 @@ import messages
 import navigate
 import premium
 import entities from "telegram:entities"
+import markdown from "telegram:markdown"
 import perks from "telegram:perks"
 import ui
 
@@ -118,18 +119,6 @@ func headerPlan(h) = boardingHeaderPlan(["source": data.source, "premium": data.
 
 func titleValues(text, h) = join(map(split(text, "{{name}}"), part => replace(part, "{{pack}}", h.pack ?? "")), h.name ?? "")
 
-func titleLinkRuns(part) {
-    let label = split(part, "](")
-    let tail = split(join(slice(label, 1, count(label)), "]("), ")")
-    return count(label) < 2 || count(tail) < 2 ? [["text": "[" + part]] :
-        [["text": first(label), "link": first(tail)], ["text": join(slice(tail, 1, count(tail)), ")")]]
-}
-
-func titleRuns(template) {
-    let parts = split(template, "[")
-    return reduce(slice(parts, 1, count(parts)), [["text": first(parts) ?? ""]], (runs, part) => runs + titleLinkRuns(part))
-}
-
 func titleEmojiSpans(text, weight, emoji) {
     let parts = split(text, "🤡")
     let size = weight == "bold" ? 13 : 15
@@ -137,15 +126,14 @@ func titleEmojiSpans(text, weight, emoji) {
         (part == "" ? [] : [["text": part, "size": size, "weight": weight]]))
 }
 
-func titleRunSpans(run, h, kind) {
-    let parts = split(run.text, "**")
-    return run.link != nil ? [["text": titleValues(run.text, h), "size": 15, "weight": "medium", "color": "avatarViolet", "link": kind == "pack" || run.link == "" ? "pack" : run.link]] :
-        reduce(parts, [], (spans, part, i) => spans + titleEmojiSpans(titleValues(part, h), i % 2 == 1 && i < count(parts) - 1 ? "bold" : "medium", kind == "pack" ? h.packEmoji : nil))
-}
+func titleRunSpans(run, h, kind) = run.link != nil
+    ? [[...run, "text": titleValues(run.text, h), "link": kind == "pack" || run.link == "" ? "pack" : run.link]]
+    : titleEmojiSpans(titleValues(run.text, h), run.weight, kind == "pack" ? h.packEmoji : nil)
 
 func linkedTitle(h) {
     let plan = headerPlan(h)
-    return plan.title == nil ? nil : reduce(titleRuns(plan.title), [], (spans, run) => spans + titleRunSpans(run, h, plan.kind))
+    let style = ["base": ["size": 15, "weight": "medium"], "bold": ["weight": "bold"], "link": ["weight": "medium", "color": "avatarViolet"]]
+    return plan.title == nil ? nil : reduce(markdown.spans(plan.title, style), [], (spans, run) => spans + titleRunSpans(run, h, plan.kind))
 }
 
 func headerTitle(h) =
@@ -168,21 +156,9 @@ func headerInfo(h) =
 
 func statusSpans() = entities.spans(data.statusText, data.statusEntities, ["linkPrefix": "status:"])
 
-func plainSpan(text, size, weight) = ["text": text, "size": size, "weight": weight]
-func singleSpan(text, size, weight) = text == "" ? [] : [plainSpan(text, size, weight)]
+func singleSpan(text, size, weight) = text == "" ? [] : [["text": text, "size": size, "weight": weight]]
 
-func appendInfoRun(runs, part, emphasized) {
-    let merge = count(runs) > 0 && last(runs).emphasized == emphasized
-    return part == "" ? runs : merge ?
-        slice(runs, 0, count(runs) - 1) + [["text": last(runs).text + part, "emphasized": emphasized]] :
-        runs + [["text": part, "emphasized": emphasized]]
-}
-
-func infoSpans(h, text) {
-    let parts = split(text, "**")
-    let runs = reduce(parts, [], (runs, part, i) => appendInfoRun(runs, part, i % 2 == 1 && i < count(parts) - 1))
-    return map(slice(runs, 0, 512), run => plainSpan(run.text, 13, run.emphasized ? "medium" : "regular"))
-}
+func infoSpans(text) = markdown.spans(text, ["base": ["size": 13, "weight": "regular"], "bold": ["weight": "medium"]])
 
 func newPerk(id) = contains(data.newPerks, id) && !contains(viewedPerks, id)
 
@@ -325,7 +301,7 @@ component SceneHeader() {
     let accountStatus = headerPlan(h).kind == "account"
     let info = accountStatus ? "" : headerInfo(h)
     let plainInfo = business() ? info : replace(info, "**", "")
-    let body = accountStatus ? statusSpans() : business() ? singleSpan(plainInfo, 13, "regular") : infoSpans(h, info)
+    let body = accountStatus ? statusSpans() : business() ? singleSpan(plainInfo, 13, "regular") : infoSpans(info)
     ZStack(alignment: .top) {
         if sticker {
             VStack(spacing: 0, alignment: .center) {
