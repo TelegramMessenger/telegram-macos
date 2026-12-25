@@ -154,4 +154,25 @@ final class UniqueGiftCacheTests: XCTestCase {
             XCTAssertNotNil(cache.cachedImage(for: key))
         }
     }
+
+    func testLinkedEvictionOrderTracksHitsOverwritesAndRemovals() {
+        let cache = UniqueGiftImageCache<Int, Glyph>(costLimit: 3, idleTimeout: .infinity, clock: { 0 })
+        cache.store(Glyph(), for: 1, cost: 1)
+        cache.store(Glyph(), for: 2, cost: 1)
+        cache.store(Glyph(), for: 3, cost: 1)
+        XCTAssertNotNil(cache.cachedImage(for: 2))
+        XCTAssertNotNil(cache.cachedImage(for: 1))
+        cache.store(Glyph(), for: 4, cost: 1)
+        XCTAssertNil(cache.cachedImage(for: 3))
+        cache.store(Glyph(), for: 2, cost: 1)
+        cache.store(Glyph(), for: 5, cost: 1)
+        XCTAssertNil(cache.cachedImage(for: 1))
+        XCTAssertNotNil(cache.cachedImage(for: 2))
+        XCTAssertNotNil(cache.cachedImage(for: 4))
+        XCTAssertNotNil(cache.cachedImage(for: 5))
+        cache.removeAll()
+        cache.store(Glyph(), for: 9, cost: 1)
+        XCTAssertEqual(cache.totalCost, 1)
+        XCTAssertNotNil(cache.cachedImage(for: 9))
+    }
 }

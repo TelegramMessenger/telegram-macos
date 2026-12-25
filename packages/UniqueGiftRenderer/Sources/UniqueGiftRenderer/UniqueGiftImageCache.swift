@@ -4,8 +4,9 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
     struct Entry {
         var image: Image?
         let cost: Int
-        var lastUse: UInt64
         var lastUseTime: TimeInterval
+        var older: Key?
+        var newer: Key?
     }
 
     private let costLimit: Int
@@ -17,8 +18,9 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
     private let clock: () -> TimeInterval
     private let lock = NSLock()
     private var entries: [Key: Entry] = [:]
+    private var oldestKey: Key?
+    private var newestKey: Key?
     private var cost = 0
-    private var order: UInt64 = 0
     private var sweepTimer: DispatchSourceTimer?
 
     public convenience init(costLimit: Int, idleTimeout: TimeInterval = .infinity, sweepInterval: TimeInterval = 60.0, queue: DispatchQueue = .main, clock: @escaping () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }) {
@@ -64,10 +66,12 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
         guard var entry = self.entries[key] else {
             return nil
         }
-        self.order += 1
-        entry.lastUse = self.order
         entry.lastUseTime = now
         self.entries[key] = entry
+        if self.newestKey != key {
+            self.unlink(entry)
+            self.appendNewest(key)
+        }
         return entry.image
     }
 
@@ -76,22 +80,18 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
         let now = self.clock()
         var released: [Image?] = []
         self.lock.lock()
-        if let previous = self.entries.removeValue(forKey: key) {
-            self.cost -= previous.cost
+        if let previous = self.removeEntry(for: key) {
             released.append(previous.image)
         }
-        if let placeholder = placeholder, let previous = self.entries.removeValue(forKey: placeholder) {
-            self.cost -= previous.cost
+        if let placeholder = placeholder, let previous = self.removeEntry(for: placeholder) {
             released.append(previous.image)
         }
         let remaining = cost > self.costLimit ? -1 : self.costLimit - cost
-        while self.cost > remaining, let oldest = self.entries.min(by: { $0.value.lastUse < $1.value.lastUse }) {
-            self.entries.removeValue(forKey: oldest.key)
-            self.cost -= oldest.value.cost
-            released.append(oldest.value.image)
+        while self.cost > remaining, let oldest = self.oldestKey, let previous = self.removeEntry(for: oldest) {
+            released.append(previous.image)
         }
-        self.order += 1
-        self.entries[key] = Entry(image: image, cost: cost, lastUse: self.order, lastUseTime: now)
+        self.entries[key] = Entry(image: image, cost: cost, lastUseTime: now, older: nil, newer: nil)
+        self.appendNewest(key)
         self.cost += cost
         self.startSweepTimerIfNeeded()
         self.lock.unlock()
@@ -102,6 +102,8 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
         self.lock.lock()
         let released = self.entries
         self.entries.removeAll()
+        self.oldestKey = nil
+        self.newestKey = nil
         self.cost = 0
         self.stopSweepTimer()
         self.lock.unlock()
@@ -120,8 +122,7 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
             guard idle >= self.idleTimeout || (idle >= self.unusedIdleTimeout && !self.isHeldElsewhere(key)) else {
                 continue
             }
-            if let entry = self.entries.removeValue(forKey: key) {
-                self.cost -= entry.cost
+            if let entry = self.removeEntry(for: key) {
                 released.append(entry.image)
             }
         }
@@ -130,6 +131,39 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
         }
         self.lock.unlock()
         withExtendedLifetime(released) {}
+    }
+
+    private func removeEntry(for key: Key) -> Entry? {
+        guard let entry = self.entries.removeValue(forKey: key) else {
+            return nil
+        }
+        self.unlink(entry)
+        self.cost -= entry.cost
+        return entry
+    }
+
+    private func unlink(_ entry: Entry) {
+        if let older = entry.older {
+            self.entries[older]?.newer = entry.newer
+        } else {
+            self.oldestKey = entry.newer
+        }
+        if let newer = entry.newer {
+            self.entries[newer]?.older = entry.older
+        } else {
+            self.newestKey = entry.older
+        }
+    }
+
+    private func appendNewest(_ key: Key) {
+        self.entries[key]?.older = self.newestKey
+        self.entries[key]?.newer = nil
+        if let newest = self.newestKey {
+            self.entries[newest]?.newer = key
+        } else {
+            self.oldestKey = key
+        }
+        self.newestKey = key
     }
 
     private func isHeldElsewhere(_ key: Key) -> Bool {
