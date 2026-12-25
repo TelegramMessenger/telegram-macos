@@ -1,0 +1,40 @@
+test "the window says why there is no picture yet" {
+    expect(element("message").text == "Opening Camera…" && !element("picture").exists)
+    set(camera: "unavailable")
+    expect(element("message").text == "No camera available")
+    set(camera: "accessDenied")
+    expect(element("message").text == "Camera access is off")
+}
+
+test "no picture is asked for before the camera shows one" {
+    handle("primary")
+    expectCall("ui.publish", count: 0)
+    set(camera: "ready")
+    expect(element("picture").exists && !element("message").exists)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("taken", args: [true])
+    expectCall("ui.done", count: 1)
+}
+
+test "a photo that failed can be taken again, not after the camera is gone" {
+    set(camera: "ready")
+    handle("primary")
+    handle("taken", args: [false])
+    expect(canTake)
+    expectCall("ui.done", count: 0)
+    set(camera: "unavailable")
+    handle("taken", args: [false])
+    expect(!canTake)
+}
+
+test "another camera is offered where there is one" {
+    expect(!element("switch").exists)
+    set(canSwitch: true)
+    expect(!element("switch").exists)
+    set(camera: "ready")
+    tap("switch")
+    expectCall("ui.publish", count: 1)
+}
