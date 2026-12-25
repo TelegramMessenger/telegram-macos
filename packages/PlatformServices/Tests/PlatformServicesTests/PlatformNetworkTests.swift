@@ -61,11 +61,23 @@ final class PlatformNetworkTests: XCTestCase {
         queue.suspend()
         watch.refresh { [home] in $0(home) }
         watch.cancel()
+        watch.refresh { _ in XCTFail("Read after cancel") }
         queue.resume()
         XCTAssertEqual(reported(), [])
         XCTAssertEqual(stopped, 1)
         watch.follow(PlatformBlockObservation { stopped += 1 })
         XCTAssertEqual(stopped, 2)
+    }
+
+    func testReleasingTheHandlerCanCancelTheSameWatch() {
+        let stopped = expectation(description: "cancelled")
+        weak var observation: PlatformObservation?
+        let watch = PlatformWatch<PlatformNetworkPath>(queue: queue) { [token = PlatformBlockObservation { observation?.cancel() }] _ in
+            token.cancel()
+        }
+        observation = watch
+        queue.async { watch.cancel(); stopped.fulfill() }
+        wait(for: [stopped], timeout: 3)
     }
 
     func testDroppingTheWatchStopsFollowing() {
