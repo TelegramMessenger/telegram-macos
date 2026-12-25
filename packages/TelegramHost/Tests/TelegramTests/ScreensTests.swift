@@ -87,6 +87,21 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["lock"])
     }
 
+    func testASecondCopyKeepsTheTemporaryFilesOfTheFirst() throws {
+        let root = folder.appendingPathComponent("root"), earlier = root.appendingPathComponent("temp/app/temp-1")
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
+        XCTAssertNotEqual(try withExtendedLifetime(lock) { try run(["--wait", "1"]) }.status, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: earlier.path))
+    }
+
+    func testTemporaryFilesOfAnEarlierStartGo() throws {
+        let earlier = folder.appendingPathComponent("root/temp/app/temp-1")
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        _ = try shown("--open", "settings.general")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: earlier.path))
+    }
+
     func testPowerSavingOpensFromItsRowAndEscapeGoesBack() throws {
         let saving = "Autoplay Videos", general = "Check Spelling While Typing"
         XCTAssertTrue(try texts(shown("--open", "settings.general", "--tap", "liteMode", "--wait", "2")).contains(saving))

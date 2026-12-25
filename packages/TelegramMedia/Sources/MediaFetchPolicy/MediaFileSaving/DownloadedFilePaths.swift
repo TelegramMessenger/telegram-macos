@@ -38,10 +38,14 @@ private struct StagedDownload {
 
     init?(_ boxPath: String, name: String, for folder: String?, automatic: Bool) {
         let manager = FileManager.default
-        func volume(_ path: String) -> NSNumber? { (try? manager.attributesOfFileSystem(forPath: path))?[.systemNumber] as? NSNumber }
         let temporary = TempBox.shared.tempFile(fileName: name)
         let hidden = "." + (Bundle.main.bundleIdentifier ?? "Telegram") + (automatic ? ".automatic-download" : ".download")
+        #if canImport(Darwin)
+        func volume(_ path: String) -> NSNumber? { (try? manager.attributesOfFileSystem(forPath: path))?[.systemNumber] as? NSNumber }
         directory = folder.flatMap { volume($0) == volume(temporary.path.nsstring.deletingLastPathComponent) ? nil : $0.nsstring.appendingPathComponent(hidden) }
+        #else
+        directory = folder?.nsstring.appendingPathComponent(hidden + "." + UUID().uuidString)
+        #endif
         path = directory?.nsstring.appendingPathComponent(name) ?? temporary.path
         self.temporary = temporary
         do {

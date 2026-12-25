@@ -15,6 +15,7 @@ enum StartAccounts {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let (lock, listener) = try StartLinks.hold(folder, links: links, openLinks: openLinks, warn: warn)
         let (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn), root = folder.path, logger = Logger(rootPath: root, basePath: root + "/logs")
+        TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)

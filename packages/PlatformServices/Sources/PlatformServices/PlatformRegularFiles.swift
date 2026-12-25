@@ -220,11 +220,24 @@ public struct PlatformRegularFiles {
         return try body()
     }
 
+    public func withStagedFile<R>(for file: URL, _ body: (URL) throws -> R) throws -> R {
+        #if canImport(Darwin)
+        let directory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        return try body(directory.appendingPathComponent(file.lastPathComponent))
+        #else
+        let staged = file.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString)
+        defer { removeFile(staged.path) }
+        return try body(staged)
+        #endif
+    }
+
     public func replaceItem(at original: URL, with replacement: URL) throws {
         let manager = FileManager.default
         #if canImport(Darwin)
         _ = try manager.replaceItemAt(original, withItemAt: replacement)
         #else
+        if isFolder(original), !isFolder(replacement) { throw CocoaError(.fileWriteFileExists) }
         #if os(Windows)
         let current = nativePath(original.path)
         if GetFileAttributesW(current) != INVALID_FILE_ATTRIBUTES,
@@ -248,6 +261,12 @@ public struct PlatformRegularFiles {
         try? manager.removeItem(at: previous)
         #endif
     }
+
+    #if !canImport(Darwin)
+    private func isFolder(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeDirectory
+    }
+    #endif
 
     public func isProcessRunning(_ identifier: Int32) -> Bool {
         #if os(Windows)
