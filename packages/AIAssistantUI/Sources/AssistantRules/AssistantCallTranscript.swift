@@ -25,12 +25,12 @@ public enum AssistantCallTranscript {
 
 public struct AssistantCallJournal {
     public let heading: String
-    public let started: Date
-    public let agent: Int
+    public internal(set) var started: Date
+    public internal(set) var agent: Int?
     public let agentName: String?
-    public let parts: [AssistantCallTranscript.Part]
+    public internal(set) var parts: [AssistantCallTranscript.Part]
 
-    public init(heading: String, started: Date, agent: Int, agentName: String?, parts: [AssistantCallTranscript.Part]) {
+    public init(heading: String, started: Date, agent: Int?, agentName: String?, parts: [AssistantCallTranscript.Part]) {
         self.heading = heading
         self.started = started
         self.agent = agent
@@ -39,10 +39,10 @@ public struct AssistantCallJournal {
     }
 
     public init?(data: Data, now: Date = Date()) {
-        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let agent = object["agent"] as? Int, let heading = object["heading"] as? String else {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let heading = object["heading"] as? String else {
             return nil
         }
-        self.init(heading: heading, started: Date(timeIntervalSince1970: object["started"] as? Double ?? now.timeIntervalSince1970), agent: agent, agentName: object["agentName"] as? String, parts: (object["parts"] as? [[String: Any]] ?? []).compactMap { part in
+        self.init(heading: heading, started: Date(timeIntervalSince1970: object["started"] as? Double ?? now.timeIntervalSince1970), agent: object["agent"] as? Int, agentName: object["agentName"] as? String, parts: (object["parts"] as? [[String: Any]] ?? []).compactMap { part in
             guard let text = part["text"] as? String else {
                 return nil
             }
@@ -54,19 +54,19 @@ public struct AssistantCallJournal {
         var object: [String: Any] = [
             "heading": heading,
             "started": started.timeIntervalSince1970,
-            "agent": agent,
             "parts": parts.map { part -> [String: Any] in
                 var json: [String: Any] = ["start": part.start, "text": part.text]
                 json["speaker"] = part.speaker
                 return json
             },
         ]
+        object["agent"] = agent
         object["agentName"] = agentName
         return try? JSONSerialization.data(withJSONObject: object)
     }
 
     public var minutes: Int {
-        return max(1, Int(((parts.last?.start ?? 0) / 60).rounded(.up)))
+        return Int((parts.map(\.start).max() ?? 0) / 60) + 1
     }
 
     public static func fileName(_ id: UUID) -> String {

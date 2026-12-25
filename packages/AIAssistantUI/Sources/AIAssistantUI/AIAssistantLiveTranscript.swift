@@ -125,11 +125,11 @@ public final class AIAssistantLiveTranscript {
 
     private func start() -> Bool {
         recorder.usesExternalSpeakers = isGroup
-        recorder.micEnabled = AIAssistantCallListener.micStates[key] ?? false
+        recorder.micEnabled = AIAssistantCallListener.calls[key]?.micEnabled ?? false
         recorder.onChunk = { [weak self] chunk in
             self?.transcribe(chunk)
         }
-        speakingChanged(AIAssistantCallListener.speakerStates[key] ?? [])
+        speakingChanged(AIAssistantCallListener.calls[key]?.speakers ?? [])
         contents?.speakerPeers.merge(AIAssistantCallListener.speakerPeerStates[key] ?? [:]) { _, new in new }
         do {
             try recorder.start()
