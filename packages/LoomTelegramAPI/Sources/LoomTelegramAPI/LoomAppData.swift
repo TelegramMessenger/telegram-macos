@@ -623,7 +623,7 @@ public enum LoomAppData {
         return hasScheme ? normalized : String(normalized.dropFirst("https://".count))
     }
 
-    public static func install(_ libraries: LoomLibraries, transferAddress: @escaping (String) -> String? = { _ in nil }, qrMatrix: @escaping (String) -> Value = { _ in .null }, formatPhone: @escaping (String) -> String = { $0 }, linkRuns: @escaping (String) -> [Value] = { [["text": .string($0)]] }, fullDate: @escaping (Int32) -> String = { _ in "" }, listDate: @escaping (Int32) -> String = { _ in "" }, formatDay: @escaping (Date) -> String = { _ in "" }, shortTime: @escaping (Date) -> String = { _ in "" }, formatDistance: @escaping (Double) -> String = { _ in "" }, linkAddress: @escaping (String) -> String = { _ in "" }, detectExternalURL: @escaping (String) -> String? = { _ in nil }, translationCatalog: @escaping LoomTranslationCatalog = { ("en", [], []) }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null }, sidebarSymbol: @escaping (String, Double, Double, String) -> Value = { _, _, _, _ in .null }, newsPure: @escaping (String, [Value]) -> Value = { _, _ in .null }, backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) {
+    public static func install(_ libraries: LoomLibraries, transferAddress: @escaping (String) -> String? = { _ in nil }, qrMatrix: @escaping (String) -> Value = { _ in .null }, formatPhone: @escaping (String) -> String = { $0 }, linkRuns: @escaping (String) -> [Value] = { [["text": .string($0)]] }, fullDate: @escaping (Int32) -> String = { _ in "" }, listDate: @escaping (Int32) -> String = { _ in "" }, formatDay: @escaping (Date) -> String = { _ in "" }, shortTime: @escaping (Date) -> String = { _ in "" }, formatDistance: @escaping (Double) -> String = { _ in "" }, compareNames: @escaping (String, String) -> ComparisonResult = { $0.localizedStandardCompare($1) }, linkAddress: @escaping (String) -> String = { _ in "" }, detectExternalURL: @escaping (String) -> String? = { _ in nil }, translationCatalog: @escaping LoomTranslationCatalog = { ("en", [], []) }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null }, sidebarSymbol: @escaping (String, Double, Double, String) -> Value = { _, _, _, _ in .null }, newsPure: @escaping (String, [Value]) -> Value = { _, _ in .null }, backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) {
         libraries.implement("ai.appendShortcutStep") { args in
             guard args.count == 2, let script = args.first?.asString, let step = args.last?.asString else { return .null }
             return appendShortcut(script, step)
@@ -668,7 +668,7 @@ public enum LoomAppData {
             let first = args.count > 1 && args.dropFirst().first?.isTruthy == true
             return .list(titles.indices.sorted { a, b in
                 if first && letters[a] != letters[b] { return letters[a] }
-                return titles[a].localizedStandardCompare(titles[b]) == .orderedAscending
+                return compareNames(titles[a], titles[b]) == .orderedAscending
             }.map(Value.int))
         }
         libraries.implement("app.linkRuns") { args in

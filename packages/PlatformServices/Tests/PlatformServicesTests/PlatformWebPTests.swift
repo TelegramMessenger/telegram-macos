@@ -145,6 +145,27 @@ final class PlatformWebPTests: XCTestCase {
         XCTAssertFalse(VP8Levels.zero.hasValues)
     }
 
+    func testRunsOfEveryLengthKeepTheAlphaBytes() {
+        var noise: UInt32 = 2_463_534_242, written = [UInt8]()
+        func next(_ limit: Int) -> Int {
+            noise ^= noise << 13
+            noise ^= noise >> 17
+            noise ^= noise << 5
+            return Int(noise % UInt32(limit))
+        }
+        for width in [1, 2, 3, 7, 40, 97, 256] {
+            for longest in [3, 6, 12, 40, 700] {
+                var alpha = [UInt8]()
+                while alpha.count < width * 97 {
+                    let value = next(3) == 0 ? next(256) : next(2) * 255
+                    alpha += repeatElement(UInt8(value), count: 1 + next(longest))
+                }
+                written += WebPAlphaCoder.encode(Array(alpha.prefix(width * 97)), width: width, height: 97)
+            }
+        }
+        XCTAssertEqual(digest(Data(written)), 0x1426_3482_3AD6_DEAD)
+    }
+
     func testRefusesPicturesItCannotWrite() {
         let pixels = pixels(4, 4, .whole), short = PlatformPixels(premultipliedRGBA: pixels.premultipliedRGBA.dropLast())
         let foreign = PlatformPixels(premultipliedRGBA: pixels.premultipliedRGBA, colorSpace: .displayP3)

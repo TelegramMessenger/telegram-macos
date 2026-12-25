@@ -154,6 +154,7 @@ void posix_throttle_disk(void);
 int32_t posix_getpid(void);
 uint32_t posix_getuid(void);
 int64_t posix_process_start(int32_t process);
+int64_t posix_boot_identity(void);
 int32_t posix_dirstat(const char *_Nonnull path, int64_t *_Nonnull size, uint64_t *_Nonnull count);
 
 #ifdef __APPLE__
@@ -179,6 +180,7 @@ void arc4random_buf(void *_Nonnull data, intptr_t count);
 #endif
 
 typedef const void *_Nullable SecRandomRef;
+static const SecRandomRef kSecRandomDefault = NULL;
 static const int32_t errSecSuccess = 0;
 int32_t SecRandomCopyBytes(SecRandomRef source, intptr_t count, void *_Nonnull data);
 #endif

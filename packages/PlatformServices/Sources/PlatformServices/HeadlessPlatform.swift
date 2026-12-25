@@ -13,7 +13,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let sounds: PlatformSounds = HeadlessFeedback()
     let notifications: PlatformNotifications
     let filePanels: PlatformFilePanels
-    let sharing: PlatformSharing = HeadlessFilePanels()
+    let sharing: PlatformSharing
     let mediaControls: PlatformMediaControls
     let capturePermissions: PlatformCapturePermissions
     let captureDevices: PlatformCaptureDevices
@@ -24,10 +24,12 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let input: PlatformInput
     let network: PlatformNetwork
     let passkeys: PlatformPasskeys
-    let glass: PlatformGlassFactory = HeadlessGlass()
+    let glass: PlatformGlassFactory
+    let geocoder: PlatformGeocoder
+    let captureProtection: PlatformCaptureProtection
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
-    let audio: PlatformAudio
+    var audio: PlatformAudio
     let videoMedia: PlatformVideoMedia?
     let webViews: PlatformWebViews?
     private let lock = NSLock()
@@ -44,7 +46,9 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
-         videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil) {
+         videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
+         geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil, glass: PlatformGlassFactory? = nil,
+         captureProtection: PlatformCaptureProtection? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -63,6 +67,10 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.videoMedia = videoMedia
         self.webViews = webViews
         self.fonts = fonts ?? HeadlessFonts()
+        self.geocoder = geocoder ?? UnavailableGeocoder()
+        self.sharing = sharing ?? HeadlessFilePanels()
+        self.glass = glass ?? HeadlessGlass()
+        self.captureProtection = captureProtection ?? UnavailableCaptureProtection()
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
@@ -78,9 +86,11 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
     }
 
-    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers }
+    var sampleBuffers: (any PlatformSampleBuffers)? { (videoSamples as? PlatformServicing)?.sampleBuffers ?? Platform.samplePlayback?.sampleBuffers }
 
-    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) }
+    func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
+        (videoSamples as? PlatformServicing)?.makeSampleSynchronizer(videoDisplay: videoDisplay) ?? Platform.samplePlayback?.makeSampleSynchronizer(videoDisplay: videoDisplay)
+    }
 
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { (videoSamples as? PlatformServicing)?.sampleVideoLayer(nativeLayer) }
 
@@ -425,9 +435,15 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }
-    var accentColor: PlatformDeviceRGBA?
+    private var assignedAccentColor: PlatformDeviceRGBA?
+    var accentColor: PlatformDeviceRGBA? {
+        get { assignedAccentColor ?? (appearance as? PlatformAccentSource)?.platformAccentColor }
+        set { assignedAccentColor = newValue }
+    }
     func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
+        PlatformSystemColorValues.color(color, appearance: appearance ?? effectiveAppearance, accent: accentColor ?? Platform.current.application.accentColor)
+    }
     func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
 
     let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0

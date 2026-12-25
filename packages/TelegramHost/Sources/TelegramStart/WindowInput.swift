@@ -1,0 +1,49 @@
+import Foundation
+import LoomCore
+import LoomSignalBridge
+import LoomUI
+import PlatformServices
+
+public final class WindowInput: DesktopInputHost {
+    private static var monitor: LoomEventMonitor?
+
+    public static func start() -> PlatformInput {
+        let host = WindowInput(), input = DesktopInput(host: host)
+        monitor = LoomView.input.monitor([
+            .primaryDown, .primaryDragged, .primaryUp, .secondaryDown, .secondaryDragged, .secondaryUp, .otherDown, .otherDragged, .otherUp,
+            .moved, .scroll, .magnify, .rotate, .swipe, .keyDown, .keyUp, .modifiersChanged,
+        ]) { event in
+            host.followButtons(event.eventKind)
+            return Self.event(event).map { input.dispatchLocal($0, isHardware: true) == nil } == true
+        }
+        return input
+    }
+
+    func followButtons(_ kind: LoomEventKind) {
+        switch kind {
+        case .primaryDown, .primaryDragged: pressedMouseButtons |= 1
+        case .primaryUp: pressedMouseButtons &= ~1
+        case .secondaryDown, .secondaryDragged: pressedMouseButtons |= 2
+        case .secondaryUp: pressedMouseButtons &= ~2
+        case .otherDown, .otherDragged: pressedMouseButtons |= 4
+        case .otherUp: pressedMouseButtons &= ~4
+        case .moved: pressedMouseButtons = 0
+        default: break
+        }
+    }
+
+    private static func event(_ event: LoomInputEvent) -> DesktopInputEvent? {
+        guard let event = event.platformEvent else { return nil }
+        let held = [DesktopKeyModifiers.shift, .control, .alt, .meta].filter { event.modifiers.isSuperset(of: $0.platformFlags) }
+        return DesktopInputEvent(typeMask: event.kind.mask, kind: event.kind, timestamp: event.timestamp, hostWindow: event.hostWindow, clickCount: event.clickCount, isARepeat: event.isARepeat, characters: event.characters,
+                                 charactersIgnoringModifiers: event.charactersIgnoringModifiers, scrollingDeltaX: event.scrollingDeltaX, scrollingDeltaY: event.scrollingDeltaY, hasPreciseScrollingDeltas: event.hasPreciseScrollingDeltas,
+                                 keyPress: event.keyPress, modifiers: DesktopKeyModifiers(held), location: event.locationInWindow, scrollPhase: event.scrollPhase, momentumScrollPhase: event.momentumScrollPhase, deltaX: event.deltaX, deltaY: event.deltaY)
+    }
+
+    public let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
+    public private(set) var pressedMouseButtons = 0
+    public let keyboardSelectionDidChange = Notification.Name("WindowInputKeyboardSelectionDidChange")
+    public var currentEvent: DesktopInputEvent? { LoomView.input.currentEvent.flatMap(Self.event) }
+    public var mouseLocation: CGPoint { LoomView.input.pointer }
+    public func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
+}

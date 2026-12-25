@@ -6,6 +6,7 @@ import SwiftSignalKit
 import PlatformServices
 import ImageDecodeXPC
 import InAppSettings
+import MediaDecodeXPC
 import TelegramMediaResources
 import TelegramContext
 import TelegramUtils
@@ -30,12 +31,12 @@ public enum Sender {
             if let frame = PendingVideoRenders.shared.info(for: path)?.frame {
                 image = ImageDecodeClient.shared.decodeSynchronously(frame, options: ImageDecodeOptions(maxPixelSize: 320, transform: false))?.image
             } else {
-                image = Platform.current.mediaFiles.firstFrame(path: path, maximumSize: CGSize(width: 320, height: 320))?.cgImage
+                image = MediaDecodeFiles.current.firstFrame(path: path, maximumSize: CGSize(width: 320, height: 320))?.cgImage
             }
         } else if mimeType.hasPrefix("audio/") {
             destinationQuality = colorQuality ?? 0.7
             destinationSize = 320
-            image = Platform.current.mediaFiles.artwork(path: path).flatMap(filePreviewThumbnail)
+            image = MediaDecodeFiles.current.artwork(path: path).flatMap(filePreviewThumbnail)
         } else if (mimeType.hasPrefix("image") || mimeType.hasSuffix("pdf") && !mimeType.hasPrefix("image/webp")),
                   let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
             destinationQuality = colorQuality ?? 0.7
@@ -192,6 +193,7 @@ public enum Sender {
     public static func generateMedia(for container:MediaSenderContainer, account: Account, isSecretRelated: Bool, isCollage: Bool = false, isUniquelyReferencedTemporaryFile: Bool = true, customPreview: String? = nil, runQueue: Queue? = resourcesQueue, preferredRandomId: Int64? = nil) -> Signal<(Media,String), NoError> {
         let signal = Signal<(Media, String), NoError> { subscriber in
             let path = container.path
+            let source = Platform.current.regularFiles.isLink(path) ? URL(fileURLWithPath: path).followingLinks.path : path
             let randomId = preferredRandomId ?? arc4random64()
 
             func previews(_ path: String) -> [TelegramMediaImageRepresentation] {
@@ -213,7 +215,7 @@ public enum Sender {
                 } else if PendingVideoRenders.shared.info(for: path) != nil {
                     resource = LocalFileVideoMediaResource(randomId: randomId, path: path)
                 } else {
-                    resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, size: fileSize(path))
+                    resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, size: fileSize(source))
                 }
                 return file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: attributes)
             }
@@ -264,7 +266,7 @@ public enum Sender {
                     let attribute = TelegramMediaFileAttribute.Video(duration: Double(video.duration), size: PixelDimensions(video.size), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil, displayMetadata: metadata)
                     media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: [attribute])
                 } else if mimeType.hasPrefix("image/webp") {
-                    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
+                    let resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(source))
                     media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: fileAttributes(for: mimeType, path: path, isMedia: true))
                 } else if mimeType.hasPrefix("image/"), !mimeType.hasSuffix("gif"), let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
                     if let image = photo(imageData) {
@@ -281,7 +283,7 @@ public enum Sender {
                             let representations = previewForFile(preview, isSecretRelated: isSecretRelated, account: account, colorQuality: 1)
                             return TelegramMediaImage(imageId: MediaId(namespace: 0, id: 0), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                         }
-                        resource = LocalFileVideoMediaResource(randomId: randomId, path: path)
+                        resource = LocalFileVideoMediaResource(randomId: randomId, path: source)
                     } else {
                         videoCover = nil
                         resource = LocalFileGifMediaResource(randomId: randomId, path: path)
@@ -302,7 +304,7 @@ public enum Sender {
         var attrs:[TelegramMediaFileAttribute] = []
         
         if mime.hasPrefix("audio/") {
-            let audio = Platform.current.mediaFiles.audio(path: path)
+            let audio = MediaDecodeFiles.current.audio(path: path)
             attrs.append(.Audio(isVoice: false, duration: Int(audio.duration), title: audio.title, performer: audio.performer, waveform: nil))
         }
         func videoFileName() -> TelegramMediaFileAttribute {
@@ -319,7 +321,7 @@ public enum Sender {
                 return attrs
             }
             let isEditedPhoto = EditedPhotoVideos.shared.contains(path: path)
-            if let video = Platform.current.mediaFiles.video(path: path) {
+            if let video = MediaDecodeFiles.current.video(path: path) {
                 attrs.append(.Video(duration: video.duration, size: PixelDimensions(video.size), flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil))
                 attrs.append(videoFileName())
                 if !mime.hasSuffix("mp4") {

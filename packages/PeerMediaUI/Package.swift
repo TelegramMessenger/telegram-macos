@@ -1,16 +1,6 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
-
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
-let package: Package
-if !portableOnly {
 
 let pagingModules: [Target.Dependency] = [.product(name: "SharedCore", package: "SharedCore")]
 
@@ -28,7 +18,7 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
-package = Package(
+let package = Package(
     name: "PeerMediaUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -70,22 +60,3 @@ package = Package(
             path: "Tests/PeerMediaUITests"),
     ]
 )
-} else {
-    let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-    if engine.isEmpty {
-        FileHandle.standardError.write(Data("TELEGRAM_ENGINE is not set: run tools/engine/stage.py <folder> and set it to the absolute path of that folder\n".utf8))
-        exit(1)
-    }
-    let engineModules = ["Postbox", "SwiftSignalKit", "TelegramCore"].map { Target.Dependency.product(name: $0, package: "TelegramEngine") }
-    package = Package(
-        name: "PeerMediaUI",
-        products: [.library(name: "PeerMediaPaging", targets: ["PeerMediaPaging"])],
-        dependencies: [.package(path: "../Loom"), .package(name: "TelegramEngine", path: engine)],
-        targets: [
-            .target(name: "PeerMediaPaging", dependencies: engineModules),
-            .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + engineModules),
-            .target(name: "SharedMediaRows", dependencies: engineModules + [.product(name: "LoomCore", package: "Loom")]),
-            .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows"] + engineModules + [.product(name: "LoomCore", package: "Loom")]),
-        ]
-    )
-}

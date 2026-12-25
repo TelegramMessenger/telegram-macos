@@ -6,6 +6,7 @@ import IsolatedProcess
 import ModelPreviewGLTF
 import ModelPreviewMessages
 import ModelPreviewPolicy
+import ModelPreviewReaders
 import PlatformServices
 import XCTest
 
@@ -13,7 +14,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     func testPolicyAndExtentAreCheckedOnBothSides() throws {
         for trust in ModelPreviewTrust.allCases {
             let maximum = Int(trust.limits.maxFileSize)
-            for format in ["glb", "gltf"] {
+            for format in ModelPreviewTrust.portableFormats where trust == .standard || ModelPreviewLimits.pluginExtensions.contains(format) {
                 let request = try XCTUnwrap(ModelPreviewRequest(trust: trust, format: format, count: maximum))
                 let read = try XCTUnwrap(ModelPreviewRequest.read(request.encoded))
                 XCTAssertEqual(read.trust, trust)
@@ -24,7 +25,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
                 XCTAssertNil(ModelPreviewRequest(trust: trust, format: format, count: maximum + 1))
             }
         }
-        for (policy, format, size) in [(0, "gltf", 1), (2, "ply", 1), (1, "obj", 1), (1, "glb", 0), (2, "glb", (4 << 20) + 1)] {
+        for (policy, format, size) in [(0, "gltf", 1), (2, "ply", 1), (2, "stl", 1), (1, "fbx", 1), (1, "glb", 0), (2, "glb", (4 << 20) + 1)] {
             var writer = IsolatedWriter()
             writer.put(UInt32(policy))
             writer.put(format)
@@ -80,6 +81,63 @@ final class ModelPreviewMessagesTests: XCTestCase {
         XCTAssertNil(try load(reference, as: "gltf", using: backend))
     }
 
+    private func samples() throws -> [(format: String, data: Data)] {
+        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let crate = try Data(contentsOf: tests.appendingPathComponent("ModelPreviewReadersTests/Fixtures/material.usdc"))
+        let archive = try Data(contentsOf: tests.appendingPathComponent("ModelPreviewCoreTests/Fixtures/hero.usdz"))
+        let mesh = "#usda 1.0\ndef Mesh \"M\" {\n point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n}\n"
+        let texts = [
+            ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n"),
+            ("stl", "solid s\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\nendfacet\nendsolid s\n"),
+            ("ply", "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\n"
+                + "property list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n1 1 0\n3 0 1 2\n"),
+            ("usda", mesh),
+        ]
+        func words(_ values: [UInt32]) -> Data { Data(values.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } }) }
+        let corners = [0, 0, 0, 1, 0, 0, 1, 1, 0].map { Float($0).bitPattern }
+        let stl = Data(count: 80) + words([1, 0, 0, Float(1).bitPattern] + corners) + Data(count: 2)
+        let ply = Data(("ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
+            + "element face 1\nproperty list uchar int vertex_indices\nend_header\n").utf8) + words(corners) + Data([3]) + words([0, 1, 2])
+        return texts.map { ($0.0, Data($0.1.utf8)) } + [("stl", stl), ("ply", ply), ("usdc", crate), ("usd", crate), ("usdz", archive)]
+    }
+
+    private func checkReaderFormats(_ backend: IsolatedBackend) throws {
+        for (format, data) in try samples() {
+            let resources = ModelReaderResources(texture: { image, _ in ModelPreviewGLTF.texture(image, limits: .standard) })
+            let direct = try ModelReader.payload(from: data, format: format, limits: .standard, resources: resources)
+            let payload = try XCTUnwrap(load(data, as: format, trust: .standard, using: backend), format)
+            XCTAssertEqual(payload, direct, format)
+            guard format == "usdz" else { continue }
+            let texture = try XCTUnwrap(payload.textures.first)
+            XCTAssertEqual([texture.width, texture.height], [64, 64])
+            XCTAssertEqual([UInt8](texture.pixels.prefix(4)), [245, 206, 172, 255])
+            XCTAssertEqual([UInt8](texture.pixels.suffix(4)), [54, 134, 245, 255])
+            XCTAssertTrue(payload.materials.contains { $0.texture == 0 })
+        }
+    }
+
+    func testTheHelperReadsTheOtherFormatsAsTheReadersDo() throws {
+        XCTAssertEqual(ModelPreviewTrust.portableFormats, ModelPreviewTrust.gltfFormats.union(ModelReader.formats))
+        let backend = HeadlessIsolatedHelpers()
+        backend.handleChannels(ModelPreviewRequest.helper.name, ModelPreviewGLTF.host)
+        try checkReaderFormats(backend)
+    }
+
+    func testDamagedCutAndOversizedModelsAreRefused() throws {
+        let backend = HeadlessIsolatedHelpers()
+        let name = ModelPreviewRequest.helper.name
+        backend.handleChannels(name, ModelPreviewGLTF.host)
+        XCTAssertNil(try load(Data(count: (4 << 20) + 1), as: "obj", using: backend))
+        XCTAssertEqual(backend.launchCount(of: name), 0)
+        for (format, data) in try samples() {
+            XCTAssertNil(try load(Data("not a model".utf8), as: format, trust: .standard, using: backend), format)
+            XCTAssertNil(try load(data.prefix(data.count / 3), as: format, trust: .standard, using: backend), format)
+        }
+        let dense = Data(("v 0 0 0\nv 1 0 0\nv 0 1 0\n" + String(repeating: "f 1 2 3\n", count: ModelPreviewLimits.plugin.maxTriangles + 1)).utf8)
+        XCTAssertNil(try load(dense, as: "obj", using: backend))
+        XCTAssertEqual(try load(dense, as: "obj", trust: .standard, using: backend)?.meshes.first?.triangleCount, ModelPreviewLimits.plugin.maxTriangles + 1)
+    }
+
     private func checkMultiplePages(_ backend: IsolatedBackend) throws {
         let data = triangle(23_000).glb()
         XCTAssertGreaterThan(data.count, ModelPreviewPages.size)
@@ -100,6 +158,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
         let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         let backend = ProcessIsolatedBackend(directory: directory)
         try checkMultiplePages(backend)
+        try checkReaderFormats(backend)
         XCTAssertNil(try load(triangle().glb().dropLast(), as: "glb", using: backend))
     }
     #endif

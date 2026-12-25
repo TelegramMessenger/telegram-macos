@@ -5,6 +5,9 @@ import IsolatedProcess
 import IsolatedServiceChecks
 import PlatformServices
 import XCTest
+#if os(Linux)
+@testable import DocumentRecognitionService
+#endif
 
 private final class RecordingBackend: IsolatedBackend {
     private let lock = NSLock()
@@ -144,18 +147,10 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual([contact.birthday?.year, contact.birthday?.month, contact.birthday?.day], [1985, 4, 12])
     }
 
-    func testQRRecognitionThroughTheHelper() throws {
+    private func drawQR(in pixels: inout Data, width: Int) {
         let rows = [0x1fca7f, 0x105941, 0x17425d, 0x17585d, 0x17555d, 0x105041, 0x1fd57f,
                     0x001c00, 0x090c55, 0x1922a5, 0x1bb3d4, 0x0a0433, 0x1bb265, 0x178d00,
                     0x19c87f, 0x02be41, 0x01cb5d, 0x0d425d, 0x13975d, 0x0b4041, 0x18d77f]
-        let width = 160, height = 144
-        var pixels = Data(repeating: 255, count: width * height * 4)
-        func image() throws -> PlatformImage {
-            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
-        }
-        let client = client(service(.documentRecognition))
-        let blank = try image()
-        XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
         for y in 20 ..< 104 {
             for x in 28 ..< 112 where rows[(y - 20) / 4] & (1 << ((x - 28) / 4)) != 0 {
                 let offset = (y * width + x) * 4
@@ -164,6 +159,18 @@ final class DocumentProcessTests: XCTestCase {
                 pixels[offset + 2] = 0
             }
         }
+    }
+
+    func testQRRecognitionThroughTheHelper() throws {
+        let width = 160, height = 144
+        var pixels = Data(repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
+        }
+        let client = client(service(.documentRecognition))
+        let blank = try image()
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
+        drawQR(in: &pixels, width: width)
         let picture = try image()
         let codes = try XCTUnwrap(answer { client.recognize(image: picture, mode: .qr, progress: { _ in }, completion: $0) })
         XCTAssertEqual(codes.map(\.text), ["tg://test"])
@@ -179,6 +186,56 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(code.boundingBox.size.height, 84.0 / 144, accuracy: 0.02)
         XCTAssertNil(poison)
     }
+
+    #if os(Linux)
+    func testTextAndQRThroughTheRecognitionHelper() throws {
+        let service = service(.documentRecognition), client = client(service)
+        let width = 186, height = 240
+        var pixels = Data(repeating: 255, count: width * height * 4)
+        func image() throws -> PlatformImage {
+            try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels)))
+        }
+        let blank = try image()
+        let surface = try XCTUnwrap(DocumentSurface(width: width, height: height, bytesPerRow: width * 4, pixels: pixels))
+        let probe = try outcome(service, DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface))
+        if case .failure(.rejected(.unsupportedInput)) = probe {
+            XCTAssertEqual(try outcome(service, DocumentRequest(.recognize(.textAndQR, reportsProgress: false), surface: surface)),
+                           .failure(.rejected(.unsupportedInput)))
+            XCTAssertEqual(answer { client.recognize(image: blank, mode: .qr, completion: $0) }?.count, 0)
+            throw XCTSkip("Tesseract 5 or language data unavailable")
+        }
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .text, completion: $0) }?.count, 0)
+        try XCTSkipUnless(LinuxRecognitionService.directories.contains { FileManager.default.fileExists(atPath: $0 + "/eng.traineddata") },
+                          "The text fixture needs English language data")
+        let rows = ["##### ##### .#### #####", "..#.. #.... #.... ..#..", "..#.. #.... #.... ..#..",
+                    "..#.. ####. .###. ..#..", "..#.. #.... ....# ..#..", "..#.. #.... ....# ..#..",
+                    "..#.. ##### ####. ..#.."].map { Array($0.utf8) }
+        for y in 0 ..< 42 {
+            for x in 0 ..< 138 where rows[y / 6][x / 6] == UInt8(ascii: "#") {
+                let offset = ((y + 156) * width + x + 24) * 4
+                pixels[offset] = 0
+                pixels[offset + 1] = 0
+                pixels[offset + 2] = 0
+            }
+        }
+        let text = try image()
+        let lines = try XCTUnwrap(answer { client.recognize(image: text, mode: .text, completion: $0) })
+        let line = try XCTUnwrap(lines.first { $0.kind == .text && $0.text == "TEST" })
+        XCTAssertEqual(line.topLeft.x, 24.0 / 186, accuracy: 0.03)
+        XCTAssertEqual(line.topLeft.y, 84.0 / 240, accuracy: 0.03)
+        XCTAssertEqual(line.bottomRight.x, 162.0 / 186, accuracy: 0.03)
+        XCTAssertEqual(line.bottomRight.y, 42.0 / 240, accuracy: 0.03)
+        XCTAssertEqual(line.boundingBox.origin, line.bottomLeft)
+        drawQR(in: &pixels, width: width)
+        let mixed = try image()
+        let values = try XCTUnwrap(answer { client.recognize(image: mixed, mode: .textAndQR, progress: { _ in }, completion: $0) })
+        XCTAssertTrue(values.contains { $0.kind == .text && $0.text == "TEST" })
+        XCTAssertEqual(values.filter { $0.kind == .qr }.map(\.text), ["tg://test"])
+        XCTAssertEqual(answer { client.recognize(image: blank, mode: .textAndQR, completion: $0) }?.count, 0)
+        XCTAssertEqual(backend.launches, 1)
+        XCTAssertNil(poison)
+    }
+    #endif
 
     func testPhonesAreFormattedThroughBothPrograms() throws {
         let examples = [
@@ -547,7 +604,8 @@ final class DocumentProcessTests: XCTestCase {
         for data in [tooWide, extraPixels, outside, badCRC, Data(indexed.dropLast())] {
             XCTAssertEqual(try outcome(helper, iconRequest(data)), .failure(.rejected(.malformedInput)))
         }
-        XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.unsupportedInput)))
+        XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.malformedInput)))
+        XCTAssertEqual(try outcome(helper, iconRequest(Data("%PDF-1.4".utf8))), .failure(.rejected(.unsupportedInput)))
         let reply = try outcome(helper, iconRequest(indexed)).get()
         let icon = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
         XCTAssertEqual(icon.data, Data([0, 0, 0, 0, 128, 0, 0, 128, 0, 0, 255, 255]))
@@ -555,19 +613,224 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(), first)
     }
 
+    private func photo(_ discs: [(x: Int, y: Int, radius: Int, color: [UInt8])], width: Int = 120, height: Int = 90, colorSpace: PlatformColorSpace = .sRGB) throws -> PlatformImage {
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(width * height * 4)
+        for y in 0 ..< height {
+            for x in 0 ..< width {
+                let disc = discs.first { ($0.x - x) * ($0.x - x) + ($0.y - y) * ($0.y - y) <= $0.radius * $0.radius }
+                pixels += disc?.color ?? [UInt8(60 + y * 30 / height), UInt8(110 + x * 20 / width), UInt8(70 + (x * 7 + y * 13) % 5), 255]
+            }
+        }
+        let layout = PlatformPixelLayout(width: width, height: height, bytesPerRow: width * 4, format: .rgba8, colorSpace: colorSpace)
+        return try XCTUnwrap(PlatformImage(data: Data(pixels), layout: layout))
+    }
+
+    func testAnObjectIsCutOutOfAPhoto() throws {
+        let service = service(.documentRecognition), client = client(service), red: [UInt8] = [220, 40, 30, 255], blue: [UInt8] = [30, 50, 230, 255]
+        let one = try photo([(60, 45, 19, red)])
+        let lifted = try XCTUnwrap(answer { client.liftSubject(image: one, point: nil, completion: $0) } as DocumentLiftedSubject?)
+        XCTAssertEqual(lifted.rect.minX, 0.34, accuracy: 0.02)
+        XCTAssertEqual(lifted.rect.minY, 0.283, accuracy: 0.02)
+        XCTAssertEqual(lifted.image.width, 39, accuracy: 3)
+        XCTAssertEqual(lifted.image.height, 39, accuracy: 3)
+        let pixels = try [UInt8](XCTUnwrap(lifted.image.pixels).premultipliedRGBA), middle = (lifted.image.height / 2 * lifted.image.width + lifted.image.width / 2) * 4
+        XCTAssertEqual(Array(pixels[middle ..< middle + 4]), red)
+        XCTAssertEqual(pixels[3], 0)
+        let two = try photo([(30, 45, 16, red), (90, 45, 16, blue)])
+        for (x, color) in [(0.25, red), (0.75, blue)] {
+            let part = try XCTUnwrap(answer { client.liftSubject(image: two, point: CGPoint(x: x, y: 0.5), completion: $0) } as DocumentLiftedSubject?)
+            XCTAssertEqual(part.rect.midX, CGFloat(x), accuracy: 0.03)
+            let pixels = try [UInt8](XCTUnwrap(part.image.pixels).premultipliedRGBA), middle = (part.image.height / 2 * part.image.width + part.image.width / 2) * 4
+            XCTAssertEqual(Array(pixels[middle ..< middle + 4]), color)
+        }
+        let wide = try photo([(60, 45, 19, [200, 60, 50, 255])], colorSpace: .displayP3)
+        let vivid = try XCTUnwrap(answer { client.liftSubject(image: wide, point: nil, completion: $0) } as DocumentLiftedSubject?).image
+        XCTAssertGreaterThan(try XCTUnwrap(vivid.pixels).premultipliedRGBA[(vivid.height / 2 * vivid.width + vivid.width / 2) * 4], 205)
+        let empty = try photo([])
+        XCTAssertNil(answer { client.liftSubject(image: empty, point: nil, completion: $0) } as DocumentLiftedSubject?)
+        XCTAssertNil(poison)
+        XCTAssertEqual(running(.documentRecognition).count, 1)
+    }
+
+    func testAPhotoWithoutItsColorSpaceIsRefused() throws {
+        let surface = try XCTUnwrap(DocumentSurface(width: 32, height: 32, bytesPerRow: 128, pixels: Data(count: 32 * 128)))
+        let service = service(.documentRecognition), request = DocumentRequest(.liftSubject(nil), data: Data([9]), surface: surface)
+        XCTAssertEqual(try outcome(service, request), .failure(.rejected(.internalError)))
+        XCTAssertEqual(try outcome(service, DocumentRequest(.liftSubject(nil), data: Data([0]), surface: surface)), .success(Data()))
+    }
+
+    private func svg(_ body: String, _ frame: String = "width=\"40\" height=\"20\"") -> Data {
+        Data("<?xml version=\"1.0\"?><!DOCTYPE svg><svg xmlns=\"http://www.w3.org/2000/svg\" \(frame)>\(body)</svg>".utf8)
+    }
+
+    private func colors(_ image: PlatformImage, _ points: [(x: Int, y: Int)]) throws -> [[UInt8]] {
+        let pixels = try XCTUnwrap(image.pixels).premultipliedRGBA
+        return points.map { point in pixels.dropFirst((point.y * image.width + point.x) * 4).prefix(4).map { $0 } }
+    }
+
+    func testAnSVGFileHasAColorPreviewFromBothPrograms() throws {
+        let file = scratch.appendingPathComponent("picture.svg"), outside = scratch.appendingPathComponent("outside.svg")
+        try svg("<rect width=\"40\" height=\"20\"/>").write(to: outside)
+        let data = svg("""
+        <style>.a { fill: #ff8000 }</style>
+        <linearGradient id="g"><stop offset=".5" stop-color="#fff"/><stop offset=".5" stop-color="#00f"/></linearGradient>
+        <rect class="a" width="10" height="20"/><circle cx="15" cy="10" r="5" fill="none" stroke="lime" stroke-width="2"/><rect x="20" width="10" height="20" fill="url(#g)"/>
+        <g opacity=".5"><rect x="30" width="10" height="20" fill="blue"/><rect x="30" width="10" height="10" fill="red"/></g><image href="\(outside.absoluteString)" width="40" height="20"/>
+        """)
+        try data.write(to: file)
+        let points: [(x: Int, y: Int)] = [(5, 10), (15, 10), (10, 10), (21, 5), (28, 5), (35, 5), (35, 15)]
+        let expected: [[UInt8]] = [[255, 128, 0, 255], [0, 0, 0, 0], [0, 255, 0, 255], [255, 255, 255, 255], [0, 0, 255, 255], [128, 0, 0, 128], [0, 0, 128, 128]]
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper), client = client(service)
+            for (side, factor) in [(60, 1.5), (40, 1), (900, 2)] {
+                let preview = try XCTUnwrap(answer { DocumentFilePreview.prepare(at: file, size: CGSize(width: side, height: side), client: client, raster: { _, _ in nil }, completion: $0) } as PlatformImage?)
+                XCTAssertEqual([preview.width, preview.height], [Int(40 * factor), Int(20 * factor)])
+                XCTAssertEqual(try colors(preview, points.map { (Int(Double($0.x) * factor), Int(Double($0.y) * factor)) }), expected, "\(helper.name) \(side)")
+            }
+            let page = try XCTUnwrap(answer { client.renderPDFNatural(data: data, includeText: false, completion: $0) } as DocumentPDFPage?)
+            XCTAssertEqual(page.imageSize, CGSize(width: 40, height: 20))
+            XCTAssertEqual([page.raster.width, page.raster.height, page.pageCount], [80, 40, 1])
+            XCTAssertEqual(try colors(page.raster, points.map { ($0.x * 2, $0.y * 2) }), expected)
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testDamagedAndLargeSVGFilesLeaveTheHelperRunning() throws {
+        let service = service(), client = client(service), size = CGSize(width: 64, height: 64), good = svg("<rect width=\"40\" height=\"20\"/>")
+        let first = try outcome(service, iconRequest(good, kind: .boundedImage, size: size)).get(), process = running()
+        let damaged = [Data(good.dropLast(3)), Data(good.map { $0 == 0x22 ? 0 : $0 }), Data("<svg/>".utf8), Data("<html/>".utf8), svg("<g></b>"), svg("", "width=\"9000\" height=\"9\""),
+                       Data("<!DOCTYPE svg [<!ENTITY a \"b\">]>".utf8) + Data("<svg width=\"4\" height=\"4\"/>".utf8), svg(String(repeating: "<g>", count: 100) + "<path d=\"M0 0h9v9\"/>" + String(repeating: "</g>", count: 100)), svg(String(repeating: "<g/>", count: 1 << 17))]
+        for data in damaged {
+            XCTAssertEqual(try outcome(service, iconRequest(data, kind: .boundedImage, size: size)), .failure(.rejected(.malformedInput)), String(decoding: data.prefix(160), as: UTF8.self))
+        }
+        for data in [Data("%PDF-1.4".utf8), Data([0x89, 0x50, 0x4e, 0x47]), Data(" text".utf8)] {
+            XCTAssertEqual(try outcome(service, iconRequest(data, kind: .boundedImage, size: size)), .failure(.rejected(.unsupportedInput)))
+        }
+        XCTAssertNil(poison)
+        XCTAssertNil(answer { client.renderPDFNatural(data: damaged[0], includeText: false, completion: $0) } as DocumentPDFPage?)
+        XCTAssertEqual(try outcome(service, iconRequest(good, kind: .boundedImage, size: size)).get(), first)
+        let large = try XCTUnwrap(answer { client.renderPDFNatural(data: svg("<rect width=\"8\" height=\"8\" fill=\"red\"/>", "width=\"8192\" height=\"8192\""), includeText: false, completion: $0) } as DocumentPDFPage?)
+        XCTAssertEqual(large.imageSize, CGSize(width: 8192, height: 8192))
+        XCTAssertGreaterThan(large.raster.width, 4000)
+        XCTAssertEqual(try colors(large.raster, [(1, 1), (9, 9)]), [[255, 0, 0, 255], [0, 0, 0, 0]])
+        XCTAssertEqual(running(), process)
+    }
+
+    private func pixel(_ image: DocumentImagePreview, _ x: Int, _ y: Int) -> [UInt8] {
+        let start = image.data.startIndex + (y * image.width + x) * 4
+        return Array(image.data[start ..< start + 4])
+    }
+
+    func testPreparedSVGRendersAndRejectsInvalidInputThroughTheHelper() throws {
+        func word(_ value: UInt32) -> Data {
+            Data([UInt8(value & 0xff), UInt8((value >> 8) & 0xff), UInt8((value >> 16) & 0xff), UInt8((value >> 24) & 0xff)])
+        }
+        func floatBytes(_ value: Float) -> Data { word(value.bitPattern) }
+        var prepared = word(10) + word(10)
+        prepared.append(contentsOf: [1, 255, 3])
+        prepared.append(4); prepared += floatBytes(0) + floatBytes(0)
+        prepared.append(5); prepared += floatBytes(5) + floatBytes(0)
+        prepared.append(5); prepared += floatBytes(5) + floatBytes(10)
+        prepared.append(5); prepared += floatBytes(0) + floatBytes(10)
+        prepared.append(contentsOf: [7, 8])
+
+        XCTAssertNil(DocumentWire.encode(DocumentFaviconInput(data: Data(), size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true)))
+        for helper in [IsolatedHelper.document, .documentFast] {
+            let service = service(helper)
+            for (size, scale, expectedSide) in [
+                (CGSize(width: 20, height: 20), CGFloat(1), 20),
+                (CGSize(width: 10, height: 10), CGFloat(2), 20),
+                (.zero, CGFloat(1), 10),
+                (.zero, CGFloat(2), 20),
+            ] {
+                let input = DocumentFaviconInput(data: prepared, size: size, scale: scale, allowSVG: true)
+                let reply = try outcome(service, DocumentRequest(.native(.preparedSVG), data: try XCTUnwrap(DocumentWire.encode(input)))).get()
+                let preview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
+                XCTAssertEqual([preview.width, preview.height], [expectedSide, expectedSide])
+                XCTAssertEqual(preview.size, CGSize(width: expectedSide, height: expectedSide))
+                XCTAssertTrue(preview.isValid)
+                XCTAssertEqual(pixel(preview, expectedSide / 4, expectedSide / 2), [255, 255, 255, 255])
+                XCTAssertEqual(pixel(preview, expectedSide * 3 / 4, expectedSide / 2), [0, 0, 0, 0])
+            }
+            let oversized = word(4097) + word(10) + Data([3, 7])
+            let shortCurve = word(10) + word(10) + Data([6, 0, 0])
+            let nanMove = word(10) + word(10) + Data([4, 0, 0, 128, 127, 0, 0, 0, 0])
+            let invalid: [Data] = [Data([0]), Data("%PDF-1.4".utf8), oversized, shortCurve, nanMove]
+            for bytes in invalid {
+                let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true)
+                let encoded = try XCTUnwrap(DocumentWire.encode(input))
+                XCTAssertEqual(try outcome(service, DocumentRequest(.native(.preparedSVG), data: encoded)), .failure(.rejected(.malformedInput)))
+            }
+            let huge = DocumentFaviconInput(data: prepared, size: CGSize(width: 4200, height: 4200), scale: 1, allowSVG: true)
+            XCTAssertEqual(try outcome(service, DocumentRequest(.native(.preparedSVG), data: try XCTUnwrap(DocumentWire.encode(huge)))), .failure(.rejected(.resourceLimit)))
+            let recover = DocumentFaviconInput(data: prepared, size: CGSize(width: 10, height: 10), scale: 1, allowSVG: true)
+            XCTAssertNotNil(try? outcome(service, DocumentRequest(.native(.preparedSVG), data: try XCTUnwrap(DocumentWire.encode(recover)))).get())
+            XCTAssertEqual(running(helper).count, 1)
+        }
+    }
+
+    func testSVGFaviconsAndSizedVectorsRenderThroughTheHelper() throws {
+        let split = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"red\"/><rect x=\"40\" width=\"40\" height=\"20\" fill=\"blue\"/></svg>".utf8)
+        let fast = service(.documentFast)
+        let importer = DocumentImageImport<DocumentImagePreview>(faviconSize: CGSize(width: 32, height: 32), scale: 2, allowSVG: true, client: client(fast)) { $0 }
+        defer { importer.cancel() }
+        let favicon = try XCTUnwrap(answer { done in
+            importer.load(split, completion: done)
+            return DocumentCancellation()
+        } as DocumentImagePreview?)
+        XCTAssertEqual(favicon.size, CGSize(width: 80, height: 20))
+        XCTAssertEqual([favicon.width, favicon.height], [80, 20])
+        XCTAssertEqual(pixel(favicon, 10, 10), [255, 0, 0, 255])
+        XCTAssertEqual(pixel(favicon, 60, 10), [0, 0, 255, 255])
+
+        for (scale, expectedWidth, expectedHeight) in [(CGFloat(1), 40, 10), (CGFloat(2), 80, 20)] {
+            let sizedInput = DocumentFaviconInput(data: split, size: CGSize(width: 40, height: 40), scale: scale, allowSVG: false)
+            let sizedReply = try outcome(fast, DocumentRequest(.native(.sizedImage), data: try XCTUnwrap(DocumentWire.encode(sizedInput)))).get()
+            let sized = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: sizedReply))
+            XCTAssertEqual(sized.size, CGSize(width: 40, height: 40))
+            XCTAssertEqual([sized.width, sized.height], [expectedWidth, expectedHeight])
+            XCTAssertEqual(pixel(sized, expectedWidth / 4, expectedHeight / 2), [255, 0, 0, 255])
+            XCTAssertEqual(pixel(sized, expectedWidth * 3 / 4, expectedHeight / 2), [0, 0, 255, 255])
+        }
+
+        let hugeSVG = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8192\" height=\"8192\"><rect width=\"8192\" height=\"8192\" fill=\"red\"/></svg>".utf8)
+        let hugeReply = try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(DocumentFaviconInput(data: hugeSVG, size: CGSize(width: 32, height: 32), scale: 1, allowSVG: true))))).get()
+        let hugePreview = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: hugeReply))
+        XCTAssertEqual(hugePreview.size, CGSize(width: 8192, height: 8192))
+        XCTAssertTrue(hugePreview.isValid)
+        XCTAssertLessThan(hugePreview.width, 4096)
+        XCTAssertEqual(pixel(hugePreview, hugePreview.width / 2, hugePreview.height / 2), [255, 0, 0, 255])
+
+        for bad in [
+            Data("<svg width=\"10\"><g></b></svg>".utf8),
+            Data("<!DOCTYPE svg [<!ENTITY a \"b\">]><svg width=\"4\" height=\"4\"/>".utf8),
+        ] {
+            let badInput = DocumentFaviconInput(data: bad, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true)
+            XCTAssertEqual(try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(badInput)))), .failure(.rejected(.malformedInput)))
+        }
+        let recovered = try outcome(fast, DocumentRequest(.native(.favicon), data: try XCTUnwrap(DocumentWire.encode(DocumentFaviconInput(data: split, size: CGSize(width: 20, height: 20), scale: 1, allowSVG: true))))).get()
+        XCTAssertNotNil(DocumentWire.decode(DocumentImagePreview.self, data: recovered))
+        XCTAssertEqual(running(.documentFast).count, 1)
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
-        let bytes = Data("%PDF-1.4".utf8), point = CGPoint(x: 0.5, y: 0.5)
+        let bytes = Data("%PDF-1.4".utf8)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
-        var requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes)]
-        requests.append(DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes))
-        requests += [DocumentNativeKind.preparedSVG, .boundedImage].map { DocumentRequest(.native($0), data: bytes) }
-        #if os(Windows)
-        requests.append(DocumentRequest(.native(.wallpaper), data: bytes))
-        #endif
-        requests += [DocumentRequest(.recognize(.text, reportsProgress: false), surface: surface), DocumentRequest(.liftSubject(point), data: bytes, surface: surface)]
+        let requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes),
+                        DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
-            for request in requests {
+            var unsupported = requests
+            #if os(Linux)
+            let hasReader = helper.name == IsolatedHelper.documentRecognition.name
+            #else
+            let hasReader = false
+            #endif
+            if !hasReader {
+                unsupported += [DocumentRecognitionMode.text, .textAndQR].map { DocumentRequest(.recognize($0, reportsProgress: false), surface: surface) }
+            }
+            for request in unsupported {
                 XCTAssertEqual(try outcome(service, request), .failure(.rejected(.unsupportedInput)), "\(helper.name) \(request.kind)")
             }
             XCTAssertEqual(running(helper).count, 1)
@@ -579,17 +842,12 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNotNil(html(client, "<p>next</p>"))
     }
 
-    #if os(Linux)
+    #if os(Linux) || os(Windows)
     private static let wallpaper = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red" opacity="0.5"/></svg>"#.utf8)
     private static let wallpaperSize = CGSize(width: 40, height: 80)
 
     private func wallpaper(_ client: DocumentClient, _ bytes: Data, size: CGSize = DocumentProcessTests.wallpaperSize, pattern: DocumentImagePreview? = nil, render: Bool = true, scale: CGFloat = 1) -> DocumentWallpaperResult? {
         answer { client.wallpaperSVG(data: bytes, size: size, pattern: pattern, render: render, scale: scale, completion: $0) }
-    }
-
-    private func pixel(_ image: DocumentImagePreview, _ x: Int, _ y: Int) -> [UInt8] {
-        let start = image.data.startIndex + (y * image.width + x) * 4
-        return Array(image.data[start ..< start + 4])
     }
 
     func testWallpaperSVGAndGzipRenderThroughBothPrograms() throws {

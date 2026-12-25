@@ -25,7 +25,7 @@ public final class ImageDecodeServiceAdmission {
     }
 
     private struct Waiter {
-        let owner: UUID
+        let owner: AnyHashable
         var bytes: Int
         var seen: TimeInterval
     }
@@ -34,7 +34,7 @@ public final class ImageDecodeServiceAdmission {
     private let maximumCount: Int
     private let maximumBytes: Int
     private let clock: () -> TimeInterval
-    private var usage: [UUID: Usage] = [:]
+    private var usage: [AnyHashable: Usage] = [:]
     private var waiters: [Waiter] = []
     private var total = Usage()
 
@@ -44,13 +44,13 @@ public final class ImageDecodeServiceAdmission {
         self.clock = clock
     }
 
-    public func removeWaiter(_ owner: UUID) {
+    public func removeWaiter(_ owner: AnyHashable) {
         lock.lock()
         waiters.removeAll { $0.owner == owner }
         lock.unlock()
     }
 
-    public func reserve(owner: UUID, bytes: Int) -> Ticket? {
+    public func reserve(owner: AnyHashable, bytes: Int) -> Ticket? {
         guard bytes > 0, bytes <= maximumBytes else { return nil }
         lock.lock()
         defer { lock.unlock() }
@@ -77,7 +77,7 @@ public final class ImageDecodeServiceAdmission {
         return Ticket { [weak self] in self?.release(owner: owner, bytes: bytes) }
     }
 
-    private func release(owner: UUID, bytes: Int) {
+    private func release(owner: AnyHashable, bytes: Int) {
         lock.lock()
         if var current = usage[owner] {
             current.count -= 1

@@ -1,5 +1,6 @@
 import FeatureNavigation
 import SwiftSignalKit
+import TelegramScreenBackend
 import TelegramUtils
 import Foundation
 import LoomUI; import PlatformServices; import TelegramTheme
@@ -49,7 +50,8 @@ struct PrivacyExceptions {
                 var result = hidden
                 for entry in current { result[entry.peer.id] = entry }
                 updated(result)
-            } else if value.asString == "add", let selected = AppActions.perform(.settingsSelectPrivacyPeers, context, (context.window, title, premiumUsers != nil, enableForBots != nil, Set(current.map { $0.peer.id }))) {
+            } else if value.asString == "add" {
+                let selected = LoomPeerPicker.present(window: context.window, context: context, title: title, source: .chats(settings: [.groups, .contacts, .remote, .bots], premiumBlock: premiumUsers != nil, miniappsBlock: enableForBots != nil), limit: 0, selectedPeerIds: Set(current.map { $0.peer.id }))
                 let peers = selected |> deliverOnMainQueue |> mapToSignal { context.engine.mergePrivacyExceptionPeers(current, picked: $0) } |> deliverOnMainQueue
                 picker.set(peers.start(next: { [weak screen] peers in
                     current = peers

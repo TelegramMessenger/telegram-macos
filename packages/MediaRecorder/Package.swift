@@ -3,6 +3,13 @@
 import Foundation
 import PackageDescription
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+let opus: [Target.Dependency] = portableOnly ? [] : [.product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))]
+let opusPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding")]
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -23,37 +30,33 @@ let package = Package(
         .library(name: "AppTooltips", targets: ["AppTooltips"]),
         .library(name: "MediaRecorder", targets: ["MediaRecorder"]),
     ],
-    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "OpusBinding", path: "../../submodules/telegram-ios/submodules/OpusBinding")] + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [.package(name: "Loom", path: "../Loom")] + opusPackages + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "MediaRecorder",
-            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom"), .product(name: "OpusBinding", package: "OpusBinding", condition: .when(platforms: [.macOS]))] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
+            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom")] + opus + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-        .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "VoiceFixtures", dependencies: ["VoiceRecording"], path: "Tests/VoiceFixtures"),
+        .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceFixtures", "VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(
             name: "MediaRecorderTests",
             dependencies: [
-                "MediaRecorder", "VoiceRecording",
-                .product(name: "OpusBinding", package: "OpusBinding"),
+                "MediaRecorder", "VoiceFixtures", "VoiceRecording",
+                .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
-            ]),
+            ] + opus,
+            exclude: portableOnly ? ["RecorderTrimAndDataItemTests.swift"] : []),
     ]
 )
 
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
-if portableOnly {
+if portableOnly && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
 package.products = []
 package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
-package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
+package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceFixtures", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
 }
 
 #if os(Windows)

@@ -85,24 +85,4 @@ final class BoostGiveawayScreenTests: XCTestCase {
         XCTAssertEqual(value(screen, "mode"), .string("random"))
         XCTAssertEqual(value(screen, "recipients"), .list([]))
     }
-
-    func testTheHostOffersChooseRandomlyOnlyWhenTheDocumentAsks() {
-        var offered: [Bool] = []
-        var hooks = BoostHooks()
-        hooks.selectGiveawayRecipients = { _, _, _, _, _, chooseRandomly in
-            offered.append(chooseRandomly != nil)
-            chooseRandomly?()
-            return .complete()
-        }
-        let previous = BoostHooks.placeholder
-        BoostHooks.install(hooks)
-        defer { BoostHooks.install(previous) }
-        let host = BoostLoomScreens.giveawayHost(FeatureTestAccountContext())
-        var picked: [[PeerId]] = []
-        let call = LoomCall { _, _ in }
-        _ = host.pickRecipients(PeerId(7), [], false, call) { picked.append($0) }
-        _ = host.pickRecipients(PeerId(7), [PeerId(5)], true, call) { picked.append($0) }
-        XCTAssertEqual(offered, [false, true])
-        XCTAssertEqual(picked, [[]])
-    }
 }

@@ -290,7 +290,7 @@ extension ChatController {
         guard header.hasBackButton != back || header.isCloseButton != close else { return }
         header.hasBackButton = back
         header.isCloseButton = close
-        if stacked { header.updateHeaderLayout?(.immediate) }
+        if stacked { header.updateHeaderLayout?(false) }
     }
 
     func openPeerInfoFromHeader() {

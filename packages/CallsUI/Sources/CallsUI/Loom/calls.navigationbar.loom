@@ -9,7 +9,7 @@ import text
 
 state callStatus = [:]
 state callVisible = false
-state clockText = ""
+state clockAt = 0
 state clockNow = 0 from time.now(500, callVisible && (callStatus.kind == "duration" || callStatus.kind == "scheduled"))
 
 func wholeSeconds(value) = value < 0 ? ceil(value) : floor(value)
@@ -62,7 +62,7 @@ func privateStatus(call) =
 
 func callTitle(call) =
     !call.group ? (call.chatTitle ?? "") :
-    (call.callTitle ?? "") != "" ? call.callTitle : (call.chatTitle ?? l10n("Call.GroupCall"))
+    (call.callTitle ?? "") != "" ? call.callTitle : call.chatTitle
 
 func callBar(call, flat) {
     let scheduled = call.group && call.schedule != nil
@@ -81,7 +81,7 @@ func callBar(call, flat) {
 
 on call(call, flat, now) {
     callStatus = call.group ? groupStatus(call) : privateStatus(call)
-    clockText = callStatusAt(callStatus, now)
+    clockAt = now
     bar = callBar(call, flat)
     levelHeard = !call.group || call.connected
 }
@@ -94,9 +94,7 @@ on change(slot) {
 }
 
 on callTick(now) {
-    if callVisible {
-        clockText = callStatusAt(callStatus, now)
-    }
+    if callVisible { clockAt = now }
 }
 
 state viewWidth = 0
@@ -134,13 +132,13 @@ func endWidth() = 31
 func endHeight() = 17
 func titleWidth(title) = text.measure(title, ["size": 13, "weight": "medium"], nil, 1)[0]
 
-component CallBar(bar, width, statusText) {
+component CallBar(bar, title, width, statusText) {
     let inset = barInset()
     let height = barHeight()
     let statusSize = text.measure(statusText, 13)
     let statusWidth = statusSize[0]
     let statusHeight = statusSize[1]
-    let barTitleWidth = titleWidth(bar.title)
+    let barTitleWidth = titleWidth(title)
     let endX = width - 8 - endWidth()
     let statusX = 16 + micWidth()
     let titleLimit = max(0, width + 24 - statusWidth - 90 - endWidth())
@@ -160,7 +158,7 @@ component CallBar(bar, width, statusText) {
             .margin(leading: statusX).id("status")
         ZStack(alignment: .topLeading) {
             HStack {
-                Label(text: bar.title, role: .textMedium, tone: .onColor).lineLimit(1).textAlign(.center).clip()
+                Label(text: title, role: .textMedium, tone: .onColor).lineLimit(1).textAlign(.center).clip()
             }.frame(width: barTitleWidth, height: height).pixelCenter("round")
         }.frame(width: effectiveTitleWidth, height: height).clip().opacity(bar.enabled ? 1 : 0.8)
             .margin(leading: titleX).id("title")
@@ -184,6 +182,9 @@ func wavePalette(bar) =
     !bar.canUnmute ? ["#766ee9", "#f05459"] :
     bar.isSpeaking ? ["#33c659", "#0078ff"] : ["#0078ff", "#59c7f8"]
 
+func barTitle() = bar.title ?? l10n("Call.GroupCall")
+func clockText() = callStatusAt(callStatus, clockAt)
+
 ZStack(alignment: .topLeading) {
     if width > 0 {
         CallBarWaves(flat: bar.flatWaves, colors: wavePalette(bar), level: waveBaseHeight, tone: waveTone(bar), audio: levelHeard ? audioLevel : 0).frame(width: width, height: waveBaseHeight + 48)
@@ -191,7 +192,7 @@ ZStack(alignment: .topLeading) {
             .id("wave-background").accessibility(role: "none")
     }
     Surface(role: "plain") {}.frame(width: width + 2 * barInset(), height: hostHeight)
-        .accessibility(bar.title, role: "button", value: clockText)
+        .accessibility(barTitle(), role: "button", value: clockText())
         .onTap { emit("open") }.id("call")
-    CallBar(bar: bar, width: width, statusText: clockText)
+    CallBar(bar: bar, title: barTitle(), width: width, statusText: clockText())
 }.fillWidth().fillHeight()

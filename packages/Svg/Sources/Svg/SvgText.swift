@@ -120,6 +120,24 @@ extension ArraySlice where Element == UInt8 {
     }
 }
 
+extension ArraySlice where Element == UInt8 {
+    func pixels(fontSize: Float, from origin: Float = 0, of length: Float = 0) -> Float {
+        var index = startIndex
+        let value = Float(nextNumber(&index).number), inch: Float = 96
+        switch (byte(index), byte(index + 1)) {
+        case (UInt8(ascii: "p"), UInt8(ascii: "t")): return value / 72 * inch
+        case (UInt8(ascii: "p"), UInt8(ascii: "c")): return value / 6 * inch
+        case (UInt8(ascii: "m"), UInt8(ascii: "m")): return value / 25.4 * inch
+        case (UInt8(ascii: "c"), UInt8(ascii: "m")): return value / 2.54 * inch
+        case (UInt8(ascii: "i"), UInt8(ascii: "n")): return value * inch
+        case (UInt8(ascii: "%"), _): return origin + value / 100 * length
+        case (UInt8(ascii: "e"), UInt8(ascii: "m")): return value * fontSize
+        case (UInt8(ascii: "e"), UInt8(ascii: "x")): return value * fontSize * 0.52
+        default: return value
+        }
+    }
+}
+
 struct SvgMatrix: Equatable {
     static let identity = SvgMatrix(a: 1, b: 0, c: 0, d: 1, x: 0, y: 0)
 

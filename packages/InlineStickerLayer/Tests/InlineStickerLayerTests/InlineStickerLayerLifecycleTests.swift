@@ -1,28 +1,25 @@
 import XCTest
+#if canImport(Cocoa)
 import Cocoa
+#endif
+import Foundation
+import Dispatch
+import LoomCore
+import LoomUI
 import LottiePlayer
 @testable import InlineStickerLayer
 
 final class InlineStickerLayerLifecycleTests: XCTestCase {
-    private func makeImage(red: CGFloat) -> CGImage {
-        let context = CGContext(
-            data: nil,
-            width: 4,
-            height: 4,
-            bitsPerComponent: 8,
-            bytesPerRow: 16,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        )!
-        context.setFillColor(CGColor(red: red, green: 0.2, blue: 0.3, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
-        return context.makeImage()!
+    private func makeImage(red: CGFloat) -> LoomPixelImage {
+        let pixel: [UInt8] = [76, 51, UInt8(red * 255), 255]
+        let pixels = Array(repeating: pixel, count: 16).flatMap { $0 }
+        return LoomBitmap.image(pixels, width: 4, height: 4, bytesPerRow: 16, space: LoomRasterSpace.sRGB)!
     }
 
     private func makeAnimation(id: Int64, playPolicy: LottiePlayPolicy = .loop) -> LottieAnimation {
         return LottieAnimation(
             compressed: Data(),
-            key: LottieAnimationEntryKey(key: .bundle("test-\(id)"), size: NSMakeSize(24, 24)),
+            key: LottieAnimationEntryKey(key: .bundle("test-\(id)"), size: CGSize(width: 24, height: 24)),
             type: .lottie,
             cachePurpose: .none,
             playPolicy: playPolicy,
@@ -38,7 +35,7 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         let baseline = InlineStickerItemLayer.testCachedContextCount
         let animation = makeAnimation(id: 1001)
         do {
-            let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: NSMakeSize(24, 24))
+            let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
             layer.noDelayBeforeplay = true
             layer.isPlayable = true
             layer.testSetAnimation(animation, force: true)
@@ -62,7 +59,7 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
     func testWindowDetachPreservesAnimationForSubsequentResume() {
         let baseline = InlineStickerItemLayer.testCachedContextCount
         let animation = makeAnimation(id: 1002)
-        let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: NSMakeSize(24, 24))
+        let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
         layer.noDelayBeforeplay = true
         layer.isPlayable = true
         layer.testSetAnimation(animation, force: true)
@@ -87,15 +84,15 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
     func testOnceEndKeepsFinalFrameInsteadOfSnappingToPreview() {
         let preview = makeImage(red: 1.0)
         let finalFrame = makeImage(red: 0.1)
-        let layer = InlineStickerItemLayer(testPlayPolicy: .onceEnd, size: NSMakeSize(24, 24))
+        let layer = InlineStickerItemLayer(testPlayPolicy: .onceEnd, size: CGSize(width: 24, height: 24))
         layer.testPreview = preview
         layer.contents = finalFrame
 
         layer.testUpdateState(.finished)
-        XCTAssertTrue((layer.contents as AnyObject?) === finalFrame)
+        XCTAssertTrue((layer.contents as! LoomPixelImage?) === finalFrame)
 
         layer.testUpdateState(.stoped)
-        XCTAssertTrue((layer.contents as AnyObject?) === preview)
+        XCTAssertTrue((layer.contents as! LoomPixelImage?) === preview)
     }
 
     func testLayerTakesTheStickerSizeNeverClipsAndReportsEachImage() {
@@ -103,7 +100,7 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         XCTAssertEqual(layer.frame, CGRect(x: 0, y: 0, width: 24, height: 18))
         layer.masksToBounds = true
         XCTAssertFalse(layer.masksToBounds)
-        var reported: [CGImage] = []
+        var reported: [LoomPixelImage] = []
         layer.contentDidUpdate = { reported.append($0) }
         let images = [makeImage(red: 1), makeImage(red: 0.5)]
         layer.contents = images[0]
@@ -119,7 +116,7 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         weak var weakLayer: InlineStickerItemLayer?
         let released = expectation(description: "released off main")
         do {
-            let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: NSMakeSize(24, 24))
+            let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
             weakLayer = layer
             layer.noDelayBeforeplay = true
             layer.isPlayable = true

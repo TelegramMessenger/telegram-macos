@@ -51,8 +51,8 @@ extension ChatHistoryMediaModeTests {
         func compose(width: CGFloat) throws {
             let facts: Value = ["w": loomD(width + 24), "h": 52, "kind": "recording", "draft": 0, "minimum": 40, "maximum": 160, "measured": 40, "accessoryH": 0]
             guard case let .record(bar)? = host.drive("compose", [facts, ["duration": 0]])["recording"] else { return XCTFail("the composer placed no recording bar") }
-            host.place(transition: .immediate)
-            panel.place(bar, transition: .immediate)
+            host.place(motion: .null)
+            panel.place(bar, motion: .null)
         }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 

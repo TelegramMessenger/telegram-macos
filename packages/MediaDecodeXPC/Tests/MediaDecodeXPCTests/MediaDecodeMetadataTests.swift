@@ -7,9 +7,9 @@ final class MediaDecodeMetadataTests: XCTestCase {
 
     func testMetadataReply() throws {
         let tagged = try XCTUnwrap(MediaDecodeMetadata(values: words, title: "Song", performer: "Artist"))
-        XCTAssertEqual(tagged, MediaDecodeMetadata(duration: 2, audioDuration: 1, hasVideo: true, title: "Song", performer: "Artist"))
+        XCTAssertEqual(tagged, MediaDecodeMetadata(duration: 2, audioDuration: 1, hasVideo: true, title: "Song", performer: "Artist", hasAudio: true, size: (640, 360)))
         let audio = try XCTUnwrap(MediaDecodeMetadata(values: Array(words.prefix(7)) + [0, 1], title: "", performer: ""))
-        XCTAssertEqual(audio, MediaDecodeMetadata(duration: 2, audioDuration: 1))
+        XCTAssertEqual(audio, MediaDecodeMetadata(duration: 2, audioDuration: 1, hasAudio: true, size: (640, 360)))
         XCTAssertNil(MediaDecodeMetadata(values: Array(words.dropLast())))
         XCTAssertNil(MediaDecodeMetadata(values: words + [0]))
         for index in 0 ..< 7 {

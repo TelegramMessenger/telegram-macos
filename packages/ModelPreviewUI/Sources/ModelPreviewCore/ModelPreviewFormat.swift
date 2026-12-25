@@ -5,7 +5,7 @@ import PlatformServices
 public enum ModelPreviewFormat {
     public static let usdExtensions: Set<String> = ["usdz", "usd", "usda", "usdc"]
     public static let meshExtensions: Set<String> = ["obj", "stl", "ply"]
-    public static let gltfExtensions = ModelPreviewTrust.portableFormats
+    public static let gltfExtensions = ModelPreviewTrust.gltfFormats
 
     public static var supportedExtensions: Set<String> {
         return usdExtensions.union(meshExtensions)

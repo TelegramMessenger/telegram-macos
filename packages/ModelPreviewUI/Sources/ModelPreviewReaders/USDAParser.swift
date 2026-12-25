@@ -9,7 +9,6 @@ struct USDAParser {
     }
 
     private static let listOperations: Set<String> = ["add", "prepend", "append", "delete", "reorder"]
-    private static let punctuation: Set<UInt8> = Set("()[]{}=,:;".utf8)
 
     private let bytes: [UInt8]
     private var offset = 0
@@ -78,7 +77,7 @@ struct USDAParser {
         try skipSpace()
         guard offset < bytes.count else { return .end }
         let byte = bytes[offset]
-        if USDAParser.punctuation.contains(byte) {
+        if USDAParser.isPunctuation(byte) {
             offset += 1
             return .punctuation(byte)
         }
@@ -94,7 +93,7 @@ struct USDAParser {
         let start = offset
         while offset < bytes.count {
             let next = bytes[offset]
-            if ByteCursor.isSpace(next) || USDAParser.punctuation.contains(next) && !(next == UInt8(ascii: ":") && isNamespace(start))
+            if ByteCursor.isSpace(next) || USDAParser.isPunctuation(next) && !(next == UInt8(ascii: ":") && isNamespace(start))
                 || next == UInt8(ascii: "\"") || next == UInt8(ascii: "@") || next == UInt8(ascii: "<") || next == UInt8(ascii: "#") {
                 break
             }
@@ -102,6 +101,15 @@ struct USDAParser {
         }
         guard offset > start else { throw ModelReaderError.malformed }
         return .word(start ..< offset)
+    }
+
+    @inline(__always)
+    private static func isPunctuation(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "["), UInt8(ascii: "]"), UInt8(ascii: "{"), UInt8(ascii: "}"),
+             UInt8(ascii: "="), UInt8(ascii: ","), UInt8(ascii: ":"), UInt8(ascii: ";"): return true
+        default: return false
+        }
     }
 
     private func isNamespace(_ start: Int) -> Bool {
@@ -395,6 +403,7 @@ struct USDAParser {
             _ = try skipLayerOffset(depth: depth)
             return .references([USDReference(primPath: text(range))])
         case let .word(range):
+            if let number = decimal(range) { return .number(number) }
             let word = text(range)
             switch word {
             case "None": return .none
@@ -437,6 +446,39 @@ struct USDAParser {
         }
     }
 
+    @inline(__always)
+    private func decimal(_ word: Range<Int>) -> Double? {
+        var index = word.lowerBound
+        return ByteCursor.decimal(bytes, &index, limit: word.upperBound)
+    }
+
+    private mutating func number() throws -> Double? {
+        guard case let .word(range) = try peek(), let number = decimal(range) else { return nil }
+        try budget.take(1)
+        peeked = nil
+        return number
+    }
+
+    private mutating func tuple(into numbers: inout [Double]) throws -> Int? {
+        guard try peek() == .punctuation(UInt8(ascii: "(")) else { return nil }
+        let start = (offset: offset, budget: budget, count: numbers.count)
+        try budget.take(1)
+        peeked = nil
+        while !(try skip(")")) {
+            guard let number = try number() else {
+                numbers.removeLast(numbers.count - start.count)
+                (offset, budget, peeked) = (start.offset, start.budget, .punctuation(UInt8(ascii: "(")))
+                return nil
+            }
+            numbers.append(number)
+            if !(try skip(",")) {
+                try expect(")")
+                break
+            }
+        }
+        return numbers.count - start.count
+    }
+
     private mutating func sequence(closing: Unicode.Scalar, depth: Int, tuple: Bool) throws -> USDValue {
         var numbers: [Double] = []
         var strings: [String] = []
@@ -444,9 +486,23 @@ struct USDAParser {
         var width = 0
         var count = 0
         while !(try skip(closing)) {
-            let element = try value(depth: depth + 1)
             count += 1
-            switch element {
+            if depth + 2 < USDLayer.maxDepth {
+                if let number = try number() {
+                    numbers.append(number)
+                    width = 1
+                    if try skip(",") { continue }
+                    try expect(closing)
+                    break
+                }
+                if let size = try self.tuple(into: &numbers) {
+                    width = size
+                    if try skip(",") { continue }
+                    try expect(closing)
+                    break
+                }
+            }
+            switch try value(depth: depth + 1) {
             case let .number(number):
                 numbers.append(number)
                 width = 1

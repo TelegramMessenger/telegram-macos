@@ -23,7 +23,6 @@ public extension AppAction where Input == (MessageId, () -> Void), Output == Voi
 }
 
 public extension AppAction where Input == MessageId, Output == Void {
-    static var newsStarReactionsSheet: Self { .init("news.starReactionsSheet") }
     static var newsOpenComments: Self { .init("news.openComments") }
 }
 

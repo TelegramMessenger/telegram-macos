@@ -125,8 +125,6 @@ final class ChatInputActionsModel {
         refresh()
     }
 
-    func updateLocalizationAndTheme() { refresh() }
-
     func applyPresentation(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {
         if ChatInputActionsShared.needsUpdate(value, oldValue, animated: animated, document: document) {
             let peer = value.peer

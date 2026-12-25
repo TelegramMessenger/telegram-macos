@@ -269,8 +269,8 @@ private final class HandlerPlugin: PointerPlugin {
         LoomHostedMetalLayer(sprites: program as? LoomHostedSpritePipeline, framebufferOnly: framebufferOnly, hasBackdrop: hasBackdrop, onResize: onResize)
     }
 
-    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer: layer, resize: resize) }
-    func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content: content.layer) }
+    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
+    func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool {
         guard let layer = layer.appKitLayer, let host = host as? MacSnapshotHost else { return false }
         withoutLayerActions {

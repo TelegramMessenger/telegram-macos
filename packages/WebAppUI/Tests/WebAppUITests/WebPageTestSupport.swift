@@ -122,7 +122,7 @@ class WebPageTestCase: XCTestCase {
             connect = state
             return (key: "page", close: {}, biometry: { _ in .single(nil) }, setBiometry: { _, _ in }, attached: { _ in .single(false) }, button: { _, _ in .never() },
                     read: { _, key in .single("stored " + key) }, write: { _, _, _ in .complete() }, clear: { _ in .complete() }, canSend: { _ in .single(false) }, allow: { _ in .complete() },
-                    blocked: { _ in .single(false) }, share: { _, _ in .single(true) }, invoke: { _, method, _ in .single("{\"method\":\"\(method)\"}") }, send: { [unowned self] _, _, data in sent.append(data) }, enableSensitive: {})
+                    blocked: { _ in .single(false) }, share: { _, _ in .single(true) }, invoke: { _, method, _ in method == "refused" ? .fail(.generic) : .single("{\"method\":\"\(method)\"}") }, send: { [unowned self] _, _, data in sent.append(data) }, enableSensitive: {})
         }
         return hooks
     }

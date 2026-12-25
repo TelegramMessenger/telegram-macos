@@ -83,6 +83,31 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         }
     }
 
+    func testArchiveHoldsWhatPickedLinksPointTo() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString), photos = root.appendingPathComponent("photos"), picked = root.appendingPathComponent("picked")
+        for folder in [photos, picked] { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data("photo".utf8).write(to: photos.appendingPathComponent("1.jpg"))
+        let links = [("folder", "../photos"), ("file", "../photos/1.jpg"), ("absolute", photos.path), ("broken", "../" + root.lastPathComponent)]
+        for (name, target) in links { try manager.createSymbolicLink(atPath: picked.appendingPathComponent(name).path, withDestinationPath: target) }
+        let files = links.map { picked.appendingPathComponent($0.0) }, archive = previewArchive(id: arc4random(), files: files)
+        defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
+        var hooks = PreviewSenderChatHooks()
+        hooks.archiveResourceReady = { _ in .single(true) }
+        PreviewSenderChatHooks.install(hooks)
+        let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness()
+        defer { readiness.dispose() }
+        readiness.observe([resource], files: files)
+        let deadline = Date().addingTimeInterval(10)
+        while !readiness.isReady(resource.id), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(readiness.isReady(resource.id))
+        for name in ["folder", "file", "absolute"] { try manager.removeItem(at: picked.appendingPathComponent(name)) }
+        for name in ["folder/1.jpg", "file", "absolute/1.jpg"] {
+            XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: archive.path + "/" + name)), Data("photo".utf8), name)
+        }
+        XCTAssertFalse(manager.fileExists(atPath: archive.path + "/broken"))
+    }
+
     func testSendChecksArchiveReadinessWhileTheArchiverReportsProgressOnItsOwnQueue() {
         let archiverQueue = Queue(name: "ArchiverContext")
         let finishedArchives = Atomic(value: 0)
