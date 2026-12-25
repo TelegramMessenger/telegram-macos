@@ -5,61 +5,53 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: loom-focus-adapters
+  group: loom-focus-intel
   cancel-in-progress: false
 jobs:
-  adapters:
-    runs-on: macos-15
-    timeout-minutes: 15
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Parse modified Swift files
-        run: |
-          xcodebuild -version
-          for f in $(cat tools/tests/focus-files.txt); do xcrun swiftc -frontend -parse "$f"; done
-      - name: Get the Postbox and SwiftSignalKit sources
+      - run: sw_vers && xcodebuild -version && swift --version
+      - run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom
+      - name: Policy, storage and lifecycle
+        run: swift test --package-path packages/FocusFilterCore
+      - name: System Settings queries and access
         if: always()
         run: |
-          ios=submodules/telegram-ios
-          pin=$(git rev-parse HEAD:$ios)
-          git init "$ios"
-          git -C "$ios" remote add pinned https://gitlab.com/peter-iakovlev/telegram-ios.git
-          if ! git -C "$ios" fetch --no-tags --depth=1 --filter=blob:none pinned "$pin"; then
-            echo "::warning::GitLab pin unavailable. Testing isolated adapters with public Telegram-iOS 4334a025."
-            git -C "$ios" remote add public https://github.com/TelegramMessenger/Telegram-iOS.git
-            git -C "$ios" fetch --depth 1 --filter=blob:none public 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
-          fi
-          git -C "$ios" checkout FETCH_HEAD -- submodules/Postbox/Sources submodules/SSignalKit/SwiftSignalKit2/Source
-          seed=submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
-          if git -C "$ios" cat-file -e FETCH_HEAD:"$seed"; then git -C "$ios" checkout FETCH_HEAD -- "$seed"; fi
-          git -C "$ios" rev-parse FETCH_HEAD
-      - name: Chat list predicate
+          python3 tools/tests/focus-intents/run.py
+          python3 tools/tests/focus-catalog-access/run.py
+      - name: Build ExtensionKit target and verify its App Intents metadata
         if: always()
-        run: python3 tools/tests/focus-chat-list/run.py
-      - name: Archive and empty folders
+        run: python3 tools/tests/focus-filters/build_extension.py --configuration Debug
+      - name: Validate release extension and both architectures
         if: always()
-        run: python3 tools/tests/focus-empty-folder/run.py
-      - name: Live notification membership and read state
+        run: python3 tools/tests/focus-filters/build_extension.py --configuration Release
+      - name: Replacement detection
         if: always()
-        run: python3 tools/tests/focus-notification-membership/run.py
-      - name: Catalogue projection and recovery
-        if: always()
-        run: python3 tools/tests/focus-catalog/run.py
-
-  loom-linux:
-    runs-on: ubuntu-latest
+        run: python3 tools/tests/focus-extension-lifecycle/run.py
+  loom:
+    runs-on: macos-26-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom
-      - name: Build portable Loom CLI
-        run: |
-          swift --version
-          swift build -j 4 --package-path packages/LoomTelegramCLI --product loomc-telegram -Xswiftc -DLOOM_DIAGNOSTICS > build.log 2>&1 || { tail -80 build.log; exit 1; }
-          echo "LOOM_BIN=$(swift build --package-path packages/LoomTelegramCLI --show-bin-path)/loomc-telegram" >> "$GITHUB_ENV"
       - run: tools/loom/loom check packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom
       - run: tools/loom/loom test chatlist.list --json
+      - name: Capture the same folder with and without the Focus explanation
+        if: always()
+        run: |
+          tools/loom/loom shot chatlist.list --scenario proof-spans-empty before.png
+          tools/loom/loom shot chatlist.list --scenario focus-empty after.png
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Loom-Focus
+          path: |
+            before.png
+            after.png
