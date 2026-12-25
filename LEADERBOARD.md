@@ -110,10 +110,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 72 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 73 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 74 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
-| 75 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 76 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 77 | [@vexi1es](https://github.com/vexi1es) | 361 | Core | 9 | 3 | – |
+| 74 | [@vexi1es](https://github.com/vexi1es) | 386 | Core | 10 | 3 | – |
+| 75 | [@niikmynick](https://github.com/niikmynick) | 385 | Core | 12 | 3 | – |
+| 76 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
+| 77 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
 | 78 | [@SrlDnk](https://github.com/SrlDnk) | 359 | Core | 15 | 2 | – |
 | 79 | [@jettsba](https://github.com/jettsba) | 352 | Core | 12 | 1 | – |
 | 80 | [@ballisarium](https://github.com/ballisarium) | 350 | Core | 13 | 1 | – |
