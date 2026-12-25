@@ -9,7 +9,6 @@ import WalletUI
 import WalletContext
 import TelegramContext
 import TelegramTheme
-import PremiumUI
 import TelegramCoreBackend
 
 func installStarsUIHooks() {
@@ -18,7 +17,6 @@ func installStarsUIHooks() {
         guard #available(macOS 10.15, *) else { return nil }
         return WalletContext.transferAddress(from: address)
     }
-    hooks.premiumValueIsBusiness = { perk in perk.isBusiness }
     #if APP_STORE
     hooks.restrictGiftResaleToStars = true
     #endif
