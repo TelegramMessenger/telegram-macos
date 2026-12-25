@@ -86,7 +86,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 48 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
 | 49 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 50 | [@TheStalin1](https://github.com/TheStalin1) | 737 | Legend | 65 | 3 | 48 |
+| 50 | [@TheStalin1](https://github.com/TheStalin1) | 747 | Legend | 66 | 3 | 48 |
 | 51 | [@KLFzx](https://github.com/KLFzx) | 724 | Legend | 16 | 6 | 3 |
 | 52 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 691 | Legend | 21 | 3 | 84 |
@@ -111,9 +111,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 72 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 73 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 74 | [@niikmynick](https://github.com/niikmynick) | 460 | Core | 13 | 4 | – |
-| 75 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 76 | [@VolokhMike](https://github.com/VolokhMike) | 436 | Core | 8 | 5 | – |
-| 77 | [@jettsba](https://github.com/jettsba) | 430 | Core | 15 | 1 | – |
+| 75 | [@jettsba](https://github.com/jettsba) | 455 | Core | 16 | 1 | – |
+| 76 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 77 | [@VolokhMike](https://github.com/VolokhMike) | 436 | Core | 8 | 5 | – |
 | 78 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
 | 79 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 80 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
