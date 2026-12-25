@@ -149,7 +149,10 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         var lifetimes: [LoomLazyRowLifetime] = []
         let observe: (LoomLazyRowLifetime) -> Void = { if $0.key == .int(key) { lifetimes.append($0) } }
         let view = try boundView(document, scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 240, height: 180), began: observe) { _ in .bubble(candidate) }
-        view.lazyMargin = 0; view.lazyRefill = 0; view.lazyKeep = 1
+        view.lazyMargin = 0; view.lazyKeep = 1
+        #if canImport(AppKit)
+        view.lazyRefill = 0
+        #endif
         publish((1 ... 120).map { ($0, 1) }, in: view)
         let lazy = try XCTUnwrap(view.runtime.lazyForEaches.first)
         XCTAssertNil(scope.token(for: key))
@@ -168,12 +171,17 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         var replacement = document; replacement.title = "Replacement"
         var ctx = LoomUIContext(theme: theme, localize: { $0 }); ctx.libraries = ctx.libraries.merged(with: LoomLibraries.rowData(scope))
         var rebound = false
-        view.update(context: ctx, document: replacement, bindLazyRowResources: { newView in
+        let bindAgain: (LoomView) -> Void = { newView in
             XCTAssertTrue(newView === view && scope.registry.count == 0 && scope.retiredIDs == retired + prevIDs.count && viewRow.renderObject == nil)
             XCTAssertTrue(prevIDs.allSatisfy { scope.registry.entry($0) == nil })
             do { try self.bind(newView, scope: scope, palette: theme.identity, began: observe) { _ in .bubble(candidate) }; rebound = true }
             catch { XCTFail("Rebind failed: \(error)") }
-        })
+        }
+        #if canImport(AppKit)
+        view.update(context: ctx, document: replacement, bindLazyRowResources: bindAgain)
+        #else
+        view.reload(context: ctx, document: replacement, bindLazyRowResources: bindAgain)
+        #endif
         XCTAssertTrue(rebound && view.reveal(id: "m\(key)", animated: false, flash: false))
         XCTAssertTrue(scope.token(for: key) != newToken && Set(lifetimes).count == lifetimes.count && lifetimes.count >= 3)
 
@@ -298,7 +306,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
             func original(opening: String?, width: CGFloat) -> ChatLoomTextBubble {
                 let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: PlatformColor(0xff0000).cgColor, secondary: nil, tertiary: nil))
                 let layouts = (opening.map { [test.text($0)] } ?? []) + [test.text(quoteText, width: width, extra: [TextInputAttributes.quote: quote]), test.text("Closing remarks")]
-                let whole = NSMutableAttributedString()
+                let whole = NSMutableAttributedString(string: "")
                 for layout in layouts {
                     if whole.length > 0 { whole.append(NSAttributedString(string: "\n", attributes: layout.attributedString.attributes(at: 0, effectiveRange: nil).filter { $0.key != TextInputAttributes.quote })) }
                     whole.append(layout.attributedString)
@@ -397,7 +405,7 @@ final class ChatLoomTextBubbleTests: XCTestCase {
         candidate.fillMode = ChatLoomTextBubble.viewportFill(width: 600, height: 800)
         candidate.extras.parts = [.init(suffix: "n", text: .init(name, drawingSize: name.layoutSize, origin: CGPoint(x: 28, y: 6))), .init(suffix: "rh", text: .init(header, drawingSize: header.layoutSize, origin: CGPoint(x: 36, y: 22)))]
         candidate.extras.marks = [.init(image: icon, frame: CGRect(x: 90, y: 30, width: 12, height: 10))]
-        candidate.extras.boxes = [.init(frame: CGRect(x: 28, y: 20, width: 100, height: 38), color: PlatformColor(.systemBlue).withAlphaComponent(0.1), radius: 5, bar: ChatLoomReplyBar(colors: PeerNameColors.Colors(main: PlatformColor(.systemBlue), secondary: nil, tertiary: nil), frame: CGRect(x: 0, y: 0, width: 3, height: 38)))]
+        candidate.extras.boxes = [.init(frame: CGRect(x: 28, y: 20, width: 100, height: 38), color: PlatformColor(0x007aff).withAlphaComponent(0.1), radius: 5, bar: ChatLoomReplyBar(colors: PeerNameColors.Colors(main: PlatformColor(0x007aff), secondary: nil, tertiary: nil), frame: CGRect(x: 0, y: 0, width: 3, height: 38)))]
         candidate.extras.shimmer = .init(image: icon, frame: CGRect(x: 20, y: 10, width: 80, height: 12))
         candidate.families = [.links, .entities, .gradient, .groups, .headers]
 

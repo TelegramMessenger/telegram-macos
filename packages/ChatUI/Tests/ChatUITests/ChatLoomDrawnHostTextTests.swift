@@ -293,7 +293,12 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
 
         let quote = "First line\nSecond line\nThird line\nFourth line", full = NSAttributedString(string: "First line\n\n" + quote, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor.black.textValue])
         let sourceStart = ("First line\n\n" as NSString).length, sourceRange = NSRange(location: sourceStart, length: (quote as NSString).length)
-        let blockStr = full.attributedSubstring(from: sourceRange), shaped = try XCTUnwrap(TextSystem.shapeAttributedText(blockStr, maxWidth: 300, alignment: .leading))
+        let blockStr = full.attributedSubstring(from: sourceRange)
+        #if canImport(AppKit)
+        let shaped = try XCTUnwrap(TextSystem.shapeAttributedText(blockStr, maxWidth: 300, alignment: .leading))
+        #else
+        let shaped = try XCTUnwrap(ChatLoomPreparedText(TelegramTextLayout(blockStr, width: 300)).hostLayout())
+        #endif
         let selectable = ChatHostSelectableText(host: shaped, value: ChatAttributedTextValue(blockStr), interactions: TextViewInteractions(), mayItems: false)
         selectable.selectedRange.range = NSRange(location: 1, length: 2)
         let fold = ChatLoomDrawnTextFold(index: 2, size: CGSize(width: shaped.size.width, height: shaped.lineHeight * 2), isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: shaped.lineHeight)

@@ -147,7 +147,7 @@ extension ChatHistoryMediaModeTests {
             let m = ReplyModel(message: nil, replyMessageId: src.id, context: interaction.interactionContext, replyMessage: src); m.measureSize(200); return m
         }
         let normal = photoReply(id: 97012, msgId: 13, prot: false), thumb = try XCTUnwrap(normal.thumbnail(scale: System.backingScale))
-        thumb.cache(TransformImageResult(try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(PlatformColor(.systemPurple).cgColor); c.fill(CGRect(origin: .zero, size: s)) })), true), scale: System.backingScale)
+        thumb.cache(TransformImageResult(try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(PlatformColor(0xaf52de).cgColor); c.fill(CGRect(origin: .zero, size: s)) })), true), scale: System.backingScale)
         let nSurf = ChatLoomReplySurface(context: normal.context, document: doc, bounds: CGRect(origin: .zero, size: normal.size), theme: .light)
         XCTAssertTrue(nSurf.update(model: normal, frame: CGRect(origin: .zero, size: normal.size)))
         var thumbEl: Element?; nSurf.view.runtime.root.forEachDescendant { if $0.style.image == thumb.name { thumbEl = $0 } }

@@ -1,4 +1,4 @@
-import ChatDrawnRows
+@testable import ChatDrawnRows
 import Colors
 import Foundation
 import FoundationUtils
@@ -89,7 +89,7 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         let p = ChatPreviewParagraph(), st = TelegramTextLayout(.initialize(string: "Hello", color: .black, font: .normal(.text)), lineLimit: 1)
         p.update(st, prepared: ChatPreviewParagraph.prepare(st), selectable: false, allowsCopy: { false })
         let canvas = p.view, date = TelegramTextLayout(.initialize(string: "11:49 PM", color: PlatformColor(white: 0.45, alpha: 1), font: .normal(.short)), lineLimit: 1)
-        let stamp = ChatPreviewStamp(date: date, dateFrame: CGRect(origin: CGPoint(x: 4, y: 2), size: date.layoutSize), stateImage: nil, stateFrame: nil, readImage: nil, readFrame: nil, background: PlatformColor(.systemGreen).cgColor, radius: 8, tooltip: "Full timestamp")
+        let stamp = ChatPreviewStamp(date: date, dateFrame: CGRect(origin: CGPoint(x: 4, y: 2), size: date.layoutSize), stateImage: nil, stateFrame: nil, readImage: nil, readFrame: nil, background: PlatformColor(0x34c759).cgColor, radius: 8, tooltip: "Full timestamp")
         p.setFrame(CGRect(x: 0, y: 0, width: 110, height: 40), stamp: stamp, stampFrame: CGRect(x: 78.5, y: 21.5, width: 64, height: 16))
         let pill = try XCTUnwrap(canvas.element(id: "stamp")), slot = try XCTUnwrap(canvas.element(id: "stamp-date")), ink = try XCTUnwrap(canvas.element(id: "stamp-date-ink"))
         XCTAssertEqual([ink.style.offsetX, ink.style.offsetY, slot.style.offsetX, slot.style.offsetY], [-2, -3, 4, 2])
@@ -105,7 +105,11 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
     func testZeroWidthTextAndShellKeepOnlyPermittedLinks() throws {
         let zw = NSMutableAttributedString(string: "\u{200B}\u{200B}", attributes: [.font: LoomFont.systemFont(ofSize: 14)])
         zw.addAttribute(.link, value: "open", range: NSRange(location: 0, length: 1)); zw.addAttribute(.link, value: "copy", range: NSRange(location: 1, length: 1))
+        #if canImport(AppKit)
         let zwHost = try XCTUnwrap(TextSystem.shapeAttributedText(zw, maxWidth: 240, alignment: .natural, lineLimit: nil, mode: .compact, vouchedKeys: ChatLoomTextBubble.AttributeKeys.links))
+        #else
+        let zwHost = try XCTUnwrap(ChatLoomPreparedText(TelegramTextLayout(zw, width: 240)).hostLayout())
+        #endif
         let zwPrep = ChatPreviewParagraph.prepare(TelegramTextLayout(zw, width: 240).selectable(interactions: TextViewInteractions(makeLinkType: { $0.0 as? String == "copy" ? .code : .plain }), mayItems: false), zeroWidthHost: zwHost)
         XCTAssertTrue(zwHost.size.width == 0 && zwPrep.links.count == 1 && zwPrep.links["preview#0"]?.value as? String == "open" && zwPrep.layout?.links.first?.range == NSRange(location: 0, length: 1) && zwPrep.links["preview#1"] == nil)
 
