@@ -118,8 +118,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 79 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 80 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 81 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
-| 82 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 83 | [@howdeploy](https://github.com/howdeploy) | 408 | Core | 12 | 2 | – |
+| 82 | [@howdeploy](https://github.com/howdeploy) | 411 | Core | 13 | 2 | – |
+| 83 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 84 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 85 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 86 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
