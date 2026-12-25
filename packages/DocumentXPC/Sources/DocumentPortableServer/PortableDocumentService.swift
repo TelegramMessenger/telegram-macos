@@ -1,3 +1,4 @@
+import DocumentIcons
 import DocumentImportCore
 import DocumentMessages
 import DocumentTextCore

@@ -1,14 +1,15 @@
 import TelegramMediaImages
+import DocumentXPC
 import ImageDecodeXPC
 import Foundation
 import TelegramCore
-import ApiCredentials
 import Postbox
 import SwiftSignalKit
 import LoomUI; import LoomCore
 import LottiePlayer
 
 import FoundationUtils
+import TelegramHelpers
 import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
@@ -39,7 +40,7 @@ public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: String 
     return data.map { (try? $0.write(to: url)) != nil } ?? false
 }
 
-internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = NSTemporaryDirectory(), type: String, quality: Float) -> String? {
+internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = temporaryMediaFolder, type: String, quality: Float) -> String? {
     let path = directory + "\(arc4random64())"
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
 }
@@ -168,11 +169,6 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
     return .never()
 }
 
-public func fetchCachedSharedResourceRepresentation(accountManager: AccountManager<TelegramAccountManagerTypes>, resource: MediaResource, representation: CachedMediaResourceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    fatalError()
-}
-
-
 private func drawnImage(_ images: [LoomPixelImage], size: CGSize, scale: CGFloat) -> LoomPixelImage? {
     let bounds = CGRect(origin: .zero, size: size)
     #if canImport(CoreGraphics)
@@ -202,25 +198,22 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
             subscriber.putCompletion()
             return EmptyDisposable
         }
-        var patternPreview: (LoomPixelImage, CGSize)?
+        var patternPreview: DocumentImagePreview?
         if let patternData, let pattern = representation.pattern, let bytes = patternData.read() {
             let size = pattern.dimensions?.size ?? CGSize(width: 512, height: 512)
-            patternPreview = lottieRaster(from: bytes, size: size, scale: 2).map { ($0, size) }
+            patternPreview = lottieRaster(from: bytes, size: size, scale: 2).flatMap { DocumentImagePreview(image: PlatformImage($0), size: size) }
         }
-        return MediaRenderHooks.shared.wallpaperSVGImage(data, CGSize(width: 400, height: 800), patternPreview, System.backingScale) { pixels in
-            if let pixels {
-                let path = NSTemporaryDirectory() + UUID().uuidString
+        let request = DocumentClient.fast.wallpaperSVG(data: data, size: CGSize(width: 400, height: 800), pattern: patternPreview, scale: System.backingScale) { wallpaper in
+            if let pixels = wallpaper?.image?.makeImage()?.cgImage {
+                let path = temporaryMediaFolder + UUID().uuidString
                 if writeCachedImage(imageWithEightBitChannels(pixels) ?? pixels, to: URL(fileURLWithPath: path), type: "public.png", quality: 1) {
                     subscriber.putNext(.temporaryPath(path))
                 }
             }
             subscriber.putCompletion()
         }
+        return ActionDisposable { request.cancel() }
     } |> runOn(Queue.concurrentDefaultQueue())
-}
-
-private func accountRecordIdPathName(_ id: AccountRecordId) -> String {
-    return "account-\(UInt64(bitPattern: id.int64))"
 }
 
 private enum FetchVideoFirstFrameError {
@@ -342,10 +335,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
             
             if let resourcePath = resourcePath, complete {
                 if let data = MediaBoxContent.read(path: resourcePath),
-                   let image = isolatedWebPRaster(data)?.cgImage ?? isolatedCGImage(data: data),
-                   let containerUrl = ApiEnvironment.containerURL {
-                    let directory = "\(containerUrl.path)/\(accountRecordIdPathName(account.id))/cached/"
-                    try? FileManager.default.createDirectory(at: URL(fileURLWithPath: directory), withIntermediateDirectories: true, attributes: nil)
+                   let image = isolatedWebPRaster(data)?.cgImage ?? isolatedCGImage(data: data) {
                     let colorImage: LoomPixelImage?
                     if let s = representation.size {
                         if s.width > 0, s.height > 0 {
@@ -357,7 +347,7 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
                         colorImage = image
                     }
                     let colorQuality: Float = representation.size == nil ? 0.6 : 0.3
-                    if let colorImage = colorImage, let path = writeCachedImageFile(colorImage, directory: directory, type: "public.png", quality: colorQuality) {
+                    if let colorImage = colorImage, let path = writeCachedImageFile(colorImage, type: "public.png", quality: colorQuality) {
                         subscriber.putNext(.temporaryPath(path))
                     }
                 }
@@ -369,14 +359,15 @@ private func fetchCachedStickerAJpegRepresentation(account: Account, resource: M
 }
 
 private func cachedScaledPhotoImage(_ data: Data, isLocal: Bool = false, deliverOn threadPool: ThreadPool) -> Signal<LoomPixelImage?, NoError> {
-    guard MediaRenderHooks.shared.requiresPDFService(data, isLocal) else {
+    guard DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal) else {
         return .single(isolatedCGImage(data: data))
     }
     return Signal { subscriber in
-        return MediaRenderHooks.shared.renderReceivedPDFPreview(data) { image in
-            subscriber.putNext(image?.cgImage)
+        let request = DocumentClient.shared.renderReceivedPDFPreview(data: data) { page in
+            subscriber.putNext(page?.raster.cgImage)
             subscriber.putCompletion()
         }
+        return ActionDisposable { request.cancel() }
     } |> deliverOn(threadPool)
 }
 
@@ -498,7 +489,7 @@ public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512
         guard let image = image else {
             return nil
         }
-        let path = NSTemporaryDirectory() + "temp_as_\(arc4random64()).png"
+        let path = temporaryMediaFolder + "temp_as_\(arc4random64()).png"
         let url = URL(fileURLWithPath: path)
         return writeCachedImage(image, to: url, type: "public.png", quality: 1.0) ? path : nil
     } |> deliverOnMainQueue

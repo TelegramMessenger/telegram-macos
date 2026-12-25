@@ -89,6 +89,18 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         stream.close()
     }
 
+    func testA4KFilmWithTenBitsPlaysNextToASmallerFilm() throws {
+        let client = client(), small = try open(Self.tone, in: client), large = try open(Self.film("ten-bits-4k.mp4"), in: client)
+        defer { [small, large].forEach { $0.close() } }
+        var times: [Double] = []
+        while let frame = try picture(large) {
+            XCTAssertEqual([frame.pixels.native?.width, frame.pixels.native?.height], [3840, 2160])
+            XCTAssertNotNil(try picture(small))
+            times.append((frame.pts.seconds * 24).rounded())
+        }
+        XCTAssertEqual(times, (0 ..< 6).map(Double.init))
+    }
+
     func testTheFirstFrameIsTurnedAndScaledIntoTheAskedSize() throws {
         let client = client()
         func pixels(_ data: Data, _ width: Int, _ height: Int) throws -> (MediaDecodeFirstFrame, [UInt8]) {

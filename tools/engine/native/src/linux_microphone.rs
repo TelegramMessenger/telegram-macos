@@ -212,15 +212,14 @@ impl Server {
         Ok(protocol::read_reply_message(&mut self.connection, self.version)?.1)
     }
 
-    pub(crate) fn login(&mut self) -> Result<(), ProtocolError> {
+    pub(crate) fn login(&mut self) -> Result<u32, ProtocolError> {
         let cookie = pulseaudio::cookie_path_from_env().and_then(|path| std::fs::read(path).ok()).filter(|cookie| cookie.len() == COOKIE).unwrap_or(vec![0; COOKIE]);
         let greeting: protocol::AuthReply = self.ask(&Command::Auth(protocol::AuthParams { version: self.version, supports_shm: false, supports_memfd: false, cookie }))?;
         self.version = self.version.min(greeting.version);
         let mut client = protocol::Props::new();
         client.set(Prop::ApplicationName, c"Telegram");
         client.set(Prop::ApplicationProcessId, CString::new(std::process::id().to_string()).unwrap_or_default());
-        self.ask::<protocol::SetClientNameReply>(&Command::SetClientName(client))?;
-        Ok(())
+        Ok(self.ask::<protocol::SetClientNameReply>(&Command::SetClientName(client))?.client_id)
     }
 
     fn record(&mut self, number: Option<u32>) -> Result<u32, ProtocolError> {

@@ -7,7 +7,7 @@ import TelegramMediaResources
 private let archiveNamePrefix = "tarchive-"
 
 private func removeStaleArchives(keeping kept: Set<String>) {
-    let folder = NSTemporaryDirectory()
+    let folder = temporaryMediaFolder
     let limit = Date().addingTimeInterval(-24 * 60 * 60)
     let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
     for name in names where name.hasPrefix(archiveNamePrefix) && name.hasSuffix(".zip") && !kept.contains(name) {
@@ -56,7 +56,7 @@ public enum ArchiveSource : ValueEquatable, Hashable {
     }
     
     public func destinationURL(run: UUID) -> URL {
-        return URL(fileURLWithPath: NSTemporaryDirectory() + "\(archiveNamePrefix)\(self.uniqueId)-\(run.uuidString).zip")
+        return URL(fileURLWithPath: temporaryMediaFolder + "\(archiveNamePrefix)\(self.uniqueId)-\(run.uuidString).zip")
     }
     
     

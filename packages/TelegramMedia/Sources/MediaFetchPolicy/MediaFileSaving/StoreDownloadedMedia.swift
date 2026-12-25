@@ -5,6 +5,7 @@ import Postbox
 import InAppSettings
 
 private final class DownloadedMediaStoreContext {
+    private static var hasReportedFailure = false
     private let queue: Queue
     private var disposable: Disposable?
     
@@ -35,7 +36,12 @@ private final class DownloadedMediaStoreContext {
                 }
                 if let file = media.media as? TelegramMediaFile,
                    !file.isMusic && !file.isAnimated && !file.isVideo && !file.isVoice && !file.isInstantVideo && !file.isSticker {
-                    _ = copyToDownloads(file, postbox: postbox, automatic: true).start()
+                    _ = (copyToDownloads(file, postbox: postbox, automatic: true) |> deliverOnMainQueue).start(next: { path in
+                        guard path == nil, !DownloadedMediaStoreContext.hasReportedFailure, lockdownFileRule(file, scope: .extended) != .never,
+                              let window = MediaFileSavingHooks.installed?.activeWindow() else { return }
+                        DownloadedMediaStoreContext.hasReportedFailure = true
+                        explainUnsavedFile(file, for: window)
+                    })
                 }
                 completed()
             })

@@ -21,7 +21,7 @@ final class FetchCachedRepresentationsTests: XCTestCase {
         XCTAssertEqual(scaledImageRepresentationSourceData(MediaResourceData(path: url.path, offset: 0, size: 3, complete: true)), Data([0xff, 0xd8, 0xff]))
 
         var factoryCalls = 0
-        MediaRenderHooks.install(MediaRenderHooks(themePreview: { _, _, _ in fatalError() }, makeLottieRendererFromData: { _, _, _ in factoryCalls += 1; return nil }))
+        MediaRenderHooks.install(MediaRenderHooks(makeLottieRendererFromData: { _, _, _ in factoryCalls += 1; return nil }))
         XCTAssertNil(makeLottieImage(from: Data([1]), key: "zero", size: .zero, scale: 2))
         XCTAssertNil(makeLottieImage(from: Data([1]), key: "neg-scale", size: NSMakeSize(32, 32), scale: 0))
         XCTAssertEqual(factoryCalls, 0)
