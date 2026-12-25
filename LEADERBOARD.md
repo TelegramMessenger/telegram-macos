@@ -81,9 +81,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@vezmenov](https://github.com/vezmenov) | 800 | Legend | 21 | 6 | – |
 | 43 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 792 | Legend | 19 | 9 | 9 |
-| 45 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
-| 46 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
-| 47 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 765 | Legend | 19 | 5 | 314 |
+| 45 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 790 | Legend | 20 | 5 | 314 |
+| 46 | [@ludislav](https://github.com/ludislav) | 789 | Legend | 25 | 5 | 30 |
+| 47 | [@v0id-core](https://github.com/v0id-core) | 789 | Legend | 33 | 6 | 16 |
 | 48 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 49 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 50 | [@TheStalin1](https://github.com/TheStalin1) | 697 | Legend | 63 | 3 | 48 |
