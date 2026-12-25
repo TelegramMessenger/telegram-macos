@@ -50,6 +50,67 @@ public struct ModelPreviewSource: Equatable {
     }
 }
 
+private final class ModelPreviewCache<Value> {
+    private let lock = NSLock()
+    private let countLimit: Int
+    private let totalCostLimit: Int
+    private var values: [String: (value: Value, cost: Int)] = [:]
+    private var order: [String] = []
+    private var totalCost = 0
+
+    init(countLimit: Int, totalCostLimit: Int) {
+        self.countLimit = countLimit
+        self.totalCostLimit = totalCostLimit
+    }
+
+    func value(forKey key: String) -> Value? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = values[key] else { return nil }
+        if let index = order.firstIndex(of: key), index + 1 < order.count {
+            order.remove(at: index)
+            order.append(key)
+        }
+        return entry.value
+    }
+
+    func setValue(_ value: Value, forKey key: String, cost: Int) {
+        let entryCost = max(0, cost)
+        var evicted: [Value] = []
+        lock.lock()
+        if let previous = values.removeValue(forKey: key) {
+            totalCost -= previous.cost
+            evicted.append(previous.value)
+            if let index = order.firstIndex(of: key) { order.remove(at: index) }
+        }
+        if totalCostLimit == 0 || entryCost <= totalCostLimit {
+            values[key] = (value, entryCost)
+            order.append(key)
+            totalCost += entryCost
+            while (countLimit > 0 && order.count > countLimit) || (totalCostLimit > 0 && totalCost > totalCostLimit) {
+                guard !order.isEmpty else { break }
+                let oldest = order.removeFirst()
+                if let removed = values.removeValue(forKey: oldest) {
+                    totalCost -= removed.cost
+                    evicted.append(removed.value)
+                }
+            }
+        }
+        lock.unlock()
+        _ = evicted
+    }
+
+    func removeAll() {
+        lock.lock()
+        let dropped = values
+        values.removeAll()
+        order.removeAll()
+        totalCost = 0
+        lock.unlock()
+        _ = dropped
+    }
+}
+
 public final class ModelPreviewStore {
     public static let shared = ModelPreviewStore()
 
@@ -57,8 +118,8 @@ public final class ModelPreviewStore {
     private let limits: ModelPreviewLimits
     private let decodeQueue = DispatchQueue(label: "org.telegram.modelpreview.decode", qos: .userInitiated)
     private let renderQueue = DispatchQueue(label: "org.telegram.modelpreview.render", qos: .userInitiated)
-    private let models = NSCache<NSString, ModelPreviewModel>()
-    private let images = NSCache<NSString, ModelPreviewSnapshot>()
+    private let models: ModelPreviewCache<ModelPreviewModel>
+    private let images: ModelPreviewCache<ModelPreviewSnapshot>
     private struct Loading {
         let source: ModelPreviewSource
         var deadline: DispatchTime
@@ -81,15 +142,13 @@ public final class ModelPreviewStore {
         self.limits = limits
         self.renderSnapshot = renderSnapshot
         self.retryTimeout = retryTimeout
-        models.countLimit = 32
-        models.totalCostLimit = modelCostLimit
-        images.countLimit = 48
-        images.totalCostLimit = snapshotCostLimit
+        models = ModelPreviewCache(countLimit: 32, totalCostLimit: modelCostLimit)
+        images = ModelPreviewCache(countLimit: 48, totalCostLimit: snapshotCostLimit)
     }
 
     public func purge() {
-        models.removeAllObjects()
-        images.removeAllObjects()
+        models.removeAll()
+        images.removeAll()
     }
 
     public var isAvailable: Bool {
@@ -107,7 +166,7 @@ public final class ModelPreviewStore {
     }
 
     public func cachedModel(for source: ModelPreviewSource) -> ModelPreviewModel? {
-        return models.object(forKey: source.path as NSString)
+        return models.value(forKey: source.path)
     }
 
     public func preparedURL(for source: ModelPreviewSource) -> URL? {
@@ -272,7 +331,7 @@ public final class ModelPreviewStore {
 
     private func deliver(_ key: String, token: UUID, model: ModelPreviewModel?, isFinal: Bool) {
         if let model = model {
-            models.setObject(model, forKey: key as NSString, cost: model.byteCost)
+            models.setValue(model, forKey: key, cost: model.byteCost)
         } else if isFinal {
             failed.insert(key)
         }
@@ -288,13 +347,13 @@ public final class ModelPreviewStore {
         }
     }
 
-    func cachedSnapshot(for source: ModelPreviewSource, size: CGSize, isDark: Bool) -> ModelPreviewSnapshot? { images.object(forKey: snapshotKey(source, size: size, isDark: isDark)) }
+    func cachedSnapshot(for source: ModelPreviewSource, size: CGSize, isDark: Bool) -> ModelPreviewSnapshot? { images.value(forKey: snapshotKey(source, size: size, isDark: isDark)) }
 
-    func storeSnapshot(_ image: ModelPreviewSnapshot, for source: ModelPreviewSource, size: CGSize, isDark: Bool) { images.setObject(image, forKey: snapshotKey(source, size: size, isDark: isDark), cost: ModelPreviewStore.snapshotCost(image)) }
+    func storeSnapshot(_ image: ModelPreviewSnapshot, for source: ModelPreviewSource, size: CGSize, isDark: Bool) { images.setValue(image, forKey: snapshotKey(source, size: size, isDark: isDark), cost: ModelPreviewStore.snapshotCost(image)) }
 
     static func snapshotCost(_ snapshot: ModelPreviewSnapshot) -> Int { snapshot.byteCost }
 
-    private func snapshotKey(_ source: ModelPreviewSource, size: CGSize, isDark: Bool) -> NSString { "\(source.path)|\(Int(size.width))x\(Int(size.height))|\(isDark)" as NSString }
+    private func snapshotKey(_ source: ModelPreviewSource, size: CGSize, isDark: Bool) -> String { "\(source.path)|\(Int(size.width))x\(Int(size.height))|\(isDark)" }
 
     @discardableResult
     func renderPreview(_ source: ModelPreviewSource, size: CGSize, scale: CGFloat, isDark: Bool, completion: @escaping (ModelPreviewModel?, ModelPreviewSnapshot?, Bool) -> Void) -> ModelPreviewTask {

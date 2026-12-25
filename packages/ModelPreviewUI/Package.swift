@@ -4,8 +4,13 @@ import PackageDescription
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+let hasUI = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
+#elseif os(Linux)
+let portableOnly = true
+let hasUI = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 #else
 let portableOnly = true
+let hasUI = false
 #endif
 
 let deps: [(String, String)] = [
@@ -60,26 +65,13 @@ let targets: [Target] = [
     ] + bulk, exclude: posixTests),
 ]
 
-let macProducts: [Product] = portableOnly ? [] : [
+let uiProducts: [Product] = hasUI ? [
     .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
-    .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
-]
-let macPackages: [Package.Dependency] = portableOnly ? [] : [
+] : []
+let uiPackages: [Package.Dependency] = hasUI ? [
     .package(name: "LoomTelegram", path: "../LoomTelegram"),
-    .package(name: "PlatformMac", path: "../PlatformMac"),
-] + deps.map { .package(name: $0.0, path: $0.1) }
-let macTargets: [Target] = portableOnly ? [] : [
-    .target(
-        name: "ModelPreviewImport",
-        dependencies: [
-            "ModelPreviewCore",
-            "ModelPreviewReaders",
-            .product(name: "IsolatedXPC", package: "PlatformMac"),
-            .product(name: "PlatformRasterMac", package: "PlatformMac"),
-            .product(name: "PlatformServices", package: "PlatformServices"),
-            "ModelPreviewGLTF",
-        ],
-        path: "Sources/ModelPreviewImport"),
+] + deps.map { .package(name: $0.0, path: $0.1) } : []
+let uiTargets: [Target] = hasUI ? [
     .target(
         name: "ModelPreviewUI",
         dependencies: [
@@ -98,6 +90,26 @@ let macTargets: [Target] = portableOnly ? [] : [
             .product(name: "PlatformServices", package: "PlatformServices"),
         ],
         path: "Tests/ModelPreviewUITests"),
+] : []
+
+let macProducts: [Product] = portableOnly ? [] : [
+    .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
+]
+let macPackages: [Package.Dependency] = portableOnly ? [] : [
+    .package(name: "PlatformMac", path: "../PlatformMac"),
+]
+let macTargets: [Target] = portableOnly ? [] : [
+    .target(
+        name: "ModelPreviewImport",
+        dependencies: [
+            "ModelPreviewCore",
+            "ModelPreviewReaders",
+            .product(name: "IsolatedXPC", package: "PlatformMac"),
+            .product(name: "PlatformRasterMac", package: "PlatformMac"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            "ModelPreviewGLTF",
+        ],
+        path: "Sources/ModelPreviewImport"),
     .testTarget(
         name: "ModelPreviewCoreTests",
         dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
@@ -107,17 +119,17 @@ let macTargets: [Target] = portableOnly ? [] : [
 
 let package = Package(
     name: "ModelPreviewUI",
-    platforms: [.macOS(.v10_13)],
+    platforms: portableOnly ? nil : [.macOS(.v10_13)],
     products: [
         .library(name: "ModelPreviewMessages", targets: ["ModelPreviewMessages"]),
         .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
-    ] + macProducts,
+    ] + uiProducts + macProducts,
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
-    ] + macPackages,
-    targets: targets + macTargets
+    ] + uiPackages + macPackages,
+    targets: targets + uiTargets + macTargets
 )
 
 #if os(Linux) || os(Windows)

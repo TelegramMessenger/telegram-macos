@@ -49,6 +49,19 @@ final class ModelPreviewSnapshotCacheTests: XCTestCase {
         let kept = (0 ..< 48).filter { store.cachedSnapshot(for: source($0), size: size, isDark: false) != nil }
         XCTAssertLessThanOrEqual(kept.count * 640 * 480 * 4, 24 << 20)
         XCTAssertGreaterThanOrEqual(kept.count, 10)
+        XCTAssertNotNil(store.cachedSnapshot(for: source(47), size: size, isDark: false))
+    }
+
+    func testSnapshotCacheEvictsLeastRecentlyUsedEntries() {
+        let store = makeStore(snapshotCostLimit: 2 * 640 * 480 * 4)
+        let size = CGSize(width: 320, height: 240)
+        store.storeSnapshot(snapshot(pixelsWide: 640, pixelsHigh: 480, scale: 2), for: source(0), size: size, isDark: false)
+        store.storeSnapshot(snapshot(pixelsWide: 640, pixelsHigh: 480, scale: 2), for: source(1), size: size, isDark: false)
+        XCTAssertNotNil(store.cachedSnapshot(for: source(0), size: size, isDark: false))
+        store.storeSnapshot(snapshot(pixelsWide: 640, pixelsHigh: 480, scale: 2), for: source(2), size: size, isDark: false)
+        XCTAssertNotNil(store.cachedSnapshot(for: source(0), size: size, isDark: false))
+        XCTAssertNil(store.cachedSnapshot(for: source(1), size: size, isDark: false))
+        XCTAssertNotNil(store.cachedSnapshot(for: source(2), size: size, isDark: false))
     }
 
     func testSmallSnapshotsAreStillBoundedByCount() {

@@ -319,4 +319,28 @@ final class ModelPreviewStoreTests: XCTestCase {
         }
     }
 
+    func testModelCacheEvictsLeastRecentlyUsedModel() throws {
+        guard #available(macOS 15, *) else { return }
+        try withStore(modelCostLimit: 200) { store, service, directory in
+            service.paused = false
+            let first = try source(directory, 0)
+            let second = try source(directory, 1)
+            let third = try source(directory, 2)
+            for item in [first, second] {
+                var loaded: ModelPreviewModel?
+                store.loadModel(item) { loaded = $0 }
+                pump(2) { loaded != nil }
+                XCTAssertNotNil(loaded)
+            }
+            XCTAssertNotNil(store.cachedModel(for: first))
+            var loadedThird: ModelPreviewModel?
+            store.loadModel(third) { loadedThird = $0 }
+            pump(2) { loadedThird != nil }
+            XCTAssertNotNil(loadedThird)
+            XCTAssertNotNil(store.cachedModel(for: first))
+            XCTAssertNil(store.cachedModel(for: second))
+            XCTAssertNotNil(store.cachedModel(for: third))
+        }
+    }
+
 }
