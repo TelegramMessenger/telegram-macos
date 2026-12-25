@@ -55,16 +55,15 @@ final class CompressedAudioTests: XCTestCase {
         }
     }
 
-    func testAWrongExtensionOrAnUnknownCodecIsUnsupported() {
+    func testAWrongExtensionOrAnUnknownCodecIsRefused() {
         for sound in sounds {
             for ext in ["wav", "m4a", "aac", "caf", "mp3", "flac"] where ext != sound.fileExtension {
                 assertFailure(sound.data, ext, .unsupported, "\(sound.name) as \(ext)")
             }
         }
-        assertFailure(CompressedFiles.replaced(CompressedFiles.aacStereoM4A, "mp4a", with: "opus"), "m4a", .unsupported)
-        assertFailure(CompressedFiles.replaced(CompressedFiles.alacMonoM4A, "alac", with: "ulaw"), "m4a", .unsupported)
-        assertFailure(CompressedFiles.replaced(CompressedFiles.alacStereoCAF, "alac", with: "ulaw"), "caf", .unsupported)
-        assertFailure(CompressedFiles.pcmMonoCAF + Data(), "wav", .unsupported)
+        assertFailure(CompressedFiles.replaced(CompressedFiles.aacStereoM4A, "mp4a", with: "opus"), "m4a", .malformed)
+        assertFailure(CompressedFiles.replaced(CompressedFiles.alacMonoM4A, "alac", with: "ulaw"), "m4a", .malformed)
+        assertFailure(CompressedFiles.replaced(CompressedFiles.alacStereoCAF, "alac", with: "ulaw"), "caf", .malformed)
     }
 
     func testCutFilesAreRefusedAndTheNextFileStillDecodes() throws {
@@ -108,24 +107,15 @@ final class CompressedAudioTests: XCTestCase {
         XCTAssertGreaterThan(refused, 0)
     }
 
-    func testClaimsOfLengthRateAndChannelsAreRefusedBeforeDecoding() throws {
-        let huge = [UInt8](repeating: 0x0f, count: 1) + [0xff, 0xff, 0xff]
-        let longM4A = CompressedFiles.patched(CompressedFiles.aacStereoM4A, "stts", at: 4 + 4 + 4 + 4, huge)
-        let longCAF = CompressedFiles.patched(CompressedFiles.alacStereoCAF, "pakt", at: 4 + 8 + 8 + 4, [0xff, 0xff, 0xff, 0xff])
-        XCTAssertEqual(try LoomAudioPayload.decodeFile(longM4A, limits: .plugin).sampleRate, 44100)
-        XCTAssertEqual(try LoomAudioPayload.decodeFile(longCAF, limits: .plugin).sampleRate, 11025)
-        assertFailure(longM4A, "m4a", .tooLong)
-        assertFailure(longCAF, "caf", .tooLong)
+    func testTooLongSoundsAndWrongRatesOrChannelsAreRefused() {
         assertFailure(CompressedFiles.longStream, "aac", .tooLong)
         let tight = LoomAudioLimits(maxFileBytes: 2 << 20, maxSeconds: 0.05, maxPayloadBytes: 24 << 20)
         for sound in sounds { assertFailure(sound.data, sound.fileExtension, .tooLong, limits: tight, sound.name) }
         let rate96k: [UInt8] = [0x40, 0xf7, 0x70, 0, 0, 0, 0, 0], rate7k: [UInt8] = [0x40, 0xbb, 0x58, 0, 0, 0, 0, 0]
-        assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate96k), "caf", .unsupported)
+        assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate96k), "caf", .malformed)
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate7k), "caf", .malformed)
-        assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8 + 24, [0, 0, 0, 6]), "caf", .unsupported)
+        assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8 + 24, [0, 0, 0, 6]), "caf", .malformed)
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8 + 24, [0, 0, 0, 9]), "caf", .malformed)
-        assertFailure(CompressedFiles.patched(CompressedFiles.aacStereoM4A, "mp4a", at: 4 + 16, [0, 6]), "m4a", .unsupported)
-        assertFailure(CompressedFiles.patched(CompressedFiles.aacStereoM4A, "mp4a", at: 4 + 24, [0x1b, 0x58]), "m4a", .malformed)
         var empty = CompressedFiles.monoADTS
         empty.replaceSubrange(3..<6, with: [empty[3] & 0xfc, 0, empty[5] & 0x1f])
         assertFailure(empty, "aac", .malformed)

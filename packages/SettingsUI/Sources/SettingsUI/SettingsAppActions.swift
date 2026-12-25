@@ -26,7 +26,6 @@ public extension AppAction {
     static var settingsOpenInstantView: AppAction<(String, TelegramMediaWebpage, String?), Void> { .init("settings.openInstantView") }
     static var settingsCachedInstantPage: AppAction<String, Signal<SettingsCachedInstantPage?, NoError>> { .init("settings.cachedInstantPage") }
     static var settingsUpdateCachedInstantPage: AppAction<(String, TelegramMediaWebpage?), Signal<Void, NoError>> { .init("settings.updateCachedInstantPage") }
-    static var settingsSelectPrivacyPeers: AppAction<(PlatformWindow, String, Bool, Bool, Set<PeerId>), Signal<[PeerId], NoError>> { .init("settings.selectPrivacyPeers") }
     static var settingsDownloadAndApplyCloudTheme: AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>> { .init("settings.downloadAndApplyCloudTheme") }
     static var settingsInAppLink: AppAction<NSString, AppearanceInAppLink> { .init("settings.inAppLink") }
     static var settingsCloudThemes: AppAction<Void, Signal<CloudThemesCachedData, NoError>> { .init("settings.cloudThemes") }

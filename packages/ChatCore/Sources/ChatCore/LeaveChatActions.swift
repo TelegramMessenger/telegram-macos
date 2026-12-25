@@ -3,6 +3,7 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -151,10 +152,11 @@ private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: 
         |> mapToSignal { result -> Signal<Bool, NoError> in
             switch result {
             case .thrid:
-                return ChatNavigationHooks.shared.selectChannelOwner(context, peer, selectTitle, peer.title)
+                let participants = Atomic<[PeerId: RenderedChannelParticipant]>(value: [:])
+                return LoomPeerPicker.present(window: context.window, context: context, title: selectTitle, status: peer.title, source: .channelOwner(peerId: peer.id, manager: context.peerChannelMemberCategoriesContextsManager, participants: participants), limit: 1)
                     |> deliverOnMainQueue
                     |> mapToSignal { selected -> Signal<Bool, NoError> in
-                        guard let (selectedPeerId, participant) = selected else {
+                        guard let selectedPeerId = selected.first else {
                             return .single(false)
                         }
 
@@ -162,7 +164,7 @@ private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: 
                             return transferOwnership(context: context, peerId: peer.id, memberId: selectedPeerId, isGroup: true)
                         } else {
                             var native: [String: Any] = ["peerId": peer.id, "adminId": selectedPeerId]
-                            if let participant {
+                            if let participant = participants.with({ $0[selectedPeerId]?.participant }) {
                                 native["initialParticipant"] = participant
                             }
                             if let controller = LoomScreens.modal("channel.admin", context: context, native: native) {

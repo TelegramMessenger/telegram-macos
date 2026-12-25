@@ -1,8 +1,19 @@
 import Foundation
 @testable import TelegramThemeShare
+import LoomUI
 import XCTest
 
 final class MessageBubbleGeometryTests: XCTestCase {
+    #if !os(macOS)
+    override func setUp() {
+        LoomPictureBackends.current = BlankInkBackend()
+    }
+
+    override func tearDown() {
+        LoomPictureBackends.current = nil
+    }
+    #endif
+
     func testCornersAndTailForEveryNeighborAndDirection() {
         let cases: [(MessageBubbleImageNeighbors, [CGFloat], Bool)] = [
             (.none, [16, 16, 16, 16], true),

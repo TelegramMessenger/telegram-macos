@@ -454,6 +454,25 @@ struct USDCReader {
         }
     }
 
+    private func numbers(_ cursor: inout ByteCursor, kind: Kind, width: Int, count: Int) throws -> [Double] {
+        var result: [Double] = []
+        result.reserveCapacity(count)
+        switch kind {
+        case .float, .vec2f, .vec3f, .vec4f, .quatf:
+            for _ in 0 ..< count { result.append(Double(try cursor.float())) }
+        case .int, .vec2i, .vec3i, .vec4i:
+            for _ in 0 ..< count { result.append(Double(Int32(bitPattern: try cursor.u32()))) }
+        case .double, .vec2d, .vec3d, .vec4d, .quatd, .timeCode, .matrix2d, .matrix3d, .matrix4d:
+            for _ in 0 ..< count {
+                let low = UInt64(try cursor.u32()), high = UInt64(try cursor.u32())
+                result.append(Double(bitPattern: high << 32 | low))
+            }
+        default:
+            for _ in 0 ..< count { result.append(try number(&cursor, kind: kind, width: width)) }
+        }
+        return result
+    }
+
     static func half(_ bits: UInt16) -> Float {
         let sign: Float = bits & 0x8000 != 0 ? -1 : 1
         let exponent = Int((bits >> 10) & 0x1f)
@@ -514,10 +533,7 @@ struct USDCReader {
             result = try compressed(&cursor, kind: kind, width: width, count: count)
         } else {
             guard total <= cursor.remaining / width else { throw ModelReaderError.malformed }
-            result.reserveCapacity(total)
-            for _ in 0 ..< total {
-                result.append(try number(&cursor, kind: kind, width: width))
-            }
+            result = try numbers(&cursor, kind: kind, width: width, count: total)
         }
         if USDCReader.isQuaternion(kind) {
             USDCReader.realFirst(&result)

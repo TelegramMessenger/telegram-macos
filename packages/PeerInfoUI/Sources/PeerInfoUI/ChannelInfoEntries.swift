@@ -37,7 +37,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
     func openReactions(allowedReactions: PeerAllowedReactions?, availableReactions: AvailableReactions?, reactionsCount: Int32?, starsAllowed: Bool?) {
         manageStep?(.openReactions)
         guard let availableReactions else { return }
-        AppActions.perform(.peerInfoShowChannelReactions, context, (peerId, allowedReactions, availableReactions, reactionsCount, starsAllowed))
+        LoomScreens.open("channel.reactions", context: context, native: ["peerId": peerId, "allowed": allowedReactions as Any, "availableReactions": availableReactions, "maximum": reactionsCount as Any, "paid": starsAllowed as Any], presentation: .modal)
     }
 
     func stats(_ datacenterId: Int32, monetization: Bool, stars: Bool) {

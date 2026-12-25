@@ -21,6 +21,16 @@ extension LoomImage.Pixels {
 }
 
 final class ThemeThumbnailTests: XCTestCase {
+    #if !os(macOS)
+    override func setUp() {
+        LoomPictureBackends.current = ThemeInkBackend()
+    }
+
+    override func tearDown() {
+        LoomPictureBackends.current = nil
+    }
+    #endif
+
     func testThemePreviewsPreserveDimensionsAndDeliverOnce() throws {
         try installPreviewArtwork(scale: 1)
         let color: UInt32 = 0xff456789

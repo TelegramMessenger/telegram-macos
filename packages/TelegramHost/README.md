@@ -13,6 +13,8 @@ The account databases are encrypted. Their key is in the keyring of the desktop.
 
 The program uses Telegram's test servers unless it gets `--production`.
 
+One copy runs for each folder. A second start with a `tg:` link as the first argument after its own options hands the link to the running copy and ends (`StartLinks`), without a link it stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
+
 `Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` doesn't write one.
 
 ## Build and run

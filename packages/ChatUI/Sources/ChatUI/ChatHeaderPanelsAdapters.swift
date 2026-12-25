@@ -2,6 +2,7 @@ import ChatCore
 import ChatHeaderPanels
 import ChatInputPanel
 import InlineStickerLayer
+import LoomCore
 import LoomUI
 import Postbox
 
@@ -22,7 +23,7 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
     }
 
     func updateLayout(_ transition: ContainedViewLayoutTransition) {
-        helper.updateLayout(transition)
+        helper.updateLayout(motion: transition.isAnimated ? ["duration": .double(transition.duration), "curve": .string(transition.timingFunction.loomMotionCurve)] : .null)
     }
 
     func dismiss() {

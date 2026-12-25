@@ -37,7 +37,7 @@ public struct ChatHeaderState : Equatable {
         case promo(EngineChatList.AdditionalItem.PromoInfo.Content)
         case pendingRequests(Int, [PeerInvitationImportersState.Importer])
         case restartTopic
-        case removePaidMessages(Peer, StarsAmount)
+        case removePaidMessages(payer: EnginePeer, amount: StarsAmount, isDirectMessages: Bool)
         case setBotPhoto
         
         public static func == (lhs: Value, rhs: Value) -> Bool {
@@ -55,7 +55,13 @@ public struct ChatHeaderState : Equatable {
                 if case let .pendingRequests(otherCount, otherImporters) = rhs {
                     return count == otherCount && importers == otherImporters
                 }
-            default:
+            case let .promo(content):
+                if case .promo(content) = rhs { return true }
+            case let .requestChat(requester, chat, date, isChannel):
+                if case .requestChat(requester, chat, date, isChannel) = rhs { return true }
+            case let .removePaidMessages(payer, amount, isDirectMessages):
+                if case .removePaidMessages(payer, amount, isDirectMessages) = rhs { return true }
+            case .none, .shareInfo, .restartTopic, .setBotPhoto:
                 return true
             }
             return false

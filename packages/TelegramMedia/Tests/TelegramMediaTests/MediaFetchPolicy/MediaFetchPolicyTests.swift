@@ -2,6 +2,7 @@ import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramMediaResources
 import XCTest
 @testable import TelegramMedia
 

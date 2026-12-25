@@ -14,6 +14,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
@@ -879,9 +880,9 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                 _ = (services.button(botPeerId, requestId) |> deliverOnMainQueue).start(next: { [weak self] button in
                     guard let self else { return }
                     if case let .requestPeer(peerType, buttonId, maxQuantity) = button.action {
-                        AppActions.perform(.browserSelectPeerForWebView, context, (peerType, botPeerId, requestId, buttonId, maxQuantity, self.window ?? context.hostWindow, { [weak self] success in
+                        LoomPeerPicker.selectSpecificPeerForWebView(context: context, peerType: peerType, botPeerId: botPeerId, requestId: requestId, buttonId: buttonId, maxQuantity: maxQuantity, window: self.window ?? context.hostWindow, completion: { [weak self] success in
                             self?.sendEvent(name: success ? "requested_chat_sent" : "requested_chat_failed", payload: ["req_id": requestId])
-                        }))
+                        })
                     } else {
                         self.sendEvent(name: "requested_chat_failed", payload: ["req_id": requestId])
                     }
@@ -1138,7 +1139,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
                     return
                 }
                 try? data.write(to: fileURL, options: .atomic)
-                BrowserHooks.shared.saveFilePanel(tempFile.path, fileName, window, { [weak window] path in
+                FeatureFilePanelsHooks.savePanel(file: tempFile.path, named: fileName, for: window, completion: { [weak window] path in
                     guard let window else { return }
                     AppActions.perform(.browserShowSavedToDownloads, context, (window, downloadKind, {
                         Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -1354,7 +1355,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
 
     func inviteToBot() {
         guard let bot = bot as? TelegramUser, canInviteUsersToBot(bot), let window else { return }
-        BrowserHooks.shared.presentBotInvitePicker(context, window, bot)
+        LoomPeerPicker.presentBotInvite(context: context, window: window, bot: bot)
     }
 
     func add(_ tab: BrowserTabData.Data) -> Bool { false }

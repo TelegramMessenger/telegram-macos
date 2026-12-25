@@ -22,6 +22,15 @@ public struct SystemLanguage: Equatable {
         #endif
     }
 
+    public static var preferredLanguages: [String] {
+        #if os(Windows) || os(Linux)
+        current.languages
+        #else
+        Locale.preferredLanguages
+        #endif
+    }
+
+    public let languages: [String]
     public let identifier: String
     public let formatsIdentifier: String
     public let locale: Locale
@@ -29,7 +38,8 @@ public struct SystemLanguage: Equatable {
     public var code: String { String(identifier.prefix { $0 != "-" }) }
 
     public init(preferred names: [String], formats: String = "", hours: String = "") {
-        let language = names.lazy.compactMap(Self.tag).first
+        let tags = names.compactMap(Self.tag), language = tags.first
+        languages = tags.isEmpty ? ["en"] : tags.enumerated().filter { tags.firstIndex(of: $1) == $0 }.map(\.element)
         identifier = language ?? "en"
         formatsIdentifier = Self.tag(formats).flatMap(Self.region).map { Self.language(language ?? "en", in: $0) } ?? identifier
         locale = Locale(identifier: hours.isEmpty ? formatsIdentifier : formatsIdentifier + "@hours=" + hours)

@@ -281,11 +281,11 @@ VStack(spacing: 0, alignment: .center) {
                     .onTap { emit("cancel") }
 
                 CanvasGlassBar {
-                    ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: "⌘R")
+                    ToolButton(kind: "rotate", label: l10n("VoiceOver.Common.Rotate"), selected: data.orientation != nil, help: keyLabel("⌘R"))
                         .onTap { emit("rotate") }
                     ToolButton(kind: "flip", label: l10n("VoiceOver.Common.Flip"), selected: data.isHorizontalFlipped, help: "")
                         .onTap { emit("flip") }
-                    ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: "⌘D")
+                    ToolButton(kind: "draw", label: l10n("VoiceOver.Common.Draw"), selected: hasDrawings(), help: keyLabel("⌘D"))
                         .onTap { emit("draw") }
                     ToolButton(kind: "sizes", label: l10n("VoiceOver.Common.AspectRatio"), selected: hasDimensions(), help: "")
                         .onTap { emit("tapDimensions") }
