@@ -219,11 +219,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 180 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
 | 181 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 182 | [@muurakami](https://github.com/muurakami) | 13 | Newcomer | 2 | 0 | – |
-| 183 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 184 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 185 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 186 | [@Alexandr3-7](https://github.com/Alexandr3-7) | 10 | Newcomer | 1 | 0 | – |
-| 187 | [@Danechka17](https://github.com/Danechka17) | 10 | Newcomer | 1 | 0 | – |
+| 183 | [@Danechka17](https://github.com/Danechka17) | 13 | Newcomer | 2 | 0 | – |
+| 184 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
+| 185 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 186 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 187 | [@Alexandr3-7](https://github.com/Alexandr3-7) | 10 | Newcomer | 1 | 0 | – |
 | 188 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
 | 189 | [@canyalyad-svg](https://github.com/canyalyad-svg) | 10 | Newcomer | 1 | 0 | – |
 | 190 | [@alexandrkarachyov-beep](https://github.com/alexandrkarachyov-beep) | 10 | Newcomer | 1 | 0 | – |
