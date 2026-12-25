@@ -4,7 +4,7 @@ import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
 import PlatformServices
-import Postbox; import Strings
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 import ThemeSettings
@@ -21,6 +21,7 @@ public struct LoomLanguageCatalog {
 }
 public protocol LoomAppDataAccountProviding: AnyObject {
     var loomAppData: LoomAppDataAccountBackend { get }
+    var mediaContentSettings: ValuePromise<ContentSettingsConfiguration> { get }
 }
 
 public protocol LoomMemberRequests {
@@ -909,13 +910,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     }
                 }
             }
-            let local = combineLatest(([query.lowercased()] + query.transformKeyboard).uniqueElements.map { engine.contacts.searchLocalPeers(query: $0) })
+            let local = engine.contacts.searchTypedPeers(query)
             let remote = Signal<[EnginePeer], NoError>.single([]) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { ($0 + $1).map(\.peer) })
             let me = engine.data.get(EngineItem.Peer.Peer(id: accountPeerId))
             var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if username.hasPrefix("@") { username.removeFirst() }
             return combineLatest(local, remote, me, hooks.visibility) |> map { matches, remote, me, visibility in
-                let local = matches.flatMap { $0 }.compactMap { $0.chatMainPeer?._asPeer() }.filter { !($0 is TelegramSecretChat) }
+                let local = matches.compactMap { $0.chatMainPeer?._asPeer() }.filter { !($0 is TelegramSecretChat) }
                 let global = remote.map { $0._asPeer() }, shown = (local + global).filter { visibility.allowsActivity(from: $0.id) }
                 let strangers = global.filter { !visibility.isPrivate && visibility.hiddenPeerIds.contains($0.id) && username.count >= 4 && EnginePeer($0).addressName?.lowercased().hasPrefix(username) == true }
                 let peers = shown + strangers
@@ -962,7 +963,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .searchPublic(let query):
             guard !query.isEmpty else { return .single(LoomAppDataUpdate(["query": "", "complete": false, "peers": []])) }
-            let local = engine.contacts.searchLocalPeers(query: query.lowercased()) |> map { $0.compactMap { $0.chatMainPeer } }
+            let local = engine.contacts.searchTypedPeers(query) |> map { $0.compactMap { $0.chatMainPeer } }
             let remote = Signal<([EnginePeer], Bool), NoError>.single(([], false)) |> then(Signal<Void, NoError>.single(()) |> delay(0.4, queue: .mainQueue())
                 |> mapToSignal { [engine] _ in engine.contacts.searchRemotePeers(query: query) } |> map { local, global in ((local + global).map(\.peer), true) })
             return combineLatest(local, remote, hooks.visibility) |> map { local, remote, visibility in
@@ -1306,7 +1307,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let walletAvailable = engine.data.subscribe(EngineItem.Configuration.App()) |> map { $0.data?["wallet_available"] as? Bool ?? false } |> distinctUntilChanged
             return combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager), additionalSettings(accountManager: accountManager), hooks.walletProtection, walletAvailable)
             |> map { passcode, settings, additional, wallet, walletAvailable in
-                LoomAppDataUpdate(["ready": true, "biometric": true, "useTouchId": .bool(additional.useTouchId), "walletAvailable": .bool(walletAvailable),
+                LoomAppDataUpdate(["ready": true, "biometric": .bool(Platform.current.userVerification.isAvailable), "useTouchId": .bool(additional.useTouchId), "walletAvailable": .bool(walletAvailable),
                     "hasPasscode": .bool(passcode.data != .none), "timeout": .optionalInt(settings.timeout),
                     "walletProtection": wallet.map { ["enabled": .bool($0.enabled), "biometricsEnabled": .bool($0.biometricsEnabled)] } ?? .null,
                     "walletBiometricsAvailable": .bool(Platform.current.biometricsAvailable)])
@@ -1850,11 +1851,11 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             EngineItem.Messages.PeerReadCounters(id: id), EngineItem.Peer.IsContact(id: id))
         let cached = engine.data.subscribe( EngineItem.Peer.IsBlocked(id: id), EngineItem.Peer.ParticipantCount(id: id), EngineItem.Peer.AboutText(id: id),
             EngineItem.Peer.PeerSettings(id: id))
-        let rules = engine.data.subscribe( EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.Limits())
+        let rules = engine.data.subscribe( EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.Limits(), EngineItem.NotificationSettings.Global())
+        let clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
         return combineLatest(facts, cached, rules) |> map { [accountPeerId = engine.account.peerId] facts, cached, rules in
             let (notifications, group, index, counters, contact) = facts, (blocked, members, about, settings) = cached
-            var mutedUntil = 0
-            if case let .muted(until) = notifications.muteState { mutedUntil = Int(until) }
+            let mutedUntil = PeerMuteRules.mutedUntil(notifications.muteState, byDefault: PeerMuteRules.Defaults(rules.3).isMuted(rules.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: clock()))
             var pinned = false
             if case let .chatList(chatIndex)? = index { pinned = chatIndex.pinningIndex != nil }
             var isBlocked = false
@@ -3304,8 +3305,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .openMessage(_, let inputId): hooks.openMessage(cloudMessage(id, inputId), call)
         case .mute(_, let inputSeconds):
             guard let seconds = inputSeconds else { return }
-            let interval: Int32 = seconds < 0 ? Int32.max : Int32(clamping: seconds)
-            _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: interval).startStandalone()
+            _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: seconds).muteInterval).startStandalone()
         case .archive(_, let inputOn):
             _ = engine.peers.updatePeersGroupIdInteractively(peerIds: [id], groupId: inputOn ? .archive : .root).startStandalone()
         case .pin(_, let inputOn):
@@ -3455,14 +3455,7 @@ extension LoomAppDataAccountBackend {
         }).dispose)
     }
     static func adminRightFlags(_ value: Value) -> TelegramChatAdminRightsFlags {
-        let map: [String: TelegramChatAdminRightsFlags] = [
-            "changeInfo": .canChangeInfo, "postMessages": .canPostMessages, "editMessages": .canEditMessages, "deleteMessages": .canDeleteMessages,
-            "banUsers": .canBanUsers, "inviteUsers": .canInviteUsers, "pinMessages": .canPinMessages, "addAdmins": .canAddAdmins,
-            "anonymous": .canBeAnonymous, "manageCalls": .canManageCalls, "manageTopics": .canManageTopics, "postStories": .canPostStories,
-            "editStories": .canEditStories, "deleteStories": .canDeleteStories, "manageDirect": .canManageDirect, "manageRanks": .canManageRanks,
-            "manageLinkedPeers": .canManageLinkedPeers, "welcome": .canManageWelcomeMessages, "manageWelcomeMessages": .canManageWelcomeMessages,
-        ]
-        return (value.asList ?? []).reduce(into: []) { if let flag = map[$1.text] { $0.insert(flag) } }
+        AdminRight.flags(named: (value.asList ?? []).map(\.text))
     }
     static func detailedAdminError(_ error: UpdateChannelAdminRightsError) -> String {
         switch error {
@@ -3472,19 +3465,7 @@ extension LoomAppDataAccountBackend {
         case let .addMemberError(error): detailedMemberError(error)
         }
     }
-    static func detailedMemberError(_ error: AddChannelMemberError) -> String {
-        switch error {
-        case .notMutualContact: "notMutualContact"
-        case .limitExceeded: "limitExceeded"
-        case .botDoesntSupportGroups: "botDoesntSupportGroups"
-        case .tooMuchBots: "tooMuchBots"
-        case .tooMuchJoined: "tooMuchJoined"
-        case .restricted: "restricted"
-        case .kicked: "kicked"
-        case .bot: "bot"
-        case .generic: "generic"
-        }
-    }
+    static func detailedMemberError(_ error: AddChannelMemberError) -> String { error.code }
     private func termsOfService() -> AppDataSignal {
         var pinned: TermsOfServiceUpdate?
         return engine.account.stateManager.termsOfServiceUpdate |> deliverOnMainQueue |> map { [weak self] current in

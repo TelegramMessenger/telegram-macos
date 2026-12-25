@@ -9,6 +9,7 @@ import TelegramContext
 import TelegramUtils
 import ChatHistoryModel
 import InputDataUI
+import LockdownDialogs
 import LoomCore
 
 public func removeChatInteractively<Context: AccountContextProtocol>(context: Context, peerId:PeerId, threadId: Int64? = nil, userId _: PeerId? = nil, deleteGroup: Bool = false, forceRemoveGlobally: Bool = false, offerDeleteForAll: Bool = false) -> Signal<Bool, NoError> {
@@ -103,7 +104,7 @@ private func removeConfirmedChat(context: any AccountContextProtocol, peer: Peer
         |> deliverOnMainQueue
         |> mapToSignal { location -> Signal<Bool, NoError> in
             let spec = leaveSpec("confirmDelete", ["name": .string(peer.compactDisplayTitle)])
-            return ChatCoreHooks.shared.confirmLockdownDestructiveAction(context, spec?["title"]?.asString ?? "", spec?["info"]?.asString ?? "", spec?["action"]?.asString ?? "") |> map { confirmed in
+            return confirmLockdownDestructiveActionSignal(for: context.window, title: spec?["title"]?.asString ?? "", information: spec?["info"]?.asString ?? "", action: spec?["action"]?.asString ?? "") |> map { confirmed in
                 guard confirmed else { return false }
                 scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
                 if location?.peerId == peerId {
@@ -255,7 +256,7 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
 
 
     return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> mapToSignal { result, location -> Signal<Bool, NoError> in
-        return ChatCoreHooks.shared.confirmLockdownDestructiveAction(context, spec?["lockTitle"]?.asString ?? "", spec?["lockInfo"]?.asString ?? "", spec?["lockTitle"]?.asString ?? "") |> map { confirmed in
+        return confirmLockdownDestructiveActionSignal(for: context.window, title: spec?["lockTitle"]?.asString ?? "", information: spec?["lockInfo"]?.asString ?? "", action: spec?["lockTitle"]?.asString ?? "") |> map { confirmed in
             guard confirmed else { return false }
 
             if let threadId = threadId {
@@ -264,7 +265,15 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
                 scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: result.checked || forceRemoveGlobally, blockBot: peer.isBot && result.checked)
             }
 
-            if ChatCoreHooks.shared.onMonoforumThreadRemoved(context, peerId, threadId) {
+            if let threadId, peerId == context.peerId {
+                SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: peerId, threadId: threadId)
+                return true
+            }
+            if let threadId, let interaction = ((context.bindings.rootNavigation().controller as? LoomScreenController)?.pageSession as? ChatInterfaceController)?.chatInteraction,
+               interaction.chatLocation.peerId == peerId, interaction.presentation.monoforumState != nil {
+                if interaction.chatLocation.threadId == threadId {
+                    interaction.updateChatLocationThread(nil)
+                }
                 return true
             }
 

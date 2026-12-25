@@ -1,9 +1,13 @@
 import FeatureNavigation
 import AppAnalytics
+import ChatCore
+import ChatInputPanel
+import ChatMessageContent
 import Foundation
 import InAppSettings
 import InputDataUI
 import InputView
+import InstantPageRendering
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
@@ -39,12 +43,12 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     private var translatedPage: InstantPage? { didSet { if oldValue != translatedPage { richLayoutCache = richLayoutCache.filter { $0.key == "original" } } } }
     private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0, canCopy: Bool
     private let state: [String: Value]
-    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: any TranslateRichLayout)] = [:]
+    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: TranslateRichLayout)] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
         let entities: [MessageTextEntity] = arguments.native("entities") ?? [], messageId: MessageId? = arguments.native("messageId"), alwaysUsePeerId: PeerId? = arguments.native("alwaysUsePeerId")
-        let page: InstantPage? = arguments.native("richMessagePage") ?? arguments.native("richBlocks").flatMap(TranslateHooks.shared.richTextInstantPageFromBlocks)
+        let page: InstantPage? = arguments.native("richMessagePage") ?? arguments.native("richBlocks").flatMap { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
         (self.context, origin) = (context, TranslateAnalytics.capture(context, peerId: messageId?.peerId, inherited: arguments.native("analyticsContext")))
         (draft, onUse, onSend, onUseRich) = (arguments.native("draft"), arguments.native("onUse"), arguments.native("onSend"), arguments.native("onUseRich"))
         (onToneChanged, entireChat) = (arguments.native("onToneChanged"), arguments.native("translateEntireChat"))
@@ -68,7 +72,9 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
         screen.state.merge(state) { $1 }
         screen.meta["analytics"] = translateInputMode ? "chat.ai_editor" : "chat.translation"
         screen.media = { [weak self] element, _ in
-            guard let self, richKey(element) != nil, let surface = TranslateHooks.shared.makeRichPreviewSurface(context) else { return nil }
+            guard let self, richKey(element) != nil, let surface = ArticlePreview() else { return nil }
+            surface.view.layer?.masksToBounds = true
+            surface.context = context
             return TranslateRichPreviewControl(host: self, surface: surface)
         }
         screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element, width: width).map { CGSize(width: width, height: ceil($0.height)) } }
@@ -81,11 +87,11 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
 
     func translatePrepare(width: Double, collapsed: Double, minimum: Double) -> Double? {
         (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
-        return (translateRichPage as? InstantPage).flatMap { layoutRich(key: "original", page: $0, width: CGFloat(width))?.fullHeight }.map(Double.init)
+        return (translateRichPage as? InstantPage).map { Double(layoutRich(key: "original", page: $0, width: CGFloat(width)).fullHeight) }
     }
     func translateSetPage(_ page: Any?) { translatedPage = page as? InstantPage }
     func translateDisplayEntities(_ entities: [Any]) -> Value { LoomInputRichText.displayRecords(entities.compactMap { $0 as? MessageTextEntity }) }
-    func translatePlainPreview(_ page: Any) -> (String, [Any]) { (page as? InstantPage).map(TranslateHooks.shared.richTextPlainPreview) ?? ("", []) }
+    func translatePlainPreview(_ page: Any) -> (String, [Any]) { (page as? InstantPage).map { richTextPlainPreview(from: $0) } ?? ("", []) }
     func translateObserveSettings(_ update: @escaping (String, String?, Bool, Any?, Value) -> Void) -> () -> Void {
         guard let id = translateAlwaysUsePeerId.map(PeerId.init) else { return {} }
         return (ChatAIEditorSettings.observe(engine: context.engine, peerId: id) |> take(1) |> deliverOnMainQueue).start(next: { s in
@@ -117,7 +123,7 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     func translateApply(send: Bool, text: String, entities: [Any], page: Any?) {
         let marks = entities.compactMap { $0 as? MessageTextEntity }, original = translateEntities.compactMap { $0 as? MessageTextEntity }
         TranslateAnalytics.withPresentation(context, peerId: translateMessageId.map { PeerId($0.peerId) }, inherited: origin) { current in
-            if !send, let onUseRich { if let page = page as? InstantPage { onUseRich(TranslateHooks.shared.richTextCoreBlocks(page)) } } else {
+            if !send, let onUseRich { if let page = page as? InstantPage { onUseRich(coreBlocks(fromOutgoing: richTextOutgoing(from: page).blocks)) } } else {
                 let result = text == translateText && marks == original ? draft ?? inputState(text, marks) : inputState(text, marks)
                 (send ? onSend : onUse)?(current.isExcluded || current.scope?.isValid != true ? result.excludingAnalytics : result)
             }
@@ -140,30 +146,62 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
             })
         }
     }
-    func richPreview(_ element: Element, width: CGFloat) -> (layout: any TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
-        guard let key = richKey(element), let page = key == "original" ? (translateRichPage as? InstantPage) : translatedPage,
-              let layout = layoutRich(key: key, page: page, width: width) else { return nil }
+    fileprivate func richPreview(_ element: Element, width: CGFloat) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
+        guard let key = richKey(element), let page = key == "original" ? (translateRichPage as? InstantPage) : translatedPage else { return nil }
+        let layout = layoutRich(key: key, page: page, width: width)
         return (layout, key == "original" && element.style.maxHeight != nil ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
     }
-    private func layoutRich(key: String, page: InstantPage, width: CGFloat) -> (any TranslateRichLayout)? {
+    private func layoutRich(key: String, page: InstantPage, width: CGFloat) -> TranslateRichLayout {
         let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
         if let cached = richLayoutCache[key], cached.width == available, cached.theme == themeKey { return cached.layout }
-        guard let layout = TranslateHooks.shared.layoutRichPage(page, available, collapsedHeight, theme) else { return nil }
+        let layout = TranslateRichLayout(page, width: available, collapsedLimit: collapsedHeight, presentation: theme)
         richLayoutCache[key] = (available, themeKey, layout)
         return layout
     }
 }
 
+private final class TranslateRichLayout {
+    let layout: InstantPageV2Layout, theme: InstantPageTheme
+    let fullHeight: CGFloat, collapsedHeight: CGFloat
+
+    init(_ page: InstantPage, width: CGFloat, collapsedLimit: CGFloat, presentation: TelegramPresentationTheme) {
+        let webpage = TelegramMediaWebpage(
+            webpageId: MediaId(namespace: 0, id: 0),
+            content: .Loaded(TelegramMediaWebpageLoadedContent(
+                url: "", displayUrl: "", hash: 0, type: nil,
+                websiteName: nil, title: nil, text: nil,
+                embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
+                author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
+                image: nil, file: nil, story: nil, attributes: [],
+                instantPage: page
+            ))
+        )
+        theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
+        layout = layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
+        fullHeight = layout.items.map(\.frame.maxY).max() ?? layout.contentSize.height
+        var snapped: CGFloat = 0
+        for item in layout.items {
+            if case let .text(textValue) = item {
+                for line in textValue.textItem.lines {
+                    let bottom = textValue.frame.minY + line.frame.maxY
+                    if bottom <= collapsedLimit { snapped = max(snapped, bottom) }
+                }
+            } else if item.frame.maxY <= collapsedLimit { snapped = max(snapped, item.frame.maxY) }
+        }
+        collapsedHeight = snapped > 0 ? snapped + 2 : collapsedLimit
+    }
+}
+
 private final class TranslateRichPreviewControl: LoomHostProvider {
-    private let host: TranslateHost, surface: any TranslateRichPreviewSurface
-    private weak var applied: (any TranslateRichLayout)?
+    private let host: TranslateHost, surface: ArticlePreview
+    private weak var applied: TranslateRichLayout?
     private var height: CGFloat = 0
     var nativeHost: LoomHost { surface.view }
-    init(host: TranslateHost, surface: any TranslateRichPreviewSurface) { (self.host, self.surface) = (host, surface); surface.canCopy = false }
+    init(host: TranslateHost, surface: ArticlePreview) { (self.host, self.surface) = (host, surface); surface.canCopy = false }
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         guard let preview = host.richPreview(element, width: element.frame.width) else { return }
         height = preview.height; surface.canCopy = preview.canCopy && element.style.selectable
-        if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout) }
+        if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
     }
     func frame(for rect: CGRect) -> CGRect { CGRect(origin: rect.origin, size: CGSize(width: rect.width, height: min(rect.height, height))) }
 }

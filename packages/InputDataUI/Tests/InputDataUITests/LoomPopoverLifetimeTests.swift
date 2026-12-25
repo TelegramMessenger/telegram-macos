@@ -72,6 +72,26 @@ final class LoomPopoverLifetimeTests: XCTestCase {
         }
     }
 
+    func testAnOpenPanelThatIsShownAgainStaysAtItsAnchor() throws {
+        let content = try XCTUnwrap(windows[0].contentView)
+        let panel = LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 120, height: 80))
+        panel.readyOnce()
+        let show = { [anchor = anchor!] in
+            LoomPopovers.show(panel, in: anchor, rect: { NSRect(x: 0, y: 0, width: 40, height: 20) }, edge: .maxX, inset: NSPoint(x: 0, y: 10), isStatic: true)
+        }
+        let handle = try XCTUnwrap(show())
+        let first = panel.view.convert(panel.view.bounds, to: content)
+        for height in [CGFloat(80), 60] {
+            panel.view.frame = NSRect(x: 0, y: 0, width: 120, height: height)
+            XCTAssertTrue(show() === handle)
+            XCTAssertTrue(handle.isShown)
+            let again = panel.view.convert(panel.view.bounds, to: content)
+            XCTAssertEqual(again.size, CGSize(width: 120, height: height))
+            XCTAssertEqual(again.minX, first.minX)
+            XCTAssertEqual(content.isFlipped ? again.maxY : again.minY, content.isFlipped ? first.maxY : first.minY)
+        }
+    }
+
     func testClosedPopoverIsReleased() throws {
         weak var released: LoomPopoverHandle?
         try autoreleasepool {

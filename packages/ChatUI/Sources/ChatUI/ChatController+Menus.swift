@@ -1,5 +1,6 @@
 import ChatModeTypes
 import ChatCore
+import ChatPermissions
 import Foundation
 import LoomUI; import PlatformServices
 import Postbox
@@ -9,6 +10,7 @@ import LockdownDialogs
 import ChatHistoryModel
 import FeatureNavigation
 import InputDataUI
+import InAppSettings
 import TelegramContext
 import TelegramUtils
 import LoomCore
@@ -116,7 +118,7 @@ extension ChatController {
                 }
                 if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings, !self.isAdChat,
                    chatInteraction.peerId != context.peerId, chatSidebarKind(chatInteraction.presentation) == nil {
-                    let isMuted = notificationSettings.isRemovedFromTotalUnreadCount(default: chatInteraction.presentation.mutedByDefault)
+                    let isMuted = PeerMuteRules.isMuted(notificationSettings, byDefault: chatInteraction.presentation.mutedByDefault, serverNow: context.timestamp)
                     facts["muted"] = .bool(isMuted)
                     actions["notifications"] = { [weak self] in
                         self?.chatInteraction.toggleNotifications(isMuted)
@@ -176,10 +178,10 @@ extension ChatController {
         let context = self.context, state = chatInteraction.presentation
         guard let kind = chatSidebarKind(state), let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return }
         let peerId = channel.id, isForum = kind == .forum
-        let isMuted = (peerView.notificationSettings as? TelegramPeerNotificationSettings)?.isRemovedFromTotalUnreadCount(default: state.mutedByDefault) == true
+        let isMuted = PeerMuteRules.isMuted(peerView.notificationSettings, byDefault: state.mutedByDefault, serverNow: context.timestamp)
         facts["sidebar"] = .record(["messages": .bool(!isForum), "muted": .bool(isMuted), "createTopics": .bool(isForum && channel.hasPermission(.createTopics)),
                                     "inviteMembers": .bool(isForum && channel.hasPermission(.inviteMembers))])
-        actions["muteAll"] = { _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: isMuted ? 0 : Int32.max).start() }
+        actions["muteAll"] = { _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: PeerMuteRules.Change.toggle(isMuted: isMuted).muteInterval).start() }
         actions["readAll"] = { _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: false).start() }
         actions["addMembers"] = { [weak self] in self?.run(.addMembers, ChatUIHooks.shared.addForumMembers?(context, peerId)) }
         actions["createForumTopic"] = { [weak self] in
@@ -201,7 +203,7 @@ extension ChatController {
             isLiveStream = peer.isChannel || peer.flags.contains(.isGigagroup)
         }
         let kind: String = peer.isGroup ? "group" : peer.isChannel ? "channel" : peer.isSupergroup ? "supergroup" : "chat"
-        let canExport = self.chatInteraction.hiddenChatsFloor == nil && ChatNavigationHooks.shared.canExportChat(peer, peerView.cachedData)
+        let canExport = self.chatInteraction.hiddenChatsFloor == nil && !chatExportIsRestricted(peer: peer, cachedData: peerView.cachedData)
         let paidMessages = chatInteraction.presentation.sendPaidMessageStars != nil
         let canManageTimer = peer.canManageDestructTimer && context.peerId != peer.id
         var record: [String: Value] = [
@@ -212,7 +214,7 @@ extension ChatController {
             "bot": .bool(peer.isBot),
             "servicePeer": .bool(isServicePeer(peer)),
             "paidMessages": .bool(paidMessages),
-            "exportTitle": canExport ? Value.string(ChatNavigationHooks.shared.chatExportMenuTitle()) : Value.null,
+            "exportTitle": canExport ? Value.string(L.chatExport.menuTitle) : Value.null,
             "clearHistory": .bool(peer.canClearHistory || canManageTimer),
             "kind": .string(kind),
         ]

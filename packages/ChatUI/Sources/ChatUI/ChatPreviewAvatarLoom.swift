@@ -232,7 +232,7 @@ final class ChatLoomAvatar {
             "title": .string(peer.displayTitle), "tooltip": item.nameHide.map(Value.string) ?? .null, "menu": .bool(hasMenu),
             "storyStats": .bool(stats != nil), "storyCount": .int(stats?.totalCount ?? 0), "storyUnseen": .int(stats?.unseenCount ?? 0),
             "storyClose": .bool(stats?.hasUnseenCloseFriends == true), "storyLive": .bool(stats?.hasLiveItems == true),
-            "storyMonochrome": .bool(theme.colors.parent.isMonochrome), "ownPeer": .bool(peer.id == item.context.peerId),
+            "ownPeer": .bool(peer.id == item.context.peerId),
             "hasMessage": .bool(messagePeer != nil),
             "groupMessage": .bool(messagePeer?.namespace == Namespaces.Peer.CloudChannel || messagePeer?.namespace == Namespaces.Peer.CloudGroup),
         ])])

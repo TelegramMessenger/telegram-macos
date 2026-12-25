@@ -96,7 +96,7 @@ final class WalletLookup {
         guard !text.isEmpty else { return }
         let debounce = Signal<Void, NoError>.single(()) |> delay(0.4, queue: .mainQueue())
         if pendingLocal {
-            let localPeers = engine.contacts.searchLocalPeers(query: lower) |> map { $0.compactMap(\.chatMainPeer) }
+            let localPeers = engine.contacts.searchTypedPeers(text) |> map { $0.compactMap(\.chatMainPeer) }
             let remotePeers = debounce |> mapToSignal { [engine] in engine.contacts.searchRemotePeers(query: text) }
             |> map { ($0 + $1).map(\.peer) }
             jobs.add(users(localPeers).start(next: { [weak self] result in

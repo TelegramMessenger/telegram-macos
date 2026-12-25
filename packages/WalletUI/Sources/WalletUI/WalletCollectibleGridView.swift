@@ -193,13 +193,13 @@ enum WalletCollectibleImages {
     private static let baked = "walletAsset:"
     private static let scaled = "walletAssetScaled:"
 
-    static func register(_ images: LoomImagePipeline, context: any AccountContextProtocol, environment: WalletUIEnvironment, item: @escaping (String) -> WalletContext.Collectible?) {
+    static func register(_ images: LoomImagePipeline, context: any AccountContextProtocol, item: @escaping (String) -> WalletContext.Collectible?) {
         let load: LoomImagePipeline.Loader = { name, size, scale, deliver in
             guard let key = key(name), let item = item(key.address) else {
                 deliver(nil, true)
                 return nil
             }
-            if key.kind == "photo" { return photo(item, key.argument, context: context, environment: environment, size: size, scale: scale, deliver: deliver) }
+            if key.kind == "photo" { return photo(item, key.argument, context: context, size: size, scale: scale, deliver: deliver) }
             return WalletCollectibleArtworks.shared.artwork(item, context: context).start(next: {
                 deliver($0.image(key.kind, Double(key.argument) ?? 0, address: key.address, size: size, scale: scale), $0.revision > 0 && key.revision == "\($0.revision)")
             }).dispose
@@ -213,13 +213,13 @@ enum WalletCollectibleImages {
         return parts.count == 5 ? (parts[1], parts[2], parts[3], parts[4]) : nil
     }
 
-    private static func photo(_ item: WalletContext.Collectible, _ use: String, context: any AccountContextProtocol, environment: WalletUIEnvironment, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
+    private static func photo(_ item: WalletContext.Collectible, _ use: String, context: any AccountContextProtocol, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
         let source = use == "chip" ? item.thumbnail ?? item.image : use == "tile" ? item.image ?? item.thumbnail : item.image
         guard let file = walletCollectibleWebFile(source) else {
             deliver(nil, true)
             return nil
         }
-        return walletCollectiblePhoto(file, context: context, environment: environment, size: size, scale: scale, actualDimensions: use != "tile", deliver: deliver)
+        return walletCollectiblePhoto(file, context: context, size: size, scale: scale, actualDimensions: use != "tile", deliver: deliver)
     }
 
     static func lottie(_ element: Element, context: any AccountContextProtocol, synchronous: Bool, item: (String) -> WalletContext.Collectible?) -> WalletCollectibleLottieLayer? {

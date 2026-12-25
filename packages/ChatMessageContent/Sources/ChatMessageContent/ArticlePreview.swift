@@ -285,7 +285,7 @@ private extension ArticlePreview {
 
     func forwardPress() {
         guard let pressEvent else { return }
-        ChatMessageContentHooks.shared.clearChatTextSelection()
+        ChatMessageContentHooks.clearChatTextSelection()
         guard !isSection else { return }
         forwards = true
         view.parentHost?.deliver(pressEvent)
@@ -301,7 +301,7 @@ private extension ArticlePreview {
 
     func select(_ id: String, line: Int, x: CGFloat, byWord: Bool) -> Bool {
         guard let text = texts[id], text.lines.indices.contains(line), let range = text.selectionRange(line: text.lines[line], x: x, byWord: byWord) else { return false }
-        ChatMessageContentHooks.shared.clearChatTextSelection()
+        ChatMessageContentHooks.clearChatTextSelection()
         text.select(range)
         view.runtime.handle("selectionChanged", [.bool(true)])
         refreshText()
@@ -377,7 +377,7 @@ private extension ArticlePreview {
                     ArticleAttachment($0, $0, apply: { [weak self] in self?.showSlides($0, element: $1) }, clean: { ArticleSlides.of($0)?.clean() })
                 }
             }
-            return ChatMessageContentHooks.shared.makeMediaView(item.frame).map {
+            return ChatMessageContentHooks.makeMediaView(item.frame).map {
                 ArticleAttachment($0.view, $0, apply: { [weak self] in self?.showMedia($0, element: $1) }, clean: { $0.clear() })
             }
         default:

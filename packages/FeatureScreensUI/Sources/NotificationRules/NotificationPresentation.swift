@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import Postbox
 import TelegramCore
 
@@ -6,6 +7,7 @@ public struct NotificationPresentation {
     let muted: Bool
     public let sound: PeerMessageSound
     let showPreview, hideSender: Bool
+    var serverNow: Int32 = PeerMuteRules.serverNow()
     public static let visible = NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: false)
     enum Preview {
         case message(secret: Bool)
@@ -25,11 +27,8 @@ public struct NotificationPresentation {
     func reactionTitle(_ title: String, screenLocked: Bool) -> String { hideSender || screenLocked ? appName : title }
 }
 
-extension TelegramPeerNotificationSettings {
-    var isMuted: Bool {
-        guard case let .muted(until) = muteState else { return false }
-        return until > Int32(Date().timeIntervalSince1970)
-    }
+extension NotificationPresentation {
+    func isMuted(topic: PeerMuteState?) -> Bool { PeerMuteRules.isMuted(topic: PeerMuteRules.state(topic), chatMuted: muted, serverNow: serverNow) }
 }
 
 private func effectiveCategorySound(_ sound: PeerMessageSound) -> PeerMessageSound {
@@ -40,7 +39,7 @@ public func reactionNotificationPresentation(settings: PeerReactionNotificationS
     return NotificationPresentation(muted: false, sound: effectiveCategorySound(settings.sound), showPreview: true, hideSender: settings.hideSender == .hide)
 }
 
-public func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalNotificationSettingsSet, peerSettings: TelegramPeerNotificationSettings?) -> NotificationPresentation {
+public func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalNotificationSettingsSet, peerSettings: TelegramPeerNotificationSettings?, serverNow: Int32 = PeerMuteRules.serverNow()) -> NotificationPresentation {
     let categorySettings: MessageNotificationSettings
     switch peer {
     case let channel as TelegramChannel:
@@ -56,7 +55,7 @@ public func messageNotificationPresentation(peer: Peer?, globalSettings: GlobalN
     case .hide: showPreview = false
     case .default: showPreview = categorySettings.displayPreviews
     }
-    return NotificationPresentation(muted: peerSettings?.isMuted ?? false, sound: sound, showPreview: showPreview, hideSender: false)
+    return NotificationPresentation(muted: PeerMuteRules.isMuted(peerSettings, peer: peer, defaults: PeerMuteRules.Defaults(globalSettings), serverNow: serverNow), sound: sound, showPreview: showPreview, hideSender: false, serverNow: serverNow)
 }
 
 public struct StoryNotificationPresentation { public let hideSender: Bool, sound: PeerMessageSound }

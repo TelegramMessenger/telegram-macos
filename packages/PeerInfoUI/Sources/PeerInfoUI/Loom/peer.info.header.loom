@@ -556,27 +556,14 @@ component HeaderIdentity(record, width, height, visible = true, scroll = 0, home
     }
 }
 
-func headerStoryPalette(story) {
-    let profile = story.profileMain == nil ? nil : [story.profileMain, story.profileSecondary ?? story.profileFallback]
-    let seen = story.dark ? "grayText@0.5" : "#d8d8e1ff"
-    return [
-        "basic": story.monochrome ? ["accent", "darkGrayText"] : (profile ?? ["#34c76fff", "#3da1fdff"]),
-        "close": story.monochrome ? ["darkGrayText", "accent"] : (profile ?? ["#7cd636ff", "#26b470ff"]),
-        "live": story.monochrome ? ["accent", "accent"] : ["#ff3777ff", "#ff2d55ff"],
-        "seen": [seen, seen],
-    ]
-}
-
 func headerRingSize(ring) = ring.ring ?? 120
 
 component HeaderStoryRing(d) {
     let ring = d.ring
     let story = ring.story
-    let palette = headerStoryPalette(story)
     ZStack(alignment: .center) {
         StoryRing(count: story.count ?? 0.0, unseen: story.unseen ?? 0.0, active: story.active, close: story.close, live: story.live,
-                  rounded: story.rounded, colors: palette.basic, closeColors: palette.close, liveColors: palette.live,
-                  seen: palette.seen, lineWidth: story.lineWidth, seenWidth: story.seenWidth, loading: ring.loading, size: headerRingSize(ring))
+                  rounded: story.rounded, colors: story.colors, loading: ring.loading, size: headerRingSize(ring))
             .frame(width: headerRingSize(ring), height: headerRingSize(ring))
             .transition(ring.animated ? "softGrow/0.2|fade" : "")
             .animation(duration: 0.2, curve: "easeOut")

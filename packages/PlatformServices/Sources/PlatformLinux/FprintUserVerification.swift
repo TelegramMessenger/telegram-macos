@@ -21,16 +21,16 @@ public final class FprintUserVerification: PlatformUserVerification {
     private let bus: FprintBus
     private let schedule: Schedule
     private let deliver: (@escaping () -> Void) -> Void
-    private let state: PlatformBiometryState
+    private let state: PlatformVerificationState<PlatformBiometry?>
     private let prompts = PlatformPromptQueue()
 
     public init(bus: FprintBus, schedule: @escaping Schedule = FprintUserVerification.scheduleOnBackgroundQueue, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.bus = bus
         self.schedule = schedule
         self.deliver = deliver
-        state = PlatformBiometryState { [weak bus] reply in
+        state = PlatformVerificationState(nil) { [weak bus] reply in
             bus?.defaultDevice { device in
-                guard let device else { return reply(.none) }
+                guard let device else { return reply(PlatformBiometry.none) }
                 bus?.enrolledFingers(device: device) { reply(PlatformBiometry(kind: .fingerprint, isAvailable: !$0.isEmpty)) }
             }
         }
@@ -38,7 +38,9 @@ public final class FprintUserVerification: PlatformUserVerification {
 
     public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
 
-    public var biometry: PlatformBiometry { state.current }
+    public var biometry: PlatformBiometry { state.current ?? .none }
+
+    public var isAvailable: Bool { state.current?.isAvailable ?? true }
 
     public func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation {
         let request = FprintRequest(bus: bus, schedule: schedule, deliver: deliver, completion: completion)
@@ -59,72 +61,53 @@ private final class FprintRequest {
 
     private let bus: FprintBus
     private let schedule: FprintUserVerification.Schedule
-    private let deliver: (@escaping () -> Void) -> Void
+    private let prompt: PlatformPromptTurn<Result<Void, PlatformUserVerificationError>>
     private let lock = NSLock()
-    private var completion: ((Result<Void, PlatformUserVerificationError>) -> Void)?
     private var phase = Phase.waiting
-    private var isFinished = false
     private var restarts = false
     private var attempts = FprintUserVerification.attempts
-    private var observations: [PlatformObservation] = []
-    private var turn: PlatformObservation?
+    private var device = ""
 
     init(bus: FprintBus, schedule: @escaping FprintUserVerification.Schedule, deliver: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) {
-        self.bus = bus
-        self.schedule = schedule
-        self.deliver = deliver
-        self.completion = completion
+        (self.bus, self.schedule) = (bus, schedule)
+        prompt = PlatformPromptTurn(deliver: deliver, completion: completion)
     }
 
     func limitTime() {
-        keep(schedule(FprintUserVerification.timeout) { [weak self] in self?.finish(.failure(.failed)) })
+        prompt.keep(schedule(FprintUserVerification.timeout) { [weak self] in self?.finish(.failure(.failed)) })
     }
 
     func start(_ turn: PlatformObservation) {
+        guard prompt.begin(turn) else { return close() }
         let isOpen = lock.withLock {
-            self.turn = turn
-            guard !isFinished else { return false }
+            guard prompt.isOpen else { return false }
             phase = .idle
             return true
         }
         guard isOpen else { return close() }
-        keep(bus.onServiceLoss { [weak self] in self?.lose() })
+        prompt.keep(bus.onServiceLoss { [weak self] in self?.lose() })
         bus.defaultDevice { [self] in found($0) }
     }
 
-    func cancel() {
-        lock.withLock { completion = nil }
-        finish(.failure(.cancelled))
-    }
+    func cancel() { prompt.cancel(afterCancel: { [self] _ in endActivePhase() }) }
 
     func finish(_ result: Result<Void, PlatformUserVerificationError>) {
-        lock.lock()
-        guard !isFinished else { return lock.unlock() }
-        isFinished = true
-        let ended = observations, phase = self.phase
-        observations = []
-        lock.unlock()
-        ended.forEach { $0.cancel() }
-        if phase == .idle { close() }
-        if phase == .verifying { stop() }
-        deliver { [self] in
-            let completion: ((Result<Void, PlatformUserVerificationError>) -> Void)? = lock.withLock {
-                defer { self.completion = nil }
-                return self.completion
-            }
-            completion?(result)
-        }
+        prompt.finish(result, afterCancel: { [self] _ in endActivePhase() })
     }
 
-    private var device = ""
+    private func endActivePhase() {
+        let phase = lock.withLock { self.phase }
+        if phase == .idle { close() }
+        if phase == .verifying { stop() }
+    }
 
     private func found(_ device: String?) {
-        guard let device = device else {
+        guard let device else {
             close()
             return finish(.failure(.unavailable))
         }
         let isOpen: Bool = lock.withLock {
-            guard !isFinished, phase == .idle else { return false }
+            guard prompt.isOpen, phase == .idle else { return false }
             self.device = device
             phase = .claiming
             return true
@@ -138,13 +121,13 @@ private final class FprintRequest {
             close()
             return finish(.failure(.unavailable))
         }
-        keep(bus.onStatus(device: device) { [weak self] result, done in self?.update(result, done: done) })
+        prompt.keep(bus.onStatus(device: device) { [weak self] result, done in self?.update(result, done: done) })
         begin()
     }
 
     private func begin() {
         let isOpen: Bool = lock.withLock {
-            guard phase != .closed, !isFinished else { return false }
+            guard phase != .closed, prompt.isOpen else { return false }
             restarts = false
             phase = .starting
             return true
@@ -161,7 +144,7 @@ private final class FprintRequest {
         let stops: Bool = lock.withLock {
             guard phase == .starting else { return false }
             phase = .verifying
-            return isFinished || restarts
+            return !prompt.isOpen || restarts
         }
         if stops { stop() }
     }
@@ -179,7 +162,7 @@ private final class FprintRequest {
 
     private func retry() {
         let next: (failed: Bool, stops: Bool) = lock.withLock {
-            guard !isFinished, !restarts, phase == .starting || phase == .verifying else { return (false, false) }
+            guard prompt.isOpen, !restarts, phase == .starting || phase == .verifying else { return (false, false) }
             attempts -= 1
             guard attempts > 0 else { return (true, false) }
             restarts = true
@@ -210,18 +193,7 @@ private final class FprintRequest {
     }
 
     private func close() {
-        let turn = lock.withLock {
-            phase = .closed
-            return self.turn
-        }
-        turn?.cancel()
-    }
-
-    private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if !isFinished { observations.append(observation) }
-            return !isFinished
-        }
-        if !isOpen { observation.cancel() }
+        lock.withLock { phase = .closed }
+        prompt.close()
     }
 }

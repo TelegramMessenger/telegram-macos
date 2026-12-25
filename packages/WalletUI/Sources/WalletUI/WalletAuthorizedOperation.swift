@@ -40,10 +40,10 @@ func walletNoticeRecord(_ handler: String, _ arguments: [Value]) -> Value? {
     LoomMenuHost.evaluate("wallet.notice", bundle: .module, handler: handler, arguments: arguments)
 }
 
-func showWalletNotice(_ kind: String, _ fields: [String: Value] = [:], environment: WalletUIEnvironment, for window: PlatformWindow, answered: ((Bool) -> Void)? = nil) {
+func showWalletNotice(_ kind: String, _ fields: [String: Value] = [:], context: any AccountContextProtocol, for window: PlatformWindow, answered: ((Bool) -> Void)? = nil) {
     var accepted = false
-    guard let account = environment.account, let base = (account as? LoomUIContextProviding)?.loomUI,
-          LoomScreens.notice(.bundled(id: "wallet.notice", bundle: .module), environment: walletLoomEnvironment(base), account: account, event: "show",
+    guard let base = (context as? LoomUIContextProviding)?.loomUI,
+          LoomScreens.notice(.bundled(id: "wallet.notice", bundle: .module), environment: walletLoomEnvironment(base), account: context, event: "show",
                              arguments: [.string(kind), .record(LoomRecord(fields))], for: window, onResult: { accepted = $0.isTruthy }, onClose: { answered?(accepted) }) else {
         answered?(false)
         return
@@ -51,9 +51,9 @@ func showWalletNotice(_ kind: String, _ fields: [String: Value] = [:], environme
 }
 
 @available(macOS 10.15, *)
-func showWalletErrorNotice(_ kind: String, _ error: WalletContext.WalletError, environment: WalletUIEnvironment, for window: PlatformWindow) {
+func showWalletErrorNotice(_ kind: String, _ error: WalletContext.WalletError, context: any AccountContextProtocol, for window: PlatformWindow) {
     guard error != .authorizationCancelled else { return }
-    showWalletNotice(kind, walletErrorFields(error), environment: environment, for: window)
+    showWalletNotice(kind, walletErrorFields(error), context: context, for: window)
 }
 
 final class WalletAuthorizedOperationHandle {

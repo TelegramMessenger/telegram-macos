@@ -696,13 +696,11 @@ public enum LoomAppData {
             guard let number = args.first?.asString, !number.isEmpty, number.utf8.count <= 64 else { return .string(args.first?.asString ?? "") }
             return .string(formatPhone(number))
         }
-        libraries.implement("app.fullDate") { args in
-            guard let seconds = args.first.flatMap(integer), seconds > 0, let timestamp = Int32(exactly: seconds) else { return .string("") }
-            return .string(fullDate(timestamp))
-        }
-        libraries.implement("app.listDate") { args in
-            guard let seconds = args.first.flatMap(integer), seconds > 0, let timestamp = Int32(exactly: seconds) else { return .string("") }
-            return .string(listDate(timestamp))
+        for (name, format) in [("app.fullDate", fullDate), ("app.listDate", listDate)] {
+            libraries.implement(name) { args in
+                guard let seconds = args.first.flatMap(integer), seconds > 0, let timestamp = Int32(exactly: seconds) else { return .string("") }
+                return .string(format(timestamp))
+            }
         }
         libraries.implement("app.dateMoment") { args in
             guard let seconds = args.first?.asDouble, seconds.isFinite else { return .null }

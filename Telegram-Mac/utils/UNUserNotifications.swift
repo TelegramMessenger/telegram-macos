@@ -11,7 +11,6 @@ import ApiCredentials
 import AIAssistantUI
 import ChatUI
 import InputDataUI
-import SettingsUI
 
 final class UNUserNotifications {
     
@@ -23,8 +22,8 @@ final class UNUserNotifications {
         var host = NotificationHost(account: { id in manager.activeAccounts.accounts.first { $0.0 == id }?.1 },
                                     isKeyWindow: { appDelegate?.activeContext(for: $0)?.window.isKeyWindow },
                                     requestsAttention: { manager.requestUserAttention },
-                                    open: { [weak self] userInfo in self?.whenUnlocked { self?.open(userInfo) } })
-        host.isLocked = { lock.state.isPasscodeLocked }
+                                    open: { [weak self] in self?.open($0) })
+        host.isLocked = { lock.refusesChanges }
         host.whenUnlocked = { [weak self] in self?.whenUnlocked($0) }
         host.resolveDelivery = { accountId, peerId, done in
             resolver.resolve(identifier: .init(accountId: accountId.int64, peerId: peerId.toInt64())) { decision in
@@ -58,37 +57,6 @@ final class UNUserNotifications {
     private(set) static var current: UNUserNotifications?
     static func initialize(manager: SharedNotificationManager, lock: AppLock, focusPolicySource: any FocusFilterPolicySource) {
         current = UNUserNotifications(manager, lock, focusPolicySource)
-    }
-
-    static func recurrentAuthorizationStatus(_ context: AccountContext) -> Signal<NotificationAuthorizationStatus, NoError> {
-        return context.window.keyWindowUpdater |> mapToSignal { _ in
-            return (authorizationStatus |> then(.complete() |> suspendAwareDelay(1 * 60.0, queue: Queue.concurrentDefaultQueue()))) |> restart
-        } |> distinctUntilChanged
-    }
-    
-    static var authorizationStatus: Signal<NotificationAuthorizationStatus, NoError> {
-        return Signal { subscriber in
-            Platform.current.notifications.authorizationStatus { status in
-                let value: NotificationAuthorizationStatus?
-                switch status {
-                case .notDetermined:
-                    value = .notDetermined
-                case .denied:
-                    value = .denied
-                case .authorized:
-                    value = .authorized
-                case .provisional:
-                    value = .provisional
-                case .unsupported:
-                    value = nil
-                }
-                if let value {
-                    subscriber.putNext(value)
-                    subscriber.putCompletion()
-                }
-            }
-            return EmptyDisposable
-        }
     }
     
     private func focusWindow(_ accountId: AccountRecordId?) {

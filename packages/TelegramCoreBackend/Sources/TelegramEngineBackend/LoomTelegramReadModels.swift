@@ -1,6 +1,8 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import TelegramCore
 func project(_ value: Bool) -> Value { .bool(value) }
@@ -48,17 +50,15 @@ private let messageAuthorShape = LoomShape.builder(["avatars", "id", "initials",
 func project(_ peer: EnginePeer) -> Value { projectPeer(peer, id: project(peer.id)) }
 private func projectPeer(_ peer: EnginePeer, id: Value, includeInitials: Bool = false) -> Value {
     guard id != .null else { return .null }
-    let title: String, kind: String
+    let kind: String
     switch peer {
-    case let .user(user):
-        kind = user.botInfo == nil ? "user" : "bot"
-        let first = user.firstName ?? "", last = user.lastName ?? ""
-        if first.isEmpty { title = last } else if last.isEmpty { title = first } else { title = first + " " + last }
-    case let .legacyGroup(group): (kind, title) = ("group", group.title)
-    case let .channel(channel): (kind, title) = (channelKind(channel), channel.title)
-    case let .community(community): (kind, title) = ("community", community.title)
+    case let .user(user): kind = user.botInfo == nil ? "user" : "bot"
+    case .legacyGroup: kind = "group"
+    case let .channel(channel): kind = channelKind(channel)
+    case .community: kind = "community"
     case .secretChat: return .null
     }
+    let title = PeerDisplayRule.named(peer._asPeer(), phone: false)
     let username = projectOptional(peer.addressName, project), images = peer.profileImageRepresentations
     let avatars: Value = images.isEmpty ? .list([]) : projectRepresentations(images)
     if includeInitials {
@@ -375,7 +375,7 @@ func projectPeerInfo(_ view: PeerView) -> Value {
             if case let .known(linkedId) = cached.linkedDiscussionPeerId, let linkedId { linkedDiscussionPeerId = project(linkedId) }
         }
     }
-    let isMuted = view.notificationSettings?.isRemovedFromTotalUnreadCount(default: false) ?? false
+    let isMuted = PeerMuteRules.isMuted(view.notificationSettings, byDefault: false, serverNow: PeerMuteRules.serverNow())
     let presence = view.peerPresences[view.peerId].map(projectRawPresence) ?? .null, storyStats = view.storyStats.map(projectStoryStats) ?? .null
     return [ "peer": peerValue, "bio": bio.map(project) ?? .null, "memberCount": memberCount.map(Value.int) ?? .null,
         "adminCount": adminCount.map(Value.int) ?? .null, "isVerified": .bool(isVerified), "isPremium": .bool(isPremium),

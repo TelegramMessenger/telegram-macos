@@ -209,10 +209,6 @@ public func showChatExportModal(context: any AccountContextProtocol, peer: Peer)
     LoomScreens.open("chat.export", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportChat(context, peer: peer, $0) })
 }
 
-public func chatExportMenuTitle() -> String {
-    return L.chatExport.menuTitle
-}
-
 func beginFullExport(context: any AccountContextProtocol, settings: FullExportSettings) {
     if runningExport.session != nil {
         _ = presentRunningExport()

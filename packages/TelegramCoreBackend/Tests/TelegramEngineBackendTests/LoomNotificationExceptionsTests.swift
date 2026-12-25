@@ -7,7 +7,7 @@ import TelegramCore
 final class LoomNotificationExceptionsTests: XCTestCase {
     func testExceptionRecordKeepsMessageAndStoryFieldsDistinct() {
         let settings = TelegramPeerNotificationSettings(
-            muteState: .muted(until: 123), messageSound: .cloud(fileId: 1234567890123456789), displayPreviews: .show,
+            muteState: .muted(until: .max), messageSound: .cloud(fileId: 1234567890123456789), displayPreviews: .show,
             storySettings: .init(mute: .unmuted, hideSender: .hide, sound: .none)
         )
         let channel = TelegramChannel(
@@ -24,6 +24,16 @@ final class LoomNotificationExceptionsTests: XCTestCase {
             "kind": .string("supergroup"), "mute": .string("muted"), "sound": .string("cloud.1234567890123456789"),
             "storyMute": .string("unmuted"), "storyHideSender": .string("hide"), "storySound": .string("none"),
         ]))
+    }
+
+    func testAnExceptionWhoseMuteRanOutReadsAsUnmutedAndAnUnsetOneAsDefault() {
+        let now: Int32 = 1_800_000_000
+        for (state, name, until) in [(PeerMuteState.muted(until: now - 1), "unmuted", nil), (.muted(until: now), "unmuted", nil), (.muted(until: now + 1), "muted", now + 1),
+                                     (.muted(until: .max), "muted", .max), (.unmuted, "unmuted", nil), (.default, "default", nil)] as [(PeerMuteState, String, Int32?)] {
+            let mute = LoomNotificationRecords.mute(state, serverNow: now)
+            XCTAssertEqual(mute.name, name)
+            XCTAssertEqual(mute.until, until)
+        }
     }
 
     func testResetClearsTheSnapshotAndPreservesNewExceptionsInOrder() {

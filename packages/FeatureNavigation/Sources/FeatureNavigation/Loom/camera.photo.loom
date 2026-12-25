@@ -1,0 +1,41 @@
+title "InputAttach.Popover.Picture"
+meta presentation = "modal"
+meta button = "StoryCreationCamera.TakePhoto"
+meta buttonEnabled = "canTake"
+meta returnKey = "primary"
+meta closeButton = true
+meta width = 440
+meta height = 340
+meta analytics = "system.photo_picker"
+
+import ui
+
+state camera = "opening"
+state canSwitch = false
+state canTake = false
+
+func message() = l10n(camera == "opening" ? "StoryCreationController.OpeningCamera"
+    : camera == "accessDenied" ? "StoryCreationController.CameraAccessOff" : "StoryCreationController.NoCameraAvailable")
+
+on primary() {
+    if canTake {
+        canTake = false
+        ui.publish("photo")
+    }
+}
+on taken(ok) { if ok { ui.done() } else { canTake = camera == "ready" } }
+
+ScrollView {
+    VStack(spacing: 10) {
+        CallClip(shape: "tile") {
+            Surface(role: "track") {
+                if camera == "ready" {
+                    Media("camera").frame(width: 400, height: 300).scale(x: -1, y: 1).accessibility(l10n("InputAttach.Popover.Picture"), role: "image").id("picture")
+                } else {
+                    Label(text: message(), role: .secondary).textAlign(.center).padding(h: pageInset).id("message")
+                }
+            }.frame(width: 400, height: 300)
+        }
+        if canSwitch && camera == "ready" { TextButton(title: l10n("Story.CreationView.SwitchCamera")).id("switch").onTap { ui.publish("switch") } }
+    }.padding(h: pageInset, v: 10).fillWidth()
+}.onChange(of: camera) { canTake = newValue == "ready" }

@@ -114,7 +114,7 @@ final class NotificationPresentationTests: XCTestCase {
         let explicitPeer = TelegramPeerNotificationSettings(muteState: .muted(until: .max), messageSound: defaultCloudPeerNotificationSound, displayPreviews: .show, storySettings: .default)
         let expiredPeer = TelegramPeerNotificationSettings(muteState: .muted(until: 1), messageSound: .default, displayPreviews: .hide, storySettings: .default)
         for (peer, global, ps, sound, show, muted) in [
-            (nil, groupHidden, nil, PeerMessageSound.default, false, false),
+            (nil, groupHidden, nil, PeerMessageSound.default, false, true),
             (nil, groupSilent, explicitPeer, defaultCloudPeerNotificationSound, true, true),
             (secret, privateSilent, nil, .none, false, false),
             (nil, .defaultSettings, expiredPeer, .default, false, false),
@@ -122,6 +122,15 @@ final class NotificationPresentationTests: XCTestCase {
             let p = messageNotificationPresentation(peer: peer, globalSettings: global, peerSettings: ps)
             XCTAssertTrue(p.sound == sound && p.showPreview == show && p.muted == muted && !p.hideSender)
         }
+        var channelsMuted = GlobalNotificationSettingsSet.defaultSettings; channelsMuted.channels.enabled = false
+        let broadcast = testChannel(7, broadcast: true), supergroup = testChannel(8, broadcast: false), now: Int32 = 1_800_000_000
+        func settings(_ state: PeerMuteState) -> TelegramPeerNotificationSettings { TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default) }
+        for (peer, ps, muted) in [(broadcast, nil, true), (broadcast, settings(.default), true), (broadcast, settings(.unmuted), false), (broadcast, settings(.muted(until: now - 1)), false),
+                                  (broadcast, settings(.muted(until: now + 1)), true), (supergroup, nil, false), (supergroup, settings(.muted(until: now + 1)), true)] as [(TelegramChannel, TelegramPeerNotificationSettings?, Bool)] {
+            XCTAssertEqual(messageNotificationPresentation(peer: peer, globalSettings: channelsMuted, peerSettings: ps, serverNow: now).muted, muted, "\(peer.id) \(String(describing: ps?.muteState))")
+        }
+        XCTAssertTrue(messageNotificationPresentation(peer: broadcast, globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now).muted)
+        XCTAssertFalse(messageNotificationPresentation(peer: broadcast, globalSettings: .defaultSettings, peerSettings: settings(.muted(until: now + 30)), serverNow: now + 60).muted)
         let reaction = reactionNotificationPresentation(settings: PeerReactionNotificationSettings(messages: .contacts, stories: .nobody, hideSender: .hide, sound: defaultCloudPeerNotificationSound))
         XCTAssertTrue(reaction.sound == .default && reaction.showPreview && reaction.hideSender && !reaction.muted)
     }

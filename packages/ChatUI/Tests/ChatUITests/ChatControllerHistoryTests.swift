@@ -13,6 +13,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
+import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
@@ -87,6 +88,12 @@ final class OpenChat {
     }
 
     func open(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history) {
+        push(peer, topic: topic, mode: mode)
+        XCTAssertTrue(reach { page?.didSetReady == true && !history.isEmpty })
+        settle()
+    }
+
+    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history) {
         let location = topic.map { id in
             ChatLocation.thread(ChatReplyThreadMessage(peerId: peer.id, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil,
                                                        maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
@@ -94,8 +101,6 @@ final class OpenChat {
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: ["location": location, "mode": mode]) as! LoomScreenController
         self.page = page
         navigation.push(page, false)
-        XCTAssertTrue(reach { page.didSetReady && !self.history.isEmpty })
-        settle()
     }
 
     func close() {
@@ -216,6 +221,27 @@ extension ChatHistoryMediaModeTests {
         }
         chat.chat.scrollup()
         XCTAssertTrue(chat.reach { chat.shown.last == 400 })
+    }
+
+    func testAClickOnAHiddenWordShowsItInTextsQuotesAndCaptions() throws {
+        let chat = try makeChat(), file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")])
+        let hidden = MessageTextEntity(range: 0 ..< 6, type: .Spoiler), quote = MessageTextEntity(range: 0 ..< 11, type: .BlockQuote(isCollapsed: false))
+        chat.seed([anna], [(1, [hidden], []), (2, [quote, hidden], []), (3, [hidden], [file])].map { id, entities, media in
+            message(id, in: anna, text: "secret word", attributes: [TextEntitiesMessageAttribute(entities: entities)], media: media)
+        })
+        chat.open(anna)
+        let list = try XCTUnwrap(chat.history.surface as? ChatLoomHistoryListHost).list
+        func row(_ id: Int32) -> ChatHistoryMessageRow? { chat.history.list.lazy.compactMap { $0 as? ChatHistoryMessageRow }.first { $0.message?.id.id == id } }
+        func spoiler(_ id: Int32) -> ChatLoomDrawnTextRun? {
+            row(id).flatMap { list.drawnRows.registration(for: list.key(for: $0)) }?.textRuns.first { $0.kind == .spoiler }
+        }
+        for id in [Int32(1), 2, 3] {
+            XCTAssertTrue(chat.reach { spoiler(id) != nil }, "\(id)")
+            XCTAssertTrue(try XCTUnwrap(spoiler(id)).perform(item: try XCTUnwrap(row(id)), window: nil))
+            XCTAssertTrue(chat.reach { spoiler(id) == nil }, "\(id)")
+            XCTAssertEqual([1, 2, 3].filter { spoiler($0) != nil }, Array([1, 2, 3].dropFirst(Int(id))))
+        }
+        XCTAssertEqual(chat.ids, [1, 2, 3])
     }
 
     func testChatJumpsAcrossUnloadedHistoryAndIgnoresADeletedTarget() throws {

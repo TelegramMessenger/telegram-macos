@@ -160,7 +160,7 @@ public func excludedUnreadCounts(account: Account, peerIds: Set<PeerId>) -> Sign
                 }
                 let contactPeerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peerId
                 let tags = excludedSummaryTags(peer, isContact: transaction.isPeerContact(peerId: contactPeerId))
-                let isRemoved = resolvedIsRemovedFromTotalUnreadCount(globalSettings: globalSettings, peer: peer, peerSettings: transaction.getPeerNotificationSettings(id: peerId))
+                let isRemoved = PeerMuteRules.isMuted(transaction.getPeerNotificationSettings(id: peerId), peer: peer, global: globalSettings, serverNow: PeerMuteRules.serverNow())
                 return ExcludedUnreadCount(count: count, isRemovedFromTotal: isRemoved, tags: tags)
             }
         }

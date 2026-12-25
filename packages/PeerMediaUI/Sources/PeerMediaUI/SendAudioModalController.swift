@@ -8,6 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaImages
 
 final class SendAudioPicker: LoomBoundLibrary {
@@ -17,8 +18,11 @@ final class SendAudioPicker: LoomBoundLibrary {
     private var chosen = [String: TelegramMediaFile]()
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let chatInteraction: any PeerMediaChatInteraction = arguments.native("chatInteraction"),
-              let tracks = PeerMediaUIHooks.shared.audioTracks?(context) else { return nil }
+        guard let context = arguments.context as? any (AccountContextProtocol & LoomAppDataAccountProviding),
+              let chatInteraction: any PeerMediaChatInteraction = arguments.native("chatInteraction") else { return nil }
+        let tracks = context.loomAppData.audioTracks(messages: peerMediaSearchMessages, results: sendAudioBotSearchResults, bot: { [weak context] in
+            context?.appConfiguration.data?["music_search_username"] as? String
+        }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
         (self.context, self.chatInteraction, self.tracks) = (context, chatInteraction, tracks)
     }
 

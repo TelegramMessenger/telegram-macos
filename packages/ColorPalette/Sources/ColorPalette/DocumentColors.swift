@@ -38,6 +38,10 @@ public extension ColorPalette {
             "chartLightBlue": PlatformColor(0x5ac8fa), "chartBlue": PlatformColor(0x3478f6), "chartGreen": PlatformColor(0x34c759),
             "systemBlue": system(.blue), "systemTeal": system(.teal), "systemOrange": system(.orange),
             "systemYellow": system(.yellow),
+            "storyUnreadStart": colors.parent.isMonochrome ? colors.accent : PlatformColor(0x34c76f), "storyUnreadEnd": colors.parent.isMonochrome ? colors.darkGrayText : PlatformColor(0x3da1fd),
+            "storyCloseStart": colors.parent.isMonochrome ? colors.darkGrayText : PlatformColor(0x7cd636), "storyCloseEnd": colors.parent.isMonochrome ? colors.accent : PlatformColor(0x26b470),
+            "storyLiveStart": colors.parent.isMonochrome ? colors.accent : PlatformColor(0xff3777), "storyLiveEnd": colors.parent.isMonochrome ? colors.accent : PlatformColor(0xff2d55),
+            "storyRead": colors.isDark ? colors.grayText.withAlphaComponent(0.5) : PlatformColor(0xd8d8e1),
         ]
     }
 }

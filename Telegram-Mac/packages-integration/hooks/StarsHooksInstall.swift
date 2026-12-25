@@ -69,7 +69,7 @@ private func confirmMoveGiftToWallet(context: AccountContext, window: PlatformWi
         LoomModals.closeAll(in: window)
         LoomAppUI.toast(L.gift.moveToWalletSuccess, button: L.alert.view, for: window, callback: { _ in
             withExtendedLifetime(feedbackPresentation) {
-                WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: window, analyticsContext: analyticsContext, opensCollectibles: true)
+                WalletUI.showWallet(context: context, walletContext: context.walletContext, for: window, analyticsContext: analyticsContext, opensCollectibles: true)
             }
         })
     }

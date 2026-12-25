@@ -5,7 +5,6 @@ import ChatCore
 import ChatHistoryModel
 import ChatInputPanel
 import InputDataUI
-import InputTextView
 import LoomUI
 import Postbox
 import RichTextEditorCore
@@ -17,9 +16,6 @@ import TelegramUtils
 
 private let installChatInputPanelHooksOnce: Void = {
     var hooks = ChatInputPanelHooks()
-    hooks.contextQueryRange = { input, includeContext in
-        textInputStateContextQueryRangeAndType(input, includeContext: includeContext)?.0
-    }
     hooks.showWalletSendMoney = { chatInteraction, user, flyIntoChat, morphRegion in
         if #available(macOS 10.15, *) {
             showWalletSendMoney(chatInteraction: chatInteraction, recipient: .peer(user), flyIntoChat: flyIntoChat, morphRegion: morphRegion)
@@ -33,12 +29,6 @@ private let installChatInputPanelHooksOnce: Void = {
         if #available(macOS 12, *) { return ChatRichDraftEditorMount() }
         return ChatReadOnlyRichDraftMount()
     }
-    hooks.makeDocumentPasteCoordinator = { ChatDocumentPasteCoordinator() }
-    hooks.processPasteboard = { InputPasteboardParser.proccess(pasteboard: $0, chatInteraction: $1, window: $2) }
-    hooks.pasteboardRichText = InputPasteboardParser.richText
-    hooks.launchVoiceSendFlight = { $0.voiceSendFlight?.launch(from: $1) ?? false }
-    hooks.makeWidgetCell = { InputContextLoomWidgetCell(widget: $0, reportedHeight: $1, viewport: $2, reported: $3) }
-    hooks.isRecordingNavigationHit = ChatScreenLoomHost.isRecordingNavigationHit(in:at:)
     ChatInputPanelHooks.shared = hooks
 }()
 
@@ -85,8 +75,6 @@ func showWalletSendMoney(chatInteraction: ChatInteraction, recipient: ChatWallet
     })
     AppActions.perform(.chatInputPresentWalletSend, context, (walletContext, recipient, handlers, analyticsContext, morphRegion))
 }
-
-extension ChatDocumentPasteCoordinator: ChatInputDocumentPasteCoordinator {}
 
 extension ChatInteraction: ChatVoiceTranscriptionInteraction {
     public func dictationChatLanguageSignal() -> Signal<String?, NoError> {

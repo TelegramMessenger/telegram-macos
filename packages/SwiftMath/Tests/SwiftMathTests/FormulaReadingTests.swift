@@ -3,6 +3,21 @@ import PlatformServices
 @testable import SwiftMath
 
 final class FormulaReadingTests: XCTestCase {
+    func testTextAndDelimitersKeepTheirBreakRules() throws {
+        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
+        let word = MTMathAtom(type: .ordinary, value: "ab")
+        word.fontStyle = .roman
+        let tokens = MTAtomTokenizer(font: font, style: .text).tokenize([
+            MTMathAtom(type: .open, value: "("), word, MTMathAtom(type: .close, value: ")"),
+            MTMathAtom(type: .punctuation, value: ","), MTMathAtom(type: .variable, value: "x")
+        ])
+        XCTAssertEqual(tokens.map(\.ascent), [12, 5, 5, 12, 10, 5])
+        XCTAssertEqual(tokens.map(\.isBreakBefore), [true, true, false, false, false, true])
+        XCTAssertEqual(tokens.map(\.isBreakAfter), [false, false, true, true, true, true])
+        XCTAssertEqual(tokens.map(\.penaltyAfter), [MTBreakPenalty.bad, MTBreakPenalty.never, MTBreakPenalty.good,
+                                                  MTBreakPenalty.acceptable, MTBreakPenalty.best, MTBreakPenalty.good])
+    }
+
     private func marks(_ latex: String, file: StaticString = #filePath, line: UInt = #line) throws -> [PlatformFormulaMark] {
         try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: FakeFormulaFonts()), "\(latex) is not drawn", file: file, line: line).drawing.marks
     }

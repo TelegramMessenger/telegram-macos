@@ -100,14 +100,12 @@ let hookInstallers: [() -> Void] = [
     { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
     installAppLinks,
     installInstantPageRenderHooks,
-    installMediaRenderHooks,
     installLottieRenderHooks,
     {
         DispatchQueue.global(qos: .userInitiated).async {
             ImageDecodeClient.shared.prewarm()
         }
     },
-    installLockdownChatNavigation,
     installMessageTextUtilsHooks,
     installCallUIHooks,
     installStarsUIHooks,

@@ -22,6 +22,15 @@
     }
   },
   "scenarios": {
+    "shortQr": {
+      "width": 640,
+      "height": 360,
+      "state": {
+        "data": {
+          "stage": "displayToken"
+        }
+      }
+    },
     "applyingLanguage": {
       "state": {
         "applyingLanguage": true

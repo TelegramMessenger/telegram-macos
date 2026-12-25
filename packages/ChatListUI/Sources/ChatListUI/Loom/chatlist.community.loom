@@ -13,6 +13,7 @@ import savedMessages
 import navigate
 import text
 import ui
+import names from "telegram:names"
 import "./chatlist.header-button.view.loom"
 import "./chatlist.saved-peer.view.loom"
 import rowMenus from "./chatlist.row-menu.loom"
@@ -61,11 +62,8 @@ func menuItems() = adminItems() + addItems() + (isAdmin() || canAdd() ? [["separ
     [["title": l10n("CommunityList.ShowAsOneChat"), "id": "one", "icon": data.collapsed ? "menu_check_selected" : ""]]
 func peerSearchID(item) = "peer-\(item.id)"
 func messageSearchID(item) = "message-\(item.id)-\(item.namespace)-\(item.message)"
-func swappedKey(c) = indexOf("йцукенгшщзфывапролдячсмить", c) < 0 ? c : substring("qwertyuiopasdfghjklzxcvbnm", indexOf("йцукенгшщзфывапролдячсмить", c), indexOf("йцукенгшщзфывапролдячсмить", c) + 1)
-func keyboardSwapped(text) = join(map(range(count(text)), i => swappedKey(substring(text, i, i + 1))), "")
-func titleMatches(title, text) = text == "" || contains(lower(title), lower(text)) || contains(lower(title), keyboardSwapped(lower(text)))
 func senderLabel(chat) = chat.senderIsMe == true ? l10n("ChatList.You") : (chat.sender ?? "")
-func peerMatches() = filter(matches.peers, row => titleMatches(row.title, query))
+func peerMatches() = names.matching(matches.peers, "title", query)
 func hasSearchResults() = count(peerMatches()) > 0 || count(matches.messages) > 0
 
 on change(name) {

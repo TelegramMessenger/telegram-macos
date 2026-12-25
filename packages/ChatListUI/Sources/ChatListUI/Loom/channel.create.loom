@@ -10,6 +10,7 @@ requires account
 import "./compose.username_status.loom"
 import peers
 import navigate
+import typedName from "telegram:typedName"
 import ui
 
 state requiresUsername = false
@@ -33,7 +34,8 @@ func canEditUsername() = options.requiresUsername && !needsSlot()
 
 on done() {
     if options.ready && !creating {
-        if name == "" {
+        let title = typedName.title(name)
+        if title == "" {
             ui.shake("name")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
@@ -43,7 +45,7 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let peerId = await peers.createChannel(name, about, options.requiresUsername ? username : "")
+                let peerId = await peers.createChannel(title, about, options.requiresUsername ? username : "")
                 if photo != "" { ui.publish([peerId, photo]) }
                 ui.done(peerId)
             } catch err {
@@ -118,7 +120,7 @@ FormPage(ready: options.ready, sections: [
         ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true]]]
 ]) {
     slot row(r) {
-        CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("Channel.ChannelNameHolder"), showCounter: true) {
+        CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("Channel.ChannelNameHolder"), limit: typedName.titleLimit()) {
             slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(10000).id("name").fillWidth() }
         }
     }

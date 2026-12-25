@@ -8,6 +8,7 @@ import app
 import text
 import navigate
 import loginWidget
+import markdown from "telegram:markdown"
 
 state prompt = [:]
 state accountId = ""
@@ -28,49 +29,14 @@ func choosingCode() = count(prompt.codes) > 0 && (verifyFirst() ? !verified : co
 func displayedAccount() = request.kind == "refresh" ? request.account : accountId
 func ready() = accounts != nil && request == nil && !askingPhone && !closing
 func name() = prompt.client.isApp ? (prompt.client.appName ?? l10n("LoginWidget.UnverifiedApp")) : prompt.domain
-func findUnescaped(text, ch, from) {
-    let i = indexOf(text, ch, from)
-    return i < 0 ? -1 : (i > 0 && substring(text, i - 1, i) == "\\" ? findUnescaped(text, ch, i + 1) : i)
-}
-func unescapeLink(text) {
-    let i = indexOf(text, "\\")
-    return i < 0 ? text : (i + 1 >= count(text) ? substring(text, 0, i) : substring(text, 0, i) + substring(text, i + 1, i + 2) + unescapeLink(substring(text, i + 2)))
-}
-func parseLinks(text) {
-    let open = indexOf(text, "[")
-    return open < 0 ? (text == "" ? [] : [["text": text, "color": "listGray"]]) : parseLinkAt(text, open)
-}
-func parseLinkAt(text, open) {
-    let before = open > 0 ? [["text": substring(text, 0, open), "color": "listGray"]] : []
-    let close = findUnescaped(text, "]", open + 1)
-    let hasParen = close >= 0 && substring(text, close + 1, close + 2) == "("
-    let end = hasParen ? findUnescaped(text, ")", close + 2) : -1
-    return end < 0 ? before + parseLinks(substring(text, open + 1)) : before + [["text": unescapeLink(substring(text, open + 1, close)), "color": "link"]] + parseLinks(substring(text, end + 1))
-}
-func appendSpan(spans, text, weight, color) {
-    let prev = last(spans)
-    return text == "" ? spans : (prev != nil && prev.weight == weight && prev.color == color ? slice(spans, 0, count(spans) - 1) + [["text": prev.text + text, "weight": weight, "color": color]] : spans + [["text": text, "weight": weight, "color": color]])
-}
-func foldPart(inner, part, index, color, paired, marker, bot) {
-    let seen = inner.seen + (index > 0 ? 1 : 0)
-    let weight = seen % 2 == 1 && seen < paired ? "bold" : "regular"
-    return ["seen": seen, "spans": appendSpan(inner.spans, replace(part, marker, bot), weight, color)]
-}
-func foldSegment(acc, segment, paired, marker, bot) {
-    let parts = split(segment.text, "**")
-    return reduce(range(count(parts)), acc, (inner, index) => foldPart(inner, parts[index], index, segment.color, paired, marker, bot))
-}
-func permissionSpans(bot, template, marker) {
-    let segments = parseLinks(template)
-    let totalStars = sum(map(segments, segment => count(split(segment.text, "**")) - 1))
-    let paired = floor(totalStars / 2) * 2
-    return reduce(segments, ["seen": 0, "spans": []], (acc, segment) => foldSegment(acc, segment, paired, marker, bot)).spans
-}
+func permissionSpans(bot, template, marker) = map(
+    markdown.spans(template, ["base": ["weight": "regular", "color": "listGray"], "bold": ["weight": "bold"], "link": ["color": "link"]]),
+    span => ["text": replace(span.text, marker, bot), "weight": span.weight, "color": span.color])
 func phoneConsentRuns(appName, phone) {
     let nameMarker = "TGMD" + uuid(appName) + "NAME"
     let phoneMarker = "TGMD" + uuid(phone) + "PHONE"
-    let parts = split(l10n("LoginWidget.PhoneAccessInfo", nameMarker, phoneMarker), "**")
-    return filter(map(range(count(parts)), i => ["text": replace(replace(parts[i], nameMarker, appName), phoneMarker, phone), "bold": i % 2 == 1 && i < count(parts) - 1]), run => run.text != "")
+    let runs = markdown.spans(l10n("LoginWidget.PhoneAccessInfo", nameMarker, phoneMarker), ["base": ["bold": false], "bold": ["bold": true]])
+    return map(runs, run => ["text": replace(replace(run.text, nameMarker, appName), phoneMarker, phone), "bold": run.bold])
 }
 func accountPhone(id) {
     let phone = (find(accounts.items, item => item.id == id) ?? [:]).phone ?? ""

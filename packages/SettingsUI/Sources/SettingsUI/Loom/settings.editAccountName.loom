@@ -10,6 +10,7 @@ meta returnKey = "primary"
 meta focusState = "focused"
 
 import account
+import typedName from "telegram:typedName"
 import ui
 
 state firstName = ""
@@ -28,17 +29,14 @@ on appeared() { ui.focus("firstName") }
 on cancel() { if !saving { ui.done() } }
 on primary() {
     if saving { return }
-    let a = trim(first)
-    let b = trim(last)
-    invalid = a == "" && b == ""
+    let name = typedName.person(first, last)
+    invalid = name.first == ""
     if invalid { ui.focus("firstName"); return }
-    let given = a == "" ? b : a
-    let family = a == "" ? "" : b
-    if given == firstName && family == lastName { ui.done(); return }
+    if name == typedName.person(firstName, lastName) { ui.done(); return }
     saving = true
     try {
-        await account.updateProfile(given, family, nil)
-        ui.done(["firstName": given, "lastName": family])
+        await account.updateProfile(name.first, name.last, nil)
+        ui.done(["firstName": name.first, "lastName": name.last])
     } catch err {
         saving = false
         if err != "cancelled" { ui.alert(l10n("UnknownError")) }
@@ -50,10 +48,10 @@ ProfileNameDialog(title: l10n("EditAccount.NameTitle"),
                   focused: focused, filled: ["firstName": first != "", "lastName": last != ""], invalid: invalid, saving: saving) {
     slot field(id, size) {
         if id == "firstName" {
-            TextInput(size: size, text: $first, fill: "#00000000").limit(64).id("firstName").fillWidth().disabled(saving)
+            TextInput(size: size, text: $first, fill: "#00000000").limit(typedName.personLimit()).id("firstName").fillWidth().disabled(saving)
                 .onChange { invalid = false }.onTap { ui.focus("lastName") }
         } else {
-            TextInput(size: size, text: $last, fill: "#00000000").limit(64).id("lastName").fillWidth().disabled(saving)
+            TextInput(size: size, text: $last, fill: "#00000000").limit(typedName.personLimit()).id("lastName").fillWidth().disabled(saving)
                 .onChange { invalid = false }.onTap { emit("primary") }
         }
     }

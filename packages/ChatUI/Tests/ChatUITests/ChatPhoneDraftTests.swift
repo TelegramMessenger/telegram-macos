@@ -82,6 +82,18 @@ private extension OpenChat {
         write { self.internalState($0, peerId, topic)?.synchronizeableInputState }
     }
 
+    func readWithoutTheMainQueue() -> (state: ChatInterfaceState?, texts: [String]) {
+        var result: (ChatInterfaceState?, [String]) = (nil, [])
+        let done = DispatchSemaphore(value: 0)
+        _ = context.account.postbox.transaction { transaction in
+            var texts: [String] = []
+            transaction.withAllMessages(peerId: anna.id) { texts.append($0.text); return true }
+            result = (self.internalState(transaction, anna.id, nil)?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }, texts)
+        }.start(completed: { done.signal() })
+        XCTAssertEqual(done.wait(timeout: .now() + 20), .success)
+        return result
+    }
+
     func storedScroll(in peerId: PeerId = anna.id) -> MessageIndex? { write { self.internalState($0, peerId, nil)?.historyScrollMessageIndex } }
 
     func syncs(in peerId: PeerId = anna.id) -> Int32 {
@@ -136,6 +148,63 @@ extension ChatHistoryMediaModeTests {
             leave(chat)
             chat.pause()
             XCTAssertEqual(chat.stored()?.text, "from the phone", name)
+        }
+    }
+
+    func testSavingBeforeLeavingKeepsTheTextItsClearingAndADraftFromThePhone() throws {
+        let chat = try openAnna()
+        for text in ["typed", ""] {
+            chat.type(text)
+            chat.chat.saveBeforeLeaving(until: .now() + 2)
+            XCTAssertEqual(chat.stored()?.text ?? "", text)
+            XCTAssertFalse(chat.chat.chatInteraction.hasUnsavedDraft)
+        }
+        let syncs = chat.syncs()
+        chat.phone(draft("from the phone", at: now))
+        chat.chat.saveBeforeLeaving(until: .now() + 2)
+        XCTAssertEqual(chat.stored()?.text, "from the phone")
+        XCTAssertEqual(chat.syncs(), syncs)
+    }
+
+    func testLeavingAChatThatIsStillOpeningKeepsWhatItStored() throws {
+        let source = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
+        for typed in ["", "typed very early"] {
+            let chat = try openAnna()
+            chat.type("a comment")
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([source]) } }
+            chat.chat.saveBeforeLeaving(until: .now() + 2)
+            chat.close()
+            chat.push(anna)
+            XCTAssertTrue(chat.history.isEmpty)
+            if !typed.isEmpty { chat.type(typed) }
+            chat.chat.saveBeforeLeaving(until: .now() + 2)
+            let stored = chat.readWithoutTheMainQueue().state
+            XCTAssertEqual(stored?.inputState.inputText, typed.isEmpty ? "a comment" : typed)
+            if typed.isEmpty { XCTAssertEqual(stored?.forwardMessageIds, [source]) }
+        }
+    }
+
+    func testEachForwardIsSentOrStaysWhenTheChatIsLeftDuringTheSend() throws {
+        let source = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
+        for (isReading, closes) in [(false, false), (false, true), (true, false), (true, true)] {
+            let chat = try openAnna(), interaction = chat.chat.chatInteraction, name = "reading: \(isReading), closes: \(closes)"
+            func check(_ moment: String) {
+                let (stored, texts) = chat.readWithoutTheMainQueue(), kept = stored?.forwardMessageIds ?? []
+                XCTAssertEqual(kept.count + texts.filter { $0 == "message 60" }.count - 1, 1, name + moment)
+                XCTAssertEqual((stored?.inputState.inputText == "a comment" ? 1 : 0) + texts.filter { $0 == "a comment" }.count, 1, name + moment)
+                XCTAssertEqual(stored?.hideSendersName, !kept.isEmpty, name + moment)
+            }
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([source]).withUpdatedHideSendersName(true, saveTempValue: false) } }
+            chat.type("a comment")
+            interaction.sendMessage(false, nil, nil)
+            if !isReading { XCTAssertTrue(chat.reach { !interaction.isPreparingForwardSend }, name) }
+            XCTAssertEqual(interaction.isPreparingForwardSend, isReading, name)
+            chat.chat.saveBeforeLeaving(until: .now() + 2)
+            XCTAssertFalse(interaction.isPreparingForwardSend, name)
+            check(", the app ends here")
+            if closes { chat.close() }
+            chat.pause(1)
+            check(", the app goes on")
         }
     }
 

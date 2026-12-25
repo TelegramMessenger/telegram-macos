@@ -1209,7 +1209,7 @@ func inkOrder() = !filling || topicRows() ? [] : revealUpTo < 0 ? fillOrder() : 
 func archiveRing(stories) {
     let total = count(stories)
     return total == 0 ? ""
-        : "chatlist-ring:" + str(total) + ":" + str(count(stories, story => story.unseenCount > 0)) + ":0" + (any(stories, story => story.hasLiveItems) ? "l" : "")
+        : "chatlist-ring:" + str(total) + ":" + str(count(stories, story => story.unseenCount > 0)) + ":" + (any(stories, story => story.closeFriends) ? "1" : "0") + (any(stories, story => story.hasLiveItems) ? "l" : "")
 }
 
 component ArchiveCollapsed(title, badge) {

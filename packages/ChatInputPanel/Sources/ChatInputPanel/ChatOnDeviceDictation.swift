@@ -45,6 +45,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
     }
 
     func start() {
+        source.onEnded = { [weak self] in self?.stop() }
         source.start { [weak self] samples in
             self?.queue.async { [weak self] in
                 guard let self, !self.finished, !self.cancelled.with({ $0 }) else { return }

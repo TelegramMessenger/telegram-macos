@@ -34,6 +34,22 @@ private final class ModelTile: ChatModelPreviewView {
     }
 }
 
+private struct ModelFiles: FetchManager {
+    var status = Signal<MediaResourceStatus, NoError>.single(.Local)
+    var load: () -> Void = {}
+
+    func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet,
+                              statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority) -> Signal<Void, NoError> {
+        load()
+        return .never()
+    }
+    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) {}
+    func cancelInteractiveFetches(resourceId: String) {}
+    func toggleInteractiveFetchPaused(resourceId: String, isPaused: Bool) {}
+    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource) -> Signal<MediaResourceStatus, NoError> { status }
+    func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: MediaResource, reportExternalFetches: Bool) -> Signal<MediaResourceStatus, NoError> { status }
+}
+
 extension ChatHistoryMediaModeTests {
     private func modelMessage(_ name: String = "ring.stl", id: Int64 = 21, file: Int64 = 21, text: String = "", attributes: [MessageAttribute] = [], hasPicture: Bool = false,
                               group: MessageGroupInfo? = nil, peer: TelegramUser) -> Message {
@@ -59,25 +75,24 @@ extension ChatHistoryMediaModeTests {
         })
     }
 
-    private func withModelTiles(_ hooks: MediaFetchPolicyHooks = .init(), _ body: () throws -> Void) rethrows {
-        MediaFetchPolicyHooks.install(hooks)
+    private func withModelTiles(_ context: MediaModeTestContext, _ files: ModelFiles = .init(), _ body: () throws -> Void) rethrows {
+        context.fetchManager = files
         LoomNativeSlots.register("model.preview.bubble") { (_: Void) in LoomViewSlot(LoomView(document: Document(nodes: [Node(kind: .group)])), owner: ModelTile()) }
         defer {
             ModelTile.all = []
-            MediaFetchPolicyHooks.install(.init())
             LoomNativeSlots.register("model.preview.bubble") { (_: Void) -> LoomViewSlot? in nil }
         }
         try body()
     }
 
-    private func withModelChat(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ hooks: MediaFetchPolicyHooks = .init(),
+    private func withModelChat(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ files: ModelFiles = .init(),
                                _ body: (_ show: (Message) throws -> ChatCompactAttachmentItem) throws -> Void) throws {
         let frame = CGRect(x: 0, y: 0, width: 460, height: 400), environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: .direct))
         let window = UITestBootstrap.window(size: frame.size, deferred: false)
         window.mount(list.view)
         defer { window.close() }
-        try withModelTiles(hooks) {
+        try withModelTiles(context, files) {
             try body { message in
                 let row = try modelRow(message, interaction)
                 list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
@@ -238,12 +253,9 @@ extension ChatHistoryMediaModeTests {
         var loads = 0, opened = 0
         AppActions.register(.galleryOpen) { _, _ in opened += 1 }
         defer { AppActions.unregister(.galleryOpen) }
-        let hooks = MediaFetchPolicyHooks(interactivelyFetched: { _, _, _, _, _, _, _, _ in
-            loads += 1
-            return .never()
-        }, fetchStatus: { _, _, _, _ in status.get() })
+        let files = ModelFiles(status: status.get()) { loads += 1 }
         try cardContext { context, peer, interaction in
-            try withModelChat(context, interaction, hooks) { show in
+            try withModelChat(context, interaction, files) { show in
                 _ = try show(modelMessage(file: 151, peer: peer))
                 let tile = try XCTUnwrap(ModelTile.all.first)
                 func click(_ value: MediaResourceStatus, _ handler: (() -> Void)?) -> [Int] {
@@ -265,7 +277,7 @@ extension ChatHistoryMediaModeTests {
 
     func testEachRowOfAMessageShowsTheModelOfItsOwnFile() throws {
         try cardContext { context, peer, interaction in
-            try withModelTiles {
+            try withModelTiles(context) {
                 let root = LoomView(document: Document(nodes: [Node(kind: .group)]), rendersInitially: false), rows = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all)), size = CGSize(width: 320, height: 240)
                 ChatLoomDrawnAudioLive.install(on: root, owner: rows, context: context)
                 let live = try XCTUnwrap(ChatLoomDrawnAudioLive.live(for: rows)), names = ["ring.stl", "cup.stl"], owners = [NSObject(), NSObject()]

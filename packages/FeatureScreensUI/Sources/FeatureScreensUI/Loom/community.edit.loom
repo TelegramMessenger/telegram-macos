@@ -6,6 +6,7 @@ meta priority = "medium"
 requires account, communityId
 
 import community
+import typedName from "telegram:typedName"
 import navigate
 import ui
 
@@ -75,7 +76,7 @@ on change(name) {
 
 on done() {
     if !saving && !deleting {
-        let name = trim(title)
+        let name = typedName.title(title)
         if name == "" {
             ui.shake("title")
         } else if data.community == nil || !edited(name, adminsOnly, savedTitle, savedAdminsOnly) {
@@ -208,7 +209,7 @@ func removed() = data.cached.kickedCount ?? 0
 
 SettingsPage(sections: [
     ["id": "photo"],
-    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("CommunityEdit.CommunityName"), "limit": 128, "counter": true]]],
+    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("CommunityEdit.CommunityName"), "limit": typedName.titleLimit(), "counter": true]]],
     ["header": l10n("CommunityEdit.WhoCanAddChats"), "inset": 38, "rows": [
         ["kind": "mode", "id": "mode_all", "title": l10n("CommunityEdit.AllMembers"), "value": l10n("CommunityEdit.AllMembersDescription"), "on": !adminsOnly],
         ["kind": "mode", "id": "mode_admins", "title": l10n("CommunityEdit.OnlyAdmins"), "value": l10n("CommunityEdit.OnlyAdminsDescription"), "on": adminsOnly]]],

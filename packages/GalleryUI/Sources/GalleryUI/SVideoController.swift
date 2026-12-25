@@ -75,7 +75,7 @@ public final class SVideoController {
     private var pictureInPicture = false
     public var togglePictureInPictureImpl: ((PlatformAuxiliaryWindow?, SVideoController) -> Void)?
     private var isPaused = true
-    private let mediaControls = GalleryHooks.shared.makeMediaPlaybackControl()
+    private let mediaControls = MediaPlaybackControlCenter()
     private var mediaControlsActive = false
     private var _videoFramePreview: MediaPlayerFramePreview?
     private var frameStepTimestamp: Double?
@@ -122,23 +122,23 @@ public final class SVideoController {
                 return true
             }
         }
-        mediaControls?.play = mediaAction { $0.play() }
-        mediaControls?.pause = mediaAction { $0.pause() }
-        mediaControls?.togglePlayPause = mediaAction { $0.playOrPause() }
+        mediaControls.play = mediaAction { $0.play() }
+        mediaControls.pause = mediaAction { $0.pause() }
+        mediaControls.togglePlayPause = mediaAction { $0.playOrPause() }
     }
 
     private func activateMediaControls() {
         guard mediaControlsActive else { return }
-        mediaControls?.activate()
-        mediaControls?.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
+        mediaControls.activate()
+        mediaControls.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
         if let status = view.status {
-            mediaControls?.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
+            mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
         }
     }
 
     func deactivateMediaControls() {
         mediaControlsActive = false
-        mediaControls?.clearNowPlaying()
+        mediaControls.clearNowPlaying()
     }
 
     public var status: Signal<MediaPlayerStatus, NoError> { playerStatus.get() }
@@ -442,7 +442,7 @@ public final class SVideoController {
             _ = statusValue.swap(status)
             self?.view.status = status
             if self?.mediaControlsActive == true {
-                self?.mediaControls?.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
+                self?.mediaControls.setupNowPlaying(videoTitle: L.chat.listVideo, status: status)
             }
         }))
 

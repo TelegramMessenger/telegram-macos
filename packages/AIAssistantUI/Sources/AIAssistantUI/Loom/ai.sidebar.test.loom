@@ -157,11 +157,11 @@ test "search matches titles and projects in the document and skips main and temp
     scenario("mixed")
     handle("search", args: ["  "])
     expect(count(state("data").results) == 0)
-    expect(searchMatches(["title": "Quarterly Report"], "report"))
-    expect(searchMatches(["title": "Notes", "project": "Work Plans"], "plans"))
-    expect(!searchMatches(["title": "Report", "temporary": true], "report"))
-    expect(!searchMatches(["title": "Report", "main": true], "report"))
-    expect(!searchMatches(["title": "Notes"], "report"))
+    expect(searchMatches(["title": "Quarterly Report"], [["report"]]))
+    expect(searchMatches(["title": "Notes", "project": "Work Plans"], [["plans"]]))
+    expect(!searchMatches(["title": "Report", "temporary": true], [["report"]]))
+    expect(!searchMatches(["title": "Report", "main": true], [["report"]]))
+    expect(!searchMatches(["title": "Notes"], [["report"]]))
 }
 
 test "one-time tasks display only the time for the current local day" {

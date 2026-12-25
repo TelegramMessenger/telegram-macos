@@ -12,7 +12,6 @@ import LoomTelegramAPI
 import LoomUI
 import ModelPreviewUI
 import PlatformServices
-import SettingsUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -22,6 +21,7 @@ final class StartLibraries {
     private let data: LoomAppDataAppBackend
     private static var isShowingError = false
     private unowned let window: PortableWindow
+    private(set) var unavailableNames: [String] = []
     private lazy var functions: LoomLibraries = {
         let libraries = Self.registry { [data] call, scope in
             switch scope {
@@ -34,13 +34,14 @@ final class StartLibraries {
         Self.connectInterface(libraries, window: window)
         AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         for name in libraries.unimplemented where name.hasPrefix("navigate.") && libraries.function(name, kind: .action) != nil {
+            unavailableNames.append(name)
             libraries.implementAction(name) { [unowned self] _, _ in unavailable() }
         }
         return libraries
     }()
 
     static func connectInterface(_ libraries: LoomLibraries, window: PortableWindow) {
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned window] _ in window }, menu: { [unowned libraries] _ in (context(libraries), LoomMediaControl.menuFactory(StartContext.current)) }, opens: { [unowned window] id, _ in
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned window] in AppCall.account($0)?.window ?? window }, menu: { [unowned libraries] _ in (context(libraries), LoomMediaControl.menuFactory(StartContext.current)) }, opens: { [unowned window] id, _ in
             guard LoomScreenRegistry.entry(id) == nil else { return false }
             unavailable(in: window)
             return true
@@ -60,13 +61,11 @@ final class StartLibraries {
     init(_ shared: StartShared, window: PortableWindow) {
         self.window = window
         AppHooks.install { StartContext.current }
-        SettingsHooks.install(AppHooks.settings())
-        SelectColorHooks.install(.placeholder)
         data = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: "Telegram", channel: "portable", liquidGlass: false) },
             copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false]),
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
+            proxy: .settings, speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
     }
 
     func unavailable() { Self.unavailable(in: window) }

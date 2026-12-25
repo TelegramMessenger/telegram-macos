@@ -13,10 +13,11 @@ final class LocationMapControlTests: XCTestCase {
         let surface = TestMapSurface()
         var host: PlatformHost { surface }
         var style = PlatformMapStyle.standard, showsUserLocation = false, zooms: [Double] = []
-        var focuses: [(coordinate: PlatformCoordinate?, span: Double, animated: Bool)] = [], points: [CGPoint] = []
+        var focuses: [(coordinate: PlatformCoordinate?, span: Double, animated: Bool)] = [], points: [CGPoint] = [], isDark: Bool?
         var onEvent: ((PlatformMapEvent) -> Void)?
         func focus(_ coordinate: PlatformCoordinate?, span: Double, animated: Bool) { focuses.append((coordinate, span, animated)) }
         func zoom(by factor: Double) { zooms.append(factor) }
+        func setAppearance(isDark: Bool) { self.isDark = isDark }
         func coordinate(at point: CGPoint) -> PlatformCoordinate? {
             points.append(point)
             return PlatformCoordinate(latitude: 10, longitude: 20)
@@ -65,6 +66,7 @@ final class LocationMapControlTests: XCTestCase {
         (self.screen, self.window) = (screen, window)
         XCTAssertTrue(map.surface.window === window)
         XCTAssertEqual(map.surface.frame.size, CGSize(width: 360, height: 200))
+        XCTAssertEqual(map.isDark, false)
         settle()
     }
 

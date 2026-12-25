@@ -7,9 +7,23 @@ test "active and inactive names keep their row heights and toggle targets" {
     expectCall("ui.confirm", count: 1)
 }
 
-test "typed and pasted names lose what surrounds them in any script" {
-    expect(cleanName(" @my_name ") == "my_name" && cleanName("@Имя!") == "Имя" && cleanName("(اسم)") == "اسم" && cleanName("٣-") == "٣")
-    expect(cleanName("_a b_") == "_a b_" && cleanName("@@@") == "" && cleanName("") == "" && cleanName("x") == "x")
+test "a pasted link or name is checked as the name in it" {
+    set(name: "")
+    type("name", " @ada_news ")
+    expect(name == "ada_news" && query == "ada_news")
+    set(name: "")
+    type("name", "https://t.me/ada_news_from_the_harbour?start=1")
+    expect(name == "ada_news_from_the_harbour")
+    expectCall("account.checkUsername", args: ["ada_news_from_the_harbour"], count: 1)
+}
+
+test "a refused name says why" {
+    scenario("invalid")
+    expect(failText(current()) == "Usernames must have at least 5 characters." && failColor(current()) == "red")
+    set(name: "adal", query: "adal", check: ["username": "adal", "kind": "availability", "availability": "purchaseAvailable"])
+    expect(failText(current()) == "This username is already taken. However, it is currently available for purchase. [Learn more...](fragment.com)" && failColor(current()) == "secondary")
+    set(check: ["username": "adal", "kind": "availability", "availability": "taken"])
+    expect(failText(current()) == "This username is already taken." && failColor(current()) == "red")
 }
 
 test "a failed activation puts the toggle back" {

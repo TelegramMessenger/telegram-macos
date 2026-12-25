@@ -2117,13 +2117,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "animated: nil, ns: nil, layout: nil"
     },
-    "ChatHeaderStoryRing": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The story ring around the peer avatar in the chat header.",
-      "parameters": ["r", "loading"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "r: nil, loading: nil"
-    },
     "PaidChatPriceChip": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The star price chip in the empty state of a chat that charges for messages.",
@@ -2553,11 +2546,11 @@
       "sample": "index: nil, multiplier: nil, label: nil"
     },
     "ChatHeaderAvatarContent": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "chat", "version": 2, "protected": false,
       "summary": "The avatar picture of the chat header inside its story ring.",
-      "parameters": ["v", "storyLoading", "storyRing"],
+      "parameters": ["v", "storyLoading"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "v: nil, storyLoading: nil, storyRing: nil"
+      "sample": "v: nil, storyLoading: nil"
     },
     "ChatInputStateBar": {
       "family": "chat", "version": 1, "protected": false,

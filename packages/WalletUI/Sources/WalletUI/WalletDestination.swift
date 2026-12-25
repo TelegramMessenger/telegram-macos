@@ -21,7 +21,6 @@ public func normalizedWalletAddress(_ input: String) -> String? {
 @available(macOS 10.15, *)
 public final class WalletDestination: LoomBoundLibrary {
     let context: any AccountContextProtocol
-    let environment: WalletUIEnvironment
     public let walletContext: WalletContext
     private let usernameAssets: WalletCollectibleAssets?
     let mode: WalletRecipientMode
@@ -40,10 +39,9 @@ public final class WalletDestination: LoomBoundLibrary {
     weak var modal: LoomScreenModal?
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let (context, environment, walletContext) = arguments.walletServices else { return nil }
+        guard let (context, walletContext) = arguments.walletServices else { return nil }
         initialQuery = arguments.state["initialAddress"]?.asString.flatMap { $0.isEmpty ? nil : walletParseRecipient($0) }?.address ?? ""
         self.context = context
-        self.environment = environment
         self.walletContext = walletContext
         usernameAssets = WalletCollectibleAssets(arguments)
         mode = arguments.native("mode") ?? .transfer
@@ -61,15 +59,14 @@ public final class WalletDestination: LoomBoundLibrary {
         guard sendPage == nil, let modal else {
             return
         }
-        let environment = self.environment
         let window = self.window
         let opensRecipientChat = peer != nil && address != nil
         let initial = isTypedRecipient ? amount ?? initialAmount : nil
-        var native: [String: Any] = ["wallet": walletContext, "environment": environment, "parent": modal]
+        var native: [String: Any] = ["wallet": walletContext, "parent": modal]
         native["publicKey"] = publicKey
         native["peer"] = peer
         if opensRecipientChat, let peer {
-            native["completed"] = walletOpenRecipientChat(environment: environment, window: window, peerId: peer.id)
+            native["completed"] = walletOpenRecipientChat(context: context, window: window, peerId: peer.id)
         } else {
             native["animation"] = transferAnimation
         }
@@ -94,7 +91,7 @@ public final class WalletDestination: LoomBoundLibrary {
         let targetWindow = window
         modal.closeDirectly()
         let subject = WalletTransactionSubject.collectiblePreview(address: address, recipientPeer: recipientPeer, collectible: collectible)
-        LoomScreens.present("wallet.transaction", context: context, native: ["environment": environment, "wallet": walletContext, "subject": subject, "success": onSuccess as Any], window: targetWindow)
+        LoomScreens.present("wallet.transaction", context: context, native: ["wallet": walletContext, "subject": subject, "success": onSuccess as Any], window: targetWindow)
     }
 
     public func open(_ address: String?, _ key: Data?, _ peer: EnginePeer?, _ typed: Bool, _ amount: Int64?, _ comment: String?) {
@@ -105,12 +102,12 @@ public final class WalletDestination: LoomBoundLibrary {
     }
 
     public func moveToGifts() {
-        guard let (collectible, slug) = mode.giftForMove(restrictsTrading: environment.restrictsCollectibleTrading) else { return }
-        walletMoveCollectibleToGifts(context: context, environment: environment, walletContext: walletContext, collectible: collectible, slug: slug, name: collectible.name, window: context.window)
+        guard let (collectible, slug) = mode.giftForMove(restrictsTrading: walletRestrictsTrading) else { return }
+        walletMoveCollectibleToGifts(context: context, walletContext: walletContext, collectible: collectible, slug: slug, name: collectible.name, window: context.window)
     }
 
     public func deposit(_ address: String) {
-        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": environment, "wallet": walletContext], window: window)
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": walletContext], window: window)
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -122,7 +119,7 @@ public final class WalletDestination: LoomBoundLibrary {
         screen.images = avatars
         guard case let .collectible(item) = mode else { return }
         screen.state["collectible"] = ["isGift": .bool(item.kind == .gift), "slug": item.giftSlug.map(Value.string) ?? .null,
-                                       "restrictsTrading": .bool(environment.restrictsCollectibleTrading)]
+                                       "restrictsTrading": .bool(walletRestrictsTrading)]
         screen.meta["analytics"] = .string(AnalyticsScreen.walletCollectibleRecipient.rawValue)
     }
 

@@ -55,12 +55,10 @@ func installChatUIHooks() {
     }
     hooks.createVoiceChat = { context, peerId, canBeScheduled in createVoiceChat(context: context.concrete, peerId: peerId, canBeScheduled: canBeScheduled) }
     hooks.getGroupCallPanelData = { context, peerId in getGroupCallPanelData(context: context.concrete, peerId: peerId) }
-    hooks.appIsLocked = { appDelegate.map { $0.lock.map { $0.states |> map(\.isScreenLocked) |> distinctUntilChanged } ?? .single(false) } }
-    hooks.appIsLockedValue = { appDelegate.map { $0.lock?.state.isLocked ?? false } }
     hooks.showSingleStory = { StoryModalController.ShowSingleStory(context: $0.concrete, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
     hooks.updateForumSidebarPane = { context, owner, controller, open in
         if context.isExternal {
-            appDelegate?.supportAccountContextValue?.setForumSidebar(context: context.concrete, owner: owner, controller: controller, open: open)
+            appDelegate?.supportAccountContextValue?.chats.setForumSidebar(context: context.concrete, owner: owner, controller: controller, open: open)
             return
         }
         appDelegate?.enumerateApplicationContexts { applicationContext in
@@ -72,26 +70,8 @@ func installChatUIHooks() {
     ChatUIHooks.install(hooks)
 }
 
-private func makeOnchainGiftOfferActions(context: any AccountContextProtocol, message: Message) -> ChatOnchainGiftOfferActions? {
-    guard let card = StarGiftOnchainOfferCard(message: message) else { return nil }
-    let timestamp = context.timestamp
-    func action(_ decision: StarGiftOnchainOfferDecision) -> (() -> Void)? {
-        guard #available(macOS 10.15, *), card.allows(decision, at: timestamp) else { return nil }
-        let action: WalletGiftOfferDecision
-        switch decision {
-        case .accept: action = .accept
-        case .decline: action = .decline
-        case .cancel: action = .cancel
-        }
-        return { WalletUI.resolveStarGiftOnchainOffer(context: context, messageId: card.messageId, decision: action, hooks: walletOnchainGiftHooks) }
-    }
-    let accept = StarsHooks.shared.restrictGiftResaleToStars ? nil : action(.accept)
-    return ChatOnchainGiftOfferActions(originalMessageId: card.originalMessageId, accept: accept, decline: action(.decline), cancel: action(.cancel))
-}
-
 private func makeChatNavigationHooks() -> ChatNavigationHooks {
     var hooks = AppHooks.navigation
-    hooks.onchainGiftOfferActions = makeOnchainGiftOfferActions
     hooks.widgetWalletAvailable = { context in
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { return false }
         return widgetWalletAvailable(context)

@@ -48,3 +48,7 @@ public func hlsNativeQualities(file: FileMediaReference) -> (levels: [HLSLevel],
     }
     return (levels, files)
 }
+
+public func roundToStandardQuality(size: Int) -> Int {
+    [360, 480, 720, 1080, 1440, 2160].min(by: { abs($0 - size) < abs($1 - size) }) ?? size
+}

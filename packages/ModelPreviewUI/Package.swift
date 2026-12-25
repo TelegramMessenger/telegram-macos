@@ -20,12 +20,12 @@ let services = Target.Dependency.product(name: "PlatformServices", package: "Pla
 #if os(Linux) || os(Windows)
 let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]
 let checks: [Target.Dependency] = [.product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
+let bulk: [Target.Dependency] = []
 #else
 let isolation: [Target.Dependency] = []
 let checks: [Target.Dependency] = []
+let bulk: [Target.Dependency] = hasUI ? [.product(name: "IsolatedBulk", package: "PlatformMac", condition: .when(platforms: [.macOS]))] : []
 #endif
-
-let bulk: [Target.Dependency] = portableOnly ? [] : [.product(name: "IsolatedBulk", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
 
 let targets: [Target] = [
     .target(name: "ModelPreviewPolicy"),
@@ -88,7 +88,7 @@ let uiTargets: [Target] = hasUI ? [
 ] : []
 
 let macProducts: [Product] = portableOnly ? [] : [.library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"])]
-let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
+let macPackages: [Package.Dependency] = bulk.isEmpty ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 let macTargets: [Target] = portableOnly ? [] : [
     .target(
         name: "ModelPreviewImport",

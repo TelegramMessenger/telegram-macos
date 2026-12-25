@@ -1,4 +1,5 @@
 import AppAnalytics
+import ChatCore
 import TelegramMedia
 import Foundation
 import InputDataUI
@@ -231,7 +232,8 @@ final class PeerMediaListPresentation {
 
     private func linkRow(_ message: Message, id: String, interface: any PeerMediaChatInteraction) -> [String: Value] {
         var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
-            guard let address = self.chatLink(url, interface: interface).externalUrl, let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
+            guard case let .external(address, _) = self.chatLink(url, interface: interface).chatHistoryInAppLink,
+                  let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
             return address
         })
         fields["instant"] = .bool(hasInstantPage(message))
@@ -239,7 +241,7 @@ final class PeerMediaListPresentation {
         fields["entities"] = LoomInputRichText.displayRecords([])
         guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return fields }
         if let text = content.text, !text.isEmpty {
-            fields["entities"] = LoomInputRichText.displayRecords(PeerMediaUIHooks.shared.previewLinks(text, context, interface.openInfo).map(\.entity))
+            fields["entities"] = LoomInputRichText.displayRecords(previewLinks(in: text, interface: interface).map(\.entity))
         }
         if let representation = largestImageRepresentation(content.image?.representations ?? content.file?.previewRepresentations ?? []) {
             let image = TelegramMediaImage(imageId: webpage.webpageId, representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
@@ -251,24 +253,29 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    func chatLink(_ url: String, interface: any PeerMediaChatInteraction) -> PeerMediaInAppLink {
-        PeerMediaUIHooks.shared.inAppLink(
-            url,
-            context,
-            interface.peerId,
-            { id, toChat, postId, action in
-                interface.openInfo(id, toChat, postId, action)
-            },
-            { settings in
-                interface.applyProxy(settings)
-            }
+    func chatLink(_ url: String, interface: any PeerMediaChatInteraction) -> ChatHistoryInAppLinkValue {
+        ChatHistoryLink.inApp(
+            for: url as NSString,
+            context: context,
+            peerId: interface.peerId,
+            openInfo: interface.openInfo,
+            applyProxy: interface.applyProxy,
+            confirm: false
         )
     }
 
-    func previewLink(_ url: String, message: Message, interface: any PeerMediaChatInteraction) -> Any? {
+    private func previewLinks(in text: String, interface: any PeerMediaChatInteraction) -> [(entity: MessageTextEntity, url: String, link: ChatHistoryInAppLinkValue)] {
+        detectedTextLinks(in: text).map { match in
+            let link = ChatHistoryLink.inApp(for: match.text as NSString, context: context, openInfo: interface.openInfo)
+            let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
+            return (entity, link.link, link)
+        }
+    }
+
+    func previewLink(_ url: String, message: Message, interface: any PeerMediaChatInteraction) -> ChatHistoryInAppLinkValue? {
         guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content,
               let subtitle = content.text else { return nil }
-        return PeerMediaUIHooks.shared.previewLinks(subtitle, context, interface.openInfo).first { $0.url == url }?.link
+        return previewLinks(in: subtitle, interface: interface).first { $0.url == url }?.link
     }
 
     private func artworkKey(_ id: String) -> String {

@@ -8,6 +8,7 @@ final class FormatterCacheTests: XCTestCase {
         let previous = NSTimeZone.default
         defer { NSTimeZone.default = previous }
         let reference = DateFormatter()
+        reference.locale = SystemLanguage.formats
         reference.timeStyle = .short
         reference.timeZone = TimeZone(secondsFromGMT: 0)
         for identifier in ["UTC", "America/Los_Angeles", "Pacific/Chatham", "Asia/Dubai"] {

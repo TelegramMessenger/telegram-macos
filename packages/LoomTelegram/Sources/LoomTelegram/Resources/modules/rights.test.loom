@@ -4,12 +4,54 @@ test "Forums add the topics right before group info" {
     expect(count(mediaSubRights()) == 10 && mediaSubRights()[0].bit == banSendPhotos)
 }
 
-test "Embed links depend on text and media on every media right" {
-    expect(rightDependencies(banEmbedLinks) == [banSendText])
-    expect(rightDependencies(banSendMedia) == mediaSubBits())
-    expect(rightDependencies(banPinMessages) == [])
-    expect(toggleRestrictedRight(0, banEmbedLinks, false) == banEmbedLinks + banSendText)
-    expect(toggleRestrictedRight(banEmbedLinks + banSendText, banEmbedLinks, true) == 0)
+test "Text and links go together, every other switch changes one permission" {
+    expect(switchRight(0, banSendText, false) == banSendText + banEmbedLinks)
+    expect(switchRight(banSendText + banEmbedLinks, banEmbedLinks, true) == 0)
+    expect(switchRight(0, banEmbedLinks, false) == banEmbedLinks)
+    expect(switchRight(banSendText + banEmbedLinks, banSendText, true) == banEmbedLinks)
+    expect(switchRight(banPinMessages, banSendPhotos, false) == banPinMessages + banSendPhotos)
+    expect(switchRight(nil, banAddMembers, false) == banAddMembers)
+    expect(switchRight(0, banAddMembers, true) == 0)
+}
+
+test "The media switch stands for its ten kinds" {
+    expect(switchRight(banSendText, banSendMedia, false) == addBits(banSendText, mediaSubBits()))
+    expect(switchRight(addBits(banPinMessages, mediaSubBits()), banSendMedia, true) == banPinMessages)
+    expect(isRightOn(0, banSendMedia, 0) && isRightOn(0, banSendPhotos, 0))
+    expect(!isRightOn(banSendPolls, banSendMedia, 0) && isRightOn(banSendPolls, banSendPhotos, 0))
+    expect(rightCount(banSendPolls, mediaSubRights(), 0) == "9/10")
+    expect(rightCount(addBits(0, mediaSubBits()), mediaSubRights(), 0) == "0/10")
+}
+
+test "What the group does not allow stays off and does not hold the media switch" {
+    expect(!isRightOpen(banPinMessages, banPinMessages) && !isRightOn(0, banPinMessages, banPinMessages))
+    expect(isRightOpen(banSendMedia, banSendPhotos) && isRightOn(0, banSendMedia, banSendPhotos))
+    expect(!isRightOn(banSendPolls, banSendMedia, banSendPhotos))
+    expect(rightCount(0, mediaSubRights(), banSendPhotos) == "9/10")
+    expect(!isRightOpen(banSendMedia, addBits(0, mediaSubBits())) && !isRightOn(0, banSendMedia, addBits(0, mediaSubBits())))
+}
+
+test "The count has every switch once and the topics only in a forum" {
+    expect(rightCount(0, singleRights(false), 0) == "15/15" && rightCount(0, singleRights(true), 0) == "16/16")
+    expect(rightCount(banSendPhotos + banManageTopics, singleRights(false), 0) == "14/15")
+    expect(rightCount(banSendPhotos + banManageTopics, singleRights(true), 0) == "14/16")
+    expect(rightCount(268338576, singleRights(true), 0) == "0/16")
+}
+
+test "Banned kinds name the media once or one by one and leave out what was banned before" {
+    expect(bannedKinds(addBits(banSendText, mediaSubBits()), 0) == ["text", "media"])
+    expect(bannedKinds(banSendPhotos + banSendPolls + banChangeInfo, 0) == ["photos", "polls", "changeInfo"])
+    expect(bannedKinds(addBits(0, mediaSubBits()), addBits(banSendPolls, [banSendPhotos])) == ["videos", "gifs", "music", "files", "voice", "videoMessages", "links", "reactions"])
+    expect(bannedKinds(banReadMessages + banManageTopics, nil) == ["topics"])
+    expect(bannedKinds(nil, banSendText) == [])
+    expect(bannedKinds(banSendStickers, 0) == ["gifs"] && bannedKinds(banSendInline, banSendInline) == [])
+}
+
+test "Stickers, games and the results of bots follow the GIFs" {
+    expect(completeRights(banSendGifs) == addBits(0, gifRelatedBits()))
+    expect(completeRights(banSendStickers + banSendInline + banSendPhotos) == banSendPhotos)
+    expect(completeRights(banReadMessages + banSendMedia + banSendText) == banSendText)
+    expect(completeRights(nil) == 0)
 }
 
 test "Permission titles follow the right kind" {

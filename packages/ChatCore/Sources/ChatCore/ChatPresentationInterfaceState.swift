@@ -716,7 +716,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     private var isMuted: Bool {
-        return notificationSettings?.isRemovedFromTotalUnreadCount(default: mutedByDefault) ?? false
+        return PeerMuteRules.isMuted(notificationSettings, byDefault: mutedByDefault, serverNow: PeerMuteRules.serverNow())
     }
 
     private func channelState(isMember: Bool) -> ChatState {

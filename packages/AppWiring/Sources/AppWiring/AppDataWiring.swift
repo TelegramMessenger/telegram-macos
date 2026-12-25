@@ -12,6 +12,7 @@ import NewsUI
 import OnDeviceSpeech
 import PlatformServices
 import SceneEffects
+import SettingsUI
 import SwiftSignalKit
 import TelegramEngineBackend
 import TelegramHelpers
@@ -50,6 +51,7 @@ public enum AppData {
 
     public static func install(_ libraries: LoomLibraries, transferAddress: @escaping (String) -> String? = { _ in nil }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null },
                                sidebarSymbol: @escaping (String, Double, Double, String) -> Value = { _, _, _, _ in .null }, backend: @escaping (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)?) {
+        LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
         LoomAppData.install(libraries, transferAddress: transferAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) },
                             formatPhone: { number in AppLinks.shared.current.map { formatPhoneNumber(context: $0, number: number) } ?? formatPhoneNumber(number) }, linkRuns: { text in
             let executor = LinkHooks.executor

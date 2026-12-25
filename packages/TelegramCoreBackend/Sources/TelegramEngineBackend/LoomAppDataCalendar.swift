@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -146,8 +147,7 @@ extension LoomAppDataAccountBackend {
             switch peer {
             case let .user(user):
                 if peerId != accountPeerId, user.botInfo == nil {
-                    let name = (user.firstName?.isEmpty == false ? user.firstName : nil) ?? user.lastName ?? ""
-                    confirmation["peerName"] = .string(name)
+                    confirmation["peerName"] = .string(PeerDisplayRule.compact(user))
                 }
             case let .legacyGroup(group):
                 switch group.role {

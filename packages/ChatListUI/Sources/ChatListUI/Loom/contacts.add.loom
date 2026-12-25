@@ -10,6 +10,7 @@ meta analytics = "contacts.add"
 
 import app
 import contacts
+import typedName from "telegram:typedName"
 import navigate
 import text
 import ui
@@ -38,7 +39,8 @@ on submit(id) { emit("primary") }
 
 on primary() {
     if !saving {
-        let missingName = trim(firstName) == ""
+        let name = typedName.person(firstName, lastName)
+        let missingName = name.first == ""
         let missingPhone = text.digits(phone) == ""
         let longNote = utf16(note) > 128
         if missingName { ui.shake("firstName") }
@@ -58,7 +60,7 @@ on primary() {
             saving = true
             button = ["loading": true]
             try {
-                let peerId = await contacts.import(["firstName": firstName, "lastName": lastName, "phone": phone, "note": note, "noteEntities": noteEntities])
+                let peerId = await contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": note, "noteEntities": noteEntities])
                 if peerId != nil {
                     navigate.chat(peerId)
                     ui.done()
@@ -79,8 +81,8 @@ on primary() {
 
 FormPage(sections: [
     ["rows": [
-        ["kind": "input", "id": "firstName", "value": $firstName, "placeholder": l10n("Contacts.FirstName.Placeholder"), "limit": 255],
-        ["kind": "input", "id": "lastName", "value": $lastName, "placeholder": l10n("Contacts.LastName.Placeholder"), "limit": 255],
+        ["kind": "input", "id": "firstName", "value": $firstName, "placeholder": l10n("Contacts.FirstName.Placeholder"), "limit": typedName.personLimit()],
+        ["kind": "input", "id": "lastName", "value": $lastName, "placeholder": l10n("Contacts.LastName.Placeholder"), "limit": typedName.personLimit()],
         ["kind": "input", "id": "phone", "value": $phone, "placeholder": l10n("Contacts.PhoneNumber.Placeholder"), "limit": 30]]],
     ["id": "phoneError", "gap": 0, "hidden": phoneError == ""],
     ["trailing": 0, "rows": [["kind": "note", "id": "note"]]]

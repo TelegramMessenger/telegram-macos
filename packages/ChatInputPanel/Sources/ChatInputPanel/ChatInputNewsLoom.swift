@@ -1,3 +1,4 @@
+import InAppSettings
 import FeatureNavigation
 import ChatCore
 import AppAnalytics
@@ -164,7 +165,7 @@ final class ChatInputNewsChannelActions {
                     self.waitingForNews = false
                     if self.joining { self.join(origin, forNews: false); return }
                 } else {
-                    _ = origin.analyticsContext.preservingPresentation(context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: Int32.max)).start()
+                    _ = origin.analyticsContext.preservingPresentation(context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: PeerMuteRules.Change.forever.muteInterval)).start()
                 }
                 let title = origin.data.title
                 LoomAppUI.toast(forNews ? L.chat.inputStateContainersAddedToNewsConfirmation(title) : L.chat.inputStateContainersAddedToChatsConfirmation(title), for: context.window)

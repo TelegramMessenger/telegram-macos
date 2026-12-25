@@ -129,3 +129,12 @@ test "a removal in flight stays pending when another member is removed" {
     handle("picked", args: [["peer": "30", "action": "openInfo"]])
     expectCall("navigate.peer", args: ["30"])
 }
+
+test "directory close navigates back and edit toggles the shared bar state" {
+    handle("closeDirectory")
+    expectCall("navigate.back", count: 1)
+    handle("barButton", args: ["edit"])
+    expect(editing && (element("directorySearch").exists ? count(bar) == 0 : bar[1].title == "Navigation.Done"))
+    handle("barButton", args: ["edit"])
+    expect(!editing && (element("directorySearch").exists ? count(bar) == 0 : bar[1].title == "Navigation.Edit"))
+}

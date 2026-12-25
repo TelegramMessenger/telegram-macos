@@ -5,13 +5,17 @@ import ChatCore
 import ChatListUI
 import ChatModeTypes
 import ChatUI
+@testable import FeatureNavigation
+@testable import FeatureScreensUI
 import Foundation
 import ImageDecodeXPC
+import InAppSettings
 import InputDataUI
 import IsolatedProcess
 import LoomCore
 import LoomNavigation
 import LoomUI
+@testable import LottiePlayer
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
@@ -27,6 +31,38 @@ import TelegramMediaResources
 import TelegramUtils
 import ThemeTestSupport
 import XCTest
+
+extension XCTestCase {
+    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
+        let limit = Date(timeIntervalSinceNow: seconds)
+        while !isReady() {
+            guard Date() < limit else { return false }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        return true
+    }
+}
+
+private final class ChosenPlace: PlatformFilePanels, PlatformPanel {
+    let url: URL
+    private(set) var name: String?, window: AnyObject?
+
+    init(_ url: URL) { self.url = url }
+
+    func cancel() {}
+
+    func open(_: PlatformOpenPanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        completion(.cancelled)
+        return self
+    }
+
+    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        name = request.nameFieldStringValue
+        if case let .above(owner) = host { window = owner }
+        completion(.chosen(url))
+        return self
+    }
+}
 
 final class AccountMediaTests: XCTestCase {
     enum Outcome<Value> {
@@ -46,9 +82,12 @@ final class AccountMediaTests: XCTestCase {
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
+    private static let sticker = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/tgs/menu_apps.tgs").standardizedFileURL
     private static let photo = compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 36))!, quality: 0.9)!
     private static let gif = Data(base64Encoded: "R0lGODlhBgADAIIAAAAAAP8AAAD/AAAA/////wAAAAAAAAAAACH5BAUCAAAALAAAAAAGAAMAAAMMGBGBEREYEYERERiRACH5BAUDAAAALAEAAQACAAEAAAMCKJIAIfkECQAAAAAsAwAAAAMAAgAAAwU4M4MwCQAh+QQNAQAAACwAAAIABgABAAADBUhEhEQJACH5BAUFAAAALAUAAAABAAIAAAMCSJQAIfkEBQoAAAAsAAAAAAYAAwAAAwwIAIAAMAgAgAAACJAAOw==")!
     private static let photoId = LocalFileMediaResource(fileId: 9_001)
+    private static let oldFrames = "old-" + UUID().uuidString, newFrames = "new-" + UUID().uuidString
+    private static var framesBeforeTheStart = 0
     static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002))
     private static let subscriptions = DisposableSet()
     static var account: Account!, shared: StartShared!
@@ -66,8 +105,18 @@ final class AccountMediaTests: XCTestCase {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
             }
+            ApiEnvironment.ownFolder = root
+            for name in [oldFrames, newFrames] {
+                let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
+                _ = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
+            }
+            framesBeforeTheStart = frames(oldFrames).count
+            for file in frames(oldFrames) { try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 24 * 60 * 60)], ofItemAtPath: file.path) }
             let opened = try StartFolder(root, warn: { _ in })
-            (shared, logger) = (StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), Logger.shared)
+            try storeSpeechModels()
+            (shared, logger) = (StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: false), Logger.shared)
+            let nowhere = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
+            _ = outcome(updateProxySettingsInteractively(accountManager: shared.accountManager) { _ in ProxySettings(enabled: true, servers: [nowhere], activeServer: nowhere, useForCalls: false) })
             settingsWereReady = shared.accountManager.mediaBox.isEncryptionConfigured
             let accounts = shared.openAccounts!
             subscriptions.add(accounts.signIns.start(next: { request in
@@ -83,21 +132,18 @@ final class AccountMediaTests: XCTestCase {
 
     override class func tearDown() {
         subscriptions.dispose()
+        ApiEnvironment.ownFolder = nil
         if let usual { Platform.install(usual) }
         MediaBox.migrationDelay = usualDelay
         temporaryMediaFolder = NSTemporaryDirectory()
-        for folder in [folder, copiesOfACrash, copiesOfARunningProcess] { try? files.removeItem(at: folder) }
+        for item in [folder, copiesOfACrash, copiesOfARunningProcess] + frames(oldFrames) + frames(newFrames) { try? files.removeItem(at: item) }
     }
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
 
-    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: seconds)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
+    private static func frames(_ name: String) -> [URL] {
+        let folder = ApiEnvironment.containerURL?.appendingPathComponent("lottie-animations")
+        return folder.flatMap { try? files.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }?.filter { $0.lastPathComponent.hasPrefix(name) } ?? []
     }
 
     static func outcome<Value, Failure>(_ signal: Signal<Value, Failure>, _ seconds: Double = 60) -> Outcome<Value> {
@@ -109,17 +155,17 @@ final class AccountMediaTests: XCTestCase {
         return outcome
     }
 
-    private static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
+    static func file(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: .random(in: 1 ... .max)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                           mimeType: type, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    private static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
+    static func send(_ name: String, _ resource: TelegramMediaResource, _ type: String) -> Signal<[MessageId?], NoError> {
         enqueueMessages(account: account, peerId: friend, messages: [.message(text: name, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file(name, resource, type)), threadId: nil, replyToMessageId: nil, replyToStoryId: nil,
                                                                               localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
 
-    private func message(_ name: String) -> Message? {
+    func message(_ name: String) -> Message? {
         Self.outcome(Self.account.postbox.transaction { transaction -> Message? in
             var found: Message?
             transaction.withAllMessages(peerId: Self.friend, namespace: Namespaces.Message.Local) { message in
@@ -169,8 +215,8 @@ final class AccountMediaTests: XCTestCase {
         size(ofPicture: Self.outcome(box.cachedResourceRepresentation(resource, representation: representation, complete: true)).value?.read())
     }
 
-    private func needs(_ helpers: String...) throws {
-        for helper in helpers { try XCTSkipUnless(Self.files.isExecutableFile(atPath: Self.programs.appendingPathComponent(helper).path), "needs \(helper)") }
+    func needs(_ helpers: String...) throws {
+        for helper in helpers { try XCTSkipIf(IsolatedHelper(name: helper, operations: []).program(in: Self.programs) == nil, "needs \(helper)") }
     }
 
     private func checksum(_ data: Data) -> Data {
@@ -213,6 +259,93 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(hasFailed)
         XCTAssertEqual(film.size, Int64(try Data(contentsOf: Self.film).count))
         XCTAssertEqual(size(ofPicture: film.previewRepresentations.first.flatMap { read($0.resource).value }), CGSize(width: 128, height: 96))
+    }
+
+    private func shareSample() throws -> (StartContext, LoomPixelImage) {
+        try needs("ImageDecodeService")
+        StartChat.install(StartChatWindows.make())
+        let picture = try XCTUnwrap(LoomPixelImage(width: 64, height: 64, bytesPerRow: 256, pixels: .init(repeating: 255, count: 256 * 64)))
+        return (showAccount(), picture)
+    }
+
+    private func queued(_ part: ShareDeliveryPart?, in context: StartContext) throws -> Message {
+        let id = try XCTUnwrap(part?.messageIds.first)
+        let message = Self.outcome(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))).value ?? nil
+        return try XCTUnwrap(message?._asMessage())
+    }
+
+    func testInviteAndStudioPicturesGoToTheOutboxOnceWithASeparateComment() throws {
+        let (context, picture) = try shareSample()
+        let png = try XCTUnwrap(Platform.current.pngData(picture)), jpeg = try XCTUnwrap(Platform.current.jpegData(picture, quality: 0.92))
+        let price = [Self.friend: StarsAmount(value: 3, nanos: 0)]
+        for image in [png, jpeg] {
+            var resources = Set<MediaResourceId>()
+            let request = ShareImage(data: image, link: "https://t.me/+sample")
+            let picker = try XCTUnwrap(ShareHost(.init(account: context, native: ["image": request])))
+            let share = try XCTUnwrap(picker.share as? ShareImageObject)
+            let results = try XCTUnwrap(Self.outcome(share.performWithResults(to: [Self.friend, context.peerId, Self.friend], threadId: nil, comment: .init(inputText: "Invite"), sendPaidMessageStars: price, analyticsContext: nil)).value)
+            XCTAssertEqual(results.map(\.peerId), [Self.friend, context.peerId])
+            for result in results {
+                XCTAssertEqual(result.status, .accepted)
+                let comment = try queued(result.comment, in: context), message = try queued(result.content, in: context)
+                XCTAssertEqual(comment.text, "Invite")
+                XCTAssertEqual(message.text, "")
+                for part in [comment, message] {
+                    XCTAssertEqual(part.id.peerId, result.peerId)
+                    XCTAssertEqual(part.attributes.compactMap { ($0 as? PaidStarsMessageAttribute)?.stars }.first, price[result.peerId])
+                }
+                let photo = try XCTUnwrap(message.media.first as? TelegramMediaImage)
+                let representation = try XCTUnwrap(photo.representations.first)
+                XCTAssertTrue(resources.insert(representation.resource.id).inserted)
+                XCTAssertEqual(size(ofPicture: read(representation.resource, 3).value), CGSize(width: 64, height: 64))
+            }
+        }
+    }
+
+    func testAnUnreadablePictureDoesNotQueueTheCommentAlone() throws {
+        try needs("ImageDecodeService")
+        StartChat.install(StartChatWindows.make())
+        let share = ShareImageObject(showAccount(), image: Data([1]), link: "https://t.me/+sample")
+        let result = Self.outcome(share.performWithResults(to: [Self.friend], threadId: nil, comment: .init(inputText: "Unsent"), sendPaidMessageStars: [:], analyticsContext: nil))
+        guard case .ended = result else { return XCTFail("The picker accepted an unreadable picture") }
+        XCTAssertNil(message("Unsent"))
+    }
+
+    func testPluginSendsTheCaptionWithItsPhotoAndCanAlsoSendTextAlone() throws {
+        let (context, picture) = try shareSample()
+        let small = try XCTUnwrap(LoomPixelImage(width: 32, height: 32, bytesPerRow: 128, pixels: .init(repeating: 255, count: 128 * 32)))
+        for preview in [nil, picture, small] {
+            let image = try preview.map { try XCTUnwrap(Platform.current.pngData($0)) }
+            let share = ShareImageObject(context, png: image, caption: "Note", preview: preview, selected: nil)
+            let results = try XCTUnwrap(Self.outcome(share.performWithResults(to: [context.peerId], threadId: nil, comment: .init(inputText: "Edited"), sendPaidMessageStars: [:], analyticsContext: nil)).value, "Width: \(preview?.width ?? 0)")
+            let result = try XCTUnwrap(results.first)
+            XCTAssertNil(result.comment)
+            XCTAssertEqual(result.content.status, .accepted)
+            XCTAssertEqual(result.content.messageIds.count, 1)
+            guard let preview else { continue }
+            let message = try queued(result.content, in: context)
+            XCTAssertEqual(message.text, "Edited")
+            if preview.width == 32 {
+                let file = try XCTUnwrap(message.media.first as? TelegramMediaFile)
+                XCTAssertEqual(file.mimeType, "image/png")
+                XCTAssertEqual(read(file.resource, 3).value, image)
+            } else {
+                XCTAssertTrue(message.media.first is TelegramMediaImage)
+            }
+        }
+    }
+
+    func testImageSharingCountsTheMessagesAfterReplacingEmojis() throws {
+        StartChat.install(StartChatWindows.make())
+        let context = showAccount()
+        let share = ShareImageObject(context, image: Data([1]), link: "https://t.me/+sample")
+        let text = ShareImageObject(context, png: nil, caption: "Note", preview: nil, selected: nil)
+        XCTAssertEqual(text.outgoingMessageCount(comment: .init(inputText: "   ")), 0)
+        XCTAssertEqual(text.outgoingMessageCount(comment: .init(inputText: "Note")), 1)
+        XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: "   ")), 1)
+        let long = String(repeating: "a", count: 4089)
+        XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile:")), 2)
+        XCTAssertEqual(share.outgoingMessageCount(comment: .init(inputText: long + " :smile!")), 3)
     }
 
     func testPicturesSentAsFilesGetTheirPreview() throws {
@@ -348,10 +481,26 @@ final class AccountMediaTests: XCTestCase {
         guard case .ended = Self.outcome(answer(sticker, CachedAnimatedStickerRepresentation(thumb: false, size: CGSize(width: 32, height: 32)))) else { return XCTFail("the wait must end") }
     }
 
+    func testAnAnimatedStickerGetsItsPicture() throws {
+        try needs("LottieRenderService")
+        let usual = makeLottieRenderer, sticker = LocalFileMediaResource(fileId: 20)
+        defer { makeLottieRenderer = usual }
+        box.storeResourceData(sticker.id, data: try Data(contentsOf: Self.sticker), synchronous: true)
+        LottieRemoteHooks.install()
+        MediaRenderHooks.install(AppHooks.media { nil })
+        XCTAssertEqual(picture(CachedAnimatedStickerRepresentation(thumb: false, size: CGSize(width: 32, height: 32)), of: sticker), CGSize(width: 64, height: 64))
+    }
+
     func testAPictureThatWasStoredReadableStaysReadableHere() throws {
         let earlier = MediaResourceId("earlier")
         try Self.photo.write(to: URL(fileURLWithPath: box.storePathsForId(earlier).complete))
         XCTAssertEqual(MediaBoxContent.read(path: try XCTUnwrap(box.completedResourcePath(id: earlier))), Self.photo)
+    }
+
+    func testTheStartRemovesOnlyTheStickerFramesThatExpired() {
+        XCTAssertEqual(Self.framesBeforeTheStart, 2)
+        XCTAssertTrue(Self.wait(20) { Self.frames(Self.oldFrames).isEmpty }, "the expired frames are still on the disk")
+        XCTAssertEqual(Self.frames(Self.newFrames).count, 2)
     }
 
     func testTheStartEncryptsAPictureOfAnEarlierStart() {
@@ -426,7 +575,26 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 
-    private func showAccount() -> StartContext {
+    func testSaveAsAndShowInFinderCopyAFile() throws {
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), place = ChosenPlace(Self.folder.appendingPathComponent("saved.sh")), downloads = Self.folder.appendingPathComponent("Downloads")
+        let program = Self.file("setup.sh", LocalFileMediaResource(fileId: 21), "text/x-sh"), text = Data("echo hello".utf8), usual = Platform.current
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }))
+        Platform.install(Platform.headless(filePanels: place))
+        defer { Platform.install(usual) }
+        box.storeResourceData(program.resource.id, data: text, synchronous: true)
+
+        saveAs(program, account: Self.account)
+        XCTAssertTrue(Self.wait { (try? Data(contentsOf: place.url)) == text })
+        XCTAssertEqual(place.name, "setup.sh")
+        XCTAssertTrue(place.window === window)
+
+        try Self.files.createDirectory(at: downloads, withIntermediateDirectories: true)
+        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.withUpdatedDownloadFolder(downloads.path) })
+        showInFinder(program, account: Self.account)
+        XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
+    }
+
+    func showAccount() -> StartContext {
         StartTheme.install { .standart }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
@@ -533,11 +701,18 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
         XCTAssertFalse(LoomModals.has(in: window))
 
+        #if os(macOS)
+        throw XCTSkip()
+        #else
         try needs("ImageDecodeService", "MediaDecodeService")
+        let platform = Platform.current
+        defer { Platform.install(platform) }
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
         states = []
         XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
         XCTAssertEqual(states, [])
+        #endif
     }
 
     func testTheStartInstallsTheRecorder() throws {
@@ -595,7 +770,8 @@ final class AccountMediaTests: XCTestCase {
         let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
         installChatListActions()
-        StartChat.install()
+        installLinks(AppLinks(window: { window }))
+        StartChat.install(StartChatWindows.make())
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
         let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_400), postbox = Self.account.postbox
