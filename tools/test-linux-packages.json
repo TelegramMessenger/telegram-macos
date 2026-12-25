@@ -35,6 +35,7 @@
     "LoomAppKit",
     "PeerModerationUI",
     "PollResultsUI",
+    "QrStudioUI",
     "SharedCore",
     "TelegramContext",
     "TelegramLinks",
