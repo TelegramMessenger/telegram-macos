@@ -180,7 +180,7 @@ final class PlatformOpenFileTests: XCTestCase {
     func testAFileThatWindowsKeepsCompressedIsOpenedByIdentity() throws {
         // A reparse point that is no link, like the placeholder of a synced folder: Windows has to open it, the app has not to refuse it.
         let file = try write([UInt8](repeating: 7, count: 1 << 20), "film.mp4")
-        let handle = CreateFileW(Array(file.path.utf16) + [0], DWORD(GENERIC_READ | GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        let handle = CreateFileW(Array(file.path.utf16) + [0], DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
         guard let handle, handle != INVALID_HANDLE_VALUE else { throw XCTSkip("The file cannot be opened for writing") }
         // FSCTL_SET_EXTERNAL_BACKING with the file provider of Windows (WOF, tag 0x80000017): what compact.exe /exe does
         var backing: [UInt32] = [1, 2, 1, 0, 0], count: DWORD = 0 // WOF_EXTERNAL_INFO (version, file provider), FILE_PROVIDER_EXTERNAL_INFO_V1 (version, XPRESS4K, no flags)
