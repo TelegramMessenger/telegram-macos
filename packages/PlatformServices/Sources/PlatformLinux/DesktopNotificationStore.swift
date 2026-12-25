@@ -42,9 +42,9 @@ public struct DesktopNotificationStore {
         let file: URL
 
         init?(_ image: PlatformImage) {
-            guard let folder = pictures, let png = PlatformPNG.notification(image) else { return nil }
+            guard let folder = pictures else { return nil }
             file = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("png")
-            guard (try? png.write(to: file, options: .atomic)) != nil else { return nil }
+            guard DesktopNotifications.writePicture(image, to: file) else { return nil }
         }
 
         deinit { try? FileManager.default.removeItem(at: file) }
@@ -92,7 +92,7 @@ public struct DesktopNotificationStore {
         let picture = request.image.flatMap(Picture.init)
         if let picture { call.hints["image-path"] = .string(picture.file.absoluteString) }
         let key = Key(request)
-        let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
+        let notification = PlatformDeliveredNotification(request)
         let replaces = deliveredRecords[key]?.id ?? pendingRecords[key]?.liveReplacement ?? 0
         if let previous = pendingRecords[key] {
             if previous.id == 0 {
@@ -269,8 +269,8 @@ public struct DesktopNotificationStore {
     }
 
     public mutating func replied(id: UInt32, text: String) -> Update {
-        guard text.contains(where: { !$0.isWhitespace }) else { return Update() }
-        return respond(id, .reply, .replied(text))
+        guard let response = DesktopNotifications.replyResponse(text) else { return Update() }
+        return respond(id, .reply, response)
     }
 
     public mutating func serverLost() -> [UInt64] {
@@ -298,7 +298,6 @@ public struct DesktopNotificationStore {
               !pendingRecords.values.contains(where: { $0.id == id }),
               pendingRecords.values.contains(where: { $0.call.offers(action) }) ||
               earlierPosts.values.contains(where: { $0.contains { $0.call.offers(action) } }) else { return Update() }
-        if case let .replied(text) = response, text.utf8.count > 16_384 { return Update() }
         earlyResponses.append(EarlyResponse(id: id, throughTicket: lastTicket, action: action, response: response))
         return Update()
     }

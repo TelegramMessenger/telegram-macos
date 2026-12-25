@@ -30,12 +30,7 @@ public final class WindowsPower: PlatformPower {
     public init(source: WindowsPowerSource) { self.source = source }
 
     public func observeBattery(on queue: DispatchQueue, _ handler: @escaping (PlatformBattery) -> Void) -> PlatformObservation {
-        let watch = PlatformWatch(queue: queue, handler: PlatformBattery.ignoringRisesOfOnePercent(handler))
-        let read: () -> Void = { [weak watch, source] in
-            watch?.refreshOnQueue { source.currentPowerStatus()?.battery }
-        }
-        watch.follow(source.observePowerChanges(read))
-        read()
-        return watch
+        PlatformWatch.observeOnQueue(on: queue, read: { [source] in source.currentPowerStatus()?.battery },
+                                     follow: source.observePowerChanges, PlatformBattery.ignoringRisesOfOnePercent(handler))
     }
 }

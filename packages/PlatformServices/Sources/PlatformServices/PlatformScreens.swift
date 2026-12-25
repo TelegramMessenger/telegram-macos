@@ -52,6 +52,10 @@ package protocol PlatformMonitor {
 }
 
 package extension PlatformMonitor {
+    static func clampedRefreshRate(_ refreshRate: Double) -> Int {
+        refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
+    }
+
     static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> Self) -> [Display] {
         let sorted = displays.filter { !monitor($0).windowBounds.isEmpty }.sorted {
             let (a, b) = (monitor($0), monitor($1))
