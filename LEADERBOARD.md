@@ -72,7 +72,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@ZHURIk29](https://github.com/ZHURIk29) | 1290 | Legend | 29 | 12 | 31 |
 | 34 | [@Pilot767](https://github.com/Pilot767) | 1272 | Legend | 21 | 13 | 100 |
 | 35 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
-| 36 | [@prorok210](https://github.com/prorok210) | 1204 | Legend | 28 | 14 | – |
+| 36 | [@prorok210](https://github.com/prorok210) | 1219 | Legend | 29 | 14 | – |
 | 37 | [@le-sanzhar](https://github.com/le-sanzhar) | 1199 | Legend | 18 | 10 | 259 |
 | 38 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 39 | [@vezmenov](https://github.com/vezmenov) | 1073 | Legend | 32 | 6 | – |
