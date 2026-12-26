@@ -360,7 +360,16 @@ on shakeEmpty(ids) {
 }
 
 on submit(id) {
-    if isAddOption() {
+    let at = findIndex(options, o => o.id == id)
+    if !isAddOption() && (id == "question" || id == "description" || at >= 0) {
+        if at < 0 {
+            ui.focus(id == "question" ? "description" : options[0].id)
+        } else if at < count(options) - 1 {
+            ui.focus(options[at + 1].id)
+        } else if trim(options[at].text) != "" {
+            emit("addOption")
+        }
+    } else if isAddOption() {
         if canSubmit() {
             emit("primary")
         } else if count(options) > 0 {
@@ -384,7 +393,7 @@ on submit(id) {
 }
 
 on returnPressed() {
-    emit("submit", "")
+    emit("submit", focusedField ?? "")
 }
 
 on primary() {
