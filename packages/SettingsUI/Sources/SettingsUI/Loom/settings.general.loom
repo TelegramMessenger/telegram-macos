@@ -20,7 +20,6 @@ state bigEmoji = nil from settings.get("emoji.large")
 state contactsTab = nil from settings.get("app.contacts_tab")
 state callsTab = nil from settings.get("app.calls_tab")
 state statusBar = nil from settings.get("app.menu_bar_icon")
-state previewChats = nil from settings.get("app.preview_chats")
 state rtf = nil from settings.get("app.copy_formatting")
 state largePhotos = nil from settings.get("media.send_large_photos")
 state forceTouch = nil from settings.get("app.force_touch")
@@ -28,11 +27,11 @@ state sending = nil from settings.get("input.send_with")
 state profileId = nil from settings.get("app.show_ids")
 state ready = nil
 
-let settingKeys = ["spellWhileTyping": "input.spell_check", "spellGrammar": "input.grammar_check", "spellAuto": "input.auto_correct", "emojiReplacements": "emoji.replace", "predictEmoji": "emoji.suggest", "bigEmoji": "emoji.large", "contactsTab": "app.contacts_tab", "callsTab": "app.calls_tab", "statusBar": "app.menu_bar_icon", "previewChats": "app.preview_chats", "rtf": "app.copy_formatting", "largePhotos": "media.send_large_photos", "profileId": "app.show_ids"]
+let settingKeys = ["spellWhileTyping": "input.spell_check", "spellGrammar": "input.grammar_check", "spellAuto": "input.auto_correct", "emojiReplacements": "emoji.replace", "predictEmoji": "emoji.suggest", "bigEmoji": "emoji.large", "contactsTab": "app.contacts_tab", "callsTab": "app.calls_tab", "statusBar": "app.menu_bar_icon", "rtf": "app.copy_formatting", "largePhotos": "media.send_large_photos", "profileId": "app.show_ids"]
 let forceTouchActions = ["forceTouchReply": "reply", "forceTouchEdit": "edit", "forceTouchForward": "forward", "forceTouchReact": "react"]
 let pages = ["liteMode": "settings.litemode", "shortcuts": "settings.shortcuts", "calls": "calls.settings"]
 
-func switches() = ["spellWhileTyping": spellWhileTyping, "spellGrammar": spellGrammar, "spellAuto": spellAuto, "emojiReplacements": emojiReplacements, "predictEmoji": predictEmoji, "bigEmoji": bigEmoji, "contactsTab": contactsTab, "callsTab": callsTab, "statusBar": statusBar, "previewChats": previewChats, "rtf": rtf, "largePhotos": largePhotos, "profileId": profileId]
+func switches() = ["spellWhileTyping": spellWhileTyping, "spellGrammar": spellGrammar, "spellAuto": spellAuto, "emojiReplacements": emojiReplacements, "predictEmoji": predictEmoji, "bigEmoji": bigEmoji, "contactsTab": contactsTab, "callsTab": callsTab, "statusBar": statusBar, "rtf": rtf, "largePhotos": largePhotos, "profileId": profileId]
 func loaded() = features != nil && liteMode != nil && forceTouch != nil && sending != nil && all(keys(settingKeys), id => switches()[id] != nil)
 
 on change(name) {
@@ -70,11 +69,10 @@ SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
         ["kind": "switch", "id": "emojiReplacements", "title": l10n("GeneralSettings.EmojiReplacements"), "on": emojiReplacements],
         ["kind": "switch", "id": "predictEmoji", "title": l10n("GeneralSettings.EmojiPrediction"), "on": predictEmoji, "hidden": predictEmoji],
         ["kind": "switch", "id": "bigEmoji", "title": l10n("GeneralSettings.BigEmoji"), "on": bigEmoji]]],
-    ["header": l10n("GeneralSettings.InterfaceHeader"), "footer": l10n("GeneralSettings.PreviewChats.Info"), "rows": [
+    ["header": l10n("GeneralSettings.InterfaceHeader"), "rows": [
         ["kind": "switch", "id": "contactsTab", "title": l10n("GeneralSettings.ShowContactsTab"), "on": contactsTab, "hidden": features.assistantTab],
         ["kind": "switch", "id": "callsTab", "title": l10n("GeneralSettings.ShowCallsTab"), "on": callsTab],
-        ["kind": "switch", "id": "statusBar", "title": l10n("GeneralSettings.StatusBarItem"), "on": statusBar],
-        ["kind": "switch", "id": "previewChats", "title": l10n("GeneralSettings.PreviewChats.Text"), "on": previewChats]]],
+        ["kind": "switch", "id": "statusBar", "title": l10n("GeneralSettings.StatusBarItem"), "on": statusBar]]],
     ["header": l10n("GeneralSettings.ShortcutsHeader"), "rows": [
         ["kind": "value", "id": "shortcuts", "title": l10n("GeneralSettings.Shortcuts"), "value": keyLabel("⌘ + ?")]]],
     ["header": l10n("GeneralSettings.AdvancedHeader"), "rows": [

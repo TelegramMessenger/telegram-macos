@@ -23,7 +23,6 @@ struct ChatListFeed {
         let appearance: Appearance
         let state: ChatListStateProjection
         let inAppSettings: InAppNotificationSettings
-        let additionalSettings: AdditionalSettings
         let storyState: EngineStorySubscriptions?
         let suspiciousSession: [NewSessionReview]
         let suggestions: [ServerProvidedSuggestion]
@@ -62,7 +61,6 @@ struct ChatListFeed {
             appearanceSignal,
             state |> map(ChatListStateProjection.init) |> distinctUntilChanged,
             appNotificationSettings(accountManager: context.sharedContext.accountManager),
-            additionalSettings(accountManager: context.sharedContext.accountManager),
             storyState,
             context.engine.chatListSessions(),
             suggestions,
@@ -72,8 +70,8 @@ struct ChatListFeed {
             context.engine.chatListConfiguration(),
             context.giftAuctionsManager.state |> map { $0.contains { $0.myState.bidAmount != nil } } |> distinctUntilChanged,
             PendingChatRemovals.get(context).hiddenPeerIds
-        ) |> map { appearance, state, inAppSettings, additionalSettings, storyState, suspiciousSession, suggestionsPack, birthdays, myBirthday, missingBalanceState, appConfiguration, hasAuctionBids, pendingRemovals in
-            RowInputs(appearance: appearance, state: state, inAppSettings: inAppSettings, additionalSettings: additionalSettings,
+        ) |> map { appearance, state, inAppSettings, storyState, suspiciousSession, suggestionsPack, birthdays, myBirthday, missingBalanceState, appConfiguration, hasAuctionBids, pendingRemovals in
+            RowInputs(appearance: appearance, state: state, inAppSettings: inAppSettings,
                       storyState: storyState, suspiciousSession: suspiciousSession, suggestions: suggestionsPack.0,
                       crashReportCard: suggestionsPack.1, aiAssistant: suggestionsPack.2, aiChats: suggestionsPack.3,
                       birthdays: birthdays, myBirthday: myBirthday, missingBalanceState: missingBalanceState,
@@ -143,7 +141,7 @@ struct ChatListFeed {
                 mapped.append(.chat(item, state.activities.activities[space] ?? [], additional, filter: filterData.filter,
                                     generalStatus: generalStatus, selectedForum: state.selectedForum, appearMode: state.controllerAppear,
                                     hideContent: state.appear == .short, folders: folders, communityCategories: update.communityCategories,
-                                    canPreviewChat: inputs.additionalSettings.previewChats,
+                                    canPreviewChat: true,
                                     assistantReply: inputs.aiAssistant?.unreadPeers.contains(item.renderedPeer.peerId) ?? false))
             }
 
