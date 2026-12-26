@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@prorok210](https://github.com/prorok210) | 3722 | Legend | 77 | 34 | 665 |
 | 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 13 | [@adirov](https://github.com/adirov) | 3345 | Legend | 52 | 29 | 413 |
+| 13 | [@adirov](https://github.com/adirov) | 3355 | Legend | 53 | 29 | 413 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
 | 15 | [@vezmenov](https://github.com/vezmenov) | 2882 | Legend | 77 | 14 | 154 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2845 | Legend | 93 | 28 | 154 |
@@ -74,7 +74,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 26 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 27 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 28 | [@null00x](https://github.com/null00x) | 1836 | Legend | 35 | 18 | 391 |
+| 28 | [@null00x](https://github.com/null00x) | 1874 | Legend | 36 | 18 | 391 |
 | 29 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 30 | [@Zebatuq](https://github.com/Zebatuq) | 1735 | Legend | 50 | 5 | 30 |
 | 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1708 | Legend | 27 | 14 | 319 |
