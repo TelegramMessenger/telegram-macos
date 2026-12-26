@@ -283,7 +283,38 @@ fn case(dice: &mut Dice) -> Case {
 
 pub fn cases(seed: u64, count: usize) -> impl Iterator<Item = Case> {
     let mut dice = Dice::new(seed);
-    (0..count).map(move |_| case(&mut dice))
+    fixtures().into_iter().chain(std::iter::from_fn(move || Some(case(&mut dice)))).take(count)
+}
+
+fn fixtures() -> [Case; 4] {
+    let play = |bytes, speed, gain| Step::Render { bytes, speed, gain };
+    let encode = |samples: &[i16]| samples.iter().copied().flat_map(i16::to_le_bytes).collect();
+    [
+        Case {
+            sample_rate: 44_100,
+            channels: 1,
+            sound: encode(&[0, 1, -1, 20_000, -20_000, 32767, -32768]),
+            steps: vec![play(0, 1.0, 1.0), play(5, 1.0, 0.5), play(11, 1.0, 2.0)],
+        },
+        Case {
+            sample_rate: 4_000,
+            channels: 1,
+            sound: (0..180i16).flat_map(|sample| ((sample % 23 - 11) * 2_700).to_le_bytes()).collect(),
+            steps: vec![play(3, 0.5, 1.0), play(79, 0.5, 1.0), play(81, 1.5, 1.0), play(11, 1.0, 0.5)],
+        },
+        Case {
+            sample_rate: 48_000,
+            channels: 2,
+            sound: vec![0x80, 0xff, 0x34, 0x7f, 0xdc],
+            steps: vec![play(3, f64::NAN, 1.0), play(9, f64::INFINITY, 1.0), Step::Reset, play(7, 0.0, 1.0)],
+        },
+        Case {
+            sample_rate: 4_000,
+            channels: 2,
+            sound: (0..384i16).flat_map(|sample| ((sample % 19 - 9) * 3_000).to_le_bytes()).collect(),
+            steps: vec![play(173, 1.5, 1.0), Step::Reset, play(13, 1.0, 1.0), play(13, 1.0, f32::NAN)],
+        },
+    ]
 }
 
 impl Case {
