@@ -891,6 +891,17 @@
      }
  
      func testOldCredentialWithoutTransactionFieldStillAuthenticates() throws {
+--- a/Sources/Postbox/Database.swift
++++ b/Sources/Postbox/Database.swift
+@@ -85,7 +85,7 @@
+         if res != SQLITE_OK {
+             // SQLite allocates the handle even when the open fails; it carries the errno and
+             // must be closed, or it leaks.
+-            let systemErrno: Int32 = handle != nil ? sqlite3_system_errno(handle) : 0
++            let systemErrno: Int32 = handle != nil ? posix_errno(sqlite3_system_errno(handle)) : 0
+             postboxLog("sqlite3_open_v2: \(res), errno \(systemErrno)")
+             sqlite3_close(handle)
+             return .failure(OpenError(code: res, systemErrno: systemErrno))
 --- a/Sources/Postbox/IpcPipe.swift
 +++ b/Sources/Postbox/IpcPipe.swift
 @@ -1,6 +1,7 @@
@@ -1222,6 +1233,24 @@
          self.year = timeinfo.tm_year
 --- a/Sources/Postbox/SqliteValueBox.swift
 +++ b/Sources/Postbox/SqliteValueBox.swift
+@@ -91,7 +91,7 @@
+             if res == SQLITE_CORRUPT {
+                 if let path = pathToRemoveOnError {
+                     postboxLog("Corrupted DB at step, dropping")
+-                    SqliteValueBox.removeDatabaseFiles(databasePath: path)
++                    SqliteValueBox.removeDatabaseFiles(databasePath: path, closing: handle)
+                     postboxLogSync()
+                     preconditionFailure()
+                 }
+@@ -121,7 +121,7 @@
+             if res == SQLITE_CORRUPT {
+                 if let path = pathToRemoveOnError {
+                     postboxLog("Corrupted DB at step, dropping")
+-                    SqliteValueBox.removeDatabaseFiles(databasePath: path)
++                    SqliteValueBox.removeDatabaseFiles(databasePath: path, closing: handle)
+                     postboxLogSync()
+                     preconditionFailure()
+                 }
 @@ -147,7 +147,9 @@
          let valueData = sqlite3_column_blob(statement, Int32(index))
          
@@ -1244,6 +1273,67 @@
          return key
      }
      
+@@ -210,7 +214,7 @@
+ /// file itself.
+ func shouldCountOpenFailure(systemErrno: Int32) -> Bool {
+     switch systemErrno {
+-    case EPERM, EACCES, EMFILE, ENFILE, ENOMEM, ENOSPC, EAGAIN, EINTR:
++    case EPERM, EACCES, EMFILE, ENFILE, ENOMEM, ENOSPC, EAGAIN, EWOULDBLOCK, EINTR:
+         return false
+     default:
+         return true
+@@ -298,7 +302,13 @@
+         return failures >= self.openFailureWipeThreshold
+     }
+ 
+-    static func removeDatabaseFiles(databasePath: String) {
++    static func removeDatabaseFiles(databasePath: String, closing handle: OpaquePointer? = nil) {
++        if let handle {
++            while let statement = sqlite3_next_stmt(handle, nil) {
++                sqlite3_finalize(statement)
++            }
++            sqlite3_close(handle)
++        }
+         for suffix in ["", "-shm", "-wal", "-open-failures"] {
+             let _ = try? FileManager.default.removeItem(atPath: databasePath + suffix)
+         }
+@@ -307,8 +317,9 @@
+     /// Deletes the database file set and creates a fresh, empty database at `path`, keyed
+     /// the same way `openDatabase` keys an existing one. Only the owning connection may
+     /// call this; the caller checks `removeDatabaseOnError`.
+-    private func recreateEncryptedDatabase(path: String, hexKey: String) -> Database {
++    private func recreateEncryptedDatabase(replacing current: Database, path: String, hexKey: String) -> Database {
+         precondition(self.removeDatabaseOnError)
++        let _ = SqliteValueBox.closeConnection(current)
+         SqliteValueBox.removeDatabaseFiles(databasePath: path)
+         let database = Database(path, readOnly: false)!
+ 
+@@ -584,7 +595,7 @@
+                             return self.failForUnavailableDatabase(code: SQLITE_BUSY)
+                         }
+ 
+-                        database = self.recreateEncryptedDatabase(path: path, hexKey: hexKey)
++                        database = self.recreateEncryptedDatabase(replacing: database, path: path, hexKey: hexKey)
+                     }
+                 }
+             } else {
+@@ -598,6 +609,7 @@
+                 }
+                 
+                 assert(false)
++                let _ = SqliteValueBox.closeConnection(database)
+                 SqliteValueBox.removeDatabaseFiles(databasePath: path)
+ 
+                 let maybeDatabase = Database(path, readOnly: false)
+@@ -662,7 +674,7 @@
+                         return nil
+                     }
+ 
+-                    database = self.recreateEncryptedDatabase(path: path, hexKey: hexKey)
++                    database = self.recreateEncryptedDatabase(replacing: database, path: path, hexKey: hexKey)
+                 }
+             }
+         }
 --- a/Sources/Postbox/StorageBox/StorageBox.swift
 +++ b/Sources/Postbox/StorageBox/StorageBox.swift
 @@ -12,9 +12,7 @@
@@ -1589,6 +1679,72 @@
      declareEncodable(EmptyMediaResource.self, f: { EmptyMediaResource(decoder: $0) })
      declareEncodable(TelegramSecretChat.self, f: { TelegramSecretChat(decoder: $0) })
      declareEncodable(SecretChatState.self, f: { SecretChatState(decoder: $0) })
+--- a/Sources/TelegramCore/AccountManager/AccountManagerImpl.swift
++++ b/Sources/TelegramCore/AccountManager/AccountManagerImpl.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import enum PlatformServices.PlatformFiles
+ import SwiftSignalKit
+ import Postbox
+ 
+@@ -241,7 +242,8 @@
+         self.sharedDataTable = AccountManagerSharedDataTable(valueBox: self.valueBox, table: AccountManagerSharedDataTable.tableSpec(2), useCaches: useCaches)
+         self.noticeTable = NoticeTable(valueBox: self.valueBox, table: NoticeTable.tableSpec(3), useCaches: useCaches)
+ 
+-        let isFreshInstallation = !FileManager.default.fileExists(atPath: self.atomicStatePath)
++        let atomicStateUrl = URL(fileURLWithPath: self.atomicStatePath)
++        let isFreshInstallation = !PlatformFiles.exists(atomicStateUrl)
+             && self.legacyRecordTable.getRecords().isEmpty
+             && self.legacyMetadataTable.getAccessChallengeData() == .none
+         do {
+@@ -251,7 +253,9 @@
+         }
+         
+         do {
+-            let data = try Data(contentsOf: URL(fileURLWithPath: self.atomicStatePath))
++            guard let data = PlatformFiles.contents(atomicStateUrl, maximumLength: .max).map({ Data($0) }) else {
++                throw CocoaError(PlatformFiles.exists(atomicStateUrl) ? .fileReadNoPermission : .fileReadNoSuchFile)
++            }
+             do {
+                 let atomicState = try AccountManagerImpl<Types>.atomicStateDecoder(cipher: loginKeyCipher).decode(AccountManagerAtomicState<Types>.self, from: data)
+                 self.currentAtomicState = atomicState
+@@ -274,7 +278,7 @@
+             if failGracefully {
+                 return nil
+             }
+-            if removeDatabaseOnError {
++            if removeDatabaseOnError && !PlatformFiles.exists(atomicStateUrl) {
+                 var legacyRecordDict: [AccountRecordId: AccountRecord<Types.Attribute>] = [:]
+                 for record in self.legacyRecordTable.getRecords() {
+                     legacyRecordDict[record.id] = record
+@@ -521,7 +525,7 @@
+ 
+     private func syncAtomicStateToFile() {
+         if let data = try? AccountManagerImpl<Types>.atomicStateEncoder(cipher: self.loginKeyCipher, seals: self.sealsLoginKeys).encode(self.currentAtomicState) {
+-            if let _ = try? data.write(to: URL(fileURLWithPath: self.atomicStatePath), options: [.atomic]) {
++            if PlatformFiles.save([UInt8](data), to: URL(fileURLWithPath: self.atomicStatePath)) {
+             } else {
+                 postboxLogSync()
+                 preconditionFailure()
+@@ -534,7 +538,7 @@
+     
+     /// Sealed: the cipher's output over the JSON, as the whole file. Plain: the JSON, as older builds write it.
+     private func readLoginTokensFile() -> LoginTokensFile {
+-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: self.loginTokensPath)) else {
++        guard let data = PlatformFiles.contents(URL(fileURLWithPath: self.loginTokensPath), maximumLength: .max).map({ Data($0) }) else {
+             return .missing
+         }
+         if let cipher = self.loginKeyCipher, let opened = cipher.open(data), let list = try? JSONDecoder().decode([Data].self, from: opened) {
+@@ -577,8 +581,7 @@
+             data = self.loginTokensBytes(list, sealed: false)
+         }
+         if let data = data {
+-            if let _ = try? data.write(to: URL(fileURLWithPath: self.loginTokensPath), options: [.atomic]) {
+-            }
++            let _ = PlatformFiles.save([UInt8](data), to: URL(fileURLWithPath: self.loginTokensPath))
+         }
+     }
+     
 --- a/Sources/TelegramCore/ApiUtils/TelegramMediaMap.swift
 +++ b/Sources/TelegramCore/ApiUtils/TelegramMediaMap.swift
 @@ -10,8 +10,8 @@
@@ -1980,6 +2136,18 @@
              return .bool(value.boolValue)
          } else {
              return .number(value.doubleValue)
+--- a/Sources/TelegramCore/Network/NetworkUsage.swift
++++ b/Sources/TelegramCore/Network/NetworkUsage.swift
+@@ -49,7 +49,8 @@
+         var result = Dictionary(uniqueKeysWithValues: read.map { ($0.int32Value, Int64(0)) })
+         let fd = posix_open(path, POSIX_O_RDWR | POSIX_O_CREAT, 0o600)
+         guard fd >= 0 else { return result }
+-        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
++        defer { posix_close(fd) }
++        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+         guard posix_flock(fd, POSIX_LOCK_EX) == 0 else { return result }
+         defer { posix_flock(fd, POSIX_LOCK_UN) }
+         func value(_ key: Int32) -> Int64 {
 --- a/Sources/TelegramCore/PendingMessages/PendingMessageUploadedContent.swift
 +++ b/Sources/TelegramCore/PendingMessages/PendingMessageUploadedContent.swift
 @@ -720,18 +720,7 @@
