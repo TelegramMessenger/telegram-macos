@@ -6,6 +6,10 @@ enum L {
         static var logIn: String { Localization.translate(key: "LoginWidget.LogIn", hash: 0x089fbc7c026061b0) }
     }
 
+    enum notificationSettings {
+        static var toggleNotifications: String { Localization.translate(key: "NotificationSettings.ToggleNotifications", hash: 0x0177561f2054104c) }
+    }
+
     enum passkeys {
         static func securityKeyChooseAccount(_ p1: String) -> String { Localization.translate(key: "Passkeys.SecurityKey.ChooseAccount", hash: 0x5e9d1264785da299, [p1]) }
         static func securityKeyEnterPin(_ p1: String) -> String { Localization.translate(key: "Passkeys.SecurityKey.EnterPin", hash: 0xe82bc1ed0ab6cd0d, [p1]) }
