@@ -192,7 +192,8 @@ private struct GlyphOutlines {
             let command = Int(file.bytes[at])
             at += 1
             switch command {
-            case 28, 32...254:
+            case 32...246 where pen.stack.count < 48: pen.stack.append(command - 139)
+            case 28, 247...254:
                 guard pen.stack.count < 48, let value = file.cffInteger(command, at: &at) else { return false }
                 pen.stack.append(value)
             case 10:
