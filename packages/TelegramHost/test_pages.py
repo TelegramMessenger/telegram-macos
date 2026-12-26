@@ -73,6 +73,45 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(text, "Page\tControl\tAnswer\n" + "".join(
             f"{name}\tCopy\tnothing\n{name}\tMore\tmenu\n{name}\tMore > Nested\tmenu\n" for name in "ab"))
 
+    def test_clicks_only_follow_controls_and_menu_items_found_in_each_theme(self):
+        def run(program):
+            night = program.theme == "night"
+            for page in program.pages:
+                path = page["click"]
+                result = {"end": "opened", "actions": set(), "log": [], "answer": "changed"}
+                if not path:
+                    result["controls"] = ["Save", "More"] + (["Extra"] if night else [])
+                elif path == ["More"]:
+                    result.update(answer="menu", controls=["Paste"] if night else ["Copy"])
+                elif night and path == ["Save"]:
+                    result["actions"].add("settings.save")
+                program.results[page["id"], *path] = result
+            return program
+
+        with patch.object(pages.Program, "run", run):
+            for jobs in (1, 4):
+                with self.subTest(jobs=jobs):
+                    self.assertEqual(pages.clicks("Telegram", [{"id": "a"}], jobs, 1),
+                                     "Page\tControl\tAnswer\n"
+                                     "a (night)\tExtra\tchanged\n"
+                                     "a\tMore\tmenu\n"
+                                     "a (day)\tMore > Copy\tchanged\n"
+                                     "a (night)\tMore > Paste\tchanged\n"
+                                     "a (day)\tSave\tchanged\n"
+                                     "a (night)\tSave\tunanswered settings.save\n")
+
+    def test_a_night_enumeration_crash_does_not_hide_day_clicks(self):
+        def start(program, requests):
+            lines = ["page-opens sample"]
+            if program.theme == "day":
+                result = {"answer": "changed"} if requests[0]["click"] else {"controls": ["Open"]}
+                lines += ["page-shown " + json.dumps(result), "page-closed sample", "page-end"]
+            return program.follow(None, Pipe(*lines), requests)
+
+        with patch.object(pages.Program, "start", start):
+            text = pages.clicks("Telegram", [{"id": "sample"}], 1, 30)
+        self.assertEqual(text, "Page\tControl\tAnswer\nsample (night)\t-\tcrashes\nsample (day)\tOpen\tchanged\n")
+
     def test_clicks_keep_a_failed_enumeration_without_skipping_its_controls(self):
         for end in ("opened", "crashes", "hangs"):
             with self.subTest(end=end):
@@ -301,12 +340,14 @@ class ProgramLookupTests(unittest.TestCase):
     def survey(self, expected=None, *, program=None, machine="AMD64", system="Windows"):
         output = self.package / "page report.tsv"
         arguments = ["pages.py", "--click", "--output", str(output)]
+        appearances = []
         if program is not None:
             arguments += ["--program", str(program)]
 
         def launch(command, **options):
             self.assertIsNotNone(expected, "No program should be launched")
             self.assertEqual(Path(command[0]), expected)
+            appearances.extend(arg for arg in command if arg in ("--day", "--night"))
             requests = [json.loads(line) for line in Path(command[command.index("--pages") + 1]).read_text(encoding="utf-8").splitlines()]
             self.assertEqual([page["id"] for page in requests], ["test.page"])
             return SimpleNamespace(stderr=iter(("page-opens test.page\n", "page-press\n", 'page-shown {"answer":"nothing"}\n', "page-closed test.page\n", "page-end\n")),
@@ -316,6 +357,7 @@ class ProgramLookupTests(unittest.TestCase):
                 patch.object(pages.platform, "machine", return_value=machine), patch.object(pages.subprocess, "Popen", launch):
             pages.main()
         self.assertEqual(output.read_text(encoding="utf-8"), "Page\tControl\tAnswer\ntest.page\t-\tnothing\n")
+        self.assertCountEqual(appearances, ["--day", "--night"])
 
     def test_windows_default_finds_the_x64_debug_program_without_an_alias(self):
         program = self.executable(".build/x86_64-unknown-windows-msvc/debug")
