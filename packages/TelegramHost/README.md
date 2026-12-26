@@ -28,7 +28,7 @@ One copy runs for each folder. A second start, with a `tg:` or `https://t.me/…
 
 Speech becomes text on the computer itself: a voice message, a recording before it is sent and dictation. `connectSpeech` in `AppWiring` gives the accounts to `SpeechModels`, for this program and for the Mac app. The list of models and the models come from the server of a signed-in account and lie in `OnDeviceSpeech` in the folder of the accounts. An account on the test servers gets none, so without `--production` speech stays off.
 
-It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). "Use system proxy settings" on the page of the proxies turns that off. It also follows a proxy that is turned on, off or changed while the program runs.
+It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). "Use system proxy settings" on the page of the proxies turns that off. With "Use for Calls" a call takes the SOCKS5 proxy too; an HTTP proxy can't carry one. It also follows a proxy that is turned on, off or changed while the program runs.
 
 Each start on Linux makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
 

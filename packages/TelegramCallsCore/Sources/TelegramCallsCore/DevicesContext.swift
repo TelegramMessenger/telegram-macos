@@ -12,33 +12,19 @@ public struct IODevices {
     public let camera: [PlatformCaptureInput]
     public let audioInput: [PlatformCaptureInput]
     public let audioOutput: [PlatformAudioOutput]
-    public let loading: Bool
-    public init(camera: [PlatformCaptureInput], audioInput: [PlatformCaptureInput], audioOutput: [PlatformAudioOutput], loading: Bool) {
-        self.camera = camera
-        self.audioInput = audioInput
-        self.audioOutput = audioOutput
-        self.loading = loading
-    }
 }
 
 private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
     Signal { subscriber in
         let source = Platform.current.captureDevices
-        let defAudioDevice = source.defaultMicrophone
-        let defVideoDevice = source.defaultCamera
-        let videoDevices = source.cameras(includingMuxed: true)
-        let audioDevices = source.microphones
-
-        let orderedVideo = CallDeviceSelection.defaultFirst(videoDevices, defaultDevice: defVideoDevice, id: { $0.uniqueID })
-        let orderedAudio = CallDeviceSelection.defaultFirst(audioDevices, defaultDevice: defAudioDevice, id: { $0.uniqueID })
-        let output = source.audioOutputs
-        subscriber.putNext(.init(camera: orderedVideo, audioInput: orderedAudio, audioOutput: output, loading: false))
+        let cameras = CallDeviceSelection.defaultFirst(source.cameras(includingMuxed: true), defaultDevice: source.defaultCamera, id: { $0.uniqueID })
+        let microphones = CallDeviceSelection.defaultFirst(source.microphones, defaultDevice: source.defaultMicrophone, id: { $0.uniqueID })
+        subscriber.putNext(IODevices(camera: cameras, audioInput: microphones, audioOutput: source.audioOutputs))
         subscriber.putCompletion()
         return EmptyDisposable
     } |> runOn(queue)
 }
 
-public typealias CaptureDeviceCandidate = CallDeviceRouting.CaptureDeviceCandidate
 public typealias DevicesUpdate = CallDeviceRouting.DevicesUpdate
 
 private let sampleUpdater = ValuePromise(0, ignoreRepeated: false)
@@ -98,15 +84,17 @@ public final class DevicesContext {
         var tracker = DevicesChangeTracker()
         
         let updated = combineLatest(queue: devicesQueue, voiceCallSettings(accountManager), signal, sampleUpdater.get()) |> map { settings, devices, index -> DevicesUpdate in
-            let inputUpdated = DevicesContext.updateMicroId(settings, devices: devices)
-            let cameraUpdated = DevicesContext.updateCameraId(settings, devices: devices)
-            let outputUpdated = DevicesContext.updateOutputId(settings, devices: devices)
-            
-            _ = currentMicroId.swap(inputUpdated)
-            _ = currentCameraId.swap(cameraUpdated)
-            _ = currentOutputId.swap(outputUpdated)
-            
-            return tracker.update(camera: cameraUpdated, input: inputUpdated, output: outputUpdated, sampleIndex: index)
+            let source = Platform.current.captureDevices
+            let input = DevicesContext.captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, defaultDevice: source.defaultMicrophone)
+            let camera = DevicesContext.captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, defaultDevice: source.defaultCamera)
+            let output = CallDeviceSelection.resolveOutputDeviceId(selectedId: settings.audioOutputDeviceId, available: devices.audioOutput.map(\.uniqueID),
+                                                                   defaultId: source.defaultAudioOutputID)
+
+            _ = currentMicroId.swap(input)
+            _ = currentCameraId.swap(camera)
+            _ = currentOutputId.swap(output)
+
+            return tracker.update(camera: camera, input: input, output: output, sampleIndex: index)
         } |> deliverOnMainQueue
         
         disposable.set(updated.start(next: { [weak self] result in
@@ -126,38 +114,14 @@ public final class DevicesContext {
     }
     
     private func update() {
-        _signal.set(devicesList(queue: devicesQueue) |> filter { !$0.loading })
-    }
-    
-    public static func resolveCaptureDeviceId(selectedId: String?, candidates: [CaptureDeviceCandidate], defaultId: String?) -> String? {
-        CallDeviceSelection.resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates, defaultId: defaultId)
-    }
-
-    public static func resolveOutputDeviceId(selectedId: String?, available: [String], defaultId: String?) -> String? {
-        CallDeviceSelection.resolveOutputDeviceId(selectedId: selectedId, available: available, defaultId: defaultId)
-    }
-
-    private static func candidates(_ devices: [PlatformCaptureInput]) -> [CaptureDeviceCandidate] {
-        return devices.map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
+        _signal.set(devicesList(queue: devicesQueue))
     }
     
     private static func captureDeviceId(_ selectedId: String?, devices: [PlatformCaptureInput], defaultDevice: PlatformCaptureInput?) -> String? {
-        resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates(devices), defaultId: defaultDevice?.uniqueID)
+        let candidates = devices.map { CaptureDeviceCandidate(uniqueID: $0.uniqueID, isAvailable: $0.isConnected && !$0.isSuspended) }
+        return CallDeviceSelection.resolveCaptureDeviceId(selectedId: selectedId, candidates: candidates, defaultId: defaultDevice?.uniqueID)
     }
 
-    public static func updateCameraId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.cameraInputDeviceId, devices: devices.camera, defaultDevice: Platform.current.captureDevices.defaultCamera)
-    }
-    
-    public static func updateMicroId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        captureDeviceId(settings.audioInputDeviceId, devices: devices.audioInput, defaultDevice: Platform.current.captureDevices.defaultMicrophone)
-    }
-    
-    public static func updateOutputId(_ settings: VoiceCallSettings, devices: IODevices) -> String? {
-        let available = devices.audioOutput.map(\.uniqueID)
-        return resolveOutputDeviceId(selectedId: settings.audioOutputDeviceId, available: available, defaultId: Platform.current.captureDevices.defaultAudioOutputID)
-    }
-    
     deinit {
         outputChanges?.cancel()
         AudioListener.releaseOutputListener()
