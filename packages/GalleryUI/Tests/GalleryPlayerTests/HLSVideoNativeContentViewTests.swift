@@ -131,6 +131,10 @@ final class HLSVideoNativeContentViewTests: GalleryPlayerTestCase {
         wait("the pause is shown") { waitsToPlay != true }
         view.play()
         wait("the return is shown") { waitsToPlay == true }
+        view.togglePlayPause()
+        wait("the same button pauses") { waitsToPlay != true }
+        view.togglePlayPause()
+        wait("the same button goes on") { waitsToPlay == true }
         probe.resume()
     }
     #endif
