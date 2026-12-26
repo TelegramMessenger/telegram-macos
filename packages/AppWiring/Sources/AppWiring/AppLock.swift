@@ -37,7 +37,7 @@ public final class AppLock {
     private unowned let shared: AppShared
     private let changes = ValuePromise(AppLockState(), ignoreRepeated: true), idleLimit = Promise<Int32?>()
     private let trigger = PasscodeLockTrigger(), deferral = PasscodeLockDeferral(), subscriptions = DisposableSet()
-    private var host: Host?, showBrowsers: () -> Void = {}
+    private var host: Host?, showBrowsers: () -> Void = {}, hasPasscode = false
     private var observations: [PlatformObservation] = [], screens: [ModalPresentable] = []
     private var absences: Set<PlatformWorkspaceEvent> = []
     private var erasing: Signal<Bool, NoError>?
@@ -61,6 +61,9 @@ public final class AppLock {
                 self?.awaitUnlock()
             },
         ]
+        let keyed = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidBecomeKey), object: nil, queue: nil) { [weak self] in self?.installShortcut(in: $0.object) }
+        observations.append(PlatformBlockObservation { NotificationCenter.default.removeObserver(keyed) })
+        installShortcut(in: Platform.current.application.keyWindow)
         if workspace.isScreenLocked == true {
             absences = [.screenDidLock]
             update { $0.isScreenLocked = true }
@@ -83,6 +86,7 @@ public final class AppLock {
             isResolved = true
             update { $0.isPasscodeLocked = isLocked }
         }))
+        subscriptions.add((accountManager.accessChallengeData() |> deliverOnMainQueue).start(next: { [weak self] in self?.hasPasscode = $0.data != .none }))
         idleLimit.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)) |> map { $0.data.isLockable ? $1.timeout : nil })
         trigger.installIdleTrigger(idleCheck(.single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart))
         trigger.trigger(idleCheck(.single(())))
@@ -160,18 +164,19 @@ public final class AppLock {
 
     public func deferUntilUnlock(_ action: @escaping () -> Void) -> Bool { deferral.deferWhileLocked(action) }
 
-    public func installShortcut(in context: any AppAccountContext, for owner: AnyObject) {
-        context.window.set(shortcut: "lock_passcode", with: owner, priority: .supreme) { [weak self, weak context] _ in
-            guard let self, let context else { return .rejected }
+    private func installShortcut(in keyed: Any?) {
+        guard let window = keyed as? HandlerWindow else { return }
+        window.remove(shortcut: "lock_passcode", object: self)
+        window.set(shortcut: "lock_passcode", with: self, priority: .supreme) { [weak self, weak window] _ in
+            guard let self, let contexts = host?.windows(), let context = contexts.first(where: { $0.window === window }) ?? contexts.first(where: { HiddenChatsContext.context(for: $0.account).isPrivate }) ?? contexts.last else { return .rejected }
             if HiddenChatsContext.context(for: context.account).isPrivate {
                 HiddenChatsCoordinator.shared.leaveAll(animated: true)
                 return .invoked
             }
+            guard hasPasscode || context.window === window else { return .rejected }
             Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .lock))
             lock()
-            _ = (shared.accountManager.transaction { $0.getAccessChallengeData() != .none } |> deliverOnMainQueue).startStandalone(next: { [weak context] in
-                if !$0, let context { LoomScreens.open("settings.passcode_settings", context: context, presentation: .push) }
-            })
+            if !hasPasscode { LoomScreens.open("settings.passcode_settings", context: context, presentation: .push) }
             return .invoked
         }
     }
