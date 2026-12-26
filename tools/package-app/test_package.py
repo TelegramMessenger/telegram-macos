@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import plistlib
 import shutil
 import struct
 import subprocess
@@ -386,6 +387,22 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    def test_english_fallback_is_ready_for_binary_lookup(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            source, output = root / "en.lproj", root / "products"
+            source.mkdir()
+            output.mkdir()
+            strings = source / "Localizable.strings"
+            text = '"Window" = "Window";'.encode("utf-16")
+            strings.write_bytes(text)
+            if os.name != "nt":
+                (output / source.name).symlink_to(source)
+            package.copy_data(root, "en.lproj/Localizable.strings", output)
+            self.assertEqual(strings.read_bytes(), text)
+            data = (output / source.name / strings.name).read_bytes()
+            self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"Window": "Window"})
+
     def test_sent_and_call_sounds_are_packed_beside_the_app(self):
         with tempfile.TemporaryDirectory() as folder:
             products, output = Path(folder) / "products", Path(folder) / "output"

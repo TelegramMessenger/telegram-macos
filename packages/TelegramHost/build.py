@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
-from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, windows_resource
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, windows_resource
 import requirements
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
@@ -237,7 +237,7 @@ def resources():
 
 
 def files(engine):
-    return [ROOT / "Telegram-Mac/en.lproj", *resources()] + ([LIBRARY / "loom_gpui.dll", call_engine() / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
+    return resources() + ([LIBRARY / "loom_gpui.dll", call_engine() / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
 
 
 def place(file, output):
@@ -306,6 +306,7 @@ def main():
         else:
             build_helpers(output, options.jobs, helpers)
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
+    copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     for file in files(engine):
         place(file, output)
     copy_plane(output)
