@@ -112,6 +112,17 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (4, 1, ["Telegram"]))
         self.assertEqual(counted["compiled_per_target"], {"SettingsUI": 3, "AppWiring": 1})
 
+    def test_ninja_steps_do_not_hide_swiftpm_targets(self) -> None:
+        ninja = (
+            "[2/101] Compiling C object src/libdav1d_bitdepth_8.a.p/ipred_prepare_tmpl.c.o\n"
+            "[1514/1519] Linking CXX executable probe\n"
+        )
+        swiftpm = "[5852\u2009/\u20096010] SettingsUI\n[6051\u2009/\u20096051] Telegram-product\n"
+        self.assertEqual(measure.count_swiftpm(ninja), measure.count_swiftpm(""))
+        self.assertEqual(
+            measure.count_swiftpm(ninja + swiftpm), measure.count_swiftpm(swiftpm)
+        )
+
     def test_the_targets_of_swiftpm_6_4_are_counted_and_its_files_are_unknown(self):
         log = "\n".join(["[1\u2009/\u20095] SettingsUI", "warning: a warning", "[5\u2009/\u20098] SettingsUI",
                          "[7\u2009/\u20099] SettingsUI_SettingsUI", "[9\u2009/\u20099] Telegram-product", "Build complete! (17.05 secs)", ""])
