@@ -44,12 +44,6 @@ public final class ChatLoomDrawnRowInteraction {
         }
     }
 
-    public struct HoverLink {
-        public let value: Any
-        public let range: NSRange
-        public let layout: ChatDrawnSelectableText
-    }
-
     private final class LongHover {
         let key: Int
         let range: NSRange
@@ -105,11 +99,11 @@ public final class ChatLoomDrawnRowInteraction {
         return text.selectable ? .iBeam : .arrow
     }
 
-    public static func link(at point: CGPoint, over texts: [HoverText]) -> HoverLink? {
+    public static func link(at point: CGPoint, over texts: [HoverText]) -> ChatLoomTextBubble.Link? {
         guard let text = texts.last(where: { $0.contains(point) }) else { return nil }
         let local = text.inner(point)
         guard text.layout.formattedDate(at: local) == nil, let link = text.link(at: local) else { return nil }
-        return HoverLink(value: link.0, range: link.2, layout: text.layout)
+        return ChatLoomTextBubble.Link(value: link.0, range: link.2, layout: text.layout)
     }
 
     public init() {
@@ -147,7 +141,7 @@ public final class ChatLoomDrawnRowInteraction {
         tooltip = nil
     }
 
-    public func hoverLink(key: Int, link: HoverLink?, in view: LoomView) {
+    public func hoverLink(key: Int, link: ChatLoomTextBubble.Link?, in view: LoomView) {
         guard let link, link.layout.interactions.longHoverOnLink != nil else { return cancelLongHover() }
         if let current = longHover, current.key == key, current.layout?.isSameText(as: link.layout) == true,
            current.range == link.range || current.sameLink(link.value) { return }

@@ -78,7 +78,7 @@ extension ChatHistoryMediaModeTests {
         let token = NSObject()
         scope.begin(token, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .card(card))
         defer { scope.end(token) }
-        return try XCTUnwrap(scope.registration(for: 1), scope.report).registrations.compactMap { scope.registry.layout($0.id) }
+        return try XCTUnwrap(scope.registration(for: 1)).registrations.compactMap { scope.registry.layout($0.id) }
     }
 
     private func giftRichText(_ item: ChatCompactGiftCardItem) throws -> (layout: TelegramTextLayout, frame: CGRect, area: CGRect) {
