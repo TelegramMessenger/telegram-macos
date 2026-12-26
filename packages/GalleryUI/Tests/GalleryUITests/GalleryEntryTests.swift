@@ -8,12 +8,14 @@ import UITestSupport
 import XCTest
 @testable import GalleryUI
 
-final class GalleryEntryTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-
-    private func image(_ id: Int64) -> TelegramMediaImage {
+extension XCTestCase {
+    func image(_ id: Int64) -> TelegramMediaImage {
         TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
+}
+
+final class GalleryEntryTests: XCTestCase {
+    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
     private func message(_ id: Int32, peerId: PeerId? = nil) -> Message {
         Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
@@ -80,8 +82,8 @@ final class GalleryEntryTests: XCTestCase {
             XCTAssertNil(entry.file)
             XCTAssertNil(entry.publicPhoto)
         }
-        XCTAssertTrue(attached.canShare)
-        XCTAssertFalse(embedded.canShare)
+        XCTAssertTrue(attached.canShare(cachedData: nil))
+        XCTAssertFalse(embedded.canShare(cachedData: nil))
         XCTAssertNil(embedded.interfaceState)
         XCTAssertEqual(attached.interfaceState?.0, peerId)
 
@@ -123,14 +125,13 @@ final class GalleryEntryTests: XCTestCase {
         let user = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let userMessage = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(1)], peers: SimpleDictionary([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let userEntry = GalleryEntry.media(image(1), 0, userMessage)
-        let peerLocked = CachedUserData().withUpdatedFlags(.copyProtectionEnabled)
-        let mineLocked = CachedUserData().withUpdatedFlags(.myCopyProtectionEnabled)
         XCTAssertTrue(userEntry.canShare(cachedData: nil))
         XCTAssertFalse(userEntry.isProtected(cachedData: nil))
-        XCTAssertFalse(userEntry.canShare(cachedData: peerLocked))
-        XCTAssertTrue(userEntry.isProtected(cachedData: peerLocked))
-        XCTAssertFalse(userEntry.canShare(cachedData: mineLocked))
-        XCTAssertTrue(userEntry.isProtected(cachedData: mineLocked))
+        for flag in [CachedUserFlags.copyProtectionEnabled, .myCopyProtectionEnabled] {
+            let locked = CachedUserData().withUpdatedFlags(flag)
+            XCTAssertFalse(userEntry.canShare(cachedData: locked))
+            XCTAssertTrue(userEntry.isProtected(cachedData: locked))
+        }
 
         let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))
         let group = TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 2, role: .creator(rank: nil), membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
