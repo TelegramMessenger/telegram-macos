@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 
 public enum ModelPreviewFiles {
-
     public static func preparedURL(sourcePath: String, fileName: String?, fileExtension: String, key: String) throws -> URL {
         if sourcePath.pathWithSingleSlashes.pathExtension.lowercased() == fileExtension.lowercased() {
             return URL(fileURLWithPath: sourcePath)
@@ -10,18 +9,13 @@ public enum ModelPreviewFiles {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("model-preview", isDirectory: true).appendingPathComponent(sanitize(key), isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
 
-        var name = sanitize(fileName?.pathWithSingleSlashes.deletingPathExtension ?? "model")
-        if name.isEmpty || name == "." || name == ".." {
-            name = "model"
-        }
-        let destination = directory.appendingPathComponent(name).appendingPathExtension(fileExtension)
+        let name = sanitize(fileName?.pathWithSingleSlashes.deletingPathExtension ?? "")
+        let destination = directory.appendingPathComponent(["", ".", ".."].contains(name) ? "model" : name).appendingPathExtension(fileExtension)
 
         let manager = FileManager.default
-        if (try? manager.destinationOfSymbolicLink(atPath: destination.path)) == sourcePath {
-            return destination
-        }
         try? manager.removeItem(at: destination)
-        try manager.createSymbolicLink(atPath: destination.path, withDestinationPath: sourcePath)
+        do { try manager.createSymbolicLink(atPath: destination.path, withDestinationPath: sourcePath) }
+        catch { try manager.copyItem(atPath: sourcePath, toPath: destination.path) }
         return destination
     }
 

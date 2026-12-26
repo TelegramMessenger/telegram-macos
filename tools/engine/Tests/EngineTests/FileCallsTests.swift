@@ -60,9 +60,13 @@ final class FileCallsTests: FolderTests {
         #endif
     }
 
-    func testANameWithRepeatedSlashesNamesTheCopy() throws {
+    func testTheNameOfAFileNamesTheCopy() throws {
         try write("a", to: "source")
-        for (name, copy) in ["a//é": "é", "a///日.pdf//": "日.pdf", "//": "file", "b.pdf": "b.pdf"] {
+        var names = ["a//é": "é", "a///日.pdf//": "日.pdf", "//": "file", "b.pdf": "b.pdf"]
+        #if os(Windows)
+        names["a<b>\"c|d?e*f.stl"] = "a_b__c_d_e_f.stl"
+        #endif
+        for (name, copy) in names {
             XCTAssertEqual(MediaBoxPlaintextLeaseStore.shared.lease(sourcePath: root.appendingPathComponent("source").path, fileName: name)?.path.split(separator: "/").last.map(String.init), copy)
         }
     }

@@ -1206,7 +1206,7 @@
 +        var name = fileName.split(separator: "/").last.map(String.init) ?? ""
 +        name = name.replacingOccurrences(of: ":", with: "_")
 +        #if os(Windows)
-+        name = name.replacingOccurrences(of: "\\", with: "_")
++        name = name.components(separatedBy: CharacterSet(charactersIn: "\\<>\"|?*")).joined(separator: "_")
 +        #endif
          name = name.trimmingCharacters(in: .whitespacesAndNewlines)
          if name.isEmpty || name == "." || name == ".." {
