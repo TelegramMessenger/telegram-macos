@@ -117,7 +117,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     let firstIncomingTransferDisposable = MetaDisposable()
     private let restoreAuthorization: WalletFlowAuthorization
 
-    let images: any FeaturePeerAvatarSource
+    let images: any LoomPeerAvatarSource
     let amountHero: WalletAmountHeroLoom
     let collectibleHero: WalletCollectiblePlayback
     private weak var screen: LoomScreenController?
@@ -183,7 +183,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
         self.state = initialState
         let artwork = LoomImagePipeline()
-        self.images = FeaturePeerAvatars.make(account: context.account, fallback: artwork)
+        self.images = LoomPeerAvatars.make(account: context.account, fallback: artwork)
         let collectibleContent = walletTransactionCollectibleHeroContent(initialState, subject: subject)
         self.collectibleHero = WalletCollectiblePlayback(context: context, content: collectibleContent)
 

@@ -1,4 +1,5 @@
 import Foundation
+import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomUI

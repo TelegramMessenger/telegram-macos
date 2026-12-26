@@ -1,4 +1,3 @@
-import AvatarEditorUI
 import CallsUI
 import ChannelSettingsUI
 import ChatCore
@@ -11,7 +10,6 @@ import Foundation
 import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
-import InlineStickerLayer
 import InputDataUI
 import InstantPageUI
 import LocalAnimations
@@ -26,7 +24,6 @@ import Postbox
 import PremiumUI
 import PreviewSenderUI
 import QrStudioUI
-import SceneEffects
 import StoriesUI
 import SwiftSignalKit
 import TelegramContext
@@ -40,9 +37,7 @@ public extension AppHooks {
     internal static func installPages() {
         LottiePlayerView.registerAnimationSlot()
         LockdownDialogsHooks.renderLockFrames = renderLockFrames
-        connectSceneEffects()
         FeatureNavigationHooks.hasFeatureModal = hasFeatureModal
-        FeatureNavigationHooks.requestUserLocation = LocationNavigation.requestLocation
         connectBrowser()
         WebAppLoomScreens.register()
         InstantPageInlineViews.install()
@@ -59,7 +54,6 @@ public extension AppHooks {
             }
             ReactionsWindowController(context, peerId: input.peerId, selectedItems: selected, react: input.react, onClose: input.onClose, presentation: input.presentation, name: input.name, moveTop: input.window != nil, parentWindow: input.window as? HandlerWindow).show(input.source)
         }
-        AppActions.register(.avatarEditorMakeStickerPremiumPreview) { context, _ in StickerPremiumPreview(account: context.account) }
         AppActions.register(.featureAnimatedEmojies) { context, codes in (context as? any AppAccountContext)?.diceCache.animatedEmojies(for: codes) ?? .single([:]) }
         CallsLoomScreens.register()
         WallpaperHooks.makeChatPreview = { context in
@@ -68,10 +62,8 @@ public extension AppHooks {
         }
         installStars()
         installSelectColors()
-        DateSelectorAppActions.install()
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
-        BoostHooks.installFeatureInfoAction()
         CommunityLoomScreens.register()
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
@@ -106,38 +98,6 @@ public extension AppHooks {
         return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
     }
 
-    private static func connectSceneEffects() {
-        SceneEffectsHooks.install()
-        SceneEffectsHooks.customReactionFallbackData = {
-            LocalAnimatedSticker.custom_reaction.data
-        }
-        SceneEffectsHooks.loadCustomReactionFileAndAnimation = { context, fileId, size in
-            context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
-                guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
-                return context.reactions.stateValue
-                |> take(1) |> mapToSignal { value in
-                    guard let animation = value?.reactions.first(where: { $0.value == .builtin(emoji) })?.aroundAnimation?._parse() else {
-                        return .single((file, nil))
-                    }
-                    return context.account.postbox.mediaBox.resourceData(animation.resource)
-                    |> take(1)
-                    |> map { data in
-                        guard data.complete, let bytes = data.read() else { return (file, nil) }
-                        let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: System.backingScale.animationScale, mirror: false)
-                        return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
-                    }
-                }
-            }
-        }
-        SceneEffectsHooks.inlineStickerContent = { context, fileId, file in
-            .init { size in
-                let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
-                sticker.isPlayable = true
-                return sticker
-            }
-        }
-    }
-
     private static func hasFeatureModal(_ kind: FeatureModalKind, _ modal: ModalPresentable?) -> Bool {
         switch kind {
         case .premiumBoarding:
@@ -147,8 +107,6 @@ public extension AppHooks {
         }
     }
 }
-
-extension StickerPremiumPreview: @retroactive AvatarEditorStickerPremiumPreview {}
 
 extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
     public func update(messages: [Message], presentation: TelegramPresentationTheme) {

@@ -192,9 +192,9 @@ public enum AppLibrary {
             if args.count > 5, !args[5].text.isEmpty {
                 request = .dateAction(title: args[2].text, doneTitle: args[3].text, action: args[5].text) { call.send(args[0].text, [.null]) }
             } else { request = .date(title: args[2].text, doneTitle: args[3].text) }
-            AppActions.perform(.featureSelectDate, context, (window, start, nil, request, nil, { date, _ in
+            presentDateSelector(context: context, window: window, defaultDate: start, request: request, selectedAt: { date, _ in
                 call.send(args[0].text, [.int(Int(date.timeIntervalSince1970))])
-            }, nil, nil))
+            })
         }
         libraries.implementAction("ui.pickDay") { args, call in
             guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? HandlerWindow, !LoomPopovers.has(in: win), view.element(id: args[1].text) != nil else { return }

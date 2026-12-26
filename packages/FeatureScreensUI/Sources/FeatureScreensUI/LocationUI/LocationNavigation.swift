@@ -1,4 +1,3 @@
-import FeatureNavigation
 import InputDataUI; import LoomUI
 import LoomCore
 import PlatformServices
@@ -7,21 +6,6 @@ import TelegramContext
 import TelegramCore
 
 public enum LocationNavigation {
-    public static func requestLocation() -> Signal<UserLocationRequestResult, NoError> { navigationResults(from: requestUserLocation()) }
-    static func navigationResults(from request: Signal<UserLocationResult, UserLocationError>) -> Signal<UserLocationRequestResult, NoError> {
-        request |> map { result -> UserLocationRequestResult in
-            switch result { case let .success(location): return .success(location) }
-        } |> `catch` { error -> Signal<UserLocationRequestResult, NoError> in
-            switch error {
-            case .restricted: return .single(.restricted)
-            case .notDetermined: return .single(.notDetermined)
-            case .denied: return .single(.denied)
-            case .wifiRequired: return .single(.wifiRequired)
-            case .disabled: return .single(.disabled)
-            }
-        }
-    }
-
     public static func showBusinessPicker(context: any AccountContextProtocol, current: PlatformCoordinate?, onPick: @escaping (PlatformCoordinate) -> Void) {
         let select: (TelegramMediaMap) -> Void = { if let point = PlatformCoordinate(latitude: $0.latitude, longitude: $0.longitude) { onPick(point) } }
         LoomScreens.present("location.picker", context: context, native: ["destination": SelectLocationDestination.business(current), "select": select])

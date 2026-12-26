@@ -27,7 +27,7 @@ public final class WalletDestination: LoomBoundLibrary {
     let initialAmount: Int64?
     let transferAnimation: WalletSendTransferAnimation?
     let onSuccess: (() -> Void)?
-    let avatars: any FeaturePeerAvatarSource
+    let avatars: any LoomPeerAvatarSource
 
     private var openedCollectiblePreview = false
     let initialQuery: String
@@ -45,7 +45,7 @@ public final class WalletDestination: LoomBoundLibrary {
         initialAmount = arguments.state["initialAmount"]?.asInt.map { Int64($0) }
         transferAnimation = arguments.native("animation")
         onSuccess = arguments.native("success")
-        avatars = FeaturePeerAvatars.make(account: context.account)
+        avatars = LoomPeerAvatars.make(account: context.account)
     }
 
     var window: PlatformWindow {

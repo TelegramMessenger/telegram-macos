@@ -23,6 +23,7 @@ import TelegramCoreBackend
 import WebAppUI
 import ChatListUI
 import SettingsUI
+import FeatureNavigation
 import FeatureScreensUI
 import ColorPalette
 import InputDataUI
@@ -289,18 +290,14 @@ private func localAgentExportChatHtml(_ context: any AccountContextProtocol, _ i
 }
 
 private func localAgentMacLocation() -> Signal<LocalAgentMacLocationResult, NoError> {
-    let mapped: Signal<LocalAgentMacLocationResult, UserLocationError> = requestUserLocation(accuracy: .street) |> map {
+    requestUserLocation(accuracy: .street) |> map {
         switch $0 {
         case let .success(location):
             return .found(LocalAgentMacLocation(latitude: location.latitude, longitude: location.longitude, accuracy: location.accuracy))
-        }
-    }
-    return mapped |> `catch` { error -> Signal<LocalAgentMacLocationResult, NoError> in
-        switch error {
-        case .denied, .restricted: return .single(.unavailable(L.localAgent.hooksInstallLocationDenied))
-        case .disabled: return .single(.unavailable(L.localAgent.hooksInstallLocationDisabled))
-        case .notDetermined: return .single(.unavailable(L.localAgent.hooksInstallLocationAwaitingPermission))
-        case .wifiRequired: return .single(.unavailable(L.localAgent.hooksInstallLocationNeedsWifi))
+        case .denied, .restricted: return .unavailable(L.localAgent.hooksInstallLocationDenied)
+        case .disabled: return .unavailable(L.localAgent.hooksInstallLocationDisabled)
+        case .notDetermined: return .unavailable(L.localAgent.hooksInstallLocationAwaitingPermission)
+        case .wifiRequired: return .unavailable(L.localAgent.hooksInstallLocationNeedsWifi)
         }
     }
 }

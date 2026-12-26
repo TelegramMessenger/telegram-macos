@@ -133,7 +133,7 @@ extension ChatController {
         guard let peer else {
             return .null
         }
-        return .record(["title": .string(peer.displayTitle), "image": .string(FeaturePeerAvatars.name(peer.id))])
+        return .record(["title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))])
     }
 
     static func menuPeerOptions(_ peer: Peer?, context: any AccountContextProtocol) -> LoomMenuHost.Options {
@@ -141,7 +141,7 @@ extension ChatController {
         guard let peer else {
             return options
         }
-        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         avatars.update([peer])
         options.images = avatars
         return options

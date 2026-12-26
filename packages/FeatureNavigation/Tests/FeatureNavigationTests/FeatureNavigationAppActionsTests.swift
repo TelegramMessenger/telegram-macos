@@ -15,11 +15,9 @@ import InputDataUI
 final class FeatureNavigationAppActionsTests: XCTestCase {
     override func tearDown() {
         AppActions.unregister(.featureShowPremiumLimit)
-        AppActions.unregister(.featureSelectDate)
         AppActions.unregister(.featureShowInactiveChannels)
         AppActions.unregister(.featureReportContent)
         AppActions.unregister(.featureShowSponsoredReport)
-        AppActions.unregister(.featureShowBoostInfo)
         AppActions.unregister(.featureBringMiniAppsToFront)
         AppActions.unregister(.featureOpenMainMiniApp)
         AppActions.unregister(.featureHasOpenMiniApps)
@@ -39,11 +37,9 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
 
     func testFeatureNavigationAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(PremiumLimitKind, AnalyticsContext?), Void>.featureShowPremiumLimit.name, "feature.showPremiumLimit")
-        XCTAssertEqual(AppAction<(PlatformWindow, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Void>.featureSelectDate.name, "feature.selectDate")
         XCTAssertEqual(AppAction<(InactiveChannelsReason, AnalyticsContext?), Void>.featureShowInactiveChannels.name, "feature.showInactiveChannels")
         XCTAssertEqual(AppAction<(ReportContentSubject, String), Void>.featureReportContent.name, "feature.reportContent")
         XCTAssertEqual(AppAction<(PlatformWindow, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Void>.featureShowSponsoredReport.name, "feature.showSponsoredReport")
-        XCTAssertEqual(AppAction<(PlatformWindow, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Void>.featureShowBoostInfo.name, "feature.showBoostInfo")
         XCTAssertEqual(AppAction<Void, Void>.featureBringMiniAppsToFront.name, "feature.bringMiniAppsToFront")
         XCTAssertEqual(AppAction<EnginePeer, Void>.featureOpenMainMiniApp.name, "feature.openMainMiniApp")
         XCTAssertEqual(AppAction<Void, Signal<Bool, NoError>>.featureHasOpenMiniApps.name, "feature.hasOpenMiniApps")

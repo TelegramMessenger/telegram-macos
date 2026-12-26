@@ -11,6 +11,7 @@ import TelegramContext
 import TelegramUtils
 import TelegramMedia
 import FeatureNavigation
+import InlineStickerLayer
 import InputDataUI
 import ChatModeTypes
 import LoomCore

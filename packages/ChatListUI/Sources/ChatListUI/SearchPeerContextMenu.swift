@@ -223,9 +223,9 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
                 guard let interval = ChatListRowMenu.argument(id)?.asInt else { return }
                 _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: interval).muteInterval).start()
             case "muteUntil":
-                AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
+                presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in
                     _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
-                }, nil, nil))
+                })
             case "pin":
                 _ = (storePeer |> mapToSignal { _ in snapshotSignal } |> deliverOnMainQueue).start(next: { current in
                     ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: .chat, filter: .allChats, associatedGroupId: EngineChatList.Group(current.folders.pinGroupId))

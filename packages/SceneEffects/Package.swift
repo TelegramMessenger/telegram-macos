@@ -31,6 +31,9 @@ let package = Package(
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+        .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
+        .package(name: "LocalAnimations", path: "../LocalAnimations"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -45,6 +48,9 @@ let package = Package(
             dependencies: models + [
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
+                .product(name: "LocalAnimations", package: "LocalAnimations"),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),

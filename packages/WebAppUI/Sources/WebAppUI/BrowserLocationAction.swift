@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -33,7 +34,7 @@ final class BrowserLocationAction {
 
         func start() {
             startStep(.permissions, signal: {
-                webAppPermissionsState(context: self.context, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
+                webAppPermissionsState(engine: self.context.engine, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
             }, next: { [weak self] state in
                 guard let self else { return }
                 if let permission = state?.location, permission.isRequested {
@@ -60,7 +61,7 @@ final class BrowserLocationAction {
         private func savePermission(_ allowed: Bool) {
             guard isCurrent(.prompt) else { return }
             startStep(.saving, signal: {
-                updateWebAppPermissionsStateInteractively(context: self.context, peerId: self.bot.id) { current in
+                updateWebAppPermissionsStateInteractively(postbox: self.context.account.postbox, peerId: self.bot.id) { current in
                     WebAppPermissionsState(location: .init(isRequested: true, isAllowed: allowed), emojiStatus: current?.emojiStatus)
                 } |> deliverOnMainQueue
             }, completed: { [weak self] in
@@ -79,7 +80,7 @@ final class BrowserLocationAction {
 
         private func locate() {
             startStep(.location, signal: {
-                FeatureNavigationHooks.requestUserLocation() |> take(1) |> deliverOnMainQueue
+                requestUserLocation() |> take(1) |> deliverOnMainQueue
             }, next: { [weak self] result in
                 guard let self else { return }
                 if case let .success(location) = result {
@@ -92,7 +93,7 @@ final class BrowserLocationAction {
 
         private func validatePermission(_ location: PlatformLocationFix) {
             startStep(.validating, signal: {
-                webAppPermissionsState(context: self.context, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
+                webAppPermissionsState(engine: self.context.engine, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
             }, next: { [weak self] state in
                 guard let self else { return }
                 if let permission = state?.location, permission.isRequested && permission.isAllowed {
@@ -123,7 +124,7 @@ final class BrowserLocationAction {
         let pending = MetaDisposable()
         checkDisposable.set(pending)
         guard checkId == id, canPresent() else { return }
-        pending.set((webAppPermissionsState(context: context, peerId: botId)
+        pending.set((webAppPermissionsState(engine: context.engine, peerId: botId)
         |> then(.single(nil))
         |> take(1)
         |> deliverOnMainQueue).start(next: { [weak self] state in

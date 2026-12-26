@@ -47,10 +47,6 @@ extension AccountContext {
     }
 }
 
-extension AccountContext: AgentSettingsProviding {
-    var agentSettings: AgentSettingsContext { loomAppData.agentSettings }
-}
-
 extension AccountContext: LoomUIContextProviding, LoomBackendContext {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
     var loomImages: LoomImageSource? { pageImages { $0.register("map:", loader: loomMapSnapshot) } }
