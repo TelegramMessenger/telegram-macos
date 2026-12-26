@@ -3121,6 +3121,20 @@ test "the call announces sharing, recording and a granted request to speak once"
     expectCall("ui.toast", args: ["You can now speak."])
 }
 
+test "a call that still connects is heard only while its window is open" {
+    fixture("live-facts")
+    set(connection: ["networkState": "connecting", "scheduled": false, "canBeRemoved": false, "disableSounds": false])
+    handle("change", args: ["connection"])
+    advance(3100)
+    expectCall("ui.publish", args: [["playSound", "reconnecting"]], count: 1)
+    set(call: mergeRecord(state("call"), ["windowShown": false]))
+    advance(6000)
+    expectCall("ui.publish", args: [["playSound", "reconnecting"]], count: 1)
+    set(call: mergeRecord(state("call"), ["windowShown": true]))
+    advance(3000)
+    expectCall("ui.publish", args: [["playSound", "reconnecting"]], count: 2)
+}
+
 test "losing the right to speak stops the shared camera and screen" {
     fixture("live-facts")
     set(call: mergeRecord(state("call"), ["hasVideo": true]))

@@ -501,7 +501,7 @@ func playConnectionSounds() {
     } else {
         reconnectSound.cancel()
         reconnectSound = nil
-        if !connection.scheduled { reconnectSound = every(3) { ui.publish(["playSound", "reconnecting"]) } }
+        if !connection.scheduled { reconnectSound = every(3) { if call.windowShown != false { ui.publish(["playSound", "reconnecting"]) } } }
     }
 }
 
