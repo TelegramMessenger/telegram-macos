@@ -240,7 +240,7 @@ private func requiresIsolatedVideoThumbnail(_ resource: MediaResource) -> Bool {
 }
 
 private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: String, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
-    isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in storedThumbnail(type: type, quality: quality) { image } }
+    isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in storedThumbnail(type: type, quality: quality, failure: .generic) { image } }
 }
 
 private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
@@ -249,18 +249,18 @@ private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, r
     if requiresIsolatedVideoThumbnail(resource) {
         return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
     }
-    return storedThumbnail(type: "public.jpeg", quality: 0.6) { mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size) }
+    return storedThumbnail(type: "public.jpeg", quality: 0.6, failure: .generic) { mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size) }
     #else
     return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
     #endif
 }
 
-private func storedThumbnail(type: String, quality: Float, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+private func storedThumbnail<Failure>(type: String, quality: Float, failure: Failure? = nil, _ make: @escaping () -> LoomPixelImage?) -> Signal<CachedMediaResourceRepresentationResult, Failure> {
     Signal { subscriber in
         if let path = make().flatMap({ writeCachedImageFile($0, type: type, quality: quality) }) {
             subscriber.putNext(.temporaryPath(path))
-        } else {
-            subscriber.putError(.generic)
+        } else if let failure {
+            subscriber.putError(failure)
         }
         subscriber.putCompletion()
         return EmptyDisposable
@@ -406,34 +406,22 @@ private func fetchCachedScaledImageRepresentation(account: Account, resource: Me
 
 private func fetchCachedScaledVideoFirstFrameRepresentation(account: Account, resource: MediaResource, representation: CachedScaledVideoFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return account.postbox.mediaBox.cachedResourceRepresentation(resource, representation: CachedVideoFirstFrameRepresentation(), complete: true) |> mapToSignal { firstFrame -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-        return Signal({ subscriber in
+        return storedThumbnail(type: "public.jpeg", quality: 0.5) {
             let size = representation.size
-            if size.width > 0, size.height > 0,
-               let data = firstFrame.read(),
-               let image = isolatedCGImage(data: data),
-               let colorImage = drawnImage([image], size: size, scale: System.backingScale) {
-                if let path = writeCachedImageFile(colorImage, type: "public.jpeg", quality: 0.5) {
-                    subscriber.putNext(.temporaryPath(path))
-                }
-            }
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }) |> runOn(cacheThreadPool)
+            guard size.width > 0, size.height > 0,
+                  let data = firstFrame.read(),
+                  let image = isolatedCGImage(data: data) else { return nil }
+            return drawnImage([image], size: size, scale: System.backingScale)
+        }
     }
 }
 
 private func fetchCachedBlurredWallpaperRepresentation(resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    return Signal({ subscriber in
-        if let data = resourceData.read(),
-           let image = isolatedCGImage(data: data, displayColorSpace: .displayP3).flatMap(jpegReencodedImage),
-           let colorImage = blurredImage(image, radius: 70) {
-            if let path = writeCachedImageFile(colorImage, type: "public.jpeg", quality: 0.5) {
-                subscriber.putNext(.temporaryPath(path))
-            }
-        }
-        subscriber.putCompletion()
-        return EmptyDisposable
-    }) |> runOn(cacheThreadPool)
+    return storedThumbnail(type: "public.jpeg", quality: 0.5) {
+        guard let data = resourceData.read(),
+              let image = isolatedCGImage(data: data, displayColorSpace: .displayP3).flatMap(jpegReencodedImage) else { return nil }
+        return blurredImage(image, radius: 70)
+    }
 }
 
 private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation: CachedSlotMachineRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
