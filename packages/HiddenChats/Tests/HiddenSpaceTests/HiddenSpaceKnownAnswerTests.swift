@@ -1,3 +1,4 @@
+import ContentDigest
 import XCTest
 @testable import HiddenSpace
 
@@ -80,7 +81,7 @@ final class HiddenSpaceKnownAnswerTests: XCTestCase {
         XCTAssertNil(slot.openBytes(hexData(self.sealedPayload).dropLast(), label: "chats"))
         XCTAssertNil(slot.openBytes(hexData(self.sealedEmpty).dropLast(), label: "chats"))
         XCTAssertNil(slot.openBytes(Data(), label: "chats"))
-        XCTAssertNil(slot.openBytes(Data(count: HiddenSpaceHeader.nonceSize + HMACSHA256.length - 1), label: "chats"))
+        XCTAssertNil(slot.openBytes(Data(count: HiddenSpaceHeader.nonceSize + HiddenSpaceHeader.tagSize - 1), label: "chats"))
         var framed = Data([0xaa, 0xbb])
         framed.append(hexData(self.sealedPayload))
         XCTAssertEqual(slot.openBytes(framed.dropFirst(2), label: "chats").map { Data($0) }, self.payload)
@@ -118,13 +119,13 @@ final class HiddenSpaceKnownAnswerTests: XCTestCase {
         XCTAssertEqual(hex(self.hmac(key: Data("Jefe".utf8), Data("what do ya want ".utf8), Data("for nothing?".utf8))), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
         XCTAssertEqual(hex(self.hmac(key: Data(repeating: 0xaa, count: 131), Data("Test Using Larger Than Block-Size Key - Hash Key First".utf8))), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
         XCTAssertEqual(hex(self.hmac(key: Data(), Data())), "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad")
-        let secretKeyed = HMACSHA256(key: SecretBytes(copyingBytes: Data("Jefe".utf8)))
+        var secretKeyed = SecretBytes(copyingBytes: Data("Jefe".utf8)).withBytes(SHA256MAC.init)
         secretKeyed.update([UInt8]("what do ya want for nothing?".utf8))
-        secretKeyed.update(bigEndian: 0)
-        let arrayKeyed = HMACSHA256(key: [UInt8]("Jefe".utf8))
+        secretKeyed.update(HiddenSpaceCrypto.bigEndianBytes(0))
+        var arrayKeyed = SHA256MAC(key: [UInt8]("Jefe".utf8))
         arrayKeyed.update([UInt8]("what do ya want for nothing?".utf8))
         arrayKeyed.update([0, 0, 0, 0])
-        XCTAssertTrue(secretKeyed.finalize().isEqual(to: arrayKeyed.finalize()))
+        XCTAssertEqual(secretKeyed.finalizeAndWipe(), arrayKeyed.finalizeAndWipe())
     }
 
 
@@ -178,10 +179,10 @@ final class HiddenSpaceKnownAnswerTests: XCTestCase {
     }
 
     private func hmac(key: Data, _ parts: Data...) -> Data {
-        let mac = HMACSHA256(key: [UInt8](key))
+        var mac = SHA256MAC(key: [UInt8](key))
         for part in parts {
             mac.update([UInt8](part))
         }
-        return mac.finalize().copyData()
+        return Data(mac.finalizeAndWipe())
     }
 }
