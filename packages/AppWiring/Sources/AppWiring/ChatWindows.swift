@@ -118,6 +118,11 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             self?.close(key)
             return true
         }
+        window.set(shortcut: "global_search", with: chat.navigation) { event in
+            guard let main = AppLinks.shared.current?.window, main.perform(shortcut: "global_search", event: event) == .invoked else { return .rejected }
+            main.deminiaturize(nil)
+            return .invoked
+        }
         chat.subscriptions.add((context.isUnavailable |> deliverOnMainQueue).start(next: { [weak self] _ in self?.close(key) }))
         let root = parent.bindings.rootNavigation()
         if windows[key] === chat, let top = root.stack.last, ChatController<Context>.binding(top)?.chatLocation.peerId == key.peerId { root.removeImmediately(top) }

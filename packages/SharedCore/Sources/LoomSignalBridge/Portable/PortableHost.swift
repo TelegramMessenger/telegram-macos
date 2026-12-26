@@ -250,7 +250,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public var hasEditableTextResponder: Bool { input != nil || (editor as? LoomTypesetEditor)?.isEditable == true }
     public var isEditingText: Bool { hasEditableTextResponder }
     public var hasTypedText: Bool { (input?.element?.style.text ?? editor?.string)?.isEmpty == false }
-    public var textFieldOwner: AnyObject? { input }
+    public var hasSearchFieldResponder: Bool { input?.element?.kind == .searchField }
     public var exposure: Signal<Bool, NoError> { shown.get() }
     public var keyWindowUpdater: Signal<Bool, NoError> { key.get() }
     public var mainNavigation: LoomNavigationHost? { rootController as? LoomNavigationHost }

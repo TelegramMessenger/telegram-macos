@@ -92,6 +92,21 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(Set(windows.contexts.map { ObjectIdentifier($0.hostWindow) }), Set(made[1...].map { ObjectIdentifier($0) }))
     }
 
+    func testTheKeyOfTheSearchOpensItInTheMainWindow() throws {
+        try open(accounts: 1)
+        var links = AppLinks(window: { [window] in window }), answer = KeyHandlerResult.rejected
+        links.accounts = { [unowned self] in parents }
+        installLinks(links)
+        window.set(shortcut: "global_search", with: self) { _ in answer }
+        request(friend)
+        window.orderOut(nil)
+        XCTAssertEqual(made[0].perform(shortcut: "global_search"), .rejected)
+        XCTAssertFalse(window.isVisible)
+        answer = .invoked
+        XCTAssertEqual(made[0].perform(shortcut: "global_search"), .invoked)
+        XCTAssertTrue(window.isVisible && window.isKeyWindow)
+    }
+
     func testTheOwnerOfAChatIsTheContextOfItsWindowUntilItCloses() throws {
         try open(accounts: 1)
         XCTAssertNil(AppActions.perform(.featureExternalContext, parents[0], friend) ?? nil)
