@@ -97,6 +97,81 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(pages.reason(program.results["a"], {}, []), "yes")
         self.assertEqual(pages.reason(program.results["b"], {}, []), "crashes: Fatal error: Hooks.install must be called")
 
+    def test_a_batch_resumes_only_unvisited_requests_after_an_interruption_between_pages(self):
+        requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
+        for exits in (True, False):
+            with self.subTest(exits=exits):
+                first = Pipe('page-ready {"actions": []}', "page-opens a", 'page-shown {"answer":"menu"}',
+                             "page-closed a", "between pages", ends=exits)
+                second = Pipe("page-opens a", 'page-shown {"answer":"copied"}', "page-closed a", "page-end")
+                pipes = iter((first, second))
+                process = SimpleNamespace(wait=lambda timeout=None: 1)
+                program = pages.Program("Telegram", "day", requests, 30)
+                with patch.object(first, "get", side_effect=lambda timeout: queue.Queue.get(first, block=False)), \
+                        patch.object(program, "start", side_effect=lambda batch: program.follow(process, next(pipes), batch)) as start:
+                    program.run()
+                self.assertEqual([call.args[0] for call in start.call_args_list], [requests, requests[1:]])
+                self.assertEqual(pages.answer(program.results["a", "More"]), "menu")
+                self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "copied")
+                self.assertEqual(program.facts, {"actions": [], "start": []})
+
+    def test_a_batch_stops_if_page_end_arrives_without_progress(self):
+        requests = [{"id": "a"}, {"id": "b"}]
+        program = pages.Program("Telegram", "day", requests, 30)
+        pipes = iter((Pipe("page-end"),))
+        with patch.object(program, "start", side_effect=lambda batch: program.follow(None, next(pipes), batch)) as start:
+            with self.assertRaisesRegex(SystemExit, "made no page progress"):
+                program.run()
+        start.assert_called_once_with(requests)
+        self.assertEqual(program.results, {})
+
+    def test_a_retry_that_cannot_open_its_first_page_fails_the_survey(self):
+        requests = [{"id": "a"}, {"id": "b"}]
+        program = pages.Program("Telegram", "day", requests, 30)
+        pipes = iter((Pipe("page-opens a", shown("a"), "page-closed a"), Pipe("retry startup failed")))
+        process = SimpleNamespace(wait=lambda timeout=None: 1)
+        with patch.object(program, "start", side_effect=lambda batch: program.follow(process, next(pipes), batch)) as start:
+            with self.assertRaisesRegex(SystemExit, r"ended with 1 between two pages:\nretry startup failed"):
+                program.run()
+        self.assertEqual([call.args[0] for call in start.call_args_list], [requests, requests[1:]])
+        self.assertEqual(list(program.results), ["a"])
+
+    def test_a_page_exit_refreshes_the_deadline_for_the_next_marker(self):
+        for events in (("page-opens a", shown("a"), "page-closed a"), ("page-opens a", "page-refused a")):
+            with self.subTest(exit=events[-1]):
+                now = 0
+                pipe = Pipe(*events, "page-end")
+
+                def receive(timeout):
+                    nonlocal now
+                    line = queue.Queue.get(pipe, block=False).strip()
+                    if line == events[-1]:
+                        now += 29
+                    if line == "page-end":
+                        self.assertEqual(timeout, 30)
+                    return line
+
+                requests = [{"id": "a"}]
+                program = pages.Program("Telegram", "day", requests, 30)
+                with patch.object(pages.time, "monotonic", side_effect=lambda: now), patch.object(pipe, "get", side_effect=receive):
+                    self.assertEqual(program.follow(None, pipe, requests), 1)
+
+    def test_an_exit_before_the_first_page_or_after_the_last_page_is_reported(self):
+        requests = [{"id": "a"}]
+        process = SimpleNamespace(wait=lambda timeout=None: 1)
+        for events in ((), ("page-opens a", shown("a"), "page-closed a")):
+            with self.subTest(events=events):
+                program = pages.Program("Telegram", "day", requests, 30)
+                with self.assertRaisesRegex(SystemExit, r"ended with 1 between two pages:\ninterrupted"):
+                    program.follow(process, Pipe(*events, "interrupted"), requests)
+
+    def test_stderr_closed_without_a_process_exit_stops_at_the_deadline(self):
+        process = SimpleNamespace(wait=lambda: 0)
+        with patch.object(process, "wait", side_effect=pages.subprocess.TimeoutExpired("Telegram", 90)) as wait:
+            with self.assertRaisesRegex(SystemExit, "closed its output without exiting"):
+                pages.Program("Telegram", "day", [{"id": "a"}], 30).follow(process, Pipe("startup output"), [{"id": "a"}])
+        self.assertGreater(wait.call_args.kwargs["timeout"], 0)
+
     def test_a_page_without_an_answer_hangs(self):
         program, opened = self.follow("page-opens a", ends=False, limit=0.01)
         self.assertEqual((opened, pages.reason(program.results["a"], {}, [])), (1, "hangs"))
