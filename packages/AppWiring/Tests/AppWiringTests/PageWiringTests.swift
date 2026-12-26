@@ -121,7 +121,10 @@ final class PageWiringTests: WiringTestCase {
         let request = try XCTUnwrap(server.pending.with { $0.first })
         let reply = Api.premium.BoostsStatus.boostsStatus(.init(flags: 0, level: 1, currentLevelBoosts: 0, boosts: 1,
             giftBoosts: nil, nextLevelBoosts: nil, premiumAudience: nil, boostUrl: "", prepaidGiveaways: nil, myBoostSlots: nil))
-        request.completed(.success(.init(result: reply, info: .init(timestamp: 0, networkType: 0, duration: 0))))
+        let data = TelegramApi.Buffer()
+        reply.serialize(data, true)
+        let parsed = try XCTUnwrap(request.parse(data.makeData()))
+        request.completed(.success(.init(result: parsed, info: .init(timestamp: 0, networkType: 0, duration: 0))))
         waitUntil("The reaction field receives the channel's boost level") {
             guard case let .record(fields)? = page.loomView?.element(id: "emojies")?.style.rich else { return false }
             return fields["level"] == .int(1)
