@@ -95,7 +95,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1107 | Legend | 26 | 11 | 9 |
 | 47 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 48 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 49 | [@v0id-core](https://github.com/v0id-core) | 999 | Legend | 51 | 6 | 16 |
+| 49 | [@v0id-core](https://github.com/v0id-core) | 1024 | Legend | 52 | 6 | 16 |
 | 50 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
 | 51 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 52 | [@SrlDnk](https://github.com/SrlDnk) | 899 | Legend | 28 | 6 | – |
