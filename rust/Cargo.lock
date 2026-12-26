@@ -87,6 +87,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-picture-compression"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-picture-filters"
 version = "0.1.0"
 
@@ -117,6 +121,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-tiff-pictures"
 version = "0.1.0"
+dependencies = [
+ "telegram-picture-compression",
+]
 
 [[package]]
 name = "telegram-webp-writer"

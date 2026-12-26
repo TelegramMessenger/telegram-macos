@@ -1,5 +1,3 @@
-use crate::poll::Poll;
-
 const CLEAR: usize = 256;
 const END: usize = 257;
 const FIRST: usize = 258;
@@ -8,6 +6,13 @@ const CODES: usize = 4096;
 const ROOM: usize = CODES + 8;
 const SMALLEST_BUFFER: usize = 1 << 16;
 const POLL_STEPS: usize = 1 << 16;
+
+#[derive(Clone, Copy)]
+pub enum Codes {
+    Early,
+    Late,
+    Reversed,
+}
 
 #[derive(Clone, Copy, Default)]
 struct Text {
@@ -42,12 +47,12 @@ impl Text {
     }
 }
 
-pub struct LzwReader<'a> {
+pub struct LzwReader<'a, Stop> {
     source: &'a [u8],
     position: usize,
     held: u64,
     held_count: usize,
-    is_old: bool,
+    codes: Codes,
     texts: Box<[Text; CODES]>,
     next: usize,
     width: usize,
@@ -57,21 +62,21 @@ pub struct LzwReader<'a> {
     start: usize,
     end: usize,
     is_finished: bool,
-    poll: &'a Poll<'a>,
+    is_stopped: Stop,
 }
 
-impl<'a> LzwReader<'a> {
-    pub fn new(poll: &'a Poll<'a>) -> Self {
+impl<'a, Stop: FnMut() -> bool> LzwReader<'a, Stop> {
+    pub fn new(source: &'a [u8], codes: Codes, is_stopped: Stop) -> Self {
         let mut texts = Box::new([Text::default(); CODES]);
         for (value, text) in texts[..CLEAR].iter_mut().enumerate() {
             *text = Text::new(value);
         }
         Self {
-            source: &[],
+            source,
             position: 0,
             held: 0,
             held_count: 0,
-            is_old: false,
+            codes,
             texts,
             next: FIRST,
             width: 9,
@@ -80,36 +85,54 @@ impl<'a> LzwReader<'a> {
             buffer: Vec::new(),
             start: 0,
             end: 0,
-            is_finished: true,
-            poll,
+            is_finished: false,
+            is_stopped,
         }
     }
 
-    pub fn open(&mut self, source: &'a [u8]) {
-        self.source = source;
-        self.is_old = source.len() > 1 && source[0] == 0 && source[1] & 1 == 1;
+    pub fn open(&mut self, source: &'a [u8], codes: Codes) {
+        (self.source, self.codes) = (source, codes);
         (self.position, self.held, self.held_count) = (0, 0, 0);
         (self.next, self.width, self.last, self.steps) = (FIRST, 9, NONE, 0);
         (self.start, self.end, self.is_finished) = (0, 0, false);
     }
 
     pub fn take(&mut self, count: usize) -> &[u8] {
-        if self.end - self.start < count && !self.is_finished && !self.poll.is_stopped() {
+        if self.end - self.start < count && !self.is_finished && !(self.is_stopped)() {
             let size = SMALLEST_BUFFER.max(count * 2) + ROOM;
             if self.buffer.len() < size {
                 self.buffer.resize(size, 0);
             }
             self.buffer.copy_within(self.start..self.end, 0);
             (self.start, self.end) = (0, self.end - self.start);
-            if self.is_old { self.expand::<true>() } else { self.expand::<false>() }
+            self.expand();
         }
         let start = self.start;
         self.start = self.end.min(start + count);
         &self.buffer[start..self.start]
     }
 
-    fn expand<const IS_OLD: bool>(&mut self) {
-        let early = usize::from(!IS_OLD);
+    pub fn read_all(mut self, size: usize) -> Vec<u8> {
+        let mut room = size.min(SMALLEST_BUFFER.max(self.source.len() * 4));
+        while !self.is_finished && self.end < size {
+            self.buffer.resize(room + ROOM, 0);
+            self.expand();
+            room = size.min(room * 2);
+        }
+        self.buffer.truncate(self.end.min(size));
+        self.buffer
+    }
+
+    fn expand(&mut self) {
+        match self.codes {
+            Codes::Early => self.read_codes::<false, true>(),
+            Codes::Late => self.read_codes::<false, false>(),
+            Codes::Reversed => self.read_codes::<true, false>(),
+        }
+    }
+
+    fn read_codes<const IS_REVERSED: bool, const IS_EARLY: bool>(&mut self) {
+        let early = usize::from(IS_EARLY);
         let limit = self.buffer.len() - ROOM;
         let buffer = self.buffer.as_mut_slice();
         let texts = &mut *self.texts;
@@ -118,10 +141,18 @@ impl<'a> LzwReader<'a> {
         let mut steps = self.steps;
         let mut last_text = texts[last];
         while end < limit {
+            steps += 1;
+            if steps == POLL_STEPS {
+                steps = 0;
+                if (self.is_stopped)() {
+                    self.is_finished = true;
+                    break;
+                }
+            }
             if held_count < width {
                 if let Some(word) = self.source[position..].first_chunk() {
                     let count = (63 - held_count) / 8;
-                    held |= if IS_OLD {
+                    held |= if IS_REVERSED {
                         u64::from_le_bytes(*word) << held_count
                     } else {
                         u64::from_be_bytes(*word) >> held_count
@@ -131,7 +162,7 @@ impl<'a> LzwReader<'a> {
                 } else {
                     while held_count <= 48 && position < self.source.len() {
                         let byte = u64::from(self.source[position]);
-                        held |= if IS_OLD { byte << held_count } else { byte << (56 - held_count) };
+                        held |= if IS_REVERSED { byte << held_count } else { byte << (56 - held_count) };
                         position += 1;
                         held_count += 8;
                     }
@@ -141,7 +172,7 @@ impl<'a> LzwReader<'a> {
                     }
                 }
             }
-            let code = if IS_OLD {
+            let code = if IS_REVERSED {
                 let code = held as usize & ((1 << width) - 1);
                 held >>= width;
                 code
@@ -153,11 +184,6 @@ impl<'a> LzwReader<'a> {
             held_count -= width;
             if code == CLEAR {
                 (next, width, last) = (FIRST, 9, NONE);
-                steps += 1;
-                if steps.is_multiple_of(POLL_STEPS) && self.poll.is_stopped() {
-                    self.is_finished = true;
-                    break;
-                }
                 continue;
             }
             if code == END || code > next || code == next && last == NONE {

@@ -1,9 +1,9 @@
-use crate::poll::Poll;
 use std::mem;
 use std::sync::LazyLock;
 
 const CODE_BITS: usize = 13;
 const POLL_STEPS: usize = 1 << 12;
+const POLL_ROWS: usize = 64;
 const WHITE: [&str; 2] = [
     "00110101 000111 0111 1000 1011 1100 1110 1111 10011 10100 00111 01000 001000 000011 110100 110101 101010 101011 \
      0100111 0001100 0001000 0010111 0000011 0000100 0101000 0101011 0010011 0100100 0011000 00000010 00000011 \
@@ -65,7 +65,7 @@ enum Mode {
     Vertical(isize),
 }
 
-pub struct FaxReader<'a> {
+pub struct FaxReader<'a, Stop> {
     source: &'a [u8],
     width: usize,
     layout: Layout,
@@ -75,11 +75,11 @@ pub struct FaxReader<'a> {
     above: Vec<usize>,
     edges: Vec<usize>,
     is_finished: bool,
-    poll: &'a Poll<'a>,
+    is_stopped: Stop,
 }
 
-impl<'a> FaxReader<'a> {
-    pub fn new(source: &'a [u8], width: usize, layout: Layout, poll: &'a Poll<'a>) -> Self {
+impl<'a, Stop: FnMut() -> bool> FaxReader<'a, Stop> {
+    pub fn new(source: &'a [u8], width: usize, layout: Layout, is_stopped: Stop) -> Self {
         Self {
             source,
             width,
@@ -90,8 +90,38 @@ impl<'a> FaxReader<'a> {
             above: Vec::new(),
             edges: Vec::new(),
             is_finished: false,
-            poll,
+            is_stopped,
         }
+    }
+
+    pub fn rows(&mut self, count: usize) -> Vec<u8> {
+        let size = self.width.div_ceil(8);
+        let mut rows = vec![0; size * count];
+        let mut filled = 0;
+        for index in 0..count {
+            if index.is_multiple_of(POLL_ROWS) && (self.is_stopped)() {
+                return Vec::new();
+            }
+            filled += self.read(&mut rows[filled..filled + size]);
+            if self.is_finished {
+                break;
+            }
+        }
+        rows.truncate(filled);
+        rows
+    }
+
+    pub fn skip_end(&mut self) {
+        self.end = self.source.len() * 8;
+        for _ in 0..2 {
+            if self.position + 12 <= self.end && self.peek(12) == 1 {
+                self.position += 12;
+            }
+        }
+    }
+
+    pub fn used_bytes(&self) -> usize {
+        self.source.len().min(self.position.div_ceil(8))
     }
 
     pub fn read(&mut self, row: &mut [u8]) -> usize {
@@ -194,7 +224,7 @@ impl<'a> FaxReader<'a> {
         let mut steps = 0usize;
         while self.position + 12 <= self.end && (self.peek(11) == 0 || self.has_line_ends && count == 0) {
             steps += 1;
-            if steps.is_multiple_of(POLL_STEPS) && self.poll.is_stopped() {
+            if steps.is_multiple_of(POLL_STEPS) && (self.is_stopped)() {
                 return false;
             }
             if self.peek(12) == 1 {
