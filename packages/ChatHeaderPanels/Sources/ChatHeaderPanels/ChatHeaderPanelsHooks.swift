@@ -15,7 +15,6 @@ public protocol ChatSearchInputContextHelper: AnyObject {
 }
 
 public struct ChatHeaderPanelsHooks {
-    public static var bindTransfers: (any AccountContextProtocol, @escaping (String) -> MediaResource?, @escaping (String, Bool) -> Void) -> (key: String, close: () -> Void) = { _, _, _ in ("", {}) }
     public static var chatMenuItems: (Message, ChatInteraction) -> Signal<[ContextMenuItem], NoError> = { _, _ in .single([]) }
     public static var makeSearchInputContextHelper: (ChatInteraction) -> (any ChatSearchInputContextHelper)? = { _ in nil }
 }

@@ -5,7 +5,9 @@ import ChatHistoryModel
 import TelegramTheme
 import TelegramContext
 
-public protocol ChatHistoryMessageRow: ChatHistoryEntryRow, ChatMediaParentRowItem {
+public protocol ChatHistoryMessageRow: ChatHistoryEntryRow {
+    var peer: Peer? { get }
+    var chatInteraction: ChatInteraction { get }
     var entry: ChatHistoryEntry { get }
     var message: Message? { get }
     var messages: [Message] { get }
@@ -53,9 +55,4 @@ public extension ChatHistoryMessageRow {
         case let .Short(_, _, header): return isBubbled && header == .normal
         }
     }
-}
-
-public protocol ChatMediaParentRowItem: AnyObject {
-    var peer: Peer? { get }
-    var chatInteraction: ChatInteraction { get }
 }

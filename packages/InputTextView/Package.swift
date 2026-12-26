@@ -83,15 +83,12 @@ package = Package(
                 "RichTextPasteCore",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "AppAnalytics", package: "AppAnalytics"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
-                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "UITestSupport", package: "TelegramUtils"),
+                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "UITestSupport", package: "TelegramUtils"),
             ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
         .testTarget(
             name: "InputTextViewTests",

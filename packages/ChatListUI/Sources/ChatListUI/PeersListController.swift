@@ -454,7 +454,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         pane.openStatus = { [weak self] view, anchor in
             guard let peer = stateValue.with({ $0.peer?.peer }) as? TelegramUser, self?.statusPopover?.isActive != true else { return }
             let callback: (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void = { file, starGift, timeout, fromRect in
-                AppActions.perform(.chatListSetReactionStatus, context, (file, peer, context.timestamp, timeout, fromRect, starGift))
+                (context as? ReactionsContextProviding)?.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
             }
             if let controller = LoomScreens.controller("premium.status", context: context, state: ["mode": .string("status")], native: ["peer": peer, "callback": callback]) as? LoomScreenHost {
                 controller.barHeight = 0
@@ -556,7 +556,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                         _ = context.engine.peers.updateForumViewAsMessages(peerId: peerId, value: true).start()
                     }
                 case "forumNewTopic":
-                    if let peerId = state?.forumPeer?.peer.id { ForumUI.createTopic(peerId, context: context) }
+                    if let peerId = state?.forumPeer?.peer.id { context.openCreateForumTopic(peerId) }
                 case "newContact": LoomScreens.open("contacts.add", context: context, presentation: .modal)
                 case "archiveGuide": LoomScreens.open("settings.archive.guide", context: context, presentation: .modal)
                 case "forumSearch", "archiveSearch": self?.focusSearch(animated: true)

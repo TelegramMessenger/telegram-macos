@@ -6,9 +6,11 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import TelegramUtils
 
 public extension ChatInteraction {
     func showCalendar(at current: Date, before: () -> Void = {}, select: @escaping (Date) -> Void) -> Bool {
@@ -62,4 +64,25 @@ public func showProxy(_ server: ProxyServerSettings, context: any AccountContext
 
 public func showPaymentReceipt(_ messageId: MessageId, invoice: TelegramMediaInvoice, context: any AccountContextProtocol, analyticsContext: AnalyticsContext? = nil) {
     LoomScreens.open("payments.receipt", context: context, state: ["messageId": .int(Int(messageId.id))], native: ["peerId": messageId.peerId, "invoice": invoice, "analyticsContext": analyticsContext as Any], window: context.window)
+}
+
+public extension AccountContextProtocol {
+    func bindLoomTransfers(resource: @escaping (String) -> MediaResource?, play: ((String) -> Void)? = nil, fetch: ((String, Bool) -> Void)? = nil) -> (key: String, close: () -> Void) {
+        (self as? any LoomAppDataAccountProviding)?.loomAppData.bindTransfers(resource: resource, play: play, fetch: fetch) ?? ("", {})
+    }
+}
+
+public func chatTopicSnapshot(items: [EngineChatList.Item], peer: Peer?, monochrome: Bool, media: (EngineChatList.Item, Int64) -> String?) -> LoomRecord {
+    LoomAppDataAccountBackend.topicSnapshot(items, peer: peer, monochrome: monochrome, title: { $0.displayTitle }, pin: { $0.chatListIndex.pinningIndex }, media: media)
+}
+
+public func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?, floor: Int32) -> Signal<[Message], NoError> {
+    let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
+    return combineLatest(context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: threadId), index: .upperBound, anchorIndex: .upperBound, count: 32, fixedCombinedReadStates: nil) |> filter { !$0.0.isLoading }, hiddenChatsContext.mainMessages(peerId: peerId))
+    |> map { view, main -> [Message] in
+        var ids = Set<MessageId>()
+        return (view.0.entries.map(\.message) + main.filter { threadId == nil || $0.threadId == threadId }).filter { message in
+            return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor) && ids.insert(message.id).inserted
+        }
+    }
 }

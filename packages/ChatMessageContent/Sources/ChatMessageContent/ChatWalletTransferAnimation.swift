@@ -6,19 +6,6 @@ import Postbox
 import SceneEffects
 
 @available(macOS 10.15, *)
-public struct ChatWalletSendHandlers {
-    public let transferAnimationWillStart: ((String) -> Void)?
-    public let transferAnimation: ((String, DiamondFlight?) -> Bool)?
-    public let completed: () -> Void
-
-    public init(transferAnimationWillStart: ((String) -> Void)?, transferAnimation: ((String, DiamondFlight?) -> Bool)?, completed: @escaping () -> Void) {
-        self.transferAnimationWillStart = transferAnimationWillStart
-        self.transferAnimation = transferAnimation
-        self.completed = completed
-    }
-}
-
-@available(macOS 10.15, *)
 public final class ChatWalletTransferAnimation {
     private static let dismissal = LoomKeyframePlayer(bundled: "chat.wallet.transfer.presentation", bundle: .module)
     private let findTransferViews: (PlatformHost, Bool) -> [ChatWalletTransferSurface]

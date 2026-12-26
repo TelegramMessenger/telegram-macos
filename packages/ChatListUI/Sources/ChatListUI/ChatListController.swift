@@ -199,7 +199,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 context.bindings.rootNavigation().push(controller)
             }
         }, createTopic: {
-            if case let .forum(peerId, _, _) = mode { ForumUI.createTopic(peerId, context: context) }
+            if case let .forum(peerId, _, _) = mode { context.openCreateForumTopic(peerId) }
         }, applySharedFolderUpdates: { [weak self] updates in
             if let filter = self?.filterValue.filter, filter.folderSharingId == updates.folderId {
                 LoomScreens.present("folder.sharing", context: context, native: ["content": JoinCloudFolderMode.joinChats(updates: updates, content: updates.chatFolderLinkContents, filter: filter)])

@@ -1,25 +1,12 @@
 import Foundation
-import AppAnalytics; import LoomCore
-import TelegramMedia
 import ChatCore
-import ChatHistoryModel
 import ChatInputPanel
-import InputDataUI
+import LoomCore
 import LoomUI
 import Postbox
-import RichTextEditorCore
-import SwiftSignalKit
 import TelegramContext
-import TelegramCore
-import TelegramTheme
-import TelegramUtils
 
 private let installChatInputPanelHooksOnce: Void = {
-    ChatInputPanelHooks.showWalletSendMoney = { chatInteraction, user, flyIntoChat, morphRegion in
-        if #available(macOS 10.15, *) {
-            showWalletSendMoney(chatInteraction: chatInteraction, recipient: .peer(user), flyIntoChat: flyIntoChat, morphRegion: morphRegion)
-        }
-    }
     ChatInputPanelHooks.showRichTextEditor = { chatInteraction, seed, morphRegion in
         guard #available(macOS 12, *) else { return }
         showRichTextEditor(chatInteraction: chatInteraction, seed: seed, morphRegion: morphRegion)
@@ -32,59 +19,6 @@ private let installChatInputPanelHooksOnce: Void = {
 
 func installChatInputPanelHooksIfNeeded() {
     _ = installChatInputPanelHooksOnce
-}
-
-@available(macOS 10.15, *)
-public extension AppAction where Input == (any ChatWalletContext, ChatWalletSendRecipient, ChatWalletSendHandlers, AnalyticsContext, (() -> ModalMorphRegion?)?), Output == Void {
-    static var chatInputPresentWalletSend: Self { .init("chatInput.presentWalletSend") }
-}
-
-@available(macOS 10.15, *)
-func showWalletSendMoney(chatInteraction: ChatInteraction, recipient: ChatWalletSendRecipient, flyIntoChat: Bool, morphRegion: (() -> ModalMorphRegion?)? = nil) {
-    let context = chatInteraction.context
-    let peerId: PeerId
-    switch recipient {
-    case let .peer(user):
-        peerId = user.id
-    case .address:
-        peerId = chatInteraction.peerId
-    }
-    let analyticsContext = chatInteraction.captureAnalyticsContext().restricting(peerId: peerId)
-    let presentation = analyticsContext.beginPresentation()
-    defer { withExtendedLifetime(presentation) {} }
-    guard let walletContext = AppActions.perform(.chatInputWalletContext, context) ?? nil else {
-        return
-    }
-    var acceptedTransferAnimation = false
-    let handlers = ChatWalletSendHandlers(transferAnimationWillStart: !flyIntoChat ? nil : { [weak chatInteraction] id in
-        let presentation = analyticsContext.beginPresentation()
-        withExtendedLifetime(presentation) { chatInteraction?.walletTransferAnimation?.prepare(id: id) }
-    }, transferAnimation: !flyIntoChat ? nil : { [weak chatInteraction] id, source in
-        let presentation = analyticsContext.beginPresentation()
-        defer { withExtendedLifetime(presentation) {} }
-        acceptedTransferAnimation = chatInteraction?.walletTransferAnimation?.receive(id: id, source: source) ?? false
-        return acceptedTransferAnimation
-    }, completed: { [weak chatInteraction] in
-        let presentation = analyticsContext.beginPresentation()
-        defer { withExtendedLifetime(presentation) {} }
-        if !acceptedTransferAnimation {
-            chatInteraction?.scrollToLatest(true)
-        }
-    })
-    AppActions.perform(.chatInputPresentWalletSend, context, (walletContext, recipient, handlers, analyticsContext, morphRegion))
-}
-
-extension ChatInteraction: ChatVoiceTranscriptionInteraction {
-    public func dictationChatLanguageSignal() -> Signal<String?, NoError> {
-        if let floor = hiddenChatsFloor {
-            return chatDictationLanguage(visibleHistory: hiddenChatsVisibleHistory(context: context, peerId: peerId, threadId: chatLocation.threadId, floor: floor))
-        }
-        return chatDictationLanguage(engine: context.engine, peerId: peerId)
-    }
-
-    public func prepareAudioFileTranscriptionClip(_ clip: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {
-        prepareAudioFileTranscription(clip, trimRange: trimRange)
-    }
 }
 
 extension ChatInteraction {
