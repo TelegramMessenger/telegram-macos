@@ -37,7 +37,7 @@ final class QrStudioNoGiftsLayer: LoomLayerProvider {
             return
         }
         let revision = self.revision
-        let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("qr_studio_no_gifts"), size: self.size, backingScale: Int(self.scale)), cachePurpose: .none, playPolicy: .loop, maximumFps: 60)
+        let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("qr_studio_no_gifts"), size: self.size, backingScale: self.scale.animationScale), cachePurpose: .none, playPolicy: .loop, maximumFps: 60)
         self.context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             let image = frame.image
             DispatchQueue.main.async { [weak self] in

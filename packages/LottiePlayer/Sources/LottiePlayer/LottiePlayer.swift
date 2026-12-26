@@ -1142,6 +1142,10 @@ public enum ASCachePurpose {
     case temporaryLZ4(ASLiveTime)
 }
 
+public extension CGFloat {
+    var animationScale: Int { Swift.max(1, Int(rounded(.up))) }
+}
+
 public struct LottieAnimationEntryKey : Hashable {
     public let size: CGSize
     public let backingScale: Int
@@ -1149,7 +1153,7 @@ public struct LottieAnimationEntryKey : Hashable {
     public let fitzModifier: Int32?
     public let colors: [LottieColor]
     public let mirror: Bool
-    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = Int(System.backingScale.rounded(.up)), fitzModifier: Int32? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
+    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = System.backingScale.animationScale, fitzModifier: Int32? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
         self.key = key
         self.size = size
         self.backingScale = backingScale

@@ -24,7 +24,7 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let (source, scale) = (element.style.image, max(1, Int(scale)))
+        let (source, scale) = (element.style.image, scale.animationScale)
         guard request?.source != source else {
             if request?.scale != scale, let current {
                 request = (source, scale)

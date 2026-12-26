@@ -20,7 +20,7 @@ final class ChatListLoomRevealIcon {
         let tint = PlatformColor(color).sRGB
         let key = spec.text("tint")
         let colors = key.isEmpty ? [] : [LottieColor(keyPath: key, color: tint)]
-        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size, backingScale: Int(displayScale)), cachePurpose: .none,
+        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: size, backingScale: displayScale.animationScale), cachePurpose: .none,
                                         playPolicy: .framesCount(1), maximumFps: 60, colors: colors, runOnQueue: .mainQueue())
         let icon = ChatListLoomRevealIcon(animation: animation, size: size, flipped: spec["flip"])
         return LoomRevealIcon(layer: icon.layer, size: size, verticalOffset: spec.number("verticalOffset"), setPlaying: icon.setPlaying)

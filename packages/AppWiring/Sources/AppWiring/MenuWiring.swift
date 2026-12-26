@@ -20,6 +20,6 @@ extension AppHooks {
     }
 
     public static func prepareMenuIcons() {
-        LoomMediaControl.menuIcons.prepare(color: theme.colors.text, scale: Int(System.backingScale))
+        LoomMediaControl.menuIcons.prepare(color: theme.colors.text, scale: System.backingScale.animationScale)
     }
 }
