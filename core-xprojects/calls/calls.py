@@ -294,6 +294,7 @@ def main():
     environment = clean_environment(output, known)
     started = time.monotonic()
     if not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
+        (output / stamp.UNFINISHED).touch()
         build_calls(output, known, environment)
         return finish(output, options.arch, started, built)
     stamp.clear(output)
