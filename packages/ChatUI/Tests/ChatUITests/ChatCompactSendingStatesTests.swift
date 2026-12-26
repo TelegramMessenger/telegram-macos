@@ -2,6 +2,7 @@ import Foundation
 import ChatHistoryModel
 import Postbox
 import TelegramCore
+import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization
@@ -60,6 +61,10 @@ extension ChatHistoryMediaModeTests {
     func testOutgoingMediaAlbumDiceLocationAndCardSendingStates() throws {
         try cardContext { _, peer, interaction in
             let size = CGSize(width: 460, height: 0)
+            let zip = localTestFile(12, mime: "application/zip", attributes: [.FileName(fileName: "Telegram Archive.zip")])
+            let archive = zip.withUpdatedResource(LocalFileArchiveMediaResource(randomId: 12, path: "/archive"))
+            let upload = deliveryMessage(flags: [.Unsent], chat: peer, media: [archive])
+            XCTAssertNotNil(ChatCompactAttachmentItem.make(size, entry: cardEntry(upload), interaction: interaction, presentation: theme))
             for round in [true, false] {
                 for (flags, sending, failed) in deliveryCases {
                     let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
@@ -128,6 +133,8 @@ extension ChatHistoryMediaModeTests {
                 let msg = deliveryMessage(id: 1, namespace: ns, chat: regular, media: [contact])
                 XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(msg), interaction: scheduled), "ns \(ns)")
             }
+            let pending = deliveryMessage(namespace: Namespaces.Message.ScheduledLocal, flags: [.Unsent], chat: regular, media: []).withUpdatedText("Later")
+            XCTAssertTrue(ChatCompactTextEntry.eligible(highlightedEntry(pending), interaction: scheduled, context: context))
             let schedCloud = deliveryMessage(id: 3, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact])
             XCTAssertFalse(ChatCompactCardItem.eligible(highlightedEntry(schedCloud), interaction: history))
 

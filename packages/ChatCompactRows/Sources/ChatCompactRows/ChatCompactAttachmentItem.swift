@@ -12,7 +12,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import HostedRows
@@ -147,7 +146,6 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
             return nil
         }
         guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
-              !(file.resource is LocalFileArchiveMediaResource),
               file.fileName?.isEmpty != true else { return nil }
         return .file
     }

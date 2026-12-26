@@ -1053,7 +1053,7 @@ enum ChatListLoomRows {
                 return .record(["title": .string(title), "unread": .bool(item.isUnread)])
             }
         }
-        let swipes: Value = row.hasRevealState && !row.isAd && !context.isFrozen && !row.usesCompactLayout
+        let swipes: Value = !row.isCollapsed && !row.isAd && !context.isFrozen && !row.usesCompactLayout
             ? ["group": true, "hideable": .bool(row.hideStatus != nil), "hidden": .bool(row.hideStatus?.isHidden == true)] : .null
         return .record(LoomRecord(shape: archiveRecordShape, values: [
             .bool(row.animateArchive),

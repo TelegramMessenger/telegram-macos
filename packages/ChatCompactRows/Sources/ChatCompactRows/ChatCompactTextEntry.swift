@@ -52,7 +52,7 @@ public enum ChatCompactTextEntry {
     public static func admitsMessageId(_ message: Message, mode: ChatMode) -> Bool {
         let scheduled = mode == .scheduled
         let business = businessInput(mode)
-        if scheduled { return message.id.namespace == Namespaces.Message.ScheduledCloud }
+        if scheduled { return message.isScheduledMessage }
         if business { return message.id.namespace == Namespaces.Message.QuickReplyCloud }
         return message.id.namespace == Namespaces.Message.Cloud || ChatCompactVisibilityBadge.hasPrivateNamespace(message) || secret(message) || ChatCompactChrome.localMessage(message, mode: mode)
             || (message.id.namespace == Namespaces.Message.Local && (!message.flags.isDisjoint(with: [.Unsent, .Failed]) || typingDraft(message)))
