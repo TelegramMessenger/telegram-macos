@@ -21,11 +21,17 @@ public struct PlatformCoordinate: Equatable {
 }
 
 public protocol PlatformGeocoder: AnyObject {
+    var isSupported: Bool { get }
     func place(at coordinate: PlatformCoordinate, completion: @escaping (PlatformPlace?) -> Void) -> PlatformObservation
     func coordinate(of address: String, completion: @escaping (PlatformCoordinate?) -> Void) -> PlatformObservation
 }
 
+public extension PlatformGeocoder {
+    var isSupported: Bool { true }
+}
+
 final class UnavailableGeocoder: PlatformGeocoder {
+    let isSupported = false
     func place(at coordinate: PlatformCoordinate, completion: @escaping (PlatformPlace?) -> Void) -> PlatformObservation {
         completion(nil)
         return PlatformBlockObservation {}

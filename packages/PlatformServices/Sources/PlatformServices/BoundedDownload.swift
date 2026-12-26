@@ -7,8 +7,7 @@ package final class BoundedDownload {
     private let limit: Int, lock = NSLock()
     private var session: URLSession?, body: Data?, completion: ((Data?) -> Void)?
 
-    package init?(limit: Int, timeout: TimeInterval, headers: [String: String] = [:],
-                  open: (URLSessionConfiguration, PlatformSessionHandlers) -> URLSession? = { Platform.current.network.session($0, handlers: $1) }) {
+    package init?(limit: Int, timeout: TimeInterval, headers: [String: String]) {
         self.limit = limit
         let configuration = URLSessionConfiguration.ephemeral
         (configuration.urlCache, configuration.httpCookieStorage, configuration.httpShouldSetCookies, configuration.urlCredentialStorage) = (nil, nil, false, nil)
@@ -17,7 +16,7 @@ package final class BoundedDownload {
         handlers.respond = { [weak self] in self?.accepts($0) ?? false }
         handlers.receive = { [weak self] in self?.receive($0) ?? false }
         handlers.complete = { [weak self] in self?.end($0) }
-        session = open(configuration, handlers)
+        session = Platform.current.network.session(configuration, handlers: handlers)
         if session == nil { return nil }
     }
 
