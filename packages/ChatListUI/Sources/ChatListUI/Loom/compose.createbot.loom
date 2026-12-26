@@ -210,7 +210,7 @@ InfoColumn(bottom: 20, blocks: [
                     .markdown(["weight": "bold", "color": "accent"])
             }.pixelCenter("round").padding(h: pageInset, top: 15, bottom: 5).fillWidth()
             ModalChromeButton(image: "icon.glassClose").id("dismiss").onTap { emit("cancel") }
-                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").padding(leading: 10, top: 10)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").margin(top: 10, leading: 10)
         }.fillWidth()
     }
     slot row(r) {
