@@ -369,11 +369,7 @@ component DataPreference() {
     SectionRow(id: "data", title: l10n("AccountSettings.DataAndStorage"), image: "settingsStorage", active: "settingsStorageActive")
 }
 component SessionsPreference() {
-    if data.sessions > 0 {
-        SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: "\(data.sessions)", next: true)
-    } else {
-        SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", next: false)
-    }
+    SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: data.sessions > 0 ? "\(data.sessions)" : "")
 }
 component AppearancePreference() {
     SectionRow(id: "appearance", title: l10n("AccountSettings.Theme"), image: "settingsAppearance", active: "settingsAppearanceActive")
