@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import queue
+import threading
 import sys
 import tempfile
 import unittest
@@ -366,7 +367,7 @@ class PagesTests(unittest.TestCase):
 
 
 class PageSelectionTests(unittest.TestCase):
-    def survey(self, ids, click):
+    def survey(self, ids, click, limit=None):
         registry = {name: {"id": name} for name in ("chat.screen", "settings.appearance")}
         visited = []
         output, errors = io.StringIO(), io.StringIO()
@@ -382,6 +383,8 @@ class PageSelectionTests(unittest.TestCase):
             return program.follow(None, Pipe(*lines, "page-end"), requests)
 
         arguments = ["pages.py", "--program", "Telegram", "--jobs", "1"]
+        if limit is not None:
+            arguments += ["--limit", str(limit)]
         if click:
             arguments += ["--click"]
         if ids:
@@ -396,6 +399,16 @@ class PageSelectionTests(unittest.TestCase):
             except SystemExit as stopped:
                 status = stopped.code
         return status, set(visited), errors.getvalue()
+
+    def test_limit_must_fit_the_worker_timeout_before_launch(self):
+        for limit in ("nan", "inf", threading.TIMEOUT_MAX + 1, 0, -1):
+            with self.subTest(limit=limit):
+                status, visited, errors = self.survey([], True, limit)
+                self.assertEqual(status, 2)
+                self.assertFalse(visited)
+                self.assertIn("--limit", errors)
+        for limit in (0.5, threading.TIMEOUT_MAX):
+            self.assertEqual(self.survey(["chat.screen"], False, limit), (0, {"chat.screen"}, ""))
 
     def test_only_keeps_all_valid_requests(self):
         for click in (False, True):
