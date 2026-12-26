@@ -2176,7 +2176,7 @@ DocumentService, DocumentFastService and DocumentRecognitionService share a prot
 
 The document workers need portable text and contact records for imports, including HTML received from outside the app.
 
-**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift), [`packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift`](../packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift)
+**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift), [`packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift`](../packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift), [`packages/DocumentXPC/Sources/DocumentImportCore/DocumentImporter.swift`](../packages/DocumentXPC/Sources/DocumentImportCore/DocumentImporter.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift)
 
 **Acceptance criteria**
 

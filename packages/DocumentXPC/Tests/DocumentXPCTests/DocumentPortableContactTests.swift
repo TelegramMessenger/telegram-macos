@@ -1,7 +1,7 @@
 import Contacts
 import DocumentContactCore
+import DocumentImportCore
 import XCTest
-@testable import DocumentServer
 @testable import DocumentXPC
 
 final class DocumentPortableContactTests: XCTestCase {
@@ -36,7 +36,7 @@ final class DocumentPortableContactTests: XCTestCase {
 
     func testHelperReadsNonLatinCardsThatContactsGarbles() throws {
         let card = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nORG:株式会社\r\nTITLE:Café 🚀\r\nEND:VCARD\r\n".utf8)
-        let contact = try XCTUnwrap(DocumentNativeParser.parseContact(card))
+        let contact = try XCTUnwrap(DocumentImporter.contact(card))
         XCTAssertEqual(contact.familyName, "Иванов")
         XCTAssertEqual(contact.givenName, "Иван")
         XCTAssertEqual(contact.organizationName, "株式会社")
@@ -55,7 +55,7 @@ final class DocumentPortableContactTests: XCTestCase {
             let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\n\(field)\r\nEND:VCARD\r\n".utf8)
             let apple = try XCTUnwrap(try CNContactVCardSerialization.contacts(with: data).first)
             let labels = apple.phoneNumbers.map(\.label) + apple.emailAddresses.map(\.label) + apple.urlAddresses.map(\.label) + apple.postalAddresses.map(\.label)
-            XCTAssertEqual(try XCTUnwrap(DocumentNativeParser.parseContact(data)).fields.map(\.label), labels, field)
+            XCTAssertEqual(try XCTUnwrap(DocumentImporter.contact(data)).fields.map(\.label), labels, field)
         }
     }
 }

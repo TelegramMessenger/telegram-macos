@@ -1,4 +1,5 @@
 import Foundation
+import DocumentImportCore
 import DocumentXPC
 import MacPixels
 import PlatformRasterMac
@@ -28,7 +29,7 @@ final class DocumentServiceWarmup {
 
     func prepareContact() -> Bool {
         if contactReady { return true }
-        contactReady = DocumentNativeParser.parseContact(Data(Self.contactSample.utf8)) != nil
+        contactReady = DocumentImporter.contact(Data(Self.contactSample.utf8)) != nil
         return contactReady
     }
 

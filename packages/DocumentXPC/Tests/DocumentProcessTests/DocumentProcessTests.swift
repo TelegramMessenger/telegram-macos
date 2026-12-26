@@ -253,45 +253,28 @@ final class DocumentProcessTests: XCTestCase {
     }
     #endif
 
-    func testPhonesAreFormattedThroughBothPrograms() throws {
-        let examples = [
-            ("14155552671", "+1 415-555-2671"),
-            ("+442079460018", "+44 20 7946 0018"),
-            ("971501234567", "+971 50 123 4567"),
-            ("+1 (415) 555-2671 ext. 42", "+1 415-555-2671 ext. 42"),
-            ("not a phone", "not a phone"),
-            (String(repeating: "1", count: 250), String(repeating: "1", count: 250)),
-            (String(repeating: "😀", count: 2048), String(repeating: "😀", count: 2048))
-        ]
+    func testAKindTheHelpersDoNotKnowIsRefusedAndTheNextContactIsRead() throws {
+        let operation = DocumentOperation.native.id
+        let unchecked = IsolatedOperation(id: operation, maximumRequestBytes: 4096, maximumReplyBytes: 4096, timeLimit: 30, validateRequest: { _ in true }, validateReply: { _, _ in true })
+        let bulk = IsolatedWriter.write {
+            $0.put(Self.card)
+            $0.put(false)
+        }
         for helper in [IsolatedHelper.document, .documentFast] {
-            let service = service(helper)
-            for (source, expected) in examples {
-                let result = try outcome(service, DocumentRequest(.native(.phone), data: Data(source.utf8)))
-                let data = try result.get()
-                let phone = try XCTUnwrap(DocumentWire.decode(DocumentPhone.self, data: data), source)
-                XCTAssertTrue(phone.isValid)
-                XCTAssertEqual(phone.formatted, expected, source)
+            let service = service(IsolatedHelper(name: helper.name, operations: [unchecked], limits: helper.limits, files: helper.files))
+            func send(_ kind: Int32) throws -> Data {
+                let head = IsolatedWriter.write { $0.put(kind) }
+                return try service.submitAndWait(operation, payload: IsolatedInlineBulk.message(head: head, bulk: bulk).data, timeout: 30)
             }
+            for kind: Int32 in [3, 7] {
+                XCTAssertThrowsError(try send(kind), "\(kind)") { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(.malformedInput), "\(kind)") }
+            }
+            XCTAssertEqual(DocumentWire.decode(DocumentContact.self, data: try send(1))?.fields.first?.value, "+1 415-555-2671")
             XCTAssertEqual(running(helper).count, 1)
         }
     }
 
-    func testDamagedAndOversizedPhonesAreRefusedAndTheHelperKeepsRunning() throws {
-        XCTAssertNil(DocumentRequest(.native(.phone), data: Data()).message)
-        for helper in [IsolatedHelper.document, .documentFast] {
-            let service = service(helper)
-            let invalid = [Data([0xff, 0xfe]), Data(repeating: 0x31, count: 16385),
-                           Data(String(repeating: "1", count: 4097).utf8), Data(String(repeating: "😀", count: 2049).utf8)]
-            for data in invalid {
-                XCTAssertEqual(try outcome(service, DocumentRequest(.native(.phone), data: data)), .failure(.rejected(.malformedInput)))
-            }
-            let result = try outcome(service, DocumentRequest(.native(.phone), data: Data("14155552671".utf8)))
-            XCTAssertEqual(DocumentWire.decode(DocumentPhone.self, data: try result.get())?.formatted, "+1 415-555-2671")
-            XCTAssertEqual(running(helper).count, 1)
-        }
-    }
-
-    func testContactPhonesUseTheSameFormattingAndKeepUnparseableValues() throws {
+    func testContactPhonesAreFormattedAndUnparseableValuesAreKept() throws {
         let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL;TYPE=CELL:14155552671\r\nTEL;TYPE=WORK:+442079460018\r\nTEL;TYPE=HOME:unlisted\r\nEMAIL:alice@example.org\r\nEND:VCARD\r\n".utf8)
         for helper in [IsolatedHelper.document, .documentFast] {
             let client = client(service(helper))

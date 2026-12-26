@@ -1347,7 +1347,6 @@
 		27A01AD22B9AF40800C59661 /* menu_search.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_search.tgs; sourceTree = "<group>"; };
 		27A01AE92BA07ACF00C59661 /* fragment.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = fragment.tgs; sourceTree = "<group>"; };
 		27A08A2127E8B73D00284048 /* change_sim.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = change_sim.tgs; sourceTree = "<group>"; };
-		27A6978B273D191C00B33415 /* libphonenumber */ = {isa = PBXFileReference; lastKnownFileType = folder; name = libphonenumber; path = "submodules/telegram-ios/submodules/libphonenumber"; sourceTree = "<group>"; };
 		27A6978E273D1DDE00B33415 /* FFMpegBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FFMpegBinding; path = "submodules/telegram-ios/submodules/FFMpegBinding"; sourceTree = "<group>"; };
 		27A69791273D20E800B33415 /* OpusBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpusBinding; path = "submodules/telegram-ios/submodules/OpusBinding"; sourceTree = "<group>"; };
 		27A697A7273D36A200B33415 /* Localization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Localization; path = packages/Localization; sourceTree = "<group>"; };
@@ -2687,7 +2686,6 @@
 				27A697A7273D36A200B33415 /* Localization */,
 				27A69791273D20E800B33415 /* OpusBinding */,
 				27A6978E273D1DDE00B33415 /* FFMpegBinding */,
-				27A6978B273D191C00B33415 /* libphonenumber */,
 				279FD2AB273C1287004F08A1 /* tgcalls */,
 				279FD29E273C10AD004F08A1 /* BuildConfig */,
 				2700B21F273ADC08003E4018 /* HotKey */,

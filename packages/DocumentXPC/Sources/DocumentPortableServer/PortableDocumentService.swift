@@ -4,12 +4,9 @@ import DocumentMessages
 import DocumentTextCore
 import DocumentXPC
 import Foundation
-import PhoneNumbers
 import PlatformServices
 
 public enum PortableDocumentService {
-    private static let importer = DocumentImporter(formatPhone: formatPhone)
-
     public static func prepare() {
         PortableFormulas.prepare()
         PortableFonts.prepare()
@@ -29,8 +26,6 @@ public enum PortableDocumentService {
         case .text(.sanitizedRTFD, nil) where data.starts(with: "rtfd".utf8): return parse(.text(data, .sanitizedRTFD, nil))
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
         case .native(.contact): return parse(.contact(data))
-        case .native(.phone):
-            return DocumentPhone.answer(data, format: formatPhone).map(Result.success) ?? .failure(.malformedInput)
         #if os(Linux) || os(Windows)
         case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
         #endif
@@ -110,13 +105,8 @@ public enum PortableDocumentService {
                                    bottomLeft: code.bottomLeft, bottomRight: code.bottomRight, boundingBox: bounds)
     }
 
-    private static func formatPhone(_ source: String) -> String? {
-        guard source.utf16.prefix(4097).count <= 4096 else { return nil }
-        return PhoneNumber(source)?.international ?? source
-    }
-
     private static func parse(_ request: DocumentImportRequest) -> Result<Data, IsolatedFailureCode> {
-        let reply = importer.reply(to: request)
+        let reply = DocumentImporter.reply(to: request)
         if case .rejected = reply { return .failure(.malformedInput) }
         return .success(reply.encode())
     }
