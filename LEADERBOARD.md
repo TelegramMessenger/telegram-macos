@@ -65,7 +65,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@scarexx](https://github.com/scarexx) | 2620 | Legend | 88 | 25 | 154 |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2406 | Legend | 121 | 6 | 214 |
 | 18 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 19 | [@vezmenov](https://github.com/vezmenov) | 2308 | Legend | 63 | 11 | 154 |
+| 19 | [@vezmenov](https://github.com/vezmenov) | 2323 | Legend | 64 | 11 | 154 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2211 | Legend | 44 | 23 | 51 |
 | 21 | [@shttrkk](https://github.com/shttrkk) | 2173 | Legend | 61 | 20 | 79 |
 | 22 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
