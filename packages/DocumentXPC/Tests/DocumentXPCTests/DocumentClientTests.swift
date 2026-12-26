@@ -258,7 +258,7 @@ final class DocumentClientTests: XCTestCase {
         XCTAssertEqual(helper.calls, 2)
 
         let locked = try makeTempPoisonFile(prefix: "poison-locked")
-        _ = DocumentFailurePolicy(file: locked)
+        _ = FailureLedger(file: locked)
         try withBlockedPoisonList(locked) { release in
             let helper = FakeDocumentHelper.first(.blamedCrash), client = helper.client(poisonFile: locked)
             XCTAssertNil(richText(client, "pending"))

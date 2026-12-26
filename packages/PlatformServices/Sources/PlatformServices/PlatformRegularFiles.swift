@@ -638,14 +638,4 @@ public extension PlatformRegularFiles {
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
             .appendingPathComponent(path)
     }
-
-    func resetFailureLedger(_ file: URL, build: String) {
-        guard !build.isEmpty else { return }
-        let marker = file.appendingPathExtension("build")
-        let stored = readFile(marker, maximumBytes: 256).flatMap { String(bytes: $0.bytes, encoding: .utf8) }
-        guard stored != build else { return }
-        removeFile(file.path)
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(build.utf8).write(to: marker, options: .atomic)
-    }
 }

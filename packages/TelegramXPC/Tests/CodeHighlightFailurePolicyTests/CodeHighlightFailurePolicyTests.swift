@@ -21,6 +21,9 @@ final class CodeHighlightFailurePolicyTests: XCTestCase {
         XCTAssertFalse(cooled.contains(key: "good", language: "swift", now: 302))
         XCTAssertFalse(cooled.contains(key: "other", language: "python", now: 3))
 
+        cooled.record(key: "bad1", language: "swift", now: 302)
+        XCTAssertFalse(cooled.contains(key: "good", language: "swift", now: 302.5))
+
         var win = CodeHighlightFailurePolicy()
         win.record(key: "a", language: "swift", now: 0); win.record(key: "b", language: "swift", now: 1); win.record(key: "c", language: "swift", now: 601)
         XCTAssertFalse(win.contains(key: "good", language: "swift", now: 602))
@@ -52,32 +55,34 @@ final class CodeHighlightFailurePolicyTests: XCTestCase {
 
         try withTempPoisonFile { file in
             var pf = CodeHighlightFailurePolicy(poisonFile: file)
-            for i in 0 ..< CodeHighlightFailurePolicy.maximumFailures * 2 + 2 { pf.record(key: CodeHighlightClient.key(code: String(i), language: "swift"), language: "swift", now: Double(i) * 1000) }
+            let limit = CodeHighlightFailurePolicy.maximumFailures
+            pf.record(key: "0", language: "swift", now: 0)
+            try (Data(contentsOf: file) + Data((1 ..< limit * 32 - 31).map { UInt8(truncatingIfNeeded: $0 / 32) })).write(to: file)
+            pf.record(key: "last", language: "swift", now: 1000)
             let size = try Data(contentsOf: file).count
-            XCTAssertEqual(size, (CodeHighlightFailurePolicy.maximumFailures + 1) * 32)
+            XCTAssertEqual(size, (limit + 1) * 32)
             var restored = CodeHighlightFailurePolicy(poisonFile: file)
-            XCTAssertFalse(restored.contains(key: CodeHighlightClient.key(code: "0", language: "swift"), language: "swift", now: 10_000_000))
+            XCTAssertFalse(restored.contains(key: "0", language: "swift", now: 10_000_000))
             XCTAssertFalse(restored.contains(key: "new", language: "python", now: 10_000_000))
-            XCTAssertTrue(restored.contains(key: CodeHighlightClient.key(code: String(CodeHighlightFailurePolicy.maximumFailures * 2 + 1), language: "swift"), language: "swift", now: 10_000_000))
+            XCTAssertTrue(restored.contains(key: "last", language: "swift", now: 10_000_000))
             restored.recordTransient(key: "temporary", now: 10_000_000)
             XCTAssertEqual(try Data(contentsOf: file).count, size)
         }
         try withTempPoisonFile { file in
-            let limit = CodeHighlightFailurePolicy.maximumFailures * 64
-            let kept = String(repeating: "07", count: 32), dropped = String(repeating: "09", count: 32)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try (Data(repeating: 9, count: 32) + Data(repeating: 7, count: limit)).write(to: file)
-            let tail = CodeHighlightFailurePolicy(poisonFile: file, build: "")
-            XCTAssertTrue(tail.contains(key: kept, language: "swift", now: 0))
-            XCTAssertFalse(tail.contains(key: dropped, language: "swift", now: 0))
-            XCTAssertEqual(try Data(contentsOf: file).count, 32)
+            for size in [(CodeHighlightFailurePolicy.maximumFailures + 2) * 32, 35] {
+                try Data(repeating: 9, count: size).write(to: file)
+                let empty = CodeHighlightFailurePolicy(poisonFile: file, build: "")
+                XCTAssertFalse(empty.contains(key: "any", language: "swift", now: 0))
+                XCTAssertEqual(try Data(contentsOf: file).count, 32)
+            }
         }
         try withTempPoisonFile { file in
             let key = CodeHighlightClient.key(code: "bad", language: "swift")
             var pf = CodeHighlightFailurePolicy(poisonFile: file); pf.record(key: key, language: "swift", now: 0)
             var bytes = try Data(contentsOf: file); bytes.append(contentsOf: [1, 2, 3]); try bytes.write(to: file)
             XCTAssertTrue(CodeHighlightFailurePolicy(poisonFile: file).contains(key: key, language: "swift", now: 1000))
-            XCTAssertEqual(try Data(contentsOf: file).count, 32)
+            XCTAssertEqual(try Data(contentsOf: file).count, 2 * 32)
         }
         try withTempPoisonFile { file in
             let target = file.appendingPathExtension("target")
@@ -86,14 +91,14 @@ final class CodeHighlightFailurePolicyTests: XCTestCase {
             guard (try? FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)) != nil else { return }
             var pf = CodeHighlightFailurePolicy(poisonFile: file, build: ""); pf.record(key: CodeHighlightClient.key(code: "bad", language: "swift"), language: "swift", now: 0)
             XCTAssertEqual(try Data(contentsOf: target), Data([5]))
-            XCTAssertNoThrow(try FileManager.default.destinationOfSymbolicLink(atPath: file.path))
+            XCTAssertThrowsError(try FileManager.default.destinationOfSymbolicLink(atPath: file.path))
         }
         try withTempPoisonFile { file in
             let key = CodeHighlightClient.key(code: "bad", language: "swift")
             var pf = CodeHighlightFailurePolicy(poisonFile: file, build: "283550"); pf.record(key: key, language: "swift", now: 0)
             XCTAssertTrue(CodeHighlightFailurePolicy(poisonFile: file, build: "283550").contains(key: key, language: "swift", now: 10_000))
             XCTAssertFalse(CodeHighlightFailurePolicy(poisonFile: file, build: "283551").contains(key: key, language: "swift", now: 10_000))
-            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            XCTAssertEqual(try Data(contentsOf: file).count, 32)
             var again = CodeHighlightFailurePolicy(poisonFile: file, build: "283551"); again.record(key: key, language: "swift", now: 0)
             XCTAssertTrue(CodeHighlightFailurePolicy(poisonFile: file, build: "283551").contains(key: key, language: "swift", now: 10_000))
             XCTAssertTrue(CodeHighlightFailurePolicy(poisonFile: file, build: "").contains(key: key, language: "swift", now: 10_000))
