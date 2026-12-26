@@ -3453,7 +3453,7 @@ private final class StoryCreationSession {
     private func startRecordingClock(at startedAt: TimeInterval, elapsed: Double = 0) {
         stopRecordingClock()
         updateRecordingClock(elapsed: elapsed + ProcessInfo.processInfo.systemUptime - startedAt)
-        let timer = Foundation.Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 0.1, repeats: true) { [weak self] _ in
             self?.updateRecordingClock(elapsed: elapsed + ProcessInfo.processInfo.systemUptime - startedAt)
         }
         recordingClock = timer

@@ -54,7 +54,7 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
     func start(state: HTMLBubbleState) {
         self.state = state
         timer?.invalidate()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.maintain() }
+        let timer = PlatformTimer.runLoop(after: 1, repeats: true) { [weak self] _ in self?.maintain() }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
     }

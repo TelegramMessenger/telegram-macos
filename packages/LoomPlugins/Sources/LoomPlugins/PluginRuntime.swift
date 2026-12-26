@@ -1028,7 +1028,7 @@ public final class LoomPluginRuntime {
                 let key = item.pluginID + ":" + item.entryID + ":" + String(interval)
                 active.insert(key)
                 if timers[key] == nil {
-                    let timer = Timer(timeInterval: TimeInterval(interval), repeats: true) { [weak self] _ in
+                    let timer = PlatformTimer.runLoop(after: TimeInterval(interval), repeats: true) { [weak self] _ in
                         self?.runBackground(item, context: .timer)
                     }
                     timer.tolerance = min(5, TimeInterval(interval) / 10)
@@ -1043,7 +1043,7 @@ public final class LoomPluginRuntime {
         }
         if hasScheduled {
             if scheduledNotificationTimer == nil {
-                let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+                let timer = PlatformTimer.runLoop(after: 1.0, repeats: true) { [weak self] _ in
                     self?.checkDueScheduledNotifications()
                 }
                 timer.tolerance = 0.25

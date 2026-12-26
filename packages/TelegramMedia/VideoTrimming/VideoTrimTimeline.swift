@@ -321,7 +321,7 @@ public final class VideoTrimTimeline {
         let needsTimer = run != nil && Platform.current.accessibility.voiceOverEnabled
         if needsTimer {
             if voiceOverTimer == nil {
-                let timer = Foundation.Timer(timeInterval: 0.5, repeats: true, block: { [weak self] _ in
+                let timer = PlatformTimer.runLoop(after: 0.5, repeats: true, block: { [weak self] _ in
                     self?.publish()
                 })
                 RunLoop.main.add(timer, forMode: .common)

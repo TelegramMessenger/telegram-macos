@@ -1162,7 +1162,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
     public func tick(_ key: Int) {
         ticking.insert(key)
         guard ticker == nil else { return }
-        let ticker = Foundation.Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        let ticker = PlatformTimer.runLoop(after: 1, repeats: true) { [weak self] _ in
             self?.fireTicks()
         }
         RunLoop.main.add(ticker, forMode: .common)

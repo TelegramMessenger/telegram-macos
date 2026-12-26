@@ -129,6 +129,20 @@ let level = window.level == .standard
         found = lint.counts_of(lint.scan(self.root))
         self.assertEqual({name: counts for name, counts in found.items() if "settings" in counts}, {path: {"settings": 3}})
 
+    def test_packages_leave_the_first_call_of_a_run_loop_timer_to_platform_timer(self):
+        path = "packages/Feature/Sources/Feature/Clock.swift"
+        source = """let first = Timer(timeInterval: 1, repeats: true) { _ in }
+let second = Foundation.Timer.init(
+    timeInterval: 1, repeats: false, block: tick)
+let third = PlatformTimer.runLoop(after: 1, repeats: true) { _ in }
+let fourth = Timer(fire: Date(), interval: 1, repeats: true) { _ in }
+let fifth = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in }
+"""
+        for file in (path, "Telegram-Mac/app/Clock.swift", "packages/PlatformMac/Sources/PlatformMac/Clock.swift"):
+            self.write(file, source)
+        found = lint.counts_of(lint.scan(self.root))
+        self.assertEqual({name: counts for name, counts in found.items() if "timers" in counts}, {path: {"timers": 2}})
+
     def test_growth_fails_and_the_baseline_only_shrinks(self):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)
         self.assertEqual(self.run_lint("--ci")[0], 0)

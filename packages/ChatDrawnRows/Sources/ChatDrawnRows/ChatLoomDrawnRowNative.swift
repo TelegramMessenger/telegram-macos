@@ -1253,7 +1253,7 @@ public final class ChatLoomDrawnRowNative {
 
     private func driveSuccess() {
         guard successTimer == nil, successAnimating else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 1.0 / 60.0, repeats: true) { [weak self] _ in
             guard let self else { return }
             let running = self.successAnimating
             self.refresh(animated: false)

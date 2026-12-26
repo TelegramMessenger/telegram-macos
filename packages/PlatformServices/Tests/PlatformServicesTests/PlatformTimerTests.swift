@@ -4,6 +4,20 @@ import PlatformServices
 import XCTest
 
 final class PlatformTimerTests: XCTestCase {
+    func testARunLoopTimerWaitsForItsDelay() {
+        for repeats in [false, true] {
+            let start = Date(), first = expectation(description: "first call")
+            let timer = PlatformTimer.runLoop(after: 0.2, repeats: repeats) { timer in
+                XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.19)
+                timer.invalidate()
+                first.fulfill()
+            }
+            XCTAssertGreaterThanOrEqual(timer.fireDate, start.addingTimeInterval(0.2))
+            RunLoop.main.add(timer, forMode: .common)
+            wait(for: [first], timeout: 5)
+        }
+    }
+
     private final class Log {
         private let lock = NSLock()
         private var times: [TimeInterval] = []

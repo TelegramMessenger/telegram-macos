@@ -605,7 +605,7 @@ public final class AIFloatingAssistant {
             return
         }
         guard selectionTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.refreshSelection() }
+        let timer = PlatformTimer.runLoop(after: 0.2, repeats: true) { [weak self] _ in self?.refreshSelection() }
         RunLoop.main.add(timer, forMode: .common)
         selectionTimer = timer
         refreshSelection()
@@ -616,7 +616,7 @@ public final class AIFloatingAssistant {
             bubble.setDuckDisplayRate(Double(max(60, rate)))
         }
         guard passThroughTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updatePassThrough() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updatePassThrough() }
         RunLoop.main.add(timer, forMode: .common)
         passThroughTimer = timer
         updatePassThrough()
@@ -1008,7 +1008,7 @@ public final class AIFloatingAssistant {
     private func startTicking() {
         guard timer == nil else { return }
         lastTick = ProcessInfo.processInfo.systemUptime
-        let timer = Foundation.Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in self?.tick() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 120.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -1116,7 +1116,7 @@ public final class AIFloatingAssistant {
 
     private func startHovering() {
         guard hoverTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updateHover() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updateHover() }
         RunLoop.main.add(timer, forMode: .common)
         hoverTimer = timer
     }
