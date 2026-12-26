@@ -23,6 +23,18 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(""))
     }
 
+    func testSelectedMessagesExpandEachAlbumOnlyOnce() {
+        struct Item { let id: Int; let group: Int? }
+        let items = [Item(id: 1, group: 10), Item(id: 2, group: 10), Item(id: 3, group: 10), Item(id: 4, group: 20), Item(id: 5, group: 20), Item(id: 6, group: nil)]
+        func select(_ ids: [Int], album: Bool = true) -> [Int] {
+            customChatMessages(items, ids: ids, album: album, id: \.id, grouping: \.group).map(\.id)
+        }
+        XCTAssertEqual(select([2, 1, 4]), [1, 2, 4, 3, 5])
+        XCTAssertEqual(select([2, 1, 4], album: false), [1, 2, 4])
+        XCTAssertEqual(select([6, 99]), [6])
+        XCTAssertEqual(select([]), [])
+    }
+
     func testSendIntoAnExistingShortcutCompletes() {
         var results: [[EngineMessage.Id?]] = []
         var completed = false
