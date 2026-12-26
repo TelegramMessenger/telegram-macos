@@ -1,40 +1,51 @@
 #include "CallsRemoteVideo.hpp"
-#include "CallsFaultMarker.hpp"
 #include "modules/video_coding/include/video_error_codes.h"
+#include "absl/strings/match.h"
 #include "api/environment/environment.h"
 #include <chrono>
-#include <CommonCrypto/CommonDigest.h>
-#include <array>
 #include <set>
 #include <map>
 #include <mutex>
-#import <Foundation/Foundation.h>
 
 namespace calls::video {
-
-bool enabled() {
-    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"CallsRemoteSoftwareVideo"];
-    if ([value isKindOfClass:[NSNumber class]] || [value isKindOfClass:[NSString class]]) return [value boolValue];
-    return true;
-}
 
 bool validImage(const webrtc::EncodedImage &image) {
     auto data = image.GetEncodedData();
     return data && image.data() && image.size() > 0 && image.size() <= maximumEncodedBytes && image.size() <= data->size() && image._encodedWidth <= maximumDimension && image._encodedHeight <= maximumDimension && uint64_t(image._encodedWidth) * image._encodedHeight <= maximumPixels;
 }
 
-using PayloadKey = std::pair<webrtc::VideoCodecType, std::array<unsigned char, CC_SHA256_DIGEST_LENGTH>>;
-static std::mutex failedMutex;
-static std::set<PayloadKey> failedPayloads;
-static std::map<PayloadKey, std::weak_ptr<calls::FaultMarker>> pendingPayloads;
+bool validStatus(int64_t status, bool hasFrame) {
+    switch (status) {
+        case WEBRTC_VIDEO_CODEC_OK:
+        case WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME: return hasFrame;
+        case WEBRTC_VIDEO_CODEC_NO_OUTPUT:
+        case WEBRTC_VIDEO_CODEC_ERROR:
+        case WEBRTC_VIDEO_CODEC_MEMORY:
+        case WEBRTC_VIDEO_CODEC_ERR_PARAMETER:
+        case WEBRTC_VIDEO_CODEC_TIMEOUT:
+        case WEBRTC_VIDEO_CODEC_UNINITIALIZED: return !hasFrame;
+        default: return false;
+    }
+}
 
-void quarantine(webrtc::VideoCodecType codec, const std::array<unsigned char, 32> &digest) {
+bool validPicture(uint64_t width, uint64_t height, uint64_t timestamp, const webrtc::EncodedImage &image) {
+    return width && height && width <= uint64_t(maximumDimension) && height <= uint64_t(maximumDimension) && width * height <= uint64_t(maximumPixels) && timestamp == image.RtpTimestamp();
+}
+
+std::optional<uint8_t> validQp(int64_t qp) { return qp >= 0 && qp <= 255 ? std::optional<uint8_t>(uint8_t(qp)) : std::nullopt; }
+
+using PayloadKey = std::pair<webrtc::VideoCodecType, Digest>;
+static std::mutex failedMutex;
+static auto &failedPayloads = *new std::set<PayloadKey>();
+static auto &pendingPayloads = *new std::map<PayloadKey, std::weak_ptr<FaultState>>();
+
+void quarantine(webrtc::VideoCodecType codec, const Digest &digest) {
     std::lock_guard<std::mutex> lock(failedMutex);
     failedPayloads.emplace(codec, digest);
     pendingPayloads.erase({codec, digest});
 }
 
-void holdForAttribution(webrtc::VideoCodecType codec, const std::array<unsigned char, 32> &digest, const std::shared_ptr<calls::FaultMarker> &marker) {
+void holdForAttribution(webrtc::VideoCodecType codec, const Digest &digest, const std::shared_ptr<FaultState> &marker) {
     std::lock_guard<std::mutex> lock(failedMutex);
     for (auto it = pendingPayloads.begin(); it != pendingPayloads.end();) {
         auto pending = it->second.lock();
@@ -60,8 +71,7 @@ public:
     }
     int32_t Decode(const webrtc::EncodedImage &image, bool missingFrames, int64_t renderTimeMs) override {
         if (!configured_ || !callback_ || !validImage(image)) return WEBRTC_VIDEO_CODEC_ERROR;
-        PayloadKey key{codec_, {}};
-        CC_SHA256(image.data(), CC_LONG(image.size()), key.second.data());
+        PayloadKey key{codec_, digest(image.data(), image.size())};
         {
             std::lock_guard<std::mutex> lock(failedMutex);
             if (failedPayloads.count(key)) return WEBRTC_VIDEO_CODEC_ERROR;
@@ -71,6 +81,10 @@ public:
                 if (marker && (marker->active() || marker->cancel())) return WEBRTC_VIDEO_CODEC_ERROR;
                 pendingPayloads.erase(it);
             }
+        }
+        if (transport_ && transport_->hasEnded()) {
+            transport_.reset();
+            needsKeyframe_ = true;
         }
         if (needsKeyframe_ && image.FrameType() != webrtc::VideoFrameType::kVideoFrameKey) return WEBRTC_VIDEO_CODEC_ERROR;
         if (clock_() < retryAt_) return WEBRTC_VIDEO_CODEC_ERROR;
@@ -138,9 +152,9 @@ public:
     CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat &format, bool scaling) const override { return factory_->QueryCodecSupport(format, scaling); }
     bool ShouldParseReceiveQp() const override { return false; }
     std::unique_ptr<webrtc::VideoDecoder> Create(const webrtc::Environment &env, const webrtc::SdpVideoFormat &format) override {
-        if (strcasecmp(format.name.c_str(), "VP8") == 0) return makeProxy(webrtc::kVideoCodecVP8);
-        if (strcasecmp(format.name.c_str(), "VP9") == 0) return makeProxy(webrtc::kVideoCodecVP9);
-        if (strcasecmp(format.name.c_str(), "AV1") == 0) return makeProxy(webrtc::kVideoCodecAV1);
+        if (absl::EqualsIgnoreCase(format.name, "VP8")) return makeProxy(webrtc::kVideoCodecVP8);
+        if (absl::EqualsIgnoreCase(format.name, "VP9")) return makeProxy(webrtc::kVideoCodecVP9);
+        if (absl::EqualsIgnoreCase(format.name, "AV1")) return makeProxy(webrtc::kVideoCodecAV1);
         return factory_->Create(env, format);
     }
 private:

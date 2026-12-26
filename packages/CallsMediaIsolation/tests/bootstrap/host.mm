@@ -160,7 +160,7 @@ static std::vector<std::pair<std::vector<uint8_t>, bool>> encodeVp8(int width, i
 
 static void decodeVideo(const std::string &label) {
     auto frames = encodeVp8(320, 240, 12);
-    auto transport = calls::video::makeXpcTransport();
+    auto transport = calls::video::makeTransport();
     webrtc::VideoDecoder::Settings settings;
     settings.set_codec_type(webrtc::kVideoCodecVP8);
     settings.set_number_of_cores(1);

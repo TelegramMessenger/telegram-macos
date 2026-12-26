@@ -65,7 +65,7 @@ let package = Package(
     targets: [
         .target(name: "CallParts", dependencies: [services]),
     ] + (isMac ? [
-        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/MailboxTransport.cpp", "audio/Mixer.cpp", "audio/Playout.cpp", "audio/Proxy.cpp", "audio/XpcTransport.mm", "remote/Proxy.mm", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
+        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/MailboxTransport.cpp", "audio/Mixer.cpp", "audio/Playout.cpp", "audio/Proxy.cpp", "audio/XpcTransport.mm", "remote/Proxy.cpp", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
     ] : noTargets) + (isPortable ? noTargets : [
         .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I", projects + "ffmpeg/build/ffmpeg/include"])], linkerSettings: [
             .unsafeFlags(libraries), .linkedLibrary("avformat"), .linkedLibrary("avcodec"), .linkedLibrary("swresample"), .linkedLibrary("avutil"), .linkedLibrary("opus"), .linkedLibrary("dav1d"), .linkedLibrary("vpx"),
