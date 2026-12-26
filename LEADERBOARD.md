@@ -138,9 +138,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 89 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 90 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 91 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
-| 92 | [@toolittlecakes](https://github.com/toolittlecakes) | 322 | Core | 12 | 1 | – |
-| 93 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
-| 94 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 316 | Core | 15 | 1 | – |
+| 92 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 326 | Core | 16 | 1 | – |
+| 93 | [@toolittlecakes](https://github.com/toolittlecakes) | 322 | Core | 12 | 1 | – |
+| 94 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
 | 95 | [@ivan-magda](https://github.com/ivan-magda) | 310 | Core | 9 | 1 | – |
 | 96 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 97 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
