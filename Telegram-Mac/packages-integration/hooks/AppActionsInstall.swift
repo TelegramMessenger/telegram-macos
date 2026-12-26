@@ -24,10 +24,8 @@ import FeatureNavigation
 import InputDataUI; import LoomPlugins
 import LoomUI
 import InstantPageRendering
-import InstantPageUI
 import StoriesUI
 import EntertainmentUI
-import WebAppUI
 import LockdownDialogs
 import AvatarEditorUI
 import WalletUI
@@ -74,8 +72,7 @@ func refreshedWalletBalance(_ wallet: WalletContext) -> Signal<Int64?, NoError> 
 
 func installLoomScreens() {
     let screens: [() -> Void] = [
-        ChatLoomScreens.register,
-        InstantPageInlineViews.install, WebAppLoomScreens.register, WalletLoomScreens.register,
+        ChatLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }
