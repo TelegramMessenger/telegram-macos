@@ -73,7 +73,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1904 | Legend | 75 | 11 | 329 |
 | 26 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 27 | [@vezmenov](https://github.com/vezmenov) | 1829 | Legend | 51 | 9 | 154 |
+| 27 | [@vezmenov](https://github.com/vezmenov) | 1844 | Legend | 52 | 9 | 154 |
 | 28 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
@@ -92,9 +92,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 993 | Legend | 23 | 11 | 9 |
 | 45 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 46 | [@ludislav](https://github.com/ludislav) | 877 | Legend | 27 | 6 | 30 |
-| 47 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 855 | Legend | 23 | 3 | 185 |
+| 46 | [@waitmyhomie](https://github.com/waitmyhomie) | 893 | Legend | 24 | 3 | 185 |
+| 47 | [@ludislav](https://github.com/ludislav) | 877 | Legend | 27 | 6 | 30 |
+| 48 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 49 | [@TheStalin1](https://github.com/TheStalin1) | 853 | Legend | 75 | 3 | 58 |
 | 50 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
 | 51 | [@Zebatuq](https://github.com/Zebatuq) | 838 | Legend | 28 | 1 | 30 |
@@ -180,9 +180,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 131 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
 | 132 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 133 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 134 | [@goufon](https://github.com/goufon) | 94 | Contributor | 4 | 1 | 3 |
-| 135 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 94 | Contributor | 14 | 0 | 6 |
-| 136 | [@quatr3ll](https://github.com/quatr3ll) | 89 | Contributor | 10 | 0 | – |
+| 134 | [@quatr3ll](https://github.com/quatr3ll) | 99 | Contributor | 11 | 0 | – |
+| 135 | [@goufon](https://github.com/goufon) | 94 | Contributor | 4 | 1 | 3 |
+| 136 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 94 | Contributor | 14 | 0 | 6 |
 | 137 | [@brzvsk](https://github.com/brzvsk) | 88 | Contributor | 3 | 0 | – |
 | 138 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 139 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 85 | Contributor | 9 | 0 | – |
