@@ -96,7 +96,7 @@ component ProgramRow(program, connected, border) {
 Screen {
     VStack(spacing: 0, alignment: .leading) {
         if !onlyDemo {
-            SectionGap()
+            Spacer().frame(height: sectionGap)
             AffiliateCoinHero(title: l10n("AffiliateSetup.TitleJoin"), subtitle: l10n("AffiliateSetup.TextJoin"), markdownSubtitle: true)
             AffiliateIntroCard(options: [
                 ["image": "theme:Icon_BotAffiliate_Shield:accent", "title": l10n("AffiliateSetup.IntroJoin.Title1"), "text": l10n("AffiliateSetup.IntroJoin.Text1")],

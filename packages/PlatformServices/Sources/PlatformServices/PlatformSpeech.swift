@@ -23,6 +23,7 @@ public protocol PlatformSpeechRecognizer: AnyObject {
 
 public protocol PlatformSpeech: AnyObject {
     var isSupported: Bool { get }
+    var punctuates: Bool { get }
     var supportedLocales: [String] { get }
     func requestAuthorization(_ completion: @escaping (Bool) -> Void)
     func isAvailable(locale: String, requiresOnDevice: Bool) -> Bool
@@ -31,6 +32,7 @@ public protocol PlatformSpeech: AnyObject {
 }
 
 public extension PlatformSpeech {
+    var punctuates: Bool { false }
     func transcribe(url: URL, language: String, timeout: TimeInterval) -> String? { nil }
 }
 

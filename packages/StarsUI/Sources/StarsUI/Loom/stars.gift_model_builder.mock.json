@@ -2,6 +2,17 @@
   "width": 380,
   "height": 654,
   "scenarios": {
+    "translated": {
+      "strings": {
+        "StarGift.ModelBuilder.CollectionFeatures_one": "В этой коллекции %d уникальная модель.",
+        "StarGift.ModelBuilder.CollectionFeatures_other": "В этой коллекции %d уникальных моделей.",
+        "StarGift.ModelBuilder.CollectionFilteredModels_one": "В этой коллекции %1$d модель (%2$@).",
+        "StarGift.ModelBuilder.CollectionFilteredModels_other": "В этой коллекции %1$d моделей (%2$@).",
+        "StarGift.ModelBuilder.ViewOtherModels": "Другие модели (%1$@) ›",
+        "StarGift.ModelBuilder.Craftable": "можно изготовить",
+        "StarGift.ModelBuilder.Primary": "базовые"
+      }
+    },
     "empty": {
       "libraries": {
         "gifts.variants": {

@@ -41,7 +41,7 @@ InfoSheet(card: true, bottom: 30, blocks: [
                 PromoOption(id: "miniApps", icon: "theme:Icon_StarInfo_Bot:text", title: l10n("Stars.Promo.Option2.Title"), info: l10n("Stars.Promo.Option2.Info"), hasLink: true)
                 PromoOption(id: "paidContent", icon: "theme:Icon_StarInfo_Lock:text", title: l10n("Stars.Promo.Option3.Title"), info: l10n("Stars.Promo.Option3.Info"))
                 PromoOption(id: "reactions", icon: "theme:Icon_StarInfo_Cash:text", title: l10n("Stars.Promo.Option4.Title"), info: l10n("Stars.Promo.Option4.Info"))
-            }.padding(h: pageInset).fillWidth()
+            }.padding(h: infoInset).fillWidth()
         }
     }
 }

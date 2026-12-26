@@ -1,0 +1,282 @@
+x{}^2
+x{y}^2
+x{}_1^2
+{}^2
+x^2^3
+x_1_2^3^4
+x\,^2
+x\ ^2
+x\displaystyle^2
+\mathbf{}^2
+x\mathbf{}^2
+x\mathbf{y}^2
+x\color{red}{}^2
+\sum{}\limits_1
+\sum\mathbf{}\limits_1
+{\sum}\limits_1
+{\sum}\nolimits_1
+x\limits
+\limits
+\nolimits
+\frac12\limits
+\bmod\nolimits
+\overset12\nolimits_3
+\sum^1\nolimits_2
+\hat\sum\limits
+\left(\right
+\left(\right)
+\left
+\right)
+\left(x
+{x\right)
+\left({x\right)}
+\left(x^\right)
+\left(\left(x\right)
+\left(\left(x\right)\right)
+\left(x\right)\right)
+\left.x\right.
+\left\{x\right\}
+\left\|x\right\|
+\left|x\right|
+\left x\right)
+\left\x\right)
+\left(1\over2\right)
+\over
+1\over2\over3
+{1\over2\over3}
+x^1\over2
+x^\over2
+x^{1\over2}3
+\sqrt1\over2
+\sqrt\over2
+\sqrt[1\over2]3
+\sqrt[1]]
+\sqrt[
+\sqrt[1
+\sqrt[[1]2]3
+\sqrt  [3]2
+\hat\over2
+\frac1\over2
+]
+[1]
+{[1]}
+\end
+\end{matrix}
+\end{
+\begin
+\begin{}
+\begin{}\end{}
+\begin{matrix
+\begin{matrix}\end
+\begin{matrix}\end{
+\begin{matrix}\begin{matrix}\end{matrix}
+\begin{matrix}{1\end{matrix}}
+\begin{matrix}1^\end{matrix}
+\begin{matrix}1^&2\end{matrix}
+\begin{matrix}\sqrt[1&2]3\end{matrix}
+\begin{matrix}1\\\end{matrix}
+\begin{matrix}1\\\\2\end{matrix}
+\begin{matrix}1&\\&2\end{matrix}
+\begin{matrix}\left(1&2\right)\end{matrix}
+\begin{matrix}{1\\2}\end{matrix}
+\begin{matrix}\frac1\\2\end{matrix}
+\begin{matrix}\mathbf\\2\end{matrix}
+\begin{matrix}1}\end{matrix}
+\begin{matrix}\substack{1\\2}&3\\4\end{matrix}
+\begin{matrix}1\end{matrix}^2_3
+\begin{pmatrix}1\end{pmatrix}^2_3
+\begin{array}{l|r}1&2\end{array}
+\begin{array}{lcr}1&2\end{array}
+\begin{array}{l}1&2&3\end{array}
+\begin{array}{l
+\begin{array}{lxr}1\end{array}
+\begin{matrix*}[ l ]1\end{matrix*}
+\begin{matrix*}[l1\end{matrix*}
+\begin{matrix*} [l]1\end{matrix*}
+\begin{matrix}[l]1\end{matrix}
+\begin{split}1&2&3\end{split}
+\begin{eqnarray}1&2\end{eqnarray}
+\begin{cases}1&2&3\end{cases}
+\begin{cases}\end{cases}
+\begin{gather}1&2\end{gather}
+\begin{unknown}1\end{unknown}
+\begin{align}1&2&3&4\\5\end{align}
+&&
+1&2\\3
+1\\2&3
+1\\2
+\cr1
+1\cr2
+1\cr2&3\\4
+{1&2}
+{1\cr2}
+{1\cr2}3
+x^{1&2}
+\left(1&2\right)
+\substack1
+\substack{1&2}
+\substack{1\\2
+\substack{}
+\substack{1\\2}^3
+\operatorname
+\operatorname{}
+\operatorname*
+\operatorname a
+\operatorname{a b}
+\operatorname{a\,b\!c}
+\operatorname{\operatorname{a}\,b}c
+\operatorname{\hat a\frac12b}c
+\operatorname{\begin{matrix}1&2\end{matrix}a}\begin{matrix}3\end{matrix}
+\operatorname{\sin x}
+\operatorname{\frac12}
+\text{a  b}
+\text{\text{a b} c d}
+\text{\mathbf{a b} c d}
+\mathbf{a\text{b c}d e}
+\text{$%#}
+$%#
+\text{~\alpha:-}
+~:-'"@`
+\hat
+\hat{\mathrm a b}
+\mathrm{\hat{a\mathbf bc}}
+\mathrm{\hat{\hat a}}
+\mathbf{\frac a\hat b}
+\mathrm\hat\mathbf a
+\overset{1}{}
+\overset1=
+\overset1{=x}
+\overset1+
+\overset1x
+\overset1{\sum}
+\overset1\sum
+\overset1\mathbf=
+\underset1=^2_3
+\overset1=^2_3
+\overset
+\stackrel1{\quad}
+\xrightarrow[1]2
+\xrightarrow [1]2
+\xleftarrow
+\xleftarrow[1
+\cfrac12
+\cfrac[l]12
+\cfrac[r]12
+\cfrac[c]12
+\cfrac[x]12
+\cfrac[l12
+\cfrac [l] 1 2
+\cfrac[
+\dfrac1
+\tfrac{}{}
+\not
+\not{=}
+\not\not=
+\not\,
+\not\sum
+\not\hat
+\not\displaystyle
+\not\frac
+\not =
+\not \  =
+\not\ne
+\not\lnot
+\not\u
+\pmod
+\pmod n
+\pmod{n m}
+\bmod_1
+\braket{a}{b}
+\braket ab
+\bra a\ket b
+\color
+\color{
+\color{red
+\color{a-b}1
+\color{ red }1
+\color {red}1
+\color{red}
+\textcolor{#12aB}x^2
+\big
+\big.
+\big x
+\big\x
+\big(x\bigr)^2
+\Bigg\|
+$x$
+$$x$$
+$
+$$
+$$$
+$$$$
+$$$$$
+$x$$
+$$x$
+\(\)
+\(x$
+\(x\)
+\[x\]
+\[\]
+\[
+$x
+ $ $ 
+ $x$ y
+\[x\]y
+\\(x)
+\\[x]
+\
+\\
+\\[
+\\[1pt
+\\[1pt]x
+\\[ + 1.5 em ]x
+\\[--1pt]x
+\\[1p]x
+\\[1ptx]x
+\\[1]x
+\\[.]x
+\\[.pt]x
+\\ [1pt]x
+\cr[1pt]x
+x^{}
+x^
+^
+^^
+_^
+x^{1
+x}
+{
+}
+{}
+{{}}
+{x{y}z}^2
+x'^2
+x''
+\alpha2
+\alpha 2
+\alpha\beta
+\alphabeta
+\operatornamea
+\*
+\1
+\{\}
+\|
+\_\&\#\%\$
+\underline{x}\overline{y}\boxed{z}^2
+\underline x y
+\sqrt2^3
+\prod_i^n
+\int\limits_0^1
+\mathbb R\subset\mathbb C
+\text
+\mathbf
+\text x y
+\text\alpha b
+\scriptstyle x
+a\quad b\!c
+12.5,3
+(1)[2]!?
+a:b
+\\[pt]x
+\\[-pt]x
+\\[ em]x

@@ -92,12 +92,12 @@ component GroupActions() {
 
 component BoostLevel(status, group) {
     let width = max(0, min(640, screenWidth) - 40)
-    BoostLevelMeter(status: measuredStatus(status), width: width, fraction: progress(status), colors: premiumGradient, group: group).padding(h: pageInset).fillWidth().id("level")
+    BoostLevelMeter(status: measuredStatus(status), width: width, fraction: progress(status), colors: premiumGradient, group: group).padding(h: infoInset).fillWidth().id("level")
     if group {
         VStack(spacing: 0) {
             Label(text: l10n("Stats.Boosts.GroupInfo")).textAlign(.center).markdown("medium").padding(v: 10).fillWidth()
             Spacer().frame(height: 10)
-        }.padding(h: pageInset).fillWidth()
+        }.padding(h: infoInset).fillWidth()
         GroupActions().alignSelf(.center)
     }
 }
@@ -181,7 +181,7 @@ FillScreen(bottom: 0) {
     VStack(spacing: 0) {
         if data.status != nil {
             VStack(spacing: 0, alignment: .leading) {
-                SectionGap()
+                Spacer().frame(height: sectionGap)
                 BoostLevel(status: data.status, group: isGroup)
                 SectionGap()
                 Header(text: l10n("ChannelStats.Overview"))
@@ -250,7 +250,7 @@ FillScreen(bottom: 0) {
                     }
                     Footer(text: isGroup ? l10n("Channel.BoostsStats.GetBoostsViaGifts.Info.Group") : l10n("Channel.BoostsStats.GetBoostsViaGifts.Info"))
                 }
-                SectionGap()
+                Spacer().frame(height: sectionGap)
             }.frame(width: "infinity", maxWidth: 640)
         } else {
             VStack(spacing: 0, alignment: .leading) {

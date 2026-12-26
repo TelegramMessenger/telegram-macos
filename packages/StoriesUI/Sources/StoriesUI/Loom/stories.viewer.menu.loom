@@ -6,7 +6,7 @@ on attach(data) {
     items = [
         storyMenuEntry(l10n("Story.Input.Attach"), "attachMedia", "menu_shared_media"),
         storyMenuEntry(l10n("Story.Input.File"), "attachFile", "menu_file")
-    ]
+    ] + (data.folders ? [storyMenuEntry(l10n("ChatExport.Folder"), "attachFolder", "menu_folder")] : [])
 }
 
 on copyLinkMenu(data) {

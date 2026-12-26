@@ -1,6 +1,10 @@
 test "rows write the general settings" {
     tap("spellWhileTyping")
     expectCall("settings.set", args: ["input.spell_check", false], count: 1)
+    tap("spellGrammar")
+    expectCall("settings.set", args: ["input.grammar_check", true], count: 1)
+    tap("smartQuotes")
+    expectCall("settings.set", args: ["input.smart_quotes", true], count: 1)
     tap("bigEmoji")
     expectCall("settings.set", args: ["emoji.large", false], count: 1)
     tap("forceTouchReact")
@@ -29,10 +33,17 @@ test "the page shows once every setting has arrived" {
     handle("change", args: ["liteMode"])
     expect(element("liteMode").exists)
 }
-test "without Force Touch its choices are not shown" {
+test "without Force Touch and a grammar check their choices are not shown" {
     scenario("computer")
+    expect(!element("spellGrammar").exists)
     expect(!element("forceTouchReply").exists)
     expect(!element("forceTouchReact").exists)
     tap("sendCmdEnter")
     expectCall("settings.set", args: ["input.send_with", "cmd_enter"], count: 1)
+}
+test "a skin whose settings list has no row for data and storage finds it here" {
+    expect(!element("data").exists)
+    set(groupedData: true)
+    tap("data")
+    expectCall("ui.open", args: ["settings.data_storage"], count: 1)
 }

@@ -7,6 +7,7 @@ import InputTextView
 import LoomCore
 import LoomSignalBridge
 import LoomUI
+import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -17,12 +18,12 @@ import XCTest
 @testable import MediaRecorder
 
 final class ScriptedRecorder: ChatRecordingState {
-    let levels = ValuePipe<Float>(), statuses = ValuePromise<ChatRecordingStatus>(.recording(duration: 1)), trims = ValuePipe<Bool>()
+    let levels = ValuePipe<Float>(), statuses = ValuePromise<ChatRecordingStatus>(.recording(duration: 1)), trims = ValuePipe<Bool>(), files = Queue()
     var stops = 0
     override var micLevel: Signal<Float, NoError> { levels.signal() }
     override var status: Signal<ChatRecordingStatus, NoError> { statuses.get() }
     override var canPause: Bool { true }
-    override var previewData: Signal<ChatRecordingPreviewData?, NoError> { .single(.init(path: "/tmp/no-recording.ogg", duration: 10, waveform: nil, thumb: nil)) }
+    override var previewData: Signal<ChatRecordingPreviewData?, NoError> { .single(.init(path: "/tmp/no-recording.ogg", duration: 10, waveform: AudioWaveform(samples: Data([8, 0, 4, 0]), peak: 8), thumb: nil)) |> deliverOn(files) }
     override func pause() { statuses.set(.paused(duration: 10)) }
     override func resume() { statuses.set(.recording(duration: 10)) }
     override func stop() { stops += 1 }
@@ -57,7 +58,7 @@ extension ChatHistoryMediaModeTests {
             host.place(motion: .null)
             panel.place(bar, motion: .null)
         }
-        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        func settle() { recorder.files.sync {}; RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 
         func point(at offset: CGFloat) throws {
             try compose(width: 480)
@@ -192,9 +193,11 @@ extension ChatHistoryMediaModeTests {
 
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {
         try recording { stage, _ in
+            func drawn(_ key: String) -> Value? {
+                if case let .record(recorder)? = stage.host.view.runtime.value(of: "recorder") { recorder[key] } else { nil }
+            }
             func clock(_ key: String) -> Double? {
-                guard case let .record(recorder)? = stage.host.view.runtime.value(of: "recorder"), case let .record(clock)? = recorder["clock"] else { return nil }
-                return clock[key]?.asDouble
+                if case let .record(clock)? = drawn("clock") { clock[key]?.asDouble } else { nil }
             }
             let started = try XCTUnwrap(clock("at"))
             XCTAssertEqual(clock("duration"), 1)
@@ -207,6 +210,7 @@ extension ChatHistoryMediaModeTests {
             stage.recorder.pause()
             stage.settle()
             XCTAssertEqual(clock("duration"), 10)
+            XCTAssertEqual(drawn("wave"), [1.0, 0.5], "the paused bar shows what was said")
         }
     }
 

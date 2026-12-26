@@ -49,6 +49,7 @@ package = Package(
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: dataUsageRules + [
         .target(
@@ -56,7 +57,7 @@ package = Package(
             dependencies: [
                 "DataUsageRules",
                 .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/DataUsageUI",

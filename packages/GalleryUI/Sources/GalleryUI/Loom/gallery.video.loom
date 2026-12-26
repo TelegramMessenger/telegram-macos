@@ -140,15 +140,6 @@ on playerSample(sample, options) {
     if seekTarget == nil || answersSeek() { settleSeek() }
 }
 
-on reportOption(request, message, option) {
-    try {
-        let page = await messages.reportSponsored(message, option)
-        ui.publish(["reportOption", request, page])
-    } catch err {
-        ui.publish(["reportOption", request, "reported"])
-    }
-}
-
 state reduceMotion = false from motion.reduced()
 state reportingAd = false
 state scrubbing = false
@@ -243,19 +234,7 @@ on adMenuPick(id) {
         } else if id == "about" {
             ui.publish(["showAdAbout"])
         } else if id == "report" {
-            if !reportingAd {
-                reportingAd = true
-                try {
-                    let ad = data.ad
-                    let result = await messages.reportSponsored(ad.id, nil)
-                    if result.options != nil { ui.publish(["reportPage", ad.generation, result]) }
-                    reportingAd = false
-                    if result == "reported" { ui.toast(l10n("ChatMessage.Sponsored.Report.Aready")) }
-                } catch err {
-                    reportingAd = false
-                    if err == "premium" { ui.publish(["showPremiumNoAds"]) }
-                }
-            }
+            if !reportingAd { ui.publish(["reportAd"]) }
         } else if id == "remove" {
             ui.publish(["nextAd"])
         }

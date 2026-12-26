@@ -40,7 +40,7 @@ on open(id) {
 on primary() { ui.done(selected) }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     if count(countries) > 0 {
         LazySection(items: countries, height: listRowHeight + 1, inset: 38) {
             slot row(country, index) {

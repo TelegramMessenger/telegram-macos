@@ -333,9 +333,11 @@ FormPage(ready: call.ready, sections: [
             if call.peers != nil {
                 Card {
                     PeerRow(id: "self", avatar: call.account.avatar, title: call.account.title, status: l10n("VoiceChat.Settings.DisplayAs.PersonalAccount"), selectable: true, checked: call.account.id == call.joinAs, height: 50, photo: 36).onTap { emit("joinAs", call.account.id) }
-                    for p in call.peers key p.id {
-                        RowSeparator(inset: 46)
-                        PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: peerStatus(p), selectable: true, checked: p.id == call.joinAs, height: 50, photo: 36).onTap { emit("joinAs", p.id) }
+                    List(spacing: 0) {
+                        for p in call.peers key p.id {
+                            RowSeparator(inset: 46)
+                            PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: peerStatus(p), selectable: true, checked: p.id == call.joinAs, height: 50, photo: 36).onTap { emit("joinAs", p.id) }
+                        }
                     }
                 }
             } else {

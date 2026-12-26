@@ -36,7 +36,8 @@ outside PlatformMac (tools/lint-platform), no new whole file or class behind a p
 *LoomLibrary*.swift changes), skin branches
 (tools/lint-skin-branches), raw visual markup in done waves and contracts redefined in core screens (tools/lint-skin-coverage,
 for .loom changes; other growth only warns), skin gates (tools/skins/verify: every screen for skin, contract or
-engine changes, --changed with the screens a Loom document or mock change reaches), the prelude family split (tools/loom/split-prelude.py --check), Loom host logic (lint-hosts.py), package
+engine changes, --changed with the screens a Loom document or mock change reaches), no error and no new finding of
+loom check in any document (tools/lint-loom-check), the prelude family split (tools/loom/split-prelude.py --check), Loom host logic (lint-hosts.py), package
 manifests (lint-packages.py), markdown links and doc paths. It prints the tests that cover the change. Exit 1 when a
 check fails."""
 
@@ -428,6 +429,15 @@ def check_skin_coverage(change, report):
     run_tool("skin coverage (tools/lint-skin-coverage --ci)", [sys.executable, "-B", tool, "--ci"], report)
 
 
+def check_loom(change, report):
+    paths = change.paths(include_deleted=True)
+    documents = [p for p in paths if p.startswith("packages/") and p.endswith(SCREEN_FILES)]
+    if not documents and "packages/Loom" not in paths and not [p for p in paths if p.startswith("tools/lint-loom-check")]:
+        report.add("loom check", "skip", ["no Loom document changes"])
+        return
+    run_tool("loom check (tools/lint-loom-check --ci)", [sys.executable, "-B", os.path.join(ROOT, "tools", "lint-loom-check"), "--ci"], report, timeout=1800)
+
+
 def check_prelude_split(change, report):
     resources = "packages/LoomTelegram/Sources/LoomTelegram/Resources/"
     owned = (resources + "prelude.loom", resources + "families/", resources + "contracts.json", "tools/loom/split-prelude.py")
@@ -707,6 +717,7 @@ def main(argv):
     check_share_assets(change, report)
     check_skins(change, report)
     check_skin_coverage(change, report)
+    check_loom(change, report)
     check_prelude_split(change, report)
     check_hosts_and_manifests(change, report)
     check_docs(change, report)

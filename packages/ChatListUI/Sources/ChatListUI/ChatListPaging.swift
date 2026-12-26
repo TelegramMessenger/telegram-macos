@@ -160,11 +160,7 @@ func filterAIChatsForWindow(_ aiChats: [ChatListAIChatItem], list: EngineChatLis
 func resolveChatListScrollTransition(ignoreFlags: Bool, layoutUpdated: Bool, requestTimestamp: TimeInterval, now: TimeInterval, initialAnimated: Bool, updateScroll: TableScrollState?, hasLater: Bool, isLoading: Bool, filterRequest: ChatListIndexRequest, currentScroll: inout TableScrollState?, appliedTopRequest: inout ChatListIndexRequest?) -> (animated: Bool, scrollToTop: Bool?) {
     if !ignoreFlags { currentScroll = nil }
     var animated = initialAnimated
-    if requestTimestamp + 2 > now { animated = false }
-    if layoutUpdated {
-        currentScroll = .up(false)
-        animated = false
-    }
+    if layoutUpdated || requestTimestamp + 2 > now { animated = false }
     let scrollToTop: Bool?
     if case let .up(animate)? = currentScroll {
         scrollToTop = animate

@@ -164,6 +164,13 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         }
     }
 
+    public func inputViewProcessFormat(_ event: PlatformInputEvent) -> Bool {
+        let commands = KeyboardShortcut(event: event).map(Shortcuts.shared.commands)?.filter { $0.hasPrefix("markdown_") } ?? []
+        guard let command = commands.first else { return false }
+        if let action = view.editorMenu([])?.formats?.children.first(where: { $0.command == command })?.action { view.performEditorAction(action) }
+        return true
+    }
+
     func allowsInput(_ characters: String?) -> Bool {
         interactions.canMutateContent && interactions.inputIsEnabled && interactions.filterCharacters(characters)
     }

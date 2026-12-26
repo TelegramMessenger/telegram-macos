@@ -49,7 +49,7 @@ InfoSheet(card: true, bottom: 10, blocks: [
                 TintedLabel(text: l10n("Fragment.AdsInfo.Block.Title"), font: "title2", weight: "medium").textAlign(.center).padding(bottom: 1)
                 TintedRichLabel(spans: adInfoSpans(), font: "body").textAlign(.center).padding(bottom: 1).id("learn-more")
                     .onLink { navigate.link(url) }
-            }.padding(h: pageInset, v: 10).fillWidth() }.fillWidth().margin(h: pageInset).pixelCenter("round").id("info-block")
+            }.padding(h: infoInset, v: 10).fillWidth() }.fillWidth().margin(h: infoInset).pixelCenter("round").id("info-block")
         }
     }
 }

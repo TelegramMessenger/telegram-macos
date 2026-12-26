@@ -45,7 +45,7 @@ component TimezoneRow(zone, checked) {
             }
             Spacer()
             if checked { Icon(name: "icon.pollSelected") }
-        }.padding(h: pageInset).margin(h: pageInset).pixelCenter("round")
+        }.padding(h: infoInset).margin(h: pageInset).pixelCenter("round")
             .accessibility(zone.title, role: "radioButton", value: checked, help: offset)
             .onTap { ui.done(result(zone)) }
     }

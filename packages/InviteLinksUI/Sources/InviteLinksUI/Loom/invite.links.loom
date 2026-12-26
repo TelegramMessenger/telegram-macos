@@ -4,6 +4,7 @@ meta ready = "data"
 meta widthState = "width"
 meta navigationTitleState = "navTitle"
 meta navigationStatusState = "navStatus"
+meta host = "InviteLinksUI.InvitePage"
 requires account, peerId
 
 import invite from "./invite.shared.loom"

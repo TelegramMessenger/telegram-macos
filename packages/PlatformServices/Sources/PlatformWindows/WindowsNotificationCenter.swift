@@ -68,16 +68,8 @@ public final class WindowsNotificationCenter: DesktopNotifications {
 
     public override func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
         onQueue(ifReleased: { completion?(WindowsNotificationError.cancelled) }) { center in
-            let result = Result { try center.show(request) }
-            center.dispatch { [weak center] in
-                switch result {
-                case let .success(notification):
-                    center?.delegate?.platformNotificationDelivered(notification)
-                    completion?(nil)
-                case let .failure(error):
-                    completion?(error)
-                }
-            }
+            do { center.deliverDelivered(try center.show(request), completion: completion) }
+            catch { center.dispatch { completion?(error) } }
         }
     }
 

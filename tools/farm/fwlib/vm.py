@@ -44,7 +44,7 @@ def command(slot, arguments):
         place = f"fw/{lane}/" if machine == "linux" else f"C:/fw/{lane}/"
         code = subprocess.run(["scp", "-q", "-r", *options(machine), "-P", str(port), *rest, f"{user}@127.0.0.1:{place}"]).returncode
     elif rest[0] == "--build":
-        with turn(f"vm-{machine}", 1) as place:
+        with turn(f"vm-{machine}", 2 if machine == "linux" else 1) as place:
             code = subprocess.run(ssh(machine, inside(machine, lane, " ".join(rest[1:]))), stdin=subprocess.DEVNULL, pass_fds=(place,)).returncode
     else:
         code = subprocess.run(ssh(machine, inside(machine, lane, " ".join(rest))), stdin=subprocess.DEVNULL).returncode

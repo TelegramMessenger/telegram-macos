@@ -244,14 +244,24 @@ int32_t posix_ftruncate(int32_t fd, int64_t size) {
     return SetFileInformationByHandle(handle_of(fd), FileEndOfFileInfo, &info, sizeof(info)) ? 0 : fail(GetLastError());
 }
 
+NTSYSAPI NTSTATUS NTAPI NtFlushBuffersFileEx(HANDLE file, ULONG flags, PVOID parameters, ULONG size, PIO_STATUS_BLOCK status);
+
+static const ULONG without_emptying_the_disk_cache = 2;
+
+static int32_t empty_the_disk_cache(HANDLE handle) {
+    return FlushFileBuffers(handle) ? 0 : fail(GetLastError());
+}
+
 int32_t posix_fsync(int32_t fd) {
-    return FlushFileBuffers(handle_of(fd)) ? 0 : fail(GetLastError());
+    IO_STATUS_BLOCK status;
+    HANDLE handle = handle_of(fd);
+    return NT_SUCCESS(NtFlushBuffersFileEx(handle, without_emptying_the_disk_cache, NULL, 0, &status)) ? 0 : empty_the_disk_cache(handle);
 }
 
 int32_t posix_fcntl(int32_t fd, int32_t command, int32_t value) {
     (void)value;
     if (command == POSIX_F_FULLFSYNC) {
-        return posix_fsync(fd);
+        return empty_the_disk_cache(handle_of(fd));
     }
     return GetFileType(handle_of(fd)) == FILE_TYPE_UNKNOWN ? fail(GetLastError()) : 0;
 }

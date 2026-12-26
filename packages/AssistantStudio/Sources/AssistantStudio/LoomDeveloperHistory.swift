@@ -127,7 +127,7 @@ public final class LoomDeveloperHistory {
                 if shouldLink { _ = try projects.link(folder) } else { try projects.delete(folder.standardizedFileURL.path) }
             }
         } catch {
-            onFailure?((error as? StudioError)?.description ?? (error as? LocalizedError)?.errorDescription ?? "\(error)")
+            onFailure?(LoomDeveloperRunner.describe(error))
             return
         }
         register(title, applied, undoing: !toBefore)

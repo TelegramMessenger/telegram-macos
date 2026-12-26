@@ -130,4 +130,11 @@ final class CanvasEditingTests: AppKitTestCase {
         XCTAssertEqual(v.boxes.count, 1)
         XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Al")
     }
+    func test_typingOrPastingOverAWholeQuoteKeepsTheText() {
+        let v = makeCanvas([.blockQuote(BlockQuote(id: BlockID("q"), children: [para("p", "Hello")]))])
+        v.selectAllText(); v.commitText("apple")
+        XCTAssertEqual(v.text(inGlobalRange: 0, v.documentSize), "apple")
+        v.selectAllText(); v.insertFragment([para("x", "pear")])
+        XCTAssertEqual(v.text(inGlobalRange: 0, v.documentSize), "pear")
+    }
 }

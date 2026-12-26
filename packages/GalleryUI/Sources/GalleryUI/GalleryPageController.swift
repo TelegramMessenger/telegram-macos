@@ -28,6 +28,7 @@ final class GMagnifyView: HostedPage {
         return view
     }
 
+    var wasDragged = false
     private var progressOverlay: LoomEmbeddedScreen?
     private var finishedProgress: [LoomEmbeddedScreen] = []
     private weak var progressContext: LoomUIContextProviding?
@@ -132,6 +133,7 @@ final class GMagnifyView: HostedPage {
     }
 
     func mouseUp(with theEvent: PlatformInputEvent) {
+        guard !wasDragged else { return }
         let point = view.convert(theEvent.locationInWindow, from: nil)
         let action = interactionPolicy.decide("pagerContentClick", .double(Double(point.x)), .double(Double(view.frame.width)),
                                               .bool(hasPrev()), .bool(hasNext()), .bool(recognition?.hasSelectedText == true))
@@ -244,7 +246,8 @@ public final class GalleryPageController: PageStripSource {
                 let drag = self.interactionPolicy.decide("pagerDragRelease",
                     .double(Double(origin.x - event.locationInWindow.x)), .double(Double(origin.y - event.locationInWindow.y)),
                     .bool(view.recognition?.hasRecognition == true))
-                if drag.asString == "forward" { return .invokeNext }
+                view.wasDragged = drag.asString == "forward"
+                if view.wasDragged { return .invokeNext }
                 if drag.asString == "consume" { return .invoked }
             }
 
@@ -257,13 +260,8 @@ public final class GalleryPageController: PageStripSource {
                 panel.view.deliver(event)
                 return .invoked
             }
-            if let view = self.publicPhotoBadge?.view, view.frame.contains(point) {
-                return .invokeNext
-            } else if let view = self.adButton?.view, view.frame.contains(point) {
-                return .invokeNext
-            } else if let view = self.livePhotoButton?.view, !view.isHidden, view.frame.contains(point) {
-                return .invokeNext
-            }
+            let isOnButton = self.publicPhotoBadge?.view.frame.contains(point) == true || self.adButton?.view.frame.contains(point) == true
+            if isOnButton || self.livePhotoButton.map({ !$0.view.isHidden && $0.view.frame.contains(point) }) == true { return .invokeNext }
             if view.recognition?.hitsControl(at: event.locationInWindow) == true {
                 return .rejected
             }
@@ -289,6 +287,7 @@ public final class GalleryPageController: PageStripSource {
 
         window.set(.mouseDown, with: self, priority: .low) { [weak self] event in
             dragged = nil
+            self?.selectedMagnifyView?.wasDragged = false
             self?.awaitingPress = false
             self?.startLivePhotoHold(event)
             return .rejected

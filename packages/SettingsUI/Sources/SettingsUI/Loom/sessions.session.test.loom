@@ -2,6 +2,7 @@ test "the current session's device sticker preserves the rename action" {
     set(current: true, details: ["simBindPrimary": true, "device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "firstSignedAt": "Today", "lastActive": "Today", "official": true, "secret": false, "calls": true])
     expect(element("device-name").text == "Studio")
     expect(element("simPrimary").text == "Main device for SIM checks")
+    expect(groupedDeviceInfo || element("device-icon").frame.width == 60)
     tap("device-name")
     expectCall("app.presentModal", args: ["sessions.renamedevice", ["name": "", "limit": 32], "device-name"])
 }

@@ -47,3 +47,85 @@ test "Action card captions have a measured width and leave space for the correct
     expect(layout.info == nil && layout.height == 160)
     expect(layout.button[0].text == "Remove")
 }
+
+test "An open offer in Stars asks its receiver to reject or accept, and nobody else" {
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800]])
+    expect(contains(layout.marked, "Alice offered you **1,500 Stars** for your gift **Plush Pepe #7**."))
+    expect(contains(layout.marked, "This offer expires in 1:00:00."))
+    expect(count(layout.buttons) == 2 && layout.buttons[0].region == "reject" && layout.buttons[1].region == "accept" && layout.ticks && layout.height == 150)
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": false, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800]])
+    expect(contains(layout.marked, "You offered **1,500 Stars** for **Alice's** gift **Plush Pepe #7**."))
+    expect(count(layout.buttons) == 0 && layout.ticks && layout.height == 110)
+}
+
+test "An answered or expired offer keeps its text and has no buttons" {
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "accepted": true]])
+    expect(count(layout.buttons) == 0 && !layout.ticks && contains(layout.marked, "This offer was accepted."))
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "declined": true]])
+    expect(count(layout.buttons) == 0 && !layout.ticks && contains(layout.marked, "This offer was rejected."))
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 4600,
+                            "expires": 4600, "rate": 0.013, "commission": 800]])
+    expect(count(layout.buttons) == 0 && !layout.ticks && contains(layout.marked, "This offer has expired."))
+}
+
+test "A build that sells gifts only for Stars can still refuse a TON offer" {
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 2500000000, "incoming": true, "now": 1000, "expires": 4600,
+                            "rate": 0.013, "commission": 800, "ton": true, "starsOnly": true]])
+    expect(count(layout.buttons) == 1 && layout.buttons[0].region == "reject" && contains(layout.marked, "**2.5 TON**"))
+    handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "starsOnly": true]])
+    expect(count(layout.buttons) == 2 && layout.buttons[0].region == "reject" && layout.buttons[1].region == "accept")
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0, "status": "Soon",
+                            "answers": true, "ticks": true, "starsOnly": true]])
+    expect(count(layout.buttons) == 1 && layout.buttons[0].region == "decline")
+}
+
+test "An on-chain offer is reviewed by the seller and withdrawn by the buyer" {
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0,
+                            "status": "Soon", "answers": true, "ticks": true]])
+    expect(count(layout.buttons) == 2 && layout.buttons[0].region == "decline" && layout.buttons[1].region == "review" && layout.marked == "You were offered\n**2.5 Grams** for\n**Plush Pepe #7**.\n\nSoon")
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 3,
+                            "status": "Soon", "answers": true, "ticks": true]])
+    expect(contains(layout.marked, "**2.5 Grams** (~$7.50) for"))
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0, "status": "Soon",
+                            "answers": false, "ticks": true, "buyer": true, "withdraws": true]])
+    expect(count(layout.buttons) == 1 && layout.buttons[0].region == "withdraw" && contains(layout.marked, "You offered **2.5 Grams** for **Plush Pepe #7**."))
+    handle("labels", args: [["kind": "offer", "onchain": true, "title": "Plush Pepe", "number": 7, "value": 2500000000, "rate": 0,
+                            "status": "Soon", "answers": false, "ticks": false]])
+    expect(count(layout.buttons) == 0 && !layout.ticks)
+}
+
+test "Before a sale the seller reads the buyer, the price, what is left after fees and a warning about a low offer" {
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800], true])
+    expect(layout.text == "Do you want to sell **Plush Pepe #7** to **Alice** for **1,500 Stars**? You'll receive **1,200 Stars** after fees." && layout.ok == "Confirm Sale")
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 2500000000, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 3, "commission": 800, "ton": true], true])
+    expect(contains(layout.text, "for **2.5 TON**? You'll receive **2 TON** after fees."))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "worth": 3900], true])
+    expect(contains(layout.text, "The value of this gift is **100%** higher than the offer."))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "worth": 2300], true])
+    expect(!contains(layout.text, "higher than the offer"))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800], false])
+    expect(layout.text == "Are you sure you want to reject this offer?" && layout.ok == "Reject")
+}
+
+test "Two offer buttons share the width of the card and one keeps its own" {
+    handle("place", args: [["kind": "offer", "width": 240, "side": 80, "info": ["w": 200, "h": 60], "buttons": [["w": 40, "h": 16], ["w": 45, "h": 16]], "buttonHeight": 30]])
+    expect(layout.picture == ["x": 80, "y": 10, "w": 80, "h": 80] && layout.text == ["x": 20, "y": 100, "w": 200, "h": 60])
+    expect(layout.buttons[0].button == ["x": 10, "y": 170, "w": 105, "h": 30] && layout.buttons[1].button == ["x": 125, "y": 170, "w": 105, "h": 30])
+    expect(layout.buttons[1].label == ["x": 155, "y": 177, "w": 45, "h": 16])
+    handle("place", args: [["kind": "offer", "width": 240, "side": 80, "info": ["w": 200, "h": 60], "buttons": [["w": 60, "h": 16]], "buttonHeight": 30]])
+    expect(count(layout.buttons) == 1 && layout.buttons[0].button == ["x": 80, "y": 170, "w": 80, "h": 30])
+    handle("place", args: [["kind": "offer", "width": 240, "side": 80, "info": ["w": 200, "h": 60], "buttons": [], "buttonHeight": 30]])
+    expect(layout.buttons == [])
+    handle("place", args: [["kind": "offer", "width": 240, "side": 80, "info": ["w": 200, "h": 60], "buttons": [[:]], "buttonHeight": 30]])
+    expect(layout == nil)
+}

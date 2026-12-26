@@ -130,3 +130,7 @@ test "removing a chat type keeps the others" {
     handle("removePeer", args: ["exclude", "201"])
     expectCall("folderEditor.edit", args: [["removed": "201"]], count: 1)
 }
+
+test "both plus signs stand one under the other" {
+    expect(element("addInclude.icon").frame.x == element("addExclude.icon").frame.x)
+}

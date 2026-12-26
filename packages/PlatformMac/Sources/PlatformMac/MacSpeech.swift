@@ -14,6 +14,8 @@ final class MacSpeech: PlatformSpeech {
         return false
     }
 
+    var punctuates: Bool { if #available(macOS 13.0, *) { return true } else { return false } }
+
     var supportedLocales: [String] {
         guard #available(macOS 10.15, *) else { return [] }
         return SFSpeechRecognizer.supportedLocales().map(\.identifier)

@@ -44,5 +44,5 @@ Screen {
         LiveLocationPreview(source: "location-preview:\(coordinate.latitude),\(coordinate.longitude),\(live.authorId ?? ""),\(recenter)").id("map")
             .accessibility(l10n("LocationPreview.Location"), role: "image")
             .onChange { recenter += 1 }
-    }.padding(h: pageInset)
+    }.padding(h: infoInset)
 }

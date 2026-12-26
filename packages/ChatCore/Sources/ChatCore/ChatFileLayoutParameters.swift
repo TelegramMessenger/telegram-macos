@@ -33,15 +33,15 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
         
     }
     public static func labels(file: TelegramMediaFile, presentation: ChatMediaPresentation, isIncoming: Bool, isChatRelated: Bool, isCopyProtected: Bool) -> (uploading: ChatTextSpans, downloading: ChatTextSpans, finder: ChatTextSpans, download: ChatTextSpans) {
-        let uploading = ChatTextSpans(L.messages.fileStateFetchingOut2("100"), color: presentation.grayText, font: .normalMonospaced(.text))
-        let downloading = ChatTextSpans(L.messages.fileStateFetchingIn2("100"), color: presentation.grayText, font: .normalMonospaced(.text))
+        let uploading = ChatTextSpans(L.messages.fileStateFetchingOut2("100"), color: presentation.grayText, font: .digits(.text))
+        let downloading = ChatTextSpans(L.messages.fileStateFetchingIn2("100"), color: presentation.grayText, font: .digits(.text))
         func sizeLabel(action: String, link: String, showsAction: Bool) -> ChatTextSpans {
             var segments = [ChatTextSpans.Segment(.prettySized(with: file.elapsedSize))]
             if showsAction {
                 segments.append(.init(" - ", font: .normal(.text)))
                 segments.append(.init(action, color: theme.bubbled && !isIncoming ? presentation.grayText : presentation.link, font: .medium(.text), link: link))
             }
-            return ChatTextSpans(segments: segments, color: presentation.grayText, font: .normalMonospaced(.text))
+            return ChatTextSpans(segments: segments, color: presentation.grayText, font: .digits(.text))
         }
         let hasActions = !(file.resource is LocalFileReferenceMediaResource) || isChatRelated
         let finder = sizeLabel(action: L.messages.fileStateLocal, link: "chat://file/finder", showsAction: hasActions && !isCopyProtected)

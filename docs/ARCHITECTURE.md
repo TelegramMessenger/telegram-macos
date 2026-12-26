@@ -44,6 +44,7 @@ From the bottom up. A layer may depend only on layers below it.
 - Use `Platform.current.workspace` for URLs, Finder and running applications, and for sleep, session and screen lock events. Use `.application` for activation, lifecycle, icons, dock state and appearance. Keep native window lookups and responder callbacks at the window boundary.
 - Use `PlatformWindowWatch` to follow the focus, occlusion, minimization and close of one window. Read its `state` and keep playback, decode and read tracking decisions in the feature. Rebind it when the view changes windows and pass `nil` to detach. Tests install `Platform.headless(windows:)` and drive `HeadlessWindows`. On Linux and Windows a window of the app is a `PlatformTrackedWindow`: it calls `.application.track` when it comes to the front, changes or closes, and `DesktopApplication` answers for it.
 - On Windows `WindowsServices.install` starts `WindowsTimeZone`, so call it before anything reads the time. Foundation looks the time zone up by a name that Windows translates, and falls back to GMT where the display language isn't English.
+- Dates, times and numbers take their form from `SystemLanguage.formats`. Keep a formatter or a setting made from it in `SystemFormats`, not in a `static let`: a person can change the region or the clock while the app runs. On Windows `WindowsRegion` follows these settings and `SystemLanguage` posts `NSLocale.currentLocaleDidChangeNotification`, as Foundation does on the Mac. `Localization` then publishes the language once more, so everything that follows `languageSignal` or `appearanceSignal` writes its texts again.
 - Use `.input` for current events, modifiers, mouse state, key characters and monitors, and for the permission to monitor input in other apps. Keep each monitor's `PlatformObservation` for its lifetime and cancel it when tracking ends. Native menu and drag callbacks can use `input.nativeEvent`.
 - Use `.screens.screen(for: window.frame)` for display facts and `Window(contentRect:…, platformScreen:)` for placement. Use `.cursor`, `.haptics`, `.sounds` and `.accessibility` for system feedback.
 - Use `.pasteboard` for the general clipboard. Convert a native editor or drag session's supplied board with `.platformPasteboard` and pass it through the entire operation. Keep file order and duplicates. Send image and document bytes to their XPC decoders.
@@ -82,7 +83,7 @@ The package has three layers above the engine. `CallRules` holds the decisions a
 - Keep feature code out of the hubs.
 - `*Share` products are for the share extension only.
 - Packages check exclusivity at run time and the app doesn't, so code moved into a package can trap on overlapping `inout` access.
-- `BETA`, `STABLE`, `ALPHA` and `APP_STORE` are false in packages in Xcode UI builds; only `buildbox/build-mac.sh` sets them.
+- `BETA`, `STABLE`, `ALPHA` and `APP_STORE` are false in packages in Xcode UI builds; only `buildbox/build-mac.sh` and, for a release build, `packages/TelegramHost/build.py` set them.
 - Release builds compile packages with `-Osize`; hot-path packages are listed in `buildbox/swift-optimization.xcconfig` to stay at `-O`.
 - App extensions such as `Peer.isForum` shadow TelegramCore members; in a package, call them through hooks.
 

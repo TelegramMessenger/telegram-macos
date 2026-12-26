@@ -4,16 +4,17 @@ import PlatformServices
 import XCTest
 #if os(Windows)
 import CRT
+import WinSDK
 #endif
 
 private final class FakeTimeZoneSource: WindowsTimeZoneSource {
-    var keyName: String?
+    var identifier: String?
     var secondsFromGMT: Int?
     var ignoresDaylightTime = false
     var changes: [(FakeTimeZoneSource) -> Void] = []
 
-    init(_ keyName: String?, _ secondsFromGMT: Int?) {
-        self.keyName = keyName
+    init(_ identifier: String?, _ secondsFromGMT: Int?) {
+        self.identifier = identifier
         self.secondsFromGMT = secondsFromGMT
     }
 
@@ -26,16 +27,43 @@ private final class FakeTimeZoneSource: WindowsTimeZoneSource {
 
 final class WindowsTimeZoneTests: XCTestCase {
     func testNoZoneOfWindowsHasANameThatStopsAFormatter() throws {
-        for (key, identifier) in WindowsTimeZoneNames.identifiers {
-            let zone = try XCTUnwrap(WindowsTimeZone.zone(keyName: key, secondsFromGMT: nil, ignoresDaylightTime: false), key)
-            XCTAssertNil(FoundationTimeZone.replacements[zone.identifier], key)
-            XCTAssertEqual(zone.identifier, FoundationTimeZone.usableIdentifier(identifier), key)
+        #if os(Windows)
+        for identifier in names.compactMap(WindowsTimeZone.identifier) {
+            let zone = try XCTUnwrap(WindowsTimeZone.zone(identifier: identifier, secondsFromGMT: nil, ignoresDaylightTime: false), identifier)
+            XCTAssertNil(FoundationTimeZone.replacements[zone.identifier], identifier)
+            XCTAssertEqual(zone.identifier, FoundationTimeZone.usableIdentifier(identifier))
         }
-        XCTAssertEqual(WindowsTimeZone.zone(keyName: "UTC", secondsFromGMT: 0, ignoresDaylightTime: false)?.identifier, "GMT")
-        XCTAssertEqual(WindowsTimeZone.zone(keyName: "India Standard Time", secondsFromGMT: 19_800, ignoresDaylightTime: false)?.identifier, "Asia/Calcutta")
+        #endif
+        XCTAssertEqual(WindowsTimeZone.zone(identifier: "Etc/UTC", secondsFromGMT: 0, ignoresDaylightTime: false)?.identifier, "GMT")
+        XCTAssertEqual(WindowsTimeZone.zone(identifier: "Asia/Kolkata", secondsFromGMT: 19_800, ignoresDaylightTime: false)?.identifier, "Asia/Calcutta")
     }
 
     #if os(Windows)
+    private var names: [[UInt16]] {
+        var zone = DYNAMIC_TIME_ZONE_INFORMATION(), names: [[UInt16]] = []
+        while EnumDynamicTimeZoneInformation(DWORD(names.count), &zone) == ERROR_SUCCESS {
+            names.append(Mirror(reflecting: zone.TimeZoneKeyName).children.compactMap { $0.value as? UInt16 })
+        }
+        return names
+    }
+
+    func testTheZonesOfWindowsHaveKnownNames() {
+        for (name, identifier) in [("W. Europe Standard Time", "Europe/Berlin"), ("Eastern Standard Time", "America/New_York"), ("Russian Standard Time", "Europe/Moscow"), ("UTC", "Etc/UTC"), ("RTZ 2 (зима)", nil)] {
+            XCTAssertEqual(WindowsTimeZone.identifier(of: Array(name.utf16) + [0]), identifier, name)
+        }
+        XCTAssertGreaterThan(names.compactMap(WindowsTimeZone.identifier).filter { TimeZone(identifier: $0) != nil }.count, 100)
+    }
+
+    func testSeveralValuesOfTheRegionInARowAreOneChange() {
+        var changes = 0
+        let report = WindowsRegion.settled { changes += 1 }
+        for _ in 0 ..< 10 { report() }
+        let end = Date(timeIntervalSinceNow: 10)
+        while changes == 0, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(changes, 1)
+    }
+
     func testTheZoneThatTheHostTookFromTheSystemIsRepaired() throws {
         let before = TimeZone.current.identifier
         func use(_ name: String) {
@@ -60,37 +88,30 @@ final class WindowsTimeZoneTests: XCTestCase {
     }
     #endif
 
-    func testEveryNameOfWindowsIsAKnownZone() {
-        XCTAssertEqual(WindowsTimeZoneNames.identifiers.count, 139)
-        for (key, identifier) in WindowsTimeZoneNames.identifiers {
-            XCTAssertNotNil(TimeZone(identifier: identifier), key)
-        }
-    }
-
     func testNamesKeepTheirDaylightRules() throws {
         let winter = Date(timeIntervalSince1970: 1_768_478_400), summer = Date(timeIntervalSince1970: 1_784_116_800)
-        let berlin = try XCTUnwrap(WindowsTimeZone.zone(keyName: "W. Europe Standard Time", secondsFromGMT: 3600, ignoresDaylightTime: false, at: winter))
+        let berlin = try XCTUnwrap(WindowsTimeZone.zone(identifier: "Europe/Berlin", secondsFromGMT: 3600, ignoresDaylightTime: false, at: winter))
         XCTAssertEqual(berlin.secondsFromGMT(for: winter), 3600)
         XCTAssertEqual(berlin.secondsFromGMT(for: summer), 7200)
-        XCTAssertEqual(WindowsTimeZone.zone(keyName: "Russian Standard Time", secondsFromGMT: nil, ignoresDaylightTime: false)?.identifier, "Europe/Moscow")
+        XCTAssertEqual(WindowsTimeZone.zone(identifier: "Europe/Moscow", secondsFromGMT: nil, ignoresDaylightTime: false)?.identifier, "Europe/Moscow")
     }
 
     func testUnknownNamesAndZonesWithoutDaylightTimeUseTheOffsetOfWindows() {
-        XCTAssertEqual(WindowsTimeZone.zone(keyName: "A New Standard Time", secondsFromGMT: 20_700, ignoresDaylightTime: false)?.secondsFromGMT(), 20_700)
-        XCTAssertEqual(WindowsTimeZone.zone(keyName: "RTZ 2 (зима)", secondsFromGMT: 10_800, ignoresDaylightTime: false)?.secondsFromGMT(), 10_800)
-        let fixed = WindowsTimeZone.zone(keyName: "W. Europe Standard Time", secondsFromGMT: 3600, ignoresDaylightTime: true)
+        XCTAssertEqual(WindowsTimeZone.zone(identifier: "A/New_Zone", secondsFromGMT: 20_700, ignoresDaylightTime: false)?.secondsFromGMT(), 20_700)
+        XCTAssertEqual(WindowsTimeZone.zone(identifier: nil, secondsFromGMT: 10_800, ignoresDaylightTime: false)?.secondsFromGMT(), 10_800)
+        let fixed = WindowsTimeZone.zone(identifier: "Europe/Berlin", secondsFromGMT: 3600, ignoresDaylightTime: true)
         XCTAssertEqual(fixed?.secondsFromGMT(for: Date(timeIntervalSince1970: 1_784_116_800)), 3600)
-        XCTAssertEqual(WindowsTimeZone.zone(keyName: "Russian Standard Time", secondsFromGMT: 14_400, ignoresDaylightTime: false)?.secondsFromGMT(), 14_400)
-        XCTAssertNil(WindowsTimeZone.zone(keyName: nil, secondsFromGMT: nil, ignoresDaylightTime: false))
+        XCTAssertEqual(WindowsTimeZone.zone(identifier: "Europe/Moscow", secondsFromGMT: 14_400, ignoresDaylightTime: false)?.secondsFromGMT(), 14_400)
+        XCTAssertNil(WindowsTimeZone.zone(identifier: nil, secondsFromGMT: nil, ignoresDaylightTime: false))
     }
 
     func testOnlyARealChangeIsReported() {
-        let source = FakeTimeZoneSource("Russian Standard Time", 10_800)
+        let source = FakeTimeZoneSource("Europe/Moscow", 10_800)
         var zone = TimeZone(identifier: "GMT")!, reports = 0
         let subject = WindowsTimeZone(source: source, current: { zone }, apply: { zone = $0 }, changed: { reports += 1 })
         XCTAssertTrue(subject.refresh())
         XCTAssertEqual(zone.identifier, "Europe/Moscow")
-        source.changes = [{ _ in }, { ($0.keyName, $0.secondsFromGMT) = ("Tokyo Standard Time", 32_400) }, { _ in }]
+        source.changes = [{ _ in }, { ($0.identifier, $0.secondsFromGMT) = ("Asia/Tokyo", 32_400) }, { _ in }]
         subject.follow()
         XCTAssertEqual(zone.identifier, "Asia/Tokyo")
         XCTAssertEqual(reports, 1)

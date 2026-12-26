@@ -31,6 +31,7 @@ state applyingLanguage = false
 state update = ["status": "unavailable", "critical": false, "store": false] from app.update()
 state updateVisible = false
 state updateCritical = false
+state criticalPending = false
 state updateRun = 0
 state updateAge = 0 from time.tick(86400000, 2, updateRun, updateVisible && !updateCritical && update.store != true)
 
@@ -45,6 +46,7 @@ func proxyConnecting() = (data.proxyConnection == "connecting" || data.proxyConn
 func resolvedProxyIcon() = (data.proxyConnection == "connecting" || data.proxyConnection == "waitingForNetwork") ? (data.proxyHasActiveServer ? "icon.authProxyState" : "icon.authProxyEnable") : (data.proxyConnection == "online" ? (data.proxyEnabled ? "icon.authProxyEnabled" : "icon.authProxyEnable") : "")
 func proxyIcon() = resolvedProxyIcon() != "" ? resolvedProxyIcon() : lastProxyIcon
 func stepKeys() = activeStep() == "" ? [] : [activeStep()]
+func updateFailed() = update.status == "failed" && criticalPending
 func updateTint() = updateCritical || updateAge >= 2 ? "red" : updateAge == 1 ? "green" : "accent"
 
 on appear() {
@@ -53,14 +55,15 @@ on appear() {
 
 on change(name) {
     if name == "update" {
-        if update.status != "ready" && update.status != "installing" && update.critical != true {
+        if contains(["downloading", "unarchiving", "ready", "uptodate"], update.status) { criticalPending = update.critical == true }
+        if update.status != "ready" && update.status != "installing" && !updateFailed() {
             updateVisible = false
             updateCritical = false
-        } else if update.status == "ready" || update.critical == true {
+        } else if update.status != "installing" {
             if !updateVisible {
                 updateRun += 1
             }
-            updateCritical = updateCritical || update.critical == true
+            updateCritical = updateCritical || criticalPending
             updateVisible = true
         }
     }
@@ -186,15 +189,18 @@ on emailResetConfirmed() {
 }
 
 ZStack {
+    let showLanguage = languageVisible()
+    let updateHeight = updateVisible ? 40 : 0
+    let footer = min(75, updateHeight + (showLanguage ? 40 : 0))
     for step in slice(stepKeys(), 0, 1) key step {
         Media("authStep:\(step)").frame(width: 380).fillHeight()
-            .margin(v: step == "token" && (updateVisible || languageVisible()) ? 40 : 0).id("step-" + step)
+            .margin(v: step == "token" ? footer : 0).id("step-" + step)
             .transition("nativeSoftGrow@1.15/0.3|shrink@0.75/0.2/easeOut")
     }
-    if languageVisible() {
+    if showLanguage {
         VStack(spacing: 0) {
             Spacer()
-            TextButton(title: data.languageTitle, size: 13, color: "accent", loading: applyingLanguage).margin(bottom: 15).transition(.fade).aboveNatives().id("language")
+            TextButton(title: data.languageTitle, size: 13, color: "accent", loading: applyingLanguage).margin(bottom: updateHeight + 15).transition(.fade).aboveNatives().id("language")
                 .onTap { emit("applyLanguage", data.languageCode) }
         }.pixelCenter("round").fillWidth().fillHeight()
     }
@@ -215,7 +221,9 @@ ZStack {
             }.cursor("pointingHand").aboveNatives().id("install-update").transition(.none)
                 .accessibility(l10n("Update.UpdateTelegram"), role: "button")
                 .onTap {
-                    if update.status != "installing" {
+                    if updateFailed() {
+                        app.checkUpdate()
+                    } else if update.status != "installing" {
                         app.installUpdateWithNotes()
                         if update.store == true { updateVisible = false }
                     }

@@ -47,10 +47,10 @@ component TemplateRow(t) {
 }
 
 Screen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     Header(text: l10n("AIAssistant.SidebarController.PickStartingPoint"))
     for t in filter(templates(), t => callNotesSupported || !t.callNotes) key t.id {
         TemplateRow(t: t).padding(leading: 20, trailing: 20, top: 5, bottom: 5)
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

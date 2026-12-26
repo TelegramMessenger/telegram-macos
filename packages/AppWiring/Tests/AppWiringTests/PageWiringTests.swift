@@ -53,13 +53,24 @@ final class PageWiringTests: WiringTestCase {
         var sent: [Media] = []
         chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent += media }
         XCTAssertNotNil(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": ChatPollSource.new]))
+        let quiz = try XCTUnwrap(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": ChatPollSource.setup(isQuiz: true), "isChannel": true]))
+        XCTAssertEqual(quiz.screen.slotValue("preset"), ["isChannel": true, "isQuiz": true])
+        quiz.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
+        let call = LoomCall(origin: try XCTUnwrap(quiz.screen.loomView), trust: .app) { _, _ in }
+        var attachments: Value?
+        let stop = context.loomAppData.startScoped(try XCTUnwrap(LoomReadRequest(.pollAttachments, [])), for: call) { attachments = $0.value }
+        XCTAssertEqual(attachments, [:])
+        stop()
+        let draft: Value = ["question": "Best color?", "mode": "quiz", "options": [["id": "opt_1", "text": "Red", "selected": true], ["id": "opt_2", "text": "Blue"]]]
+        context.loomAppData.perform(try XCTUnwrap(LoomActionRequest(.sendPoll, [draft])), call)
+        let poll = try XCTUnwrap(sent.popLast() as? TelegramMediaPoll)
+        XCTAssertEqual([poll.text] + poll.options.map(\.text), ["Best color?", "Red", "Blue"])
         let checklist = try XCTUnwrap(LoomScreens.modal("poll.newtodo", context: context, native: ["interaction": chat, "source": ChatTodoSource.create]))
         checklist.screen.onResult?(["title": "Trip", "tasks": [["text": "Pack"]], "othersCanAdd": true])
         let todo = try XCTUnwrap(sent.first as? TelegramMediaTodo)
         XCTAssertEqual([todo.text] + todo.items.map(\.text), ["Trip", "Pack"])
         XCTAssertEqual(todo.flags, .othersCanAppend)
-        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": TelegramUser(id: context.peerId, accessHash: nil, firstName: "Anna", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)]))
+        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": wiringUser(context.peerId, "Anna")]))
         let invoice = TelegramMediaInvoice(title: "Shoes", description: "", photo: nil, receiptMessageId: nil, currency: "USD", totalAmount: 1, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0)
         let receipt = try XCTUnwrap(LoomScreens.modal("payments.receipt", context: context, native: ["peerId": context.peerId, "invoice": invoice]))
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")

@@ -15,10 +15,9 @@ on content(hasPlaceholder, textLength, animated, rtl, immediate) {
 
 on place(width, viewportHeight, documentHeight, labelWidth, labelHeight, lineLimit, rtl, caret) {
     let gap = caret == true ? 1 : 0
-    let lift = caret == true && lineLimit == 1 ? (labelHeight <= 21 ? 2 : 1) : 0
     position = [
         "x": max(0, leadingX(width, labelWidth, rtl) + (rtl ? -gap : gap)),
-        "y": lineLimit == 1 || labelHeight < viewportHeight ? round((documentHeight - labelHeight) / 2) - lift : 0
+        "y": lineLimit == 1 || labelHeight < viewportHeight ? (caret == true ? floor((documentHeight - labelHeight) / 2) : round((documentHeight - labelHeight) / 2)) : 0
     ]
 }
 

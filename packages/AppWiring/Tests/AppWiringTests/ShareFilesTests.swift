@@ -12,14 +12,13 @@ import TelegramCore
 import XCTest
 
 final class ShareFilesTests: WiringTestCase {
+    private let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
     private var openings: [ChatOpening] = []
     private var folderOfFiles: URL!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        openings = []
-        folderOfFiles = FileManager.default.temporaryDirectory.appendingPathComponent("share-files-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folderOfFiles, withIntermediateDirectories: true)
+        folderOfFiles = try folder()
         AppActions.register(.chatOpen) { [unowned self] _, opening in openings.append(opening) }
         AppActions.unregister(.featureFileSizeLimitExceed)
         watch("share.modal")
@@ -29,7 +28,6 @@ final class ShareFilesTests: WiringTestCase {
         AppActions.unregister(.chatOpen)
         AppActions.unregister(.featureFileSizeLimitExceed)
         AppActions.unregister(.featureShowPremiumLimit)
-        try FileManager.default.removeItem(at: folderOfFiles)
         try super.tearDownWithError()
     }
 
@@ -37,10 +35,6 @@ final class ShareFilesTests: WiringTestCase {
         let url = folderOfFiles.appendingPathComponent(name)
         try Data(repeating: 1, count: bytes).write(to: url)
         return url
-    }
-
-    private func user(_ id: Int64) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Person", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func shareWindow(_ urls: [URL]) throws -> ShareFilesObject {
@@ -56,7 +50,7 @@ final class ShareFilesTests: WiringTestCase {
         XCTAssertEqual(OpenedScreen.opened.count, 1)
         XCTAssertEqual(share.urls, files)
         XCTAssertEqual(share.messagesCount, 2)
-        XCTAssertFalse(share.multipleSelection)
+        XCTAssertFalse(share.multipleSelection || share.mutableSelection || share.hasInteraction)
         XCTAssertEqual(share.limit, 1)
         XCTAssertEqual(openings.count, 0)
         XCTAssertEqual(sent.count, 0)
@@ -71,7 +65,6 @@ final class ShareFilesTests: WiringTestCase {
     func testChoosingAChatOpensItWithTheFilesWaitingForTheSendButton() throws {
         let files = [try file("a.txt"), try file("b.png")]
         let share = try shareWindow(files)
-        let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         var finished = false
         _ = share.perform(to: [chat, PeerId(7)], threadId: nil).start(completed: { finished = true })
         waitUntil("The chat opens") { finished && openings.count == 1 }
@@ -85,7 +78,6 @@ final class ShareFilesTests: WiringTestCase {
         var limits: [PremiumLimitKind] = []
         AppActions.register(.featureShowPremiumLimit) { _, input in limits.append(input.0) }
         let small = try file("small.txt"), large = try file("large.bin", bytes: 100)
-        let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
         _ = try shareWindow([small, large]).perform(to: [chat], threadId: nil).start()
         waitUntil("The chat opens") { openings.count == 1 }
@@ -102,10 +94,16 @@ final class ShareFilesTests: WiringTestCase {
         let gone = try file("gone.txt"), kept = try file("kept.txt")
         let share = try shareWindow([gone, kept])
         try FileManager.default.removeItem(at: gone)
-        let chat = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         _ = share.perform(to: [chat], threadId: nil).start()
         waitUntil("The chat opens") { openings.count == 1 }
         XCTAssertEqual(openings[0].action, .files(list: [kept.path], behavior: .automatic))
+
+        try FileManager.default.removeItem(at: kept)
+        var problem: String?
+        _ = share.perform(to: [chat], threadId: nil).start(error: { problem = $0 }, completed: { XCTFail("The window closes") })
+        settle()
+        XCTAssertEqual(problem, "Couldn't read gone.txt, kept.txt, so it wasn't sent.")
+        XCTAssertEqual(openings.count, 1)
     }
 
     func testOnlyChatsThatTakeFilesAreOffered() throws {
@@ -116,7 +114,7 @@ final class ShareFilesTests: WiringTestCase {
                             approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         }
         let share = try shareWindow([try file("a.txt")])
-        XCTAssertTrue(share.possibilityPerformTo(user(7)))
+        XCTAssertTrue(share.possibilityPerformTo(wiringUser(PeerId(7), "Person")))
         XCTAssertTrue(share.possibilityPerformTo(channel()))
         XCTAssertFalse(share.possibilityPerformTo(channel(flags: [.isForum])))
         XCTAssertFalse(share.possibilityPerformTo(channel(banned: .banSendText)))

@@ -84,21 +84,16 @@ private final class ParticipantPhotoGallery {
 
     deinit { request.dispose() }
 
-    func setPhotos(_ photos: [TelegramPeerPhoto], in loom: LoomView, make: (TelegramPeerPhoto) -> ParticipantPhotoLayer) {
-        guard !photos.isEmpty else { return }
-        loom.runtime.handle("photosLoaded", [.list(photos.map { .bool(!$0.image.videoRepresentations.isEmpty) })])
-        guard let indices = loom.runtime.value(of: "photoIndices")?.asList else { return }
-        layers = Dictionary(uniqueKeysWithValues: indices.compactMap { value in
-            guard let index = value.asInt, photos.indices.contains(index) else { return nil }
-            return (index, make(photos[index]))
-        })
-    }
-
-    func loadPhotos(peer: Peer, context: any AccountContextProtocol, in loom: LoomView) {
+    func loadPhotos(peer: Peer, context: any AccountContextProtocol, size: NSSize, in loom: LoomView) {
         let account = context.account
         request.set((peerPhotos(context: context, peerId: peer.id, force: true) |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(next: { [weak loom, weak self] photos in
             guard let loom, let self else { return }
-            self.setPhotos(photos, in: loom) { ParticipantPhotoLayer(size: loom.bounds.size, peer: peer, photo: $0, account: account) }
+            loom.runtime.handle("photosLoaded", [.list(photos.map { .bool(!$0.image.videoRepresentations.isEmpty) })])
+            guard let indices = loom.runtime.value(of: "photoIndices")?.asList else { return }
+            self.layers = Dictionary(uniqueKeysWithValues: indices.compactMap { value in
+                guard let index = value.asInt, photos.indices.contains(index) else { return nil }
+                return (index, ParticipantPhotoLayer(size: size, peer: peer, photo: photos[index], account: account))
+            })
         }))
     }
 
@@ -136,10 +131,8 @@ final class GroupCallAvatarMenuItem: ContextMenuItem {
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false
         loom.autoresizingMask = [.width, .height]
-        let cached = syncPeerPhotos(peerId: peer.id)
-        gallery.setPhotos(cached, in: loom) { ParticipantPhotoLayer(size: initialSize, peer: peer, photo: $0, account: context.account) }
+        gallery.loadPhotos(peer: peer, context: context, size: initialSize, in: loom)
         loom.updateNow()
-        if cached.isEmpty { gallery.loadPhotos(peer: peer, context: context, in: loom) }
         return loom
     }
 

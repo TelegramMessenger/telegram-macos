@@ -65,7 +65,7 @@ public struct UniqueGiftEllipse: Equatable {
     public let radii: CGSize
 
     public static func == (lhs: UniqueGiftEllipse, rhs: UniqueGiftEllipse) -> Bool {
-        return lhs.center.coordinates == rhs.center.coordinates && lhs.radii.lengths == rhs.radii.lengths
+        return CGRect(origin: lhs.center, size: lhs.radii).hasSameOriginAndSize(as: CGRect(origin: rhs.center, size: rhs.radii))
     }
 }
 
@@ -74,29 +74,19 @@ public struct UniqueGiftPatternItem: Equatable {
     public let alpha: CGFloat
 
     public static func == (lhs: UniqueGiftPatternItem, rhs: UniqueGiftPatternItem) -> Bool {
-        return lhs.frame.edges == rhs.frame.edges && lhs.alpha == rhs.alpha
-    }
-}
-
-extension CGPoint {
-    var coordinates: [CGFloat] {
-        return [self.x, self.y]
+        return lhs.frame.hasSameOriginAndSize(as: rhs.frame) && lhs.alpha == rhs.alpha
     }
 }
 
 extension CGSize {
-    var lengths: [CGFloat] {
-        return [self.width, self.height]
-    }
-
     var isDrawable: Bool {
         return self.width > 0.0 && self.height > 0.0
     }
 }
 
 extension CGRect {
-    var edges: [CGFloat] {
-        return self.origin.coordinates + self.size.lengths
+    func hasSameOriginAndSize(as other: CGRect) -> Bool {
+        return self.origin.x == other.origin.x && self.origin.y == other.origin.y && self.size.width == other.size.width && self.size.height == other.size.height
     }
 
     init(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) {

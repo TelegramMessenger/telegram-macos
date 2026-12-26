@@ -30,9 +30,8 @@ public struct LoomAppLocale: Equatable {
     }
 
     public init(language: String, baseLanguage: String, formats: Locale, dates: Value) {
-        let hours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: formats) ?? ""
         self.init(language: language, baseLanguage: baseLanguage == language ? "" : baseLanguage, rtl: Locale.characterDirection(forLanguage: language) == .rightToLeft,
-                  region: formats.regionCode ?? "", uses24h: !hours.contains("a"), decimalSeparator: formats.decimalSeparator ?? ".", groupingSeparator: formats.groupingSeparator ?? ",", dates: dates)
+                  region: formats.regionCode ?? "", uses24h: !DateUtils.uses12hFormat(in: formats), decimalSeparator: formats.decimalSeparator ?? ".", groupingSeparator: formats.groupingSeparator ?? ",", dates: dates)
     }
 }
 
@@ -179,7 +178,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             let info = hooks.info()
             emit(LoomAppDataUpdate(LoomAppData.appInfo(name: info.name, version: info.version, build: info.build, channel: info.channel, liquidGlass: info.liquidGlass, arch: LoomAppDataAppBackend.arch)))
             return {}
-        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.hasForceTouch]) { $1 }.mapValues(Value.bool))) }
+        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
             func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
@@ -351,9 +350,9 @@ extension LoomAppDataAppBackend {
 package enum LoomAppSettingsCatalog {
     static let liteKeys = LiteMode.allKeys.map(\.rawValue), sendKeys: [(String, SendingType)] = [("enter", .enter), ("cmd_enter", .cmdEnter)]
     #if os(macOS)
-    static let hasForceTouch = true
+    static let isMac = true
     #else
-    static let hasForceTouch = false
+    static let isMac = false
     #endif
     static let forceTouch: [(String, ForceTouchAction)] = [("react", .react), ("reply", .reply), ("edit", .edit), ("forward", .forward), ("preview_media", .previewMedia)]
     package static func make(accountManager: AccountManager<TelegramAccountManagerTypes>, liteModeChanged: @escaping () -> Void, sendKeyChanged: @escaping (String) -> Void = { _ in }) -> [LoomAppSetting] {
@@ -418,7 +417,8 @@ package enum LoomAppSettingsCatalog {
             fast("media.group_attachments", { FastSettings.isNeedCollage }, { FastSettings.isNeedCollage = $0 }),
             fast("media.send_large_photos", { FastSettings.sendLargePhotos }, { FastSettings.sendLargePhotos($0) }),
             spelling("input.spell_check", "ContinuousSpellCheckingEnabled"), spelling("input.grammar_check", "GrammarCheckingEnabled"),
-            spelling("input.auto_correct", "AutomaticSpellingCorrectionEnabled"), stored("input.send_with", .choice(sendKeys.map(\.0)), read: {
+            spelling("input.auto_correct", "AutomaticSpellingCorrectionEnabled"), spelling("input.smart_quotes", "AutomaticQuoteSubstitutionEnabled"),
+            stored("input.send_with", .choice(sendKeys.map(\.0)), read: {
                 .string(sendKeys.first(where: { $0.1 == FastSettings.sendingType })?.0 ?? "enter")
             }, write: { value in
                 let type = sendKeys.first(where: { $0.0 == value.text })?.1 ?? .enter

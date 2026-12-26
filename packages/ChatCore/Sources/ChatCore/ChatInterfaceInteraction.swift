@@ -532,10 +532,6 @@ public final class ChatInteraction {
     
     public var withToggledSelectedMessage:((ChatPresentationInterfaceState)->ChatPresentationInterfaceState)->Void = { _ in }
     
-    public enum AttachMediaType {
-        case photo
-        case video
-    }
     public struct Schedule {
         public var date: Date
         public var repeatPeriod: Int32?
@@ -727,8 +723,7 @@ public final class ChatInteraction {
     public var showRestrictionToast:(String)->Void = { _ in }
     public var removeToaster:()->Void = {}
     public var clearReactions:()->Void = {}
-    public var attachFile:(Bool)->Void = { _ in }
-    public var attachPhotoOrVideo:(AttachMediaType?)->Void = { _ in }
+    public var attachFiles:(ChatAttachmentPicker)->Void = { _ in }
     public var attachPicture:()->Void = {}
     public var attachLocation:((() -> ModalMorphRegion?)?)->Void = { _ in }
     public var attachAudio:((() -> ModalMorphRegion?)?)->Void = { _ in }
@@ -1710,8 +1705,7 @@ public final class ChatInteraction {
         openInfoWithAnalytics = nil
         presentPreviewSender = { _, _, _, _ in }
         presentPreviewSenderWithJourney = nil
-        attachFile = { _ in }
-        attachPhotoOrVideo = { _ in }
+        attachFiles = { _ in }
         vote = { _, _, _ in }
         closePoll = { _ in }
         runReactionEffect = { _, _, _ in }

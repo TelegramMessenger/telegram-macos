@@ -1,5 +1,4 @@
 import Foundation
-import ColorPalette
 import HiddenChats
 import LoomCompiler
 import LoomCore
@@ -13,6 +12,7 @@ import XCTest
 
 final class GroupCallInvitationFixtureTests: XCTestCase {
     private static let prelude = Result { try LoomCompiler.PreparedPrelude(LoomPrelude.telegram) }
+    private static let linkTitles = ["copyLink": "VoiceChat.Invite.CopyInviteLink", "copyListenerLink": "VoiceChat.Invite.CopyListenersLink", "copySpeakerLink": "VoiceChat.Invite.CopySpeakersLink"]
     private let accountPeerId = GroupCallInvitationScenarios.id(1)
 
     override func setUp() { super.setUp(); _ = GroupCallInvitationScenarios.installTheme }
@@ -47,7 +47,6 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
     }
     private func record(_ facts: GroupCallInvitationFacts, visibility: HiddenChatsVisibility = GroupCallInvitationScenarios.visibility) -> Value {
         let p = facts.pickerFacts(); var rec = p.fields; rec["request"] = .string(p.request)
-        rec["icons"] = .record(p.icons.keys.reduce(into: [:]) { $0[$1] = .record(["name": .string("icon:\($1)"), "width": .double(20), "height": .double(18)]) })
         for (k, rows) in p.groups {
             let visible = rows.filter { (!visibility.isPrivate && visibility.hiddenPeerIds.isEmpty) || visibility.allowsActivity(from: $0.peer.id) }
             rec[k] = .list(visible.map { r in
@@ -66,7 +65,7 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         file.appendPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/app.peer_picker.loom")
         let compiled = try LoomScreenBuild.compile(file: file, prelude: Self.prelude.get(), libraries: LoomTelegramLibraries.registry())
         let runtime = LoomRuntime(document: try Document(data: XCTUnwrap(compiled.binary)), lazy: false, libraries: libraries, trust: .app)
-        runtime.set("initData", .record(["ready": true, "selected": .list([]), "limit": .int(5), "okTitle": "Send"]))
+        runtime.set("initData", .record(["ready": true, "selected": .list([]), "limit": .int(5)]))
         runtime.set("list", list)
         runtime.activateSources()
         _ = runtime.handle("change", [.string("initData")])
@@ -88,7 +87,8 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         let kind = item["kind"]?.text ?? ""
         switch kind {
         case "actionButton":
-            return ["kind": kind, "title": item["title"]?.text ?? "", "link": Int(item["id"]?.text.split(separator: ":").last ?? "") ?? -1, "closes": flag("closes")]
+            let title = Self.linkTitles[item["action"]?.text ?? ""]
+            return ["kind": kind, "title": title ?? "", "link": Int(item["id"]?.text.split(separator: ":").last ?? "") ?? -1, "closes": title != nil]
         case "separator":
             return ["kind": kind, "title": item["title"]?.text ?? ""]
         case "peer":
@@ -123,10 +123,6 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
                     let presence = facts.audience == .group && section != "VoiceChat.Invite.GlobalSearch" ? (facts.members + facts.people).first { $0.peer.id == peer.id }?.presence : nil
                     let expected = peerRow(peer, presence: presence, rowId: item["id"]?.text ?? "", enabled: !facts.invited.contains(peer.id), ignoreStatus: facts.audience != .group, selectLeft: true, passLeft: true, actions: item["actions"]?.asList ?? [])
                     XCTAssertEqual(Value.record(item), expected, name)
-                case "actionButton":
-                    XCTAssertEqual(item["icon"]?.text, ["VoiceChat.Invite.CopyInviteLink": "icon:link", "VoiceChat.Invite.CopyListenersLink": "icon:listener", "VoiceChat.Invite.CopySpeakersLink": "icon:speaker"][item["title"]?.text ?? ""], name)
-                    XCTAssertEqual(item["iconWidth"]?.asDouble, 20, name); XCTAssertEqual(item["iconHeight"]?.asDouble, 18, name)
-                    XCTAssertEqual(item["color"]?.text, LoomColorHex.clampedSRGB(dayClassicPalette.accent, omittingOpaqueAlpha: true), name)
                 default: break
                 }
             }

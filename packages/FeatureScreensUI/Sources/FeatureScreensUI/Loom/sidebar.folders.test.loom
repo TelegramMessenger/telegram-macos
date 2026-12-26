@@ -85,8 +85,9 @@ test "badges sit over the icon's top trailing half, inside the column, on whole 
 
 test "selection and unread counts reach VoiceOver" {
     expect(rowLabel(m.rows[0]) == "All Chats")
-    expect(rowLabel(m.rows[1]) == "Unread\n334 unread messages")
-    expect(rowLabel(m.rows[2]) == "macOS\n3 unread messages")
+    expect(rowLabel(["title": "People", "unread": 1]) == "People\nUnread chats: 1")
+    expect(rowLabel(m.rows[1]) == "Unread\nUnread chats: 334")
+    expect(rowLabel(m.rows[2]) == "macOS\nUnread chats: 3")
 }
 
 test "All Chats is selected from the shared selected id" {

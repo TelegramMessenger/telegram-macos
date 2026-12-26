@@ -175,7 +175,7 @@ ScrollView {
             }
         }.fillWidth().frame(maxWidth: data.maxWidth)
             .margin(h: data.horizontalInset ?? 0)
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }.fillWidth()
 }.fillHeight()
 

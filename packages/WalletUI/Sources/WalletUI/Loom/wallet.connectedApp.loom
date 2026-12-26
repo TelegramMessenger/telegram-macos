@@ -59,7 +59,7 @@ InfoSheet(card: true, bottom: 0, blocks: [
                 ConnectedAppIcon(loaded: loaded, app: app)
             }.fillWidth().pixelCenter("round")
         } else {
-            Label(text: app.domain, role: .list, tone: .accent).textAlign(.center).padding(h: pageInset).fillWidth().accessibility(app.domain, role: "link").onTap { navigate.external(app.url) }
+            Label(text: app.domain, role: .list, tone: .accent).textAlign(.center).padding(h: infoInset).fillWidth().accessibility(app.domain, role: "link").onTap { navigate.external(app.url) }
         }
     }
 }

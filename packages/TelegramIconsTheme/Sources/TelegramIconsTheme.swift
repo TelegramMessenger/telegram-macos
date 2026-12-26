@@ -44,8 +44,7 @@ public final class ThemeIconStore<Image> {
         case videoPlayerPlay, videoPlayerPause, videoPlayerEnterFullScreen, videoPlayerExitFullScreen, videoPlayerPIPIn, videoPlayerPIPOut
         case videoPlayerRewind15Forward, videoPlayerRewind15Backward, videoPlayerVolume, videoPlayerVolumeOff, videoPlayerClose, streamingVideoDownload
         case videoCompactFetching, compactStreamingFetchingCancel, pollAddOption, resort, chatPollVoteUnselected, chatPollVoteUnselectedBubble_incoming
-        case chatPollVoteUnselectedBubble_outgoing, peerInfoAdmins, peerInfoRecentActions, peerInfoMembers
-        case peerInfoStarsBalance, peerInfoBalance, peerInfoTonBalance, appUpdate, logoutOptionAddAccount
+        case chatPollVoteUnselectedBubble_outgoing, appUpdate, logoutOptionAddAccount
         case logoutOptionSetPasscode, logoutOptionClearCache, logoutOptionChangePhoneNumber, logoutOptionContactSupport, disableEmojiPrediction, scam
         case scamActive, fake, fakeActive, privacySettings_blocked, privacySettings_passcode, privacySettings_twoStep
         case privacy_settings_autodelete, deletedAccount, verifyDialog, verifyDialogActive
@@ -68,7 +67,7 @@ public final class ThemeIconStore<Image> {
         case channel_comments_bubble, channel_comments_bubble_next, channel_comments_overlay, chat_replies_avatar, chat_pinned_message, chat_pinned_message_bubble_incoming
         case chat_pinned_message_bubble_outgoing, chat_pinned_message_overlay_bubble, profile_voice_chat
         case fast_copy_link
-        case profile_channel_stats, profile_removed
+        case profile_removed
         case destruct_clear_history, playlist_next, playlist_prev, playlist_next_locked, playlist_prev_locked
         case playlist_order_normal, playlist_order_reversed, playlist_order_random, playlist_repeat_none, playlist_repeat_circle, playlist_repeat_one
         case empty_chat_system, empty_chat_dark, empty_chat_light, empty_chat_system_active, empty_chat_dark_active, empty_chat_light_active

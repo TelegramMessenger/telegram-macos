@@ -22,7 +22,7 @@ on open(id) {
 }
 
 SettingsScreen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     Card {
         Choice(id: "builtin", title: l10n("Appearance.Skin.Default"))
         for item in catalog.items key item.id {

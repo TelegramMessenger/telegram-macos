@@ -54,7 +54,7 @@ public struct Translate {
         return languages.map(canonicalLanguageCode).contains(canonicalLanguageCode(code))
     }
     
-    public static var codes: [Value] {
+    public static let codes: [Value] = {
         var values: [Value] = []
         values.append(.init(language: "Afrikaans", code: ["af"]))
         values.append(.init(language: "Albanian", code: ["sq"]))
@@ -166,121 +166,10 @@ public struct Translate {
         values.append(.init(language: "Zulu", code: ["zu"]))
 
         return values
-    }
+    }()
     
-    public static var supportedTranslationLanguages = [
-        "af",
-        "sq",
-        "am",
-        "ar",
-        "hy",
-        "az",
-        "eu",
-        "be",
-        "bn",
-        "bs",
-        "bg",
-        "ca",
-        "ceb",
-        "zh",
-        "zh-TW",
-        "co",
-        "hr",
-        "cs",
-        "da",
-        "nl",
-        "en",
-        "eo",
-        "et",
-        "fi",
-        "fr",
-        "fy",
-        "gl",
-        "ka",
-        "de",
-        "el",
-        "gu",
-        "ht",
-        "ha",
-        "haw",
-        "he",
-        "hi",
-        "hmn",
-        "hu",
-        "is",
-        "ig",
-        "id",
-        "ga",
-        "it",
-        "ja",
-        "jv",
-        "kn",
-        "kk",
-        "km",
-        "rw",
-        "ko",
-        "ku",
-        "ky",
-        "lo",
-        "lv",
-        "lt",
-        "lb",
-        "mk",
-        "mg",
-        "ms",
-        "ml",
-        "mt",
-        "mi",
-        "mr",
-        "mn",
-        "my",
-        "ne",
-        "no",
-        "ny",
-        "or",
-        "ps",
-        "fa",
-        "pl",
-        "pt",
-        "pa",
-        "ro",
-        "ru",
-        "sm",
-        "gd",
-        "sr",
-        "st",
-        "sn",
-        "sd",
-        "si",
-        "sk",
-        "sl",
-        "so",
-        "es",
-        "su",
-        "sw",
-        "sv",
-        "tl",
-        "tg",
-        "ta",
-        "tt",
-        "te",
-        "th",
-        "tr",
-        "tk",
-        "uk",
-        "ur",
-        "ug",
-        "uz",
-        "vi",
-        "cy",
-        "xh",
-        "yi",
-        "yo",
-        "zu"
-    ]
+    public static let supportedTranslationLanguages = Set(codes.flatMap(\.code)).subtracting(["zh-CN", "iw", "fil"])
 
-    
-    
     private static let userAgents: [String] = [
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.45 Safari/537.36", // 13.5%
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.110 Safari/537.36", // 6.6%

@@ -49,7 +49,7 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "unanswered copy")
 
     def test_click_failure_precedence(self):
-        result = {"end": "opened", "actions": set(), "log": ["Error reading"], "answer": "changed"}
+        result = {"end": "opened", "actions": set(), "log": pages.PageLog(["Error reading"]), "answer": "changed"}
         self.assertEqual(pages.answer(result), "error Error reading")
         self.assertEqual(pages.answer(result | {"end": "hangs", "actions": {"copy"}}), "hangs")
 
@@ -61,12 +61,12 @@ class PagesTests(unittest.TestCase):
         def run(program):
             for page in program.pages:
                 path = page["click"]
-                result = {"end": "opened", "actions": set(), "log": [], "answer": "nothing"}
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog(), "answer": "nothing"}
                 if not path:
                     result["controls"] = ["More", "Copy"]
                 elif path[0] == "More":
                     result.update(answer="menu", controls=["Nested"])
-                program.results[page["id"], *path] = result
+                program.results[(page["id"], *path)] = result
             return program
 
         with patch.object(pages.Program, "run", run):
@@ -79,14 +79,14 @@ class PagesTests(unittest.TestCase):
             night = program.theme == "night"
             for page in program.pages:
                 path = page["click"]
-                result = {"end": "opened", "actions": set(), "log": [], "answer": "changed"}
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog(), "answer": "changed"}
                 if not path:
                     result["controls"] = ["Save", "More"] + (["Extra"] if night else [])
                 elif path == ["More"]:
                     result.update(answer="menu", controls=["Paste"] if night else ["Copy"])
                 elif night and path == ["Save"]:
                     result["actions"].add("settings.save")
-                program.results[page["id"], *path] = result
+                program.results[(page["id"], *path)] = result
             return program
 
         with patch.object(pages.Program, "run", run):
@@ -274,7 +274,7 @@ final class Other {
     }
 }
 """}
-        page = {"end": "refused", "log": [], "actions": set()}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
         self.assertEqual(pages.row(page, {"libraries": ["preview"]}, "", code)[0], "no: needs `author`, `interaction` from its caller")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
@@ -283,10 +283,10 @@ final class Other {
         code = Code()
         with patch.object(code, "natives", wraps=code.natives) as natives:
             for end in ("opened", "crashes", "hangs"):
-                pages.row({"end": end, "log": [], "actions": set()}, {}, "gift", code)
-            page = {"end": "refused", "log": [], "actions": set()}
+                pages.row({"end": end, "log": pages.PageLog(), "actions": set()}, {}, "gift", code)
+            page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
             header = {"requires": ["account", "peer"]}
-            bound = page | {"log": ["a is bound to Feature.Host, which is not a LoomBoundLibrary"]}
+            bound = page | {"log": pages.PageLog(["a is bound to Feature.Host, which is not a LoomBoundLibrary"])}
             self.assertEqual(pages.row(bound, {}, "gift", code)[0], "no: `Feature.Host` is not in the program")
             self.assertEqual(pages.row(page, header, "gift", code)[0], "no: needs `peer` from its caller")
             natives.assert_not_called()
@@ -328,6 +328,38 @@ final class Other {
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_the_table_looks_up_each_function_once_per_report(self):
+        def results(extra):
+            return self.follow("page-opens a", shown("a", missing=["app.row", "mac.row", "app.row", *extra]), "page-closed a",
+                               "page-opens b", shown("b", missing=["mac.row", "other.row"]), "page-closed b", "page-end")[0].results
+
+        headers = {name: {"id": name} for name in "ab"}
+        runs = {"day": results(["new.row"]), "night": results([])}
+        places = {"app.row": ("caller", "ChatUI"), "mac.row": ("mac", "Install.swift"),
+                  "other.row": ("package", "OtherUI"), "new.row": ("nowhere", "")}
+        code = Code()
+        with patch.object(code, "place", side_effect=places.__getitem__) as lookup:
+            text = pages.table(headers, {}, runs, {}, code)
+            self.assertIn("| `a` (day) | yes | 2 texts | `mac.row`, `new.row` | `app.row` |", text)
+            self.assertIn("| `a` (night) | yes | 2 texts | `mac.row` | `app.row` |", text)
+            self.assertIn("| `mac.row` | only in the Mac app: `Install.swift` | 2: `a`, `b` |", text)
+            self.assertIn("| `other.row` | `OtherUI`, which this program doesn't link | 1: `b` |", text)
+            self.assertIn("| `new.row` | nowhere | 1: `a` |", text)
+            self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+            lookup.reset_mock()
+            places["new.row"] = ("caller", "NewUI")
+            text = pages.table(headers, {}, runs, {}, code)
+            self.assertIn("| `a` (day) | yes | 2 texts | `mac.row` | `app.row`, `new.row` |", text)
+            self.assertNotIn("| `new.row` | nowhere |", text)
+            self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+
+    def test_pages_without_missing_functions_need_no_lookup(self):
+        code = SimpleNamespace(unset=Code().unset)
+        results = self.follow("page-opens a", shown("a"), "page-closed a", "page-end")[0].results
+        self.assertIn("| `a` | yes | 2 texts |", pages.table({"a": {}}, {}, {"day": results}, {}, code))
+        del results["a"]["missing"]
+        self.assertEqual(pages.row(results["a"], {}, "", code)[2:4], ([], []))
+
     def test_empty_text_leaves_do_not_hide_missing_data(self):
         def event(name, kinds, texts, silent=(), answered=()):
             return "page-shown " + json.dumps({"id": name, "count": len(texts), "kinds": kinds,
@@ -349,6 +381,31 @@ final class Other {
                 self.assertIn(f"| `{name}` | yes | {expected} |", table)
         self.assertIn("2 are empty although they ask for data, and 1 are parts", table)
 
+    def test_the_table_names_the_texts_that_speak_of_the_mac(self):
+        def results(**texts):
+            shows = {name: json.dumps({"kinds": {"text": len(found)}, "count": len(found), "texts": found, "silent": [], "answered": []}) for name, found in texts.items()}
+            return self.follow(*(line for name, page in shows.items() for line in ("page-opens " + name, "page-shown " + page, "page-closed " + name)), "page-end")[0].results
+        long = "Your passkey is kept on this computer, and not in a place far away from here. " * 2 + "Look in your iCloud"
+        runs = {"day": results(a=["Unlock with Touch ID", "Machine"], b=[long]), "night": results(a=["Unlock with Touch ID", "Machine"], b=["Unlock with Touch ID"])}
+        for system, named in (("win32", True), ("linux", True), ("darwin", False)):
+            with self.subTest(system=system), patch.object(pages.sys, "platform", system):
+                text = pages.table({name: {"id": name} for name in "ab"}, {}, runs, {}, Code())
+                self.assertEqual("| Unlock with Touch ID | 2: `a`, `b` |" in text, named)
+                self.assertEqual(f"| {long} | 1: `b` |" in text, named)
+                self.assertNotIn("| Machine |", text)
+                self.assertNotIn(long + "”", text)
+
+    def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
+        requests, lists = [{"id": "a"}, {"id": "b"}], []
+
+        def launch(command, **_):
+            lists.append(Path(command[command.index("--pages") + 1]).read_bytes())
+            return SimpleNamespace(stderr=[], poll=lambda: 0, wait=lambda timeout=None: 0)
+        program = pages.Program("Telegram", "day", requests, 30)
+        with patch.object(pages.subprocess, "Popen", side_effect=launch), patch.object(program, "follow", return_value=0):
+            program.start(requests)
+        self.assertEqual(lists, [b'{"id": "a"}\n{"id": "b"}\n'])
+
     def test_the_summary_counts_each_appearance_with_different_outcomes(self):
         day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results
         night = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "page-closed a",
@@ -362,6 +419,16 @@ final class Other {
                 self.assertIn("5 pages, by night: 2 opened, 1 not opened, 1 crashed, 1 hung. Of the opened ones 1 call functions that are not available, 1 are empty although they ask for data, and 1 are parts", text)
                 self.assertIn("| `Feature.Host` | 1: `b` |", text)
                 self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+
+    def test_failures_during_close_keep_findings_out_of_opened_page_totals(self):
+        results = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "Fatal error: close")[0].results
+        with patch.object(Pipe, "get", lambda pipe, timeout: queue.Queue.get(pipe, block=False)):
+            results.update(self.follow("page-opens b", shown("b", 0), ends=False)[0].results)
+        text = pages.table({"a": {}, "b": {}}, {}, {"day": results}, {}, Code())
+        self.assertIn("0 opened, 0 not opened, 1 crashed, 1 hung. Of the opened ones 0 call functions that are not available, 0 are empty although they ask for data, and 0 are parts", text)
+        self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+        self.assertIn("| `a` | crashes: Fatal error: close | **empty**, nothing from `app.list` | `account.add` |", text)
+        self.assertIn("| `b` | hangs | empty without its caller |", text)
 
     def test_the_gap_indexes_include_both_appearances_without_repeating_pages(self):
         day = self.follow("page-opens a", shown("a", missing=["account.add", "app.shared"]), "page-closed a",
@@ -410,6 +477,25 @@ final class Other {
 
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
+        self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
+        self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
+
+    def test_only_the_diagnostics_used_by_the_reports_are_kept(self):
+        warnings = [f"warning {n:04}" for n in reversed(range(1000))]
+        events = ["page-opens sample", "page-press", "libEGL error", "write failed", *warnings, "z error",
+                  "sample is bound to Host, which is not a LoomBoundLibrary", "Fatal error: first", "Fatal error: second"]
+        program, _ = self.follow(*events, "page-closed sample", "page-end")
+        page = program.results["sample"]
+        self.assertEqual(pages.answer(page), "error write failed")
+        self.assertEqual(page["log"].errors, set(warnings[-4:]))
+        self.assertEqual(pages.row(page, {}, "", Code())[-1], sorted(warnings[-4:]))
+        self.assertEqual(pages.reason(page | {"end": "refused"}, {}, "", Code()), "no: `Host` is not in the program")
+        self.assertEqual(pages.reason(page | {"end": "crashes"}, {}, "", Code()), "crashes: Fatal error: first")
+
+    def test_startup_summary_keeps_unique_findings_beyond_the_diagnostic_tail(self):
+        warnings = [f"warning {n}" for n in range(25)]
+        program, _ = self.follow(*warnings, *warnings, 'page-ready {}', 'page-opens sample', 'page-closed sample', 'page-end')
+        self.assertEqual(program.facts["start"], sorted(warnings))
 
 
 class PageSelectionTests(unittest.TestCase):

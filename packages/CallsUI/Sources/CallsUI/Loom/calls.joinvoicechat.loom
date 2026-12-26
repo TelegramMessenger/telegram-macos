@@ -35,7 +35,7 @@ on primary() {
 Screen {
     let title = callTitle ?? peerTitle(peer)
     let count = counts.grouped(l10n("Chat.VoiceChat.JoinLink.Participants_other", participants), participants)
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     VStack(spacing: 0) {
         Avatar(image: "peer:" + peerId + ":letters:20", size: 70).accessibility(role: "none").id("avatar")
         VStack(spacing: 0) {

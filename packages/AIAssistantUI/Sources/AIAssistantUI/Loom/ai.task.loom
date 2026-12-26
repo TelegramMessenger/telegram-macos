@@ -149,7 +149,7 @@ FillPage(bottom: detail != nil ? 20 : 0, sections: [
             }
         } else if s.id == "status" {
             if error != nil {
-                Label(text: error, role: .caption, tone: .destructive).padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset).id("task-error")
+                Label(text: error, role: .caption, tone: .destructive).padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset).id("task-error")
             } else {
                 LoadingRow(height: 100).id("task-loading")
             }

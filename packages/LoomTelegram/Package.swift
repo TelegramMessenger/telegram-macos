@@ -41,6 +41,8 @@ let uiTests: Target = portableOnly
         dependencies: sharedUITestDependencies + [
             .product(name: "LoomGalleryDemos", package: "Loom"),
             .product(name: "LoomAudio", package: "Loom"),
+            .product(name: "LoomCoreAnimation", package: "Loom"),
+            .product(name: "LoomGeometry", package: "Loom"),
             .product(name: "LoomAudioPayload", package: "Loom"),
             .product(name: "Loom2D", package: "Loom"),
             .product(name: "Loom3D", package: "Loom"),

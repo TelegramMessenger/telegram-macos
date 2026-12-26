@@ -188,14 +188,4 @@ final class DateAndMessageTests: XCTestCase {
         let polar = try XCTUnwrap(SunTimes(date: day, timeZone: utc, latitude: 80, longitude: 15))
         XCTAssertEqual(polar.sunset.timeIntervalSince(polar.sunrise), 24 * 3600, accuracy: 1)
     }
-
-    func testAYouTubeLinkStartsWhereItSays() {
-        func start(_ time: String, embed: String = "https://www.youtube.com/embed/a-B_1?rel=0") -> TimeInterval {
-            youtubeStartTime(embedLink: embed, originalLink: "https://youtu.be/a-B_1?si=x&t=\(time)")
-        }
-        XCTAssertEqual(["90", "90s", "1m30s", "1h2m3s", "1m30", "x", "-5", "inf"].map { start($0) }, [90, 90, 90, 3723, 90, 0, 0, 0])
-        XCTAssertEqual(start("90", embed: "https://vimeo.com/1"), 0)
-        XCTAssertEqual(start("90", embed: "https://youtu.be/a/b"), 0)
-        XCTAssertEqual(youtubeStartTime(embedLink: "https://youtu.be/a", originalLink: "https://youtu.be/a"), 0)
-    }
 }

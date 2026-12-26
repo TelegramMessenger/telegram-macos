@@ -20,10 +20,15 @@ state session = nil
 state intent = "addPaymentMethod"
 state title = "Checkout.NewCard.Title"
 state blocked = false
+state failed = false
 
 func pageTitle(intent) = intent == "externalVerification" ? "Checkout.WebConfirmation.Title" : "Checkout.NewCard.Title"
 
 on willDisappear() { ui.publish("closing") }
+
+on pageAnswered(answer) {
+    if answer == "failed" { failed = true } else { ui.done(true) }
+}
 
 on appear() {
     title = pageTitle(intent)
@@ -31,12 +36,12 @@ on appear() {
 
 Surface(role: "page") {
     ZStack(alignment: .topLeading) {
-        if blocked {
+        if blocked || failed {
             VStack(spacing: 0) {
-                TintedLabel(text: l10n("Lockdown.Blocked.Payments"), font: 14, ink: "secondary", smooth: true).textAlign(.center).fillWidth()
+                TintedLabel(text: l10n(blocked ? "Lockdown.Blocked.Payments" : "WebBrowser.Error"), font: 14, ink: "secondary", smooth: true).markdown("medium").textAlign(.center).fillWidth().id("reason")
             }.padding(leading: 24, top: 40, trailing: 24).fillWidth()
         } else {
-            Media("paymentWeb:page").fillWidth().fillHeight().onChange { ui.done(true) }
+            Media("paymentWeb:page").fillWidth().fillHeight().id("page").onChange { emit("pageAnswered", newValue) }
         }
     }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()

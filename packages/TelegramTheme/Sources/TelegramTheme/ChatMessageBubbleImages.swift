@@ -54,22 +54,18 @@ public struct MessageBubbleShape: Hashable {
 }
 
 public struct MessageBubbleStyle: Hashable {
-    public static let standard = MessageBubbleStyle(shape: .standard, fontSize: nil, metaFontSize: nil)
+    public static let standard = MessageBubbleStyle(tokens: [:], tail: nil)
 
     public let shape: MessageBubbleShape
     public let fontSize: CGFloat?
     public let metaFontSize: CGFloat?
-
-    public init(shape: MessageBubbleShape, fontSize: CGFloat?, metaFontSize: CGFloat?) {
-        self.shape = shape
-        self.fontSize = fontSize
-        self.metaFontSize = metaFontSize
-    }
+    let underlinesLinks: Bool
 
     public init(tokens: [String: Int], tail: String?) {
-        self.init(shape: MessageBubbleShape(tokens: tokens, tail: tail),
-                  fontSize: tokens["fontSize"].map { CGFloat($0) },
-                  metaFontSize: tokens["metaFontSize"].map { CGFloat($0) })
+        shape = MessageBubbleShape(tokens: tokens, tail: tail)
+        fontSize = tokens["fontSize"].map { CGFloat($0) }
+        metaFontSize = tokens["metaFontSize"].map { CGFloat($0) }
+        underlinesLinks = tokens["bubbleLinkUnderline"] != 0
     }
 
     private static let lock = NSLock()

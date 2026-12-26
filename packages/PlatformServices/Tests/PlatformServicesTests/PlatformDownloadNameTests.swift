@@ -2,16 +2,8 @@ import Foundation
 @testable import PlatformServices
 import XCTest
 
-final class PlatformDownloadNameTests: XCTestCase {
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: folder)
-    }
+final class PlatformDownloadNameTests: FolderTestCase {
+    private var folder: URL { root }
 
     func testPreservesFinalExtensionAndOnlyLooksUpMissingTypes() throws {
         func unexpected() -> String? { XCTFail("Unexpected MIME lookup"); return nil }

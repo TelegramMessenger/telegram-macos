@@ -55,14 +55,16 @@ test "reserves the original unmeasured text ink on each side" {
 
 test "the desktop placeholder leaves the caret clear at either leading edge" {
     handle("place", args: [240, 40, 40, 110, 18, 1, false, true])
-    expect(position.x == 1 && position.y == 9)
+    expect(position.x == 1 && position.y == 11)
     handle("place", args: [240, 40, 40, 110, 18, 1, true, true])
-    expect(position.x == 129 && position.y == 9)
+    expect(position.x == 129 && position.y == 11)
 }
 
-test "desktop placement compensates for the measured single-line label height" {
+test "a caret beside the placeholder never moves it off the line of the text" {
     handle("place", args: [300, 40, 40, 119, 21, 1, false, true])
-    expect(position.x == 1 && position.y == 8)
+    expect(position.x == 1 && position.y == 9)
+    handle("place", args: [300, 40, 40, 119, 21, 1, false, false])
+    expect(position.x == 0 && position.y == 10)
     handle("place", args: [300, 40, 40, 127, 22, 1, false, true])
-    expect(position.x == 1 && position.y == 8)
+    expect(position.x == 1 && position.y == 9)
 }

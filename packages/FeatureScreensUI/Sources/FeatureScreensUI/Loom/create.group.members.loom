@@ -8,6 +8,7 @@ meta subtitleState = "counter"
 meta analytics = "create.group.members"
 meta ready = "list"
 meta structuralAnimation = 0
+meta measureOutsideScrollState = "measuresField"
 
 import ui
 import account
@@ -15,7 +16,7 @@ import peers
 import usernames from "telegram:usernames"
 import "./select.peers.row.loom"
 
-state initData = ["ready": false, "selected": [], "limit": 0, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
+state initData = ["ready": false, "selected": [], "limit": 0]
 state initialPeerIds = []
 state initialPeers = nil from peers.list(initialPeerIds)
 state limits = nil from account.limits()
@@ -24,6 +25,7 @@ state query = ""
 state selected = []
 state selectedMap = [:]
 state initialized = false
+state measuresField = true
 state bar = ["title": "Compose.Next", "enabled": false]
 state headerTitle = ""
 state boxTitle = ""
@@ -31,17 +33,9 @@ state counter = ""
 
 func isSelected(peerId) = selectedMap[peerId] == true
 func selectedIds() = map(selected, s => s.peerId)
-func maxGroup() = !initData.isNewGroup ? 0 : (initData.maxGroupMembers > 0 ? initData.maxGroupMembers : (limits?.maxGroupMembers ?? 0))
-func maxSupergroup() = !initData.isNewGroup ? 0 : (initData.maxSupergroupMembers > 0 ? initData.maxSupergroupMembers : (limits?.maxSupergroupMembers ?? 0))
-func effectiveLimit() = maxGroup() > 0 ? maxGroup() : initData.limit
-func doneTitle() = initData.behaviorTitle ?? initData.okTitle
-func barFor() {
-    let title = doneTitle()
-    return [
-        "title": title != "" ? title : "Compose.Next",
-        "enabled": initData.ready && (count(selected) > 0 || initData.isNewGroup)
-    ]
-}
+func maxSupergroup() = limits?.maxSupergroupMembers ?? 0
+func effectiveLimit() = (limits?.maxGroupMembers ?? 0) > 0 ? limits.maxGroupMembers : initData.limit
+func barFor() = ["title": "Compose.Next", "enabled": initData.ready]
 func groupedCount(n) = formatNumber(n) ?? str(n)
 func headerFor() = maxSupergroup() > 0
     ? l10n("Telegram.SelectPeersController") + "   " + groupedCount(count(selected)) + "/" + groupedCount(maxSupergroup())
@@ -113,7 +107,7 @@ on tapActionButton(entryId, closes) {
 }
 
 on done() {
-    if initData.ready && (count(selected) > 0 || initData.isNewGroup) { emit("request", ["proceed", selectedIds()]) }
+    if initData.ready { emit("request", ["proceed", selectedIds()]) }
 }
 
 on key(name) {
@@ -124,7 +118,7 @@ Surface(role: .page) {
     MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: pickerTokens(selected)) {
         ZStack(alignment: .top) {
             ScrollView {
-                PickerEntryList(items: list.ready ? list.items : [], selectedMap: selectedMap, query: list.query)
+                PickerEntryList(items: list.ready ? list.items : [], clock: list, selectedMap: selectedMap, query: list.query).frame(minHeight: 330)
             }.fillWidth().fillHeight()
             VStack(spacing: 0) {
                 Separator()

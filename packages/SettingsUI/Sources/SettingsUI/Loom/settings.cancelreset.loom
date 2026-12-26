@@ -109,7 +109,7 @@ component CodeInputRow(secret, id, length, placeholder, limit, counter) {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     Card { CodeInputRow(secret: "accountReset.code", id: "code", length: codeLength, placeholder: l10n("TwoStepAuth.RecoveryCode"), limit: limit(), counter: limit() > 30) }
     if error != "" { InputError(text: error) }
     Footer(text: footer())

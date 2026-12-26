@@ -82,7 +82,7 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
             }
         }, error: { _ in CallNotices.show("createFailed", for: context.window) })
     }
-    let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: PeerPickerTopAction(title: L.recentCalls.newCallLink, color: theme.colors.accent, icon: theme.icons[.group_invite_via_link], callback: createLink)), limit: limit, purpose: "newCall")
+    let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: ("newCallLink", createLink)), limit: limit, purpose: "newCall")
         |> castError(CreateConferenceCallError.self)
         |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [PeerId]), CreateConferenceCallError> in
             create() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue

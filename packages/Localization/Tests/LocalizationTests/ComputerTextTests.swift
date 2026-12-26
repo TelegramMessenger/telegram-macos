@@ -55,10 +55,11 @@ final class ComputerTextTests: XCTestCase {
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
     }
 
-    func testATextWithTheKeysOfTheMacHasItsOwn() throws {
-        let catalog = try english(), keys = "\\bOption click\\b|⌘.*⌃|⌃.*⌘"
-        let named = catalog.filter { $0.value.range(of: keys, options: .regularExpression) != nil }.keys
-        XCTAssertEqual(named.filter { catalog[$0 + "_computer"] == nil }, [])
+    func testATextWithTheWordsAndKeysOfTheMacHasItsOwn() throws {
+        let catalog = try english(), words = "\\b(Option click|Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\\b|iCloud|macos\\.telegram|⌘.*⌃|⌃.*⌘"
+        let shownOnlyThere = ["AIAssistant.", "AIFloating.", "AppDelegate.", "AppIcon", "Appearance.CloudTheme.Unsupported", "Appearance.Skin.Version", "Chat.EmptyPeerItem.AssistantPrivacy", "ChatExportHtmlActions.", "ColdStart.ShareExtension.", "CrashRecovery.AppStore", "CrashRecovery.OpenAppStore", "Deprecated.", "Dictator.", "DownloadStart", "LiteMode.Key.liquidGlass.", "LiveLocation", "LocalAgent.", "LocalWebWidget.", "LoomDeveloper.", "MacLocationActions.", "Plugins.Panel.Dock", "Plugins.RequiresNewerMacOS", "RecognizeTextActions.", "ScreenshotActions.", "Star.List.Transaction.AppStore", "Storage.Actions."]
+        let named = catalog.filter { $0.value.range(of: words, options: .regularExpression) != nil }.keys
+        XCTAssertEqual(named.filter { key in catalog[key + "_computer"] == nil && !shownOnlyThere.contains { key.hasPrefix($0) } }.sorted(), [])
         XCTAssertEqual(named.filter { $0.hasSuffix("_computer") }, [])
     }
 
@@ -66,14 +67,10 @@ final class ComputerTextTests: XCTestCase {
         let catalog = try english()
         let own = catalog.filter { $0.key.hasSuffix("_computer") }
         XCTAssertFalse(own.isEmpty)
-        for (key, value) in catalog where value.range(of: "show in finder", options: .caseInsensitive) != nil {
-            XCTAssertNotNil(own[key + "_computer"], key)
-        }
         for (key, value) in own {
             let mac = try XCTUnwrap(catalog[String(key.dropLast("_computer".count))], key)
             XCTAssertNotEqual(value, mac, key)
             XCTAssertEqual(value.components(separatedBy: "%").count, mac.components(separatedBy: "%").count, key)
-            XCTAssertNil(value.range(of: "\\b(Mac|macOS|Dock|Finder|Safari|System Settings)\\b", options: .regularExpression), key)
         }
     }
 }

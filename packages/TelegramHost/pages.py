@@ -10,8 +10,11 @@ import sys
 import tempfile
 import threading
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import cache
+from itertools import chain
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
@@ -25,6 +28,7 @@ NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack t
 STARTUP = 90
 PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
+MAC = re.compile(r"\b(?:Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\b|iCloud|macos\.telegram")
 
 
 def documents():
@@ -89,6 +93,8 @@ class Code:
         def setters(sources):
             found = defaultdict(set)
             for file, text in sources.items():
+                if "Hooks." not in text:
+                    continue
                 for name, value in re.findall(r"\b(\w+Hooks)\.(?:install\w*\(|\w+(?:\.\w+)*\s*=(?!=))([^\n]*)", text):
                     found[name].add((file, value))
             return found
@@ -98,7 +104,7 @@ class Code:
         outside = {name for name in hooks if name in mac and not any(file != hooks[name] for file, _ in here[name])}
         empty = {name for name in hooks if here[name] and all(re.match(r"\.placeholder\)|" + name + r"\(\)\)", value) for _, value in here[name])}
         account = {name: file for file, text in self.linked.items() for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
-        idle = {name for name, file in account.items() if not any(re.search(r"(?<![\w\"])" + name + r" = (?!=)|\bself\." + name + r"[,)]", text) for other, text in self.linked.items() if other != file)}
+        idle = {name for name, file in account.items() if not any(re.search(r"(?<![\w\"])" + name + r" = (?!=)|\bself\." + name + r"[,)]", text) for other, text in self.linked.items() if other != file and name in text)}
         return sorted(outside), sorted(empty), sorted(idle), actions
 
 
@@ -120,7 +126,52 @@ def clean(line):
     line = re.sub(r"^\d{4}-\d\d-\d\d[ T][\d:.+Z-]+\s*", "", line)
     line = re.sub(r"^\S+\[\d+(?::[0-9a-fx]+)?\]:?\s*", "", line)
     line = re.sub(r"0x[0-9a-fA-F]+", "0x…", line)
-    return re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)", r"\1", line)[:300]
+    if "/" not in line and "\\" not in line:
+        return line[:300]
+    return re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)|[\w./\\-]+(?!:)", lambda match: match[1] or match[0], line)[:300]
+
+
+class PageLog:
+    def __init__(self, lines=()):
+        self.fatal = self.binding = self.error = None
+        self.errors = set()
+        for line in lines:
+            self.add(line)
+
+    def add(self, line):
+        if self.fatal is None and re.search(r"Fatal error|Assertion failed|Precondition failed", line):
+            self.fatal = line
+        if self.binding is None and "is bound to" in line:
+            self.binding = line
+        if NOISE.search(line):
+            return
+        if self.error is None and re.search(r"\b(error|failed|failure|exception)\b", line, re.I):
+            self.error = line
+        if "is bound to" not in line and not re.search(r"Fatal error|\*\*\* ", line):
+            self.errors.add(line)
+            if len(self.errors) > 4:
+                self.errors.remove(max(self.errors))
+
+
+@contextmanager
+def output_lines(stream):
+    lines = queue.Queue(maxsize=256)
+    drain = threading.Event()
+
+    def read():
+        for line in chain(stream, (None,)):
+            while not drain.is_set():
+                try:
+                    lines.put(line, timeout=0.05)
+                    break
+                except queue.Full:
+                    pass
+
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        yield lines
+    finally:
+        drain.set()
 
 
 def merge_facts(facts, incoming):
@@ -146,15 +197,14 @@ class Program:
         with tempfile.TemporaryDirectory(prefix="telegram-pages-", ignore_cleanup_errors=True) as folder:
             self.folder, folder = folder, Path(folder)
             (folder / "sample").mkdir()
-            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8")
+            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8", newline="\n")
             command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png"]
             command += ["--press-pages"] if "click" in pages[0] else ["--wait", "1000000"]
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
             process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
-            lines = queue.Queue()
-            threading.Thread(target=lambda: ([lines.put(line) for line in process.stderr], lines.put(None)), daemon=True).start()
             try:
-                opened = self.follow(process, lines, pages)
+                with output_lines(process.stderr) as lines:
+                    opened = self.follow(process, lines, pages)
                 if opened and self.end_deadline is not None:
                     try:
                         status = process.wait(timeout=max(0, self.end_deadline - time.monotonic()))
@@ -169,11 +219,12 @@ class Program:
                 process.wait()
 
     def resume(self, what, page, opened, early):
-        print("\n".join([f"The program {what} after {page['id']} had closed, the next one goes on from there:", *early[-20:]]), file=sys.stderr, flush=True)
+        print("\n".join([f"The program {what} after {page['id']} had closed, the next one goes on from there:", *early]), file=sys.stderr, flush=True)
         return opened
 
     def follow(self, process, lines, pages):
-        opened, page, early = 0, None, []
+        opened, page, early = 0, None, deque(maxlen=20)
+        startup = set()
         self.end_deadline = None
         deadline = time.monotonic() + STARTUP
         while True:
@@ -189,7 +240,7 @@ class Program:
                 if 0 < opened < len(pages):
                     return self.resume("stopped answering", pages[opened - 1], opened, early)
                 expected = "page-end" if opened else "the first page"
-                sys.exit(f"The program didn't get to {expected}:\n" + "\n".join(early[-20:]))
+                sys.exit(f"The program didn't get to {expected}:\n" + "\n".join(early))
             if line is None:
                 if page:
                     page["end"] = "crashes"
@@ -199,17 +250,24 @@ class Program:
                 try:
                     status = process.wait(timeout=max(0, deadline - time.monotonic()))
                 except subprocess.TimeoutExpired:
-                    sys.exit("The program closed its output without exiting:\n" + "\n".join(early[-20:]))
-                sys.exit(f"The program ended with {status} between two pages:\n" + "\n".join(early[-20:]))
+                    sys.exit("The program closed its output without exiting:\n" + "\n".join(early))
+                sys.exit(f"The program ended with {status} between two pages:\n" + "\n".join(early))
             mark = MARK.match(line.strip())
             if not mark:
-                (page["log"] if page else early).append(clean(line.replace(self.folder or "\0", "…")))
+                message = clean(line.replace(self.folder or "\0", "…"))
+                if page:
+                    page["log"].add(message)
+                else:
+                    early.append(message)
+                    if startup is not None and not NOISE.search(message):
+                        startup.add(message)
             elif mark[1] == "ready":
-                merge_facts(self.facts, json.loads(mark[2]) | {"start": [line for line in early if not NOISE.search(line)]})
+                merge_facts(self.facts, json.loads(mark[2]) | {"start": startup or ()})
+                startup = None
             elif mark[1] == "opens":
                 deadline = time.monotonic() + self.limit
                 key = (mark[2], *pages[opened]["click"]) if pages and "click" in pages[opened] else mark[2]
-                page = self.results[key] = {"end": "opened", "log": [], "actions": set()}
+                page = self.results[key] = {"end": "opened", "log": PageLog(), "actions": set()}
                 opened += 1
             elif mark[1] in ("refused", "closed"):
                 if mark[1] == "refused":
@@ -218,7 +276,7 @@ class Program:
                 deadline = time.monotonic() + self.limit
             elif mark[1] == "press" and page:
                 page["actions"].clear()
-                page["log"].clear()
+                page["log"] = PageLog()
                 page.pop("effect", None)
             elif mark[1] == "effect" and page:
                 page["effect"] = mark[2]
@@ -236,10 +294,10 @@ def reason(page, header, source, code):
     if page["end"] == "hangs":
         return "hangs"
     if page["end"] == "crashes":
-        fatal = next((line for line in log if re.search(r"Fatal error|Assertion failed|Precondition failed", line)), "no message")
+        fatal = log.fatal or "no message"
         return "crashes: " + re.sub(r"^.*?(Fatal error|Assertion failed|Precondition failed)", r"\1", fatal)
     if page["end"] == "refused":
-        bound = next((line for line in log if "is bound to" in line), None)
+        bound = log.binding
         if bound:
             return "no: `" + bound.split("is bound to ")[1].split(",")[0] + "` is not in the program"
         absent = [name for name in header.get("requires", []) if name != "account" and name not in PEERS]
@@ -253,7 +311,7 @@ def shows(page):
         return ""
     kinds, texts = page["kinds"], page["count"]
     if texts:
-        return f"{texts} texts" if texts > 1 else f"one text: “{page['texts'][0]}”"
+        return f"{texts} texts" if texts > 1 else f"one text: “{page['texts'][0][:60]}”"
     silent, answered = ([name for name in page[key] if name.split(".")[0] not in SURROUNDINGS] for key in ("silent", "answered"))
     waits = f", nothing from {names(silent)}" if silent else ""
     if any(kinds.get(kind) for kind in ("spinner", "infiniteProgress")):
@@ -269,11 +327,11 @@ def differs(day, night):
     return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
 
 
-def row(page, header, source, code):
-    errors = sorted({line for line in page["log"] if line and not NOISE.search(line) and "is bound to" not in line and not re.search(r"Fatal error|\*\*\* ", line)}) if page["end"] != "crashes" else []
-    places = {name: code.place(name)[0] for name in page.get("missing", [])}
+def row(page, header, source, code, locate=None):
+    errors = sorted(page["log"].errors) if page["end"] != "crashes" else []
+    places = {name: (locate or code.place)(name)[0] for name in page.get("missing", [])}
     given = sorted(name for name, place in places.items() if place == "caller")
-    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(page["actions"]), errors[:4]
+    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(page["actions"]), errors
 
 
 def cell(text):
@@ -289,10 +347,16 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
+    @cache
+    def locate(function):
+        return code.place(function)
+
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
-    separate = False
+    separate, mac = False, defaultdict(set)
     for name, header in pages.items():
-        rows = {theme: row(results[name], header, sources.get(name, ""), code) for theme, results in runs.items()}
+        rows = {theme: row(results[name], header, sources.get(name, ""), code, locate) for theme, results in runs.items()}
+        for text in {text for results in runs.values() for text in results[name].get("texts", []) if MAC.search(text)}:
+            mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
         separate |= not same
         for index, (theme, (opened, shown, missing, given, actions, errors)) in enumerate(rows.items()):
@@ -300,9 +364,10 @@ def table(pages, sources, runs, facts, code):
                 lines.append(f"| `{name}`{'' if same else ' (' + theme + ')'} | {cell(opened)} | {cell(shown)} | {names(missing)} | {names(given)} | {names(actions)} | {cell('; '.join(errors))} |")
             count = counts[theme]
             count[opened.split(":")[0]] += 1
-            count["empty"] += shown.startswith("**empty**")
-            count["part"] += shown == "empty without its caller"
-            count["missing"] += bool(missing)
+            if opened == "yes":
+                count["empty"] += shown.startswith("**empty**")
+                count["part"] += shown == "empty without its caller"
+                count["missing"] += bool(missing)
             for function in missing:
                 functions[function].add(name)
             if opened.startswith("no: `") and opened.endswith("` is not in the program"):
@@ -318,8 +383,11 @@ def table(pages, sources, runs, facts, code):
     head += [f"| `{library}` | {some(used)} |" for library, used in sorted(absent.items(), key=lambda item: (-len(item[1]), item[0]))]
     head += ["", "| Function that is not available | Where it is | Pages |", "|---|---|---|"]
     for function, used in sorted(functions.items(), key=lambda item: (-len(item[1]), item[0])):
-        place, file = code.place(function)
+        place, file = locate(function)
         head.append(f"| `{function}` | {where[place].format(file)} | {some(used)} |")
+    if sys.platform != "darwin":
+        head += ["", "| Text that speaks of the Mac | Its pages |", "|---|---|"]
+        head += [f"| {cell(text)} | {some(used)} |" for text, used in sorted(mac.items())]
     head += ["", "| The program as a whole | |", "|---|---|",
              f"| Said at the start | {cell('; '.join(facts.get('start', [])))} |",
              f"| Actions of `navigate.*` that only show a message | {names(sorted(facts.get('unavailable', [])))} |",
@@ -335,9 +403,8 @@ def answer(result):
         return result["end"]
     if result["actions"]:
         return "unanswered " + ", ".join(sorted(result["actions"]))
-    for line in result["log"]:
-        if not NOISE.search(line) and re.search(r"\b(error|failed|failure|exception)\b", line, re.I):
-            return "error " + line
+    if result["log"].error:
+        return "error " + result["log"].error
     response = result.get("answer", "incomplete")
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 

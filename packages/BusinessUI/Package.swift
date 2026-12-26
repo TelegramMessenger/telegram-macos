@@ -11,7 +11,7 @@ let package = Package(
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "TelegramContext", path: "../TelegramContext"),
+        .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "HiddenChats", path: "../HiddenChats"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
@@ -28,7 +28,8 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
-                .product(name: "InputView", package: "InputView"),
+                .product(name: "InputView", package: "InputView"), .product(name: "HiddenChats", package: "HiddenChats"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/BusinessUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

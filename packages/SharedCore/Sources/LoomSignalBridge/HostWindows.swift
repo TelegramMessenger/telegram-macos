@@ -11,7 +11,7 @@ public protocol HandlerWindow: PlatformWindow, LoomRoutedWindow {
     var hasTextResponder: Bool { get }
     var hasEditableTextResponder: Bool { get }
     var isEditingText: Bool { get }
-    var textFieldOwner: AnyObject? { get }
+    var hasSearchFieldResponder: Bool { get }
     var inLiveResize: Bool { get }
     var copyhandler: (() -> Void)? { get set }
     var pastehandler: (() -> Bool)? { get set }

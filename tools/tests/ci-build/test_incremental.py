@@ -300,6 +300,9 @@ class FrameworkTests(TemporaryTest):
 
     def setUp(self):
         super().setUp()
+        helper = Path("tools/farm/fwlib/framework_inputs.py")
+        (self.root / helper.parent).mkdir(parents=True)
+        shutil.copy2(ROOT / helper, self.root / helper)
         for name in ["configure_frameworks.sh", "framework-inputs.sh", "sync-headers.sh", "time-step.sh", "check-wallet-engine-bindings.sh"]:
             destination = self.root / "scripts" / name
             destination.parent.mkdir(exist_ok=True)

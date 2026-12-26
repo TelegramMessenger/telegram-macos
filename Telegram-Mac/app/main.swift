@@ -98,7 +98,6 @@ let hookInstallers: [() -> Void] = [
     installAppActions,
     installLocalAgentHooks,
     installPasscodeUIHooks,
-    installNotificationListenerHooks,
     installAppLinks,
     installLottieRenderHooks,
     {

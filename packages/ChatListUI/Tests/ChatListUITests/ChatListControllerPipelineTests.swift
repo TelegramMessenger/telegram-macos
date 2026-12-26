@@ -52,9 +52,10 @@ final class ChatListControllerPipelineTests: XCTestCase {
 
         let layout = resolveChatListScrollTransition(ignoreFlags: false, layoutUpdated: true, requestTimestamp: 0, now: 10, initialAnimated: true, updateScroll: nil, hasLater: false, isLoading: false, filterRequest: req, currentScroll: &currentScroll, appliedTopRequest: &appliedTop)
         XCTAssertFalse(layout.animated)
-        XCTAssertEqual(layout.scrollToTop, false)
+        XCTAssertNil(layout.scrollToTop)
         XCTAssertNil(appliedTop)
 
+        currentScroll = .up(false)
         let kept = resolveChatListScrollTransition(ignoreFlags: true, layoutUpdated: false, requestTimestamp: 0, now: 10, initialAnimated: true, updateScroll: nil, hasLater: false, isLoading: false, filterRequest: req, currentScroll: &currentScroll, appliedTopRequest: &appliedTop)
         XCTAssertTrue(kept.animated)
         XCTAssertEqual(kept.scrollToTop, false)

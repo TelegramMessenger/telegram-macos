@@ -70,6 +70,18 @@ int main(void) {
     return 0;
 }
 """
+SPANNING = r"""volatile int *nothing;
+
+__declspec(noinline) void fall(void) {
+    __asm__ volatile(".rept 7000\nnop\n.endr");
+    *nothing = 1;
+}
+
+int main(void) {
+    fall();
+    return 0;
+}
+"""
 SYMBOLIZER = shutil.which("llvm-symbolizer")
 READOBJ = shutil.which("llvm-readobj") or shutil.which("llvm-readobj-18")
 
@@ -136,6 +148,31 @@ class WindowsCrashTests(Folder):
         start = int(re.search(r"\sfall\s+([0-9a-f]{16})", listing.read_text()).group(1), 16) - 0x140000000
         path = report(self.root, [{"name": "Program.exe", "uuid": identifier, "age": int(age)}], [(0, start)])
         self.assertRegex(symbolicate.symbolicate(path, [symbols]), r"0 Program.exe \+0x[0-9a-f]+ fall at .*crash\.c:")
+
+    def test_six_thousand_frames_across_six_threads_are_symbolized_in_order(self):
+        source, code, built, listing, symbols = (self.root / name for name in ("crash.c", "crash.obj", "Program.exe", "Program.map", "symbols"))
+        source.write_text(SPANNING)
+        subprocess.run(["clang", "--target=x86_64-pc-windows-msvc", "-g", "-gcodeview", "-O1", "-c", str(source), "-o", str(code)], check=True)
+        subprocess.run(["lld-link", "/debug", "/entry:main", "/subsystem:console", "/nodefaultlib", f"/map:{listing}", f"/out:{built}", str(code)], check=True)
+        with patch.object(package, "SYSTEM", "Windows"):
+            package.keep_symbols(built, built, symbols)
+        identifier, age = symbolicate.identity(symbols / "Program.exe").split()
+        mapped = {name: int(place, 16) - 0x140000000 for name, place in re.findall(r"\s(fall|main)\s+([0-9a-f]{16})", listing.read_text())}
+        tool = symbolicate.symbolizer()
+        program = symbols / "Program.exe"
+        forward = symbolicate.places(tool, program, [mapped["fall"] + 4000, mapped["main"]], True)
+        backward = symbolicate.places(tool, program, [mapped["main"], mapped["fall"] + 4000], True)
+        self.assertEqual([block[0][0] for block in forward], ["fall", "main"])
+        self.assertEqual(forward, backward[::-1])
+        image = [{"name": "Program.exe", "uuid": identifier, "age": int(age)}]
+        control = report(self.root, image, [(0, mapped["fall"] + 4000), (0, mapped["fall"] + 5000)])
+        self.assertEqual(sum(" fall at " in line for line in symbolicate.symbolicate(control, [symbols]).splitlines()), 2)
+        threads = [[(0, mapped["fall"] + 1000 * thread + place) for place in range(1000)] for thread in range(6)]
+        self.assertGreater(sum(len(hex(frame[1])) + 1 for thread in threads for frame in thread), 32767)
+        lines = symbolicate.symbolicate(report(self.root, image, *threads), [symbols]).splitlines()
+        self.assertEqual(len(lines), 6006)
+        self.assertEqual([line for line in lines if line.startswith("Thread")], ["Thread 0 (crashed):"] + [f"Thread {number}:" for number in range(1, 6)])
+        self.assertEqual([line for line in lines if " fall at " in line and "crash.c:" in line], [line for line in lines if not line.startswith("Thread")])
 
 
 class StrangersReportTests(Folder):

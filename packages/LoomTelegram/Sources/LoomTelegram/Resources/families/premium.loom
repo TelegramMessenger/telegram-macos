@@ -123,7 +123,7 @@ component BoostLevelDivider(title, pillWidth) {
             VStack(spacing: 0) { Divider().color("listGray@0.25") }.grow()
             Spacer().frame(width: pillWidth + 40)
             VStack(spacing: 0) { Divider().color("listGray@0.25") }.grow()
-        }.pixelCenter().padding(h: pageInset).frame(height: 50).fillWidth()
+        }.pixelCenter().padding(h: infoInset).frame(height: 50).fillWidth()
         HStack(spacing: 0) {
             Text(title).font(size: 13, weight: .medium).color(.white).lineLimit(1).padding(h: 12, v: 8)
                 .gradient(colors: ["#9076ff", "#bc6de8"], start: [0, 0.5], end: [1, 1]).cornerRadius(999, curve: "continuous")
@@ -249,7 +249,7 @@ component PremiumFeaturesLimitLine(r, width) {
     }.frame(width: width, height: 32).cornerRadius(10, curve: "continuous").clip()
 }
 component PremiumFeaturesLimitCard(r, width, infoSpans) {
-    let inner = width - pageInset * 2
+    let inner = width - infoInset * 2
     let text = inner - rowInset * 2
     VStack(spacing: 0, alignment: .leading) {
         Label(text: r.title, role: .title).frame(maxWidth: text)
@@ -260,7 +260,7 @@ component PremiumFeaturesLimitCard(r, width, infoSpans) {
         }
         PremiumFeaturesLimitLine(r: r, width: text).margin(top: 10)
     }.padding(leading: rowInset, top: 12, trailing: rowInset, bottom: rowInset).frame(width: inner)
-        .background("text@0.05").cornerRadius(16, curve: "continuous").margin(leading: pageInset)
+        .background("text@0.05").cornerRadius(16, curve: "continuous").margin(leading: infoInset)
         .accessibility(r.title, value: r.info + ", " + l10n("Premium.Limit.Free") + " " + r.free + ", " + l10n("Premium.Limit.Premium") + " " + r.premium)
 }
 component BoostAcceptButton(status, group, boostGradient, applying) {
@@ -270,7 +270,7 @@ component BoostAcceptButton(status, group, boostGradient, applying) {
     }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth()
         .gradient(colors: boostGradient, start: [0, 1], end: [1, 0])
         .cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
-        .disabled(applying).margin(h: pageInset, v: 20).id("accept").onTap { emit("accept") }
+        .disabled(applying).margin(h: infoInset, v: 20).id("accept").onTap { emit("accept") }
 }
 component BoostPeerChip(avatar, peerTitle) {
     ButtonFrame {
@@ -323,7 +323,7 @@ component PrivacyUpsellButton(subscribeTitle, animateShimmer) {
             }
         }.frame(height: 40).fillWidth()
     }.frame(height: 40).fillWidth().background("#6B93FF").cornerRadius(20, curve: "continuous").clip()
-        .pressScale(1.03).pressOpacity(1).margin(h: pageInset).onTap { emit("subscribe") }.id("premium")
+        .pressScale(1.03).pressOpacity(1).margin(h: infoInset).onTap { emit("subscribe") }.id("premium")
 }
 component PremiumFeaturesBackdrop(data) {
     Rect().gradient(colors: ["#6B93FF", "#976FFF", "#E46ACE"], start: [0, 1], end: [1, 0]).frame(width: data.width, height: data.height - 174)
@@ -343,7 +343,7 @@ component PremiumLimitPointer(text, ratio, colors) {
                 Icon(name: "theme:Icon_Premium_Limit_Chats:white", size: 24)
                 //TODOLOOM(E-103) Use the rounded system font for the membership count.
                 Label(text: text, role: .display, tone: .onColor).lineLimit(1)
-            }.padding(h: pageInset).frame(height: 40).pixelCenter("round")
+            }.padding(h: infoInset).frame(height: 40).pixelCenter("round")
             Spacer().frame(height: 10)
         }.gradient(colors: colors, angle: 0).mask {
             VStack(spacing: 0) {

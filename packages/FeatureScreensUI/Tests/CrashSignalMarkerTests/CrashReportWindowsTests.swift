@@ -3,34 +3,7 @@ import Foundation
 import XCTest
 
 extension CrashSignalMarkerTests {
-    private struct Frame: Decodable { let imageIndex, imageOffset: Int }
-    private struct Thread: Decodable { let id: Int, name, queue: String?, triggered: Bool?, frames: [Frame] }
-    private struct Image: Decodable { let source: String, name: String?, uuid: String, base, size: Int, age: Int? }
-    private struct Exception: Decodable { let signal, type, codes: String }
-    private struct Report: Decodable {
-        let procPath, captureTime: String, exception: Exception, faultingThread: Int, threads: [Thread], usedImages: [Image]
-
-        func place(_ frame: Frame) -> (image: String?, offset: Int) { (usedImages[frame.imageIndex].name, frame.imageOffset) }
-    }
-
-    private static let header = #"{"bug_type":"309"}"#, path = "C:\\Папка \"é\"\\Telegram.exe"
-    private var reportFile: URL { folder.appendingPathComponent("Telegram.exe-отчёт.ips") }
-
-    private func reported(_ kind: String, threads: Int = 0, _ mode: String = "arm") throws -> (ending: Ending, marker: String?, report: Report?, places: [String: Int]) {
-        let body = String(decoding: try JSONEncoder().encode(["procPath": Self.path]).dropLast(), as: UTF8.self)
-        let crash = try crash(kind, threads: threads, mode, report: reportFile.path, beginning: Self.header + "\n" + body)
-        let places = crash.ending.said.split(separator: "\n").map { $0.split(separator: " ") }.filter { $0.count == 2 }
-        var report: Report?
-        if let data = try? Data(contentsOf: reportFile) {
-            let parts = data.split(separator: UInt8(ascii: "\n"), maxSplits: 1)
-            XCTAssertEqual(String(decoding: parts[0], as: UTF8.self), Self.header)
-            report = try JSONDecoder().decode(Report.self, from: parts[1])
-            try FileManager.default.removeItem(at: reportFile)
-        }
-        return (crash.ending, crash.marker, report, Dictionary(uniqueKeysWithValues: places.map { (String($0[0]), Int($0[1]) ?? 0) }))
-    }
-
-    private func checkStack(_ report: Report, _ places: [String: Int], from first: String, message: String, line: UInt = #line) throws {
+    private func checkStack(_ report: CrashReport, _ places: [String: Int], from first: String, message: String, line: UInt = #line) throws {
         let own = "CrashSignalMarkerChild.exe", stack = report.threads[0].frames.map(report.place)
         let starts = places.values.sorted() + [Int.max]
         func name(_ place: (image: String?, offset: Int)) -> String? {
@@ -54,7 +27,7 @@ extension CrashSignalMarkerTests {
                 XCTAssertEqual(crashed.ending.reason, plain.ending.reason, message)
                 XCTAssertNotNil(crashed.marker, message)
                 let report = try XCTUnwrap(crashed.report, message), thread = report.threads[report.faultingThread]
-                XCTAssertEqual([report.procPath, report.exception.signal, report.exception.type, report.exception.codes], [Self.path, signal, type, codes], message)
+                XCTAssertEqual([report.procPath, report.exception.signal, report.exception.type, report.exception.codes], [Self.reportedPath, signal, type, codes], message)
                 XCTAssertEqual(thread.triggered, true)
                 XCTAssertEqual([thread.name, thread.queue], ["mtproto-?1", "org.telegram.??"], message)
                 XCTAssertEqual(Set(report.threads.map(\.id)).count, report.threads.count)
@@ -107,23 +80,6 @@ extension CrashSignalMarkerTests {
         XCTAssertEqual(report.exception.type, "0xc0000005")
         XCTAssertEqual(report.threads[0].frames.map(\.imageOffset), [16])
         XCTAssertEqual(report.usedImages[report.threads[0].frames[0].imageIndex].source, "A")
-    }
-
-    func testOnlyAnArmedMarkerLeavesAReport() throws {
-        for kind in ["null", "abort", "damaged", "invalid"] {
-            XCTAssertNil(try reported(kind, "arm disarmed").report)
-            XCTAssertNotNil(try reported(kind, "arm disarmed again").report)
-        }
-    }
-
-    func testAReportThatCannotBeWrittenChangesNothing() throws {
-        let plain = try crash("null", "plain"), missing = folder.appendingPathComponent("missing/report.ips").path
-        for beginning in ["{", String(repeating: " ", count: 8 << 10)] {
-            let crashed = try crash("null", report: missing, beginning: beginning)
-            XCTAssertEqual(crashed.ending.status, plain.ending.status)
-            XCTAssertEqual(crashed.ending.said.contains("unarmed"), beginning.count > 1)
-            check(crashed.marker, signal: 11)
-        }
     }
 }
 #endif

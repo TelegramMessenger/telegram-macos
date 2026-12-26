@@ -223,7 +223,7 @@ if profileMediaList == 1 {
             if count(others) > 0 {
                 Members(section: "others", rows: others, total: total)
             }
-            SectionGap()
+            Spacer().frame(height: sectionGap)
         }
     }
 }

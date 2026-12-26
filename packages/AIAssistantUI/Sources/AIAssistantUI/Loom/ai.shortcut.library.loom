@@ -95,7 +95,7 @@ component ShortcutRow(shortcut) {
 
 Screen {
     if library != nil {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         Card {
             ActionRow(title: l10n("AIShortcut.LibraryController.NewShortcut"), id: "new")
                 .onTap { shortcutLibrary.edit(nil, "new") }

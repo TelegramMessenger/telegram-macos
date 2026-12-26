@@ -6,19 +6,15 @@ import XCTest
 import WinSDK
 #endif
 
-final class PlatformDirectoryObservationTests: XCTestCase {
+final class PlatformDirectoryObservationTests: FolderTestCase {
     private let files = Platform.headless().regularFiles
     private let queue = DispatchQueue(label: "PlatformDirectoryObservationTests")
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private var folder: URL { root.appendingPathComponent("folder", isDirectory: true) }
     private var reports: [Bool] = []
 
     override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: root)
+        try super.setUpWithError()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     }
 
     func testNewRemovedAndRenamedEntriesAreReportedOnTheQueue() throws {

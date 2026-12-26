@@ -48,19 +48,6 @@ final class ModelPreviewSharedViewTests: XCTestCase {
         }
     }
 
-    private final class Press: LoomInputEvent {
-        let eventKind: LoomEventKind, eventWindow: LoomHostWindow?, locationInWindow: CGPoint
-        let eventPhase: LoomEventPhase = [], eventMomentum: LoomEventPhase = [], eventModifiers: LoomModifierFlags = []
-        let rawScrollDelta: (x: Double, y: Double, count: Int) = (0, 0, 0)
-        let timestamp: TimeInterval = 0, eventNumber = 1, clickCount = 1
-        let deltaX: CGFloat = 0, deltaY: CGFloat = 0, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0
-        let hasPreciseScrollingDeltas = false, isDirectionInvertedFromDevice = false, isARepeat = false
-        let magnification: CGFloat = 0, rotation: Float = 0, keyCode: UInt16 = 0
-        let characters: String? = nil, charactersIgnoringModifiers: String? = nil
-
-        init(_ kind: LoomEventKind, in window: PortableWindow, at point: CGPoint) { (eventKind, eventWindow, locationInWindow) = (kind, window, point) }
-    }
-
     private static let previews = Previews()
     private static let helpers: HeadlessIsolatedHelpers = {
         let helpers = HeadlessIsolatedHelpers()
@@ -116,7 +103,7 @@ final class ModelPreviewSharedViewTests: XCTestCase {
     }
 
     private func press(_ bubble: ModelPreviewBubbleView) {
-        _ = window.send(Press(.primaryDown, in: window, at: CGPoint(x: bubble.view.frame.midX, y: bubble.view.frame.midY)))
+        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: window, clickCount: 1, location: CGPoint(x: bubble.view.frame.midX, y: bubble.view.frame.midY)))
     }
 
     private func assertShown(in bubble: ModelPreviewBubbleView, _ other: ModelPreviewBubbleView, line: UInt = #line) {

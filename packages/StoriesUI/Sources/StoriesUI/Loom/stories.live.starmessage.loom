@@ -108,7 +108,7 @@ FillScreen(bottom: 0, surface: "card") {
         }.padding(h: 10).fillWidth()
         Spacer().frame(height: 25)
         Label(text: l10n("Story.LiveStream.StarMessage.HighlightInfo", peerTitle), role: "primary").markdown("medium").textAlign(.center)
-            .padding(h: pageInset).fillWidth().id("info")
+            .padding(h: infoInset).fillWidth().id("info")
         Spacer().frame(height: 15)
         StreamPreview(raw: preview)
         Spacer().frame(height: 15)

@@ -1,12 +1,9 @@
 import AppWiring
-import ChatListUI
 import ChatUI
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomSignalBridge
 import LoomUI
-import PlatformServices
 import TelegramContext
 import WebAppUI
 
@@ -37,8 +34,6 @@ final class MainWindow {
         FeatureNavigationHooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
         window.rootController = pages
         context.sharedContext.lock.installShortcut(in: context, for: self)
-        installSearch("quick_search", in: window) { [weak context] in _ = context.map { LoomScreens.open("quick.switcher", context: $0) } }
-        installSearch("global_search", in: window) { [weak shell] in shell?.focusSearch(animated: true) }
         columns.start()
         columns.split.layout()
         columns.split.view.frame = window.root.bounds
@@ -51,15 +46,6 @@ final class MainWindow {
         BrowserStateContext.focus([context.account.id])
         appearance.applyTheme()
         DispatchQueue.main.async { shell.preloadNews() }
-    }
-
-    private func installSearch(_ command: String, in window: PortableWindow, open: @escaping () -> Void) {
-        let lock = shell.context.sharedContext.lock
-        window.set(shortcut: command, with: self) { [weak window] _ in
-            guard let window, !lock.state.isLocked, !LoomModals.has(in: window) else { return .rejected }
-            open()
-            return .invoked
-        }
     }
 
     func showEmptyPage(isPrivate: Bool) {

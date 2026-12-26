@@ -641,15 +641,15 @@ extension LoomModals {
         host.bind = { window, owner, bindings, content in
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal
-            if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: []) }
+            if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: [.Home, .End, .PageUp, .PageDown]) }
             if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(any()) } }
             if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(escape()) } }
             if let enter = bindings.enter { window.set(.Return, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(enter()) } }
             if let pointer = bindings.pointer { window.set(.mouseDown, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(pointer()) } }
             if let press = bindings.closingPress {
                 (owner as? LoomDocumentModal)?.rootView.redirectsMouse = true
-                for type in [PlatformEventKind.mouseDown, .rightMouseDown] {
-                    window.set(type, with: owner, priority: .supreme) { _ in press(); return .rejected }
+                for type in [PlatformEventKind.mouseDown, .rightMouseDown, .scroll] {
+                    window.set(type, with: owner, priority: .supreme) { if $0.momentumScrollPhase == .none { press() }; return .rejected }
                 }
             }
         }

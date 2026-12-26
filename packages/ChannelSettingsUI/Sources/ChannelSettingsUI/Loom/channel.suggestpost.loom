@@ -1,5 +1,6 @@
 title "ChannelMessages.Title"
 meta done = "Navigation.Done"
+meta doneState = "bar"
 meta analytics = "peer_info.direct_messages"
 meta ready = "ready"
 meta priority = "medium"
@@ -23,6 +24,7 @@ state prefix = nil from account.config("me_url_prefix")
 state editedEnabled = nil
 state editedStars = nil
 state customPrice = nil
+state bar = ["loading": false]
 
 func maximumStars() = max(1, maximum ?? 10000)
 func loaded() = data != nil && (data.directMessages != true || monoforum != nil)
@@ -67,20 +69,13 @@ on copyLink() { if enabled() && directLink() != "" { ui.copy(directLink(), l10n(
 on shareLink() { if enabled() && directLink() != "" { ui.share(directLink()) } }
 
 func price() = stars() == 0 ? l10n("ChannelMessages.Paid.Free") : amounts.starsLabel(stars())
-func usd(amount) {
-    let decimal = str(amount)
-    let point = indexOf(decimal, ".")
-    let fraction = substring(decimal, point + 1, point + 3)
-    let digits = endsWith(fraction, "0") ? substring(fraction, 0, 1) : fraction
-    return point < 0 ? decimal : substring(decimal, 0, point) + (digits == "0" || digits == "" ? "" : "." + digits)
-}
 func shareCents(commission) = round(stars() * (withdrawRate ?? 1300) / 1000 * (commission / 100))
 func info() {
     let commission = (commissionRate ?? 850) / 10
     let share = "\(commission)%"
     let cents = shareCents(commission)
-    return groupedCharges ? (stars() == 0 ? nil : l10n("ChannelMessages.ChannelShare", share, usd(cents / 100)))
-        : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, usd(stars() * 0.013 * (commission / 100))) : l10n("ChannelMessages.Paid.Info.Zero", share)
+    return groupedCharges ? (stars() == 0 ? nil : l10n("ChannelMessages.ChannelShare", share, amounts.dollars(cents / 100)))
+        : stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, amounts.dollars(stars() * 0.013 * (commission / 100))) : l10n("ChannelMessages.Paid.Info.Zero", share)
 }
 
 on update(id, value) {
@@ -90,9 +85,17 @@ on update(id, value) {
 }
 
 on done() {
-    if loaded() {
-        chats.setDirectMessages(peerId, enabled(), stars())
+    if editedEnabled == nil && editedStars == nil {
         ui.done()
+    } else if loaded() && !bar.loading {
+        bar = ["loading": true]
+        try {
+            await chats.setDirectMessages(peerId, enabled(), stars())
+            ui.done()
+        } catch _ {
+            bar = ["loading": false]
+            ui.info(l10n("UnknownError"))
+        }
     }
 }
 
@@ -135,7 +138,7 @@ SettingsPage(ready: loaded(), sections: [
 ]) {
     slot row(r) {
         if groupedCharges { ChannelChargeSlider() }
-        else { PreciseSliderRow(value: stars() / maximumStars(), id: r.id, markers: ["0", "\(maximumStars())"], showValue: price()) }
+        else { PreciseSliderRow(value: stars() / maximumStars(), id: r.id, markers: ["0", format.number(maximumStars())], showValue: price()) }
     }
     slot section(s) {
         if s.id == "link" { DirectLink() }
@@ -145,5 +148,5 @@ SettingsPage(ready: loaded(), sections: [
             }
         }
     }
-    SectionGap()
-}
+    Spacer().frame(height: sectionGap)
+}.busy(bar.loading)

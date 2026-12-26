@@ -53,7 +53,10 @@ on appear() {
         if !imported && port == "" && kind == "socks5" { kind = "mtp" }
     }
     barTitle = measureButtons ? "ProxySettings.EditTitle" : typeTitle(kind)
-    if opened == nil { opened = fields() }
+    if opened == nil {
+        opened = fields()
+        if kind == "web" && !measureButtons { socketPort = port }
+    }
 }
 on key(name) {
     if name == "tab" { ui.focus("host") } else { ui.pass() }

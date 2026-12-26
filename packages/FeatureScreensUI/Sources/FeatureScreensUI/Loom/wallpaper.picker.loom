@@ -77,7 +77,7 @@ component WallpaperTile(item, index, phase) {
 FillScreen(bottom: 0) {
     if gallery.ready {
         let items = visibleItems()
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         List(spacing: 0) {
             for row in range(ceil(count(items) / 3)) key items[row * 3].id {
                 VStack(spacing: 0) {
@@ -86,8 +86,8 @@ FillScreen(bottom: 0) {
                             WallpaperTile(item: item, index: row * 3 + column, phase: gallery.phase)
                         }
                         Spacer()
-                    }.padding(h: pageInset)
-                    SectionGap().frame(height: 10)
+                    }.padding(h: infoInset)
+                    Spacer().frame(height: 10)
                 }
             }
         }

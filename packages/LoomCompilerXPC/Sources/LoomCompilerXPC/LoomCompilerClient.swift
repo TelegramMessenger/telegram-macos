@@ -199,3 +199,10 @@ public final class LoomCompilerClient {
         }
     }
 }
+
+extension LoomSkinPackage {
+    public func iconSet() -> LoomIconSet? {
+        guard let icons, !icons.isEmpty else { return nil }
+        return try? LoomIconSet(bytes: [UInt8](icons))
+    }
+}

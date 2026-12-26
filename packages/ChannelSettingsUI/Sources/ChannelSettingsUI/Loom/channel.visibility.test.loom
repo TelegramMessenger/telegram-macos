@@ -124,12 +124,12 @@ test "a link of a channel waits for the answer" {
     set(peerId: "10", busy: "")
     handle("linkAction", args: ["revoke"])
     expectCall("ui.ask", count: 1)
-    expectCall("peers.revokeInviteLink", count: 0)
+    expectCall("ui.request", args: [["revokeLink", "10"]], count: 0)
 }
 
 test "a link of a channel goes after a yes" {
     scenario("confirmed")
     set(peerId: "10", busy: "")
     handle("linkAction", args: ["revoke"])
-    expectCall("peers.revokeInviteLink", args: ["10", ""], count: 1)
+    expectCall("ui.request", args: [["revokeLink", "10"]], count: 1)
 }

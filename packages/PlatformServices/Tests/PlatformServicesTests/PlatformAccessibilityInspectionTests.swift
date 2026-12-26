@@ -1,4 +1,3 @@
-import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
@@ -32,7 +31,7 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         func focusChanged(_ focused: Bool) { focus.append(focused) }
     }
 
-    private final class Host: StandInHost {
+    private final class Host: HeadlessHost {
         private var exposed = CGRect(x: 0, y: 0, width: 400, height: 300)
         override var exposedBounds: CGRect { get { exposed } set { exposed = newValue } }
         override var isConcealed: Bool { isHidden || parentHost?.isConcealed == true }

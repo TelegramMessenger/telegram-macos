@@ -8,6 +8,7 @@ meta height = 350
 meta ready = "details"
 meta titleState = "heading"
 meta analytics = "peer_info.invite_links.link"
+meta host = "InviteLinksUI.InvitePage"
 
 import amounts from "telegram:amounts"
 import app
@@ -34,16 +35,7 @@ func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") 
 func peerTitle(peer) = invite.peerTitle(peer)
 func usdPerStar() = 0.013
 func monthlyPrice(pricing) = amounts.stars(parseInt(pricing.stars), pricing.nanos)
-func trimFraction(text, point, end) =
-    end == point + 1 ? substring(text, 0, point)
-        : substring(text, end - 1, end) == "0" ? trimFraction(text, point, end - 1)
-        : substring(text, 0, end)
-func monthlyRevenue(joined, pricing) {
-    let amount = parseDouble(joined) * parseDouble(pricing.stars) * usdPerStar()
-    let text = joined < 0 && pricing.stars == 0 ? "-0" : str(amount)
-    let point = indexOf(text, ".")
-    return "~$" + (point < 0 ? text : trimFraction(text, point, min(count(text), point + 3)))
-}
+func monthlyRevenue(joined, pricing) = "~$" + amounts.dollars(parseDouble(joined) * parseDouble(pricing.stars) * usdPerStar())
 
 on change(name) {
     if name == "details" { heading = details.title != nil && details.title != "" ? ["text": details.title] : nil }
@@ -125,7 +117,7 @@ component Importers(title, people, section) {
 
 Screen {
     if details != nil {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         Card(trailing: 0) {
             VStack(spacing: 0) {
                 Surface(role: .surface, shape: .button) {

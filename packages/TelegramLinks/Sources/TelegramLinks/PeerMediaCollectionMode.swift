@@ -17,40 +17,16 @@ public enum PeerMediaCollectionMode : Int32 {
     case similarChannels = 7
     case similarBots = 8
     case polls = 9
-    public var tagsValue:MessageTags {
+    public var tagsValue: MessageTags {
         switch self {
-        case .photoOrVideo:
-            return .photoOrVideo
-        case .file:
-            return .file
-        case .music:
-            return .music
-        case .webpage:
-            return .webPage
-        case .voice:
-            return .voiceOrInstantVideo
-        case .members:
-           return []
-        case .commonGroups:
-            return []
-        case .gifs:
-            return .gif
-        case .stories:
-            return []
-        case .archiveStories:
-            return []
-        case .similarChannels:
-            return []
-        case .similarBots:
-            return []
-        case .savedMessages:
-            return []
-        case .saved:
-            return []
-        case .gifts:
-            return []
-        case .polls:
-            return .polls
+        case .photoOrVideo: return .photoOrVideo
+        case .file: return .file
+        case .music: return .music
+        case .webpage: return .webPage
+        case .voice: return .voiceOrInstantVideo
+        case .gifs: return .gif
+        case .polls: return .polls
+        case .stories, .gifts, .savedMessages, .members, .archiveStories, .saved, .commonGroups, .similarChannels, .similarBots: return []
         }
     }
 }

@@ -59,6 +59,12 @@ test "device icons are theme assets that the document greys in a monochrome them
     expect(sessionIcon(["current": true, "platform": "macOS", "deviceModel": "MacBook Pro", "systemVersion": "15.1"]) == "theme:Icon_Device_Apple")
 }
 
+test "every device, this one too, has the icon of its own system" {
+    expect(sessionIcon(["current": true, "platform": "Linux", "deviceModel": "PC 64bit", "systemVersion": "Ubuntu 24.04"]) == "theme:Icon_Device_Ubuntu")
+    expect(sessionIcon(["current": true, "platform": "macOS", "deviceModel": "PC 64bit", "systemVersion": "Linux 6.8.0"]) == "theme:Icon_Device_Linux")
+    expect(sessionIcon(["current": true, "platform": "macOS", "deviceModel": "PC 64bit", "systemVersion": "Windows 10.0.26300"]) == "theme:Icon_Device_Windows")
+}
+
 test "a session in the list waits for the answer" {
     handle("revoke", args: ["2"])
     expectCall("ui.ask", count: groupedDevices ? 1 : 0)

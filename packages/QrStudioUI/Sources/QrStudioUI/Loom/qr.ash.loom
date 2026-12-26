@@ -48,7 +48,7 @@ ZStack(alignment: .topLeading) {
         for j in range(count(cells) > 600 ? 1 : 1 + floor(hashUnit(cell[1] * 977 + cell[0], 1) * 1.99)) key j {
             let p = particle(cell, j, side / modules)
             ZStack { QrStudioParticle(spark: p.spark, ink: p.ink, size: p.size) }.frame(width: p.size, height: p.size)
-                .offset(x: p.x, y: p.y).opacity(0).pixelSnap(false)
+                .margin(leading: p.x, top: p.y).opacity(0).pixelSnap(false)
                 .keyframes(x: p.dx, y: p.dy, opacity: fade, scale: shrink, times: p.times, duration: lifetime, curve: "linear")
         }
     }

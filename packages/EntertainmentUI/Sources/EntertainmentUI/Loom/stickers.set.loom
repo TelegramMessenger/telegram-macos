@@ -447,7 +447,7 @@ component EmojiGrid(pack) {
                             .onLongPress { ui.peekMedia() }
                     }
                 }.justify(.start).frame(height: 34)
-                if row == min(rows, emojiRowsPerChunk(columns)) - 1 && pack.title != "" { SectionGap().frame(height: 7) }
+                if row == min(rows, emojiRowsPerChunk(columns)) - 1 && pack.title != "" { Spacer().frame(height: 7) }
             }
         }.padding(leading: 10)
     }
@@ -473,12 +473,12 @@ component PremiumPreview(file) {
             }.frame(height: max(effect.height, sticker.height)).pixelCenter()
             Spacer()
             Label(l10n("Stickers.Preview.Premium"), role: "secondary").textAlign(.center)
-                .padding(h: pageInset, bottom: 10)
+                .padding(h: infoInset, bottom: 10)
             let unlockTitle = l10n("Stickers.Premium.Unlock")
             ButtonSurface(variant: .premium, title: unlockTitle) {
                 Label(text: unlockTitle, role: .headline, tone: .onColor)
                 TintedMedia(name: "lottie:premium_unlock", ink: "white").frame(width: 24, height: 24)
-            }.spacing(10).padding(h: pageInset).frame(height: 40)
+            }.spacing(10).padding(h: infoInset).frame(height: 40)
                 .pressScale(1.03).id("unlockPremium").onTap { navigate.premium("premiumStickers"); emit("closePremium") }
         }.padding(top: 50, bottom: 20).fillWidth().fillHeight()
     }.frame(height: 400).fillWidth()

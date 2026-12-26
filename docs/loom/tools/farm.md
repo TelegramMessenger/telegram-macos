@@ -28,7 +28,7 @@ fw vm linux|windows [--build] <command>  your own folder in a virtual machine (S
 fw vm put linux|windows <file>...
 fw commit <message> <path>...            tmacos, Dubai time, [skip ci]
 fw push                                  rebase on beta and push, again when beta moved
-fw run <lane> <prompt file> [--resume <session>] [--base <commit>]
+fw run <lane> <prompt file> [--codex] [--resume <session>] [--base <commit>]
 fw shell <command>                       one command inside the slot's sandbox
 fw pins send <host>                      copy the pinned set of beta to a Mac that can't build it
 fw status [--quick]                      slots, lanes, sizes, disk, builds, load
@@ -39,10 +39,10 @@ Heavy builds take turns (`builds` in `hosts.json`). The kernel frees a place whe
 
 ## Agents
 
-`fw run` starts `claude -p` in a slot and writes `~/farm/claude/<lane>.jsonl`, `.log`, `.out.md` and `.exit`. The agent runs in a macOS sandbox. It can read everything and write only to:
+`fw run` starts `claude -p` (with `--codex`, `codex exec`) in a slot and writes `~/farm/claude/<lane>.jsonl`, `.log`, `.out.md` and `.exit`. The agent runs in a macOS sandbox. It can read everything and write only to:
 - its slot;
 - `~/farm/handover/<lane>/` and `~/farm/<lane>.report.md`;
-- the shared caches of Xcode, SwiftPM and cargo, and Claude's own state;
+- the shared caches of Xcode, SwiftPM and cargo, and Claude's and Codex's own state;
 - this slot's own test profile of the app (`fw<n>`), which is deleted at the end too.
 
 A write anywhere else fails with `Operation not permitted`. macOS has no sandbox inside a sandbox, so SwiftPM's and Xcode's own ones are off in a slot (`--disable-sandbox`, `IDEPackageSupportDisablePluginExecutionSandbox`, `SWIFTC_DISABLE_SANDBOX`). The app's helpers are started by launchd and keep theirs. `/bin/ps` runs outside because it is setuid. The per-user temporary folder of macOS stays writable, since xcodebuild needs it; the `mktemp` wrapper keeps your own temporary files in the slot.

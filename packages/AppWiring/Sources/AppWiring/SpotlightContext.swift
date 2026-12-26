@@ -3,6 +3,7 @@ import HiddenChats
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramLinks
 import TelegramUtils
@@ -74,7 +75,28 @@ public final class SpotlightAccounts {
     }
 }
 
-public func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
+public final class SpotlightRequests {
+    private let context: () -> (any AccountContextProtocol)?
+    private var waiting: SpotlightIdentifier?
+
+    public init(context: @escaping () -> (any AccountContextProtocol)?) { self.context = context }
+
+    public func open(_ request: PlatformSearchRequest) {
+        guard case let .open(id, _) = request, let found = parseSpotlightIdentifier(id) else { return }
+        waiting = found
+        openWaiting()
+    }
+
+    public func openWaiting() {
+        guard let found = waiting, let context = context(), let shared = context.sharedContext as? AppShared,
+              !shared.lock.deferUntilUnlock({ [weak self] in self?.openWaiting() }) else { return }
+        waiting = nil
+        if context.account.id == found.recordId { return context.openChat(.peer(found.peerId)) }
+        shared.switchToAccount(id: found.recordId, action: .chat(found.peerId, necessary: true))
+    }
+}
+
+func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
     let (vars, _) = urlVars(with: unique)
     guard let account = vars["accountid"].flatMap(Int64.init), let source = vars["source"] else { return nil }
     let parts = source.components(separatedBy: ":")

@@ -4,40 +4,15 @@ import PlatformWindows
 import PlatformTestSupport
 import XCTest
 
+final class TestWindowsDisplays: StandInDisplaySource<WindowsMonitor>, WindowsDisplaySource {}
+
 final class WindowsScreensTests: XCTestCase {
-    private final class DisplaySource: StandInSource<[WindowsMonitor]>, WindowsDisplaySource {
-        func currentMonitors() -> [WindowsMonitor] { read() }
-        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
-    }
-
-    private func monitor(
-        _ path: String,
-        _ x: Int,
-        _ y: Int,
-        _ width: Int,
-        _ height: Int,
-        dpi: Int = 96,
-        taskbar: Int = 0,
-        primary: Bool = false,
-        color: DesktopDisplayColor = .unknown
-    ) -> WindowsMonitor {
-        WindowsMonitor(
-            devicePath: path,
-            bounds: WindowsRect(left: x, top: y, right: x + width, bottom: y + height),
-            workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar),
-            dpi: dpi,
-            refreshRate: 60,
-            isPrimary: primary,
-            color: color
-        )
-    }
-
     private var primary: WindowsMonitor { monitor("main", 0, 0, 1920, 1080, primary: true) }
 
     func testExposesPrimaryAndAllScreensAndDelegatesWindowGeometry() {
         let primary = monitor("main", 0, 0, 1920, 1080, dpi: 96, taskbar: 48, primary: true)
         let side = monitor("side", 1920, 0, 3840, 2160, dpi: 192)
-        let screens = WindowsScreens(source: DisplaySource([side, primary]))
+        let screens = WindowsScreens(source: TestWindowsDisplays([side, primary]))
 
         XCTAssertEqual(screens.all.count, 2)
         XCTAssertEqual(screens.main, screens.all[0])
@@ -50,7 +25,7 @@ final class WindowsScreensTests: XCTestCase {
     }
 
     func testInitialLayoutIncludesChangesBeforeObservationStarts() {
-        let source = DisplaySource([])
+        let source = TestWindowsDisplays([])
         source.beforeObserving = { [unowned source, primary] in source.state = [primary] }
         let screens = WindowsScreens(source: source)
         XCTAssertEqual(screens.currentLayout(), WindowsDisplayLayout([primary]))
@@ -60,7 +35,7 @@ final class WindowsScreensTests: XCTestCase {
     func testDisplayChangeDuringEnumerationKeepsTheLatestLayout() {
         let primary = monitor("main", 0, 0, 1920, 1080, primary: true)
         let side = monitor("side", 1920, 0, 1920, 1080)
-        let source = DisplaySource([])
+        let source = TestWindowsDisplays([])
         let screens = WindowsScreens(source: source)
         var layouts: [WindowsDisplayLayout] = []
         let observation = screens.observeParameters { layouts.append(screens.currentLayout()) }
@@ -79,7 +54,7 @@ final class WindowsScreensTests: XCTestCase {
     }
 
     func testCancellationCanReleaseAnotherScreenObservation() {
-        let screens = WindowsScreens(source: DisplaySource([]))
+        let screens = WindowsScreens(source: TestWindowsDisplays([]))
         let observation = screens.observeParameters { [other = screens.observeParameters({})] in
             other.cancel()
         }
@@ -97,7 +72,7 @@ final class WindowsScreensTests: XCTestCase {
         func side(_ dpi: Int, taskbar: Int = 0) -> WindowsMonitor {
             monitor("side", -3840, 0, 3840, 2160, dpi: dpi, taskbar: taskbar)
         }
-        let source = DisplaySource([primary])
+        let source = TestWindowsDisplays([primary])
         let screens = WindowsScreens(source: source)
         var calls = [0, 0]
         let firstObs = screens.observeParameters { calls[0] += 1 }
@@ -130,7 +105,7 @@ final class WindowsScreensTests: XCTestCase {
     func testNestedWorkAreaChangesSupersedePendingDeliveryEvenWhenRestored() {
         let inset = monitor("main", 0, 0, 1920, 1080, taskbar: 48, primary: true)
         let smaller = monitor("main", 0, 0, 1920, 1080, taskbar: 32, primary: true)
-        let source = DisplaySource([primary])
+        let source = TestWindowsDisplays([primary])
         let screens = WindowsScreens(source: source)
         var heights: [CGFloat?] = []
         let observations = (0..<2).map { _ in
@@ -146,7 +121,7 @@ final class WindowsScreensTests: XCTestCase {
     }
 
     func testCancellationDuringWorkAreaChangeSkipsPendingObserver() {
-        let source = DisplaySource([primary])
+        let source = TestWindowsDisplays([primary])
         let screens = WindowsScreens(source: source)
         var observations: [PlatformObservation] = []
         var frames: [CGRect?] = []
@@ -163,7 +138,7 @@ final class WindowsScreensTests: XCTestCase {
     }
 
     func testCancelsSourceObservationOnDeinit() {
-        let source = DisplaySource([primary])
+        let source = TestWindowsDisplays([primary])
         do {
             let screens = WindowsScreens(source: source)
             XCTAssertEqual(screens.all.count, 1)
@@ -173,7 +148,7 @@ final class WindowsScreensTests: XCTestCase {
     }
 
     func testHandlesEmptyMonitorListAndDPIUpdate() {
-        let source = DisplaySource([])
+        let source = TestWindowsDisplays([])
         let screens = WindowsScreens(source: source)
         XCTAssertNil(screens.main)
         XCTAssertTrue(screens.all.isEmpty)
@@ -194,13 +169,13 @@ final class WindowsScreensTests: XCTestCase {
     func testScreensReportTheirColorAndHeadroom() {
         let plain = monitor("plain", 0, 0, 1920, 1080, primary: true)
         let bright = monitor("bright", 1920, 0, 1920, 1080, color: .composited(peakLuminance: 1000, sdrWhiteLevel: 2500))
-        let screens = WindowsScreens(source: DisplaySource([plain, bright]))
+        let screens = WindowsScreens(source: TestWindowsDisplays([plain, bright]))
         XCTAssertEqual(screens.all.map(\.maximumPotentialExtendedDynamicRangeColorComponentValue), [1, 5])
         XCTAssertEqual(screens.all.map(\.colorSpace), [nil, .sRGB])
     }
 
     func testBrightnessChangeNotifies() {
-        let source = DisplaySource([monitor("main", 0, 0, 1920, 1080, primary: true, color: .composited(peakLuminance: 800, sdrWhiteLevel: 1000))])
+        let source = TestWindowsDisplays([monitor("main", 0, 0, 1920, 1080, primary: true, color: .composited(peakLuminance: 800, sdrWhiteLevel: 1000))])
         let screens = WindowsScreens(source: source)
         XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 10)
         var updates = 0

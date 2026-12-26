@@ -85,10 +85,10 @@ component DetailRow(row, column, last) {
         HStack(spacing: 0, alignment: .center) {
             if row.link != nil {
                 Label("[" + row.value + "](" + row.link + ")").markdown("links").onLink { emit("link", url) }.selectable()
-                    .frame(maxWidth: max(1, width - 60 - column)).padding(v: (titleHeight + 8) / 2).accessibility(row.value, role: "staticText")
+                    .frame(maxWidth: max(1, width - 2 * infoInset - 20 - column)).padding(v: (titleHeight + 8) / 2).accessibility(row.value, role: "staticText")
             } else {
                 Label(row.value, tone: row.color == "red" ? "destructive" : row.color ?? "").selectable()
-                    .frame(maxWidth: max(1, width - 60 - column)).padding(v: (titleHeight + 8) / 2).accessibility(role: "none")
+                    .frame(maxWidth: max(1, width - 2 * infoInset - 20 - column)).padding(v: (titleHeight + 8) / 2).accessibility(role: "none")
             }
             Spacer()
         }.pixelCenter("round").padding(h: 10).fillWidth()
@@ -106,7 +106,7 @@ AlertPage(color: backdrop) {
                 AlertTable {
                     for row, i in rows key row.title { DetailRow(row: row, column: column, last: i == count(rows) - 1) }
                 }
-            }.padding(h: pageInset).fillWidth().id("table")
+            }.padding(h: infoInset).fillWidth().id("table")
             Spacer().frame(height: 20)
             AlertActions(ok: l10n("Proxy.ForceEnable.Connect"), monochrome: theme.monochrome, width: width)
         }

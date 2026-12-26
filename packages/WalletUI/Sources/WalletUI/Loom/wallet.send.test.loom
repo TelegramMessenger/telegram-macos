@@ -148,6 +148,20 @@ test "a comma locale accepts a period and keeps its own separator" {
     expectCall("payments.setTransferAmount", args: [3200000000, false])
 }
 
+test "another locale keeps the amount that is being typed and its caret" {
+    set(mode: "gram", locale: ["decimalSeparator": ".", "groupingSeparator": ","], data: ["ready": true, "rate": nil, "amount": 12000000000, "amountRevision": 0])
+    handle("change", args: ["data"])
+    set(amountText: "12.", amountSel: [3, 3], amountAnchor: 3, locale: ["decimalSeparator": ",", "groupingSeparator": "."])
+    handle("change", args: ["locale"])
+    expect(amountText == "12," && amountPlanText == "12," && amountSel == [3, 3])
+    handle("amountKey", args: [["kind": "insert", "text": "5"]])
+    expect(amountText == "12,5")
+    expectCall("payments.setTransferAmount", args: [12500000000, false], count: 1)
+    set(amountText: "0,0", amountSel: [1, 1], amountAnchor: 1, locale: ["decimalSeparator": ".", "groupingSeparator": ","], data: ["ready": true, "rate": nil, "amount": 0, "amountRevision": 0])
+    handle("change", args: ["locale"])
+    expect(amountText == "0.0" && amountSel == [1, 1] && amountMarked("12", ",") == "12")
+}
+
 test "VoiceOver sets the whole value and a rejected value reverts" {
     set(amountText: "5", amountSel: [1, 1], amountAnchor: 1)
     handle("amountKey", args: [["kind": "set", "text": "12.5"]])

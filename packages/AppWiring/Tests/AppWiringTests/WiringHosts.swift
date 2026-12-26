@@ -2,7 +2,6 @@ import AccountTestSupport
 import AppWiring
 import BuildConfig
 import ColorPalette
-import FeatureNavigation
 import Foundation
 import Localization
 import LoomCompiler
@@ -16,7 +15,6 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 import ThemeTestSupport
@@ -116,10 +114,8 @@ final class WiredPasteboard: PlatformPasteboard {
     func string(forType type: PlatformPasteboardType) -> String? { memory.string(forType: type) }
     func data(forType type: PlatformPasteboardType) -> Data? { memory.data(forType: type) }
     func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? { memory.availableType(from: types) }
-    func clearContents() -> Int { memory.clearContents() }
     func declareTypes(_ types: [PlatformPasteboardType]) -> Int { memory.declareTypes(types) }
     func addTypes(_ types: [PlatformPasteboardType]) -> Int { memory.addTypes(types) }
-    func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool { memory.setString(string, forType: type) }
     func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool { memory.setData(data, forType: type) }
     func writeFileURLs(_ urls: [URL]) -> Bool { memory.writeFileURLs(urls) }
     func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
@@ -128,11 +124,16 @@ final class WiredPasteboard: PlatformPasteboard {
     }
 }
 
+func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil) -> TelegramUser {
+    TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
+                 nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+}
+
 private let englishTexts: Void = {
     let root = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wiring-english-" + UUID().uuidString)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try? FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("en-catalog.lproj"), withDestinationURL: root.appendingPathComponent("Telegram-Mac/en.lproj"))
+    try? FileManager.default.copyItem(at: root.appendingPathComponent("Telegram-Mac/en.lproj"), to: folder.appendingPathComponent("en-catalog.lproj"))
     setEnglishCatalogCopyDirectory(folder)
 }()
 
@@ -152,14 +153,9 @@ class WiringTestCase: XCTestCase {
     private var platform: PlatformServicing?
     private let presentAsk = LoomAsk.presentProvider, presentToast = LoomToast.presentProvider, compile = LoomCompilation.compile
 
-    override class func setUp() {
-        super.setUp()
-        setenv("XDG_CACHE_HOME", FileManager.default.temporaryDirectory.appendingPathComponent("wiring-" + UUID().uuidString).path, 1)
-        _ = englishTexts
-    }
-
     override func setUp() {
         super.setUp()
+        _ = englishTexts
         platform = Platform.current
         LoomPictureBackends.current = BlankInkBackend()
         Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels))
@@ -221,8 +217,8 @@ class WiringTestCase: XCTestCase {
         }
     }
 
-    func waitUntil(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
-        let limit = Date(timeIntervalSinceNow: 10)
+    func waitUntil(_ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+        let limit = Date(timeIntervalSinceNow: timeout)
         while !condition(), Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }

@@ -180,7 +180,7 @@ component ChoiceRing(side) {
 }
 component PickerActionRowFace(icon, iconWidth, iconHeight, title, color) {
     ZStack(alignment: .leading) {
-        Picture(name: icon).frame(width: iconWidth, height: iconHeight).scale(x: 1, y: -1).margin(leading: 6)
+        Picture(name: icon).frame(width: iconWidth, height: iconHeight).margin(leading: 6)
         Text(title).font(.row).color(color).lineLimit(1).padding(leading: 47, trailing: 10)
     }.frame(height: 42).fillWidth().pressColor(.highlight)
 }

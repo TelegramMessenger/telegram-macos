@@ -194,10 +194,7 @@ public final class MemoryPasteboard: PlatformPasteboard {
         lock.withLock { urls.isEmpty ? nil : urls.map(\.path) }
     }
     public var pasteboardItems: [PlatformPasteboardItem] {
-        lock.withLock {
-            if !urls.isEmpty { return urls.map { PlatformPasteboardItem(types: declared, fileURL: $0) } }
-            return declared.isEmpty ? [] : [PlatformPasteboardItem(types: declared, fileURL: nil)]
-        }
+        lock.withLock { PlatformPasteboardItem.items(types: declared, files: urls) }
     }
 
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int { replace(types, urls: []) }
@@ -237,7 +234,7 @@ public final class MemoryPasteboard: PlatformPasteboard {
     public func data(forType type: PlatformPasteboardType) -> Data? { lock.withLock { items[type] } }
 
     public func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? {
-        lock.withLock { types.first { items[$0] != nil } }
+        lock.withLock { types.first(where: declared.contains) }
     }
 
     public func writeFileURLs(_ urls: [URL]) -> Bool {
@@ -468,6 +465,14 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
     var mouseLocation: CGPoint { CGPoint() }
     var pressedMouseButtons: Int { return 0 }
+}
+
+open class HeadlessInputHost: DesktopInputHost {
+    public var currentEvent: DesktopInputEvent?
+    public let mouseLocation = CGPoint(), pressedMouseButtons = 0, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
+    public let keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
+    public init() {}
+    public func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
 }
 
 private final class HeadlessGlass: PlatformGlassFactory {

@@ -153,25 +153,21 @@ class ScriptTests(unittest.TestCase):
         listed = {"packages": ["First", "MediaDecodeXPC"], "engine": [], "blocked": {}, "partial": {"MediaDecodeXPC": {"targets": required, "skips": "its helper needs matching FFmpeg"}}}
         (self.root / tool.LIST).write_text(json.dumps(listed))
 
-        # Foreign-arch header on disk, but manifest only exposes base targets -> still partial
         self.write_manifest("MediaDecodeXPC", {"targets": [{"name": "MediaDecodeXPC"}, {"name": "MediaDecodeServer"}]})
         code, output = self.run_tool("First", "MediaDecodeXPC")
         self.assertEqual(code, 0)
         self.assertIn("SKIPPED in MediaDecodeXPC: its helper needs matching FFmpeg\n", output)
         self.assertIn("1 of 2 packages build whole.", output)
 
-        # Ordinary package does not invoke dump-package; partial package runs through --prefix
         dumps = (self.root / "dumps").read_text(encoding="utf-8").splitlines()
         self.assertEqual(dumps, [f"dump {self.root / 'packages' / 'MediaDecodeXPC'}"])
 
-        # Only a subset of required targets -> still partial
         self.write_manifest("MediaDecodeXPC", {"targets": [{"name": name} for name in required[:-1]]})
         code, output = self.run_tool("MediaDecodeXPC")
         self.assertEqual(code, 0)
         self.assertIn("built in part, the rest SKIPPED", output)
         self.assertIn("0 of 1 packages build whole.", output)
 
-        # All required targets present -> whole
         self.write_manifest("MediaDecodeXPC", {"targets": [{"name": name} for name in ["MediaDecodeXPC", *required]]})
         code, output = self.run_tool("MediaDecodeXPC")
         self.assertEqual(code, 0)
@@ -182,13 +178,11 @@ class ScriptTests(unittest.TestCase):
         listed = {"packages": ["Second"], "engine": [], "blocked": {}, "partial": {"Second": {"targets": ["Helper"], "skips": "needs helper"}}}
         (self.root / tool.LIST).write_text(json.dumps(listed))
 
-        # Non-zero dump-package exit (no manifest.json fixture)
         code, output = self.run_tool("Second")
         self.assertEqual(code, 0)
         self.assertIn("built in part, the rest SKIPPED", output)
         self.assertIn("0 of 1 packages build whole.", output)
 
-        # Invalid JSON, non-object JSON, missing targets list, malformed target entries
         for bad in ["not-json{", json.dumps(["Helper"]), json.dumps({"name": "Second"}), json.dumps({"targets": [{"name": 123}, "Helper"]})]:
             self.write_manifest("Second", bad)
             code, output = self.run_tool("Second")
@@ -196,14 +190,12 @@ class ScriptTests(unittest.TestCase):
             self.assertIn("built in part, the rest SKIPPED", output)
             self.assertIn("0 of 1 packages build whole.", output)
 
-        # Invalid UTF-8 bytes in stdout -> fail closed
         (self.root / "packages" / "Second" / "manifest.json").write_bytes(b"\xff\xfe{}")
         code, output = self.run_tool("Second")
         self.assertEqual(code, 0)
         self.assertIn("built in part, the rest SKIPPED", output)
         self.assertIn("0 of 1 packages build whole.", output)
 
-        # Timeout or missing prefix executable -> fail closed without crashing
         with mock.patch.object(tool.subprocess, "run", side_effect=subprocess.TimeoutExpired(["swift"], 120)):
             self.assertEqual(tool.skipped("Second", listed, ["swift"]), "needs helper")
         self.assertEqual(tool.skipped("Second", listed, ["no-such-swift-runner"]), "needs helper")

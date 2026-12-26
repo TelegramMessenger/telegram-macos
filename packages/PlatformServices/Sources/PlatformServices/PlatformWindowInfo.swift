@@ -13,6 +13,10 @@ public struct PlatformWindowBounds: Equatable {
         self.bottom = bottom
     }
 
+    init(_ rect: CGRect) {
+        self.init(left: rect.origin.x, top: rect.origin.y, right: NSMaxX(rect), bottom: NSMaxY(rect))
+    }
+
     public var width: Double { max(0, right - left) }
     public var height: Double { max(0, bottom - top) }
     public var isEmpty: Bool { width <= 0 || height <= 0 }
@@ -27,11 +31,15 @@ public struct PlatformWindowBounds: Equatable {
     }
 
     public static func screenIndex(for window: PlatformWindowBounds, in screens: [PlatformWindowBounds]) -> Int? {
-        guard !window.isEmpty else { return screens.firstIndex { $0.contains(x: window.left, y: window.top) } }
+        screenIndex(for: window, in: screens, bounds: { $0 })
+    }
+
+    package static func screenIndex<Screen>(for window: PlatformWindowBounds, in screens: [Screen], bounds: (Screen) -> PlatformWindowBounds) -> Int? {
+        guard !window.isEmpty else { return screens.firstIndex { bounds($0).contains(x: window.left, y: window.top) } }
         var best: Int?
         var bestArea = 0.0
         for (index, screen) in screens.enumerated() {
-            let overlap = screen.intersection(window)
+            let overlap = bounds(screen).intersection(window)
             let area = overlap.width * overlap.height
             if area > bestArea {
                 best = index
@@ -39,10 +47,6 @@ public struct PlatformWindowBounds: Equatable {
             }
         }
         return best
-    }
-
-    package static func screenIndex<Monitor: PlatformMonitor>(for window: PlatformWindowBounds, in monitors: [Monitor]) -> Int? {
-        screenIndex(for: window, in: monitors.map(\.windowBounds))
     }
 }
 

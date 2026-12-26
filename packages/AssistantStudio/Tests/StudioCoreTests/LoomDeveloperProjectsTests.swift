@@ -212,8 +212,11 @@ final class LoomDeveloperProjectsTests: XCTestCase {
         try Data("{}".utf8).write(to: nested.appendingPathComponent("plugin.json"))
         XCTAssertThrowsError(try projects.link(nested, forTool: true))
         XCTAssertEqual(projects.toolProjects { _ in true }.map(\.key), [parent.key])
+        XCTAssertEqual(projects.toolProject(parent.key)?.key, parent.key)
         let second = try projects.link(nested)
         XCTAssertTrue(projects.toolProjects { _ in true }.isEmpty)
+        XCTAssertNil(projects.toolProject(parent.key))
+        XCTAssertNil(projects.toolProject(second.key))
         try projects.delete(second.key)
         XCTAssertEqual(projects.toolProjects { _ in true }.map(\.key), [parent.key])
     }
@@ -263,5 +266,13 @@ final class LoomDeveloperProjectsTests: XCTestCase {
         }
         XCTAssertThrowsError(try projects.createEditedCopy(named: "Timer", files: ["documents/main.loom": Data()]))
         XCTAssertTrue(projects.list().isEmpty)
+    }
+
+    func testEditedCopySettingsRefuseSymlinks() throws {
+        let outside = root.appendingPathComponent("outside.json")
+        try Data("keep".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: projects.root.appendingPathComponent("edited-copies.json"), withDestinationURL: outside)
+        XCTAssertThrowsError(try projects.markEditedCopy(root.appendingPathComponent("copy").path, pluginID: "org.example.timer"))
+        XCTAssertEqual(try Data(contentsOf: outside), Data("keep".utf8))
     }
 }

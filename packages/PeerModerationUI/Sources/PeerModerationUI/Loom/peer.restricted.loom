@@ -177,6 +177,6 @@ FormPage(ready: available(), sections: [
         }
     }
     if attribution() != nil {
-        Label(text: l10n("GroupPermission.AddedInfo", attribution().author, attributionDate(attribution().date)), role: .footnote).padding(leading: headerInset, top: 5, trailing: pageInset)
+        Label(text: l10n("GroupPermission.AddedInfo", attribution().author, attributionDate(attribution().date)), role: .footnote).padding(leading: headerInset, top: 5, trailing: infoInset)
     }
 }

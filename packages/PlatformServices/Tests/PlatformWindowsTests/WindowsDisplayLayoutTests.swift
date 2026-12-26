@@ -165,9 +165,10 @@ final class WindowsDisplayLayoutTests: XCTestCase {
         let apart = WindowsDisplayLayout([monitor("a", 0, 0, 1920, 1080, dpi: 192, primary: true), monitor("b", 4000, 0, 1920, 1080)])
         XCTAssertEqual(apart.screens[1].frame.minX, 2000)
     }
+}
 
-    private func monitor(_ path: String, _ x: Int, _ y: Int, _ width: Int, _ height: Int, dpi: Int = 96, taskbar: Int = 0, primary: Bool = false) -> WindowsMonitor {
-        WindowsMonitor(devicePath: path, bounds: WindowsRect(left: x, top: y, right: x + width, bottom: y + height),
-                       workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar), dpi: dpi, refreshRate: 60, isPrimary: primary)
-    }
+func monitor(_ path: String, _ x: Int, _ y: Int, _ width: Int, _ height: Int, dpi: Int = 96, taskbar: Int = 0, primary: Bool = false,
+             color: DesktopDisplayColor = .unknown) -> WindowsMonitor {
+    WindowsMonitor(devicePath: path, bounds: WindowsRect(left: x, top: y, right: x + width, bottom: y + height),
+                   workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar), dpi: dpi, refreshRate: 60, isPrimary: primary, color: color)
 }

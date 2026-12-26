@@ -65,7 +65,7 @@ public final class ChatLoomAttachmentPreview {
         artwork = ChatLoomMediaArtwork(owner: owner, stableId: stableId, key: Self.key)
         let initialContext = uiContext ?? LoomUIContext(theme: .light, localize: { $0 })
         view = LoomView(document: initialDocument ?? Self.blankDocument,
-                        context: Self.withMediaImages(initialContext, owner: owner), frame: .zero,
+                        context: ChatLoomMediaArtwork.imageContext(initialContext, images: owner.images), frame: .zero,
                         images: owner.imageChain(context: context, base: provider?.loomImages),
                         trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         view.slotName = Self.identifier
@@ -89,14 +89,6 @@ public final class ChatLoomAttachmentPreview {
 
     private static func presentationContext(_ account: any AccountContextProtocol) -> LoomUIContext? {
         ChatLoomHistoryList.themeContext(theme) ?? (account as? LoomUIContextProviding)?.loomUI.context
-    }
-
-    private static func withMediaImages(_ context: LoomUIContext, owner: ChatLoomDrawnRows) -> LoomUIContext {
-        var context = context
-        let images = owner.images
-        let fallback = context.theme.images
-        context.theme.images = { [weak images] name in images?.image(name) ?? ChatLoomDrawnGeneratedImages.image(name) ?? fallback?(name) }
-        return context
     }
 
     public func update(media: Media, size: NSSize, parameters: ChatMediaLayoutParameters?) {
@@ -166,7 +158,7 @@ public final class ChatLoomAttachmentPreview {
         if case let .blank(document) = presentation {
             guard let document, let uiContext = Self.presentationContext(context) else { return }
             presentation = .ready
-            view.update(context: Self.withMediaImages(uiContext, owner: owner), document: document)
+            view.update(context: ChatLoomMediaArtwork.imageContext(uiContext, images: owner.images), document: document)
         }
         themeIdentity = view.theme.identity
         let previous = lease
@@ -180,7 +172,7 @@ public final class ChatLoomAttachmentPreview {
         case .file, .music, .voice:
             value = (media as? TelegramMediaFile).map {
                 artwork.audio($0, kind: kind, context: context, parent: nil, size: size,
-                              presentation: .make(theme: theme), runtime: view.runtime, packedBytes: archived?.bytes)
+                              presentation: .make(theme: theme), runtime: view.runtime, packedBytes: archived?.bytes, passiveMusic: true)
             } ?? .null
         case .none:
             value = .null

@@ -152,7 +152,7 @@ ScrollPage {
         let fiat = amount != nil && (rate ?? 0) > 0 ? (app.fiat(amount / 1000000000.0 * rate, "$", 0) ?? "") : ""
         let insufficient = balance == nil || amount == nil ? false : amount > balance
         let invalid = amountText != "" && amount == nil
-        SectionGap().frame(height: 14)
+        Spacer().frame(height: 14)
         Header(text: upper(l10n("StarGift.OnchainOffer.GramsToOffer")))
         Card(trailing: 0) {
             HStack(spacing: 0) {
@@ -181,6 +181,6 @@ ScrollPage {
             SelectorRow(title: l10n("StarGift.Offer.Duration"), value: l10n("Timer.Hours_other", duration / 3600), id: "duration")
         }
         Footer(text: l10n("StarGift.OnchainOffer.OfferDurationHelp"), bold: false).id("durationHelp")
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
     }
 }

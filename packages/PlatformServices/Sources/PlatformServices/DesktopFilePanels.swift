@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 
 public final class DesktopFilePanels: OpenPanelPhotoPicker {
+    public let choosesFoldersWithFiles = false
     private let registry: DesktopFilePanelRegistry
     private let mimeTypeLookup: (String) -> String?
     private let filenameExtensionLookup: (String) -> String?

@@ -6,6 +6,12 @@ package func label(_ notification: PlatformDeliveredNotification) -> String {
     "\(notification.identifier)/\(notification.userInfo["accountId"] as? Int64 ?? 0)"
 }
 
+package func labels(_ read: (@escaping ([PlatformDeliveredNotification]) -> Void) -> Void) -> [String] {
+    var names: [String] = []
+    read { names = $0.map(label) }
+    return names
+}
+
 package final class NotificationDelegate: PlatformNotificationsDelegate {
     package var log: [String] = []
     package private(set) var lastResponseRevision: String?

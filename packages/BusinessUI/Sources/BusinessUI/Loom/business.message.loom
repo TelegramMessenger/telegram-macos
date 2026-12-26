@@ -4,6 +4,7 @@ meta doneEnabled = "changed"
 meta analytics = kind == "away" ? "settings.business.away" : "settings.business.greeting"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
+meta host = "BusinessUI.BusinessPage"
 requires account
 
 import app

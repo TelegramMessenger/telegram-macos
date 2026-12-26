@@ -234,12 +234,12 @@ FillScreen(bottom: 10) {
                 }
             }.padding(leading: 10, trailing: 10, top: 10).fillWidth()
         }.frame(height: selecting ? 50 : 100).fillWidth()
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if selecting {
             Label(text: l10n("LoginWidget.Confirmation.TapNumber"), role: "leadMedium")
-                .textAlign(.center).fillWidth().padding(h: pageInset, bottom: 5)
+                .textAlign(.center).fillWidth().padding(h: infoInset, bottom: 5)
             Label(text: l10n("LoginWidget.Confirmation.VerifyIdentity"), tone: "muted")
-                .textAlign(.center).fillWidth().padding(h: pageInset, bottom: 15)
+                .textAlign(.center).fillWidth().padding(h: infoInset, bottom: 15)
             HStack(spacing: 25) {
                 for match, index in prompt.codes key index {
                     let box = emoji[match] == nil ? nil : emojiBox()
@@ -258,9 +258,9 @@ FillScreen(bottom: 10) {
             }.frame(width: count(prompt.codes) * 85 - 15).justify(.start).pixelCenter().alignSelf(.center)
         } else {
             Label(text: l10n(prompt.client.isApp ? "LoginWidget.LogInToApp" : "LoginWidget.LogInTo", name()), role: "leadMedium")
-                .textAlign(.center).fillWidth().padding(h: pageInset, top: 5)
+                .textAlign(.center).fillWidth().padding(h: infoInset, top: 5)
             Label(text: l10n(prompt.phone ? "LoginWidget.PermissionPhone" : "LoginWidget.PermissionInfo"), role: "footnote")
-                .textAlign(.center).markdown().padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
+                .textAlign(.center).markdown().padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset)
             SectionGap().frame(height: 10)
             if prompt.client != nil {
                 Card(trailing: 0) {
@@ -268,7 +268,7 @@ FillScreen(bottom: 10) {
                     LoginDetail(title: l10n("LoginWidget.IPAddress"), primary: prompt.client.ip, secondary: prompt.client.region)
                 }
                 Label(text: l10n("LoginWidget.LoginAttemptInfo"), role: "footnote")
-                    .textAlign(.center).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+                    .textAlign(.center).padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
             }
             if prompt.write {
                 SectionGap()
@@ -277,7 +277,7 @@ FillScreen(bottom: 10) {
                         .onTap { if ready() { allowMessages = !allowMessages } }
                 }
                 RichLabel(spans: footerSpans(), role: "footnote")
-                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("permissionFooter")
+                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset).id("permissionFooter")
             }
         }
         SectionGap()
@@ -290,6 +290,6 @@ FillScreen(bottom: 10) {
                     .fillWidth().grow()
                     .disabled(!ready()).onTap { emit("confirm") }.id("login")
             }
-        }.padding(h: pageInset, v: 5).fillWidth()
+        }.padding(h: infoInset, v: 5).fillWidth()
     }.fillWidth()
 }

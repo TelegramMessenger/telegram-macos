@@ -29,7 +29,7 @@ component SourcesBadge() {
 Surface(role: .card, shape: .rectangle) { VStack(spacing: 0, alignment: .center) {
     SourcesBadge().margin(top: 14)
     Label(text: headline(), role: .subtitleBold).textAlign(.center).margin(top: 8).contentTransition("textMorph").id("title")
-    Label(text: "This build ships its screens compiled. The editor reads their signed sources from the loom_macos channel and keeps them on this Mac.", role: .secondary) //TODOLANG
+    Label(text: "This build ships its screens compiled. The editor reads their signed sources from the loom_macos channel and keeps them on this computer.", role: .secondary) //TODOLANG
         .textAlign(.center).lineLimit(3).frame(maxWidth: 320).padding(top: 6).id("subtitle")
     VStack(spacing: 0) {
         if phase == "failed" {

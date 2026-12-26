@@ -114,7 +114,7 @@ final class ChatHistoryProjector {
 
     private func view(_ frame: ChatHistoryFrame, after previous: (frame: ChatHistoryFrame, view: ChatHistoryView, isLoading: Bool)?) -> ChatHistoryView {
         let theme = frame.inputs.style.presentation, input = frame.answer.input
-        guard let view = frame.answer.view, frame.inputs.peer?.peer?._asPeer().isRestrictedChannel(context.contentSettings) != true else {
+        guard let view = frame.answer.view, frame.inputs.peer?.peer?._asPeer().restrictionText(context.contentSettings) == nil else {
             return ChatHistoryView(originalView: frame.answer.view, filteredEntries: [], theme: theme, locationInput: input)
         }
         if let previous, let patched = patched(view, frame, from: previous.frame, previous.view) { return patched }

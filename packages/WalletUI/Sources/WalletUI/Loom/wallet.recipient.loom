@@ -363,7 +363,7 @@ if usernameMode {
                 }
             }
             RecipientSection(title: l10n(query == "" || refused ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"), items: peers, resolving: data.resolvingPeerId, limited: collapsed())
-            SectionGap().frame(height: 18)
+            Spacer().frame(height: 18)
         }
     }
 }

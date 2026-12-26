@@ -70,7 +70,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var cardColor: ((CGFloat) -> LoomColor)?
     private let cardMenu = MetaDisposable()
     private let rowWorks = PeerInfoWorks()
-    fileprivate var editRecords: [Int: (width: CGFloat, coloured: Bool, record: Value)] = [:]
+    fileprivate var editRecords: [Int: (width: CGFloat, look: Value, record: Value)] = [:]
+    private var editLook = Value.null
     fileprivate var editSeedKeys: Set<Int> = []
     fileprivate var editNeedsMeasure: Set<Int> = []
     fileprivate var editValidated: [Int: ObjectIdentifier] = [:]
@@ -257,12 +258,10 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         return .list(items.map { item in
             let key = key(for: item.stableId)
             var fields: [String: Value] = ["id": .int(key), "height": .double(Double(item.height))]
-            if let rows = item as? PeerInfoLoomRowsItem, let entry = cardRecords[key] {
+            if item is PeerInfoLoomRowsItem, let entry = cardRecords[key] {
                 fields["card"] = entry.record
-                fields["ax"] = Self.cardAccessibility(rows)
-            } else if let edit = item as? PeerInfoLoomEditItem, let entry = editRecords[key] {
+            } else if item is PeerInfoLoomEditItem, let entry = editRecords[key] {
                 fields["edit"] = entry.record
-                fields["ax"] = Self.editAccessibility(edit)
             } else if let media = item as? PeerMediaBlockRowItem, let directory = media.directory {
                 directoryImages?.files = Dictionary(media.previews.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
                 fields["previews"] = .list(media.previews.map { .string("peerMediaTabs.gift:\($0.file.fileId.id):\($0.id)") })
@@ -957,23 +956,6 @@ extension PeerInfoLoomPage {
     private static let birthdayTextID = "birthday:value"
     private static let birthdayGiftID = "birthday:gift"
 
-    private static func rowAccessibility(_ row: PeerInfoRowItem?) -> Value {
-        guard let row else { return .null }
-        return .record(["label": row.accessibilityLabel.map(Value.string) ?? .null,
-                        "nativeRole": row.accessibilityRole.map { .string($0.rawValue) } ?? .null,
-                        "value": row.accessibilityValue.map(Value.string) ?? .null])
-    }
-
-    private static func cardAccessibility(_ item: PeerInfoLoomRowsItem) -> Value {
-        let warning = item.warningRow, channel = item.personalChannelRow
-        return warning == nil && channel == nil ? .null : .record(["warning": rowAccessibility(warning), "personalChannel": rowAccessibility(channel)])
-    }
-
-    private static func editAccessibility(_ item: PeerInfoLoomEditItem) -> Value {
-        guard let footer = item.footers[0] else { return .null }
-        return .record(["rowCount": .int(item.rowCount), "includesChildren": .bool(footer.accessibilityIncludesChildren), "footer": rowAccessibility(footer)])
-    }
-
     private func rowText(for key: Int) -> PeerInfoProfileRowText {
         cardTexts[key] ?? {
             let text = PeerInfoProfileRowText(registry: cardText, prefix: Self.cardNS(key))
@@ -999,7 +981,7 @@ extension PeerInfoLoomPage {
         if let item = item as? PeerInfoLoomEditItem {
             cardRecords[key] = nil
             if let old = previous as? PeerInfoLoomEditItem {
-                if old.session != item.session || old.environment !== item.environment || (old.editTheme == nil) != (item.editTheme == nil) {
+                if old.session != item.session || old.environment !== item.environment {
                     editSeedKeys.insert(key); editValidated[key] = nil
                 }
             } else {
@@ -1109,7 +1091,7 @@ extension PeerInfoLoomPage {
                 guard args.count == 3, let index = args[0].asInt, let item = self.card(link: args[2].text) else { return call.reply(.null) }
                 self.rowWorks.perform(call) {
                     if args[1].text == "accessibilityPress" {
-                        _ = item.accessibilityPerformPress()
+                        item.personalChannelRow?.action()
                     } else {
                         item.button(index, kind: args[1].text, control: self.screen?.loomView)
                     }
@@ -1284,7 +1266,7 @@ extension PeerInfoLoomPage {
 
     private func updateEdit(in screen: LoomScreenController) {
         let cards = orderedEditCards
-        let coloured = editAppearance != nil
+        let look = editLook
         let currentTheme = ObjectIdentifier(theme)
         let themeChanged = editThemeKey != nil && editThemeKey != currentTheme
         if !cards.isEmpty { editThemeKey = currentTheme }
@@ -1292,14 +1274,14 @@ extension PeerInfoLoomPage {
         for card in cards {
             let width = PeerInfoCardAppearance.cardWidth(for: card.item.width)
             let cached = editRecords[card.key]
-            if staleCards.contains(card.key) || cached == nil || cached?.width != width || cached?.coloured != coloured || themeChanged {
+            if staleCards.contains(card.key) || cached == nil || cached?.width != width || cached?.look != look || themeChanged {
                 cardAvatars?.update(card.item.avatarPeers)
                 var value = card.item.record(peerText: rowText(for: card.key), seedFromDraft: editSeedKeys.remove(card.key) != nil)
                 if case var .record(fields) = value {
-                    fields["key"] = .string(card.ns); fields["width"] = .double(Double(width)); fields["coloured"] = .bool(coloured)
+                    fields["key"] = .string(card.ns); fields["width"] = .double(Double(width)); fields["coloured"] = .bool(editAppearance != nil); fields["look"] = look
                     value = .record(fields)
                 }
-                editRecords[card.key] = (width, coloured, value)
+                editRecords[card.key] = (width, look, value)
                 staleCards.remove(card.key)
                 editNeedsMeasure.insert(card.key)
             }
@@ -1375,7 +1357,7 @@ extension PeerInfoLoomPage {
             }
         case "editTap":
             guard let index = args.first?.asInt, args.count > 1, let card = editCard(key: args[1].text) else { return }
-            if index < 0 { _ = card.item.accessibilityPerformPress() } else { card.item.tapAction(index) }
+            card.item.tapAction(index)
         case "editLink":
             guard let value = args.first?.text, args.count > 1, let card = editCard(key: args[1].text) else { return }
             card.item.openLink(value)
@@ -1461,8 +1443,10 @@ extension PeerInfoLoomPage {
         }
     }
 
-    func peerInfoUpdateEditCards(appearance: PeerInfoCardAppearance?, fill: @escaping (CGFloat) -> LoomColor) {
-        let changed = (editAppearance == nil) != (appearance == nil)
+    func peerInfoUpdateEditCards(contact: Bool, appearance: PeerInfoCardAppearance?, fill: @escaping (CGFloat) -> LoomColor) {
+        let look: Value = contact ? .record(appearance?.record ?? ["icon": ""]) : .null
+        let changed = editLook != look
+        editLook = look
         editAppearance = appearance
         editFill = appearance == nil ? nil : fill
         if changed, !orderedEditCards.isEmpty { publish() } else { applyEditGradients() }

@@ -100,7 +100,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private var statusBar: GroupCallStatusBar?
     private var messageEmojiPicker: LoomScreenController?
     private var messageTexts: [Int: (text: String, entities: [MessageTextEntity])] = [:]
-    private weak var sharing: (any GroupCallDesktopCapturerPicker)?
+    private weak var sharing: (any DesktopCapturePicker)?
 
     private static let reactionStripId = "chat.reactions.bar"
     private var reactionStripReady = false
@@ -314,7 +314,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         captions = nil
         pushToTalkDisposable.dispose()
         requestPermissionDisposable.dispose()
-        sharing?.orderOutPicker()
+        sharing?.orderOut()
         statusBar = nil
         messageEmojiPicker?.closePopover()
         messageEmojiPicker = nil
@@ -441,25 +441,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         }
         window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in self?.handle("escape") == true ? .invoked : .invokeNext }
 
-        let formatShortcuts: [(String, InputViewTransformReason)] = [
-            ("markdown_bold", .attribute(.bold)),
-            ("markdown_italic", .attribute(.italic)),
-            ("markdown_url", .url),
-            ("markdown_underline", .attribute(.underline)),
-            ("markdown_strikethrough", .attribute(.strikethrough)),
-            ("markdown_spoiler", .attribute(.spoiler)),
-            ("markdown_remove_formatting", .clear),
-        ]
-        for (command, reason) in formatShortcuts {
-            window.set(shortcut: command, with: self, priority: .modal) { [weak self, weak window] _ in
-                guard let self, let window, self.isComposerOpen, let view = self.originView,
-                      let input = GroupCallScreenUIHooks.findRichInput(view, "message-input"),
-                      window.focusTarget === input.focusTarget else { return .rejected }
-                input.applyTransform(reason)
-                return .invoked
-            }
-        }
-
         window.set(responder: { [weak self] in
             guard let self else { return nil }
             self.handle("typingStarted")
@@ -521,7 +502,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     var hasScreencastPicker: Bool { sharing?.mode == .screencast }
-    func hideSharePicker() { sharing?.orderOutPicker() }
+    func hideSharePicker() { sharing?.orderOut() }
 
     func shareSource(_ mode: VideoSourceMacMode, takeFirst: Bool) {
         guard let facts, let window = resolvedWindow() else { return }
@@ -554,14 +535,14 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
             return
         }
 
-        if let sharing, sharing.mode == mode { sharing.orderFrontPicker(); return }
-        sharing?.orderOutPicker()
-        let picker = GroupCallScreenUIHooks.presentDesktopCapturerWindow(mode, { [weak self] source, wantsToSpeak in
+        if let sharing, sharing.mode == mode { return sharing.orderFront() }
+        sharing?.orderOut()
+        let picker = CallsCoreHooks.shared.presentScreenCapturePicker(mode, { [weak self] source, wantsToSpeak in
             guard let self, let isMuted = self.facts?.isMuted else { return }
             for step in GroupCallSharingStep.steps(wantsToSpeak: wantsToSpeak, isMuted: isMuted) {
                 switch step {
                 case .mute: data.call.setIsMuted(action: .muted(isPushToTalkActive: false))
-                case .share: select(source)
+                case .share: source.deliver(to: select)
                 case .unmute: data.call.toggleIsMuted()
                 }
             }
