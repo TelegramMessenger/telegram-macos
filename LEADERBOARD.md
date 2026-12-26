@@ -77,7 +77,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 29 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 30 | [@Zebatuq](https://github.com/Zebatuq) | 1735 | Legend | 50 | 5 | 30 |
-| 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1708 | Legend | 27 | 14 | 319 |
+| 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1733 | Legend | 28 | 14 | 319 |
 | 32 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
 | 33 | [@TinyFrontier](https://github.com/TinyFrontier) | 1572 | Legend | 25 | 15 | – |
 | 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
