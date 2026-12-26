@@ -50,11 +50,32 @@ final class ExternalLinkTargetTests: XCTestCase {
         }
     }
 
-    func testConfirmationDisplaysDecodedTextWhenTheHostsMatch() throws {
-        let target = try XCTUnwrap(ExternalLinkTarget("https://user%2Fname@example.org/path", isEmail: { _ in false }))
-        XCTAssertEqual(target.unescapedHost, "example.org")
-        XCTAssertEqual(target.url.host, "example.org")
-        XCTAssertEqual(target.displayURL, "https://user/name@example.org/path")
+    func testConfirmationNamesTheHostThatOpens() throws {
+        let cases = [
+            ("https://user%2Fname@example.org/path", "https://example.org/path"), ("https://known.example%2F@other.example/", "https://other.example/"),
+            ("https://name:word@other.example:8080/a?b#c", "https://other.example:8080/a?b#c"), ("ftp://name@other.example/file", "ftp://other.example/file"),
+            ("https:known.example%2F@other.example/", "https://other.example/"), ("https:///known.example%2F@other.example/", "https://other.example/"),
+            ("https://known.example%2F.other.example/", "https://known.example%2F.other.example/"), ("https://other.example/@known.example/", "https://other.example/@known.example/"),
+        ]
+        for (link, shown) in cases {
+            let target = try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false }))
+            XCTAssertEqual(target.displayURL, shown, link)
+            XCTAssertEqual(target.url.absoluteString, link)
+        }
+    }
+
+    func testConfirmationShowsReadableTextAndNoControlCharacters() throws {
+        let cases = [
+            ("https://example.org/путь?ключ=1#часть", "https://example.org/путь?ключ=1#часть"), ("https://example.org/%D0%BA?a=b%20c#d", "https://example.org/к?a=b c#d"),
+            ("https://example.org/a%0A%0D%09b%00%7F%C2%85", "https://example.org/a%0A%0D%09b%00%7F%C2%85"), ("https://example.org/a\u{2028}b\u{2029}c", "https://example.org/a%E2%80%A8b%E2%80%A9c"),
+            ("https://example.org/a\u{202E}b?c=\u{2066}d#\u{200F}\u{61C}", "https://example.org/a%E2%80%AEb?c=%E2%81%A6d#%E2%80%8F%D8%9C"),
+            ("https://example.org/می\u{200C}خواهم/👨\u{200D}👩", "https://example.org/می\u{200C}خواهم/👨\u{200D}👩"), ("https://example.org/%FF/%D0%BA", "https://example.org/%FF/%D0%BA"),
+            ("https://bücher.example/straße", "https://xn--bcher-kva.example/straße"), ("https://b%C3%BCcher.example/", "https://bücher.example/"),
+            ("http://[::1]:80/a", "http://[::1]:80/a"), ("mailto:alice@example.org?subject=Привет", "mailto:alice@example.org?subject=Привет"), ("mytonwallet-tc://?v=2&id=1", "mytonwallet-tc://?v=2&id=1"),
+        ]
+        for (link, shown) in cases {
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).displayURL, shown, link)
+        }
     }
 
     func testSpacesAroundALinkAreIgnored() throws {
@@ -69,7 +90,7 @@ final class ExternalLinkTargetTests: XCTestCase {
         let cases: [(link: String, shown: String)] = [
             ("https://a.org/\(filler.dropLast(14))", "https://a.org/\(filler.dropLast(14))"),
             ("https://a.org/\(filler.dropLast(13))", "https://a.org/…"),
-            ("https://a.org&\(filler)@example.com/path", "https://example.com/…"),
+            ("https://a.org&\(filler)@example.com/path", "https://example.com/path"), ("https://a.org&\(filler)@example.com/\(filler)", "https://example.com/…"),
             ("mailto:\(filler)", "mailto:\(filler.dropLast(7))…"),
             ("chat://\(filler)\(filler)", "chat://\(filler.dropLast(7))…"),
             ("mailto:e" + String(repeating: "\u{301}", count: 4_096), "mailto:e" + String(repeating: "\u{301}", count: 4_088) + "…"),
