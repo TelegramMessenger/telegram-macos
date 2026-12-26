@@ -30,6 +30,6 @@ final class BlockedPeople: LoomAppDataHost, LoomBoundLibrary {
 
     func write(_ request: LoomWriteRequest, call: LoomCall) {
         guard case let .unblock(key) = request.fields, let id = Int64(key) else { return call.fail("invalid") }
-        call.complete(context.blockedPeersContext.remove(peerId: PeerId(id)))
+        call.complete(context.blockedPeersContext.remove(peerId: EnginePeer.Id(id)))
     }
 }
