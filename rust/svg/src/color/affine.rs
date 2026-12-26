@@ -36,6 +36,22 @@ impl Affine {
         let [c, d] = self.down;
         ((a * a + b * b + c * c + d * d) / 2.0).sqrt()
     }
+
+    pub fn inverse(&self) -> Option<Self> {
+        let Self { across: [a, b], down: [c, d], origin: [x, y] } = *self;
+        let size = a * d - b * c;
+        if size.abs() <= f64::from_bits(1) {
+            return None;
+        }
+        let result = Self {
+            across: [d / size, -b / size],
+            down: [-c / size, a / size],
+            origin: [(c * y - d * x) / size, (b * x - a * y) / size],
+        };
+        let is_finite =
+            [result.across, result.down, result.origin].as_flattened().iter().all(|value| value.is_finite());
+        is_finite.then_some(result)
+    }
 }
 
 impl From<Matrix> for Affine {

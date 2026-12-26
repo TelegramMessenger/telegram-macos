@@ -1,5 +1,6 @@
 use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK};
 use super::pixels::{Color, Covers, byte, cover, lay, share};
+use super::shade::Shade;
 use super::words::Blend;
 use crate::memory::Error;
 use path_raster::{Contours, Coverage, Ink, Part, Rule};
@@ -67,6 +68,7 @@ pub struct Canvas {
     top: Sheet,
     layers: Vec<Sheet>,
     spare: Vec<Sheet>,
+    colors: Vec<Color>,
 }
 
 impl Canvas {
@@ -85,6 +87,7 @@ impl Canvas {
             top: Sheet::new(width, height, 4, None),
             layers: Vec::new(),
             spare: Vec::new(),
+            colors: Vec::new(),
         })
     }
 
@@ -98,37 +101,39 @@ impl Canvas {
         }
     }
 
-    pub fn paint(&mut self, polygons: &Contours, rule: Rule, color: Color, veil: Option<&Sheet>) {
-        if color[3] <= 0.0 || self.budget.is_full() {
+    pub fn paint(&mut self, polygons: &Contours, rule: Rule, shade: &Shade, veil: Option<&Sheet>) {
+        if !shade.is_visible() || self.budget.is_full() {
             return;
         }
         let lines = self.coverage.take(polygons, rule);
         if !self.budget.allows_lines(lines) {
             return;
         }
-        let ink = Ink::new(color);
+        let ink = if let Shade::Solid(color) = shade { Some(Ink::new(*color)) } else { None };
         let mut rows = self.coverage.rows();
         while let Some(row) = rows.next_row() {
             let columns = row.columns();
-            if !self.budget.allows(1 + columns.len() / PIXELS_PER_WORK) {
+            if !self.budget.allows(1 + columns.len() * shade.cost() / PIXELS_PER_WORK) {
                 return;
             }
-            self.top.area.add(columns, row.row);
+            self.top.area.add(columns.clone(), row.row);
             let start = row.row * self.width;
             let pixels = &mut self.top.values[start * 4..][..self.width * 4];
-            let Some(veil) = veil else {
+            if let (Some(ink), None) = (&ink, veil) {
                 ink.paint(&row, pixels);
                 continue;
-            };
-            let veil = &veil.values[start..][..self.width];
+            }
+            let veil = veil.map(|sheet| &sheet.values[start..][..self.width]);
+            let colors = shade.colors(columns.clone(), row.row, &mut self.colors);
             let (pixels, _) = pixels.as_chunks_mut::<4>();
             for part in row.parts() {
                 let (range, covers) = match part {
                     Part::Even { start, end, cover } => (start..end, Covers::Even(cover)),
                     Part::Cells { start, covers } => (start..start + covers.len(), Covers::Cells(covers)),
                 };
-                let veil = &veil[range.clone()];
-                cover(&mut pixels[range], color, covers, veil);
+                let colors = &colors[range.start - columns.start..range.end - columns.start];
+                let veil = veil.map(|veil| &veil[range.clone()]);
+                cover(&mut pixels[range], colors, covers, veil);
             }
         }
     }

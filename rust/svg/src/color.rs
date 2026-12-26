@@ -1,13 +1,16 @@
 mod affine;
 mod budget;
 mod canvas;
+mod clip_shape;
 mod frame;
 mod geometry;
+mod gradient;
 mod letters;
 mod look;
 mod paint;
 mod painter;
 mod pixels;
+mod shade;
 mod sheet;
 mod tint;
 mod tree;

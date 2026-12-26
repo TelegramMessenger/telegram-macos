@@ -1,14 +1,8 @@
-use super::tint::Tint;
 use super::words::Blend;
 
 pub type Color = [f32; 4];
 
 const ALMOST_HALF: f32 = 0.499_999_97;
-
-pub fn premultiplied(tint: Tint, opacity: f32) -> Color {
-    let alpha = tint[3] * opacity;
-    [tint[0] * alpha, tint[1] * alpha, tint[2] * alpha, alpha]
-}
 
 pub enum Covers<'a> {
     Even(f32),
@@ -34,15 +28,17 @@ fn over(ink: Color, pixel: [u8; 4]) -> [u8; 4] {
     result
 }
 
-pub fn cover(pixels: &mut [[u8; 4]], color: Color, covers: Covers<'_>, veil: &[u8]) {
-    match covers {
-        Covers::Even(cover) => {
+pub fn cover(pixels: &mut [[u8; 4]], colors: &[Color], covers: Covers<'_>, veil: Option<&[u8]>) {
+    match (covers, veil) {
+        (Covers::Even(cover), None) => cover_by(pixels, colors, std::iter::repeat(cover)),
+        (Covers::Cells(covers), None) => cover_by(pixels, colors, covers.iter().copied()),
+        (Covers::Even(cover), Some(veil)) => {
             let cover = smaller_than_one(cover);
-            cover_by(pixels, color, veil.iter().map(|&veil| cover * share(veil)));
+            cover_by(pixels, colors, veil.iter().map(|&veil| cover * share(veil)));
         }
-        Covers::Cells(covers) => {
+        (Covers::Cells(covers), Some(veil)) => {
             let covers = covers.iter().zip(veil).map(|(&cover, &veil)| smaller_than_one(cover) * share(veil));
-            cover_by(pixels, color, covers);
+            cover_by(pixels, colors, covers);
         }
     }
 }
@@ -51,9 +47,10 @@ fn smaller_than_one(cover: f32) -> f32 {
     if cover < 1.0 { cover } else { 1.0 }
 }
 
-fn cover_by(pixels: &mut [[u8; 4]], color: Color, covers: impl Iterator<Item = f32>) {
-    for (pixel, cover) in pixels.iter_mut().zip(covers) {
+fn cover_by(pixels: &mut [[u8; 4]], colors: &[Color], covers: impl Iterator<Item = f32>) {
+    for ((pixel, color), cover) in pixels.iter_mut().zip(colors).zip(covers) {
         if cover > 0.0 {
+            let cover = smaller_than_one(cover);
             *pixel = over(color.map(|value| value * cover), *pixel);
         }
     }

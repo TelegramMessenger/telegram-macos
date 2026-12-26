@@ -1,12 +1,13 @@
 use super::affine::Affine;
 use super::budget::Limits;
 use super::canvas::{Canvas, Image, Sheet};
+use super::clip_shape::ClipShape;
 use super::frame::Frame;
 use super::geometry::trace;
 use super::look::Look;
 use super::paint::{Paint, Reference};
-use super::pixels::{Color, premultiplied};
-use super::tint::{self, Tint};
+use super::shade::Shade;
+use super::tint;
 use super::tree::Tree;
 use super::words::{Blend, Kind, Name};
 use crate::bounds::Bounds;
@@ -18,14 +19,14 @@ use crate::scan::byte;
 use path_raster::{Bend, Cap, Contours, Join, Line, Lines, Point, Rule, Stroke};
 use std::rc::Rc;
 
-const DEPTH: usize = 64;
+pub(super) const DEPTH: usize = 64;
 const TOLERANCE: f64 = 0.04;
 const WORK_OF_AN_ELEMENT: usize = 16;
 
 pub struct Painter<'a> {
-    tree: &'a Tree,
-    canvas: Canvas,
-    outline: line::Lines,
+    pub(super) tree: &'a Tree,
+    pub(super) canvas: Canvas,
+    pub(super) outline: line::Lines,
     path: Vec<usize>,
     lines: Lines,
     dashes: Lines,
@@ -267,9 +268,11 @@ impl<'a> Painter<'a> {
                 return false;
             }
         }
-        let has_mask = !part.spot.is_clip && self.target(part.spot.look.own.mask, Kind::Mask).is_some();
-        let is_shape = |text| Reference::parse(self.tree, self.tree.text(text)).is_none();
-        if has_mask || part.spot.look.own.clip_shape.is_some_and(is_shape) {
+        if let Some(shape) = part.spot.look.own.clip_shape {
+            let veil = self.attempt(|painter| painter.clip_shape(painter.tree.text(shape), &part.spot));
+            cover(part, veil);
+        }
+        if !part.spot.is_clip && self.target(part.spot.look.own.mask, Kind::Mask).is_some() {
             self.canvas.budget.leave_out();
         }
         true
@@ -277,7 +280,7 @@ impl<'a> Painter<'a> {
 
     fn veil(&mut self, rule: Rule, veil: Option<&Sheet>) -> Option<Sheet> {
         self.canvas.begin();
-        self.canvas.paint(&self.pieces, rule, tint::WHITE, None);
+        self.canvas.paint(&self.pieces, rule, &Shade::solid(tint::WHITE, 1.0), None);
         self.canvas.end_as_veil(veil)
     }
 
@@ -312,6 +315,25 @@ impl<'a> Painter<'a> {
         }
         self.release(part);
         result
+    }
+
+    fn clip_shape(&mut self, text: &[u8], spot: &Spot<'a>) -> Option<Sheet> {
+        if Reference::parse(self.tree, text).is_some() || !self.canvas.budget.allows(text.len()) {
+            return None;
+        }
+        let Bounds { left, top, right, bottom } = self.box_of(spot)?;
+        let look = &spot.look;
+        let is_shape = self.kind(self.path[spot.depth - 1]).is_shape();
+        let has_stroke = is_shape && look.stroke.is_some_and(|stroke| !stroke.is_none());
+        let reach = if has_stroke { f64::from(look.width) / 2.0 } else { 0.0 };
+        let low = [left, top].map(|side| f64::from(side) - reach);
+        let high = [right, bottom].map(|side| f64::from(side) + reach);
+        let shape = ClipShape::parse(text, low, high, look.font_size)?;
+        let attributes = shape.attributes.iter().map(|(name, value)| (*name, value.as_bytes()));
+        trace(shape.kind, attributes, spot.view, look.font_size, &mut self.outline).ok()?;
+        self.flatten(TOLERANCE / spot.matrix.scale());
+        self.place(false, &spot.matrix);
+        self.veil(if shape.is_even_odd { Rule::EvenOdd } else { Rule::NonZero }, spot.veil.as_deref())
     }
 
     fn box_of(&mut self, spot: &Spot<'a>) -> Option<Bounds> {
@@ -349,7 +371,7 @@ impl<'a> Painter<'a> {
         known
     }
 
-    fn bounds_of_outline(&self) -> Option<Bounds> {
+    pub(super) fn bounds_of_outline(&self) -> Option<Bounds> {
         let of_path = |path: &line::Path| Bounds::of_curves(&self.outline.points[path.points.clone()]);
         self.outline.paths.iter().filter_map(of_path).reduce(Bounds::union)
     }
@@ -438,7 +460,7 @@ impl<'a> Painter<'a> {
         tree.children(index).filter(is_drawn).collect()
     }
 
-    fn inherited(&mut self, index: usize) -> Look {
+    pub(super) fn inherited(&mut self, index: usize) -> Look {
         let parents = |index: usize| self.tree.elements()[index].parent();
         let path: Vec<usize> = std::iter::successors(parents(index), |&parent| parents(parent)).collect();
         let mut look = Look::PLAIN;
@@ -448,7 +470,7 @@ impl<'a> Painter<'a> {
         look
     }
 
-    fn read(&mut self, index: usize, look: &mut Look) {
+    pub(super) fn read(&mut self, index: usize, look: &mut Look) {
         let budget = &mut self.canvas.budget;
         let declarations = self.tree.declarations(index, |cost| budget.allows(cost)).unwrap_or_default();
         look.read(self.tree, &declarations, [0.0; 2]);
@@ -516,7 +538,7 @@ impl<'a> Painter<'a> {
         let rule = if spot.is_clip { look.clips_even_odd } else { look.is_even_odd };
         for ink in &part.inks {
             self.look_for_a_pattern(&ink.paint);
-            let Some(color) = self.color(&ink.paint, ink.opacity * spot.opacity, look.color) else {
+            let Some(shade) = self.shade(&ink.paint, ink.opacity * spot.opacity, spot) else {
                 continue;
             };
             if ink.is_stroke {
@@ -524,20 +546,8 @@ impl<'a> Painter<'a> {
             }
             self.place(ink.is_stroke, &spot.matrix);
             let rule = if rule && !ink.is_stroke { Rule::EvenOdd } else { Rule::NonZero };
-            self.canvas.paint(&self.pieces, rule, color, spot.veil.as_deref());
+            self.canvas.paint(&self.pieces, rule, &shade, spot.veil.as_deref());
         }
-    }
-
-    fn color(&mut self, paint: &Paint, opacity: f32, current: Tint) -> Option<Color> {
-        let length = paint.server.map_or(0, |server| server.length);
-        if !self.canvas.budget.allows(length / 4) {
-            return None;
-        }
-        let is_gradient = |target| matches!(self.kind(target), Kind::LinearGradient | Kind::RadialGradient);
-        if paint.server.and_then(|server| server.target).is_some_and(is_gradient) {
-            self.canvas.budget.leave_out();
-        }
-        paint.tint(current).map(|tint| premultiplied(tint, opacity))
     }
 
     fn look_for_a_pattern(&mut self, paint: &Paint) {
