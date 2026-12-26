@@ -78,9 +78,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
 | 31 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
-| 32 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 33 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 34 | [@le-sanzhar](https://github.com/le-sanzhar) | 1445 | Legend | 23 | 11 | 319 |
+| 32 | [@le-sanzhar](https://github.com/le-sanzhar) | 1520 | Legend | 24 | 12 | 319 |
+| 33 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
+| 34 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 36 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
@@ -127,10 +127,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 78 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 79 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 80 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
-| 81 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 82 | [@tazhate](https://github.com/tazhate) | 444 | Core | 73 | 0 | 12 |
-| 83 | [@atvrd](https://github.com/atvrd) | 440 | Core | 28 | 2 | 33 |
-| 84 | [@Kapuletti27](https://github.com/Kapuletti27) | 440 | Core | 14 | 2 | – |
+| 81 | [@Kapuletti27](https://github.com/Kapuletti27) | 450 | Core | 15 | 2 | – |
+| 82 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 83 | [@tazhate](https://github.com/tazhate) | 444 | Core | 73 | 0 | 12 |
+| 84 | [@atvrd](https://github.com/atvrd) | 440 | Core | 28 | 2 | 33 |
 | 85 | [@howdeploy](https://github.com/howdeploy) | 436 | Core | 13 | 2 | 25 |
 | 86 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
 | 87 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
