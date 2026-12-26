@@ -27,6 +27,7 @@ NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack t
 STARTUP = 90
 PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
+MAC = re.compile(r"\b(?:Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\b|iCloud|macos\.telegram")
 
 
 def documents():
@@ -195,7 +196,7 @@ class Program:
         with tempfile.TemporaryDirectory(prefix="telegram-pages-", ignore_cleanup_errors=True) as folder:
             self.folder, folder = folder, Path(folder)
             (folder / "sample").mkdir()
-            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8")
+            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8", newline="\n")
             command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png"]
             command += ["--press-pages"] if "click" in pages[0] else ["--wait", "1000000"]
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
@@ -309,7 +310,7 @@ def shows(page):
         return ""
     kinds, texts = page["kinds"], page["count"]
     if texts:
-        return f"{texts} texts" if texts > 1 else f"one text: “{page['texts'][0]}”"
+        return f"{texts} texts" if texts > 1 else f"one text: “{page['texts'][0][:60]}”"
     silent, answered = ([name for name in page[key] if name.split(".")[0] not in SURROUNDINGS] for key in ("silent", "answered"))
     waits = f", nothing from {names(silent)}" if silent else ""
     if any(kinds.get(kind) for kind in ("spinner", "infiniteProgress")):
@@ -346,9 +347,11 @@ def some(items):
 
 def table(pages, sources, runs, facts, code):
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
-    separate = False
+    separate, mac = False, defaultdict(set)
     for name, header in pages.items():
         rows = {theme: row(results[name], header, sources.get(name, ""), code) for theme, results in runs.items()}
+        for text in {text for results in runs.values() for text in results[name].get("texts", []) if MAC.search(text)}:
+            mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
         separate |= not same
         for index, (theme, (opened, shown, missing, given, actions, errors)) in enumerate(rows.items()):
@@ -377,6 +380,9 @@ def table(pages, sources, runs, facts, code):
     for function, used in sorted(functions.items(), key=lambda item: (-len(item[1]), item[0])):
         place, file = code.place(function)
         head.append(f"| `{function}` | {where[place].format(file)} | {some(used)} |")
+    if sys.platform != "darwin":
+        head += ["", "| Text that speaks of the Mac | Its pages |", "|---|---|"]
+        head += [f"| {cell(text)} | {some(used)} |" for text, used in sorted(mac.items())]
     head += ["", "| The program as a whole | |", "|---|---|",
              f"| Said at the start | {cell('; '.join(facts.get('start', [])))} |",
              f"| Actions of `navigate.*` that only show a message | {names(sorted(facts.get('unavailable', [])))} |",

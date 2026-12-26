@@ -293,9 +293,9 @@ final class StartPages {
         var kinds: [String: Int] = [:], texts: [String] = []
         for row in documents(in: screen).flatMap({ $0.inspectionRows() }) where row["visible"] as? Bool == true {
             kinds[row["kind"] as? String ?? "", default: 0] += 1
-            if let text = row["text"] as? String, !text.isEmpty { texts.append(String(text.prefix(60))) }
+            if let text = row["text"] as? String, !text.isEmpty { texts.append(text) }
         }
-        return ["kinds": kinds, "texts": Array(texts.prefix(12)), "count": texts.count]
+        return ["kinds": kinds, "texts": texts, "count": texts.count]
     }
 
     private func functions(of screen: LoomPresentable) -> [String: [String]] {

@@ -349,6 +349,31 @@ final class Other {
                 self.assertIn(f"| `{name}` | yes | {expected} |", table)
         self.assertIn("2 are empty although they ask for data, and 1 are parts", table)
 
+    def test_the_table_names_the_texts_that_speak_of_the_mac(self):
+        def results(**texts):
+            shows = {name: json.dumps({"kinds": {"text": len(found)}, "count": len(found), "texts": found, "silent": [], "answered": []}) for name, found in texts.items()}
+            return self.follow(*(line for name, page in shows.items() for line in ("page-opens " + name, "page-shown " + page, "page-closed " + name)), "page-end")[0].results
+        long = "Your passkey is kept on this computer, and not in a place far away from here. " * 2 + "Look in your iCloud"
+        runs = {"day": results(a=["Unlock with Touch ID", "Machine"], b=[long]), "night": results(a=["Unlock with Touch ID", "Machine"], b=["Unlock with Touch ID"])}
+        for system, named in (("win32", True), ("linux", True), ("darwin", False)):
+            with self.subTest(system=system), patch.object(pages.sys, "platform", system):
+                text = pages.table({name: {"id": name} for name in "ab"}, {}, runs, {}, Code())
+                self.assertEqual("| Unlock with Touch ID | 2: `a`, `b` |" in text, named)
+                self.assertEqual(f"| {long} | 1: `b` |" in text, named)
+                self.assertNotIn("| Machine |", text)
+                self.assertNotIn(long + "”", text)
+
+    def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
+        requests, lists = [{"id": "a"}, {"id": "b"}], []
+
+        def launch(command, **_):
+            lists.append(Path(command[command.index("--pages") + 1]).read_bytes())
+            return SimpleNamespace(stderr=[], poll=lambda: 0, wait=lambda timeout=None: 0)
+        program = pages.Program("Telegram", "day", requests, 30)
+        with patch.object(pages.subprocess, "Popen", side_effect=launch), patch.object(program, "follow", return_value=0):
+            program.start(requests)
+        self.assertEqual(lists, [b'{"id": "a"}\n{"id": "b"}\n'])
+
     def test_the_summary_counts_each_appearance_with_different_outcomes(self):
         day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results
         night = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "page-closed a",
