@@ -48,16 +48,6 @@ final class BotAdminPickerTests: XCTestCase {
     }
 
     private func channel(creator: Bool = false, rights: TelegramChatAdminRightsFlags = [], group: Bool = false, membership: TelegramChannelParticipationStatus = .member) -> TelegramChannel {
-        return TelegramChannel(
-            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
-            accessHash: nil, title: "Test", username: nil, photo: [], creationDate: 0, version: 0,
-            participationStatus: membership, info: group ? .group(.init(flags: [])) : .broadcast(.init(flags: [])),
-            flags: creator ? [.isCreator] : [], restrictionInfo: nil,
-            adminRights: rights.isEmpty ? nil : TelegramChatAdminRights(rights: rights),
-            bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-            emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
-            verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil
-        )
+        PickerPeers.channel(1, "Test", group: group, flags: creator ? [.isCreator] : [], rights: rights.isEmpty ? nil : rights, membership: membership)
     }
 }

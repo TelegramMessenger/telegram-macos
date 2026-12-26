@@ -195,17 +195,6 @@ public func peerCompactDisplayTitles(_ peerIds: [PeerId], _ dict: SimpleDictiona
 }
 
 public extension Peer {
-    func isCopyProtected(cachedData: CachedPeerData?) -> Bool {
-        if let peer = self as? TelegramGroup {
-            return peer.flags.contains(.copyProtectionEnabled) && !peer.groupAccess.isCreator
-        } else if let peer = self as? TelegramChannel {
-            return peer.flags.contains(.copyProtectionEnabled) && !(peer.adminRights != nil || peer.groupAccess.isCreator)
-        } else if self is TelegramUser, let cachedData = cachedData as? CachedUserData {
-            return cachedData.flags.contains(.copyProtectionEnabled) || cachedData.flags.contains(.myCopyProtectionEnabled)
-        }
-        return false
-    }
-
     var maybePremiumRequired: Bool {
         (self as? TelegramUser).map { $0.flags.contains(.requirePremium) && !$0.flags.contains(.mutualContact) } ?? false
     }

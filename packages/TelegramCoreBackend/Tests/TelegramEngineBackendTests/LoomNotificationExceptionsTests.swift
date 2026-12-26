@@ -10,15 +10,7 @@ final class LoomNotificationExceptionsTests: XCTestCase {
             muteState: .muted(until: .max), messageSound: .cloud(fileId: 1234567890123456789), displayPreviews: .show,
             storySettings: .init(mute: .unmuted, hideSender: .hide, sound: .none)
         )
-        let channel = TelegramChannel(
-            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)),
-            accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 1,
-            participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil,
-            adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-            emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil,
-            sendPaidMessageStars: nil, linkedMonoforumId: nil
-        )
+        let channel = PickerPeers.channel(42, "Group", group: true)
         let exception = LoomNotificationException(peer: .channel(channel), settings: settings)
         XCTAssertEqual(LoomNotificationRecords.exception(exception), .record([
             "kind": .string("supergroup"), "mute": .string("muted"), "sound": .string("cloud.1234567890123456789"),

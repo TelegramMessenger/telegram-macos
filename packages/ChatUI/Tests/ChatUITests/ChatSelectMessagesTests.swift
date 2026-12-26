@@ -1,3 +1,4 @@
+import ChatPermissions
 import Foundation
 import XCTest
 import Postbox
@@ -69,5 +70,38 @@ final class ChatSelectMessagesTests: XCTestCase {
         XCTAssertTrue(blocked.isEmpty)
         let allowed = SelectManager.messagesAllowedForCopy(fetched, cachedData: nil, onBlocked: { blocked.append($0.id) })
         XCTAssertTrue(blocked == [id(1)] && allowed.map(\.id) == [id(2)] && ChatSelectionCopyLoom.transcript(allowed, timeDifference: 0, threadId: nil) == "> :\nVisible")
+    }
+
+    func testCopyTranscriptHidesPrivateChatProtectedReplyTextAndCrossChatBoundary() {
+        let user = makeChatTestUser(id: peerId, firstName: "Ada", lastName: nil)
+        let otherPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(99))
+        let otherUser = makeChatTestUser(id: otherPeerId, firstName: "Other", lastName: nil)
+        let lockedData = CachedUserData().withUpdatedFlags(.copyProtectionEnabled)
+
+        let sameChatReplyId = id(50)
+        let sameChatReplied = Message(stableId: 50, stableVersion: 0, id: sameChatReplyId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "Secret line", attributes: [], media: [], peers: SimpleDictionary([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let quotingSame = Message(stableId: 51, stableVersion: 0, id: id(51), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 2, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "Response", attributes: [ReplyMessageAttribute(messageId: sameChatReplyId, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], media: [], peers: SimpleDictionary([peerId: user]), associatedMessages: SimpleDictionary([sameChatReplyId: sameChatReplied]), associatedMessageIds: [sameChatReplyId], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+
+        let openTranscript = ChatSelectionCopyLoom.transcript([quotingSame], timeDifference: 0, threadId: nil, cachedData: nil) ?? ""
+        let lockedTranscript = ChatSelectionCopyLoom.transcript([quotingSame], timeDifference: 0, threadId: nil, cachedData: lockedData) ?? ""
+        XCTAssertTrue(openTranscript.contains("Secret line"), openTranscript)
+        XCTAssertFalse(lockedTranscript.contains("Secret line"), lockedTranscript)
+
+        let otherReplyId = MessageId(peerId: otherPeerId, namespace: Namespaces.Message.Cloud, id: 60)
+        let otherReplied = Message(stableId: 60, stableVersion: 0, id: otherReplyId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: otherUser, text: "Public line", attributes: [], media: [], peers: SimpleDictionary([otherPeerId: otherUser]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let quotingOther = Message(stableId: 61, stableVersion: 0, id: id(61), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 2, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "Response", attributes: [ReplyMessageAttribute(messageId: otherReplyId, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)], media: [], peers: SimpleDictionary([peerId: user, otherPeerId: otherUser]), associatedMessages: SimpleDictionary([otherReplyId: otherReplied]), associatedMessageIds: [otherReplyId], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let crossChatTranscript = ChatSelectionCopyLoom.transcript([quotingOther], timeDifference: 0, threadId: nil, cachedData: lockedData) ?? ""
+        XCTAssertTrue(crossChatTranscript.contains("Public line"), crossChatTranscript)
+    }
+
+    func testCopyProtectionAppliesToChannelCreatorAndAdmin() {
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
+        let channel = makeChatTestChannel(id: channelId, accessHash: nil, title: "Channel", username: nil, info: .broadcast(.init(flags: [])), flags: [.isCreator, .copyProtectionEnabled], adminRights: TelegramChatAdminRights(rights: [.canPostMessages]))
+        let message = Message(stableId: 77, stableVersion: 0, id: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: channel, text: "Locked", attributes: [], media: [], peers: SimpleDictionary([channelId: channel]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        var blocked: [MessageId] = []
+        let allowed = SelectManager.messagesAllowedForCopy([message], cachedData: nil, onBlocked: { blocked.append($0.id) })
+        XCTAssertTrue(channel.isCopyProtected(cachedData: nil))
+        XCTAssertEqual(blocked, [message.id])
+        XCTAssertTrue(allowed.isEmpty)
     }
 }

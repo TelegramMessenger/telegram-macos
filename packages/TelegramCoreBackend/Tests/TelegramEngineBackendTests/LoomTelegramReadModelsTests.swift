@@ -706,15 +706,11 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     private func makeUser(_ id: PeerId, _ first: String?, _ last: String?, photo: [TelegramMediaImageRepresentation] = []) -> TelegramUser {
-        TelegramUser(id: id, accessHash: nil, firstName: first, lastName: last, username: nil, phone: nil, photo: photo,
-                     botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
-                     nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-                     subscriberCount: nil, verificationIconFileId: nil)
+        PickerPeers.user(id.id._internalGetInt64Value(), first, last: last, photo: photo)
     }
 
     private func contact(_ number: Int64, _ first: String) -> EnginePeer {
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(number))
-        return .user(makeUser(id, first, nil))
+        .user(PickerPeers.user(number, first))
     }
 
     func testDisposingQueuedAnalyticsReleasesInputsAndSkipsTheReply() {

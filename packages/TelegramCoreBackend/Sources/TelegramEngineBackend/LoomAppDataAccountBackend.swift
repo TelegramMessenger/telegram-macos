@@ -230,7 +230,6 @@ public struct LoomAppDataAccountHooks {
     package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName, stickerFile: (String, LoomCall) -> TelegramMediaFile? = { _, _ in nil }
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
-    package var isCopyProtected: (Peer, EngineCachedPeerData?) -> Bool = { _, _ in true }
     package var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }, joinRequests: (LoomCall) -> PeerInvitationImportersContext? = { _ in nil }
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }

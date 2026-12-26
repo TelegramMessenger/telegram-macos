@@ -6,8 +6,7 @@ import XCTest
 
 final class TodoServiceTextTests: XCTestCase {
     private func apply(_ strings: [String: String]) {
-        let localization = TelegramCore.Localization(version: 0, entries: strings.map { .string(key: $0.key, value: $0.value) })
-        applyUILocalization(LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: localization, customPluralizationCode: nil), secondaryComponent: nil))
+        MessageTextTestFixtures.applyStrings(strings.map { .string(key: $0.key, value: $0.value) })
     }
 
     override func tearDown() {
@@ -18,9 +17,9 @@ final class TodoServiceTextTests: XCTestCase {
     func testAddedTaskEntitiesStayOnTheirTaskInUTF16() {
         apply(["Chat.Service.Todo.Added.Multi": "{author} added new tasks {values} to {task}."])
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let peer = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let peer = MessageTextTestFixtures.user(peerId: peerId, firstName: "Ada")
         func message(_ id: Int32, attributes: [MessageAttribute] = [], media: [Media] = [], associated: [Message] = []) -> Message {
-            Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: attributes, media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(Dictionary(uniqueKeysWithValues: associated.map { ($0.id, $0) })), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            MessageTextTestFixtures.message(peerId: peerId, id: id, flags: [.Incoming], author: peer, attributes: attributes, media: media, associated: associated)
         }
         let todo = message(1, media: [TelegramMediaTodo(flags: [], text: "Shopping list", textEntities: [], items: [], completions: [])])
         let reply = ReplyMessageAttribute(messageId: todo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)

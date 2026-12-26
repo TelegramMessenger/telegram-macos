@@ -156,7 +156,7 @@ final class PeerMediaListPresentation {
     }
 
     func copyProtected(_ message: Message, interface: any PeerMediaChatInteraction) -> Bool {
-        message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: interface.presentation.cachedData) == true
+        message.isCopyProtected(cachedData: interface.presentation.cachedData)
     }
 
     private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: any PeerMediaChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?) -> [String: Value] {

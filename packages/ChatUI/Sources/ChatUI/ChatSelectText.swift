@@ -1,4 +1,5 @@
 import Foundation
+import ChatPermissions
 import PlatformServices
 import HostedRows
 import LoomUI

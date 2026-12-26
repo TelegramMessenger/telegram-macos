@@ -53,7 +53,6 @@ final class LoomEngineHooksTests: XCTestCase {
         let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call), hooks.joinRequests(call), hooks.passwordFlow(call), hooks.stickerFile("sticker:7", call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
         XCTAssertEqual([id.avatarName, hooks.savedAvatarName(id), file.stickerName, hooks.secretText("password", call)], ["peer:5", "peer:5", "sticker:7", ""])
-        XCTAssertTrue(hooks.isCopyProtected(peer("Ada", nil), nil))
         var answers: [String] = []
         _ = hooks.activeAccounts.start(next: { answers.append("accounts \($0.count)") })
         _ = hooks.pending(.single("kept"), call).start(next: { answers.append("pending \($0?.asString ?? "")") })
