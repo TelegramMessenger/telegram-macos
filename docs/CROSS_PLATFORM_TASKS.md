@@ -444,7 +444,7 @@ Message and story notification pipelines carry NSImage through batching and lock
 
 The QR renderer combines cutout size, marker locations and per-cell corner decisions with CGContext drawing. Another renderer needs the same matrix and geometry.
 
-**Files** [`packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils/QRCode.swift`](../packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils/QRCode.swift)
+**Files** [`packages/TelegramUtils/Sources/TelegramUtils/QRCode.swift`](../packages/TelegramUtils/Sources/TelegramUtils/QRCode.swift)
 
 **Acceptance criteria**
 
@@ -1374,7 +1374,7 @@ The composer shortens attached and current chat names with `shortPlaceholderTitl
 
 The local `memberText` helper resolves an optional expiry string before invoking the event log document.
 
-**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift), [`packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.eventlog.message.loom`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.eventlog.message.loom)
+**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift), [`packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom`](../packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom)
 
 **Acceptance criteria**
 
@@ -2162,7 +2162,7 @@ A render reply carries the frames and the render time, so the client still flags
 
 DocumentService, DocumentFastService and DocumentRecognitionService share a protocol. Task 130 handles text and contacts.
 
-**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentSVGPreflight.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentSVGPreflight.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift)
+**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift), [`packages/Svg/Sources/Svg/SvgPreflight.swift`](../packages/Svg/Sources/Svg/SvgPreflight.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift)
 
 **Acceptance criteria**
 
@@ -2176,7 +2176,7 @@ DocumentService, DocumentFastService and DocumentRecognitionService share a prot
 
 The document workers need portable text and contact records for imports, including HTML received from outside the app.
 
-**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentMarkdownPreparation.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentMarkdownPreparation.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentTextWire.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentTextWire.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentContactWire.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentContactWire.swift)
+**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift), [`packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift`](../packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift)
 
 **Acceptance criteria**
 
