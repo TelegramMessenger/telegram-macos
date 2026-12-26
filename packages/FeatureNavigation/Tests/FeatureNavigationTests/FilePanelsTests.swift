@@ -102,7 +102,10 @@ final class FilePanelsTests: XCTestCase {
         let window = HeadlessWindow(), album = folder.appendingPathComponent("album")
         try FileManager.default.createDirectory(at: album, withIntermediateDirectories: true)
         panels.answer = album
-        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: ["png"], canChooseDirectories: true, for: window, appearance: .light, completion: $0) }, [[album.path]])
+        for (types, offersFiles) in [(["png"], true), ([], false)] {
+            XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: types, canChooseDirectories: true, for: window, appearance: .light, completion: $0) }, [[album.path]])
+            XCTAssertEqual(panels.opened?.canChooseFiles, offersFiles)
+        }
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: ["png"], for: window, appearance: .light, completion: $0) }, [[]])
     }
 

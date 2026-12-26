@@ -109,6 +109,7 @@ final class WindowsFilePanelsTests: XCTestCase {
     #endif
 
     func testOpenFolderAndSaveDialogs() {
+        XCTAssertFalse((panels as PlatformFilePanels).choosesFoldersWithFiles)
         open(PlatformOpenPanelRequest(allowsMultipleSelection: true))
         XCTAssertEqual(driver.requests.map(\.mode), [.open])
         driver.respond(.chosen(["C:\\b.txt", "C:\\а.txt", "C:\\b.txt"]))

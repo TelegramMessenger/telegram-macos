@@ -213,7 +213,7 @@ final class StoryInputBar {
         guard let story else { return }
         let anchor = controlAnchor(id: id)
         guard let event = (screen.view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
-        let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: .record(["hasPeer": .bool(story.peerId != nil)]), handler: action) { [weak composer] pick in
+        let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: .record(["hasPeer": .bool(story.peerId != nil), "folders": .bool(!Platform.current.filePanels.choosesFoldersWithFiles)]), handler: action) { [weak composer] pick in
             composer?.handle(pick.text, [])
         }
         guard !items.isEmpty else { return }

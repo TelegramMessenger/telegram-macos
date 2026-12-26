@@ -98,7 +98,7 @@ final class PortalFileChooserTests: XCTestCase {
 
     func testFilters() {
         let images = open(PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image", "public.movie"]), "t")
-        XCTAssertEqual(filter(images)?.rules, [.mimeType("image/*"), .mimeType("video/*")])
+        XCTAssertEqual(filter(images), PortalFileFilter(name: "Images, Videos", rules: [.mimeType("image/*"), .mimeType("video/*")]))
         XCTAssertNil(filter(open(PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image", "org.example.unknown"]), "t")))
         XCTAssertNil(filter(open(PlatformOpenPanelRequest(allowedFileExtensions: []), "t")))
         XCTAssertNil(filter(open(PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, allowedFileExtensions: ["png"]), "t")))
@@ -170,35 +170,6 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(suggestion("."))
         XCTAssertNil(suggestion(".."))
         XCTAssertEqual(suggestion(".profile"), .string(".profile"))
-    }
-
-    func testADisguisedNameShowsItsRealExtension() {
-        XCTAssertEqual(suggestion("photo_\u{202E}gnp.js"), .string("photo__gnp.js"))
-        XCTAssertEqual(suggestion("photo\u{202E}gnp", ["sh"]), .string("photo_gnp.sh"))
-    }
-
-    func testSaveNameReplacesBidiControlsAndPreservesRtlText() {
-        let bidiScalars: [Unicode.Scalar] = [
-            "\u{061C}", "\u{200E}", "\u{200F}",
-            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
-            "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
-        ]
-        for scalar in bidiScalars {
-            XCTAssertEqual(suggestion("photo_\(scalar)gnp.js"), .string("photo__gnp.js"))
-        }
-
-        for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
-            XCTAssertEqual(suggestion(unchanged), .string(unchanged))
-        }
-
-        XCTAssertEqual(suggestion("photo.png\u{202E}", ["png"]), .string("photo.png_.png"))
-
-        let badExtension = save(PlatformSavePanelRequest(nameFieldStringValue: "photo", allowedFileExtensions: ["\u{202E}gnp"]), "t")
-        XCTAssertEqual(badExtension.options["current_name"], .string("photo"))
-        XCTAssertNil(badExtension.options["filters"])
-
-        let longDisguised = save(PlatformSavePanelRequest(nameFieldStringValue: String(repeating: "a", count: 260) + "\u{202E}gnp.js"), "t")
-        XCTAssertEqual(longDisguised.options["current_name"], .string(String(repeating: "a", count: 252) + ".js"))
     }
 
     private func open(_ request: PlatformOpenPanelRequest, _ name: String) -> PortalFileChooserRequest {

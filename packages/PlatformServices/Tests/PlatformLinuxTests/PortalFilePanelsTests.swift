@@ -24,7 +24,7 @@ final class PortalFilePanelsTests: XCTestCase {
         _ = try XCTUnwrap(service.choosePhotos(limit: sources.count + 1, in: window) { photos = $0 })
         XCTAssertEqual(bus.sent.last?.parent, window.portalIdentifier)
         XCTAssertEqual(bus.sent.last?.options["multiple"], .flag(true))
-        XCTAssertEqual(bus.sent.last?.options["filters"], .filters([PortalFileFilter(name: "image/*, video/*", rules: [.mimeType("image/*"), .mimeType("video/*")])]))
+        XCTAssertEqual(bus.sent.last?.options["filters"], .filters([PortalFileFilter(name: "Images, Videos", rules: [.mimeType("image/*"), .mimeType("video/*")])]))
         bus.reply()
         let selection = [folder.appendingPathComponent("skip.pdf")] + sources + [extra]
         bus.respond(PortalFileChooserResponse(code: 0, uris: selection.map(\.absoluteString)))
@@ -91,6 +91,7 @@ final class PortalFilePanelsTests: XCTestCase {
     }
 
     func testChosenFilesFolderAndSaveRequests() {
+        XCTAssertFalse((panels as PlatformFilePanels).choosesFoldersWithFiles)
         open(PlatformOpenPanelRequest(allowsMultipleSelection: true))
         XCTAssertEqual(bus.sent.map(\.method), [.open])
         bus.reply()
