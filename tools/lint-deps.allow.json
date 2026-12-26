@@ -405,6 +405,7 @@
   "PlatformWindows -> PlatformWindowsAudioNative": "WindowsAudio.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsBlockCipherNative": "AES-256-CBC of the system's cryptography (bcrypt), imported under #if os(Windows)",
   "PlatformWindows -> PlatformWindowsCodeSigningNative": "WindowsCodeSigning.swift imports it inside #if os(Windows), which the lint does not read",
+  "PlatformWindows -> PlatformWindowsPathsNative": "WindowsLongPaths.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsTextNative": "WindowsSystemTextHost.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> CWinHTTP": "WindowsSystemProxy.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformDocumentMac -> BoundedMemory": "The pixels of a lifted subject leave their surface through the bounds-checked copy of BoundedMemory",
