@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18133 | Legend | 236 | 130 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17611 | Legend | 826 | 132 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17674 | Legend | 828 | 132 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9763 | Legend | 144 | 79 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7679 | Legend | 355 | 62 | 3431 |
@@ -60,15 +60,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 13 | [@adirov](https://github.com/adirov) | 3568 | Legend | 57 | 31 | 413 |
-| 14 | [@scarexx](https://github.com/scarexx) | 3473 | Legend | 106 | 34 | 154 |
-| 15 | [@shttrkk](https://github.com/shttrkk) | 3381 | Legend | 79 | 27 | 433 |
+| 14 | [@scarexx](https://github.com/scarexx) | 3483 | Legend | 107 | 34 | 154 |
+| 15 | [@shttrkk](https://github.com/shttrkk) | 3391 | Legend | 80 | 27 | 433 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3265 | Legend | 84 | 25 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3093 | Legend | 90 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
 | 21 | [@null00x](https://github.com/null00x) | 2385 | Legend | 42 | 20 | 651 |
-| 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2353 | Legend | 52 | 22 | 76 |
+| 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
 | 23 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 24 | [@Zebatuq](https://github.com/Zebatuq) | 2267 | Legend | 62 | 10 | 30 |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
