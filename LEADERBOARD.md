@@ -59,12 +59,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 12 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
-| 13 | [@prorok210](https://github.com/prorok210) | 3196 | Legend | 67 | 26 | 665 |
+| 13 | [@prorok210](https://github.com/prorok210) | 3246 | Legend | 68 | 27 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
 | 15 | [@scarexx](https://github.com/scarexx) | 2820 | Legend | 92 | 28 | 154 |
 | 16 | [@vezmenov](https://github.com/vezmenov) | 2806 | Legend | 75 | 14 | 154 |
 | 17 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
-| 18 | [@shttrkk](https://github.com/shttrkk) | 2550 | Legend | 68 | 23 | 79 |
+| 18 | [@shttrkk](https://github.com/shttrkk) | 2636 | Legend | 68 | 23 | 165 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2474 | Legend | 49 | 27 | 51 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
 | 21 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
