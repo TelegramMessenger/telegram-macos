@@ -128,11 +128,11 @@ private final class OwnPicture: PlatformImageSource {
     init(_ platformImage: PlatformImage) { self.platformImage = platformImage }
 }
 
-private protocol ForwardingPlatform: PlatformServicing {
+protocol ForwardingPlatform: PlatformServicing {
     var base: PlatformServicing { get }
 }
 
-private extension ForwardingPlatform {
+extension ForwardingPlatform {
     var workspace: PlatformWorkspace { base.workspace }
     var accessibility: PlatformAccessibility { base.accessibility }
     var pasteboard: PlatformPasteboard { base.pasteboard }
@@ -141,6 +141,7 @@ private extension ForwardingPlatform {
     var haptics: PlatformHaptics { base.haptics }
     var sounds: PlatformSounds { base.sounds }
     var notifications: PlatformNotifications { base.notifications }
+    var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
     var filePanels: PlatformFilePanels { base.filePanels }
     var sharing: PlatformSharing { base.sharing }
     var mediaControls: PlatformMediaControls { base.mediaControls }
@@ -150,6 +151,7 @@ private extension ForwardingPlatform {
     var application: PlatformApplication { base.application }
     var input: PlatformInput { base.input }
     var glass: PlatformGlassFactory { base.glass }
+    var fonts: PlatformFonts { base.fonts }
     var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
     var compositor: PlatformCompositor { base.compositor }
     func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
