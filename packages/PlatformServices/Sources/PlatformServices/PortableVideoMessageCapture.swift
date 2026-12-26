@@ -142,7 +142,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         let first = firstFrame ?? time
         guard let picture = renderer?.render(frame, decorationFrame: Int(max(0, time - first) / 33_333_333)) else { return nil }
         firstFrame = first
-        if !state.hasThumbnail, let image = VideoColors.image(picture) {
+        if !state.hasThumbnail, let image = picture.image {
             state.hasThumbnail = true
             notify(.thumbnail(image))
         }

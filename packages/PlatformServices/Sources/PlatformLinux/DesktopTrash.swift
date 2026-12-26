@@ -1,5 +1,6 @@
 #if !os(Windows)
 import Foundation
+import PlatformServices
 
 public final class DesktopTrash {
     private typealias Location = (directory: String, base: String?)
@@ -42,7 +43,7 @@ public final class DesktopTrash {
     }
 
     private func move(_ url: URL) throws -> URL {
-        guard PortalWorkspace.isLocalFileURL(url), !url.absoluteString.lowercased().contains("%2f") else {
+        guard DesktopWorkspace.isLocalFileURL(url), !url.absoluteString.lowercased().contains("%2f") else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
         var path = url.relativePath

@@ -1,15 +1,30 @@
 import Foundation
 
 enum KaiserWindow {
-    static func weight(_ position: Double, shape: Double) -> Double {
+    static func weight(_ position: Double, shape: Double, includeBoundary: Bool = true) -> Double {
         let square = shape * shape * (1 - position * position)
-        guard square >= 0 else { return 0 }
+        guard includeBoundary ? square >= 0 : square > 0 else { return 0 }
         var (term, sum) = (1.0, 1.0)
         for index in 1 ... 32 {
             term *= square / Double(4 * index * index)
             sum += term
         }
         return sum
+    }
+
+    static func sincTaps(taps: Range<Int>, phases: Int, cutoff: Double, reach: Double, shape: Double, includeBoundary: Bool = true) -> [Float] {
+        (0 ... phases).flatMap { phase -> [Float] in
+            let shift = Double(phase) / Double(phases)
+            let row = taps.map { index -> Double in
+                let distance = Double(index) - shift
+                let window = weight(distance / reach, shape: shape, includeBoundary: includeBoundary)
+                guard window > 0 else { return 0 }
+                let angle = Double.pi * distance * cutoff
+                return (angle == 0 ? 1 : sin(angle) / angle) * window
+            }
+            let sum = row.reduce(0, +)
+            return row.map { Float($0 / sum) }
+        }
     }
 }
 
@@ -85,15 +100,7 @@ package struct AudioResampler {
 
     private static func weights(scale: Double, reach: Int, phases: Int) -> [Float] {
         guard reach > 0 else { return [] }
-        return (0 ... phases).flatMap { phase -> [Float] in
-            let row = (0 ..< 2 * reach).map { tap -> Double in
-                let distance = Double(tap - reach) - Double(phase) / Double(phases)
-                let angle = Double.pi * distance * scale
-                return (angle == 0 ? 1 : sin(angle) / angle) * KaiserWindow.weight(distance / Double(reach), shape: shape)
-            }
-            let sum = row.reduce(0, +)
-            return row.map { Float($0 / sum) }
-        }
+        return KaiserWindow.sincTaps(taps: -reach ..< reach, phases: phases, cutoff: scale, reach: Double(reach), shape: shape)
     }
 
     private static func greatestCommonDivisor(_ first: Int, _ second: Int) -> Int {

@@ -97,9 +97,7 @@ public final class DesktopFeedback<Cursor: DesktopCursor>: PlatformCursor, Platf
     public func beep() { soundHost.beep() }
 
     private func accepts(_ url: URL) -> Bool {
-        guard url.isFileURL, localSoundsOnly else { return url.isFileURL }
-        return ["", "localhost"].contains(url.host?.lowercased() ?? "") && url.user == nil && url.password == nil && url.port == nil
-            && url.path.unicodeScalars.first == "/" && !url.path.utf8.contains(0) && !url.absoluteString.contains("%00")
+        localSoundsOnly ? DesktopWorkspace.isLocalFileURL(url) : url.isFileURL
     }
 
     public func playSystemSound(contentsOf url: URL) -> Bool { accepts(url) && soundHost.playSystemSound(fileURL: url) }

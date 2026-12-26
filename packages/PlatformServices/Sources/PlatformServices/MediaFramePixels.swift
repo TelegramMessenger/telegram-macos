@@ -23,7 +23,7 @@ struct MediaOrientation {
     }
 }
 
-private struct MediaColorWeights {
+struct MediaColorWeights {
     let red, green, blue: Double
     let luma, chroma: Double
     let base: Int

@@ -5,17 +5,7 @@ public enum WindowsTrayTooltip {
     public static let maxUTF16Units = 127
 
     public static func sanitize(_ text: String?, maxUTF16Units: Int = maxUTF16Units) -> String {
-        guard let text = text, !text.isEmpty, maxUTF16Units > 0 else { return "" }
-        var result = ""
-        var usedUnits = 0
-        for character in text {
-            if character == "\0" { continue }
-            let count = character.utf16.count
-            if usedUnits + count > maxUTF16Units { break }
-            result.append(character)
-            usedUnits += count
-        }
-        return result
+        text.map { DesktopAccessibility.truncatedUTF16($0, maxUnits: maxUTF16Units) } ?? ""
     }
 }
 

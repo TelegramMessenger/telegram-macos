@@ -65,7 +65,7 @@ public final class WindowsFileThumbnails {
 
     func thumbnail(forPath path: String?, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
         guard let path, let target = DesktopFileThumbnail(size: size, scale: scale) else { return completion(nil) }
-        let answer = DesktopThumbnailReply<PlatformImage?> { completion(target.fitted($0)) }
+        let answer = PendingLocationRequest<PlatformImage?> { completion(target.fitted($0)) }
         answer.keep(schedule(Self.timeout) { answer.finish(nil) })
         work { [shell, work] in
             guard !answer.isFinished, let state = shell.fileState(at: path), !state.isDirectory else { return answer.finish(nil) }
