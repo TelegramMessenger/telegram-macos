@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 17213 | Legend | 216 | 126 | 4727 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15758 | Legend | 777 | 123 | 3479 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15773 | Legend | 778 | 123 | 3479 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8723 | Legend | 123 | 72 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
@@ -169,10 +169,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 120 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 121 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 122 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
-| 123 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
-| 124 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 125 | [@Plausha2267](https://github.com/Plausha2267) | 150 | Regular | 4 | 2 | – |
-| 126 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 147 | Contributor | 18 | 0 | 6 |
+| 123 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 157 | Regular | 19 | 0 | 6 |
+| 124 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
+| 125 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
+| 126 | [@Plausha2267](https://github.com/Plausha2267) | 150 | Regular | 4 | 2 | – |
 | 127 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 128 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 129 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
