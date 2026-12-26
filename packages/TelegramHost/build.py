@@ -27,7 +27,7 @@ import stamp
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, windows_resource
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_BUILD = ["--build-system", "native"] if SYSTEM == "Windows" else []
-HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
+HELPERS = {"CallsMediaIsolation": ["CallPartsService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 
 
