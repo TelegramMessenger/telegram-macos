@@ -159,6 +159,18 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         return MediaTrackFrame(type: .video, sampleBuffer: try XCTUnwrap(sample), resetDecoder: false, decoded: true)
     }
 
+    private func once(_ result: MediaTrackFrameResult, then drained: XCTestExpectation) -> () -> MediaTrackFrameResult {
+        var pending = true
+        return {
+            if pending {
+                pending = false
+                return result
+            }
+            drained.fulfill()
+            return .finished
+        }
+    }
+
     private func sentFrame(at time: CMTime, duration: CMTime, clock: CMTime) throws -> Bool {
         try sentFrame(at: time, duration: duration, timebase: makeTimebase(at: clock))
     }
@@ -167,17 +179,9 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let surface = MediaPlayerSurface()
         let frame = try makeFrame(at: time, duration: duration)
         var sent = false
-        var pending = true
         let drained = expectation(description: "Taken the only frame")
         surface.hasSentFramesToDisplay = { sent = true }
-        surface.takeFrameAndQueue = (Queue.mainQueue(), {
-            if pending {
-                pending = false
-                return .frame(frame)
-            }
-            drained.fulfill()
-            return .finished
-        })
+        surface.takeFrameAndQueue = (Queue.mainQueue(), once(.frame(frame), then: drained))
         surface.state = (timebase, true, 0, 1)
         wait(for: [drained], timeout: 2)
         return sent
@@ -329,16 +333,8 @@ final class MediaPlayerSurfaceTests: XCTestCase {
 
     private func submitFrame(_ player: VideoPlayerProxyContext<MediaPlayerSurface>, to layer: AVSampleBufferDisplayLayer) throws {
         let frame = try makeFrame(at: .zero, duration: CMTime(value: 1, timescale: 30))
-        var pending = true
         let drained = expectation(description: "Submitted the story frame")
-        player.takeFrameAndQueue = (.mainQueue(), {
-            if pending {
-                pending = false
-                return .frame(frame)
-            }
-            drained.fulfill()
-            return .finished
-        })
+        player.takeFrameAndQueue = (.mainQueue(), once(.frame(frame), then: drained))
         let clock = try makeTimebase(at: .zero)
         player.state = (clock, true, 0, 1)
         wait(for: [drained], timeout: 2)
@@ -451,16 +447,8 @@ final class MediaPlayerSurfaceTests: XCTestCase {
             let clock = try makeTimebase(at: initial)
             let drained = expectation(description: "Read after clock change")
             var sent = false
-            var pending = true
             surface.hasSentFramesToDisplay = { sent = true }
-            surface.takeFrameAndQueue = (queue, {
-                if pending {
-                    pending = false
-                    return .frame(frame)
-                }
-                drained.fulfill()
-                return .finished
-            })
+            surface.takeFrameAndQueue = (queue, once(.frame(frame), then: drained))
             queue.queue.suspend()
             surface.state = (clock, true, 0, 1)
             XCTAssertEqual(CMTimebaseSetTime(clock, time: current), noErr)
@@ -483,17 +471,9 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let after = try makeTimebase(at: target)
         let frame = try makeFrame(at: target, duration: CMTime(value: 1, timescale: 30))
         let drained = expectation(description: "Read the only frame and reached the end")
-        var pending = true
         var sent = false
         surface.hasSentFramesToDisplay = { sent = true }
-        surface.takeFrameAndQueue = (queue, {
-            if pending {
-                pending = false
-                return .frame(frame)
-            }
-            drained.fulfill()
-            return .finished
-        })
+        surface.takeFrameAndQueue = (queue, once(.frame(frame), then: drained))
         queue.queue.suspend()
         surface.state = (before, true, 0, 1)
         surface.state = (after, true, 0, 1)
@@ -512,16 +492,8 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let display = try makeFrame(at: target, duration: CMTime(value: 1, timescale: 30))
         let drained = expectation(description: "Drained restoreState frames")
         var sentCount = 0
-        var pending = true
         surface.hasSentFramesToDisplay = { sentCount += 1 }
-        surface.takeFrameAndQueue = (queue, {
-            if pending {
-                pending = false
-                return .restoreState(frames: [preroll, display], atSeconds: target.seconds, soft: false)
-            }
-            drained.fulfill()
-            return .finished
-        })
+        surface.takeFrameAndQueue = (queue, once(.restoreState(frames: [preroll, display], atSeconds: target.seconds, soft: false), then: drained))
         surface.state = (clock, true, 0, 1)
         withExtendedLifetime(surface) {
             wait(for: [drained], timeout: 2)
