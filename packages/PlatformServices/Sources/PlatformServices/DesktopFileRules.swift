@@ -49,7 +49,7 @@ package enum DesktopFileRules {
         return (extensions ?? []).compactMap { item in
             let item = String(item.unicodeScalars.drop { $0 == "." })
             let isUnsafe = item.unicodeScalars.contains {
-                $0.value < 33 || $0.value == 127 || "<>:\"/\\|?*;[]".unicodeScalars.contains($0) || PlatformDownloadName.isBidiControl($0)
+                $0 == " " || CharacterSet.controlCharacters.contains($0) || "<>:\"/\\|?*;[]".unicodeScalars.contains($0) || PlatformDownloadName.isBidiControl($0)
             }
             return item.isEmpty || item.hasSuffix(".") || isUnsafe || !seen.insert(folded(item)).inserted ? nil : item
         }
@@ -64,10 +64,8 @@ package enum DesktopFileRules {
     }
 
     private func ending(of name: String, _ extensions: [String]) -> String.Index? {
-        extensions.compactMap { item in
-            let start = name.unicodeScalars.index(name.endIndex, offsetBy: -item.unicodeScalars.count - 1, limitedBy: name.startIndex)
-            return start.flatMap { folded(name[$0...]) == folded("." + item) ? $0 : nil }
-        }.min()
+        let endings = extensions.map { folded("." + $0) }
+        return name.unicodeScalars.indices.suffix(endings.map(\.count).max() ?? 0).first { endings.contains(folded(name[$0...])) }
     }
 
     private func shortened(_ name: String, _ extensions: [String]) -> String? {
@@ -83,6 +81,6 @@ package enum DesktopFileRules {
     private func units(_ text: some StringProtocol) -> Int { self == .windows ? text.utf16.count : text.utf8.count }
 
     private func folded(_ text: some StringProtocol) -> [UInt8] {
-        self == .windows ? Array(text.lowercased().utf8) : text.utf8.map { (65...90).contains($0) ? $0 + 32 : $0 }
+        self == .windows ? Array(text.lowercased().decomposedStringWithCanonicalMapping.utf8) : text.utf8.map { (65...90).contains($0) ? $0 + 32 : $0 }
     }
 }

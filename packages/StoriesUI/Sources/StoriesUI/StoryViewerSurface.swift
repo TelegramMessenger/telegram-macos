@@ -2305,14 +2305,15 @@ public enum StoryViewerLoomLibrary {
         }
 
         private func handleSelectStoryAttachments(_ picker: ChatAttachmentPicker) {
-            let asMedia = picker == .photosAndVideos
+            let asMedia = picker != .files && picker != .folders
+            let exts: [String]? = picker == .photos ? FeatureFilePanelsHooks.photoExts : picker == .videos ? FeatureFilePanelsHooks.videoExts : asMedia ? FeatureFilePanelsHooks.mediaExts : picker == .folders ? [] : nil
             let context = self.context
             let chatSession = self.chatSession
             guard !self.closed,
                   let peerId = self.interactions.presentation.entryId,
                   self.interactions.presentation.mediaCall == nil else { return }
             let analyticsContext = chatSession.peer.map { chatSession.captureAnalyticsContext(sourcePeerId: $0.id).restricting(peerId: peerId) } ?? Analytics.shared.unresolvedContext()
-            let journey = chatSession.makeMediaAnalyticsJourney(context: analyticsContext, entry: asMedia ? .attachPhotoVideo : .attachFile, mode: asMedia ? .media : .file, source: .storiesViewer)
+            let journey = chatSession.makeMediaAnalyticsJourney(context: analyticsContext, entry: asMedia && picker != .media ? .attachPhotoVideo : .attachFile, mode: asMedia ? .media : .file, source: .storiesViewer)
             let replyAction = self.interactions.captureReplyAction()
             let composerAction = chatSession.captureDeferredSendAction()
             var resolved = false
@@ -2325,7 +2326,7 @@ public enum StoryViewerLoomLibrary {
                 }
                 return true
             }
-            FeatureFilePanelsHooks.filePanel(with: asMedia ? FeatureFilePanelsHooks.mediaExts : picker == .folders ? [] : nil, canChooseDirectories: true, for: context.hostWindow, appearance: darkAppearance.colors.appearance, analyticsContext: analyticsContext, cancelled: {
+            FeatureFilePanelsHooks.filePanel(with: exts, canChooseDirectories: true, for: context.hostWindow, appearance: darkAppearance.colors.appearance, analyticsContext: analyticsContext, cancelled: {
                 guard takeSelection() else { return }
                 let origin = chatSession.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: peerId)
                 journey?.restrict(to: origin)

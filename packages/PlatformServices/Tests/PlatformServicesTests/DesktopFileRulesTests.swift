@@ -23,11 +23,13 @@ final class DesktopFileRulesTests: XCTestCase {
     }
 
     func testAnExtensionCountsOnceInEveryCaseTheSystemIgnores() {
-        let offered = [".PNG", "png", "é", "É", "tar.gz", "a\u{7F}"]
-        XCTAssertEqual(DesktopFileRules.linux.filter(offered)?.extensions, ["PNG", "é", "É", "tar.gz"])
+        let offered = [".PNG", "png", "é", "É", "e\u{301}", "tar.gz", "a b", "a\u{7F}", "a\u{85}"]
+        XCTAssertEqual(DesktopFileRules.linux.filter(offered)?.extensions, ["PNG", "é", "É", "é", "tar.gz"])
         XCTAssertEqual(DesktopFileRules.windows.filter(offered)?.extensions, ["PNG", "é", "tar.gz"])
-        let request = PlatformSavePanelRequest(nameFieldStringValue: "note.É", allowedFileExtensions: ["é"])
-        XCTAssertEqual(DesktopFileRules.linux.suggestedName(for: request), "note.É.é")
-        XCTAssertEqual(DesktopFileRules.windows.suggestedName(for: request), "note.É")
+        for name in ["note.É", "note.e\u{301}"] {
+            let request = PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: ["é"])
+            XCTAssertEqual(DesktopFileRules.linux.suggestedName(for: request), name + ".é")
+            XCTAssertEqual(DesktopFileRules.windows.suggestedName(for: request), name)
+        }
     }
 }

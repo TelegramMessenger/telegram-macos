@@ -26,7 +26,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                  "menu_fragment_list": key == "menu_fragment_list" && contains([l10n("Star.Nft.Unlist"), l10n("StarGift.Nft.Controller.RemoveListing"), l10n("StarGift.Nft.Controller.RemoveFromFragment")], title) ? "tag_remove" : "tag_sell",
                  "menu_report": "report", "menu_leave": "leave", "menu_search": "search", "menu_boost": "boosts",
                  "menu_edit": "edit", "menu_gram": "wallet", "menu_note_download": key == "menu_note_download" && title == l10n("ProxySettings.AddFromClipboard") ? "import_theme" : "export",
-                 "menu_disable_sharing": "share_off", "menu_enable_sharing": "share_on", "menu_folder_add": "add_to_folder",
+                 "menu_disable_sharing": "share_off", "menu_enable_sharing": "share_on", "menu_folder": "add_to_folder", "menu_folder_add": "add_to_folder",
                  "menu_restrict": "block", "menu_unblock": "unblock", "menu_delete": "delete", "menu_add_story": "add_story",
                  "menu_settings": "manage"]
     let orderIcon = key != "menu_music" ? nil : title == l10n("AudioPlayer.ReverseOrder") ? "td_audio_player_order" : title == l10n("VoiceOver.Common.Shuffle") ? "td_audio_player_shuffle" : nil
