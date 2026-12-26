@@ -1,4 +1,6 @@
+import ColorPalette
 import LoomCore
+import LoomUI
 import TelegramTheme
 import XCTest
 @testable import InputDataUI
@@ -32,6 +34,16 @@ final class LoomAlertsBackendTests: XCTestCase {
         alert.close()
         alert.apply(ModalAlertData(title: "Third", info: ""))
         XCTAssertEqual(alert.data.title, "Second")
+    }
+
+    func testAQuestionBelowAFullHeaderFollowsTheTheme() throws {
+        let first = theme, environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        defer { telegramUpdateTheme(first, animated: false) }
+        var data = ModalAlertData(title: "Log out?", info: ""); data.fullHeader = true
+        let modal = try XCTUnwrap(LoomScreens.modal("alerts.modal", environment: environment, native: ["alert": session(data)]))
+        telegramUpdateTheme(first.withUpdatedColors(darkPalette), animated: false)
+        XCTAssertNil(modal.presentation)
+        XCTAssertEqual(recordFields(modal.screen.slotValue("data"))["dark"], .bool(true))
     }
 
 #if os(macOS)
