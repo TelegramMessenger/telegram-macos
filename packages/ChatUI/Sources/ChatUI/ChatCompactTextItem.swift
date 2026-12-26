@@ -48,10 +48,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     private var streamHeightDelta: CGFloat = 0
     private let visibilityTitle: String?
     private var visibilityBadge: ChatCompactVisibilityBadge.Layout?
-
-    override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
-        historyResizeAnchor(previous: previous)
-    }
     let textSpans: ChatTextSpans
     var shownText: ChatTextValue { body?.value ?? textSpans }
     private let strokeLinks: Bool
@@ -566,8 +562,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     var compactVerification: Peer? { (chrome.header ?? listHeader)?.verification }
 
     override var isSelectable: Bool {
-        guard let message, chatInteraction.chatLocation.threadMsgId != message.id else { return false }
-        return !Namespaces.Message.allEphemeral.contains(message.id.namespace)
+        super.isSelectable && message.map { !Namespaces.Message.allEphemeral.contains($0.id.namespace) } ?? false
     }
     override var height: CGFloat { geometry.map { $0.height + bubbleGapDelta } ?? 0 }
 
@@ -1713,12 +1708,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard let message else { return nil }
         return ChatMessageAccessibility(kind: ChatMessageAccessibility.kind(for: message), isIncoming: true, authorName: nil, announceAuthor: false,
                                         caption: nil, timestamp: nil, status: .none, isSelected: chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(message.id) }).spoken.help
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard chatInteraction.presentation.selectionState != nil, isSelectable else { return false }
-        toggleSelect()
-        return true
     }
 
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {

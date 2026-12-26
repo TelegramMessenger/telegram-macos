@@ -46,20 +46,6 @@ extension ChatInteraction {
     }
 }
 
-extension ChatHistoryMessageRow {
-    var message: Message? { firstMessage }
-    var lastMessage: Message? { firstMessage }
-    var messages: [Message] { firstMessage.map { [$0] } ?? [] }
-    var context: any AccountContextProtocol { chatInteraction.interactionContext }
-    var renderType: ChatItemRenderType { entry.renderType }
-    var isSelectedMessage: Bool { message.map { chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false }
-
-    func toggleSelect() {
-        guard let message, isSelectable else { return }
-        chatInteraction.withToggledSelectedMessage { $0.withToggledSelectedMessage(message.id) }
-    }
-}
-
 extension ChatInteraction {
     func toggleSelection(of targets: [Message], selected: Bool?) {
         withToggledSelectedMessage { current in

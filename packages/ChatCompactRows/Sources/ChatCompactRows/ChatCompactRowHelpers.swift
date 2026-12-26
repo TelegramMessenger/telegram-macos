@@ -40,14 +40,10 @@ public enum ChatCompactRowHelpers {
     private static let preparation = DispatchQueue(label: "org.telegram.ChatCompactMedia.prepare", qos: .userInitiated)
 
     public static func prepareMedia<T>(_ body: @escaping () -> T) -> T {
-        prepareMedia(body, on: preparation)
-    }
-
-    static func prepareMedia<T>(_ body: @escaping () -> T, on queue: DispatchQueue) -> T {
         guard Thread.isMainThread else { return body() }
         var result: T?
         let work = DispatchWorkItem { result = body() }
-        queue.async(execute: work)
+        preparation.async(execute: work)
         work.wait()
         return result!
     }

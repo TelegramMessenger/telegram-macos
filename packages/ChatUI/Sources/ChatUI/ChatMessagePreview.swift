@@ -22,7 +22,7 @@ public enum ChatMessagePreview {
             return text
         }
         if let action = ChatLoomHistoryServiceItem.action(in: entry), case .customText = action.action,
-           let service = ChatCompactMediaItem.prepare({
+           let service = ChatCompactRowHelpers.prepareMedia({
                ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
            }) {
             return service

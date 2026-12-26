@@ -246,7 +246,6 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     }
 
     public func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { geometry.bubble }
-    public func toggleSelect() { historyRowActions.selectMessage(in: self) }
 
     public override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         historyResizeAnchor(previous: previous)
@@ -272,9 +271,6 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
     public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
-    public var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? 0) }
-    public var nameHide: String? { nil }
-
     public func openInfo() {
         guard let peer else { return }
         chatInteraction.openInfo(peer.id, false, nil, nil)
@@ -295,11 +291,7 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     }
     public override var accessibilityIsSelected: Bool { isSelectedMessage }
     public override func accessibilityPerformPress() -> Bool {
-        if chatInteraction.presentation.selectionState != nil {
-            toggleSelect()
-            return isSelectable
-        }
-        return activateMedia()
+        chatInteraction.presentation.selectionState != nil ? performSelectionPress() : activateMedia()
     }
     public override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
 }

@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -9,6 +8,7 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import Postbox
+import SwiftSignalKit
 import TelegramTheme
 
 open class ChatCompactBubbleItem: HostedRowItem {
@@ -40,6 +40,50 @@ open class ChatCompactBubbleItem: HostedRowItem {
     }
 
     public final override var backdorColor: PlatformColor { .clear }
+
+    open override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
+        (self as? ChatHistoryMessageRow)?.historyResizeAnchor(previous: previous)
+    }
+
+    open override var isSelectable: Bool {
+        guard let row = self as? ChatHistoryMessageRow else { return false }
+        return chatInteraction.chatLocation.threadMsgId != row.firstMessage?.id
+    }
+
+    open override var accessibilityIsSelected: Bool {
+        (self as? ChatHistoryMessageRow)?.isSelectedMessage ?? false
+    }
+
+    open override func accessibilityPerformPress() -> Bool {
+        (self as? ChatHistoryMessageRow)?.performSelectionPress() ?? super.accessibilityPerformPress()
+    }
+
+    open override var menuAdditionView: Signal<PlatformWindow?, NoError> {
+        (self as? ChatCompactMediaChromeRow)?.historyRowActions.menuAdditionView() ?? super.menuAdditionView
+    }
+
+    open override var menuSideView: Signal<PlatformWindow?, NoError> {
+        (self as? ChatCompactMediaChromeRow)?.historyRowActions.menuSideView() ?? super.menuSideView
+    }
+
+    public static func statusIcons(bubbled: Bool, incoming: Bool, read: Bool, log: Bool, delivery: (sending: Bool, failed: Bool),
+                                   look: ChatHistoryStatus.Look, list: ChatCompactChrome.List?) -> (state: LoomPixelImage?, read: LoomPixelImage?) {
+        guard bubbled else { return (list?.state, list?.read) }
+        guard !incoming, !log, !delivery.sending, !delivery.failed else { return (nil, nil) }
+        return (look.icon("stateIcon"), read ? look.icon("readIcon") : nil)
+    }
+
+    public func makeStatusMarks(_ state: (LoomPixelImage?, CGRect?), _ read: (LoomPixelImage?, CGRect?), offset: CGPoint = .zero) -> [ChatLoomTextBubble.Check] {
+        [state, read].compactMap { icon, rect in
+            guard let icon, let rect else { return nil }
+            return .init(image: icon, frame: rect.offsetBy(dx: offset.x, dy: offset.y))
+        }
+    }
+
+    public func makeBackdrop(frame: CGRect, leading: Bool) -> ChatLoomBubbleBackdrop? {
+        let (mask, insets) = messageBubbleMaskImage(incoming: leading, neighbors: neighbors)
+        return ChatLoomBubbleBackdrop.make(mask: mask, insets: insets, frame: frame, incoming: isIncoming, presentation: presentation)
+    }
 }
 
 public protocol ChatCompactMediaHostedRow: ChatCompactMediaChromeRow, ChatCompactListRow {
@@ -75,21 +119,13 @@ extension ChatCompactMediaHostedRow where Self: ChatCompactBubbleItem {
         .compactMedia(self, message: parent, sending: sending, isFailed: isFailed)
     }
 
-    public var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) {
-        messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors)
-    }
-
     public var backdrop: ChatLoomBubbleBackdrop? {
         guard hasBubble else { return nil }
-        let (mask, insets) = bubbleMask
-        return ChatLoomBubbleBackdrop.make(mask: mask, insets: insets, frame: geometry.bubble, incoming: isIncoming, presentation: presentation)
+        return makeBackdrop(frame: geometry.bubble, leading: geometry.leading ?? isIncoming)
     }
 
     public var statusMarks: [ChatLoomTextBubble.Check] {
-        [(stateIcon, geometry.state), (readIcon, geometry.read)].compactMap { icon, rect in
-            guard let icon, let rect else { return nil }
-            return .init(image: icon, frame: rect.offsetBy(dx: listStampShift, dy: 0))
-        }
+        makeStatusMarks((stateIcon, geometry.state), (readIcon, geometry.read), offset: CGPoint(x: listStampShift, y: 0))
     }
 }
 
