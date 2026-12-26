@@ -956,7 +956,9 @@ private final class StoryCreationSession {
             self.recalculateCaptionHeight()
             self.updateCaptionMentions(state)
             guard !self.busy, self.source != nil else { return }
+            let changesDraft = self.adjustments.captionState.string.isEmpty != state.string.isEmpty
             self.adjustments.captionState = state
+            if changesDraft { self.publishState() }
         }
 
         let beginTimelineEdit: () -> Void = { [weak self] in
@@ -1016,10 +1018,7 @@ private final class StoryCreationSession {
             self.scrubVideo(to: timing.start + time - timing.trimStart)
         }
         noteTimeline.onBeginSeeking = beginTimelineEdit
-        noteTimeline.onEndSeeking = { [weak self] in
-            guard let self else { return }
-            self.finishTimelineEdit(resumingAt: self.timeline.position)
-        }
+        noteTimeline.onEndSeeking = timeline.onEndSeeking
 
         audioTimeline.minimumDuration = 0.1
         audioTimeline.onSeek = { [weak self] time in self?.seekSoundtrack(to: time) }
