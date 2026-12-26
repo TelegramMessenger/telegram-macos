@@ -74,6 +74,10 @@ class BuildTests(unittest.TestCase):
         answer = json.loads(json.dumps(PACKAGES[folder.name]))
         for dependency in answer["dependencies"]:
             dependency["path"] = str((folder / dependency["path"]).resolve())
+        for target in answer["targets"]:
+            resource = folder / target["path"] / "asset.txt"
+            if resource.is_file():
+                target["resources"] = [{"path": str(resource)}]
         return answer
 
     def run_command(self, *command, cwd=None, output=None, **environment):
@@ -242,6 +246,120 @@ class BuildTests(unittest.TestCase):
                 self.write(f"{calls.relative_to(self.root)}/{name}", "one")
                 with self.assertRaises(subprocess.CalledProcessError):
                     build.build_app("swift", "build")
+
+    def test_linux_preserves_cached_bundles_while_warned_helper_rebuilds(self):
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
+        self.helpers()
+        products = self.root / "packages/Films/bin"
+        products.rename(products.with_name("old-products"))
+        (self.output / "Films_FilmService.bundle").unlink()
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        self.built.clear()
+        build.tracked.cache_clear()
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            build.build_helpers(self.output, 4, self.ready)
+        self.assertEqual(self.built, ["PhotoService"])
+        self.assertIn(f"PhotoService were built again, and will be on every run, because nothing says what {self.root / 'core-xprojects/films/build'} was built from. Remove it and run build.py once more", log.getvalue())
+        self.assertEqual((self.output / "Films_FilmService.bundle/words.txt").read_text(), "one")
+
+    def test_linux_restores_shared_bundles_without_swift_build_products(self):
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        for suffix in ("bundle", "resources"):
+            self.write(f"packages/Films/bin/Films_FilmService.{suffix}/words.txt", "one")
+        self.helpers()
+        products = self.root / "packages/Films/bin"
+        for suffix in ("bundle", "resources"):
+            self.assertEqual((self.output / f"Films_FilmService.{suffix}/words.txt").read_text(), "one")
+        products.rename(products.with_name("old-products"))
+        shutil.rmtree(self.output)
+        self.output.mkdir()
+        self.check()
+        self.assertEqual(self.helpers(), [])
+        for suffix in ("bundle", "resources"):
+            self.assertEqual((self.output / f"Films_FilmService.{suffix}/words.txt").read_text(), "one")
+            self.assertEqual(len(list(self.ready.rglob(f"Films_FilmService.{suffix}"))), 1)
+
+    def test_linux_refreshes_rebuilt_bundles_and_keeps_app_products(self):
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Films/bin/Films_FilmService.bundle/removed.txt", "old")
+        self.write("packages/Loom/Sources/Bytes/asset.txt", "bytes")
+        self.write("packages/Loom/Sources/Interface/asset.txt", "interface")
+        self.write("packages/Films/bin/Loom_Bytes.resources/owner.txt", "helper")
+        self.write("packages/Films/bin/Loom_Interface.bundle/owner.txt", "helper")
+        self.write("owned/Built.bundle/owner.txt", "app")
+        (self.output / "Loom_Interface.bundle").symlink_to(self.root / "owned/Built.bundle", target_is_directory=True)
+        self.write("bin/app/Loom_Bytes.resources/owner.txt", "app")
+        self.helpers()
+        self.write("packages/Films/Sources/FilmService/code.swift", "two")
+        self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "new")
+        (self.root / "packages/Films/bin/Films_FilmService.bundle/removed.txt").unlink()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual((self.output / "Films_FilmService.bundle/words.txt").read_text(), "new")
+        self.assertFalse((self.output / "Films_FilmService.bundle/removed.txt").exists())
+        self.assertEqual((self.output / "Loom_Bytes.resources/owner.txt").read_text(), "app")
+        self.assertEqual((self.output / "Loom_Interface.bundle").resolve(), self.root / "owned/Built.bundle")
+
+    def test_linux_rebuilds_an_old_or_incomplete_ready_cache(self):
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
+        self.helpers()
+        bundles = self.ready / "bundles"
+        for missing in (bundles, bundles / "Films_FilmService.bundle", bundles / "Films_FilmService.bundle/words.txt"):
+            if missing.is_dir():
+                shutil.rmtree(missing)
+            elif missing.is_file():
+                missing.unlink()
+            with self.assertRaisesRegex(SystemExit, "Run build.py once without it"):
+                self.check()
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+            self.check()
+            self.assertEqual((self.output / "Films_FilmService.bundle/words.txt").read_text(), "one")
+
+    def test_linux_drops_a_removed_bundle_without_losing_another_programs_resources(self):
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "photo")
+        self.write("packages/Photos/bin/Photos_PhotoCore.bundle/word", "photo")
+        self.write("packages/Films/bin/Films_FilmService.bundle/word", "film")
+        self.helpers()
+        (self.root / "packages/Films/Sources/FilmService/asset.txt").unlink()
+        self.write("packages/Films/Sources/FilmService/code.swift", "two")
+        self.helpers()
+        self.assertTrue((self.root / "packages/Films/bin/Films_FilmService.bundle").is_dir())
+        self.assertFalse((self.ready / "bundles/Films_FilmService.bundle").exists())
+        self.assertFalse((self.output / "Films_FilmService.bundle").is_symlink())
+        self.assertEqual((self.output / "Photos_PhotoCore.bundle/word").read_text(), "photo")
+        self.assertEqual(self.helpers(), [])
+        self.check()
+
+    def test_linux_does_not_accept_an_interrupted_resource_copy(self):
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Films/bin/Films_FilmService.bundle/font", "one")
+        self.helpers()
+        self.write("packages/Films/Sources/FilmService/code.swift", "two")
+        self.write("packages/Films/bin/Films_FilmService.bundle/font", "two")
+        with patch.object(shutil, "copytree", side_effect=OSError("interrupted")), self.assertRaisesRegex(OSError, "interrupted"):
+            self.helpers()
+        with self.assertRaisesRegex(SystemExit, "Run build.py once without it"):
+            self.check()
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertEqual((self.output / "Films_FilmService.bundle/font").read_text(), "two")
+
+    def test_linux_keeps_possible_plugin_bundles_but_not_unlinked_products(self):
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Films":
+                answer["targets"][0]["target_dependencies"].append("MakeAssets")
+                answer["targets"].append({"name": "MakeAssets", "path": "Plugins/MakeAssets", "type": "plugin"})
+            return answer
+
+        self.write("packages/Films/Plugins/MakeAssets/plugin.swift", "tool")
+        self.write("packages/Films/bin/Films_FilmService.bundle/generated", "one")
+        self.write("packages/Films/bin/Other_Base.bundle/old", "old")
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            self.helpers()
+            self.assertEqual((self.output / "Films_FilmService.bundle/generated").read_text(), "one")
+            self.assertFalse((self.output / "Other_Base.bundle").exists())
 
     def test_the_resources_of_a_program_come_with_it(self):
         with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):
