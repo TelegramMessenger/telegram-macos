@@ -319,7 +319,7 @@ public final class LoomSkinBoxChrome {
     var radius: CGFloat?
     var placement: Value?
     var chromeScreen: String?
-    var chromeFooter: ModalInteractions?
+    public var chromeFooter: ModalInteractions?
     public var fillsWindow = false
     public var isClosable = true
     public var dynamicBackground: (() -> PlatformColor)?

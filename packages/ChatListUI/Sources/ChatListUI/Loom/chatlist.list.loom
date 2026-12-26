@@ -344,6 +344,16 @@ component ChatBadges(chat, active, unread, dense = false) {
     }
 }
 
+component ChatAvatarHold(chat, size, inset = 0, tap = "open") {
+    if chat.canPreview && !chat.peerless && !chat.community && !chat.hidden && (chat.topicIcon ?? "") == "" {
+        HitArea(width: size, height: size)
+            .onTap { app.activateRow(chat.id, tap) }.onMenu { emit("menu", chat.id) }
+            .onLongPress { emit("preview", chat.id) }
+            .margin(leading: inset, top: inset).zIndex(1).id("peek-avatar-" + chat.id)
+            .focusable(false).accessibility(role: "none")
+    }
+}
+
 component ChatRingAvatar(chat, lottie = "", ring = rowFields.storyRing(chat), active = false) {
     ZStack(alignment: .topLeading) {
         marks.StoryRing(ring: ring, loading: storyLoading == chat.id, active: active).id("ring-" + chat.id)
@@ -392,6 +402,7 @@ component ChatCompact(chat, active, lit, selectedRow = false, lottie = "", ring 
             } else if rowFields.online(chat) {
                 marks.OnlineDot(active: active).margin(leading: 42, top: 45).id("folder-drag-mark-online-" + chat.id)
             }
+            ChatAvatarHold(chat: chat, size: 50, inset: 7)
             if !chat.hidden && focusPulse.id == chat.id {
                 ChatFocusPulse(height: 50, width: 50, radius: 25).margin(leading: 7, top: 7)
             }
@@ -427,6 +438,7 @@ component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", 
                 } else if rowFields.online(chat) && chat.topicIcon == "" {
                     ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
                 }
+                ChatAvatarHold(chat: chat, size: side)
                 if focusPulse.id == chat.id { ChatFocusPulse(height: side, width: side, radius: side / 2) }
             }.frame(width: side, height: side)
             Spacer()
@@ -534,6 +546,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                         if rowFields.online(chat) && chat.topicIcon == "" {
                             ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
                         }
+                        ChatAvatarHold(chat: chat, size: side)
                     }.frame(width: side, height: side).margin(top: topicRow ? titleTop : ((tokens.chatRowHeight ?? rowHeight) - side) / 2)
                     VStack(spacing: (denseTopics ? denseTopicsTop(rowHeight) : textTop) - titleTop - 17, alignment: .leading) {
                         ChatTitleLine(chat: chat, active: active, dense: true, date: rowDate(chat))
@@ -614,6 +627,10 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 }
                 if shown && !prefill(fill) && (chat.timer != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
                     ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow)
+                }
+                if shown && !prefill(fill) {
+                    let storyTap = full && rowFields.storyRing(chat) != "" && (chat.storyTap ?? !chat.forumSelected)
+                    ChatAvatarHold(chat: chat, size: 50, inset: 10, tap: storyTap ? "story" : "open")
                 }
                 if shown && (chat.hidden || unhiding) && chat.badge != "" {
                     marks.AvatarUnreadBadge(text: chat.badge, state: rowFields.badgeState(chat, active)).margin(leading: 3, top: 3).opacity(peek || unhiding ? 1 - fade : 1).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")

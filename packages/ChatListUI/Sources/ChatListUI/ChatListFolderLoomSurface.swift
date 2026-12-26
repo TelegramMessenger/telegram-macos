@@ -125,7 +125,8 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         guard let event = event.platformEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
-              let target = view.interactiveElement(at: point), let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
+              let target = view.interactiveElement(at: point), target.style.onLongPress == nil,
+              let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
         press = Press(event: event, point: point, candidate: candidate, action: target.style.onTap, target: target, targetSurface: targetSurface)
         return true
     }
