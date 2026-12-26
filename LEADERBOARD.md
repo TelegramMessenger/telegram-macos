@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 17213 | Legend | 216 | 126 | 4727 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15836 | Legend | 780 | 123 | 3479 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15861 | Legend | 781 | 123 | 3479 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8723 | Legend | 123 | 72 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
@@ -132,9 +132,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 83 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
 | 84 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 85 | [@tazhate](https://github.com/tazhate) | 444 | Core | 73 | 0 | 12 |
-| 86 | [@atvrd](https://github.com/atvrd) | 440 | Core | 28 | 2 | 33 |
-| 87 | [@howdeploy](https://github.com/howdeploy) | 436 | Core | 13 | 2 | 25 |
-| 88 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 431 | Core | 22 | 1 | – |
+| 86 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 441 | Core | 23 | 1 | – |
+| 87 | [@atvrd](https://github.com/atvrd) | 440 | Core | 28 | 2 | 33 |
+| 88 | [@howdeploy](https://github.com/howdeploy) | 436 | Core | 13 | 2 | 25 |
 | 89 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
 | 90 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
 | 91 | [@expl9dE](https://github.com/expl9dE) | 399 | Core | 27 | 0 | 3 |
@@ -193,13 +193,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 144 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 145 | [@goufon](https://github.com/goufon) | 94 | Contributor | 4 | 1 | 3 |
 | 146 | [@Alexandr3-7](https://github.com/Alexandr3-7) | 93 | Contributor | 5 | 0 | – |
-| 147 | [@brzvsk](https://github.com/brzvsk) | 88 | Contributor | 3 | 0 | – |
-| 148 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
-| 149 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 85 | Contributor | 9 | 0 | – |
-| 150 | [@Mnilax](https://github.com/Mnilax) | 85 | Contributor | 8 | 0 | – |
-| 151 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 152 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 153 | [@w3L1k](https://github.com/w3L1k) | 76 | Contributor | 2 | 0 | – |
+| 147 | [@w3L1k](https://github.com/w3L1k) | 91 | Contributor | 3 | 0 | – |
+| 148 | [@brzvsk](https://github.com/brzvsk) | 88 | Contributor | 3 | 0 | – |
+| 149 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
+| 150 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 85 | Contributor | 9 | 0 | – |
+| 151 | [@Mnilax](https://github.com/Mnilax) | 85 | Contributor | 8 | 0 | – |
+| 152 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 153 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 154 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
 | 155 | [@whiteyod](https://github.com/whiteyod) | 75 | Contributor | 1 | 1 | – |
 | 156 | [@Jiniys05](https://github.com/Jiniys05) | 73 | Contributor | 19 | 1 | – |
