@@ -190,6 +190,21 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), ["FilmService"])
         self.assertEqual(self.helpers(), ["FilmService"])
 
+    def test_a_build_names_a_native_folder_that_makes_it_build_helpers_every_time(self):
+        self.helpers()
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        for _ in range(2):
+            self.built.clear()
+            build.tracked.cache_clear()
+            with contextlib.redirect_stdout(io.StringIO()) as log:
+                build.build_helpers(self.output, 4, self.ready)
+            self.assertEqual(self.built, ["PhotoService"])
+            self.assertIn(f"PhotoService were built again, and will be on every run, because nothing says what {self.root / 'core-xprojects/films/build'} was built from. Remove it and run build.py once more", log.getvalue())
+        self.write("core-xprojects/films/build/x64/unfinished", "")
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            build.build_helpers(self.output, 4, self.ready)
+        self.assertNotIn("were built again", log.getvalue())
+
     def test_a_build_that_was_interrupted_is_not_ready(self):
         self.helpers()
         stamp.begin(self.ready / "FilmService")
