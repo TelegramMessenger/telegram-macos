@@ -45,11 +45,8 @@ extension TelegramSkins {
     public func officialSkinsChanged() {
         DispatchQueue.main.async { [self] in
             guard Self.isAvailable, launched, let package = selected, let folder else { return }
-            let id = package.manifest.id
-            let digest = Self.digest(package) ?? ""
-            let generation = sequence
-            queue.async { [self] in
-                revalidate(id, digest: digest, stale: true, generation: generation, folder: folder)
+            queue.async { [self, generation = sequence] in
+                revalidate(package.manifest.id, digest: Self.digest(package) ?? "", stale: true, generation: generation, folder: folder)
             }
         }
     }

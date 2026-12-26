@@ -403,18 +403,20 @@ public struct LoomSkinPackage: Codable {
         "chatBackground", "listBackground", "listGrayText", "grayHighlight", "focusAnimationColor", "premium", "vibrant"
     ]
 
-    public var preview: Value {
+    public var preview: Value { Self.preview(style) }
+
+    public static func preview(_ style: LoomSkinStyle?) -> Value {
         func pick(_ colors: [String: String]?, _ keys: [String]) -> Value {
             var fields = LoomRecord()
             for key in keys {
-                if let value = colors?[key], Self.isPaletteColor(value) { fields[key] = .string(value) }
+                if let value = colors?[key], isPaletteColor(value) { fields[key] = .string(value) }
             }
             return .record(fields)
         }
         func look(_ colors: [String: String]?, _ palette: [String: String]?, _ wallpaper: LoomSkinStyle.Wallpaper?) -> Value {
             ["colors": pick(colors, ["background", "card", "accent", "separator", "secondary"]),
              "palette": pick(palette, ["bubbleBackground_incoming", "bubbleBackground_outgoing", "bubbleBorder_incoming", "bubbleBorder_outgoing", "chatBackground"]),
-             "wallpaper": .list((wallpaper?.colors ?? []).filter(Self.isPaletteColor).prefix(4).map(Value.string)),
+             "wallpaper": .list((wallpaper?.colors ?? []).filter(isPaletteColor).prefix(4).map(Value.string)),
              "rotation": .int(wallpaper?.rotation ?? 0)]
         }
         return ["day": look(style?.day, style?.palette?.day, style?.wallpaper?.day),
