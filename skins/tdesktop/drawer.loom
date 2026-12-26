@@ -11,10 +11,11 @@ let links = [
     ["id": "wallet", "icon": "drawer_wallet", "title": "Account.ViewController.Money"]
 ]
 
-let rowHeight = 44
+let rowHeight = 40
+let menuSkip = 6
 
 func choices() = count(data.accounts) > 1 ? data.accounts : []
-func accountHeight() = 15 + rowHeight * (count(choices()) + (data.canAdd ? 1 : 0))
+func accountHeight() = menuSkip * 2 + 1 + rowHeight * (count(choices()) + (data.canAdd ? 1 : 0))
 func switchable() = count(choices()) > 0 || data.canAdd
 
 component MenuItem(id, icon, title) {
@@ -24,11 +25,11 @@ component MenuItem(id, icon, title) {
                 Circle().frame(width: 22, height: 22).background("accentFill")
                 Image(icon).tint(.accentText).frame(width: 12, height: 12)
             } else {
-                Image(icon).tint("rowText").frame(width: 26, height: 26)
+                Image(icon).tint("rowText").frame(width: 24, height: 24)
             }
-        }.frame(width: 26, height: 26).pixelCenter().margin(leading: 23)
+        }.frame(width: 24, height: 24).pixelCenter().margin(leading: 21)
         HStack(spacing: 0) {
-            Text(title).font(size: 14, weight: .bold).color("rowText").lineLimit(1)
+            Text(title).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
             if id == "wallet" || id == "news" {
                 HStack(spacing: 0) {
                     Text(l10n("Badge.New")).font(size: 11, weight: .bold).color(.accentText).lineLimit(1)
@@ -36,7 +37,7 @@ component MenuItem(id, icon, title) {
             }
             Spacer()
             content
-        }.padding(leading: 67, trailing: 22)
+        }.padding(leading: 61, trailing: 20)
     }.frame(height: rowHeight).fillWidth().hoverColor(.highlight).ripple("track")
         .id(id).accessibility(title, role: "button")
 }
@@ -45,19 +46,19 @@ component AccountItem(account, active) {
     ZStack(alignment: .leading) {
         ZStack {
             if active {
-                Circle().border("accentFill", 2).frame(width: 29, height: 29)
+                Circle().border("accentFill", 2).frame(width: 26, height: 26)
             }
-            Circle().background(.accent).frame(width: active ? 22 : 29, height: active ? 22 : 29)
+            Circle().background(.accent).frame(width: active ? 20 : 26, height: active ? 20 : 26)
             if account.avatar != nil {
-                Image(account.avatar).frame(width: active ? 22 : 29, height: active ? 22 : 29)
+                Image(account.avatar).frame(width: active ? 20 : 26, height: active ? 20 : 26)
             } else {
                 Text(upper(substring(account.name, 0, 1))).font(size: active ? 11 : 13, weight: .semibold).color(.accentText)
             }
-        }.frame(width: 29, height: 29).pixelCenter().margin(leading: 22)
+        }.frame(width: 26, height: 26).pixelCenter().margin(leading: 20)
         HStack(spacing: 0) {
-            Text(account.name).font(size: 14, weight: .bold).color("rowText").lineLimit(1)
+            Text(account.name).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
             Spacer()
-        }.padding(leading: 67, trailing: 22)
+        }.padding(leading: 61, trailing: 20)
     }.frame(height: rowHeight).fillWidth().hoverColor(.highlight).ripple("track")
         .id("account." + account.id).accessibility(account.name, role: "button")
 }
@@ -79,47 +80,47 @@ VStack(spacing: 0, alignment: .leading) {
     ZStack(alignment: .topLeading) {
         ZStack {
             if !data.hasPhoto {
-                Circle().background(.accent).frame(width: 53, height: 53)
+                Circle().background(.accent).frame(width: 48, height: 48)
                 Text(data.initials ?? substring(data.name, 0, 1)).font(size: 20, weight: .semibold).color(.accentText)
-            } else { Image("skin.avatar").frame(width: 53, height: 53) }
-        }.frame(width: 53, height: 53).margin(leading: 26, top: 22)
+            } else { Image("skin.avatar").frame(width: 48, height: 48) }
+        }.frame(width: 48, height: 48).margin(leading: 24, top: 20)
             .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1).onTap { if switchable() { expanded = !expanded } else { skin.open("profile") } }.id("avatar").accessibility(l10n("AccountSettings.MyProfile"), role: "button")
         HStack(spacing: 4) {
-            Text(data.name).font(size: 14, weight: .bold).color("rowText").lineLimit(1).id("accountName")
+            Text(data.name).font(size: 13, weight: .semibold).color("rowText").lineLimit(1).id("accountName")
             if data.premium {
                 Button {
                     if data.status { Media("skin.status").frame(width: 16, height: 16).scale(1.5) }
                     else { Image("symbol:star.fill:14:accent") }
-                }.frame(width: 22, height: 22).justify(.center)
+                }.frame(width: 18, height: 18).justify(.center)
                     .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1)
                     .onTap { skin.status() }.id("status").accessibility(l10n("Webapp.SetEmoji.Header"), role: "button")
             }
             Spacer()
-        }.frame(height: 22).padding(leading: 29, trailing: switchable() ? 53 : 22).fillWidth().margin(top: 92)
+        }.frame(height: 18).padding(leading: 26, trailing: switchable() ? 48 : 20).fillWidth().margin(top: 84)
         if data.premium {
             let title = l10n(data.status ? "AccountSettings.ChangeStatus" : "Webapp.SetEmoji.Header")
-            Text(title).font(size: 14).color(.accent).lineLimit(1).margin(leading: 29, trailing: 22, top: 114)
+            Text(title).font(size: 13).color(.accent).lineLimit(1).margin(leading: 26, trailing: 20, top: 103)
                 .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1)
                 .onTap { skin.status() }.id("changeStatus").accessibility(title, role: "button")
         } else if data.username != "" {
-            Text("@" + data.username).font(size: 14).color(.secondary).lineLimit(1).padding(leading: 29, trailing: 22).margin(top: 114)
+            Text("@" + data.username).font(size: 13).color(.secondary).lineLimit(1).padding(leading: 26, trailing: 20).margin(top: 103)
         }
         if switchable() {
             HStack(spacing: 0) {
                 Spacer()
                 Path("M1 12 L8 5 L15 12").border(.secondary, 1.5).lineCap("butt").lineJoin("miter")
                     .frame(width: 16, height: 18).rotation(expanded ? 0 : -180).animation(duration: 0.15, curve: "linear").id("accountsArrow")
-            }.frame(height: 18).padding(trailing: 25).fillWidth().margin(top: 105)
+            }.frame(height: 18).padding(trailing: 22).fillWidth().margin(top: 95)
         }
-    }.frame(height: 146).fillWidth()
+        Hairline().margin(top: 133).hitThrough()
+    }.frame(height: 134).fillWidth()
         .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1).onTap { if switchable() { expanded = !expanded } else { skin.open("profile") } }
         .id("accounts").accessibility(data.name, role: "button")
-    Hairline()
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0, alignment: .leading) {
-                    Spacer().frame(height: 7)
+                    Spacer().frame(height: menuSkip)
                     for account in choices() key account.id {
                         AccountItem(account: account, active: account.id == data.current)
                             .onTap { skin.switchAccount(account.id) }
@@ -128,14 +129,14 @@ VStack(spacing: 0, alignment: .leading) {
                         MenuItem(id: "addAccount", icon: "symbol:plus:12:accentText", title: l10n("AccountSettings.AddAccount")) {}
                             .onTap { skin.open("addAccount") }
                     }
-                    Spacer().frame(height: 7)
+                    Spacer().frame(height: menuSkip)
                     Hairline()
                 }.frame(height: accountHeight()).fillWidth()
             }.frame(height: expanded ? accountHeight() : 0).fillWidth().clip().animation(duration: 0.15, curve: "linear")
             VStack(spacing: 0, alignment: .leading) {
-                Spacer().frame(height: 7)
+                Spacer().frame(height: menuSkip)
                 MenuItem(id: "profile", icon: "drawer_profile", title: l10n("AccountSettings.MyProfile")) {}.onTap { skin.open("profile") }
-                Hairline().margin(v: 7)
+                Hairline().margin(v: menuSkip)
                 for item in links key item.id {
                     MenuItem(id: item.id, icon: item.icon, title: l10n(item.title)) {}.onTap { skin.open(item.id) }
                 }
@@ -146,12 +147,12 @@ VStack(spacing: 0, alignment: .leading) {
                 MenuItem(id: "night", icon: "drawer_night", title: l10n("DarkMode.Confirm.NightMode.Header")) {
                     NightToggle(on: data.night)
                 }.onTap { skin.night() }
-                Spacer().frame(height: 7)
+                Spacer().frame(height: menuSkip)
             }.fillWidth().animation(duration: 0.15, curve: "linear")
         }.fillWidth()
     }.grow()
     VStack(spacing: 4, alignment: .leading) {
-        Text(l10n("Appearance.Skin.AppName")).font(size: 14, weight: .bold).color(.secondary).lineLimit(1)
-        Text(l10n("SessionModal.Controller.Version") + " " + (data.version ?? "")).font(size: 14).color(.secondary).lineLimit(1).id("version")
-    }.padding(leading: 27, bottom: 19).frame(height: 88).justify(.end).fillWidth()
+        Text(l10n("Appearance.Skin.AppName")).font(size: 13, weight: .semibold).color(.secondary).lineLimit(1)
+        Text(l10n("SessionModal.Controller.Version") + " " + (data.version ?? "")).font(size: 13).color(.secondary).lineLimit(1).id("version")
+    }.padding(leading: 25, bottom: 17).frame(height: 80).justify(.end).fillWidth()
 }.fillHeight().fillWidth().background(.card)
