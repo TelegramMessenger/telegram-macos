@@ -21,24 +21,26 @@ func closingFades(first, has, destination, v) = !destination ? [first[0] * smoot
             has ? first[2] + (1 - first[2]) * (1 - smooth(0.5, 1, v)) : first[2] * smooth(0, 0.35, v),
             has ? 0 : first[3] + (1 - first[3]) * (1 - smooth(0, 0.4, v))]
 
-func viewerFrame(state, size) {
+func viewerFrame(state, size, source) {
     let w = max(1, state[2])
     let h = max(1, state[3])
     let scale = size[0] > 0 && size[1] > 0 ? max(w / size[0], h / size[1]) : 1
     let cw = size[0] * scale
     let ch = size[1] * scale
-    let side = max(w, h)
+    let fill = max(w / max(1, source[0]), h / max(1, source[1]))
+    let sw = source[0] * fill
+    let sh = source[1] * fill
     return ["bubble": [state[0] - w / 2, state[1] - h / 2, w, h],
             "radius": clamp(state[4], 0, 1) * min(w, h) / 2, "scale": scale,
             "content": [(w - cw) / 2, (h - ch) / 2, cw, ch],
-            "snapshot": [(w - side) / 2, (h - side) / 2, side, side]]
+            "snapshot": [(w - sw) / 2, (h - sh) / 2, sw, sh]]
 }
 
-on geometry(state, size) { result = viewerFrame(state, size) }
 on fades(config, open) { result = ["values": fadesAt(config, open)] }
 
 on timeline(states, size, config) {
-    result = ["frames": map(states, s => [...viewerFrame(s, size), "fades": fadesAt(config, s[5])])]
+    result = ["frames": map(states, s => [...viewerFrame(s, size, config.source ?? [1, 1]), "fades": fadesAt(config, s[5]),
+                                           "shown": config.snapshot ? smooth(0.04, 0.3, s[5]) : 1])]
 }
 
 func anchorTrack(frames, key, anchor) = ["x": map(frames, f => f[key][0] + anchor[0] * f[key][2]), "y": map(frames, f => f[key][1] + anchor[1] * f[key][3])]
@@ -49,7 +51,8 @@ on playback(frames, times, duration, since, closing, bubble, content, source) {
     let clock = ["absolute": true, "times": times, "duration": duration, "since": since, "keep": closing, "timelineCurve": "linear"]
     result = ["bubble": [...clock, ...anchorTrack(frames, "bubble", bubble), ...boundsTrack(frames, "bubble"),
                         "cornerRadius": map(frames, f => f.radius), "opacity": map(frames, f => f.fades[2])],
-              "content": [...clock, ...anchorTrack(frames, "content", content), "scale": map(frames, f => f.scale)],
+              "content": [...clock, ...anchorTrack(frames, "content", content), "scale": map(frames, f => f.scale),
+                          "opacity": map(frames, f => f.shown)],
               "snapshot": [...clock, ...anchorTrack(frames, "snapshot", [0, 0]), ...boundsTrack(frames, "snapshot"), "opacity": map(frames, f => f.fades[0])],
               "source": [...clock, "opacity": map(frames, f => f.fades[3] * source)],
               "chrome": [...clock, "opacity": map(frames, f => f.fades[1])]]

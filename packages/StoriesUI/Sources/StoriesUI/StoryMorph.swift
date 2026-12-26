@@ -60,12 +60,12 @@ struct StoryMorphFades {
         Values.decode(storyViewerMotion("fades", config, .double(openness))["values"])
     }
 
-    static func opening(hasSnapshot: Bool, startOpenness: CGFloat = 0, start: Values? = nil) -> StoryMorphFades {
-        StoryMorphFades(config: ["opening": true, "snapshot": .bool(hasSnapshot), "start": .double(startOpenness), "initial": start?.motionValue ?? .null])
+    static func opening(hasSnapshot: Bool, source: CGSize = CGSize(width: 1, height: 1), startOpenness: CGFloat = 0, start: Values? = nil) -> StoryMorphFades {
+        StoryMorphFades(config: ["opening": true, "snapshot": .bool(hasSnapshot), "source": [.double(source.width), .double(source.height)], "start": .double(startOpenness), "initial": start?.motionValue ?? .null])
     }
 
-    static func closing(hasSnapshot: Bool, hasDestination: Bool, startOpenness: CGFloat, start: Values) -> StoryMorphFades {
-        StoryMorphFades(config: ["opening": false, "snapshot": .bool(hasSnapshot), "destination": .bool(hasDestination), "start": .double(startOpenness), "initial": start.motionValue])
+    static func closing(hasSnapshot: Bool, hasDestination: Bool, source: CGSize = CGSize(width: 1, height: 1), startOpenness: CGFloat, start: Values) -> StoryMorphFades {
+        StoryMorphFades(config: ["opening": false, "snapshot": .bool(hasSnapshot), "destination": .bool(hasDestination), "source": [.double(source.width), .double(source.height)], "start": .double(startOpenness), "initial": start.motionValue])
     }
 }
 
