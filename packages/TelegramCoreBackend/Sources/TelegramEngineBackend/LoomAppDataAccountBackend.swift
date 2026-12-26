@@ -199,7 +199,6 @@ public struct LoomAppDataAccountHooks {
     package var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
     package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in Self.unset("openPrivacyLimited", nil) }
     package var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
-    package var passwordFlow: (LoomCall) -> LoomPasswordFlow? = { _ in nil }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
     var recentlyOpened: Signal<[PeerId], NoError> { context?.recentlyUserPeerIds ?? .single([]) }
@@ -1044,14 +1043,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     return .single(LoomAppDataUpdate(environment.details(session)))
                 }
                 return .single(LoomAppDataUpdate(environment.list(state)))
-            }
-        case .blockedPeers:
-            guard let blocked = hooks.context?.blockedPeersContext else { return nil }
-            return combineLatest(blocked.state, hooks.visibility) |> map { state, visibility in
-                let peers = state.peers.compactMap { visibility.isVisible($0.peerId) ? $0.peer : nil }
-                return LoomAppDataUpdate(.record(["loading": .bool(state.isLoadingMore), "canLoadMore": .bool(state.canLoadMore),
-                    "ids": .list(peers.map { .peerKey($0.id) }), "peers": .list(peers.map { records.namedPeer(EnginePeer($0), id: $0.id.toInt64()) })
-                ]), native: peers)
             }
         case .webSessions:
             guard let web = hooks.context?.webSessions else { return nil }
@@ -1951,9 +1942,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .addProxy(let inputServer):
             guard let accountManager = hooks.accountManager, let server = Self.proxyServer(Value.record(inputServer)) else { return }
             Self.connectProxy(server, accountManager: accountManager)
-        case .twoStepConfiguration, .twoStepCheck, .twoStepConfirmEmail, .twoStepDisable, .twoStepAbort, .twoStepRecoveryCode, .twoStepRecover,
-             .twoStepReset, .twoStepDeclineReset, .twoStepForgetNew, .twoStepHoldPassword, .twoStepMatchPassword, .twoStepSetPassword, .twoStepSetEmail:
-            hooks.passwordFlow(call)?.perform(requestAction, call, engine, hooks.secretText)
         case .selectPrivacyMode(let inputMode): hooks.privacyRule?.select(call, inputMode)
         case .privacyExceptions(let inputList, let inputTitle): hooks.privacyRule?.exceptions(call, inputList, inputTitle)
         case .savePrivacyRule(let inputSelection): hooks.privacyRule?.save(call, inputSelection)
@@ -2050,7 +2038,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             if let seconds = Int32(Value.int(inputSeconds).text) { _ = engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds).startStandalone() }
         case .setArchiveField(let inputKey, let inputOn): archiveSettings.set(inputKey, inputOn)
         case .reloadSessions: hooks.context?.activeSessionsContext.loadMore()
-        case .loadBlockedPeers: hooks.context?.blockedPeersContext.loadMore()
         case .setNewsTranslation(let inputLanguage, let inputExceptions):
             _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
         case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
@@ -2531,7 +2518,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
-        case .toggleAntispam(let inputPeerId, _), .createBot(let inputPeerId, _, _, _), .unblock(let inputPeerId), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .linkCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
+        case .toggleAntispam(let inputPeerId, _), .createBot(let inputPeerId, _, _, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .createCommunity(let inputPeerId, _, _), .linkCommunity(let inputPeerId, _, _), .setCommunityAdmin(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setDiscussionLink(let inputPeerId, _, _), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .createForumTopic(let inputPeerId, _, _, _), .editForumTopic(let inputPeerId, _, _, _, _), .setVisibility(let inputPeerId, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .connectAffiliate(let inputPeerId, _), .setMemberRank(let inputPeerId, _, _), .addMembers(let inputPeerId, _), .setReactions(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -2552,9 +2539,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 case .generic: call.fail("failed")
                 }
             }).dispose)
-        case .unblock:
-            guard let blocked = hooks.context?.blockedPeersContext else { return call.fail("unsupported") }
-            complete(call, blocked.remove(peerId: id))
         case .addContact(_, let inputFirstName, let inputLastName, let inputPhone, let note, let inputSharePhone, let inputNoteEntities):
             complete(call, engine.contacts.addContactInteractively(peerId: id, firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                                   noteText: note, noteEntities: hooks.textEntities(note, (inputNoteEntities.map(Value.list) ?? .null)), addToPrivacyExceptions: inputSharePhone))

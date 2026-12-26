@@ -54,11 +54,6 @@ extension LoomAppDataAccountHooks {
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)
         }
-        passwordFlow = { call in
-            guard let screen = call.ownerScreen, ["settings.twostep", "settings.twostep.entry", "settings.twostep.reset"].contains(screen.screenId) else { return nil }
-            let passwords = screen.hostObject("twoStep.credentials") { LoomPasswordFlow.Credentials() }
-            return screen.hostObject("twoStep.flow") { LoomPasswordFlow(passwords) }
-        }
     }
     package func screenHostObject(_ key: String, _ call: LoomCall, _ make: () -> AnyObject) -> AnyObject? { call.ownerScreen?.hostObject(key, make: make) }
     package func screenState(_ key: String, _ call: LoomCall) -> Value? { call.ownerScreen?.currentState[key] }

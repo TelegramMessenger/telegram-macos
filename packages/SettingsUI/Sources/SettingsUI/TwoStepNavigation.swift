@@ -16,28 +16,24 @@ func settingsTwoStepPresenter(
 }
 
 func openSettingsTwoStep(_ configuration: TwoStepVeriticationAccessConfiguration?, context: any AccountContextProtocol, navigation: @escaping () -> LoomNavigationHost?) {
-    var state: [String: Value] = [:]
     var native: [String: Any] = ["presentController": settingsTwoStepPresenter(navigation)]
     switch configuration {
-    case let .notSet(pending):
-        state["config"] = ["set": false, "pendingEmail": pending.map { ["pattern": .string($0.pattern), "codeLength": $0.codeLength.map { .int(Int($0)) } ?? .null] } ?? .null]
-        if pending != nil { native["analytics"] = "settings.privacy.two_step.setup" }
-    case let .set(hint, recovery, secure, reset):
-        state["config"] = ["set": true, "hint": .string(hint), "hasRecoveryEmail": .bool(recovery), "hasSecureValues": .bool(secure), "resetAt": reset.map { .int(Int($0)) } ?? .null]
-        native["analytics"] = "settings.privacy.two_step.password"
-    case nil: break
+    case nil, .notSet(nil): break
+    case .notSet: native["analytics"] = "settings.privacy.two_step.setup"
+    case .set: native["analytics"] = "settings.privacy.two_step.password"
     }
     guard let navigation = navigation() else { return }
-    LoomScreens.open("settings.twostep", context: context, state: state, native: native, presentation: .push, navigation: navigation)
+    LoomScreens.open("settings.twostep", context: context, state: configuration.map { ["config": $0.record] } ?? [:], native: native, presentation: .push, navigation: navigation)
 }
 
 final class TwoStepScreens: LoomBoundLibrary {
-    private let context: any AccountContextProtocol, present: (LoomScreenHost, Bool, Bool) -> Void, credentials: AnyObject?, analytics: String?
+    private let context: any AccountContextProtocol, present: (LoomScreenHost, Bool, Bool) -> Void, flow: LoomPasswordFlow, analytics: String?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
         let reset: (() -> Void)? = arguments.native("resetRoot")
-        (self.context, credentials, analytics) = (context, arguments.native("credentials"), arguments.native("analytics"))
+        (self.context, analytics) = (context, arguments.native("analytics"))
+        flow = LoomPasswordFlow(context.engine.auth, arguments.native("credentials") ?? LoomPasswordFlow.Credentials())
         present = arguments.native("presentController") ?? settingsTwoStepPresenter(resetRoot: { _ in reset?() }) { context.bindings.rootNavigation() }
     }
 
@@ -46,12 +42,11 @@ final class TwoStepScreens: LoomBoundLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
-        if let credentials { _ = screen.hostObject("twoStep.credentials") { credentials } }
-        screen.onPublish = { [weak screen, context, present] request in
-            guard let screen, case let .list(values) = request, (4...6).contains(values.count),
+        _ = screen.hostObject("twoStep") { flow }
+        screen.onPublish = { [context, present, credentials = flow.credentials] request in
+            guard case let .list(values) = request, (4...6).contains(values.count),
                   let target = values[0].asString, target.hasPrefix("settings.twostep"), case let .record(state) = values[1] else { return }
-            var native: [String: Any] = ["presentController": present]
-            native["credentials"] = screen.hostObject("twoStep.credentials") as AnyObject?
+            var native: [String: Any] = ["presentController": present, "credentials": credentials]
             if values.count > 4 { native["title"] = values[4].asString }
             if values.count > 5 { native["analytics"] = values[5].asString }
             if let next = LoomScreens.controller(target, context: context, state: state.dictionary, native: native) as? LoomScreenHost {
