@@ -49,7 +49,7 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "unanswered copy")
 
     def test_click_failure_precedence(self):
-        result = {"end": "opened", "actions": set(), "log": ["Error reading"], "answer": "changed"}
+        result = {"end": "opened", "actions": set(), "log": pages.PageLog(["Error reading"]), "answer": "changed"}
         self.assertEqual(pages.answer(result), "error Error reading")
         self.assertEqual(pages.answer(result | {"end": "hangs", "actions": {"copy"}}), "hangs")
 
@@ -61,12 +61,12 @@ class PagesTests(unittest.TestCase):
         def run(program):
             for page in program.pages:
                 path = page["click"]
-                result = {"end": "opened", "actions": set(), "log": [], "answer": "nothing"}
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog(), "answer": "nothing"}
                 if not path:
                     result["controls"] = ["More", "Copy"]
                 elif path[0] == "More":
                     result.update(answer="menu", controls=["Nested"])
-                program.results[page["id"], *path] = result
+                program.results[(page["id"], *path)] = result
             return program
 
         with patch.object(pages.Program, "run", run):
@@ -79,14 +79,14 @@ class PagesTests(unittest.TestCase):
             night = program.theme == "night"
             for page in program.pages:
                 path = page["click"]
-                result = {"end": "opened", "actions": set(), "log": [], "answer": "changed"}
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog(), "answer": "changed"}
                 if not path:
                     result["controls"] = ["Save", "More"] + (["Extra"] if night else [])
                 elif path == ["More"]:
                     result.update(answer="menu", controls=["Paste"] if night else ["Copy"])
                 elif night and path == ["Save"]:
                     result["actions"].add("settings.save")
-                program.results[page["id"], *path] = result
+                program.results[(page["id"], *path)] = result
             return program
 
         with patch.object(pages.Program, "run", run):
@@ -274,7 +274,7 @@ final class Other {
     }
 }
 """}
-        page = {"end": "refused", "log": [], "actions": set()}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
         self.assertEqual(pages.row(page, {"libraries": ["preview"]}, "", code)[0], "no: needs `author`, `interaction` from its caller")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
@@ -283,10 +283,10 @@ final class Other {
         code = Code()
         with patch.object(code, "natives", wraps=code.natives) as natives:
             for end in ("opened", "crashes", "hangs"):
-                pages.row({"end": end, "log": [], "actions": set()}, {}, "gift", code)
-            page = {"end": "refused", "log": [], "actions": set()}
+                pages.row({"end": end, "log": pages.PageLog(), "actions": set()}, {}, "gift", code)
+            page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
             header = {"requires": ["account", "peer"]}
-            bound = page | {"log": ["a is bound to Feature.Host, which is not a LoomBoundLibrary"]}
+            bound = page | {"log": pages.PageLog(["a is bound to Feature.Host, which is not a LoomBoundLibrary"])}
             self.assertEqual(pages.row(bound, {}, "gift", code)[0], "no: `Feature.Host` is not in the program")
             self.assertEqual(pages.row(page, header, "gift", code)[0], "no: needs `peer` from its caller")
             natives.assert_not_called()
@@ -420,6 +420,25 @@ final class Other {
 
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
+        self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
+        self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
+
+    def test_only_the_diagnostics_used_by_the_reports_are_kept(self):
+        warnings = [f"warning {n:04}" for n in reversed(range(1000))]
+        events = ["page-opens sample", "page-press", "libEGL error", "write failed", *warnings, "z error",
+                  "sample is bound to Host, which is not a LoomBoundLibrary", "Fatal error: first", "Fatal error: second"]
+        program, _ = self.follow(*events, "page-closed sample", "page-end")
+        page = program.results["sample"]
+        self.assertEqual(pages.answer(page), "error write failed")
+        self.assertEqual(page["log"].errors, set(warnings[-4:]))
+        self.assertEqual(pages.row(page, {}, "", Code())[-1], sorted(warnings[-4:]))
+        self.assertEqual(pages.reason(page | {"end": "refused"}, {}, "", Code()), "no: `Host` is not in the program")
+        self.assertEqual(pages.reason(page | {"end": "crashes"}, {}, "", Code()), "crashes: Fatal error: first")
+
+    def test_startup_summary_keeps_unique_findings_beyond_the_diagnostic_tail(self):
+        warnings = [f"warning {n}" for n in range(25)]
+        program, _ = self.follow(*warnings, *warnings, 'page-ready {}', 'page-opens sample', 'page-closed sample', 'page-end')
+        self.assertEqual(program.facts["start"], sorted(warnings))
 
 
 class PageSelectionTests(unittest.TestCase):
