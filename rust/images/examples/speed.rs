@@ -1,6 +1,7 @@
 use std::env;
 use std::fs;
 use std::time::Instant;
+use telegram_images::icns;
 use telegram_images::pdf_scan::PdfStreamScan;
 
 fn memory(key: &str) -> usize {
@@ -42,6 +43,7 @@ fn main() {
                     scan.hide(file);
                     scan.structures.len() + file.len()
                 }),
+                "icns" => icns::representation(file, 64).map_or(1, |range| range.len()),
                 _ => 0,
             });
         }

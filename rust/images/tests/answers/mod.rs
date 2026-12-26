@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use telegram_images::icns;
 use telegram_images::pdf_scan::{self, Filter, PdfStreamScan};
 
 pub fn fnv(bytes: &[u8]) -> String {
@@ -24,6 +25,26 @@ pub fn decode(text: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+fn span(range: &std::ops::Range<usize>) -> String {
+    format!("{}..{}", range.start, range.end)
+}
+
+fn icns_line(data: &[u8], pixels: usize) -> String {
+    let mut out = String::new();
+    let whole = icns::reads_elements(data, |kind, payload| {
+        let name: String = String::from_utf8_lossy(&kind)
+            .chars()
+            .map(|letter| if letter < ' ' || letter == '\x7f' { '?' } else { letter })
+            .collect();
+        let _ = write!(out, "{name}:{} ", span(&payload));
+        true
+    });
+    let stop = icns::reads_elements(data, |kind, _| &kind != b"ic09");
+    let best = icns::representation(data, pixels)
+        .map_or_else(|| "-".to_string(), |range| format!("{}:{}", range.len(), fnv(&data[range])));
+    format!("{} {} {best} {out}", u8::from(whole), u8::from(stop))
 }
 
 fn scan_line(data: &[u8]) -> String {
@@ -57,6 +78,7 @@ fn scan_line(data: &[u8]) -> String {
 pub fn answer(line: &str) -> String {
     let parts: Vec<&str> = line.split(' ').collect();
     match parts[0] {
+        "icns" => icns_line(&decode(parts[2]), parts[1].parse().unwrap()),
         "scan" => scan_line(&decode(parts[1])),
         other => panic!("mode {other}"),
     }

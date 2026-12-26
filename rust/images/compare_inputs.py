@@ -8,6 +8,25 @@ def number(value, width):
 
 
 
+def icns_seeds(rng):
+    def element(kind, body):
+        return kind + number(len(body) + 8, 4) + body
+
+    out = []
+    names = [b"icp4", b"icp5", b"icp6", b"ic07", b"ic08", b"ic09", b"ic10", b"ic11", b"ic12", b"ic13", b"ic14", b"TOC ", b"info", b"ic09"]
+    out.append(b"icns" + number(8, 4))
+    out.append(b"icns" + number(8, 4) + b"x")
+    for count in (1, 2, 5, 14):
+        for _ in range(4):
+            body = b"".join(element(rng.choice(names), bytes(rng.choice([0, 1, 7, 100]))) for _ in range(count))
+            out.append(b"icns" + number(len(body) + 8, 4) + body)
+    body = element(b"ic07", b"abc") + element(b"icp5", b"def") + element(b"ic11", b"ghi") + element(b"ic08", b"jkl")
+    out.append(b"icns" + number(len(body) + 8, 4) + body)
+    out.append(b"icns" + number(0, 4) + element(b"ic07", b"") + element(b"ic08", b"x"))
+    out.append(b"icnX" + number(16, 4) + element(b"ic07", b"a"))
+    out.append(b"icns" + number(8, 4) + b"ic07" + number(0xffffffff, 4))
+    out.append(b"icns" + number(8, 4) + b"\xff\xfe\xfd\xfc" + number(8, 4))
+    return out
 
 
 PDF_DICTIONARIES = [b"", b"/Length 3", b"/Length 3 /Filter /FlateDecode", b"/Length 3 /Filter /Fl", b"/Filter /DCTDecode", b"/Filter [/FlateDecode]",

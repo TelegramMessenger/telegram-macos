@@ -73,6 +73,12 @@ def damage(mode, prefix, data, budget):
 budget = max(20, int(110 * args.scale))
 for data in seeds.pdf_seeds(rng):
     damage("scan", "", data, budget)
+for data in seeds.icns_seeds(rng):
+    for pixels in (0, 16, 100, 512, 1024, 5000):
+        if pixels in (0, 100, 512):
+            seed_lines.add(len(lines))
+        lines.append(f"icns {pixels} {hexed(data)}")
+    damage("icns", "64 ", data, budget // 2)
 for number_, dictionary in enumerate(seeds.PDF_DICTIONARIES + [b"/Filter /Flate#80", b"/Filter /Flate#81", b"/Filter /Flate#7f", b"/Filter [ ] /Filter /FlateDecode",
                                                               b"/Filter /FlateDecode /Filter [ ]", b"/Filter /Fl /Filter /Fl", b"/Filter [ /Fl /Fl ]", b"/Filter [ /Fl /Fl /Fl ]"]):
     for suffix in (b" /W 1", b" /Type /ObjStm", b" /First 3", b" /XRef", b""):
