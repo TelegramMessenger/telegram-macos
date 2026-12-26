@@ -4,12 +4,11 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, Pla
     private let readLayout: () -> Layout
     private let readScreens: (Layout) -> [PlatformScreen]
     private let readWindow: ((Int, Layout) -> PlatformWindowInfo?)?
-    private let lock = NSLock()
+    private let observers = PlatformObserverRegistry<() -> Void>()
+    private var lock: NSLock { observers.lock }
     private var layout: Layout
     private var refreshGeneration: UInt64 = 0
     private var layoutGeneration: UInt64 = 0
-    private var observers: [UInt64: () -> Void] = [:]
-    private var nextObserverID: UInt64 = 1
     private var sourceObservation: PlatformObservation?
 
     public init(
@@ -52,16 +51,7 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, Pla
     }
 
     public func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64
-        lock.lock()
-        id = nextObserverID
-        nextObserverID &+= 1
-        if nextObserverID == 0 { nextObserverID = 1 }
-        observers[id] = handler
-        lock.unlock()
-        return PlatformBlockObservation { [weak self] in
-            self?.removeObserver(id: id)
-        }
+        observers.register(handler)
     }
 
     public func refresh() {
@@ -74,20 +64,13 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, Pla
             guard generation == refreshGeneration, updated != layout else { return (layoutGeneration, [:]) }
             layout = updated
             layoutGeneration &+= 1
-            return (layoutGeneration, observers)
+            return (layoutGeneration, observers.entries)
         }
         for (id, handler) in handlers {
-            let (isCurrent, isObserved) = lock.withLock { (layoutGeneration == delivery, observers[id] != nil) }
+            let (isCurrent, isObserved) = lock.withLock { (layoutGeneration == delivery, observers.entries[id] != nil) }
             guard isCurrent else { return }
             if isObserved { handler() }
         }
-    }
-
-    private func removeObserver(id: UInt64) {
-        lock.lock()
-        let removed = observers.removeValue(forKey: id)
-        lock.unlock()
-        withExtendedLifetime(removed) {}
     }
 }
 

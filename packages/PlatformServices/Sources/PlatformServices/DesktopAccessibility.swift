@@ -49,10 +49,9 @@ open class DesktopAccessibility: PlatformAccessibility {
     private let source: DesktopAccessibilitySource
     private let deliver: (@escaping () -> Void) -> Void
     private let maxAnnouncementUTF16Units: Int
-    private let lock = NSLock()
+    private let observers = PlatformObserverRegistry<Observer>()
+    private var lock: NSLock { observers.lock }
     private var state: DesktopAccessibilityState
-    private var observers: [UInt64: Observer] = [:]
-    private var nextID: UInt64 = 1
     private var sourceObservation: PlatformObservation?
 
     public init(
@@ -106,11 +105,11 @@ open class DesktopAccessibility: PlatformAccessibility {
     }
 
     open func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
-        register(channel: .displayOptions, handler: handler)
+        observers.register(Observer(channel: .displayOptions, handler: handler))
     }
 
     public func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation {
-        register(channel: .assistiveTechnology, handler: handler)
+        observers.register(Observer(channel: .assistiveTechnology, handler: handler))
     }
 
     public func refresh() {
@@ -125,7 +124,7 @@ open class DesktopAccessibility: PlatformAccessibility {
         state = next
         let notifyDisplay = next.displayOptionsDiffer(from: previous)
         let notifyAssistive = next.assistiveTechnologyDiffers(from: previous)
-        ids = observers.compactMap { id, observer in
+        ids = observers.entries.compactMap { id, observer in
             switch observer.channel {
             case .displayOptions where notifyDisplay:
                 return id
@@ -157,29 +156,5 @@ open class DesktopAccessibility: PlatformAccessibility {
         return result
     }
 
-    private func register(channel: Channel, handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64
-        lock.lock()
-        id = nextID
-        nextID &+= 1
-        if nextID == 0 { nextID = 1 }
-        observers[id] = Observer(channel: channel, handler: handler)
-        lock.unlock()
-        return PlatformBlockObservation { [weak self] in
-            self?.removeObserver(id: id)
-        }
-    }
-
-    private func removeObserver(id: UInt64) {
-        let removed = lock.withLock { observers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
-    }
-
-    private func notify(_ id: UInt64) {
-        let handler: (() -> Void)?
-        lock.lock()
-        handler = observers[id]?.handler
-        lock.unlock()
-        handler?()
-    }
+    private func notify(_ id: UInt64) { lock.withLock { observers.entries[id]?.handler }?() }
 }
