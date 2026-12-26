@@ -462,6 +462,41 @@ final class PlatformRegularFileTests: XCTestCase {
     }
 
     #if os(Windows)
+    func testAFinishedDownloadHeldForAMomentKeepsItsName() throws {
+        let staged = root.appendingPathComponent("staged"), name = try XCTUnwrap(PlatformDownloadName("report.pdf", fallbackExtension: nil))
+        for expected in ["report.pdf", "report (1).pdf"] {
+            try Data(expected.utf8).write(to: staged)
+            try release(hold(staged, sharing: FILE_SHARE_READ), after: 0.3)
+            let saved = root.appendingPathComponent(expected)
+            XCTAssertEqual(name.copy(in: root.path) { try files.moveFile(staged.path, toUnused: $0) }, saved.path)
+            XCTAssertEqual(try? Data(contentsOf: saved), Data(expected.utf8))
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["report (1).pdf", "report.pdf"])
+    }
+
+    func testAFileSavedOverAnotherWaitsForEitherOfThem() throws {
+        let file = root.appendingPathComponent("file"), next = root.appendingPathComponent("next")
+        for held in [next, file] {
+            try Data([1]).write(to: file)
+            try Data([2]).write(to: next)
+            try release(hold(held, sharing: FILE_SHARE_READ), after: 0.3)
+            XCTAssertNoThrow(try files.replaceItem(at: file, with: next), held.lastPathComponent)
+            XCTAssertEqual(try? Data(contentsOf: file), Data([2]), held.lastPathComponent)
+        }
+    }
+
+    func testAFileHeldForLongIsLeftAsItWas() throws {
+        let file = root.appendingPathComponent("file"), next = root.appendingPathComponent("next"), unused = root.appendingPathComponent("unused")
+        try Data([1]).write(to: file)
+        try Data([2]).write(to: next)
+        let held = try hold(next, sharing: FILE_SHARE_READ)
+        defer { CloseHandle(held) }
+        XCTAssertThrowsError(try files.moveFile(next.path, toUnused: unused.path)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteNoPermission) }
+        XCTAssertThrowsError(try files.replaceItem(at: file, with: next))
+        XCTAssertEqual(try [file, next].map { try Data(contentsOf: $0) }, [Data([1]), Data([2])])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["file", "next"])
+    }
+
     func testAFileOnAShareKeepsItsServer() throws {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")
         let file = root.appendingPathComponent("target")

@@ -336,7 +336,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             else if args.first?.asString == "peerHeader:pill:balance" { item.openWalletBalance(morphSource: { [weak item] in item?.scrollHost?.screen?.loomView?.interactionView(id: "peerHeader:pill:balance") }) }
         case "headerAvatarDropProbe":
             let pb = Platform.current.pasteboard(named: "Apple CFPasteboard drag")
-            let files = pb.filePaths.map { Value.list($0.map { .record(["size": (try? URL(fileURLWithPath: $0).resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Value.int) ?? .null, "importable": .bool(isImportableImageFile(URL(fileURLWithPath: $0)))]) }) }
+            let files = pb.filePaths.map { Value.list($0.map { .record(["size": (try? URL(fileURLWithPath: $0).followingLinks.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Value.int) ?? .null, "importable": .bool(isImportableImageFile(URL(fileURLWithPath: $0)))]) }) }
             let facts: Value = .record(["image": .bool(pb.availableType(from: [.tiff, .png]) != nil), "files": files ?? .null])
             DispatchQueue.main.async { [weak item] in item?.scrollHost?.setHeaderDropFacts(facts) }
         case "headerAvatarDrop":
