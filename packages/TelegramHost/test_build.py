@@ -982,6 +982,14 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [])
         self.assertEqual(self.films, [])
 
+    def test_tests_discard_the_build_record_without_querying_the_compilers_for_it(self):
+        self.library()
+        self.write("scratch/last-build.json")
+        scratch = self.root / "scratch"
+        self.assertEqual(self.start("--test", "--only-app", "--scratch", str(scratch)), "only-app went past the preflight")
+        self.assertFalse((scratch / "last-build.json").exists())
+        self.assertEqual(self.commands, [])
+
     def test_only_app_still_needs_the_call_tools(self):
         self.ffmpeg_header()
         self.call_checkouts()

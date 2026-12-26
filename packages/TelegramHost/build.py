@@ -440,11 +440,11 @@ def main():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
     helpers, last = scratch / "helpers", scratch / "last-build.json"
-    before = inputs(options, engine, scratch)
-    program = None if options.test else unchanged.program(last, before)
-    if program:
-        print(f"Nothing changed since the last build\n{program}")
-        return
+    if not options.test:
+        before = inputs(options, engine, scratch)
+        if program := unchanged.program(last, before):
+            print(f"Nothing changed since the last build\n{program}")
+            return
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
