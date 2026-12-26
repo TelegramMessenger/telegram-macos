@@ -79,26 +79,26 @@ class MTMathAtomFactory {
         "rrbracket" : "\u{27E7}",  // right double bracket
     ]
     
-    static let accents = [
-        "grave" :  "\u{0300}",
-        "acute" :  "\u{0301}",
-        "hat" :  "\u{0302}",  // In our implementation hat and widehat behave the same.
-        "tilde" :  "\u{0303}", // In our implementation tilde and widetilde behave the same.
-        "bar" :  "\u{0304}",
-        "breve" :  "\u{0306}",
-        "dot" :  "\u{0307}",
-        "ddot" :  "\u{0308}",
-        "dddot" :  "\u{20DB}",
-        "mathring" :  "\u{030A}",
-        "check" :  "\u{030C}",
-        "vec" :  "\u{20D7}",
-        "widehat" :  "\u{0302}",
-        "widetilde" :  "\u{0303}",
-        "overleftarrow" :  "\u{20D6}",      // Combining left arrow above
-        "overrightarrow" :  "\u{20D7}",     // Combining right arrow above (same as vec)
-        "overleftrightarrow" :  "\u{20E1}"  // Combining left right arrow above
+    private static let accents: [String: (value: String, kind: MTAccent.Kind)] = [
+        "grave": ("\u{0300}", .regular),
+        "acute": ("\u{0301}", .regular),
+        "hat": ("\u{0302}", .regular),
+        "tilde": ("\u{0303}", .regular),
+        "bar": ("\u{0304}", .regular),
+        "breve": ("\u{0306}", .regular),
+        "dot": ("\u{0307}", .regular),
+        "ddot": ("\u{0308}", .regular),
+        "dddot": ("\u{20DB}", .regular),
+        "mathring": ("\u{030A}", .regular),
+        "check": ("\u{030C}", .regular),
+        "vec": ("\u{20D7}", .vector("uni20D7")),
+        "widehat": ("\u{0302}", .wide("circumflex")),
+        "widetilde": ("\u{0303}", .wide("tilde")),
+        "overleftarrow": ("\u{20D6}", .arrow("arrowleft")),
+        "overrightarrow": ("\u{20D7}", .arrow("arrowright")),
+        "overleftrightarrow": ("\u{20E1}", .arrow("arrowboth"))
     ]
-    
+
     private static let supportedLatexSymbols = makeSupportedLatexSymbols()
 
     private static func makeSupportedLatexSymbols() -> [String: () -> MTMathAtom] {
@@ -450,25 +450,10 @@ class MTMathAtomFactory {
      returns nil. The `innerList` of the returned `MTAccent` is nil.
      */
     static func accent(withName name: String) -> MTAccent? {
-        if let accentValue = accents[name] {
-            let accent = MTAccent(value: accentValue)
-            // Mark stretchy arrow accents (\overleftarrow, \overrightarrow, \overleftrightarrow)
-            // These should stretch to match content width
-            // \vec is NOT stretchy - it should use a small fixed-size arrow
-            let stretchyAccents: Set<String> = ["overleftarrow", "overrightarrow", "overleftrightarrow"]
-            accent.isStretchy = stretchyAccents.contains(name)
-
-            // Mark wide accents (\widehat, \widetilde, \widecheck)
-            // These should stretch horizontally to cover content width
-            // \hat, \tilde, \check are NOT wide - they use fixed-size accents
-            let wideAccents: Set<String> = ["widehat", "widetilde", "widecheck"]
-            accent.isWide = wideAccents.contains(name)
-
-            return accent
-        }
-        return nil
+        guard let accent = accents[name] else { return nil }
+        return MTAccent(value: accent.value, kind: accent.kind)
     }
-    
+
     /** Creates a new boundary atom for the given delimiter name. If the delimiter name
      is not recognized it returns nil. A delimiter name can be a single character such
      as '(' or a latex command such as 'uparrow'.
