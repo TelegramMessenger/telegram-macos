@@ -63,10 +63,6 @@ public struct UniqueGiftColors: Hashable {
 public struct UniqueGiftEllipse: Equatable {
     public let center: CGPoint
     public let radii: CGSize
-
-    public static func == (lhs: UniqueGiftEllipse, rhs: UniqueGiftEllipse) -> Bool {
-        return lhs.center.coordinates == rhs.center.coordinates && lhs.radii.lengths == rhs.radii.lengths
-    }
 }
 
 public struct UniqueGiftPatternItem: Equatable {
@@ -74,29 +70,19 @@ public struct UniqueGiftPatternItem: Equatable {
     public let alpha: CGFloat
 
     public static func == (lhs: UniqueGiftPatternItem, rhs: UniqueGiftPatternItem) -> Bool {
-        return lhs.frame.edges == rhs.frame.edges && lhs.alpha == rhs.alpha
-    }
-}
-
-extension CGPoint {
-    var coordinates: [CGFloat] {
-        return [self.x, self.y]
+        return lhs.frame.hasSameOriginAndSize(as: rhs.frame) && lhs.alpha == rhs.alpha
     }
 }
 
 extension CGSize {
-    var lengths: [CGFloat] {
-        return [self.width, self.height]
-    }
-
     var isDrawable: Bool {
         return self.width > 0.0 && self.height > 0.0
     }
 }
 
 extension CGRect {
-    var edges: [CGFloat] {
-        return self.origin.coordinates + self.size.lengths
+    func hasSameOriginAndSize(as other: CGRect) -> Bool {
+        return self.origin == other.origin && self.size == other.size
     }
 
     init(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) {
