@@ -213,6 +213,36 @@ test "GIF tab retention keeps saved active and search media ownership" {
     expect(feeds["trending"].items[0].id == "1_1" && feeds["emoji.42"] == nil)
 }
 
+test "a page that let its GIFs go asks for them again when its panel comes back" {
+    set(tab: "trending", feeds: ["trending": ["items": [["id": "1_2"]], "next": "9"]], done: ["trending": [""], "search": [""]], search: ["query": "cat", "items": [["id": "1_3"]], "next": nil, "loading": false])
+    handle("released", args: [true])
+    expect(!live && feeds == [:] && count(items()) == 0)
+    expect(search.query == "cat" && search.loading)
+    expectCall("gifs.cancelSearch", args: [""])
+    handle("released", args: [false])
+    expect(live)
+    expectCall("gifs.search", args: ["loaded", "trending", "", "", 1, 0])
+    expectCall("gifs.search", args: ["loaded", "search", "cat", "", 2, 0.2])
+}
+
+test "an emoji tab loads its own GIFs again when its emoji is back after a release" {
+    set(tab: "emoji.12")
+    handle("released", args: [true])
+    handle("released", args: [false])
+    expectCall("gifs.search", args: ["loaded", "trending", "", "", 1, 0])
+    expectCall("gifs.search", count: 1)
+    set(emojiCatalog: ["requested": ["🐈"], "candidates": [["id": "12", "media": "sticker:12", "stickerText": "🐈"]]])
+    handle("change", args: ["emojiCatalog"])
+    expectCall("gifs.search", args: ["loaded", "emoji.12", "🐈", "", 2, 0])
+}
+
+test "a person without saved GIFs gets the trending ones" {
+    expect(saved == nil && tab == "recent")
+    set(saved: ["items": []])
+    handle("change", args: ["saved"])
+    expect(tab == "trending" && count(tabs()) == 1)
+}
+
 test "the restriction note names a timed, permanent or chat-wide GIF ban" {
     expect(restrictionText(nil) == "")
     expect(restrictionText(["untilDate": 2147483647, "personal": false]) == "Sending GIFs isn't allowed in this group.")

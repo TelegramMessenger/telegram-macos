@@ -34,13 +34,12 @@ state done = [:]
 state generation = 0
 state revision = 0
 state picked = ""
-state saved = ["items": []] from gifs.saved(live)
+state saved = nil from gifs.saved(live)
 state limits = nil from account.limits()
 state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state emojiTexts = [] from account.config("gif_search_emojies")
 state emojiCatalog = ["requested": [], "candidates": []] from stickers.animatedEmoji(live ? (emojiTexts ?? []) : [])
 state restriction = nil from gifs.restriction(revision)
-state released = false
 
 func preciseDate(parts) = l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), str(parts.year), shortTime(parts.hour, parts.minute))
 func restrictionText(ban) = ban == nil ? ""
@@ -82,11 +81,15 @@ on appear() {
 
 on loadContent() {
     emit("load", "trending", "", "")
-    if tab != "recent" && tab != "trending" {
-        emit("load", tab, tabQuery(tab), "")
-    }
+    emit("loadEmojiTab")
     if search != nil {
         emit("load", "search", search.query, "")
+    }
+}
+
+on loadEmojiTab() {
+    if tabQuery(tab) != "" {
+        emit("load", tab, tabQuery(tab), "")
     }
 }
 
@@ -115,28 +118,29 @@ on loaded(key, text, from, request, found, next) {
 }
 
 on change(name) {
-    if name == "saved" && live {
-        if count(saved.items) == 0 && tab == "recent" {
-            tab = "trending"
-            if feeds["trending"] == nil && done["trending"] != nil {
-                done["trending"] = nil
-                emit("load", "trending", "", "")
-            }
+    if name == "saved" && live && count(saved.items) == 0 && tab == "recent" {
+        tab = "trending"
+        if feeds["trending"] == nil && done["trending"] != nil {
+            done["trending"] = nil
+            emit("load", "trending", "", "")
         }
-    } else if name == "released" {
-        if released {
-            live = false
-            feeds = [:]
-            pending = [:]
-            done = [:]
-            gifs.cancelSearch("")
-            if search != nil {
-                search = ["query": search.query, "items": [], "next": nil, "loading": true]
-            }
-        } else if !live {
-            live = true
-            emit("loadContent")
+    } else if name == "emojiCatalog" && live {
+        emit("loadEmojiTab")
+    }
+}
+
+on released(gone) {
+    live = !gone
+    if gone {
+        feeds = [:]
+        pending = [:]
+        done = [:]
+        gifs.cancelSearch("")
+        if search != nil {
+            search = ["query": search.query, "items": [], "next": nil, "loading": true]
         }
+    } else {
+        emit("loadContent")
     }
 }
 
