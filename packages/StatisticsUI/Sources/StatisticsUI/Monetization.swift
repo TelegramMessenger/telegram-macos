@@ -7,30 +7,27 @@ import TelegramCore
 import TelegramEngineBackend
 
 final class Monetization {
-    let engine: TelegramEngine, id: PeerId
-    init(_ engine: TelegramEngine, _ id: PeerId) { self.engine = engine; self.id = id }
+    let backend: LoomAppDataAccountBackend, id: PeerId
+    init(_ backend: LoomAppDataAccountBackend, _ id: PeerId) { self.backend = backend; self.id = id }
 
     var pages: [String: StarsTransactionsContext] = [:]
     func transactions(_ key: String, _ mode: StarsTransactionsContext.Mode = .all) -> StarsTransactionsContext {
-        let page = engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: id, ton: key == "TON"), mode: mode)
+        let page = backend.engine.payments.peerStarsTransactionsContext(subject: .peer(peerId: id, ton: key == "TON"), mode: mode)
         pages[key] = page
-        page.loadMore()
+        backend.loadStatisticsTransactions(page)
         return page
     }
     var entries: [String: (native: StarsContext.State.Transaction, peer: EnginePeer?)] = [:]
     var allowedToggle: Bool?
-    let adsRequest = MetaDisposable()
-    deinit { adsRequest.dispose() }
 
-    func stars(_ hooks: LoomAppDataAccountHooks) -> AppDataSignal {
+    func stars() -> AppDataSignal {
         let charts = LoomAppDataChartStore()
-        let revenue = engine.payments.peerStarsRevenueContext(peerId: id, ton: false)
+        let revenue = backend.engine.payments.peerStarsRevenueContext(peerId: id, ton: false)
         let all = transactions("all"), incoming = transactions("incoming", .incoming), outgoing = transactions("outgoing", .outgoing)
-        revenue.reload()
-        let showAds = id != engine.account.peerId
-        let adsUrl: Signal<String?, NoError> = showAds ? .single(nil) |> then(engine.peers.requestStarsRevenueAdsAccountlUrl(peerId: id)) : .single(nil)
+        let showAds = id != backend.engine.account.peerId
+        let adsUrl: Signal<String?, NoError> = showAds ? .single(nil) |> then(backend.engine.peers.requestStarsRevenueAdsAccountlUrl(peerId: id)) : .single(nil)
         var cachedStats: StarsRevenueStats?, chart: Value = .null
-        return combineLatest(revenue.state, all.state, incoming.state, outgoing.state, adsUrl) |> deliverOnMainQueue |> map { [self, weak context = hooks.context] rev, allState, inState, outState, url in
+        return combineLatest(revenue.state, all.state, incoming.state, outgoing.state, adsUrl) |> deliverOnMainQueue |> map { [self, weak context = backend.hooks.context] rev, allState, inState, outState, url in
             guard let stats = rev.stats ?? cachedStats else {
                 return LoomAppDataUpdate(["loaded": false, "showAds": .bool(showAds), "chart": charts.skeleton("revenue", seriesCount: 1)])
             }
@@ -55,16 +52,15 @@ final class Monetization {
         } |> afterDisposed { withExtendedLifetime(revenue) {} }
     }
 
-    func revenue(_ hooks: LoomAppDataAccountHooks, onlyTon: Bool) -> AppDataSignal {
-        let charts = LoomAppDataChartStore()
+    func revenue(onlyTon: Bool) -> AppDataSignal {
+        let charts = LoomAppDataChartStore(), engine = backend.engine
         let tonStats = engine.payments.peerStarsRevenueContext(peerId: id, ton: true)
         let tonTx = transactions("TON"), starTx = onlyTon ? nil : transactions("XTR")
         let starStats = onlyTon ? nil : engine.payments.peerStarsRevenueContext(peerId: id, ton: false)
-        starStats?.reload()
         let adsURL: Signal<String?, NoError> = starStats == nil ? .single(nil) : .single(nil) |> then(engine.peers.requestStarsRevenueAdsAccountlUrl(peerId: id))
         let starsSignal = starStats.map { $0.state |> map(Optional.init) } ?? .single(nil)
         let starHistorySignal = starTx.map { $0.state |> map(Optional.init) } ?? .single(nil)
-        return combineLatest(tonStats.state, tonTx.state, engine.data.get(EngineItem.Peer.Peer(id: id)), starsSignal, starHistorySignal, adsURL, engine.data.subscribe(EngineItem.Configuration.App())) |> deliverOnMainQueue |> map { [self, weak context = hooks.context] (ton: StarsRevenueStatsContextState, tonHistory: StarsTransactionsContext.State, peer: EnginePeer?, stars: StarsRevenueStatsContextState?, starHistory: StarsTransactionsContext.State?, adsURL: String?, config: AppConfiguration) -> LoomAppDataUpdate in
+        return combineLatest(tonStats.state, tonTx.state, engine.data.get(EngineItem.Peer.Peer(id: id)), starsSignal, starHistorySignal, adsURL, engine.data.subscribe(EngineItem.Configuration.App())) |> deliverOnMainQueue |> map { [self, weak context = backend.hooks.context] (ton: StarsRevenueStatsContextState, tonHistory: StarsTransactionsContext.State, peer: EnginePeer?, stars: StarsRevenueStatsContextState?, starHistory: StarsTransactionsContext.State?, adsURL: String?, config: AppConfiguration) -> LoomAppDataUpdate in
             let tonData = ton.stats, starData = stars?.stats
             func balance(_ stats: StarsRevenueStats?, _ key: KeyPath<StarsRevenueStats.Balances, CurrencyAmount>) -> Value {
                 let amount = stats?.balances[keyPath: key].amount ?? .zero
@@ -109,11 +105,10 @@ final class Monetization {
 
     func adControls(_ active: Bool) -> AppDataSignal {
         guard active else { return .single(.emptyUpdate) }
-        let status: Signal<(ChannelBoostStatus?, MyBoostStatus?), NoError> = .single((nil, nil))
-            |> then(combineLatest(engine.peers.getChannelBoostStatus(peerId: id), engine.peers.getMyBoostStatus()))
-        let restricted = engine.data.subscribe(EngineItem.Peer.AdsRestricted(id: id))
-        let config = engine.data.subscribe(EngineItem.Configuration.App())
-        return combineLatest(status, restricted, config) |> deliverOnMainQueue |> map { [self] status, restricted, config in
+        let status = combineLatest(backend.engine.peers.getChannelBoostStatus(peerId: id), backend.engine.peers.getMyBoostStatus())
+        let restricted = backend.engine.data.subscribe(EngineItem.Peer.AdsRestricted(id: id))
+        let config = backend.engine.data.subscribe(EngineItem.Configuration.App())
+        return combineLatest(.single((nil, nil)) |> then(status), restricted, config) |> deliverOnMainQueue |> map { [self] status, restricted, config in
             let level = Int32((config.data?["channel_restrict_sponsored_level_min"] as? Double) ?? 50)
             allowedToggle = status.0.map { $0.level >= level } == true ? !restricted : nil
             return LoomAppDataUpdate(["restricted": .bool(restricted), "level": .int(Int(level)),
@@ -121,18 +116,18 @@ final class Monetization {
         }
     }
 
-    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ hooks: LoomAppDataAccountHooks) -> Bool {
+    func perform(_ action: LoomActionRequest, _ call: LoomCall) -> Bool {
         let key = String(id.toInt64())
         switch action.fields {
-        case let .monetizationLoadMore(peer, scope) where peer == key: pages[scope]?.loadMore()
+        case let .monetizationLoadMore(peer, scope) where peer == key: backend.loadStatisticsTransactions(pages[scope])
         case let .monetizationOpenTransaction(peer, txId) where peer == key:
             guard let entry = entries[txId] else { return true }
-            hooks.openStarTransaction(id, entry.peer, entry.native, txId, entry.native.count.currency == .stars, call)
+            backend.hooks.openStarTransaction(id, entry.peer, entry.native, txId, entry.native.count.currency == .stars, call)
         case let .monetizationSetAdsRestricted(peer, restricted) where peer == key:
             guard allowedToggle == restricted else { return true }
-            adsRequest.set(engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted).start())
+            backend.setStatisticsAdsRestricted(restricted, for: id)
         case let .monetizationAuthorizeWithdrawal(peer, event, input, title, desc, flood, failed, minError) where peer == key:
-            hooks.requestPassword(title, desc, call) { [engine, id] password in
+            backend.hooks.requestPassword(title, desc, call) { [engine = backend.engine, id] password in
                 engine.peers.requestStarsRevenueWithdrawalUrl(peerId: id, ton: input == nil, amount: input.map(Int64.init), password: password)
                 |> deliverOnMainQueue |> afterNext { call.send(event, [.string($0)]) } |> ignoreValues
                 |> mapError { error in
