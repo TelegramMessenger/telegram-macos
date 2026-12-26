@@ -73,8 +73,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
 | 25 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 26 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
-| 27 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 28 | [@null00x](https://github.com/null00x) | 1874 | Legend | 36 | 18 | 391 |
+| 27 | [@null00x](https://github.com/null00x) | 1912 | Legend | 37 | 18 | 391 |
+| 28 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 29 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 30 | [@Zebatuq](https://github.com/Zebatuq) | 1735 | Legend | 50 | 5 | 30 |
 | 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1708 | Legend | 27 | 14 | 319 |
