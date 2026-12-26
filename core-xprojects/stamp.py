@@ -26,7 +26,7 @@ def link_bytes(path):
     return os.fsencode(target)
 
 
-def contents(path, exclude=LEFT_OUT):
+def contents(path, exclude=LEFT_OUT, *, required=()):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() and not path.is_symlink() else (path.parent, f":(literal){path.name}")
     entries = [entry.split(b"\t", 1) for entry in git(folder, "ls-files", "-s", "-z", "--", chosen, *exclude).split(b"\0") if entry]
@@ -34,6 +34,8 @@ def contents(path, exclude=LEFT_OUT):
     nested = {os.fsdecode(name) for kind, name in entries if kind.startswith(b"160000")}
     changed = {os.fsdecode(name) for name in git(folder, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude).split(b"\0") if name}
     written = []
+    # A build tool can name inputs that git ls-files --exclude-standard omits.
+    changed.update(name for name in required if name not in found)
     for name in sorted(nested | changed):
         place = folder / name
         if name in changed and place.is_symlink():

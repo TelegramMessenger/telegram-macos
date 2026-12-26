@@ -70,6 +70,9 @@ class LinkedSources:
             for here, target in targets:
                 if target.get("resources") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])]):
                     self.bundles.add(self.package(here)["name"] + "_" + target["name"])
-        folders = {here / target["path"] for here, target in targets}
+        folders = {}
+        for here, target in targets:
+            sources = folders.setdefault(here / target["path"], set())
+            sources.update(Path(name).as_posix() for name in target.get("sources", []))
         resources = {here / resource["path"] for here, target in targets for resource in target.get("resources", [])}
-        return sorted(manifests), sorted(folders), resources
+        return sorted(manifests), {path: frozenset(names) for path, names in folders.items()}, resources
