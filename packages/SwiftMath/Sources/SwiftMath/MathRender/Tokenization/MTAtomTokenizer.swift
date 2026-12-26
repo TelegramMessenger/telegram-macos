@@ -8,7 +8,6 @@ class MTAtomTokenizer {
     let font: MTFont
     let style: MTLineStyle
     let cramped: Bool
-    let widthCalculator: MTElementWidthCalculator
 
     // MARK: - Initialization
 
@@ -16,7 +15,6 @@ class MTAtomTokenizer {
         self.font = font
         self.style = style
         self.cramped = cramped
-        self.widthCalculator = MTElementWidthCalculator(font: font, style: style)
     }
 
     // MARK: - Main Tokenization
@@ -126,7 +124,8 @@ class MTAtomTokenizer {
             return tokenizeDisplay(atom) { $0.makeLeftRight(atom as? MTInner) }
 
         case .space:
-            return tokenizeSpace(atom)
+            let units = (atom as? MTMathSpace)?.space ?? 0
+            return spaceElement(atom, width: units * (font.mathTable?.muUnit ?? 0))
 
         // Style changes - these don't create elements
         case .style:
@@ -196,7 +195,7 @@ class MTAtomTokenizer {
         let ascent = ascent ?? font.mathTable?.axisHeight ?? font.fontSize * 0.5
         return MTBreakableElement(
             content: .text(text),
-            width: widthCalculator.measureText(text),
+            width: font.width(of: text),
             ascent: ascent,
             isBreakBefore: breaks.isBreakBefore,
             isBreakAfter: breaks.isBreakAfter,
@@ -413,23 +412,20 @@ class MTAtomTokenizer {
 
     private func tokenizeOperator(_ atom: MTMathAtom) -> MTBreakableElement? {
         let op = atom.nucleus
-        let isInvisibleSeparator = op.isEmpty && atom.type == .relation
-        guard !op.isEmpty || isInvisibleSeparator else { return nil }
+        let spacing = atom.type.operatorSpacingMu * (font.mathTable?.muUnit ?? 0)
+        if op.isEmpty {
+            return atom.type == .relation ? spaceElement(atom, width: 2 * spacing) : nil
+        }
 
-        // Calculate width with operator spacing
-        let width = widthCalculator.measureOperator(op, type: atom.type)
-        let ascent = isInvisibleSeparator ? 0 : font.fontSize * 0.5
-        let content: MTElementContent = isInvisibleSeparator
-            ? .space(width)
-            : .operator(op, type: atom.type)
-
+        let advance = font.width(of: op)
+        let width = advance + 2 * spacing
         return MTBreakableElement(
-            content: content,
+            content: .operator(op, leadingSpace: (width - advance) / 2),
             width: width,
-            ascent: ascent,
-            isBreakBefore: !isInvisibleSeparator,
-            isBreakAfter: !isInvisibleSeparator,
-            penaltyAfter: isInvisibleSeparator ? MTBreakPenalty.never : MTBreakPenalty.best,
+            ascent: font.fontSize * 0.5,
+            isBreakBefore: true,
+            isBreakAfter: true,
+            penaltyAfter: MTBreakPenalty.best,
             groupId: nil,
             originalAtom: atom,
             indexRange: atom.indexRange
@@ -650,13 +646,9 @@ class MTAtomTokenizer {
         )
     }
 
-    private func tokenizeSpace(_ atom: MTMathAtom) -> MTBreakableElement? {
-        // Space atoms typically don't participate in breaking
-        // They are rendered as-is
-        let width = widthCalculator.measureSpace(atom)
-
-        return MTBreakableElement(
-            content: .space(width),
+    private func spaceElement(_ atom: MTMathAtom, width: CGFloat) -> MTBreakableElement {
+        MTBreakableElement(
+            content: .space,
             width: width,
             ascent: 0,
             isBreakBefore: false,

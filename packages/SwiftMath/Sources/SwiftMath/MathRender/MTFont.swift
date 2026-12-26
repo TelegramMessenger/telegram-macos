@@ -63,7 +63,7 @@ final class MTFont {
     }
 
     func width(of text: String) -> CGFloat {
-        metrics(of: text).advance
+        text.isEmpty ? 0 : metrics(of: text).advance
     }
 }
 
