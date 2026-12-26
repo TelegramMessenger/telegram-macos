@@ -1,18 +1,18 @@
 import Foundation
 
 package enum GalleryCaptionScroll {
-    package static let inset: CGFloat = 5
+    package static let defaultInset = CGSize(width: 5, height: 5)
 
-    package static func panelSize(content: CGSize) -> CGSize {
-        CGSize(width: content.width + inset * 2, height: min(120, content.height) + inset * 2)
+    package static func panelSize(content: CGSize, inset: CGSize = defaultInset) -> CGSize {
+        CGSize(width: content.width + inset.width * 2, height: min(120, content.height) + inset.height * 2)
     }
 
-    package static func documentHeight(content: CGSize) -> CGFloat {
-        content.height + inset * 2
+    package static func documentHeight(content: CGSize, inset: CGSize = defaultInset) -> CGFloat {
+        content.height + inset.height * 2
     }
 
-    package static func contentRect(content: CGSize, offset: CGFloat, top: CGFloat = 0) -> CGRect {
-        CGRect(x: inset, y: top + inset - offset, width: content.width, height: content.height)
+    package static func contentRect(content: CGSize, offset: CGFloat, top: CGFloat = 0, inset: CGSize = defaultInset) -> CGRect {
+        CGRect(x: inset.width, y: top + inset.height - offset, width: content.width, height: content.height)
     }
 }
 

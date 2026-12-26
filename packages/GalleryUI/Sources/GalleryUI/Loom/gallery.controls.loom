@@ -16,6 +16,7 @@ state shown = ["zoom": true, "rotate": true, "fastSave": true]
 state hover = ""
 state reduceMotion = false from motion.reduced()
 state idle = false
+state captionBar = nil
 state overBar = false
 state phase = "hidden"
 state phaseTimer = nil
@@ -52,12 +53,22 @@ func updateButtons(entry) {
 
 func onScreen() = phase == "entering" || phase == "visible"
 func hidesIdle() = data.chrome.idle > 0
+func barOpacity() = onScreen() && !idle ? 1 : 0
+
+func setIdle(value) {
+    idle = value
+    let opacity = hidesIdle() ? barOpacity() : nil
+    if captionBar.opacity != opacity {
+        captionBar = opacity == nil ? nil : ["opacity": opacity, "duration": barDuration()]
+        emit("captionBar", captionBar)
+    }
+}
 
 func revealBar() {
     idleTimer.cancel()
-    idle = false
+    setIdle(false)
     if hidesIdle() && onScreen() {
-        idleTimer = after(data.chrome.idle) { if onScreen() && !overBar { idle = true } }
+        idleTimer = after(data.chrome.idle) { if onScreen() && !overBar { setIdle(true) } }
     }
 }
 
@@ -93,6 +104,7 @@ on stripChanged(value) {
 
 on controlsChanged(value) {
     data = [...data, ...value]
+    if value.chrome != nil { setIdle(idle) }
     updateButtons(data.entry)
 }
 
@@ -269,5 +281,5 @@ GalleryControlsBar(author: author(), tools: tools(), hover: phase == "hidden" ? 
     Thumbs().id("thumbs")
 }
 .fillWidth().frame(height: barHeight())
-.opacity(onScreen() && !idle ? 1 : 0).offset(y: phase == "hidden" ? barHeight() : 0)
+.opacity(barOpacity()).offset(y: phase == "hidden" ? barHeight() : 0)
 .animation(duration: barDuration(), curve: "easeInOut")
