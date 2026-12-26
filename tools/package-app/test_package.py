@@ -436,6 +436,23 @@ class TelegramPackageTests(unittest.TestCase):
             data = (output / source.name / strings.name).read_bytes()
             self.assertEqual(plistlib.loads(data, fmt=plistlib.FMT_BINARY), {"Window": "Window"})
 
+    @unittest.skipUnless(package.SYSTEM == "Linux", "WebKitGTK runs on Linux")
+    def test_webkit_is_packed_as_an_executable_beside_telegram(self):
+        script = package.load(HOST / "build.py")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            products, output = root / ".build/debug", root / "output"
+            products.mkdir(parents=True)
+            output.mkdir()
+            helper = root / "webkit/target/release/loom-webkit"
+            helper.parent.mkdir(parents=True)
+            helper.touch(mode=0o755)
+            with patch.object(script, "WINDOW", root / "gpui"), patch.object(script, "run"):
+                script.build_webkit(products, 1)
+            package.copy_links(products, root / ".build", output)
+            self.assertFalse((output / helper.name).is_symlink())
+            self.assertTrue(os.access(output / helper.name, os.X_OK))
+
     def test_sent_and_call_sounds_are_packed_beside_the_app(self):
         with tempfile.TemporaryDirectory() as folder:
             products, output = Path(folder) / "products", Path(folder) / "output"
