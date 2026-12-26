@@ -170,8 +170,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 121 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
 | 122 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
 | 123 | [@Plausha2267](https://github.com/Plausha2267) | 150 | Regular | 4 | 2 | – |
-| 124 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 125 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 144 | Contributor | 17 | 0 | 6 |
+| 124 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 147 | Contributor | 18 | 0 | 6 |
+| 125 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 126 | [@tempalov](https://github.com/tempalov) | 144 | Contributor | 5 | 0 | – |
 | 127 | [@Gwsq](https://github.com/Gwsq) | 144 | Contributor | 6 | 0 | – |
 | 128 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
@@ -184,8 +184,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 135 | [@Golopmoui3](https://github.com/Golopmoui3) | 111 | Contributor | 4 | 0 | – |
 | 136 | [@quatr3ll](https://github.com/quatr3ll) | 109 | Contributor | 12 | 0 | – |
 | 137 | [@abvgzxn](https://github.com/abvgzxn) | 108 | Contributor | 4 | 1 | – |
-| 138 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 139 | [@Aerennel](https://github.com/Aerennel) | 105 | Contributor | 9 | 0 | – |
+| 138 | [@Aerennel](https://github.com/Aerennel) | 108 | Contributor | 10 | 0 | – |
+| 139 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
 | 140 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
 | 141 | [@Dezijer](https://github.com/Dezijer) | 101 | Contributor | 9 | 0 | – |
 | 142 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
