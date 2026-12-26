@@ -77,6 +77,20 @@ final class DocumentMarkdownPreparationTests: XCTestCase {
         XCTAssertTrue(prepared.formulasByPlaceholder.isEmpty)
     }
 
+    func testIndentStopsAtFirstQuoteAndCombiningMarksBelongToTheirCharacter() {
+        let tabs = String(repeating: "\t", count: 24)
+        let quotes = String(repeating: "> ", count: 64)
+        func accepted(_ prefix: String) -> Bool {
+            markdownPreparedSource(data: Data((prefix + "text").utf8)) != nil
+        }
+
+        XCTAssertTrue(accepted(tabs + quotes))
+        XCTAssertFalse(accepted(tabs + " " + quotes))
+        XCTAssertFalse(accepted(tabs + quotes + ">"))
+        XCTAssertTrue(accepted(tabs + quotes + ">\u{301}"))
+        XCTAssertTrue(accepted(tabs + " \u{301}"))
+    }
+
     func testFencePreflightLimits() {
         let fence = String(repeating: "~", count: 4)
         let shorter = String(repeating: "~", count: 3)
