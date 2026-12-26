@@ -31,16 +31,17 @@ def removed(before, now):
 
 
 def manifest_targets(name, prefix):
-    command = [*prefix, "swift", "package", "--package-path", str(ROOT / "packages" / name), "dump-package"]
+    scratch = ROOT / ".build" / f"{PLATFORM}-packages" / name
+    command = [*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), "dump-package"]
     try:
-        shown = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    except OSError:
+        shown = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
         return None
     if shown.returncode:
         return None
     try:
         data = json.loads(shown.stdout)
-    except json.JSONDecodeError:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     targets = data.get("targets") if isinstance(data, dict) else None
     if not isinstance(targets, list):
@@ -54,14 +55,19 @@ def skipped(name, listed, prefix=()):
         return None
     if "targets" in part:
         required = part["targets"]
+        if not isinstance(required, list) or not required or not all(isinstance(item, str) and item.strip() for item in required):
+            return part["skips"]
         targets = manifest_targets(name, prefix)
-        if not isinstance(required, list) or not required or targets is None or not set(required).issubset(targets):
+        if targets is None or not set(required).issubset(targets):
             return part["skips"]
-        if "needs" in part and not any(ROOT.glob(part["needs"])):
-            return part["skips"]
+        if "needs" in part:
+            needs = part["needs"]
+            if not isinstance(needs, str) or not needs.strip() or not any(ROOT.glob(needs)):
+                return part["skips"]
         return None
     if "needs" in part:
-        return part["skips"] if not any(ROOT.glob(part["needs"])) else None
+        needs = part["needs"]
+        return part["skips"] if not isinstance(needs, str) or not needs.strip() or not any(ROOT.glob(needs)) else None
     return part["skips"]
 
 

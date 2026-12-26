@@ -20,10 +20,10 @@ loader.exec_module(tool)
 SWIFT = """#!/bin/sh
 [ "$1" = swift ] && shift
 [ "$1" = --version ] && echo "Swift version 1" && exit 0
-if [ "$1" = package ] && [ "$2" = --package-path ] && [ "$4" = dump-package ]; then
-    echo "dump $3" >> "$(dirname "$0")/dumps"
-    if [ -f "$3/manifest.json" ]; then
-        cat "$3/manifest.json"
+if [ "$1" = package ] && [ "$2" = --manifest-cache ] && [ "$3" = none ] && [ "$4" = --package-path ] && [ "$6" = --scratch-path ] && [ "$8" = dump-package ]; then
+    echo "dump $5" >> "$(dirname "$0")/dumps"
+    if [ -f "$5/manifest.json" ]; then
+        cat "$5/manifest.json"
         exit 0
     fi
     exit 1
@@ -44,12 +44,12 @@ if args and args[0] == "--version":
     print("Swift version 1")
     sys.exit(0)
 here = Path(__file__).resolve().parent
-if len(args) >= 4 and args[0] == "package" and args[1] == "--package-path" and args[3] == "dump-package":
+if len(args) >= 8 and args[0] == "package" and args[1] == "--manifest-cache" and args[2] == "none" and args[3] == "--package-path" and args[5] == "--scratch-path" and args[7] == "dump-package":
     with open(here / "dumps", "a", encoding="utf-8") as handle:
-        handle.write(f"dump {args[2]}\\n")
-    manifest = Path(args[2]) / "manifest.json"
+        handle.write(f"dump {args[4]}\\n")
+    manifest = Path(args[4]) / "manifest.json"
     if manifest.is_file():
-        sys.stdout.write(manifest.read_text(encoding="utf-8"))
+        sys.stdout.buffer.write(manifest.read_bytes())
         sys.exit(0)
     sys.exit(1)
 with open(here / "calls", "a", encoding="utf-8") as handle:
@@ -155,10 +155,10 @@ class ScriptTests(unittest.TestCase):
 
         # Foreign-arch header on disk, but manifest only exposes base targets -> still partial
         self.write_manifest("MediaDecodeXPC", {"targets": [{"name": "MediaDecodeXPC"}, {"name": "MediaDecodeServer"}]})
-        code, output = self.run_tool("MediaDecodeXPC")
+        code, output = self.run_tool("First", "MediaDecodeXPC")
         self.assertEqual(code, 0)
         self.assertIn("SKIPPED in MediaDecodeXPC: its helper needs matching FFmpeg\n", output)
-        self.assertIn("0 of 1 packages build whole.", output)
+        self.assertIn("1 of 2 packages build whole.", output)
 
         # Ordinary package does not invoke dump-package; partial package runs through --prefix
         dumps = (self.root / "dumps").read_text(encoding="utf-8").splitlines()
@@ -196,7 +196,16 @@ class ScriptTests(unittest.TestCase):
             self.assertIn("built in part, the rest SKIPPED", output)
             self.assertIn("0 of 1 packages build whole.", output)
 
-        # Missing prefix executable -> fail closed without crashing
+        # Invalid UTF-8 bytes in stdout -> fail closed
+        (self.root / "packages" / "Second" / "manifest.json").write_bytes(b"\xff\xfe{}")
+        code, output = self.run_tool("Second")
+        self.assertEqual(code, 0)
+        self.assertIn("built in part, the rest SKIPPED", output)
+        self.assertIn("0 of 1 packages build whole.", output)
+
+        # Timeout or missing prefix executable -> fail closed without crashing
+        with mock.patch.object(tool.subprocess, "run", side_effect=subprocess.TimeoutExpired(["swift"], 120)):
+            self.assertEqual(tool.skipped("Second", listed, ["swift"]), "needs helper")
         self.assertEqual(tool.skipped("Second", listed, ["no-such-swift-runner"]), "needs helper")
 
     def test_partial_without_targets_or_needs_fails_closed(self):
@@ -204,6 +213,10 @@ class ScriptTests(unittest.TestCase):
         (self.root / tool.LIST).write_text(json.dumps(listed))
         self.assertEqual(tool.skipped("Second", listed), "unknown state")
         listed["partial"]["Second"]["targets"] = []
+        self.assertEqual(tool.skipped("Second", listed), "unknown state")
+        listed["partial"]["Second"]["targets"] = [{}]
+        self.assertEqual(tool.skipped("Second", listed), "unknown state")
+        listed["partial"]["Second"] = {"targets": ["Helper"], "needs": 123, "skips": "unknown state"}
         self.assertEqual(tool.skipped("Second", listed), "unknown state")
 
     def test_a_package_of_one_system_is_built_only_there(self):
@@ -275,10 +288,16 @@ class ListTests(unittest.TestCase):
             self.assertIn(name, every, name)
             self.assertIsInstance(part.get("skips"), str)
             self.assertTrue(part["skips"].strip(), name)
-            targets = part.get("targets")
-            needs = part.get("needs")
-            has_targets = isinstance(targets, list) and bool(targets) and all(isinstance(t, str) and t.strip() for t in targets)
-            has_needs = isinstance(needs, str) and bool(needs.strip())
+            has_targets = "targets" in part
+            has_needs = "needs" in part
+            if has_targets:
+                targets = part["targets"]
+                self.assertIsInstance(targets, list, name)
+                self.assertTrue(targets and all(isinstance(t, str) and t.strip() for t in targets), name)
+            if has_needs:
+                needs = part["needs"]
+                self.assertIsInstance(needs, str, name)
+                self.assertTrue(needs.strip(), name)
             self.assertTrue(has_targets or has_needs, name)
         for workflow_path in [".github/workflows/isolated-parsers-linux.yml", ".github/workflows/isolated-parsers-windows.yml"]:
             workflow = (tool.ROOT / workflow_path).read_text(encoding="utf-8")
