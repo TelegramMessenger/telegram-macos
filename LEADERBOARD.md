@@ -89,8 +89,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@lickovan2](https://github.com/lickovan2) | 1192 | Legend | 30 | 10 | – |
 | 41 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
-| 43 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
-| 44 | [@TheStalin1](https://github.com/TheStalin1) | 1103 | Legend | 87 | 3 | 58 |
+| 43 | [@TheStalin1](https://github.com/TheStalin1) | 1113 | Legend | 88 | 3 | 58 |
+| 44 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 45 | [@waitmyhomie](https://github.com/waitmyhomie) | 1099 | Legend | 32 | 4 | 185 |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1069 | Legend | 25 | 11 | 9 |
 | 47 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
