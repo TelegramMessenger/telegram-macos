@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
 | 13 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
-| 15 | [@scarexx](https://github.com/scarexx) | 2795 | Legend | 91 | 28 | 154 |
+| 15 | [@scarexx](https://github.com/scarexx) | 2820 | Legend | 92 | 28 | 154 |
 | 16 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 2703 | Legend | 72 | 13 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2474 | Legend | 49 | 27 | 51 |
@@ -81,9 +81,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 33 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 34 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
-| 36 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
-| 37 | [@Zebatuq](https://github.com/Zebatuq) | 1406 | Legend | 41 | 5 | 30 |
+| 35 | [@Zebatuq](https://github.com/Zebatuq) | 1444 | Legend | 42 | 5 | 30 |
+| 36 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
+| 37 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 38 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 39 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 40 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
@@ -133,10 +133,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 84 | [@atvrd](https://github.com/atvrd) | 440 | Core | 28 | 2 | 33 |
 | 85 | [@howdeploy](https://github.com/howdeploy) | 436 | Core | 13 | 2 | 25 |
 | 86 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
-| 87 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
-| 88 | [@toolittlecakes](https://github.com/toolittlecakes) | 397 | Core | 13 | 2 | – |
-| 89 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 90 | [@ivan-magda](https://github.com/ivan-magda) | 385 | Core | 10 | 2 | – |
+| 87 | [@ivan-magda](https://github.com/ivan-magda) | 423 | Core | 11 | 2 | – |
+| 88 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
+| 89 | [@toolittlecakes](https://github.com/toolittlecakes) | 397 | Core | 13 | 2 | – |
+| 90 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 91 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 92 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 93 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
