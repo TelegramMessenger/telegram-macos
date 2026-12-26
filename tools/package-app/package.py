@@ -262,6 +262,12 @@ def internal_library_folder(output, path, folder):
     return True
 
 
+def system_library(name: str) -> bool:
+    if name.startswith("/"):
+        return re.fullmatch(r"ld-linux(?:-[\w-]+)?\.so\.\d+", Path(name).name) is not None
+    return name.startswith(SYSTEM_LIBRARIES)
+
+
 def check_package(output, programs):
     for path in sorted(output.rglob("*")):
         name = path.relative_to(output).as_posix()
@@ -275,7 +281,7 @@ def check_package(output, programs):
         for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
             name, _, found = line.strip().partition(" => ")
             found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", found)
-            if found == "not found" or found.startswith("/") and not found.startswith(f"{output}/") and not name.startswith(SYSTEM_LIBRARIES):
+            if found == "not found" or found.startswith("/") and not found.startswith(f"{output}/") and not system_library(name):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
@@ -426,7 +432,7 @@ def collect_libraries(output, programs, own):
     for name, path in found.items():
         if name.startswith("libasound."):
             shutil.copy2(path, libraries / "sound" / name)
-        elif name.startswith(SYSTEM_LIBRARIES):
+        elif system_library(name):
             continue
         elif name not in own:
             shutil.copy2(path, libraries / name)

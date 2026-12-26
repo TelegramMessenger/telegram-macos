@@ -142,6 +142,12 @@ class CallEngineArchitectureTests(unittest.TestCase):
 
 
 class LinuxLibraryTests(unittest.TestCase):
+    def test_only_the_loader_is_system_by_absolute_name(self) -> None:
+        self.assertTrue(package.system_library("/lib64/ld-linux-x86-64.so.2"))
+        self.assertTrue(package.system_library("libc.so.6"))
+        self.assertFalse(package.system_library("/usr/lib/libc.so.6"))
+        self.assertFalse(package.system_library("libswiftCore.so"))
+
     def test_library_paths_with_spaces_are_preserved(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run, patch("shutil.copy2") as copy:
             output = Path(scratch)
