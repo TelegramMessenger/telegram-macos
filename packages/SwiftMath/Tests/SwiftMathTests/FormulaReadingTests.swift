@@ -3,6 +3,14 @@ import PlatformServices
 @testable import SwiftMath
 
 final class FormulaReadingTests: XCTestCase {
+    func testSizedDelimitersKeepTheirHeightAndSide() throws {
+        let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\big(\Bigl[\biggm|\Biggr)"#))
+        let delimiters = list.atoms.compactMap { $0 as? MTInner }
+        XCTAssertEqual(delimiters.map { $0.leftBoundary?.nucleus }, ["(", "[", "|", ""])
+        XCTAssertEqual(delimiters.map { $0.rightBoundary?.nucleus }, ["", "", "", ")"])
+        XCTAssertEqual(delimiters.map { $0.delimiterHeight }, [1, 1.4, 1.8, 2.2])
+    }
+
     func testTextAndDelimitersKeepTheirBreakRules() throws {
         let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
         let word = MTMathAtom(type: .ordinary, value: "ab")
