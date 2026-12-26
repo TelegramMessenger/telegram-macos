@@ -108,9 +108,7 @@ final class InAppLinkOrigin {
     }
 
     func perform<T>(_ action: () -> T) -> T {
-        let delivery = context?.beginPresentation()
-        defer { delivery?.end() }
-        return action()
+        context?.withPresentation(action) ?? action()
     }
 
     func preserving<Value, Failure>(_ signal: Signal<Value, Failure>) -> Signal<Value, Failure> { context?.preservingPresentation(signal) ?? signal }
@@ -137,32 +135,8 @@ func linkProgress<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, w
     }
 }
 
-final class InAppLinkDecision {
-    private var origin: InAppLinkOrigin?
-    private var resolved = false
-    private var dismissalScheduled = false
-
-    init(origin: InAppLinkOrigin) { self.origin = origin }
-
-    func resolve(_ action: () -> Void) {
-        guard !resolved, let origin else { return }
-        resolved = true
-        defer { self.origin = nil }
-        origin.perform(action)
-    }
-
-    func dismissed() {
-        guard !dismissalScheduled else { return }
-        dismissalScheduled = true
-        DispatchQueue.main.async {
-            self.resolved = true
-            self.origin = nil
-        }
-    }
-}
-
 private func confirmExternalLink(window: PlatformWindow, information: String, origin: InAppLinkOrigin, useLoomCaption: Bool, success: @escaping () -> Void, cancel: @escaping () -> Void) {
-    let decision = InAppLinkDecision(origin: origin)
+    let decision = AnalyticsDecision(context: origin.context)
     let complete: (Bool) -> Void = { confirmed in
         decision.resolve {
             guard confirmed else { return cancel() }
@@ -291,9 +265,8 @@ private func executeExternalLink(_ link: String, needConfirm: Bool, window: Plat
             afterComplete(false)
             return
         }
-        let delivery = analyticsContext?.beginPresentation()
-        defer { delivery?.end() }
-        afterComplete(Platform.current.workspace.open(target.openURL))
+        let open = { afterComplete(Platform.current.workspace.open(target.openURL)) }
+        analyticsContext?.withPresentation(open) ?? open()
     }
     if needConfirm {
         var information = L.inAppLinks.confirmOpenExternalNew(target.displayURL)
@@ -846,16 +819,16 @@ private extension LinkResolver {
 
     func addStyle(_ slug: String) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let signal = fetchAiStylePreviewInfo(context: context, slug: slug, analyticsContext: origin) |> deliverOnMainQueue
-        _ = origin.preservingPresentation(pending(signal)).start(next: { info in
-            if let info {
-                LoomScreens.open("translate.ai_style_preview", context: context, state: info, native: ["analyticsContext": origin], window: window)
-            } else {
-                LoomAppUI.toast(L.inAppLinks.styleNotFound, for: window)
-            }
-        })
+        origin.withPresentation {
+            let signal = fetchAiStylePreviewInfo(context: context, slug: slug, analyticsContext: origin) |> deliverOnMainQueue
+            _ = origin.preservingPresentation(pending(signal)).start(next: { info in
+                if let info {
+                    LoomScreens.open("translate.ai_style_preview", context: context, state: info, native: ["analyticsContext": origin], window: window)
+                } else {
+                    LoomAppUI.toast(L.inAppLinks.styleNotFound, for: window)
+                }
+            })
+        }
     }
 
     func confirmPhone(_ phone: String, hash: String) {

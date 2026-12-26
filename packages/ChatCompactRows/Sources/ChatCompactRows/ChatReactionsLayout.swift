@@ -235,19 +235,15 @@ public final class ChatReactionsLayout {
             func makeItem(_ entry: EngineMessageReactionListContext.Item) -> ContextMenuItem {
                 let peer = entry.peer._asPeer()
                 let peerOrigin = origin.restricting(peerId: peer.id)
-                let presentation = peerOrigin.beginPresentation()
-                defer { presentation.end() }
-                return ChatDrawnRowsHooks.makeReactionPeerMenuItem({ [weak self] in
-                    let presentation = peerOrigin.beginPresentation()
-                    defer { presentation.end() }
-                    self?.openInfo(peer.id)
-                }, peer, context, source, entry.timestamp, message, reactionValue, peerOrigin)
+                return peerOrigin.withPresentation {
+                    ChatDrawnRowsHooks.makeReactionPeerMenuItem({ [weak self] in
+                        peerOrigin.withPresentation { self?.openInfo(peer.id) }
+                    }, peer, context, source, entry.timestamp, message, reactionValue, peerOrigin)
+                }
             }
             menu?.loadMore = { [weak self] in
                 guard let self, self.canLoadMore else { return }
-                let presentation = origin.beginPresentation()
-                defer { presentation.end() }
-                self.reactions?.loadMore()
+                origin.withPresentation { self.reactions?.loadMore() }
             }
             
             let reference: StickerPackReference?
@@ -258,9 +254,7 @@ public final class ChatReactionsLayout {
                 return [makeItem(state.items[index])]
             }, pick: { _ in
                 guard let reference else { return }
-                let presentation = origin.beginPresentation()
-                defer { presentation.end() }
-                context.showStickerPacks([.emoji(reference)], peerId: message.id.peerId, analyticsContext: origin)
+                origin.withPresentation { context.showStickerPacks([.emoji(reference)], peerId: message.id.peerId, analyticsContext: origin) }
             })
             menu?.items = items
         }

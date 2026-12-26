@@ -244,6 +244,26 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     func modalBackgroundClick()
 }
 
+public extension ModalPresentable {
+    func adoptAnalyticsPresentation(_ context: AnalyticsContext, presentation existing: AnalyticsPresentation? = nil, onDeinit finish: (() -> Void)? = nil) {
+        analyticsContext = context
+        (self as? LoomScreenModal)?.screen.analyticsContext = context
+        let lifetime = existing ?? context.beginPresentation()
+        let previous = onDeinit
+        onDeinit = {
+            if let finish {
+                context.withPresentation {
+                    previous?()
+                    finish()
+                }
+            } else {
+                previous?()
+            }
+            lifetime.end()
+        }
+    }
+}
+
 public typealias ModalAnimationType = LoomModalView.Appear
 public typealias ModalAnimationCloseBehaviour = LoomDocumentModal.Dismissal
 public typealias ModalMorphRegion = LoomDocumentModal.Region

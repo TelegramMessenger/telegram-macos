@@ -88,5 +88,6 @@ func presentGiftTransfer(
         page.onDeinit = { lifetime.end() }
         screen.pushPage(page, event: "")
     }
-    presentPaymentChild(controller, analyticsContext: analyticsContext, for: window)
+    controller.adoptAnalyticsPresentation(analyticsContext)
+    LoomScreens.present(controller, for: window)
 }

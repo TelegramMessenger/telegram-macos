@@ -239,7 +239,7 @@ public final class BrowserStateContext {
         }
         let context = self.context
         let origin = BrowserAnalyticsOrigin(account: context, data: tab, inherited: analyticsContext)
-        let request = BrowserDecision(origin: origin)
+        let request = AnalyticsDecision(context: origin.context, onEnd: origin.end)
         let invoke: (Bool) -> Void = { [weak self] confirmed in
             request.resolve {
                 guard !cancelled.with({ $0 }), let self else { complete(false); return }

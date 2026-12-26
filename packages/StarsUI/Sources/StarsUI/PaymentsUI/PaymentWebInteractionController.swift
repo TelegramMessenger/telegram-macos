@@ -31,7 +31,7 @@ final class PaymentWebSession: LoomScreenLibrary {
 
     func attach(_ screen: LoomScreenController) {
         screen.hostedTextInputResponder = { [weak self] in self?.page?.web?.host as? LoomFocusTarget }
-        if let modal = screen.hostModal { attachPaymentChild(modal, analyticsContext: analytics) }
+        screen.hostModal?.adoptAnalyticsPresentation(analytics)
     }
 
     func close() {

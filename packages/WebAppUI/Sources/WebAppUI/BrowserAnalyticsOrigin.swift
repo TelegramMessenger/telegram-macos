@@ -45,9 +45,7 @@ final class BrowserAnalyticsOrigin {
     }
 
     func perform<T>(_ action: () -> T) -> T {
-        let delivery = context.beginPresentation()
-        defer { delivery.end() }
-        return action()
+        context.withPresentation(action)
     }
 
     func preserving<Value, Failure>(_ signal: Signal<Value, Failure>) -> Signal<Value, Failure> {
@@ -57,31 +55,5 @@ final class BrowserAnalyticsOrigin {
     func end() {
         presentation?.end()
         presentation = nil
-    }
-}
-
-final class BrowserDecision {
-    let origin: BrowserAnalyticsOrigin
-    private var resolved = false
-    private var dismissalScheduled = false
-
-    init(origin: BrowserAnalyticsOrigin) {
-        self.origin = origin
-    }
-
-    func resolve(_ action: () -> Void) {
-        guard !resolved else { return }
-        resolved = true
-        defer { origin.end() }
-        origin.perform(action)
-    }
-
-    func dismissed() {
-        guard !dismissalScheduled else { return }
-        dismissalScheduled = true
-        DispatchQueue.main.async {
-            self.resolved = true
-            self.origin.end()
-        }
     }
 }
