@@ -103,6 +103,7 @@ COMMON_RENAMES = [
     (re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
     (re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
     (re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
+    (re.compile(r"\bdata\.write\((to: URL\(fileURLWithPath: self\.atomicStatePath\)), options: \[\.atomic\]\)"), r"(PlatformFiles.save([UInt8](data), \1) ? () : { throw CocoaError(.fileWriteUnknown) }())"),
 ]
 
 

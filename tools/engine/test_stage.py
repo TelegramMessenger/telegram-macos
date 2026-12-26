@@ -457,6 +457,15 @@ class PublicSourcesTests(unittest.TestCase):
                 text = pattern.sub(replacement, text)
             self.assertEqual(text, "public func printOpenFiles() {\n}\n\nstruct FileIdentity {\n}\n")
 
+    def test_account_list_is_saved_by_the_pinned_and_by_the_public_sources(self):
+        write = "data.write(to: URL(fileURLWithPath: self.atomicStatePath), options: [.atomic])"
+        saved = "(PlatformFiles.save([UInt8](data), to: URL(fileURLWithPath: self.atomicStatePath)) ? () : { throw CocoaError(.fileWriteUnknown) }())"
+        for source in ("            try {}\n            self.currentAtomicStateUpdated = false\n", "            if let _ = try? {} {{\n            }} else {{\n"):
+            text = source.format(write)
+            for pattern, replacement in stage.COMMON_RENAMES:
+                text = pattern.sub(replacement, text)
+            self.assertEqual(text, source.format(saved))
+
 
 class GeneratedTests(FolderTests):
     def test_missing_outputs_invalidate_the_generated_sources_cache(self):
