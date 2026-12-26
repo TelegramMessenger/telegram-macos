@@ -35,7 +35,7 @@ struct PlayerSample: LoomEncodableRecord {
 
 final class GalleryVideoPlayback {
     private let context: any AccountContextProtocol
-    private let avatars: any LoomPeerAvatarSource
+    private lazy var avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
     private var previewImage: LoomPixelImage?
     private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:preview:"), fallback: avatars) { [weak self] _, _, _, _, update in
         update(self?.previewImage, false)
@@ -68,7 +68,6 @@ final class GalleryVideoPlayback {
 
     init(context: any AccountContextProtocol) {
         self.context = context
-        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
         let rate = FastSettings.playingVideoRate
         self.snapshot = [
             "baseRate": .double(rate), "videoRate": .double(rate), "volume": .double(Double(FastSettings.volumeRate)),
