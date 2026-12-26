@@ -5,6 +5,7 @@ meta width = 380
 meta height = 230
 meta analytics = "peer_info.stars_balance.withdraw"
 requires account
+meta host = "StatisticsUI.StatisticsPage"
 
 import account
 import peers

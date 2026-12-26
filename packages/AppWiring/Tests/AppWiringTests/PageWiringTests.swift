@@ -29,6 +29,7 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaResources
@@ -38,6 +39,40 @@ import ThemeSettings
 import XCTest
 
 final class PageWiringTests: WiringTestCase {
+    func testStatisticsRequestsStayWithTheOpeningPageAndAccount() throws {
+        AppHooks.install { nil }
+        let first = try account(), other = PortableWindow(size: CGSize(width: 900, height: 640))
+        let second = WiredAccount(try OfflineAccount.open(at: folder().path), window: other, environment: environment, navigation: LoomNavigationHost(LoomScreenHost(frame: .zero), other))
+        defer { second.cleanup() }
+        let peer = Value.peerKey(PeerId(72)), post = Value.string("message:\(peer.text):0:7")
+        let state = ["peerId": peer, "revenuePeerId": peer, "postId": post]
+        let call = LoomCall(trust: .app) { _, _ in }
+        var pending = 0
+        let hooks = LoomAppDataAccountHooks(visibility: Signal { _ in
+            pending += 1
+            return ActionDisposable { pending -= 1 }
+        })
+        let backend = LoomAppDataAccountBackend(engine: first.engine, hooks: hooks)
+        for (name, read) in [("channel.statistics", LoomAppDataRead.channelStats), ("statistics.groups", .groupStats), ("statistics.message", .postStats),
+                             ("channel.booststats", .channelBoosts), ("monetization.stars", .starMonetization), ("monetization.revenue", .monetizationRevenue),
+                             ("monetization.revenue", .monetizationAdControls), ("monetization.withdraw", .starsRevenue)] {
+            func page() throws -> any LoomScreenLibrary & LoomPageBackend {
+                try XCTUnwrap(LoomScreens.configuration(name, account: first, state: state)?.hosts.first as? any LoomScreenLibrary & LoomPageBackend, name)
+            }
+            XCTAssertEqual(read.route, .native, name)
+            let request = try XCTUnwrap(LoomReadRequest(read, [read == .postStats ? post : peer]))
+            let original = try page(), reopened = try page()
+            XCTAssertFalse(original === reopened, name)
+            XCTAssertNil(original.observe(request, call, second.loomAppData) { _ in XCTFail(name) })
+            let stop = try XCTUnwrap(original.observe(request, call, backend) { _ in }, name)
+            reopened.close()
+            if read != .postStats { XCTAssertEqual(pending, 1, name) }
+            original.close()
+            XCTAssertEqual(pending, 0, name)
+            stop()
+        }
+    }
+
     func testEmptyPageSurvivesSwitchingToHiddenChats() throws {
         for hidden in [false, true] {
             let page = try LoomScreenController(.screen(id: "widget.emptychat", bundled: "Rect()"), environment: environment, state: ["hiddenSpace": .bool(hidden)])

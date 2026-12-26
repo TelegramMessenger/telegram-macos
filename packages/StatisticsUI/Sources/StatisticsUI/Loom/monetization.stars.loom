@@ -1,4 +1,5 @@
 requires account, peerId
+meta host = "StatisticsUI.StatisticsPage"
 import "./monetization.transactions.loom"
 title "Fragment.Stars.Title"
 meta analytics = "peer_info.stars_balance"
