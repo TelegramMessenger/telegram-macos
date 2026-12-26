@@ -15,7 +15,6 @@ public protocol IsolatedService: AnyObject {
                 progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle
     func lease(onLoss: @escaping () -> Void) -> IsolatedLease
     func endIfIdle()
-    func post(_ message: IsolatedMessage)
     func receive(_ handler: @escaping (IsolatedMessage) -> Bool)
     func holdPriority(_ held: Bool)
 }
@@ -23,7 +22,6 @@ public protocol IsolatedService: AnyObject {
 public extension IsolatedService {
     var isInstalled: Bool { true }
     var frameSurface: IsolatedFrameSurface.Type? { nil }
-    func post(_ message: IsolatedMessage) {}
     func receive(_ handler: @escaping (IsolatedMessage) -> Bool) {}
     func holdPriority(_ held: Bool) {}
 
@@ -85,11 +83,20 @@ public final class IsolatedRequestHandle {
 }
 
 public final class IsolatedLease {
+    private let onPost: (IsolatedMessage) -> Void
+    private let onGiveUp: () -> Void
     private let onEnd: () -> Void
 
-    init(onEnd: @escaping () -> Void) { self.onEnd = onEnd }
+    init(onPost: @escaping (IsolatedMessage) -> Void = { _ in }, onGiveUp: @escaping () -> Void = {}, onEnd: @escaping () -> Void) {
+        self.onPost = onPost
+        self.onGiveUp = onGiveUp
+        self.onEnd = onEnd
+    }
 
     deinit { onEnd() }
+
+    public func post(_ message: IsolatedMessage) { onPost(message) }
+    public func giveUpHelper() { onGiveUp() }
 }
 
 public enum IsolatedServiceError: Error, Equatable {
