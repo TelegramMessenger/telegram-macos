@@ -24,9 +24,12 @@ enum L {
         static func serviceStarGiftFor(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StarGift.For", hash: 0x822ea61748857479, [p1]) }
         static func serviceStarGiftFrom(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StarGift.From", hash: 0x61e7ec7f6113228a, [p1]) }
         static var serviceStarGiftRefunded: String { Localization.translate(key: "Chat.Service.StarGift.Refunded", hash: 0x85a3624d81a370eb) }
+        static var serviceYou: String { Localization.translate(key: "Chat.Service.You", hash: 0x0ddca19d7154a3e4) }
     }
 
     enum chatService {
+        static func copyProtectionWouldLikeDisable(_ p1: String) -> String { Localization.translate(key: "ChatService.CopyProtection.WouldLikeDisable", hash: 0x1aab705565e9be2e, [p1]) }
+        static func copyProtectionWouldLikeEnable(_ p1: String) -> String { Localization.translate(key: "ChatService.CopyProtection.WouldLikeEnable", hash: 0x75965c4173118e54, [p1]) }
         static var craftedGift: String { Localization.translate(key: "ChatService.CraftedGift", hash: 0xdf36b1e4a5bb4163) }
         static var craftedUniqueCollectible: String { Localization.translate(key: "ChatService.CraftedUniqueCollectible", hash: 0x29f52dc7aed4917f) }
         static func giftOfferExpiredIncoming(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "ChatService.GiftOffer.ExpiredIncoming", hash: 0xb2cfdf1c3bdbb428, [p1, p2, p3]) }
