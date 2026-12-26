@@ -4,28 +4,15 @@ import LoomUI
 import FoundationUtils; import TelegramTheme
 import TelegramContext
 
-public protocol MainTabContainer: AnyObject {
-    var current: LoomScreenHost? { get }
-    func add(tab: TabAnimatedItem)
-    func insert(tab: TabAnimatedItem, at index: Int)
-    func remove(at index: Int)
-    func index(of controller: LoomScreenHost) -> Int?
-    func select(index: Int)
-}
-
-public func makeMainTabContainer(context: (any AccountContextProtocol)? = nil) -> MainTabContainerHost {
-    MainTabContainerHost(context: context)
-}
-
 private final class TabOwner {
     weak var host: MainTabContainerHost?
 }
 
-public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
+public final class MainTabContainerHost {
     private let context: (any AccountContextProtocol)?
     private var screen: LoomScreenController? { controller as? LoomScreenController }
 
-    init(context: (any AccountContextProtocol)? = nil) {
+    init(context: (any AccountContextProtocol)?) {
         self.context = context
     }
 
@@ -93,7 +80,6 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
     }
 
     public var count: Int { tabs.count }
-    public var tabCount: Int { count }
     public var isEmpty: Bool { tabs.isEmpty }
 
     public func installChrome(context: any AccountContextProtocol, menus: MainTabBarMenus?) {
@@ -104,12 +90,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         return tabs[index]
     }
 
-    public func tabIdentifier(at index: Int) -> String {
-        guard tabs.indices.contains(index) else {
-            return ""
-        }
-        return identifyTab(tabs[index].controller) ?? ""
-    }
+    func identifier(of tab: TabAnimatedItem) -> String { identifyTab(tab.controller) ?? "" }
 
     public func index(of controller: LoomScreenHost) -> Int? {
         return tabs.firstIndex(where: { $0.controller === controller })
@@ -227,14 +208,19 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         guard page.isLoaded() else { return }
         if current === page {
             _ = page.window?.makeFirstResponder(nil)
-            page.viewWillDisappear(false)
+            pages(of: page).forEach { $0.viewWillDisappear(false) }
             current = nil
             unmount(page)
-            page.viewDidDisappear(false)
+            pages(of: page).forEach { $0.viewDidDisappear(false) }
         } else {
             unmount(page)
         }
         surface.chrome?.stopFade(page)
+    }
+
+    private func pages(of tab: LoomScreenHost) -> [LoomScreenHost] {
+        guard let navigation = tab as? LoomNavigationHost, !navigation.applyAppearOnLoad else { return [tab] }
+        return [tab, navigation.controller]
     }
 
     private func unmount(_ page: LoomScreenHost) {
@@ -250,7 +236,7 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
         let animated = current != nil && !LoomView.isReplacingAppearance
         if let previous = current {
             _ = previous.window?.makeFirstResponder(nil)
-            previous.viewWillDisappear(false)
+            pages(of: previous).forEach { $0.viewWillDisappear(animated) }
             let fading = animated && (surface.chrome?.fade(previous, out: true, completion: { [weak self, weak previous] in
                 guard let self, let previous, self.current !== previous else { return }
                 self.unmount(previous)
@@ -259,18 +245,19 @@ public final class MainTabContainerHost: MainTabContainer, MainTabBarContainer {
             if !fading {
                 unmount(previous)
             }
-            previous.viewDidDisappear(false)
+            pages(of: previous).forEach { $0.viewDidDisappear(animated) }
         }
         controller._frameRect = self.controller.bounds
         surface.chrome?.stopFade(controller)
         controller.updateContainerContentInsets(contentInsets)
-        controller.viewWillAppear(false)
+        pages(of: controller).forEach { $0.viewWillAppear(false) }
         screen?.handle("show", [.string(MainTabBarModel.key(item))])
         screen?.loomView?.updateNow()
         if animated {
             _ = surface.chrome?.fade(controller, out: false, completion: nil)
         }
-        controller.viewDidAppear(false)
+        pages(of: controller).forEach { $0.viewDidAppear(false) }
+        (controller as? LoomNavigationHost)?.applyAppearOnLoad = false
         current = controller
         didChangedIndex(index)
     }
