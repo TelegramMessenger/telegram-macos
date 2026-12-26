@@ -12,9 +12,21 @@ test "separate Web and socket drafts restore the entered address and port" {
     tap("web")
     set(host: "https://web.example")
     tap("mtp")
-    expect(!measureButtons || (host == "proxy.example" && port == "1080"))
+    expect(port == "1080" && (!measureButtons || host == "proxy.example"))
     tap("web")
     expect(host == "https://web.example" && port == "443")
+}
+
+test "leaving Web restores an empty port and remembers later edits" {
+    set(measureButtons: false, kind: "socks5", port: "")
+    tap("web")
+    tap("mtp")
+    expect(port == "")
+    set(measureButtons: true, host: "proxy.example", port: "8443")
+    tap("web")
+    tap("web")
+    tap("socks5")
+    expect(host == "proxy.example" && port == "8443")
 }
 
 test "the desktop share action requires a prefilled proxy" {

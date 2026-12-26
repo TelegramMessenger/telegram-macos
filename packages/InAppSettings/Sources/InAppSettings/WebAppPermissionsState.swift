@@ -1,7 +1,6 @@
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import InAppSettings
 
 public struct WebAppPermissionsState: Codable {
     public struct Location: Codable {
@@ -31,14 +30,14 @@ public struct WebAppPermissionsState: Codable {
     }
 }
 
-package func webAppPermissionsState(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<WebAppPermissionsState?, NoError> {
+public func webAppPermissionsState(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<WebAppPermissionsState?, NoError> {
     let key = EngineDataBuffer(length: 8)
     key.setInt64(0, value: peerId.id._internalGetInt64Value())
     return engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, id: key))
     |> map { $0?.get(WebAppPermissionsState.self) }
 }
 
-package func updateWebAppPermissionsStateInteractively(postbox: Postbox, peerId: EnginePeer.Id, _ f: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) -> Signal<Never, NoError> {
+public func updateWebAppPermissionsStateInteractively(postbox: Postbox, peerId: EnginePeer.Id, _ f: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) -> Signal<Never, NoError> {
     let key = ValueBoxKey(length: 8)
     key.setInt64(0, value: peerId.id._internalGetInt64Value())
     let entryId = ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, key: key)

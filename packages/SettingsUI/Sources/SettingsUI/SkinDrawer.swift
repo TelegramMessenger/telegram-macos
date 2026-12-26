@@ -32,6 +32,7 @@ final class SkinDrawer {
         let motion = package.style?.motion
         let drawer = LoomDrawer(content: page, motion: .named(motion?.curve, milliseconds: motion?.duration.map(Double.init)))
         drawer.maximumPanelWidth = width
+        if let dim = LoomSkinHost.dim(screen: id) { drawer.scrimOpacity = dim.alpha }
         drawer.onDismiss = { if let observer = skin.skinObserver { NotificationCenter.default.removeObserver(observer) } }
         skin.drawer = drawer
         drawer.present(in: root.native())

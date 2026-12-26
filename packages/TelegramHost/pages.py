@@ -149,9 +149,18 @@ class Program:
             lines = queue.Queue()
             threading.Thread(target=lambda: ([lines.put(line) for line in process.stderr], lines.put(None)), daemon=True).start()
             try:
-                return self.follow(process, lines, pages)
+                opened = self.follow(process, lines, pages)
+                if opened and self.end_deadline is not None:
+                    try:
+                        status = process.wait(timeout=max(0, self.end_deadline - time.monotonic()))
+                    except subprocess.TimeoutExpired:
+                        sys.exit("The program didn't exit after page-end.")
+                    if status != 0:
+                        sys.exit(f"The program ended with {status} after page-end.")
+                return opened
             finally:
-                process.kill()
+                if process.poll() is None:
+                    process.kill()
                 process.wait()
 
     def resume(self, what, page, opened, early):
@@ -160,6 +169,7 @@ class Program:
 
     def follow(self, process, lines, pages):
         opened, page, early = 0, None, []
+        self.end_deadline = None
         deadline = time.monotonic() + STARTUP
         while True:
             try:
@@ -212,6 +222,7 @@ class Program:
             elif mark[1] == "action" and page:
                 page["actions"].add(mark[2])
             elif mark[1] == "end":
+                self.end_deadline = deadline
                 return opened
 
 
@@ -240,7 +251,7 @@ def shows(page):
     waits = f", nothing from {names(silent)}" if silent else ""
     if any(kinds.get(kind) for kind in ("spinner", "infiniteProgress")):
         return "only a spinner" + waits
-    if set(kinds) - {"vstack", "hstack", "zstack", "spacer", "scroll", "list", "conditional", "forEach", "group", "bind", "fits", "wrap", "hscroll", "hlist", "grid"}:
+    if set(kinds) - {"text", "vstack", "hstack", "zstack", "spacer", "scroll", "list", "conditional", "forEach", "group", "bind", "fits", "wrap", "hscroll", "hlist", "grid"}:
         return "no text"
     if waits:
         return "**empty**" + waits
@@ -378,8 +389,10 @@ def main():
     parser.add_argument("--only", nargs="+", metavar="PAGE", help="open only these pages")
     parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items by day and night in the sample account")
     options = parser.parse_args()
-    if options.jobs < 1 or options.limit <= 0:
-        parser.error("--jobs and --limit must be positive")
+    if options.jobs < 1:
+        parser.error("--jobs must be positive")
+    if not 0 < options.limit <= threading.TIMEOUT_MAX:
+        parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
     program = (options.program or default_program()).resolve()
     pages = registry(program.parent)
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}

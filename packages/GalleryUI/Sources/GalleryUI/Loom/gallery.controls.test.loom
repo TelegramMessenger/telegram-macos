@@ -133,12 +133,26 @@ test "gallery formats the adjusted timestamp and leaves missing dates blank" {
     expect(barHeight() == 160)
 }
 
+test "a caption attached before the viewer opens gets its layout and the subsequent fades" {
+    set(phase: "hidden")
+    handle("controlsChanged", args: [["chrome": ["idle": 1.1, "hide": 0.6, "show": 0.2]]])
+    expect(captionBar.opacity == 0)
+    handle("show")
+    expectEvent("captionBar", args: [["opacity": 1, "duration": 0.2]], count: 1)
+    handle("pointerMoved", args: [false])
+    advance(1101)
+    expectEvent("captionBar", args: [["opacity": 0, "duration": 0.6]], count: 1)
+    handle("pointerMoved", args: [false])
+    expectEvent("captionBar", args: [["opacity": 1, "duration": 0.2]], count: 2)
+}
+
 test "the bar stays visible by default and only hides after uninterrupted inactivity" {
     set(phase: "hidden", data: ["chrome": ["idle": 0, "fade": 0.2]])
     handle("show")
     handle("pointerMoved", args: [false])
     advance(4000)
     expect(!idle && barDuration() == 0.2)
+    expect(captionBar == nil)
     handle("controlsChanged", args: [["chrome": ["idle": 1.1, "hide": 0.6, "show": 0.2]]])
     handle("pointerMoved", args: [false])
     advance(1000)
@@ -147,9 +161,11 @@ test "the bar stays visible by default and only hides after uninterrupted inacti
     expect(!idle)
     advance(101)
     expect(idle && barDuration() == 0.6)
+    expect(captionBar.opacity == 0 && captionBar.duration == 0.6)
     handle("pointerMoved", args: [true])
     advance(2000)
     expect(!idle && barDuration() == 0.2)
+    expect(captionBar.opacity == 1 && captionBar.duration == 0.2)
     set(reduceMotion: true)
     expect(barDuration() == 0)
 }

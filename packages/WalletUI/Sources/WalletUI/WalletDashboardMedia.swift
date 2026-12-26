@@ -23,7 +23,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     let collectables: WalletCollectablesStage
     let gramTip: WalletHomeGramTip
     private(set) var media: WalletHomeLoomMedia!
-    let avatars: any FeaturePeerAvatarSource
+    let avatars: any LoomPeerAvatarSource
     weak var modal: LoomScreenModal?
     private weak var screen: LoomScreenController?
     let flights = WalletPendingTransferAnimation()
@@ -56,7 +56,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         self.gramTip = WalletHomeGramTip(context: context)
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
         let images = LoomImagePipeline()
-        self.avatars = FeaturePeerAvatars.make(account: context.account, fallback: images)
+        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
         self.state = WalletHomeState()
         self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.loomView }, transferControl: { [flights] in flights.rowControl($0, $1) }, receive: { [weak self] source in
             self?.openReceive(source)

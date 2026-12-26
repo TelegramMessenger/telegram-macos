@@ -220,7 +220,7 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     weak var modal: LoomScreenModal?
     weak var screen: LoomScreenController?
-    let avatars: any FeaturePeerAvatarSource
+    let avatars: any LoomPeerAvatarSource
     let hero: WalletAmountHeroLoom
 
     public init?(_ arguments: LoomScreenArguments) {
@@ -230,7 +230,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         hero = WalletAmountHeroLoom(arguments)
         self.context = context
         self.walletContext = walletContext
-        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: nil)
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
         avatars.loadsPlaceholdersSynchronously = true
         self.avatars = avatars
         transferAnimation = arguments.native("animation")

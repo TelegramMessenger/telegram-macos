@@ -139,19 +139,21 @@ on select(id) {
         ui.toast(l10n("Share.Link.Copied"))
     } else if kind != id {
         sharing = false
-        if measureButtons {
-            if id == "web" {
+        if id == "web" {
+            if measureButtons {
                 socketHost = host
-                socketPort = port
                 host = webAddress
-            } else if kind == "web" {
+            }
+            socketPort = port
+            port = "443"
+        } else if kind == "web" {
+            if measureButtons {
                 webAddress = host
                 host = socketHost
-                port = socketPort
             }
+            port = socketPort
         }
         kind = id
-        if id == "web" { port = "443" }
         proxy.clearSecrets()
         username = nil
         hasPassword = false

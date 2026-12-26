@@ -2,7 +2,6 @@ meta presentation = "modal"
 meta analytics = "app.alert"
 meta ready = "data"
 meta widthState = "width"
-meta richField = true
 meta headerContentInset = modalHeaderHeight
 meta headerContentInsetState = "titleInset"
 meta modalWidthState = "modalWidth"
@@ -41,7 +40,7 @@ func textAlignment(cocoaAlignment) {
     return cocoaAlignment == left ? "leading" : (cocoaAlignment == right ? "trailing" : "center")
 }
 func glassAppearance() = data.usesFullHeaderInset ? (data.dark ? "dark" : "light") : nil
-func richFooterField() = data.supportsRichField && data.footerKey != "" ? data.richField : nil
+func richFooterField() = data.footerKey != "" ? data.richField : nil
 func visibleField() = data.plainField ?? richFooterField()
 func fieldPlaceholder(field) = field.placeholderKey == nil ? field.placeholder : l10n(field.placeholderKey)
 func fontWeight(w) =
@@ -61,7 +60,7 @@ func richStyle(color, size, linkPrefix) = ["base": ["size": size, "weight": "reg
     "customEmoji": [:], "quote": [:]]
 
 func markdownSpans(text, color, emphasis, linkPrefix) = markdown.spans(text, [...richStyle(color, 13, linkPrefix), "bold": emphasis,
-    "link": ["weight": "medium", "color": data.accentColor ?? "accent"]])
+    "link": ["weight": "medium", "color": "accent"]])
 
 func richSpans(rich, color, linkPrefix) = rich.markdown
     ? markdownSpans(rich.text, color, ["size": rich.size, "weight": rich.emphasis], linkPrefix)
@@ -69,7 +68,7 @@ func richSpans(rich, color, linkPrefix) = rich.markdown
 
 func optionSpans(opt) = opt.spans != nil
     ? resolvedSpans(opt.spans)
-    : markdownSpans(opt.text, data.textColor ?? "text", ["weight": "medium"], "ext:")
+    : markdownSpans(opt.text, "text", ["weight": "medium"], "ext:")
 
 func alertLayoutWidth(content) = text.size(content, ["size": 13])[0] + 10
 func alertButtonWidth(title) = text.size(title, ["size": 13, "weight": "medium"])[0] + 10
@@ -212,14 +211,14 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
         if data.ready {
             let enabled = actionEnabled()
             let infoSpans = data.richInfo != nil
-                ? richSpans(data.richInfo, data.darkGrayText ?? "secondary", "rich:")
-                : markdownSpans(data.info, data.darkGrayText ?? "secondary", ["weight": "medium"], "md:")
+                ? richSpans(data.richInfo, "darkGrayText", "rich:")
+                : markdownSpans(data.info, "darkGrayText", ["weight": "medium"], "md:")
             let hasInfo = count(infoSpans) > 0
             let hasOptions = count(data.options) > 0
             let descSpans = data.description == nil ? []
                 : (data.description.spans != nil
                     ? resolvedSpans(data.description.spans)
-                    : markdownSpans(data.description.text, data.textColor ?? "text", ["weight": "medium"], "ext:"))
+                    : markdownSpans(data.description.text, "text", ["weight": "medium"], "ext:"))
             let hasDesc = count(descSpans) > 0 && (!data.description.onlyWhenEnabled || enabled)
             let hasDisclaimer = (data.disclaimer ?? "") != ""
             let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer
@@ -241,7 +240,7 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
             }
 
             if hasInfo {
-                AlertMessage(spans: infoSpans, color: data.darkGrayText, alignment: textAlignment(data.alignment), titled: (data.title ?? "") != "",
+                AlertMessage(spans: infoSpans, color: "darkGrayText", alignment: textAlignment(data.alignment), titled: (data.title ?? "") != "",
                              round: data.usesFullHeaderInset, beforeOptions: hasOptions)
             }
 
@@ -275,15 +274,10 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
                 Spacer().frame(height: 1)
             }
 
-            if data.footerKey != "" || data.plainField != nil || data.footerNote != nil {
+            if data.footerKey != "" || data.plainField != nil {
                 if data.footerKey != "" {
                     for mediaKey in [data.footerKey] key (mediaKey) {
                         EmbeddedScreenSlot(source: mediaKey, id: "footer")
-                    }
-                }
-                if data.footerKey != "" && data.footer1Key != "" && richFooterField() == nil {
-                    for mediaKey in [data.footer1Key] key (mediaKey) {
-                        EmbeddedScreenSlot(source: mediaKey, id: "footer1")
                     }
                 }
                 if data.plainField != nil {
@@ -295,16 +289,11 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
                         RichInputRow(text: $fieldText, id: "footer1Field", entities: fieldEntities, placeholder: fieldPlaceholder(data.richField), limit: data.richField.limit, counter: data.richField.limit > 5, transforms: data.richField.transforms, emoji: data.richField.emoji)
                     }
                 }
-                if data.footerNote != nil {
-                    MeasuredText(spans: richSpans(data.footerNote.rich, data.textColor ?? "text", "note:")).textAlign(textAlignment(data.footerNote.alignment)).fillWidth()
-                        .padding(leading: 20, trailing: 20, top: data.footerNote.top, bottom: data.footerNote.bottom)
-                        .id("footerNote")
-                }
                 Spacer().frame(height: data.footerBottomInset)
             }
 
             AlertActions(ok: data.ok, confirm: data.confirm == nil ? nil : [...data.confirm, "textWidth": buttonTextWidth(data.confirm.text)], enabled: enabled, destructive: data.destructive, monochrome: data.monochrome,
-                         destructiveTint: data.destructiveTint, glass: glassAppearance(), secondaryColor: data.darkGrayText, stacks: data.stacksButtons,
+                         destructiveTint: data.destructiveTint, glass: glassAppearance(), stacks: data.stacksButtons,
                          width: width, okTextWidth: buttonTextWidth(data.ok), exactWidePrimary: data.exactWidePrimaryActionWidth, cancel: l10n("Modal.Cancel"))
         }
     }.fillWidth()

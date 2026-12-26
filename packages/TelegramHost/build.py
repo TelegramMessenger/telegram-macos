@@ -165,8 +165,6 @@ def build_helper(package, name, ready, jobs):
         shutil.rmtree(ready)
     stamp.begin(ready)
     shutil.copy2(built / PROGRAM(name), ready)
-    for resources in resource_bundles(built) if SYSTEM == "Windows" else ():
-        shutil.copytree(resources, ready / resources.name)
     return built
 
 
@@ -176,12 +174,15 @@ def resource_bundles(folder):
 
 def bundle_stamp(folder):
     members = sorted(str(file.relative_to(folder)) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
-    return stamp.digest([], sorted((package, name) for package, names in HELPERS.items() for name in names), members)
+    programs = sorted((package, name) for package, names in HELPERS.items() for name in names)
+    if SYSTEM == "Windows":
+        programs = [(package, name, stamp.saved(folder.parent / name)) for package, name in programs]
+    return stamp.digest([], programs, members)
 
 
 def bundles_ready(ready):
     folder = ready / "bundles"
-    return SYSTEM != "Linux" or stamp.saved(folder) == [bundle_stamp(folder)]
+    return stamp.saved(folder) == [bundle_stamp(folder)]
 
 
 def check_helpers(ready):
@@ -202,19 +203,23 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     anyway = []
     known, usable, folders = fingerprints(LinkedSources(bundles=declared)), bundles_ready(ready), set()
     bundles = ready / "bundles"
+    reused = False
     for (package, name), one in known.items():
-        if not usable or not is_ready(ready / name, name, one):
-            if SYSTEM == "Linux" and not folders:
-                stamp.begin(bundles)
-            folders.add(build_helper(package, name, ready / name, jobs))
-            stamp.finish(ready / name, one)
-            anyway += [] if one else [name]
-    if SYSTEM == "Linux" and folders:
+        if usable and is_ready(ready / name, name, one):
+            reused = True
+            continue
+        if not folders:
+            stamp.begin(bundles)
+        folders.add(build_helper(package, name, ready / name, jobs))
+        stamp.finish(ready / name, one)
+        anyway += [] if one else [name]
+    if folders:
         if not all(known.values()):
             declared = None
         sources = {file.name: file for folder in sorted(folders) for file in resource_bundles(folder) if declared is None or file.stem in declared}
+        replace_all = SYSTEM == "Windows" and not reused
         for cached in resource_bundles(bundles):
-            if cached.name in sources or declared is not None and cached.stem not in declared:
+            if replace_all or cached.name in sources or (declared is not None and cached.stem not in declared):
                 shutil.rmtree(cached)
         for file in sources.values():
             shutil.copytree(file, bundles / file.name)
@@ -225,16 +230,17 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
 
 
 def place_helpers(output, ready):
+    bundles = ready / "bundles"
     if SYSTEM == "Linux":
-        bundles = ready / "bundles"
         for link in output.iterdir():
             if link.suffix in (".bundle", ".resources") and link.is_symlink() and not link.exists() and link.resolve() == (bundles / link.name).resolve():
                 link.unlink()
-        for bundle in resource_bundles(bundles):
-            if not (output / bundle.name).exists():
-                place(bundle, output)
-    for file in (file for names in HELPERS.values() for name in names for file in (ready / name).iterdir() if file.name not in (stamp.NAME, stamp.UNFINISHED)):
-        (shutil.copytree if file.is_dir() else shutil.copy2)(file, output / file.name, **({"dirs_exist_ok": True} if file.is_dir() else {}))
+    for bundle in resource_bundles(bundles):
+        if SYSTEM == "Windows" or not (output / bundle.name).exists():
+            place(bundle, output)
+    for names in HELPERS.values():
+        for name in names:
+            shutil.copy2(ready / name / PROGRAM(name), output / PROGRAM(name))
     shutil.copy2(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)

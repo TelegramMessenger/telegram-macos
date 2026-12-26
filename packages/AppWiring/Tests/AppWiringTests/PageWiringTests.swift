@@ -25,7 +25,7 @@ import LottiePlayer
 import PlatformServices
 import PollResultsUI
 import Postbox
-import SceneEffects
+@testable import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -244,16 +244,12 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(window.root.subviews.count, count)
     }
 
-    func testSceneEffectsHooksAreInstalled() throws {
+    func testSceneEffectsLoadCustomReactionDirectly() throws {
         defer { LocalBundleResources.install(StubBundleResources([:])) }
         let fallbackBytes = Data([0x1f, 0x8b, 0x08, 0x02])
         LocalBundleResources.install(StubBundleResources([LocalAnimatedSticker.custom_reaction.rawValue: fallbackBytes]))
 
-        AppHooks.install { nil }
-
-        let fallback = SceneEffectsHooks.customReactionFallbackData()
-        XCTAssertNotNil(fallback)
-        XCTAssertEqual(fallback, LocalAnimatedSticker.custom_reaction.data)
+        XCTAssertEqual(LocalAnimatedSticker.custom_reaction.data, fallbackBytes)
 
         let packs: [(StickerPackReference?, Bool)] = [
             (.id(id: 773947703670341676, accessHash: 0), true), (.id(id: 2964141614563343, accessHash: 0), true),
@@ -268,7 +264,7 @@ final class PageWiringTests: WiringTestCase {
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
 
-        let content = SceneEffectsHooks.inlineStickerContent(reactionContext, 777, emojiFile)
+        let content = CustomReactionEffect.inlineStickerContent(context: reactionContext, fileId: 777, file: emojiFile)
         let layer = content.make?(CGSize(width: 32, height: 32)) as? InlineStickerItemLayer
         XCTAssertNotNil(layer)
         XCTAssertEqual(layer?.isPlayable, true)
@@ -276,7 +272,7 @@ final class PageWiringTests: WiringTestCase {
         func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
             var loaded: (TelegramMediaFile?, LottieAnimation?)?
             let done = expectation(description: "Load custom reaction \(id)")
-            let disposable = (SceneEffectsHooks.loadCustomReactionFileAndAnimation(reactionContext, id, CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
+            let disposable = (CustomReactionEffect.loadFileAndAnimation(context: reactionContext, fileId: id, size: CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
                 loaded = value
                 done.fulfill()
             })

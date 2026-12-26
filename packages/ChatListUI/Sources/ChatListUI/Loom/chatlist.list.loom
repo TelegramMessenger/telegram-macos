@@ -314,6 +314,14 @@ func previewReserve(chat) =
     (chat.poll ? 24 : 0) + (chat.assistant ? 24 : 0) +
     (chat.miniApp ? (chat.miniAppTextWidth ?? 0) + 28 : 0)
 
+component ChatMiniAppButton(chat, active) {
+    let button = chat.miniAppButton
+    MiniAppPill(text: button.text, active: active, width: button.width, height: button.height, smooth: smoothText)
+        .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}
+        .onMenu { emit("miniAppMenu", chat.id, button.text) }
+        .id("mini-app-" + chat.id).accessibility(role: "none")
+}
+
 component ChatBadges(chat, active, unread, dense = false) {
     HStack(spacing: tokens.chatRowMarkGap ?? 4, alignment: .center) {
         if hasUnreadIcons(chat) {
@@ -333,11 +341,12 @@ component ChatBadges(chat, active, unread, dense = false) {
                     .id("preview-" + chat.id).accessibility(l10n("ChatList.Context.Preview"), role: "button")
             } else { UnreadCount(variant: .row, text: chat.badge, state: rowFields.badgeState(chat, active), smooth: smoothText) }
         }
-        if chat.miniAppButton != nil {
+        if chat.miniAppButton != nil && dense { ChatMiniAppButton(chat: chat, active: active).offset(y: -2) }
+        else if chat.miniAppButton != nil {
             Spacer().frame(width: chat.miniAppButton.width, height: 20)
                 .margin(leading: chat.pinned ? 7 : 12, trailing: chat.pinned ? 1 : 0)
         }
-        if chat.pinned && !unread {
+        if chat.pinned && !unread && !(dense && chat.miniAppButton != nil) {
             if dense { ChatPinnedGlyph(active: active) }
             else { Icon(name: active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
         }
@@ -644,11 +653,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                     }
                     if miniApp != nil {
                         ZStack(alignment: .topTrailing) {
-                            MiniAppPill(text: miniApp.text, active: active, width: miniApp.width, height: miniApp.height, smooth: smoothText)
-                                .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}
-                                .onMenu { emit("miniAppMenu", chat.id, miniApp.text) }
-                                .id("mini-app-" + chat.id).accessibility(role: "none")
-                                .margin(top: miniApp.top, trailing: miniApp.trailing)
+                            ChatMiniAppButton(chat: chat, active: active).margin(top: miniApp.top, trailing: miniApp.trailing)
                         }.fillWidth().opacity(prefill(fill) ? 0 : fade)
                     }
                     if measuredTopic {

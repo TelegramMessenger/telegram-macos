@@ -114,9 +114,10 @@ public enum LoomSkinHost {
     private static let boxKinds: Set<String> = ["modal", "layer"]
     static let chromeContracts: Set<String> = ["ModalChromeHeader", "ModalChromeFooter"]
     static let navigationContracts: Set<String> = ["NavigationBarSurface", "NavigationBarContent"]
-    public static func presents(_ id: String) -> Bool {
-        guard case let .record(fields)? = presentations[id], let kind = fields["kind"]?.asString, styles(screen: id) else { return false }
-        return boxKinds.contains(kind)
+    public static func presents(_ id: String) -> Bool { ownPresentation(for: id) != nil }
+    public static func dim(screen id: String?) -> PlatformColor? {
+        guard let id, styles(screen: id), let box = ownPresentation(for: presentations[id] == nil ? pushPresentationKey : id) else { return nil }
+        return box.spec["dim"]?.asString.flatMap(LoomSkinMenuStyle.color).map { PlatformColor($0) }
     }
     public static func applyMotion(curve: String?, layer: Int?, section: Int?, sectionShift: Int?, header: Int?, menuShow: Int?, menuHide: Int?) {
         LoomDocumentModal.layerDuration = layer.map(Double.init)
@@ -218,7 +219,7 @@ public enum LoomSkinHost {
         if let target { _ = present(target.spec, stack: pages, screen: target.id, in: window, animated: false) }
     }
     private static func ownPresentation(for id: String) -> (id: String, spec: LoomRecord)? {
-        guard presents(id), case let .record(spec)? = presentations[id] else { return nil }
+        guard case let .record(spec)? = presentations[id], boxKinds.contains(spec["kind"]?.asString ?? ""), styles(screen: id) else { return nil }
         return (id, spec)
     }
     private static func canPresentBox(in window: HandlerWindow) -> Bool {

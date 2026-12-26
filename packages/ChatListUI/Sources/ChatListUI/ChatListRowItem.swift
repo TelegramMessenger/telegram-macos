@@ -1145,9 +1145,9 @@ public class ChatListRowItem: ChatListRow {
                 case "muteUntil":
                     select(.mute)
                     guard let effectivePeerId else { return }
-                    AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
+                    presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in
                         _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
-                    }, nil, nil))
+                    })
                 case "sound":
                     guard let peerId, let tone = ChatListRowMenu.argument(id).flatMap({ ChatListRowMenu.sound(id: $0.text) }) else { return }
                     playSound(tone)

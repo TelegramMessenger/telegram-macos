@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import queue
+import threading
 import sys
 import tempfile
 import unittest
@@ -281,6 +282,27 @@ class PagesTests(unittest.TestCase):
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_empty_text_leaves_do_not_hide_missing_data(self):
+        def event(name, kinds, texts, silent=(), answered=()):
+            return "page-shown " + json.dumps({"id": name, "count": len(texts), "kinds": kinds,
+                                               "texts": texts, "silent": list(silent), "answered": list(answered), "missing": []})
+        cases = {
+            "a": ({"vstack": 1, "text": 1}, [], ["app.rows"], []),
+            "b": ({"text": 1}, [], [], ["app.rows"]),
+            "c": ({"text": 1}, [], [], []),
+            "d": ({"text": 1, "image": 1}, [], ["app.rows"], []),
+            "e": ({"text": 1, "spinner": 1}, [], ["app.rows"], []),
+            "f": ({"text": 1}, ["Ready"], [], []),
+        }
+        results = self.follow(*(line for name, args in cases.items() for line in
+                                ("page-opens " + name, event(name, *args), "page-closed " + name)), "page-end")[0].results
+        table = pages.table({name: {"id": name} for name in cases}, {}, {"day": results, "night": results}, {}, Code())
+        for name, expected in zip(cases, ("**empty**, nothing from `app.rows`", "**empty**, though `app.rows` answered",
+                                           "empty without its caller", "no text", "only a spinner, nothing from `app.rows`", "one text: “Ready”")):
+            with self.subTest(page=name):
+                self.assertIn(f"| `{name}` | yes | {expected} |", table)
+        self.assertIn("2 are empty although they ask for data, and 1 are parts", table)
+
     def test_the_summary_counts_each_appearance_with_different_outcomes(self):
         day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results
         night = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "page-closed a",
@@ -345,7 +367,7 @@ class PagesTests(unittest.TestCase):
 
 
 class PageSelectionTests(unittest.TestCase):
-    def survey(self, ids, click):
+    def survey(self, ids, click, limit=None):
         registry = {name: {"id": name} for name in ("chat.screen", "settings.appearance")}
         visited = []
         output, errors = io.StringIO(), io.StringIO()
@@ -361,6 +383,8 @@ class PageSelectionTests(unittest.TestCase):
             return program.follow(None, Pipe(*lines, "page-end"), requests)
 
         arguments = ["pages.py", "--program", "Telegram", "--jobs", "1"]
+        if limit is not None:
+            arguments += ["--limit", str(limit)]
         if click:
             arguments += ["--click"]
         if ids:
@@ -375,6 +399,16 @@ class PageSelectionTests(unittest.TestCase):
             except SystemExit as stopped:
                 status = stopped.code
         return status, set(visited), errors.getvalue()
+
+    def test_limit_must_fit_the_worker_timeout_before_launch(self):
+        for limit in ("nan", "inf", threading.TIMEOUT_MAX + 1, 0, -1):
+            with self.subTest(limit=limit):
+                status, visited, errors = self.survey([], True, limit)
+                self.assertEqual(status, 2)
+                self.assertFalse(visited)
+                self.assertIn("--limit", errors)
+        for limit in (0.5, threading.TIMEOUT_MAX):
+            self.assertEqual(self.survey(["chat.screen"], False, limit), (0, {"chat.screen"}, ""))
 
     def test_only_keeps_all_valid_requests(self):
         for click in (False, True):
@@ -429,7 +463,7 @@ class ProgramLookupTests(unittest.TestCase):
             requests = [json.loads(line) for line in Path(command[command.index("--pages") + 1]).read_text(encoding="utf-8").splitlines()]
             self.assertEqual([page["id"] for page in requests], ["test.page"])
             return SimpleNamespace(stderr=iter(("page-opens test.page\n", "page-press\n", 'page-shown {"answer":"nothing"}\n', "page-closed test.page\n", "page-end\n")),
-                                   kill=lambda: None, wait=lambda: 0)
+                                   kill=lambda: None, poll=lambda: 0, wait=lambda timeout=None: 0)
 
         with patch.object(sys, "argv", arguments), patch.object(pages.platform, "system", return_value=system), \
                 patch.object(pages.platform, "machine", return_value=machine), patch.object(pages.subprocess, "Popen", launch):

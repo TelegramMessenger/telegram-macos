@@ -851,6 +851,8 @@ func permilleAt(n, k) = floor((permilles()[n] ?? [])[k] ?? 0)
 func craftWait(r) = (r.value ?? 0) > 1000000000 ? max(0, r.value - (r.now ?? 0)) : max(0, r.value ?? 0)
 
 func has(i) = i >= 0 && i < count(giftList) && giftList[i] != nil
+state shown = nil
+func shownH() = min(mh(), shown == nil || shown.height <= 0 ? mh() : shown.height)
 func mh() = modalH + ((phase == "idle" || clock - craftAt < 0.8) && dialRows() == 2 ? 66 : 0)
 func giftCount() = count(filter(giftList, g => g != nil))
 func busy() = requesting || crafting()
@@ -2098,7 +2100,6 @@ component ModalChrome() {
             Media(result.model.sticker).frame(width: cardModel(), height: cardModel()).offset(x: tilt[0] * 1.9, y: cubeY - cardModel() / 2 + tilt[1] * 1.9).opacity(clamp01((cardT() - 0.04) / 0.16)).accessibility(role: "none").id("craft.resultSticker")
         }
         CraftTexts().margin(top: craftTextTop)
-        CraftButton().margin(top: mh() - 60).animation(duration: 0.4, curve: .spring)
         if demoTipShown() {
             DemoTip().margin(top: 60).transition("fade|fade")
         }
@@ -2153,7 +2154,7 @@ component Glow(colors, size, alpha) {
     GiftCraftGlow(colors: colors, size: size, alpha: alpha)
 }
 
-ScrollView {
+component CraftPage() {
     GiftCraftModalFrame(width: modalW, height: mh()) {
         ModalCard()
         ZStack {
@@ -2280,4 +2281,12 @@ ScrollView {
         ModalChrome()
         GiftCraftFlash(tint: tint(), modalW: modalW, mh: mh(), pageFlash: pageFlash)
     }.id("craft.root")
-}.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false).id("craft.scroll")
+}
+
+ZStack(alignment: .top) {
+    ScrollView { CraftPage() }.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false).id("craft.scroll")
+    if shownH() < mh() {
+        GiftCraftShade(tone: demo ? "demo" : "craft", width: modalW, height: 80).margin(top: shownH() - 80)
+    }
+    CraftButton().margin(top: shownH() - 60).animation(duration: 0.4, curve: .spring)
+}.fillWidth().fillHeight().geometry($shown)

@@ -33,3 +33,16 @@ test "the countdown pads minutes and seconds, adds hours and switches to periods
 test "a bid above the round's size is outbid" {
     expect(outbid(["place": 9, "perRound": 5]) && !outbid(["place": 2, "perRound": 50]))
 }
+
+test "the rows follow the clock and the list closes after the last round" {
+    set(now: 1084)
+    handle("change", args: ["now"])
+    expect(count(visible(timestamp())) == 2 && timerText(data.items[0].date - timestamp()) == "00:01")
+    set(now: 1085)
+    handle("change", args: ["now"])
+    expect(count(visible(timestamp())) == 1)
+    expectCall("ui.done", count: 0)
+    set(now: 1200)
+    handle("change", args: ["now"])
+    expectCall("ui.done", count: 1)
+}

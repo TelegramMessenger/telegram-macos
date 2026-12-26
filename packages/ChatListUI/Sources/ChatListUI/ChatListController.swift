@@ -20,6 +20,10 @@ import TelegramMediaImages
 
 import LockdownDialogs
 
+let chatListHighlightKeys: [(KeyboardKey, String)] = [
+    (.UpArrow, "up"), (.DownArrow, "down"), (.PageUp, "pageUp"), (.PageDown, "pageDown"), (.Home, "home"), (.End, "end")
+]
+
 public final class ChatListSession<Context: AccountContextProtocol>: PeerListSession<Context>, ChatListControllerKind {
 
     private let folderUpdatesDisposable = MetaDisposable()
@@ -719,27 +723,28 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func setHighlightEvents() {
-
         removeHighlightEvents()
-
-        if loomRows != nil, let makeLoomItem {
-            let canHighlight: (String) -> Bool = { [weak self] key in
-                guard let self, let item = self.loomRows?.item(for: key, makeItem: makeLoomItem) else { return false }
-                return self.selectionWillChange(item: item, byClick: false)
-            }
-            for (key, step) in [(KeyboardKey.UpArrow, -1), (.DownArrow, 1)] {
-                context.window.set(key, nil, with: self, priority: .low) { [weak self] _ in
-                    self?.loomRows?.moveHighlight(step, canHighlight: canHighlight)
-                    return .invoked
+        guard loomRows != nil, let makeLoomItem else { return }
+        for (key, name) in chatListHighlightKeys {
+            context.window.set(key, nil, with: self, priority: .low) { [weak self] event in
+                guard let self, let rows = self.loomRows, let view = rows.screen.loomView else { return .rejected }
+                guard event.modifiers.isDisjoint(with: [.option, .command, .control, .shift]),
+                      !self.context.window.hasTextResponder, !LoomModals.has(in: self.context.window),
+                      !self.hasSearchSection, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return .rejected }
+                let page = key == .PageUp || key == .PageDown ? rows.visiblePage(in: view) : 0
+                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page)).asInt else { return .rejected }
+                rows.moveHighlight(step, in: view) { id in
+                    guard let item = rows.item(for: id, makeItem: makeLoomItem) else { return false }
+                    return self.selectionWillChange(item: item, byClick: false)
                 }
+                return .invoked
             }
         }
     }
 
     private func removeHighlightEvents() {
         loomRows?.highlight(nil)
-        context.window.remove(.DownArrow, nil, of: self)
-        context.window.remove(.UpArrow, nil, of: self)
+        for (key, _) in chatListHighlightKeys { context.window.remove(key, nil, of: self) }
     }
 
     private func openShortcut(_ index: Int) {

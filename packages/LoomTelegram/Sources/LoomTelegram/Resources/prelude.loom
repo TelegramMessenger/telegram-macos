@@ -4048,7 +4048,7 @@ component ContentPill(fill = "card", focused = false, selectable = false, width 
             }.pixelCenter("round").padding(h: 10).frame(height: 36).gradient(colors: fill, angle: 0).cornerRadius(18, curve: "continuous").clip()
         }.padding(h: 10).background(.card)
     } else if variant == "action" {
-        HStack(spacing: 0) { content }.padding(horizontal: 14, vertical: 0).frame(height: 36).glass(radius: 999, appearance: "chrome", interactive: true)
+        HStack(spacing: 0) { content }.padding(horizontal: 14, vertical: 0).frame(height: 36).glass(radius: 999, appearance: "dark", interactive: true)
     } else {
         HStack(spacing: 10) { content }.background(.track).cornerRadius(12.5, curve: "continuous")
     }

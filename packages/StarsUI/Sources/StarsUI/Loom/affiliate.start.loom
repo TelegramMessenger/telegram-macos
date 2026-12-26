@@ -8,14 +8,12 @@ requires account
 import account
 import app
 import peers
-import time
 import ui
 import "./affiliate.shared.loom"
 
 state data = ["ready": false, "commission": nil, "minCommission": 0, "duration": 3, "minDuration": 0, "hasProgram": false, "ending": false]
 state peerId = ""
 state source = nil from peers.starRefProgram(peerId)
-state clock = 0 from time.now(1000)
 state minimumConfig = nil from account.config("starref_min_commission_permille")
 state maximumConfig = nil from account.config("starref_max_commission_permille")
 state prepared = false
@@ -31,7 +29,7 @@ func minPosition() = position(data.minCommission)
 func commission() = data.commission ?? (data.hasProgram ? minPosition() : position(100))
 func permille() = floor(lowest() + commission() * (highest() - lowest()) / 1000)
 func percent() = floor(permille() / 10)
-func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(clock) ? source.program.endDate : nil
+func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(app.now()) ? source.program.endDate : nil
 func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? affiliateLifetime(),
     "minDuration": p == nil ? 0 : p.months ?? affiliateLifetime(), "hasProgram": p != nil, "ending": p != nil && p.endDate != nil]
 

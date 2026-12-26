@@ -118,7 +118,7 @@ def main():
     parser = argparse.ArgumentParser(description="Build FFmpeg with dav1d, libvpx, OpenH264 and Opus on Windows")
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
-    parser.add_argument("--arch", choices=("x64", "arm64"), default="arm64" if platform.machine().lower() == "arm64" else "x64")
+    parser.add_argument("--arch", choices=("x64", "arm64"), default="arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64")
     parser.add_argument("--msvc-version", default="", help="an installed Visual Studio toolset, for ARM64 only")
     options = parser.parse_args()
     if sys.platform != "win32":

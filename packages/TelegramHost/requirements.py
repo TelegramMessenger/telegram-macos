@@ -7,7 +7,7 @@ import sys
 
 PYTHON = (3, 10)
 SWIFT = (6, 2)
-RUST = (1, 88)
+RUST = (1, 96, 1)
 NOTHING = (0, 0)
 SSH_FREE = "git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --"
 TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios"
@@ -149,7 +149,7 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     check_version("swift", r"Swift version (\d+)\.(\d+)", SWIFT, "from https://swift.org/install", problems, hints)
     if shutil.which("plutil") is None:
         problems.append("plutil is not on PATH: add the binary property list converter from the Swift toolchain (on macOS, the system plutil)")
-    check_version("cargo", r"cargo (\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
+    check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
     if system == "Linux":
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})

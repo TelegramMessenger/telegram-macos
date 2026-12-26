@@ -47,21 +47,22 @@ final class GalleryWiringTests: XCTestCase {
 
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-wiring-" + UUID().uuidString)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-    private let windows = HeadlessWindows()
+    private let filmWindows = HeadlessWindows()
     private var item: MGalleryVideoItem?
     private func screens(_ screens: PlatformScreen...) -> PlatformServicing {
-        Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }), input: WindowInput.start())
+        Platform.headless(windows: filmWindows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }), input: WindowInput.start())
     }
 
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+    private static let windows = HeadlessWindows()
     private static let subscriptions = DisposableSet()
     private static var usual: PlatformServicing!, shared: StartShared!, logger: Logger!, account: Account?, problem = "the account is not open"
 
     override class func setUp() {
         usual = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
+        Platform.install(Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
         do {
             let opened = try StartFolder(folder, warn: { _ in })
             shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
@@ -288,14 +289,25 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFront() throws {
+        try withScreens { screens, context in
+            let window = try open(Self.photo(1), context, on: screens)
+            for isInFront in [true, false] {
+                Self.windows.applicationIsActive = isInFront
+                window.isKeyWindow = false
+                XCTAssertEqual(window.isKeyWindow, isInFront)
+            }
+        }
+    }
+
     private func page(_ view: LoomHostView) -> LoomView? {
         (view as? LoomView).flatMap { $0.runtime.value(of: "controlsHidden") == nil ? nil : $0 } ?? view.subviews.lazy.compactMap(page).first
     }
 
     func testADoubleClickClosesTheFilmAndOnAButtonDoesNot() throws {
         try withFilm { film, video in
-            windows.update(film) { $0 = PlatformWindowState(isVisible: true, isOrderedIn: true) }
-            windows.bringToFront(film, frame: film.frame)
+            filmWindows.update(film) { $0 = PlatformWindowState(isVisible: true, isOrderedIn: true) }
+            filmWindows.bringToFront(film, frame: film.frame)
             let page = try XCTUnwrap(page(video))
             page.handle("controlsReveal")
             film.root.layoutSubtreeIfNeeded()

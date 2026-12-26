@@ -105,7 +105,10 @@ done
 if [ "$(uname -s)" != Darwin ]; then
     RUST_TARGET="$(RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" -vV | sed -n 's/^host: *//p' | tr -d '\r')"
     case "$RUST_TARGET" in
-        *-windows-msvc) LIBRARY=telegram_speech.lib ;;
+        *-windows-msvc)
+            LIBRARY=telegram_speech.lib
+            export CARGO_PROFILE_RELEASE_LTO=off
+            ;;
         *) LIBRARY=libtelegram_speech.a ;;
     esac
     RUSTUP_TOOLCHAIN="$TOOLCHAIN" "$CARGO_BIN" build \

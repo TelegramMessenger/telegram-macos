@@ -37,7 +37,10 @@ state revoking = ""
 state revoked = false
 state creating = false
 state bar = ["loading": false]
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
+func hasDraft() = !creating && opened != nil && (name != opened || username + photo != "" || peerIds != initialPeers || autoremove != nil)
 func shortName(peer) = peer.user == nil ? (peer.title ?? "") : people.shortName(peer.user)
 
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
@@ -47,11 +50,15 @@ func timeout() = autoremove != nil ? autoremove : privacy.timeout
 func timerTitle(seconds) = (seconds ?? 0) == 0 ? l10n("PrivacySettings.GlobalTimer.Never") : timer.periodTitle(seconds)
 func shownMembers() = filter(members, m => contains(peerIds, m.id))
 
-on appear() { ui.focus("name") }
+on appear() {
+    if opened == nil { opened = name }
+    ui.focus("name")
+}
 
 on change(slot) {
     if slot == "suggestedMembers" && name == "" && count(suggestedMembers) > 1 && suggestedMembers[0] != nil {
         name = shortName(suggestedMembers[0]) + " & " + join(map(slice(suggestedMembers, 1, count(suggestedMembers)), p => shortName(p)), ", ")
+        opened = name
     }
 }
 

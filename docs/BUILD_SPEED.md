@@ -171,6 +171,11 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-26 | e75631654 | c: trailing newline in `StartPages.swift`, target `TelegramStart`, Linux | 68.5 → 66.3 s | | | | the same runner; ranges 68.3–68.7 and 66.0–67.5 s; type-checking `snapshot` 1.9 → 0.31 s |
 | 2026-12-26 | 996b4efc56 | `LoomWidgets` Debug: private body in `LoomCore` | 17.0 s (16.8 to 17.4) | 1 | 1 | 2 | M1 Max (10 cores, 64 GB), macOS 26.4.1, Xcode 26.6. Median of three warm edits with background VM and indexing activity. Xcode relinked `LoomCore.o` and `loom-plans` and ran the plans generator. |
 | 2026-12-26 | 996b4efc56 | `LoomWidgets` Debug: new `public let` in `LoomCore` | 85.1 s (83.7 to 92.5) | 1,159 | 15 | 2 | Same setup. Swift recompiled 777 of 887 `LoomUI` files. A new `internal let` reached the same files in one run. |
+| 2026-12-26 | 47e1dad533 | f: no edit, full Mac app | 22.9 s (22.4–23.4) | 0 | 0 | 0 | [Three warm rounds](https://github.com/TelegramMessenger/telegram-macos/issues/4163#issuecomment-8100873238), M4 Pro (12 cores, 24 GB), macOS 27.2.1, Xcode 27.3 Debug, signing off, public iOS d97259c9d0. |
+| 2026-12-26 | 47e1dad533 | c: private body in `ChatUI` | 27.4 s (26.9–28.1) | 1 | 1 | 3 | Same rounds. Each edit linked the package object, `Telegram.debug.dylib` and `Telegram`. |
+| 2026-12-26 | 47e1dad533 | c: private body in `ChatListUI` | 27.2 s (26.7–28.0) | 1 | 1 | 3 | Same rounds. |
+| 2026-12-26 | 47e1dad533 | c: private body in `SettingsUI` | 27.3 s (25.2–28.5) | 1 | 1 | 3 | Same rounds. |
+| 2026-12-26 | 47e1dad533 | Check SharedCore Libraries after a relink, `nm -Uj` → `nm -Ujp` | 1.717 → 0.763 s | | | | Full check on the same 335 MiB arm64 `Telegram.debug.dylib`, six warm runs each (1.702–1.775 and 0.754–0.774 s). Same Mac. A matching stamp skips this check. |
 
 ## 5. Next ideas
 

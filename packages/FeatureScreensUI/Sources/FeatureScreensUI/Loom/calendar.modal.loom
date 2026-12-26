@@ -46,6 +46,8 @@ state selectButton = ["image": "icon.generalCheck", "label": "MessageCalendar.Se
 state transitionDirection = ""
 state busy = ""
 
+let historyCellWidth = 48
+let historyCellHeight = 40
 let modalOptions = ["lowYear": 2013, "canBeNoYear": false, "onlyFuture": false]
 func daysSelected() = dates.dayCount(start, end)
 func clearTitle(days) = l10n(days == 1 ? "MessageCalendar.ClearHistoryForThisDay" : "MessageCalendar.ClearHistoryForTheseDays")
@@ -112,7 +114,7 @@ component HistoryCalendar() {
                 let index = findIndex(week, day => inRange(day))
                 ZStack(alignment: .leading) {
                     if index >= 0 {
-                        CalendarHistoryRangeBand(first: index, days: count(week, day => inRange(day)), width: 53, scale: backingScale)
+                        CalendarHistoryRangeBand(first: index, days: count(week, day => inRange(day)), width: historyCellWidth, scale: backingScale)
                     }
                     HStack(spacing: 0) {
                         for day in slice(week, 0, 7) key day.date {
@@ -123,13 +125,13 @@ component HistoryCalendar() {
                                 CalendarHistoryDayCell(number: str(day.day), label: formatDate(day.date + dates.noon, "full"), value: selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : "", enabled: enabled, selected: selected, inRange: inRange(day), preview: enabled ? historyPreview(day) : "", grayedOut: muted)
                                     .disabled(!enabled || busy != "").id(muted ? "adjacent." + str(day.date) : "day." + str(day.day))
                                     .onTap { emit("pickDay", day.date, contains(modifiers, "shift")) }
-                            }.pixelCenter().frame(width: 53, height: 44)
+                            }.pixelCenter().frame(width: historyCellWidth, height: historyCellHeight)
                                 .onTap { emit("pickDay", day.date, contains(modifiers, "shift")) }.disabled(!enabled || busy != "").focusable(false).accessibility(role: "none")
                         }
                     }
-                }.frame(height: 44)
+                }.frame(height: historyCellHeight)
             }
-        }.frame(width: 371, height: 264)
+        }.frame(width: 7 * historyCellWidth, height: 6 * historyCellHeight).id("month." + str(month))
             .onDrag { if selecting { emit("rangeDrag", x, y, dx, dy, began, contains(modifiers, "shift")) } }
             .onScroll { emit("wheel", dy, precise) }
         CalendarDialogFooter(select: canSelectInitially || calendar.canSelect == true, selecting: selecting, clear: canClear(), action: l10n(selecting ? "ChatList.Context.ClearHistory" : "MessageCalendar.SelectDays"), cancel: l10n(selecting ? "Modal.Cancel" : "Navigation.Close"))
@@ -212,7 +214,7 @@ Surface(role: "page") {
 
 on appear() {
     showHeader = chatDateCalendar != 1
-    dialogWidth = showHeader ? 380 : 400
+    dialogWidth = showHeader ? 380 : 364
     if initialDate != nil {
         let selected = dates.dayParts(showHeader ? initialDate : min(lastAllowed(), max(firstAllowed(), initialDate)))
         month = selected.monthStart
@@ -282,7 +284,7 @@ on yearPicked(year) {
     }
 }
 
-func gridDay(x, y) = shifted(weekStart(), min(5, max(0, floor(y / 44))) * 7 + min(6, max(0, floor(x / 53)))).date
+func gridDay(x, y) = shifted(weekStart(), min(5, max(0, floor(y / historyCellHeight))) * 7 + min(6, max(0, floor(x / historyCellWidth)))).date
 
 on historyRange(origin, target, extend) {
     if showHeader || !selecting || busy != "" || !allowed(origin) { return }

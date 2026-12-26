@@ -45,7 +45,6 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
-        .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -58,7 +57,7 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "PrivateCallScreen",
-            dependencies: [.product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "SharedCore", package: "SharedCore"),
+            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),

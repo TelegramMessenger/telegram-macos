@@ -344,7 +344,7 @@ public struct LoomSkinPackage: Codable {
         "emojiPanelWidth": 280...480, "emojiPanelMinHeight": 200...640, "emojiPanelMaxHeight": 300...900, "emojiPanelHeightRatio": 30...100,
         "emojiPanelOverhang": -40...80, "emojiPanelGap": -40...40, "emojiPanelReveal": 0...1,
         "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "dateRowHeight": 24...48, "datePillTop": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40,
-        "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1,
+        "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1, "groupNamePalette": 0...1,
         "bubbleGap": 2...16, "bubbleGroupGap": 2...32, "avatarSize": 24...48, "avatarLeft": 0...32, "avatarLift": 0...8,
         "fileButton": 32...56, "fileButtonGap": 4...20, "wideAvatars": 0...2,
         "visibilityIcon": 12...22, "visibilityInset": 0...12, "visibilityGap": 0...10, "visibilityHeight": 16...32,

@@ -13,28 +13,40 @@ func mergeHoursInterval(merged, interval) {
         : slice(merged, 0, count(merged) - 1) + [["start": previous.start, "end": max(previous.end, interval.end)]]
 }
 
-func hoursDayClip(interval, dayStart, dayEnd) =
-    min(interval.end, interval.start == dayStart ? dayEnd
-        : dayEnd == minutesPerWeek ? interval.end : dayEnd + minutesPerDay / 2)
+func longerThanDay(interval) = interval.end - interval.start > minutesPerDay
+func hoursDayClip(interval, dayEnd) = longerThanDay(interval) ? dayEnd : interval.end
 
 func splitHoursDay(week, day) {
     let start = day * minutesPerDay
     let end = start + minutesPerDay
     let intervals = map(filter(week.remaining, interval => interval.start < end), interval =>
-        ["start": interval.start - start, "end": hoursDayClip(interval, start, end) - start])
+        ["start": interval.start - start, "end": hoursDayClip(interval, end) - start])
     let remaining = filter(map(week.remaining, interval =>
-        ["start": interval.start < end ? hoursDayClip(interval, start, end) : interval.start, "end": interval.end]),
+        ["start": interval.start < end ? hoursDayClip(interval, end) : interval.start, "end": interval.end]),
         interval => interval.start < interval.end)
-    let wholeDay = count(intervals) == 1 && intervals[0].start == 0
-        && (intervals[0].end == minutesPerDay || intervals[0].end == minutesPerDay - 1)
+    let wholeDay = count(intervals) == 1 && intervals[0].start == 0 && intervals[0].end == minutesPerDay
     let kind = count(intervals) == 0 ? "closed" : wholeDay ? "allDay" : "intervals"
     return ["days": week.days + [["kind": kind, "intervals": kind == "intervals" ? intervals : []]], "remaining": remaining]
 }
 
-func splitHoursWeek(intervals) {
-    let sorted = sortBy(filter(intervals, interval => interval.start < interval.end), interval => interval.start)
-    let merged = reduce(sorted, [], (merged, interval) => mergeHoursInterval(merged, interval))
-    return reduce(range(7), ["days": [], "remaining": merged], (week, day) => splitHoursDay(week, day)).days
+func mergedHours(intervals) =
+    reduce(sortBy(intervals, interval => interval.start), [], (merged, interval) => mergeHoursInterval(merged, interval))
+
+func endsWithLegacyFullDay(interval) =
+    interval.end % minutesPerDay == minutesPerDay - 1 && interval.end - interval.start >= minutesPerDay - 1
+
+func businessIntervals(raw) {
+    let valid = filter(raw, interval => interval.start < interval.end)
+    return map(mergedHours(valid), interval => endsWithLegacyFullDay(interval)
+        ? ["start": interval.start, "end": interval.end + 1] : interval)
+}
+
+func splitHoursWeek(merged) {
+    let tail = last(merged)
+    let wraps = tail != nil && tail.end > minutesPerWeek && longerThanDay(tail)
+    let week = !wraps ? merged : mergedHours(slice(merged, 0, count(merged) - 1) + [
+        ["start": tail.start, "end": minutesPerWeek], ["start": 0, "end": tail.end - minutesPerWeek]])
+    return reduce(range(7), ["days": [], "remaining": week], (week, day) => splitHoursDay(week, day)).days
 }
 
 func coversMinute(interval, minute) = interval.start <= minute && minute < interval.end
@@ -44,29 +56,24 @@ func minutesToOpen(interval, now) {
     return distance == 0 ? minutesPerWeek : distance
 }
 
-func shiftHoursDay(day, offset) = ["kind": day.kind, "intervals": map(day.intervals, interval =>
-    ["start": wrappedMinute(interval.start + offset, minutesPerDay), "end": wrappedMinute(interval.end + offset, minutesPerDay)])]
+func clockDays(days) = map(days, day => ["kind": day.kind, "intervals": map(day.intervals, interval =>
+    ["start": interval.start, "end": interval.end % minutesPerDay])])
 
 func shiftWeekInterval(interval, offset) {
     let start = wrappedMinute(interval.start + offset, minutesPerWeek)
     return ["start": start, "end": start + interval.end - interval.start]
 }
 
-func shiftHoursWeek(days, offset) = reduce(days, [], (shifted, day, index) =>
-    shifted + map(day.kind == "allDay" ? [["start": 0, "end": minutesPerDay]] : day.intervals, interval =>
-        shiftWeekInterval(interval, index * minutesPerDay + offset)))
-
-func localHoursDay(shifted, day) {
-    let start = day * minutesPerDay
-    let intervals = sortBy(filter(shifted, interval => floor(interval.start / minutesPerDay) == day), interval => interval.start)
-    let wholeDay = count(intervals) == 1 && intervals[0].start == start && intervals[0].end == start + minutesPerDay
-    let kind = count(intervals) == 0 ? "closed" : wholeDay ? "allDay" : "intervals"
-    return shiftHoursDay(["kind": kind, "intervals": kind == "intervals" ? intervals : []], 0)
+func localHoursWeek(intervals, offset) {
+    let shifted = map(intervals, interval => shiftWeekInterval(interval, offset))
+    return splitHoursWeek(mergedHours(shifted))
 }
 
-func localHoursToday(shifted, minute) {
-    let current = find(shifted, interval => coversMinute(interval, minute) || coversMinute(interval, minute + minutesPerWeek))
-    return floor((current == nil ? minute : current.start) / minutesPerDay)
+func hoursToday(days, minute) {
+    let today = floor(minute / minutesPerDay)
+    let previous = (today + 6) % 7
+    let overnight = any(days[previous].intervals, interval => interval.end > minutesPerDay + minute % minutesPerDay)
+    return overnight ? previous : today
 }
 
 func hoursClockMinutes(days) = reduce(days, [], (minutes, day) =>
@@ -74,17 +81,17 @@ func hoursClockMinutes(days) = reduce(days, [], (minutes, day) =>
 
 func planBusinessHours(d) {
     let now = wrappedMinute(d.weekMinute, minutesPerWeek)
-    let open = any(d.intervals, interval => coversMinute(interval, now) || coversMinute(interval, now + minutesPerWeek))
-    let next = open || count(d.intervals) == 0 ? nil
-        : reduce(d.intervals, minutesPerWeek, (delay, interval) => min(delay, minutesToOpen(interval, now)))
-    let days = splitHoursWeek(d.intervals)
-    let business = map(days, day => shiftHoursDay(day, 0))
+    let intervals = businessIntervals(d.intervals)
+    let open = any(intervals, interval => coversMinute(interval, now) || coversMinute(interval, now + minutesPerWeek))
+    let next = open || count(intervals) == 0 ? nil
+        : reduce(intervals, minutesPerWeek, (delay, interval) => min(delay, minutesToOpen(interval, now)))
+    let days = splitHoursWeek(intervals)
     let sameWeek = d.localOffset == 0 || all(days, day => day.kind == "allDay")
-    let shifted = sameWeek ? [] : shiftHoursWeek(days, d.localOffset)
-    let local = sameWeek ? business : map(range(7), day => localHoursDay(shifted, day))
-    let today = d.local && d.localOffset != 0 ? localHoursToday(shifted, wrappedMinute(now + d.localOffset, minutesPerWeek))
-        : open ? localHoursToday(shiftHoursWeek(days, 0), now) : d.today
-    let clockMinutes = hoursClockMinutes(d.localOffset == 0 ? business : business + local)
+    let shifted = sameWeek ? days : localHoursWeek(intervals, d.localOffset)
+    let today = d.local ? hoursToday(shifted, wrappedMinute(now + d.localOffset, minutesPerWeek)) : hoursToday(days, now)
+    let business = clockDays(days)
+    let local = sameWeek ? business : clockDays(shifted)
+    let clockMinutes = hoursClockMinutes(sameWeek ? business : business + local)
     return ["open": open, "next": next, "openingSeconds": next != nil && next >= 360 ? next * 60 : nil,
         "shiftOpeningDate": !d.local, "business": business, "local": local, "clockMinutes": clockMinutes,
         "localOffset": d.localOffset, "showLocal": d.local, "revealed": d.revealed, "today": today]
@@ -110,7 +117,7 @@ func businessHoursCopy(plan, clock, openingDate) {
         : plan.next < 60 ? l10n("PeerInfo.Business.Hours.Current.OpenInMinutes_other", plan.next)
         : plan.next < 360 ? l10n("PeerInfo.Business.Hours.Current.OpenInHours_other", floor(plan.next / 60))
         : l10n("PeerInfo.Business.Hours.Current.OpenIn", openingDate)
-    let days = map(range(1, 7), step => (plan.today + step) % 7)
+    let days = map(range(plan.revealed && plan.next != nil ? 0 : 1, 7), step => (plan.today + step) % 7)
     let rows = map(days, day => ["day": businessWeekday(day), "hours": split(entries[day], "\n")])
     let details = plan.revealed ? map(rows, row => trim(row.day) + " " + join(map(row.hours, hour => trim(hour)), ", ")) : []
     return ["title": l10n("PeerInfo.Business.Hours"), "status": status, "today": today, "zone": zone,

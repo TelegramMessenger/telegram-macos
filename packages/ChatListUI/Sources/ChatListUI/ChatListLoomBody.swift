@@ -659,17 +659,24 @@ final class ChatListLoomBody {
         return true
     }
 
-    func moveHighlight(_ direction: Int, canHighlight: (String) -> Bool) {
-        guard direction == -1 || direction == 1 else { return }
+    func visiblePage(in view: LoomView) -> Int {
+        let height = highlightedKey.flatMap { view.element(id: $0)?.frame.height }
+        let row = height ?? (LoomSkinHost.chat?.chatRowHeight).map { CGFloat($0) } ?? ChatListLoomRows.rowHeight
+        return max(1, Int((view.bounds.height - screen.containerContentInsets.bottom - spaceHeight) / max(1, row)))
+    }
+
+    func moveHighlight(_ step: Int, in view: LoomView, canHighlight: (String) -> Bool) {
         let previous = highlightedKey
-        guard let index = previous.flatMap({ order.firstIndex(of: $0) }) ?? (direction > 0 ? -1 : nil) else { return }
-        let end = direction > 0 ? order.count : -1
-        let keys = stride(from: index + direction, to: end, by: direction).lazy.map { self.order[$0] }
+        let direction = step.signum()
+        guard !order.isEmpty, step != 0 else { return }
+        guard let index = previous.flatMap({ order.firstIndex(of: $0) }) ?? (step > 0 ? -1 : step < -1 ? order.count : nil) else { return }
+        let start = min(max(index + step, 0), order.count - 1)
+        let walk = abs(step) == 1 ? stride(from: index + direction, to: direction > 0 ? order.count : -1, by: direction)
+            : stride(from: start, to: index, by: -direction)
+        let keys = walk.lazy.map { self.order[$0] }
         guard let key = keys.first(where: { $0 != selectedKey && isChatRow($0) && canHighlight($0) }) else { return }
         highlight(key)
-        if let view = screen.loomView {
-            ChatListKeyboardSelection.reveal(key, in: view, topInset: spaceHeight, highlightDirection: direction, previous: previous)
-        }
+        ChatListKeyboardSelection.reveal(key, in: view, topInset: spaceHeight, highlightDirection: direction, previous: previous)
     }
 
     func isChatRow(_ key: String) -> Bool {

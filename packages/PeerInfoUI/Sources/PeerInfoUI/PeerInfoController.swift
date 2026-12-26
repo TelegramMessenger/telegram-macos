@@ -7,6 +7,7 @@ import HostedRows
 import Colors
 import FeatureNavigation
 import HiddenChats
+import InAppSettings
 import InputDataUI
 import PlatformServices
 import LoomCore
@@ -1231,7 +1232,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
                 threadPeer = .single(nil)
             }
 
-            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, PeerInfoUIHooks.webAppLocationPermission(context, peerId), savedMuicProfileState, globalNotificationSettings)
+            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
             |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                 let contactEditTheme = (state as? UserInfoState)?.editingState != nil && PeerInfoProfileHeader<Context>.usesContactEditor(for: view)
                     ? PeerInfoProfileHeader<Context>.contactEditTheme(for: peerViewMainPeer(view), context: context) : nil
