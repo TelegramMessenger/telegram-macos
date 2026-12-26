@@ -53,13 +53,15 @@ def apply_edit(scenario, module, site):
     path, anchor = site or PROBE_SITES[module]
     original = read(path)
     text = original.decode("utf-8")
+    newline = "\r\n" if "\r\n" in text else "\n"
     if scenario == "body":
+        if "\n" in anchor and anchor not in text:
+            anchor = anchor.replace("\r\n", "\n").replace("\n", newline)
         index = text.index(anchor) + len(anchor)
-        text = text[:index] + "\n        _ = 0" + text[index:]
-    elif scenario == "public":
-        text += "\npublic let buildSpeedProbe%s = 0\n" % module
-    elif scenario == "internal":
-        text += "\nlet buildSpeedProbe%s = 0\n" % module
+        text = text[:index] + newline + "        _ = 0" + text[index:]
+    elif scenario in ("public", "internal"):
+        access = "public " if scenario == "public" else ""
+        text += f"{newline}{access}let buildSpeedProbe{module} = 0{newline}"
     write(path, text.encode("utf-8"))
     return (path, original)
 
