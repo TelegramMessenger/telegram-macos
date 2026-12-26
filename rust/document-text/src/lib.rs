@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod address;
+pub mod html;
 mod letters;
 pub mod markdown;
 mod names;

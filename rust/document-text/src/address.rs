@@ -50,6 +50,23 @@ fn host(address: &[u8], authority: Range<usize>) -> Option<Range<usize>> {
     (is_plain && is_port).then_some(authority.start..authority.start + length)
 }
 
+pub(crate) fn is_safe(address: &[u8], ask: impl FnOnce(&[u8]) -> bool) -> bool {
+    let starts_well = matches!(address.first(), Some(b'h' | b'H' | b't' | b'T'));
+    let has_separator = |address: &[u8]| address.iter().any(|&byte| byte <= b' ' || byte == 0x7f);
+    if !starts_well || address.len() > LONGEST || has_separator(address) {
+        return false;
+    }
+    let path = authority(address).map_or(0, |range| range.end);
+    if !address.is_ascii() || escapes(address, path).any(|(_, needs_escape)| needs_escape) {
+        return ask(address);
+    }
+    match judge(address) {
+        Known::Refused => false,
+        Known::Same { is_safe } => is_safe,
+        Known::Unknown => ask(address),
+    }
+}
+
 fn escapes(address: &[u8], start: usize) -> impl Iterator<Item = (u8, bool)> {
     let mut has_fragment = false;
     (start..address.len()).map(move |index| {

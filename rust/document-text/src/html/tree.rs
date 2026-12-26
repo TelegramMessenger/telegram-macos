@@ -1,0 +1,329 @@
+use std::mem::take;
+
+use super::{
+    element::{BREAKING, CELL, Element, FORMATTING, GRID, HEADING, Name, PART, SCOPE, SPECIAL, TABLE_ROW},
+    output::{Output, Style},
+    style::{HIDDEN, PREFORMATTED},
+    tags::{Tag, Target},
+};
+use crate::Refused;
+
+const DEEPEST: usize = 64;
+const MOST_UNFINISHED: usize = 16;
+const MOST_ALIKE: usize = 3;
+
+struct Frame<'a> {
+    tag: Tag<'a>,
+    outside: Style,
+    has_cell: bool,
+    start: usize,
+    unfinished: Vec<Tag<'a>>,
+}
+
+impl<'a> Frame<'a> {
+    fn new(tag: Tag<'a>) -> Self {
+        Self { tag, outside: Style::default(), has_cell: false, start: 0, unfinished: Vec::new() }
+    }
+}
+
+pub(super) struct Tree<'a, 'b> {
+    pub output: Output<'b>,
+    pub style: Style,
+    stack: Vec<Frame<'a>>,
+    unfinished: Vec<Tag<'a>>,
+}
+
+fn is_implied(element: Element) -> bool {
+    use Element::{Dd, Dt, Li, Option, P};
+    matches!(element, Dd | Dt | Li | Option | P)
+}
+
+impl<'a, 'b> Tree<'a, 'b> {
+    pub fn new(output: Output<'b>) -> Self {
+        Self { output, style: Style::default(), stack: Vec::new(), unfinished: Vec::new() }
+    }
+
+    pub fn last(&self) -> Option<&Tag<'a>> {
+        self.stack.last().map(|frame| &frame.tag)
+    }
+
+    pub fn is_inside(&self, accept: impl Fn(&Tag) -> bool) -> bool {
+        self.stack.iter().any(|frame| accept(&frame.tag))
+    }
+
+    pub fn has_unfinished(&self) -> bool {
+        !self.unfinished.is_empty()
+    }
+
+    fn find(&self, closes: impl Fn(&Tag) -> bool, stops: impl Fn(&Tag) -> bool) -> Option<usize> {
+        let place = self.stack.iter().rposition(|frame| closes(&frame.tag) || stops(&frame.tag))?;
+        closes(&self.stack[place].tag).then_some(place)
+    }
+
+    fn find_element(&self, element: Element, stop: u16) -> Option<usize> {
+        self.find(|tag| tag.name.element == element, |tag| tag.has(stop))
+    }
+
+    fn enter(&mut self, entered: Frame<'a>) -> Result<(), Refused> {
+        let outside = self.style;
+        let tag = entered.tag;
+        self.stack.push(Frame { outside, ..entered });
+        self.style.flags = tag.look.change(outside.flags) | if tag.is_hidden { HIDDEN } else { 0 };
+        if let Target::To(link) = tag.target {
+            self.style.link = link;
+        }
+        match self.output.is_same(self.style, outside) {
+            true => Ok(()),
+            false => self.output.end_run(outside),
+        }
+    }
+
+    pub fn open(&mut self, tag: Tag<'a>) -> Result<(), Refused> {
+        if self.stack.len() >= DEEPEST {
+            return Err(Refused);
+        }
+        self.open_deeper(tag)
+    }
+
+    fn open_deeper(&mut self, tag: Tag<'a>) -> Result<(), Refused> {
+        let mut frame = Frame::new(tag);
+        frame.start = self.output.text.len();
+        if tag.has(CELL) {
+            frame.unfinished = take(&mut self.unfinished);
+        }
+        self.enter(frame)
+    }
+
+    pub fn leave_grid(&mut self) -> Result<(), Refused> {
+        if !self.last().is_some_and(|tag| tag.has(GRID)) {
+            return Ok(());
+        }
+        let Some(table) = self.find_element(Element::Table, 0) else {
+            return Ok(());
+        };
+        self.output.end_run(self.style)?;
+        self.enter(Frame::new(Tag::UNNAMED))?;
+        self.style = self.stack[table].outside;
+        Ok(())
+    }
+
+    pub fn reopen(&mut self) -> Result<(), Refused> {
+        for tag in take(&mut self.unfinished) {
+            if self.stack.len() < DEEPEST {
+                self.enter(Frame::new(tag))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn unwind(&mut self, place: usize, is_adopting: bool) -> Result<(), Refused> {
+        let inner = self.style;
+        let mut inside = self.stack.split_off(place + 1);
+        let Some(closed) = self.stack.pop() else {
+            return Ok(());
+        };
+        let content = inside.first().map_or(inner, |frame| frame.outside);
+        if closed.tag.has(BREAKING) && !content.has(HIDDEN) {
+            let is_pre = inner.has(PREFORMATTED) || closed.tag.name.element == Element::Pre;
+            let is_empty = is_pre && closed.start == self.output.text.len();
+            self.output.is_started |= is_empty;
+            self.output.push_line(is_empty)?;
+        }
+        if closed.tag.has(CELL) {
+            self.unfinished = closed.unfinished;
+            inside.clear();
+        } else if !inside.is_empty() {
+            let block = inside.iter().rposition(|frame| is_adopting && frame.tag.has(SPECIAL));
+            let rest = inside.split_off(block.map_or(0, |block| block + 1));
+            self.keep_unfinished(rest);
+            inside.retain(|frame| frame.tag.has(SPECIAL | FORMATTING));
+        }
+        self.style = closed.outside;
+        if !inside.is_empty() {
+            self.output.end_run(inner)?;
+            return inside.into_iter().try_for_each(|frame| self.enter(frame));
+        }
+        while self.last().is_some_and(|tag| tag.name.element == Element::Unnamed) {
+            self.style = self.stack.pop().map_or(self.style, |frame| frame.outside);
+        }
+        match self.output.is_same(self.style, inner) {
+            true => Ok(()),
+            false => self.output.end_run(inner),
+        }
+    }
+
+    fn keep_unfinished(&mut self, frames: Vec<Frame<'a>>) {
+        let mut open = Vec::new();
+        for frame in frames {
+            if frame.tag.has(CELL) {
+                self.unfinished = frame.unfinished;
+                break;
+            }
+            if frame.tag.has(FORMATTING) {
+                open.push(frame.tag);
+            }
+        }
+        if open.is_empty() {
+            return;
+        }
+        let count = open.len();
+        open.append(&mut self.unfinished);
+        self.unfinished = open;
+        let alike: Vec<Tag> = self.unfinished[..count].to_vec();
+        let extra = self.unfinished.len().saturating_sub(MOST_UNFINISHED);
+        self.unfinished.drain(..extra);
+        for tag in alike {
+            let is_alike = |other: &&Tag| self.is_same_tag(&tag, other);
+            if self.unfinished.iter().filter(is_alike).count() > MOST_ALIKE
+                && let Some(first) = self.unfinished.iter().position(|other| self.is_same_tag(&tag, other))
+            {
+                self.unfinished.remove(first);
+            }
+        }
+    }
+
+    fn is_same_tag(&self, first: &Tag, second: &Tag) -> bool {
+        let style = |link| Style { flags: 0, link };
+        first.name == second.name
+            && first.look == second.look
+            && first.is_hidden == second.is_hidden
+            && match (first.target, second.target) {
+                (Target::To(first), Target::To(second)) => self.output.is_same(style(first), style(second)),
+                (first, second) => first == second,
+            }
+    }
+
+    pub fn close(&mut self, tag: &Tag<'a>) -> Result<(), Refused> {
+        use Element::{Body, Html, Li, Ol, Table, Tbody, Tr, Ul};
+        let element = tag.name.element;
+        if element == Body || element == Html {
+            return Ok(());
+        }
+        let is_named = |other: &Tag| other.name == tag.name;
+        if tag.has(FORMATTING) {
+            if let Some(place) = self.unfinished.iter().rposition(is_named) {
+                self.unfinished.remove(place);
+                return Ok(());
+            }
+            return match self.find(is_named, |open| open.has(SCOPE)) {
+                Some(place) => self.unwind(place, true),
+                None => Ok(()),
+            };
+        }
+        if element == Tbody {
+            return self.close_open(
+                |open| open.name.element == Tr || open.name.element == Tbody,
+                |open| open.name.element == Table,
+            );
+        }
+        let is_table = element == Table || tag.has(PART);
+        let stop = if tag.has(SPECIAL) { SCOPE } else { SPECIAL };
+        let place = self.find(
+            |open| is_named(open) || tag.has(HEADING) && open.has(HEADING),
+            |open| match is_table {
+                true => open.name.element == Table,
+                false => open.has(stop) || element == Li && matches!(open.name.element, Ul | Ol),
+            },
+        );
+        match place {
+            Some(place) => self.unwind(place, false),
+            None if self.style.has(HIDDEN) || is_table || !tag.has(BREAKING) => Ok(()),
+            None => self.output.push_line(false),
+        }
+    }
+
+    fn close_open(&mut self, closes: impl Fn(&Tag) -> bool, stops: impl Fn(&Tag) -> bool) -> Result<(), Refused> {
+        while let Some(place) = self.find(&closes, &stops) {
+            self.unwind(place, false)?;
+        }
+        Ok(())
+    }
+
+    fn close_cells(&mut self, closes: impl Fn(&Tag) -> bool) -> Result<(), Refused> {
+        self.close_open(closes, |tag| tag.name.element == Element::Table)?;
+        match self.stack.iter().rposition(|frame| frame.tag.has(GRID)) {
+            Some(grid) if grid + 1 < self.stack.len() => self.unwind(grid + 1, false),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn close_select(&mut self) -> Result<bool, Refused> {
+        match self.find_element(Element::Select, SCOPE) {
+            Some(place) => self.unwind(place, false).map(|()| true),
+            None => Ok(false),
+        }
+    }
+
+    pub fn prepare(&mut self, tag: &Tag<'a>) -> Result<(), Refused> {
+        use Element::{
+            A, Address, Button, Caption, Dd, Div, Dt, Hr, Li, Nobr, Optgroup, Option, P, Select, Table, Tbody, Td,
+            Tfoot, Th, Thead, Tr,
+        };
+        let element = tag.name.element;
+        let is_in_select = matches!(element, Option | Optgroup | Hr) && self.find_element(Select, SCOPE).is_some();
+        let is_other = |open: &Tag| open.has(SPECIAL) && !matches!(open.name.element, Address | Div | P);
+        let is_scope = |open: &Tag| open.has(SCOPE);
+        let all = |_: &Tag| true;
+        if tag.has(BREAKING) && element != Table {
+            self.close_open(|open| open.name.element == P, is_scope)?;
+            if tag.has(HEADING) {
+                return self.close_open(|open| open.has(HEADING), all);
+            }
+        }
+        match element {
+            A | Nobr => {
+                self.unfinished.retain(|open| open.name.element != element);
+                if let Some(place) = self.find_element(element, SCOPE) {
+                    return self.unwind(place, true);
+                }
+                if let Some(place) = self.find_element(element, CELL) {
+                    self.stack[place].tag = Tag::UNNAMED;
+                }
+                Ok(())
+            }
+            Hr if is_in_select => {
+                self.close_open(|open| open.name.element == Optgroup || is_implied(open.name.element), all)
+            }
+            Table => self.close_open(|open| open.name.element == Table, |open| open.has(CELL)),
+            Button => self.close_open(|open| open.name.element == Button, is_scope),
+            Li => self.close_open(|open| open.name.element == Li, is_other),
+            Dt | Dd => self.close_open(|open| matches!(open.name.element, Dt | Dd), is_other),
+            Td | Th => self.start_cell(tag),
+            Tr => self.close_cells(|open| matches!(open.name.element, Td | Th | Tr | Caption)),
+            Thead | Tbody | Tfoot | Caption => self.close_cells(|open| open.has(PART)),
+            Option => self
+                .close_open(|open| open.name.element == Option || is_in_select && is_implied(open.name.element), all),
+            Optgroup => self.close_open(
+                |open| matches!(open.name.element, Option | Optgroup) || is_in_select && is_implied(open.name.element),
+                all,
+            ),
+            _ => Ok(()),
+        }
+    }
+
+    fn start_cell(&mut self, tag: &Tag<'a>) -> Result<(), Refused> {
+        self.close_cells(|open| open.has(CELL))?;
+        if self.last().is_some_and(|open| open.has(GRID) && open.name.element != Element::Tr) {
+            self.open_deeper(Tag {
+                name: Name { element: TABLE_ROW.element, written: b"tr" },
+                traits: TABLE_ROW.traits,
+                ..Tag::UNNAMED
+            })?;
+        }
+        if self.style.has(HIDDEN) || tag.is_hidden {
+            return Ok(());
+        }
+        let is_row = |frame: &&mut Frame| matches!(frame.tag.name.element, Element::Tr | Element::Table);
+        let Some(row) = self.stack.iter_mut().rev().find(is_row) else {
+            return Ok(());
+        };
+        self.output.space = None;
+        match row.has_cell {
+            true => self.output.push_tab(),
+            false => {
+                row.has_cell = true;
+                Ok(())
+            }
+        }
+    }
+}
