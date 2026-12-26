@@ -39,12 +39,6 @@ public struct ModelPreviewSource: Equatable {
     public let fileName: String?
     public let mimeType: String?
 
-    public init(path: String, fileName: String?, mimeType: String?) {
-        self.path = path
-        self.fileName = fileName
-        self.mimeType = mimeType
-    }
-
     var fileExtension: String? {
         return ModelPreviewFormat.fileExtension(fileName: fileName, mimeType: mimeType)
     }

@@ -100,22 +100,17 @@ final class ContextWiringTests: WiringTestCase {
     }
 
     func testARefusedChangeOfATopicIsSaid() throws {
-        let context = try account(), provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
-        let said = expectation(description: "the person is told")
-        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
-            XCTAssertTrue("\(spec)".contains(translate(key: "UnknownError", [])))
-            said.fulfill()
-        }
+        let context = try account()
+        var said: [String] = []
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404))
         ChatListRowItem.toggleTopic(context: context, peerId: unknown, threadId: 5, isClosed: false)
-        wait(for: [said], timeout: 5)
+        waitUntil("The person is told", timeout: 5) { said.count == 1 && said[0].contains(translate(key: "UnknownError", [])) }
     }
 
     func testCommentsOrATopicThatAreGoneAreSaidWhereverTheyAreOpened() throws {
         ChatLoomScreens.register()
-        let context = try account(), provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
+        let context = try account()
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         let unknown = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(404_404)), post = MessageId(peerId: unknown, namespace: Namespaces.Message.Cloud, id: 5)

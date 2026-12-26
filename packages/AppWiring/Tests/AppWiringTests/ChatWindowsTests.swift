@@ -74,8 +74,6 @@ final class ChatWindowsTests: WiringTestCase {
     private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
     private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
-        let previous = Platform.current
-        addTeardownBlock { Platform.install(previous) }
         Platform.install(Platform.headless(filePanels: DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { $0 }, filenameExtension: { $0 }, startOpen: { _, _, panel in started(panel) }, startSave: { _, _, _ in })))
     }
 

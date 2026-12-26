@@ -48,11 +48,6 @@ public struct ChatListFolders : Equatable {
     public let list: [ChatListFilter]
     public let sidebar: Bool
     public let showTags: Bool
-    public init(list: [ChatListFilter], sidebar: Bool, showTags: Bool) {
-        self.list = list
-        self.sidebar = sidebar
-        self.showTags = showTags
-    }
 
     public var isEmpty: Bool {
         return list.isEmpty || (list.count == 1 && list[0] == .allChats)

@@ -97,6 +97,7 @@ on reappear() { confirming = false }
 on transferAccepted() { ui.done() }
 
 on closeButton() { ui.done() }
+on willDisappear() { ui.publish("leave") }
 
 on blockchain() {
     if destination != nil && now > 0 {

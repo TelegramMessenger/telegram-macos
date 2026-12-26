@@ -303,10 +303,6 @@ public final class MediaObjectToAvatar {
         }
         public let foreground: Foreground
         public let background: Background
-        public init(foreground: Foreground, background: Background) {
-            self.foreground = foreground
-            self.background = background
-        }
     }
     
     public struct Result {

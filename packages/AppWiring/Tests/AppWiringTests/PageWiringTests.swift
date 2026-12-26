@@ -394,8 +394,6 @@ final class PageWiringTests: WiringTestCase {
 
     func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
         watch("channel.visibility")
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said = 0
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
             said += 1
@@ -884,13 +882,8 @@ final class PageWiringTests: WiringTestCase {
 
         func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
             var loaded: (TelegramMediaFile?, LottieAnimation?)?
-            let done = expectation(description: "Load custom reaction \(id)")
-            let disposable = (CustomReactionEffect.loadFileAndAnimation(context: reactionContext, fileId: id, size: CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
-                loaded = value
-                done.fulfill()
-            })
-            wait(for: [done], timeout: 5)
-            disposable.dispose()
+            _ = (CustomReactionEffect.loadFileAndAnimation(context: reactionContext, fileId: id, size: CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { loaded = $0 })
+            waitUntil("Load custom reaction \(id)", timeout: 5) { loaded != nil }
             return loaded
         }
 

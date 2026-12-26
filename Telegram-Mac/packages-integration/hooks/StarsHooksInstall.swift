@@ -28,13 +28,6 @@ func giftWalletAddress(_ context: any AccountContextProtocol) -> String? {
     return info.address
 }
 
-private func requestGiftPassword(context: AccountContext, window: PlatformWindow, title: String, analyticsContext: AnalyticsContext, checker: @escaping (String) -> Signal<Never, String>) {
-    let modal = LoomScreens.modal("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(L.monetization.withdrawEnterPasswordText)], native: ["check": { analyticsContext.preservingPresentation(checker($0)) } as (String) -> Signal<Never, String>])
-    modal?.screen.analyticsContext = analyticsContext
-    trackNavigationChild(modal, analyticsContext: analyticsContext)
-    LoomScreens.present(modal, for: window)
-}
-
 @available(macOS 10.15, *)
 private func confirmMoveGiftToWallet(context: AccountContext, window: PlatformWindow, reference: StarGiftReference, giftsContext: ProfileGiftsContext, address: String, analyticsContext: AnalyticsContext) {
     let presentation = analyticsContext.beginPresentation()
@@ -105,85 +98,9 @@ private func confirmMoveGiftToWallet(context: AccountContext, window: PlatformWi
     }
 }
 
-func makeGiftTransferBlockchainOption(context: AccountContext, window: PlatformWindow, gift: StarGift.UniqueGift, reference: StarGiftReference, profileGiftsContext: ProfileGiftsContext, analyticsContext: AnalyticsContext) -> (title: String, icon: String, action: () -> Void)? {
-    if #available(macOS 10.15, *), let walletAddress = giftWalletAddress(context) {
-        return (title: L.gift.transferMoveToWallet, icon: "wallet", action: {
-            confirmMoveGiftToWallet(context: context, window: window, reference: reference, giftsContext: profileGiftsContext, address: walletAddress, analyticsContext: analyticsContext)
-        })
-    }
-    return (title: L.gift.transferSendViaBlockchain, icon: "ton", action: {
-        let presentation = analyticsContext.beginPresentation()
-        let data = ModalAlertData(title: nil, info: L.gift.withdrawText(gift.title + " #\(gift.number)"), description: nil, ok: L.gift.withdrawProceed, options: [], header: TransferUniqueGiftHeader.header(gift: gift, toPeer: .init(context.myPeer!), context: context), footer: makeStarGiftAttributesFooter(gift: gift), width: 340, showCloseButton: true)
-        showModalAlert(for: window, data: data, completion: { _ in
-            let requestPassword = {
-                requestGiftPassword(context: context, window: context.window, title: L.gift.withdrawTitle, analyticsContext: analyticsContext) { value in
-                    context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: value)
-                    |> deliverOnMainQueue
-                    |> afterNext { url in execute(inapp: .external(link: url, false)) }
-                    |> ignoreValues
-                    |> mapError { error in
-                        switch error {
-                        case .invalidPassword: return "wrong"
-                        case .limitExceeded: return L.login.floodWait
-                        case .generic: return ""
-                        default: return L.monetization.withdrawErrorText
-                        }
-                    }
-                }
-            }
-            _ = analyticsContext.preservingPresentation(context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: nil)
-            |> deliverOnMainQueue).start(next: { url in
-                execute(inapp: .external(link: url, false))
-            }, error: { error in
-                switch error {
-                case .limitExceeded:
-                    showGiftTransferError(window: window, info: L.login.floodWait, analyticsContext: analyticsContext)
-                case let .serverProvided(text):
-                    showGiftTransferError(window: window, info: text, analyticsContext: analyticsContext)
-                default:
-                    requestPassword()
-                }
-            })
-        }, onDeinit: { presentation.end() })
+func makeGiftTransferBlockchainOption(context: AccountContext, window: PlatformWindow, reference: StarGiftReference, profileGiftsContext: ProfileGiftsContext, analyticsContext: AnalyticsContext) -> (title: String, icon: String, action: () -> Void)? {
+    guard #available(macOS 10.15, *), let walletAddress = giftWalletAddress(context) else { return nil }
+    return (title: L.gift.transferMoveToWallet, icon: "wallet", action: {
+        confirmMoveGiftToWallet(context: context, window: window, reference: reference, giftsContext: profileGiftsContext, address: walletAddress, analyticsContext: analyticsContext)
     })
-}
-
-private func showGiftTransferError(window: PlatformWindow, info: String, analyticsContext: AnalyticsContext) {
-    let presentation = analyticsContext.beginPresentation()
-    LoomAppUI.info(info, for: window) { _ in presentation.end() }
-}
-
-private func presentGiftWithdrawalError(context: AccountContext, window: PlatformWindow, error: RequestStarGiftWithdrawalError, requestPassword: @escaping () -> Void, analyticsContext: AnalyticsContext) {
-    let presentation = analyticsContext.beginPresentation()
-    switch error {
-    case .requestPassword:
-        requestPassword()
-    case let .serverProvided(text):
-        LoomAppUI.info(text, for: window) { _ in presentation.end() }
-    case .limitExceeded:
-        LoomAppUI.info(L.twoStepAuth.floodError, for: window) { _ in presentation.end() }
-    case .twoStepAuthTooFresh, .authSessionTooFresh:
-        LoomAppUI.info(L.gift.withdrawSecurityRequirements + L.gift.withdrawComeBackLater, title: L.gift.withdrawSecurityCheck, for: window) { _ in presentation.end() }
-    case .twoStepAuthMissing:
-        LoomAppUI.ask(L.gift.withdrawSecurityRequirements, title: L.gift.withdrawSecurityCheck, ok: L.gift.withdrawSetupTwoStepAuth, cancel: L.modal.cancel, for: window) { answer in
-            defer { presentation.end() }
-            guard answer.ok else { return }
-            let actionPresentation = analyticsContext.beginPresentation()
-            defer { actionPresentation.end() }
-            LoomModals.closeAll(in: window)
-            let presentController: (LoomScreenHost, Bool, Bool) -> Void = { controller, _, animated in
-                controller.analyticsContext = analyticsContext
-                let navigation = context.bindings.rootNavigation()
-                if !animated {
-                    navigation.stackInsert(controller, at: navigation.stack.count)
-                } else { navigation.push(controller) }
-            }
-            if let controller = LoomScreens.controller("settings.twostep", context: context, native: ["presentController": presentController]) as? LoomScreenHost {
-                controller.analyticsContext = analyticsContext
-                context.bindings.rootNavigation().push(controller)
-            }
-        }
-    case .generic, .invalidPassword:
-        LoomAppUI.info(L.unscoped.unknownError, for: window) { _ in presentation.end() }
-    }
 }

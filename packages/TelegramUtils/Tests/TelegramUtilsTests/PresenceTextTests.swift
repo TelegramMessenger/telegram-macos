@@ -1,13 +1,11 @@
-import Colors
 import FoundationUtils
 import PlatformServices
 import TelegramCore
+import TelegramTheme
 @testable import TelegramUtils
 import XCTest
 
 final class PresenceTextTests: XCTestCase {
-    private let colors = UserPresenceColors(grayTextColor: PlatformColor(white: 0.5, alpha: 1), accentColor: PlatformColor(0x0000ff))
-
     private func noon(_ year: Int, _ month: Int, _ day: Int) throws -> Int32 {
         let calendar = Calendar(identifier: .gregorian)
         let date = try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)))
@@ -16,9 +14,9 @@ final class PresenceTextTests: XCTestCase {
 
     private func lastSeen(_ time: Int32, relativeTo now: Int32, offset: TimeInterval = 0, expanded: Bool = false) -> String {
         let presence = TelegramUserPresence(status: .present(until: time), lastActivity: 0)
-        let result = userPresenceText(presence, timeDifference: offset, relativeTo: now, expanded: expanded, customTheme: colors)
+        let result = userPresenceText(presence, timeDifference: offset, relativeTo: now, expanded: expanded)
         XCTAssertFalse(result.1)
-        XCTAssertEqual(result.2, colors.grayTextColor)
+        XCTAssertEqual(result.2, theme.colors.grayText)
         return result.0
     }
 
@@ -59,7 +57,7 @@ final class PresenceTextTests: XCTestCase {
         for offset: Int32 in [-120, 120] {
             let fractional = Double(offset) + (offset < 0 ? -0.75 : 0.75)
             let online = TelegramUserPresence(status: .present(until: now + offset + 1), lastActivity: 0)
-            XCTAssertTrue(userPresenceText(online, timeDifference: fractional, relativeTo: now, customTheme: colors).1)
+            XCTAssertTrue(userPresenceText(online, timeDifference: fractional, relativeTo: now).1)
             XCTAssertEqual(lastSeen(now + offset, relativeTo: now, offset: fractional), lastSeen(now, relativeTo: now))
             XCTAssertEqual(lastSeen(now + offset - 3600, relativeTo: now, offset: fractional, expanded: true),
                            stringForUserPresence(day: .today, hours: 11, minutes: 0))

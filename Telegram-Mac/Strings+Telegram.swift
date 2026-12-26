@@ -71,14 +71,6 @@ enum L {
         static var moveToWalletText: String { Localization.translate(key: "Gift.MoveToWallet.Text", hash: 0x288396a807332ecd) }
         static var moveToWalletTitle: String { Localization.translate(key: "Gift.MoveToWallet.Title", hash: 0x9ed689a1f5381d39) }
         static var transferMoveToWallet: String { Localization.translate(key: "Gift.Transfer.MoveToWallet", hash: 0x4fc16cbbc706b14f) }
-        static var transferSendViaBlockchain: String { Localization.translate(key: "Gift.Transfer.SendViaBlockchain", hash: 0x27d2675563e5366d) }
-        static var withdrawComeBackLater: String { Localization.translate(key: "Gift.Withdraw.ComeBackLater", hash: 0xa1784593a4b34b0b) }
-        static var withdrawProceed: String { Localization.translate(key: "Gift.Withdraw.Proceed", hash: 0xc5330c600333ce45) }
-        static var withdrawSecurityCheck: String { Localization.translate(key: "Gift.Withdraw.SecurityCheck", hash: 0x5775f797a6ee3c86) }
-        static var withdrawSecurityRequirements: String { Localization.translate(key: "Gift.Withdraw.SecurityRequirements", hash: 0x89192176b2562e71) }
-        static var withdrawSetupTwoStepAuth: String { Localization.translate(key: "Gift.Withdraw.SetupTwoStepAuth", hash: 0x9b8d7547c0ea11b5) }
-        static func withdrawText(_ p1: String) -> String { Localization.translate(key: "Gift.Withdraw.Text", hash: 0xf709ff7f356cb7df, [p1]) }
-        static var withdrawTitle: String { Localization.translate(key: "Gift.Withdraw.Title", hash: 0xe77791cb2bcb966e) }
     }
 
     enum inApp {
@@ -129,10 +121,6 @@ enum L {
         static var confirmOpenGameTitle: String { Localization.translate(key: "Lockdown.Confirm.OpenGameTitle", hash: 0xaf490c2d06d6176a) }
     }
 
-    enum login {
-        static var floodWait: String { Localization.translate(key: "Login.FloodWait", hash: 0xc8e5542949e8898c) }
-    }
-
     enum loomApps {
         static var allow: String { Localization.translate(key: "LoomApps.Allow", hash: 0x47794d772caa9f5a) }
         static var menu: String { Localization.translate(key: "LoomApps.Menu", hash: 0x46582e131ebf0fa4) }
@@ -154,9 +142,7 @@ enum L {
     }
 
     enum monetization {
-        static var withdrawEnterPasswordText: String { Localization.translate(key: "Monetization.Withdraw.EnterPassword.Text", hash: 0x04eb5ae53eeca11c) }
         static var withdrawEnterPasswordTitle: String { Localization.translate(key: "Monetization.Withdraw.EnterPassword.Title", hash: 0xc50164f619dee3cc) }
-        static var withdrawErrorText: String { Localization.translate(key: "Monetization.Withdraw.Error.Text", hash: 0x9d41ebd7395a37d9) }
     }
 
     enum notification {

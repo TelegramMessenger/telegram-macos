@@ -10,6 +10,7 @@ enum L {
         static func sellConfirmText(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Gift.Sell.Confirm.Text", hash: 0xd3267d3bc652ed30, [p1, p2]) }
         static var sellConfirmTitle: String { Localization.translate(key: "Gift.Sell.Confirm.Title", hash: 0x8d37a6d6deaed5ce) }
         static var sendDisallowError: String { Localization.translate(key: "Gift.Send.Disallow.Error", hash: 0x79a21fcec4a0ad55) }
+        static var transferSendViaBlockchain: String { Localization.translate(key: "Gift.Transfer.SendViaBlockchain", hash: 0x27d2675563e5366d) }
         static func transferUnavailableText(_ p1: String) -> String { Localization.translate(key: "Gift.Transfer.Unavailable.Text", hash: 0x5ee3378ba37fa130, [p1]) }
         static var transferUnavailableTitle: String { Localization.translate(key: "Gift.Transfer.Unavailable.Title", hash: 0x894b62eceec14a5d) }
         static var uniqueBackdrop: String { Localization.translate(key: "Gift.Unique.Backdrop", hash: 0xbe76dfb54d867161) }
@@ -19,6 +20,13 @@ enum L {
         static var uniqueRarityRare: String { Localization.translate(key: "Gift.Unique.Rarity.Rare", hash: 0x293f34944902c812) }
         static var uniqueRarityUncommon: String { Localization.translate(key: "Gift.Unique.Rarity.Uncommon", hash: 0xff26cbff66734b9e) }
         static var uniqueSymbol: String { Localization.translate(key: "Gift.Unique.Symbol", hash: 0xda0d82a80ae5dad2) }
+        static var withdrawComeBackLater: String { Localization.translate(key: "Gift.Withdraw.ComeBackLater", hash: 0xa1784593a4b34b0b) }
+        static var withdrawProceed: String { Localization.translate(key: "Gift.Withdraw.Proceed", hash: 0xc5330c600333ce45) }
+        static var withdrawSecurityCheck: String { Localization.translate(key: "Gift.Withdraw.SecurityCheck", hash: 0x5775f797a6ee3c86) }
+        static var withdrawSecurityRequirements: String { Localization.translate(key: "Gift.Withdraw.SecurityRequirements", hash: 0x89192176b2562e71) }
+        static var withdrawSetupTwoStepAuth: String { Localization.translate(key: "Gift.Withdraw.SetupTwoStepAuth", hash: 0x9b8d7547c0ea11b5) }
+        static func withdrawText(_ p1: String) -> String { Localization.translate(key: "Gift.Withdraw.Text", hash: 0xf709ff7f356cb7df, [p1]) }
+        static var withdrawTitle: String { Localization.translate(key: "Gift.Withdraw.Title", hash: 0xe77791cb2bcb966e) }
     }
 
     enum giftingController {

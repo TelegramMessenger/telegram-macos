@@ -739,7 +739,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                         ok: L.gift.sellConfirmTitle,
                         options: [],
                         mode: .confirm(text: L.modal.cancel, isThird: false),
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: .init(context.myPeer!), context: context, transferType: .sell),
+                        header: ModalAlertData.Header(id: "header", loom: TransferUniqueGiftHeader.region(gift: gift, toPeer: .init(context.myPeer!), context: context, transferType: .sell)),
                         footer: makeStarGiftAttributesFooter(gift: gift)
                     )
                 }
@@ -790,7 +790,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                         L.chatTheme.uniqueGiftReplaceConfirm(peer._asPeer().displayTitle),
                         title: nil,
                         ok: L.modal.yes,
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .resetTheme),
+                        header: ModalAlertData.Header(id: "header", loom: TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .resetTheme)),
                         for: window
                     )
                 }
@@ -911,8 +911,8 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     var headerAssets: LoomRecord {
         let backdrop = state.gift.unique?.backdrop
         let tint = state.isStandaloneOnchainPreview ? backdrop?.last : backdrop?.first
-        var assets: LoomRecord = ["assets": previewAssets(), "glassTint": .string(tint.map(StarGiftLoomFormat.hex) ?? ""),
-            "craftGlassTint": .string(backdrop?.first.map(StarGiftLoomFormat.hex) ?? ""),
+        var assets: LoomRecord = ["assets": previewAssets(), "glassTint": .string(tint.map { LoomColorHex.clampedSRGB($0) } ?? ""),
+            "craftGlassTint": .string(backdrop?.first.map { LoomColorHex.clampedSRGB($0) } ?? ""),
             "tintLightness": .double(Double(tint?.sRGB.lightness ?? 1)),
             "backdropLightness": backdrop?.first.map { .double(Double($0.lightness)) } ?? .null]
         if let generic = state.gift.generic, generic.upgradeVariantsCount != nil, upgradePreview != nil {

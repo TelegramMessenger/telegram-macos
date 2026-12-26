@@ -69,7 +69,7 @@ let package = Package(
         .testTarget(
             name: "TelegramUtilsTests",
             dependencies: ["TelegramUtils", .product(name: "AccountTestSupport", package: "TelegramContext"), "LocalizedDateFormatting", "PeerDisplayName", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
+                           .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramTheme", package: "TelegramTheme")],
             path: "Tests/TelegramUtilsTests"),
     ]
 )

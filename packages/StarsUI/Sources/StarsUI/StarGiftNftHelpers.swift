@@ -109,14 +109,7 @@ func giftAuthorMenuItems(title: String, username: String?, about: EnginePeerCach
     }) { if $0.text == "open" { open() } }
 }
 
-enum StarGiftLoomFormat {
-    static func hex(_ color: PlatformColor) -> String {
-        LoomColorHex.clampedSRGB(color)
-    }
-
-}
-
 func collectibleRibbonHex(edge: Int32) -> [String] {
     let outer = theme.contentFilter.apply(PlatformColor(UInt32(bitPattern: edge) & 0xffffff))
-    return GiftRibbonPalette.collectible(outer: outer).map(StarGiftLoomFormat.hex)
+    return GiftRibbonPalette.collectible(outer: outer).map { LoomColorHex.clampedSRGB($0) }
 }

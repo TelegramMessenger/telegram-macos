@@ -18,18 +18,6 @@ public enum TransferUniqueGiftHeader {
         case onchainConfirmation(String)
     }
 
-    public static func header(
-        gift: StarGift.UniqueGift,
-        toPeer: EnginePeer? = nil,
-        context: any AccountContextProtocol,
-        transferType: TransferType = .transfer,
-        buyForSelected: CurrencyAmount.Currency = .stars,
-        close: (() -> Void)? = nil,
-        onBuyChanged: @escaping (CurrencyAmount.Currency) -> Void = { _ in }
-    ) -> ModalAlertData.Header {
-        return ModalAlertData.Header(id: "header", loom: region(gift: gift, toPeer: toPeer, context: context, transferType: transferType, buyForSelected: buyForSelected, close: close, onBuyChanged: onBuyChanged))
-    }
-
     public static func region(
         gift: StarGift.UniqueGift,
         toPeer: EnginePeer? = nil,
@@ -66,23 +54,11 @@ public enum TransferUniqueGiftHeader {
                 return GiftStickerHost(account: account, file: file, playPolicy: loops ? .loop : .onceEnd)
             },
             onEvent: { event, arguments in
-                switch event {
-                case "close":
-                    close?()
-                case "buy":
-                    let selected: CurrencyAmount.Currency
-                    switch arguments.first?.asString {
-                    case "stars":
-                        selected = .stars
-                    case "ton":
-                        selected = .ton
-                    default:
-                        return
-                    }
-                    guard selected != buyForSelected else { return }
-                    onBuyChanged(selected)
-                default:
-                    break
+                switch (event, arguments.first?.asString) {
+                case ("close", _): close?()
+                case ("buy", "stars") where buyForSelected != .stars: onBuyChanged(.stars)
+                case ("buy", "ton") where buyForSelected != .ton: onBuyChanged(.ton)
+                default: break
                 }
             }
         )

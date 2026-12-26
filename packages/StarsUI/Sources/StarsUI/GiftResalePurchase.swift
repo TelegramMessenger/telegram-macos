@@ -62,10 +62,10 @@ enum GiftResalePurchase {
                 ok: L.star.nftGiftConfirmOk(resellStars),
                 options: [],
                 mode: .confirm(text: L.modal.cancel, isThird: false),
-                header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: gift.resellForTonOnly), buyForSelected: buyForSelected, onBuyChanged: { updated in
+                header: ModalAlertData.Header(id: "header", loom: TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: gift.resellForTonOnly), buyForSelected: buyForSelected, onBuyChanged: { updated in
                     buyForSelected = updated
                     modifyData?(getData())
-                }),
+                })),
                 footer: makeStarGiftAttributesFooter(gift: gift)
             )
         }
