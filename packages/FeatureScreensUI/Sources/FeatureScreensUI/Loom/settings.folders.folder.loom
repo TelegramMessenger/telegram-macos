@@ -267,9 +267,9 @@ on deleteLinkResult(ok) {
     if !ok { ui.info(l10n("UnknownError")) }
 }
 
-component ThumbIcon(name, textInset, thumbInset, height) {
+component ThumbIcon(name, textInset, thumbInset, height, id = nil) {
     HStack(spacing: 0) {
-        RowIcon(name: name).padding(top: 0, trailing: 0)
+        RowIcon(name: name).padding(top: 0, trailing: 0).id(id)
     }.justify(.start).padding(leading: thumbInset).frame(width: textInset, height: height).pixelCenter("round")
 }
 
@@ -344,14 +344,14 @@ component FolderNameInput(padded) {
     RichInputRow(text: $title, id: "name", entities: titleEntities, placeholder: l10n("ChatList.Filter.Name.Placeholder"), limit: 12, counter: true, transforms: false, emoji: true, play: nameAnimation ? "loop" : "still", padded: padded)
 }
 
-component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addThumbInset, addTitle, rowPrefix, removeTitle, showAllId) {
+component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, rowPrefix, removeTitle, showAllId) {
     let total = count(peers)
     let visible = expanded || total <= 11 ? peers : slice(peers, 0, 11)
     Card(trailing: 0) {
         if canAdd {
             ZStack(alignment: .bottom) {
                 Row(id: addId, height: 41) {
-                    ThumbIcon(name: "icon.chatFilterAdd", textInset: 46, thumbInset: addThumbInset, height: 41)
+                    ThumbIcon(name: "icon.chatFilterAdd", textInset: 46, thumbInset: 4, height: 41, id: addId + ".icon")
                     RowTitle(text: addTitle, color: "accent")
                     Spacer()
                 }.onTap { if kind == "include" { folderEditor.addInclude() } else { folderEditor.addExclude() } }
@@ -419,9 +419,9 @@ SettingsPage(ready: data.ready, sections: [
                 }
             }
         } else if s.id == "include" {
-            FilterPeerListCard(kind: "include", peers: includedRows(data.categoryPeers), expanded: showAllInclude, canAdd: canAddInclude(), addId: "addInclude", addThumbInset: 4, addTitle: l10n("ChatList.Filter.Include.AddChat"), rowPrefix: "inc.", removeTitle: l10n("ChatList.Filter.Include.RemoveChat"), showAllId: "showAllInclude")
+            FilterPeerListCard(kind: "include", peers: includedRows(data.categoryPeers), expanded: showAllInclude, canAdd: canAddInclude(), addId: "addInclude", addTitle: l10n("ChatList.Filter.Include.AddChat"), rowPrefix: "inc.", removeTitle: l10n("ChatList.Filter.Include.RemoveChat"), showAllId: "showAllInclude")
         } else if s.id == "exclude" {
-            FilterPeerListCard(kind: "exclude", peers: excludedRows(data.categoryPeers), expanded: showAllExclude, canAdd: canAddExclude(data.categoryPeers), addId: "addExclude", addThumbInset: 2, addTitle: l10n("ChatList.Filter.Exclude.AddChat"), rowPrefix: "exc.", removeTitle: l10n("ChatList.Filter.Exclude.RemoveChat"), showAllId: "showAllExclude")
+            FilterPeerListCard(kind: "exclude", peers: excludedRows(data.categoryPeers), expanded: showAllExclude, canAdd: canAddExclude(data.categoryPeers), addId: "addExclude", addTitle: l10n("ChatList.Filter.Exclude.AddChat"), rowPrefix: "exc.", removeTitle: l10n("ChatList.Filter.Exclude.RemoveChat"), showAllId: "showAllExclude")
         } else if s.id == "color" {
             let color = folderColor()
             HStack(spacing: 3, alignment: .top) {

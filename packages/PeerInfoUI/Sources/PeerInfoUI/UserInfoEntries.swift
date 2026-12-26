@@ -894,7 +894,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 }
             }, error: { _ in clearUpload() }, completed: {
                 clearUpload()
-                resetPeerPhotos(peerId: peerId)
+                resetPeerPhotos(account: context.account.id, peerId: peerId)
                 if showsTooltip {
                     notice("photoSet", [.string(title)])
                 }

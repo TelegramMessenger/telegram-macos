@@ -24,3 +24,13 @@ test "Done waits for the save and becomes available after a mismatch or an error
     expect(bar.loading && !bar.enabled)
     expectCall("ui.done", count: 1)
 }
+
+test "the fields fill their card and leave room for the counter only near the limit" {
+    expect(element("again").frame.x == element("new").frame.x && element("again").frame.width == element("new").frame.width)
+    set(codeLength: 169)
+    expect(element("again").frame.width == element("new").frame.width)
+    set(codeLength: 170)
+    expect(element("again").frame.width == element("new").frame.width + 20)
+    set(codeLength: 255)
+    expect(element("again").frame.width == element("new").frame.width + 20)
+}

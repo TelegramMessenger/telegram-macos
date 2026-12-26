@@ -605,10 +605,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     var carryComposerOnThreadSwitch: Bool = false
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?) {
-        if let chat = chatView?.view, let previous, let curve, previous.size != frame.size {
-            chat.frame = previous
-            LoomViewSlot(chat).move(to: NSRect(origin: .zero, size: frame.size), curve: curve)
-        }
+        guard previous != frame || genericView.currentHeaderInset != inset else { return }
         genericView.currentHeaderInset = inset
         genericView.updateLayout(curve?.motion ?? .null)
     }

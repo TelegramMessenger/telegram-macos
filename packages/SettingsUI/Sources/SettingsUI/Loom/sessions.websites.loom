@@ -15,9 +15,9 @@ import "./settings.peer-title.shared.loom"
 
 state data = ["ready": false, "loading": true, "count": 0, "items": []] from webSessions.state()
 state removing = ""
-state now = 0 from time.now(60000)
 state pending = []
 state removed = []
+state now = 0 from time.now(60000, data.ready && count(visibleSessions()) > 0)
 
 func visibleSessions() = filter(data.items, session => !contains(removed, session.id))
 

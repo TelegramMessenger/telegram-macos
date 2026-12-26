@@ -106,7 +106,7 @@ func giftDescription(m) {
 func spokenSpans(spans) = trim(join(map(spans, s => s.text), ""))
 
 func describedText(text, name, bold, suffix) {
-    let parsed = map(markdown.spans(text, ["bold": ["weight": bold], "link": ["color": "accent"]]), s => [...s, "text": replace(s.text, peerNameMarker, name)])
+    let parsed = map(markdown.spans(replace(text, " >", fromCodepoints([160]) + ">"), ["bold": ["weight": bold], "link": ["color": "accent"]]), s => [...s, "text": replace(s.text, peerNameMarker, name)])
     let spans = suffix == nil ? parsed : parsed + [["text": "\n\n"], ["text": suffix, "color": "secondary"]]
     return ["spans": spans, "speech": spokenSpans(spans)]
 }

@@ -2,13 +2,16 @@ import Foundation
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import Postbox
 import Strings
+import TelegramCore
 import XCTest
 @testable import AppWiring
 
 final class AppLockTests: WiringTestCase {
     func testNothingIsChangedBeforeTheLockIsKnownAndWhileItIsClosed() throws {
-        let lock = try account().sharedContext.lock
+        let context = try account(), lock = context.sharedContext.lock, requests = SpotlightRequests { context }
+        let found = SpotlightIdentifier(recordId: AccountRecordId(rawValue: 77), peerId: context.peerId)
         XCTAssertTrue(lock.refusesChanges)
         lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
         waitUntil("Without a passcode the app is open") { !lock.refusesChanges }
@@ -16,8 +19,11 @@ final class AppLockTests: WiringTestCase {
         XCTAssertTrue(lock.refusesChanges)
         lock.update { $0.isScreenLocked = false; $0.isPasscodeLocked = true }
         XCTAssertTrue(lock.refusesChanges)
+        requests.open(.open(id: found.stringValue, terms: []))
+        XCTAssertEqual(context.sharedContext.switched, [])
         lock.update { $0.isPasscodeLocked = false }
         XCTAssertFalse(lock.refusesChanges)
+        XCTAssertEqual(context.sharedContext.switched, [found.recordId])
     }
 
     func testTheLockScreenTakesTheShortcutsOfTheWindowAndLeavesItsOwnKeys() {

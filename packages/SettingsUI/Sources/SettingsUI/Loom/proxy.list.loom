@@ -125,7 +125,7 @@ component ProxyRow(server, last) {
             .accessibilityAction([l10n("VoiceOver.Common.Info"), l10n("VoiceOver.Common.Delete")]) {
                 if action == 0 { proxy.edit(server.id) } else { proxy.remove(server.id) }
             }
-        if !last { RowSeparator(inset: 30).margin(trailing: -14) }
+        if !last { RowSeparator(inset: 30).id("line:" + server.id) }
     }
 }
 
@@ -223,7 +223,7 @@ if measureButtons {
             let servers = serverList(known)
             Card {
                 AddProxyRow(title: l10n("ProxySettings.AddProxy")).onTap { proxy.edit("") }.id("add")
-                if count(servers) > 0 { RowSeparator(inset: 30) }
+                if count(servers) > 0 { RowSeparator(inset: 30).id("line") }
                 List(spacing: 0) {
                     for server, i in servers key server.id {
                         ProxyRow(server: server, last: i == count(servers) - 1)

@@ -147,13 +147,13 @@ test "an outgoing gift description inserts the name as plain text" {
 test "a gift of a channel has one link to the Stars page and says when it was converted" {
     set(model: ["purpose": "starGift", "txId": "", "value": 25, "gift": ["convertStars": 25, "hasSender": true]])
     handle("change", args: ["model"])
-    expect(state("tx").descSpans == [["text": "Your channel can add this gift to its profile or convert it to 25 Stars. "], ["text": "More About Stars >", "link": "stars", "color": "accent"]])
+    expect(state("tx").descSpans == [["text": "Your channel can add this gift to its profile or convert it to 25 Stars. "], ["text": "More About Stars" + fromCodepoints([160]) + ">", "link": "stars", "color": "accent"]])
     set(model: ["purpose": "starGift", "txId": "", "value": 25, "gift": ["convertStars": 25, "hasSender": true, "canUpgrade": true]])
     handle("change", args: ["model"])
-    expect(state("tx").descSpans == [["text": "Your channel can keep this gift, upgrade it, or sell it for 25 Stars. "], ["text": "More About Stars >", "link": "stars", "color": "accent"]])
+    expect(state("tx").descSpans == [["text": "Your channel can keep this gift, upgrade it, or sell it for 25 Stars. "], ["text": "More About Stars" + fromCodepoints([160]) + ">", "link": "stars", "color": "accent"]])
     set(model: ["purpose": "starGift", "txId": "", "value": 25, "gift": ["convertStars": 25, "hasSender": true, "canUpgrade": true, "converted": true]])
     handle("change", args: ["model"])
-    expect(state("tx").descSpans == [["text": "You converted this gift to 25 Stars. "], ["text": "More about Stars >", "link": "stars", "color": "accent"]])
+    expect(state("tx").descSpans == [["text": "You converted this gift to 25 Stars. "], ["text": "More about Stars" + fromCodepoints([160]) + ">", "link": "stars", "color": "accent"]])
 }
 
 test "the message fee description sets the share in medium" {
@@ -170,9 +170,9 @@ test "the header writes whole Stars without a fraction and TON cut to two digits
     expect(transactionAmountText(["isTon": true, "total": -1500000000]) == "1.5")
 }
 
-test "the description reads Markdown in the document: medium bold for the fee, accent links, a literal peer name and a grey suffix" {
-    expect(describedText("You receive **80%** of it. [Change Fee >](changeFee)", "", "medium", nil) == ["spans": [["text": "You receive "], ["weight": "medium", "text": "80%"], ["text": " of it. "], ["color": "accent", "link": "changeFee", "text": "Change Fee >"]], "speech": "You receive 80% of it. Change Fee >"])
-    expect(describedText("{transaction-peer-name} kept it. [More >](stars)", "A **b** [c](d)", "semibold", "Only you.") == ["spans": [["text": "A **b** [c](d) kept it. "], ["color": "accent", "link": "stars", "text": "More >"], ["text": "\n\n"], ["text": "Only you.", "color": "secondary"]], "speech": "A **b** [c](d) kept it. More >\n\nOnly you."])
+test "the description reads Markdown in the document: medium bold for the fee, accent links, a literal peer name, a grey suffix and an arrow that stays with its link" {
+    expect(describedText("You receive **80%** of it. [Change Fee >](changeFee)", "", "medium", nil) == ["spans": [["text": "You receive "], ["weight": "medium", "text": "80%"], ["text": " of it. "], ["color": "accent", "link": "changeFee", "text": "Change Fee" + fromCodepoints([160]) + ">"]], "speech": "You receive 80% of it. Change Fee" + fromCodepoints([160]) + ">"])
+    expect(describedText("{transaction-peer-name} kept it. [More >](stars)", "A **b** [c](d)", "semibold", "Only you.") == ["spans": [["text": "A **b** [c](d) kept it. "], ["color": "accent", "link": "stars", "text": "More" + fromCodepoints([160]) + ">"], ["text": "\n\n"], ["text": "Only you.", "color": "secondary"]], "speech": "A **b** [c](d) kept it. More" + fromCodepoints([160]) + ">" + "\n\nOnly you."])
 }
 
 test "Stars link opens the shared promo" {

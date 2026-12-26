@@ -90,7 +90,7 @@ private func editAvatar(context: any AccountContextProtocol, peerId: PeerId?, pa
         }, error: { _ in
             LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
         }, completed: {
-            if let peerId { resetPeerPhotos(peerId: peerId) }
+            if let peerId { resetPeerPhotos(account: context.account.id, peerId: peerId) }
         }))
     }
     if let image {

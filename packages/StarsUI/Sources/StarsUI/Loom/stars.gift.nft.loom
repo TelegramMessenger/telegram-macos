@@ -8,6 +8,7 @@ meta width = 340
 meta modalWidthState = "dialogWidth"
 meta measureOutsideScrollState = "includeDialogChrome"
 meta height = 300
+meta scrollElasticity = "none"
 meta background = "card"
 meta modalBackground = "none"
 meta footerFade = false
@@ -318,7 +319,7 @@ func giftSpan(style, text, emoji) {
 let variantStyle = ["size": 14, "weight": "medium", "color": "#292b36ff"]
 
 func variantPartSpans(part) = reduce(split(part, ">"), [], (spans, text, index) =>
-    spans + (index > 0 ? [giftSpan(variantStyle, giftEmojiPlaceholder, "theme:Icon_GeneralNext:#292b36")] : [])
+    spans + (index > 0 ? [mergeRecord(giftSpan(variantStyle, ">", nil), ["image": "theme:Icon_GeneralNext:#292b36"])] : [])
           + (text != "" ? [giftSpan(variantStyle, text, nil)] : []))
 
 func variantSpans(variants) {
@@ -849,7 +850,7 @@ component GiftDetailBody(metrics) {
                         }.frame(height: headerHeight).fillWidth().clip().id("header")
 
                         if data.giftAddress != "" && data.hasHostPeer {
-                            Label(text: l10n("StarGift.OnBlockchain.Info"), role: .caption).accessibility(role: "").markdown().textAlign(.center)
+                            Label(text: replace(l10n("StarGift.OnBlockchain.Info"), " >", fromCodepoints([160]) + ">"), role: .caption).accessibility(role: "").markdown().textAlign(.center)
                                 .onLink { navigate.link(explorerLink(data.giftAddress)) }
                                 .padding(h: 34, v: 15).fillWidth().id("topBlockchainInfo")
                         } else {
@@ -871,13 +872,13 @@ component GiftDetailBody(metrics) {
                             }.padding(h: metrics.tableInset).fillWidth().id("attributesTable")
 
                             if data.profileSaved != nil && !data.acceptsOnchainGift && !hasNextUpgradeGift(data) {
-                                Label(text: l10n(data.profileSaved ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), role: .primary, tone: .muted)
+                                Label(text: replace(l10n(data.profileSaved ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), " >", fromCodepoints([160]) + ">"), role: .primary, tone: .muted)
                                     .accessibility(role: "").markdown().textAlign(.center)
                                     .onLink { gifts.toggleSaved() }
                                     .padding(h: 34, v: 15).fillWidth().id("profileVisibility")
                             }
                             if data.giftAddress != "" && !data.hasHostPeer && data.ownerIsAddress && data.mode != "quickLook" {
-                                Label(text: l10n("StarGift.OnBlockchain.Info"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center)
+                                Label(text: replace(l10n("StarGift.OnBlockchain.Info"), " >", fromCodepoints([160]) + ">"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center)
                                     .onLink { navigate.link(explorerLink(data.giftAddress)) }
                                     .padding(h: 34, v: 15).fillWidth().id("bottomBlockchainInfo")
                             }
