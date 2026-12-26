@@ -61,27 +61,14 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         return result
     }
 
-    override var accessibilityLabel: String? {
-        let label = text.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        return label.isEmpty ? nil : label
-    }
-
     private var onlyLink: Any? {
         guard text.links.count == 1, let link = text.links.first else { return nil }
         return PeerInfoRowMetrics.isSingleWholeLink(text: text.string, links: [link.range]) ? linkValues[kind.rawValue + ":" + link.target] : nil
     }
 
-    override var accessibilityRole: PlatformAccessibilityRole? {
-        onlyLink != nil ? .link : linkValues.isEmpty ? .staticText : nil
-    }
+    var exposesLinks: Bool { !linkValues.isEmpty && onlyLink == nil }
 
-    override var accessibilityIncludesChildren: Bool { !linkValues.isEmpty && onlyLink == nil }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard let onlyLink else { return super.accessibilityPerformPress() }
-        LinkHooks.openLink(onlyLink)
-        return true
-    }
+    func openOnlyLink() { if let onlyLink { LinkHooks.openLink(onlyLink) } }
 
     func record(index: Int, text: PeerInfoProfileRowText) -> Value {
         text.trackFooter(self)
@@ -89,7 +76,9 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         record["id"] = .string("a\(index)")
         record["kind"] = "footer"
         record["index"] = .int(index)
-        record["exposesLinks"] = .bool(accessibilityIncludesChildren)
+        record["exposesLinks"] = .bool(exposesLinks)
+        record["wholeLink"] = .bool(onlyLink != nil)
+        record["plain"] = .string(self.text.string)
         return .record(record)
     }
 }

@@ -25,9 +25,9 @@ def main_jobs(*arguments, system=None):
             raise AssertionError(f"unexpected first command: {command}")
         raise FirstBuild(command[command.index("--jobs") + 1])
 
-    argv = ["build.py", "--engine", str(path.parent), "--unchecked", *arguments]
+    argv = ["build.py", "--engine", str(path.parent), "--scratch", str(path.parent / "no scratch"), "--unchecked", *arguments]
     with patch.object(sys, "argv", argv), patch.object(build, "SYSTEM", system or build.SYSTEM), \
-         patch.object(build, "GRAMMARS", path), patch.object(build, "run", capture), patch.dict(os.environ):
+         patch.object(build, "GRAMMARS", path), patch.object(build, "inputs", return_value=None), patch.object(build, "run", capture), patch.dict(os.environ):
         try:
             build.main()
         except FirstBuild as stopped:
@@ -79,8 +79,6 @@ class BuildJobsTests(unittest.TestCase):
             self.assertEqual(main_jobs(system="Windows"), 8)
 
     def test_reported_modern_count_is_used_on_windows(self):
-        # This checks the API selection, not native Windows affinity:
-        # CPython may implement process_cpu_count as an alias of cpu_count.
         with self.counts(process=lambda: 4, machine=8):
             self.assertEqual(main_jobs(system="Windows"), 4)
 

@@ -36,7 +36,6 @@ func entry(peer, index) = ["id": peer.id, "index": index, "title": compactName(p
 func peerTitle(item) = item.saved ? l10n("Peer.SavedMessages") : item.title
 func total() = count(peers.items)
 func rows() = total() > 4 ? [0, 1] : [0]
-func rowItems(row) = filter(peers.items, item => item.index >= row * 4 && item.index < row * 4 + 4)
 
 on change(name) {
     if name == "recent" && recent != nil && !peers.ready {
@@ -102,7 +101,7 @@ ZStack(alignment: .topLeading) {
         VStack(spacing: 0, alignment: .leading) {
             for row in rows() key row {
                 HStack(spacing: 0) {
-                    for item in rowItems(row) key item.id {
+                    for item in slice(peers.items, row * 4, row * 4 + 4) key item.id {
                         Cell(item: item, active: item.index == selected)
                     }
                 }

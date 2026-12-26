@@ -84,9 +84,12 @@ func transferError(e) = e == "generic" ? l10n("UnknownError")
     : e == "userLocatedGroupsTooMuch" ? l10n("Group.OwnershipTransfer.ErrorLocatedGroupsTooMuch")
     : ""
 func transferErrors() = ["generic": transferError("generic"), "tooMuchJoined": transferError("tooMuchJoined"), "authSessionTooFresh": transferError("authSessionTooFresh"), "twoStepAuthMissing": transferError("twoStepAuthMissing"), "twoStepAuthTooFresh": transferError("twoStepAuthTooFresh"), "restricted": transferError("restricted"), "userBlocked": transferError("userBlocked"), "adminsTooMuch": transferError("adminsTooMuch"), "userPublicChannelsTooMuch": transferError("userPublicChannelsTooMuch"), "limitExceeded": transferError("limitExceeded"), "userLocatedGroupsTooMuch": transferError("userLocatedGroupsTooMuch")]
-func canTransfer() = info.kind == "group"
-    ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(rights(), r))
-    : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(rights(), r))
+func canTransfer() {
+    let current = rights()
+    return info.kind == "group"
+        ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(current, r))
+        : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(current, r))
+}
 func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known(), "loading": busy == "save"]
 
 component RightRow(id, title, count, on, enabled, sub) {

@@ -184,9 +184,11 @@ Screen {
                 } else if count(data.peers) > 0 {
                     let conceal = !revealed && count(data.peers) > 1
                     let visible = map(revealed ? data.peers : slice(data.peers, 0, 1), p => displayPeer(p))
-                    for p, i in visible key p.id {
-                        if data.account != nil || i > 0 { RowSeparator(inset: 46) }
-                        PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: p.status, trust: p.trust, selectable: true, checked: p.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", p.id) }
+                    List(spacing: 0) {
+                        for p, i in visible key p.id {
+                            if data.account != nil || i > 0 { RowSeparator(inset: 46) }
+                            PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: p.status, trust: p.trust, selectable: true, checked: p.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", p.id) }
+                        }
                     }
                     if conceal {
                         RowSeparator(inset: 46)

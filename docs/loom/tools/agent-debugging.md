@@ -2,6 +2,8 @@
 
 Use the [screen driver](dev-inspector.md#screen-driver) first. Run `tools/loom/loom drive chatlist.list --steps '[{"press":"chat-1"}]'` to check the mock row's action. Never click coordinates. Use screenshots for appearance only.
 
+For your own project use the [offline MCP server](loom-dev-mcp.md#check-a-project-offline). Try `loom_drive({"screen":"main.loom","steps":[{"press":"save"}],"motion":true})` or `loom_survey` for the whole project.
+
 ## Explain a frame
 
 Run `tools/loom/loom tree input.text --element text --question "why here" --json`.

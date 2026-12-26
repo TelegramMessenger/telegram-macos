@@ -123,7 +123,7 @@ The pipeline, renderer, native controls and safety model are in [engine/architec
 
 ### The loop: edit the .loom, see it live, commit
 
-A markup change takes seconds. Don't build, relaunch, run tests or `loom check` for it.
+A markup change takes seconds. Don't build, relaunch or run tests for it. `tools/tgprecommit` runs `loom check` once, before the commit.
 
 1. Read the [design guidelines](loom/design/guidelines.md) and [snippets](loom/design/snippets.md). Start the last Debug build from this checkout with a dedicated `TG_ISOLATED_PROFILE` of up to 32 lowercase letters, digits or dashes. Use that same profile for every [Dev Inspector](loom/tools/dev-inspector.md) command. Enable Dev Inspector in Settings → Developer.
 2. Find the document ([§3](#3-finding-the-screen-behind-something-on-the-display)). Run `tools/loom/loom drive <screen-id>` first. Work by element id or role and text. Never click coordinates. Use screenshots only to judge appearance. Replay the same [driver request](loom/tools/dev-inspector.md#screen-driver) after editing. For visual changes keep day and night shots.
@@ -174,7 +174,7 @@ Check [shared data and actions](loom/screens/app-data.md) first, including `app.
 ### Verify before committing
 
 - Follow [§4](#4-fixing-a-ui-bug) live first. Review day and night shots against the design checklist. Start an incremental Debug build for Swift changes, a new contract signature or a changed skin parent. Keep iterating live while it runs in the background.
-- For a changed library interface add or extend a flow test. Run `tools/tgtest FrozenAccountFlowTests` with the relevant class ([example](../packages/LoomTelegram/Tests/LoomTelegramTests/FrozenAccountFlowTests.swift)). See [§7](#7-testing) for Swift changes. Markup alone needs no test run, build, relaunch or `loom check`.
+- For a changed library interface add or extend a flow test. Run `tools/tgtest FrozenAccountFlowTests` with the relevant class ([example](../packages/LoomTelegram/Tests/LoomTelegramTests/FrozenAccountFlowTests.swift)). See [§7](#7-testing) for Swift changes. Markup alone needs no test run, build or relaunch.
 - Run the [pre-commit checks](HOW_TO.md#check-a-change-before-committing) once, including both skin lints. For each changed skin run `python3 -B skins/pack.py skins/<skin> --check`. For shared contracts or skins also run `tools/skins/verify` across all skins. Investigate day and night differences before changing references. Never commit `.tgskin` or `.loomb` files.
 - For [Desktop skin fixes](../skins/tdesktop/README.md), state the difference from Telegram Desktop in the commit. Include matching reference, before and after shots in the pull request and explain any intentional differences.
 
@@ -196,7 +196,7 @@ Start with `tools/loom/loom drive wallet.sendComment --steps '[{"type":["comment
 
 | What changed | Run | Don't run |
 |---|---|---|
-| A screen's markup: `.loom`, its mock, English strings | Replay `loom drive` and review appearance live in both themes ([section 4](#4-fixing-a-ui-bug)). | `loom check`, `loom test`, flow tests, `compile-screens`, package tests, an app build |
+| A screen's markup: `.loom`, its mock, English strings | Replay `loom drive` and review appearance live in both themes ([section 4](#4-fixing-a-ui-bug)). `python3 -B tools/lint-loom-check --ci` once, before the commit; `tools/tgprecommit` runs it. | `loom check` on each iteration, `loom test`, flow tests, `compile-screens`, package tests, an app build |
 | The contract between a `.loom` and its Swift library (a function added, removed or renamed, other arguments) | That screen's flow test: `tools/tgtest <Screen>FlowTests` | the other suites |
 | Swift in a package's library or host code | That package's tests, as `tools/tgprecommit` lists them, plus `tools/tgcheck --changed` | engine suites |
 | The engine, `packages/Loom` | Affected `LoomTests` and `LoomUITests` cases | |

@@ -50,7 +50,8 @@ func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) +
 func senderCount(p, key, fallback) = p.subscribers != nil ? l10nPlural(key, p.subscribers, p.subscribers) : l10n(fallback)
 func senderStatus(p) = p.kind == "user" ? l10n("Chat.SendAs.PersonalAccount") : p.kind == "group" ? senderCount(p, "Chat.SendAs.Group", "Peer.Status.group") : senderCount(p, "Chat.SendAs.Channel", "Peer.Status.channel")
 func senderMenu() {
-    let ordered = filter(account.senders, p => p.id == senderId()) + filter(account.senders, p => p.id != senderId())
+    let current = senderId()
+    let ordered = filter(account.senders, p => p.id == current) + filter(account.senders, p => p.id != current)
     return [["title": l10n("StoryPrivacy.Context.PostAs"), "enabled": false]]
         + map(ordered, p => ["id": p.id, "title": dotted(p.title, 20), "avatar": p.avatar, "status": senderStatus(p), "ring": p.id == ordered[0].id])
 }
@@ -305,7 +306,8 @@ Screen {
             SectionGap()
         }
         if posting() {
-            let sender = find(account.senders, p => p.id == senderId())
+            let current = senderId()
+            let sender = find(account.senders, p => p.id == current)
             Header(text: l10n("StoryPrivacy.PostStoryAs"))
             if sender != nil {
                 Card {
@@ -353,13 +355,15 @@ Screen {
                     SectionGap()
                     Header(text: l10n("StoryMedia.Album.ContextMenu.AddToAlbum"))
                     Card {
-                        for album, index in folders key album.id {
-                            if index > 0 { RowSeparator(inset: 38) }
-                            Row(id: "album." + album.id) {
-                                Checkbox(selected: contains(pickedAlbums, album.id)).padding(trailing: 16)
-                                RowTitle(text: album.title)
-                                Spacer()
-                            }.pixelCenter().onTap { emit("toggleAlbum", album.id) }
+                        List(spacing: 0) {
+                            for album, index in folders key album.id {
+                                if index > 0 { RowSeparator(inset: 38) }
+                                Row(id: "album." + album.id) {
+                                    Checkbox(selected: contains(pickedAlbums, album.id)).padding(trailing: 16)
+                                    RowTitle(text: album.title)
+                                    Spacer()
+                                }.pixelCenter().onTap { emit("toggleAlbum", album.id) }
+                            }
                         }
                     }
                 }

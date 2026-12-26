@@ -168,7 +168,24 @@ func navigationFade() = navigationEdge == nil || navigationBackdrop == nil ? nil
     "opacity": navigationShade == nil ? 0 : navigationShade.alpha, "animated": navigationShade != nil && navigationShade.animated == true,
     "cover": navigationCover()
 ]
-func editCardAccessibility(ax) = ax.role != nil ? ax : ax.rowCount == 1 && !ax.includesChildren ? ax.footer : nil
+
+func editCardAccessibility(edit) {
+    let rows = edit.cards[0].rows
+    let footer = rows[0]
+    return count(edit.cards) == 1 && count(rows) == 1 && footer.kind == "footer" && !footer.exposesLinks
+        ? ["label": trim(footer.plain ?? ""), "role": footer.wholeLink ? "link" : "staticText"] : nil
+}
+
+func channelAccessibility(row) {
+    let parts = filter([row.spoken ?? "", trim(row.timestamp ?? "")], part => part != "")
+    return ["label": row.name, "role": "button", "value": count(parts) == 0 ? nil : join(parts, ", ")]
+}
+
+func infoCardAccessibility(card) {
+    let row = card.rows[0]
+    return row.kind == "unofficialWarning" ? ["label": row.spoken ?? row.text, "role": "staticText"]
+        : row.kind == "personalChannel" ? channelAccessibility(row) : nil
+}
 
 func pageBreakFirst(rows, index, header) = index == 0 || (header != nil && rows[max(0, index - 1)].media == header.media)
 
@@ -928,14 +945,13 @@ component PageEditCard(row, colored) {
 
 component AccessibleEditCard(row, ax, colored) {
     PageEditCard(row: row, colored: colored)
-        .accessibility(ax.label ?? "", role: ax.role ?? (ax.nativeRole == "link" ? "link" : "staticText"),
-            value: ax.role == nil ? nil : ax.value)
+        .accessibility(ax.label ?? "", role: ax.role)
         .onAccessibilityPress { ui.publish(["editTap", -1, row.edit.key]) }
 }
 
 component AccessibleInfoCard(row, ax, colored) {
     InfoCard(row: row, colored: colored)
-        .accessibility(ax.label ?? "", role: ax.role ?? (ax.nativeRole == "button" ? "button" : "staticText"), value: ax.value)
+        .accessibility(ax.label ?? "", role: ax.role, value: ax.value)
         .onAccessibilityPress { emit("rowPress", -1, "accessibilityPress", row.card.key) }
 }
 
@@ -990,15 +1006,15 @@ ZStack(alignment: .topLeading) {
                         }.frame(height: row.height).fillWidth()
                     }
                 } else if row.edit != nil {
-                    if row.ax == nil || editCardAccessibility(row.ax) == nil {
+                    if editCardAccessibility(row.edit) == nil {
                         PageEditCard(row: row, colored: colored)
                     } else {
-                        AccessibleEditCard(row: row, ax: editCardAccessibility(row.ax), colored: colored)
+                        AccessibleEditCard(row: row, ax: editCardAccessibility(row.edit), colored: colored)
                     }
-                } else if row.ax == nil {
+                } else if infoCardAccessibility(row.card) == nil {
                     InfoCard(row: row, colored: colored)
                 } else {
-                    AccessibleInfoCard(row: row, ax: row.ax.warning ?? row.ax.personalChannel ?? row.ax, colored: colored)
+                    AccessibleInfoCard(row: row, ax: infoCardAccessibility(row.card), colored: colored)
                 }
             }.rowHeight(row.height)
             if memberKey != "" && count(sidebarMembers) > 0 && header.editing != true {

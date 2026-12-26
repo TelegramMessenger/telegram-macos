@@ -137,9 +137,11 @@ SettingsScreen {
         } else if plugins.count == 0 {
             PluginEmptyState()
         } else {
-            for plugin, i in plugins key plugin.id {
-                if i > 0 { SectionGap() }
-                PluginCard(plugin: pluginInfo(plugin))
+            List(spacing: 0) {
+                for plugin, i in plugins key plugin.id {
+                    if i > 0 { SectionGap() }
+                    PluginCard(plugin: pluginInfo(plugin))
+                }
             }
             if updatable {
                 SectionGap()

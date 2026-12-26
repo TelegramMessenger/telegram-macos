@@ -263,7 +263,8 @@ Screen {
                 if count(visibleLinks()) > 0 { RowSeparator(inset: 52) }
             }
             List(spacing: 0) {
-                for link, i in visibleLinks() key link.id {
+                let links = visibleLinks()
+                for link, i in links key link.id {
                     ZStack(alignment: .bottom) {
                         Row(id: link.id, height: 49) {
                             FolderLinkIcon(name: link.revoked ? "icon.folderShareRevokedLink" : "icon.folderShareLink", height: 49)
@@ -280,7 +281,7 @@ Screen {
                                     chatMenuDanger(l10n("ChatList.Filter.InviteLink.Delete"), ["action": "delete", "id": link.id], "menu_delete")
                                 ])
                             }
-                        if i < count(visibleLinks()) - 1 { RowSeparator(inset: 52) }
+                        if i < count(links) - 1 { RowSeparator(inset: 52) }
                     }
                 }
             }

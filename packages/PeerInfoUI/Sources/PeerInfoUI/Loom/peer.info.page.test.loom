@@ -1589,3 +1589,37 @@ test "A contact's editor takes the colours of the profile and other editors keep
     expect(editActionStyle(editActionFacts(["role": [:], "position": "first"], ["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]), ["cornerRadius": 24]).border == ["h": 1, "color": "#ffffff26"])
     expect(editActionStyle(editActionFacts(["role": [:], "position": "first"], ["cards": [["fields": [["id": "title"]]]]]), ["cornerRadius": 24]).border.color == "separator")
 }
+
+test "A profile editor preserves the spoken title and detail of each action in order" {
+    set(rows: [])
+    expect(count(rows) == 0)
+    set(rows: [["id": 1, "height": 210, "edit": ["key": "profile/", "session": 1, "width": 280, "cards": [["id": 1, "rows": [
+        ["id": "a0", "index": 0, "kind": "action", "name": "Reset Photo", "role": ["peerStyle": "resetPhoto"], "peerStyle": "resetPhoto", "peerId": "42", "tableWidth": 320, "height": 42, "enabled": true],
+        ["id": "a1", "index": 1, "kind": "action", "name": "Administratoren", "role": ["detail": "42"], "height": 41, "enabled": true],
+        ["id": "a2", "index": 2, "kind": "action", "name": "Заявки", "role": ["badge": "4"], "height": 41, "enabled": true],
+        ["id": "a3", "index": 3, "kind": "action", "name": "مرحبا بالعالم الطويل جدا", "role": ["on": false], "height": 41, "enabled": false]
+    ]]]]]])
+    expect(element("profile/action-title:a0").frame.y < element("profile/action-title:a1").frame.y)
+    expect(element("profile/action-title:a1").frame.y < element("profile/action-title:a2").frame.y)
+    expect(element("profile/action-title:a2").frame.y < element("profile/action-title:a3").frame.y)
+    expect(editActionLabel(rows[0].edit.cards[0].rows[0]) == "Reset Photo")
+    expect(editActionLayout(editActionFacts(rows[0].edit.cards[0].rows[1], rows[0].edit)).accessibilityValue == "42")
+    expect(editActionLayout(editActionFacts(rows[0].edit.cards[0].rows[2], rows[0].edit)).accessibilityValue == "4")
+    expect(editActionFacts(rows[0].edit.cards[0].rows[3], rows[0].edit).toggle == ["on": false, "enabled": false])
+    tap("profile/row:a0")
+    expectCall("ui.publish", args: [["editTap", 0, "profile/"]], count: 1)
+}
+
+test "Only single warnings, channel previews and standalone editor footers speak as a card" {
+    expect(infoCardAccessibility(["rows": []]) == nil && editCardAccessibility(["cards": []]) == nil)
+    expect(infoCardAccessibility(["rows": [["kind": "action"]]]) == nil)
+    expect(infoCardAccessibility(["rows": [["kind": "unofficialWarning", "spoken": "Warnung"]]]) == ["label": "Warnung", "role": "staticText"])
+    expect(infoCardAccessibility(["rows": [["kind": "personalChannel", "name": "Новости", "spoken": "Текст", "timestamp": " 10:42 "]]]) == ["role": "button", "label": "Новости", "value": "Текст, 10:42"])
+    expect(infoCardAccessibility(["rows": [["kind": "personalChannel", "spoken": "", "timestamp": " 10:42 "]]]).value == "10:42")
+    expect(infoCardAccessibility(["rows": [["kind": "personalChannel", "name": "قناة"]]]).value == nil)
+    expect(editCardAccessibility(["cards": [["rows": [["kind": "footer", "plain": "  BotFather ", "wholeLink": true]]]]]) == ["label": "BotFather", "role": "link"])
+    expect(editCardAccessibility(["cards": [["rows": [["kind": "footer", "plain": " Open settings "]]]]]) == ["label": "Open settings", "role": "staticText"])
+    expect(editCardAccessibility(["cards": [["rows": [["kind": "footer", "plain": "Open BotFather", "exposesLinks": true]]]]]) == nil)
+    expect(editCardAccessibility(["cards": [["rows": [["kind": "footer"], ["kind": "action"]]]]]) == nil)
+    expect(editCardAccessibility(["cards": [["rows": [["kind": "footer"]]], ["fields": []]]]) == nil)
+}

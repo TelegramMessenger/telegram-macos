@@ -296,29 +296,6 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 }
 
-private struct PeerInfoSortableEntry: ValueComparable, ValueEquatable {
-    let entry: PeerInfoEntry
-    let isEditing: Bool
-
-    func item<Context: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<Context>) -> HostedRowItem {
-        let item = entry.item(initialSize: initialSize, arguments: arguments)
-        if !(item is PeerInfoProfileHeader<Context>), !(item is PeerMediaBlockRowItem) {
-            PeerInfoCardAppearance.applyCardLayout(to: item)
-        }
-        return item
-    }
-
-    var stableId: AnyHashable { entry.stableId }
-
-    func isValueEqual(to rhs: PeerInfoSortableEntry) -> Bool {
-        isEditing == rhs.isEditing && entry.isEqual(to: rhs.entry)
-    }
-
-    func isValueLess(than rhs: PeerInfoSortableEntry) -> Bool {
-        entry.isOrderedBefore((rhs.entry as? PeerInfoLoomEditEntry)?.rows.first ?? rhs.entry)
-    }
-}
-
 struct PeerMediaTabsData: Equatable {
     let collections: [PeerMediaCollectionMode]
     let loaded: Bool
@@ -344,14 +321,14 @@ func peerInfoMediaSignals(
     return (tabs: deferredTabs, ready: .single(true))
 }
 
-fileprivate func prepareEntries<Context: AccountContextProtocol>(from: [AppearanceWrapperEntry<PeerInfoSortableEntry>]?, to: [AppearanceWrapperEntry<PeerInfoSortableEntry>], initialSize: NSSize, arguments: PeerInfoArguments<Context>, animated: Bool) -> Signal<PeerInfoTransition, NoError> {
+fileprivate func prepareEntries(from: [AppearanceWrapperEntry<PeerInfoEntry>]?, to: [AppearanceWrapperEntry<PeerInfoEntry>], initialSize: NSSize, animated: Bool) -> Signal<PeerInfoTransition, NoError> {
     Signal { subscriber in
         var cancelled = false
         if Thread.isMainThread {
             var height: CGFloat = 0
             var firstInsertion: [(Int, HostedRowItem)] = []
             for (i, entry) in to.enumerated() {
-                let item = entry.entry.item(initialSize: initialSize, arguments: arguments)
+                let item = entry.entry.item(initialSize)
                 height += item.height
                 firstInsertion.append((i, item))
                 if initialSize.height < height { break }
@@ -359,13 +336,13 @@ fileprivate func prepareEntries<Context: AccountContextProtocol>(from: [Appearan
             subscriber.putNext(PeerInfoTransition(deleted: [], inserted: firstInsertion, updated: []))
             prepareQueue.async {
                 guard !cancelled else { return }
-                let insertions = (firstInsertion.count ..< to.count).map { ($0, to[$0].entry.item(initialSize: initialSize, arguments: arguments)) }
+                let insertions = (firstInsertion.count ..< to.count).map { ($0, to[$0].entry.item(initialSize)) }
                 subscriber.putNext(PeerInfoTransition(deleted: [], inserted: insertions, updated: []))
                 subscriber.putCompletion()
             }
         } else {
             let (deleted, inserted, updated) = entryChanges(from, right: to, id: \.entry.stableId) {
-                $0.entry.item(initialSize: initialSize, arguments: arguments)
+                $0.entry.item(initialSize)
             }
             subscriber.putNext(PeerInfoTransition(deleted: deleted, inserted: inserted, updated: updated, animated: animated))
             subscriber.putCompletion()
@@ -1164,7 +1141,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             _ = context.engine.peers.requestRecommendedBots(peerId: peerId, forceUpdate: true).startStandalone()
         }
 
-        let previousEntries = Atomic<[AppearanceWrapperEntry<PeerInfoSortableEntry>]?>(value: nil)
+        let previousEntries = Atomic<[AppearanceWrapperEntry<PeerInfoEntry>]?>(value: nil)
         let context = self.context
         let peerId = self.peerId
         guard let initialSize = page?.atomicSize else { return }
@@ -1234,9 +1211,13 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                 let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? PeerInfoManagedState)?.editingState != nil
                 let entries = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings)
-                    .map { AppearanceWrapperEntry(entry: PeerInfoSortableEntry(entry: $0, isEditing: isEditing), appearance: appearance) }
+                    .map { entry in
+                        var entry = entry
+                        entry.isEditing = isEditing
+                        return AppearanceWrapperEntry(entry: entry, appearance: appearance)
+                    }
                 let previous = previousEntries.swap(entries)
-                return prepareEntries(from: previous, to: entries, initialSize: initialSize.modify { $0 }, arguments: arguments, animated: previous != nil)
+                return prepareEntries(from: previous, to: entries, initialSize: initialSize.modify { $0 }, animated: previous != nil)
                     |> runOn(onMainQueue.swap(false) ? .mainQueue() : prepareQueue)
                     |> map { (view, $0, threadData, threadPeer) }
             } |> deliverOnMainQueue

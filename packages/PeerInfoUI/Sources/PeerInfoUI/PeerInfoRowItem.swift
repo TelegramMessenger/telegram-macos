@@ -1,3 +1,4 @@
+import TelegramCore
 import PlatformServices
 import Foundation; import PeerInfoLayout
 import Postbox
@@ -122,30 +123,20 @@ class PeerInfoRowItem: HostedRowItem {
         let isLegacy = self.viewType == .legacy
         return PeerInfoRowMetrics.blockWidth(totalWidth: self.width, outerHorizontalInset: self.inset.left + self.inset.right, isLegacy: isLegacy, cardLayout: cardLayout)
     }
-
-    override var accessibilityIsSpacer: Bool {
-        return Swift.type(of: self) == PeerInfoRowItem.self
-    }
 }
 
-class PeerInfoButtonRowItem: PeerInfoRowItem {
-    override var accessibilityRole: PlatformAccessibilityRole? { .button }
-
-    override var accessibilityIncludesChildren: Bool { false }
-
-    override func accessibilityPerformPress() -> Bool {
-        action()
-        return true
-    }
-}
+class PeerInfoButtonRowItem: PeerInfoRowItem {}
 
 final class PeerInfoActionRowItem: PeerInfoRowItem {
     let role: LoomRecord, avatarPeer: Peer?, balance: [PeerInfoBalancePart]?
     var name: String { role["title"]?.asString ?? "" }
-    var inviteMember: (() -> Void)?
+    let inviteMember: (() -> Void)?
+    let identicon: SecretChatKeyFingerprint?
     private let menuItems: (() -> [ContextMenuItem])?
 
-    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil) {
+        self.identicon = identicon
+        self.inviteMember = inviteMember
         self.role = role
         self.avatarPeer = avatarPeer
         self.balance = balance
@@ -174,32 +165,6 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
             return .single(menuItems())
         }
         return super.menuItems(in: location)
-    }
-
-    override var accessibilityLabel: String? {
-        return name.isEmpty ? nil : name
-    }
-
-    override var accessibilityValue: String? {
-        ["context", "badge", "detail"].lazy.compactMap { self.role[$0]?.asString }.first { !$0.isEmpty }
-    }
-
-    override var accessibilityRole: PlatformAccessibilityRole? {
-        if role["loading"] == .bool(true) { return .busyIndicator }
-        if case .bool? = role["on"] { return .checkBox }
-        if case .bool? = role["selected"] { return .radioButton }
-        return .button
-    }
-
-    override var accessibilityIsEnabled: Bool { enabled }
-
-    override var accessibilityIncludesChildren: Bool {
-        return false
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        action()
-        return true
     }
 }
 

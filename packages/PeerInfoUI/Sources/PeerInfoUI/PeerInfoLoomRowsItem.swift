@@ -17,7 +17,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     let rows: [PeerInfoRowItem]
     let containsSectionText: Bool
     let legacyActionIds: [Int]
-    let identicons: [Int: SecretChatKeyFingerprint]
     let hoursRow: PeerInfoHoursRowItem?
     let birthdayRow: TextAndLabelItem?
     let communityRow: CommunityInfoRowItem?
@@ -28,12 +27,11 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     private(set) var appearance: PeerInfoCardAppearance?
     let onExpand: (AnyHashable) -> Void
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, rows: [PeerInfoRowItem], legacyActionIds: [Int] = [], identicons: [Int: SecretChatKeyFingerprint] = [:], onExpand: @escaping (AnyHashable) -> Void = { _ in }) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, rows: [PeerInfoRowItem], legacyActionIds: [Int] = [], onExpand: @escaping (AnyHashable) -> Void = { _ in }) {
         self.onExpand = onExpand
         self.rows = rows
         self.containsSectionText = rows.contains { $0.viewType == .textTopItem || $0.viewType == .textBottomItem }
         self.legacyActionIds = legacyActionIds
-        self.identicons = identicons
         self.hoursRow = rows.lazy.compactMap { $0 as? PeerInfoHoursRowItem }.first
         self.birthdayRow = rows.lazy.compactMap { $0 as? TextAndLabelItem }.first(where: \.usesBirthdayTextSystem)
         self.communityRow = rows.lazy.compactMap { $0 as? CommunityInfoRowItem }.first
@@ -176,30 +174,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
 
     override var height: CGFloat {
         rows.reduce(0) { $0 + $1.height }
-    }
-
-    private var nativeAccessibilityRow: PeerInfoRowItem? {
-        warningRow as PeerInfoRowItem? ?? personalChannelRow
-    }
-
-    override var accessibilityLabel: String? {
-        nativeAccessibilityRow?.accessibilityLabel ?? super.accessibilityLabel
-    }
-
-    override var accessibilityRole: PlatformAccessibilityRole? {
-        nativeAccessibilityRow?.accessibilityRole ?? super.accessibilityRole
-    }
-
-    override var accessibilityValue: String? {
-        nativeAccessibilityRow?.accessibilityValue ?? super.accessibilityValue
-    }
-
-    override var accessibilityIncludesChildren: Bool {
-        nativeAccessibilityRow == nil && super.accessibilityIncludesChildren
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        nativeAccessibilityRow?.accessibilityPerformPress() ?? super.accessibilityPerformPress()
     }
 
     override var instantlyResize: Bool {

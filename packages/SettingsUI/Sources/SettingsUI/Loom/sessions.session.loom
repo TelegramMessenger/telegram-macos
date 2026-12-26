@@ -42,7 +42,7 @@ state titleState = shared.emptyTitleScramble
 state titleTimer = nil
 
 func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
-func sessionIcon(details) = shared.deviceIcon(current, details.platform, details.device, details.system, details.monochrome ?? false)
+func sessionIcon(details) = shared.deviceIcon(details.platform, details.device, details.system, details.monochrome ?? false)
 func stickerSource(icon) = icon.sticker == nil ? "" :
     join(["lottie", icon.sticker, "recolor", str(icon.rgb)] + icon.keyPaths, ":")
 func stickerBackground(rgb) = "#" + padStart(hex(rgb), 6, "0")
@@ -266,7 +266,7 @@ FormPage(ready: details != nil, sections: [
         } else {
             for sticker in filter([stickerSource(icon)], asset => asset != "") key sticker {
                 VStack(spacing: 0, alignment: .center) {
-                    ColorFill(color: stickerBackground(icon.rgb), shape: "tile") { Media(sticker) }.frame(width: 60, height: 60)
+                    ColorFill(color: stickerBackground(icon.rgb), shape: "tile") { Media(sticker).frame(width: 60, height: 60).id("device-icon") }.frame(width: 60, height: 60)
                     VStack(spacing: 0, alignment: .center) {
                         if current {
                             RenameableDeviceName()

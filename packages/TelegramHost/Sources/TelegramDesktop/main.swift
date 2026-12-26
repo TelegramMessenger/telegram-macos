@@ -105,8 +105,7 @@ do {
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
     Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
-    #endif
-    #if os(Linux)
+    #elseif os(Linux)
     LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()
     #endif

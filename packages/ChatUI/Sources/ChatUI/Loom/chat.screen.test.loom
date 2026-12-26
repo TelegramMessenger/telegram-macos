@@ -1354,6 +1354,12 @@ test "Pinned replies retire independently across rapid direction changes" {
         "markupTitle": nil, "now": 10, "capture": ["opacity": 0.4]]), "previousLatest": false, "newer": true, "markupTitle": "Open", "now": 10.1]), 3).entering)
 }
 
+test "one column releases the info button even if the previous chat still offers its action" {
+    set(stripMetrics: ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]])
+    expect(headerButtons(["stripMetrics": stripMetrics, "back": true, "single": false, "search": true, "call": true, "info": true, "menu": true]) == ["search", "call", "infoPanel", "menu"])
+    expect(headerButtons(["stripMetrics": stripMetrics, "back": true, "single": true, "search": true, "call": true, "info": true, "menu": true]) == ["search", "call", "menu"])
+}
+
 test "wide chat profile toggle is opt in and routes separately from plugins" {
     expect(headerButtons(["search": true, "menu": true, "info": true, "stripMetrics": ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]]]) == ["search", "infoPanel", "menu"])
     expect(headerButtons(["search": true, "menu": true, "info": false, "stripMetrics": ["tokens": ["peerSidebarWidth": 320]]]) == ["search", "menu"])

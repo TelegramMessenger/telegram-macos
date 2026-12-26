@@ -32,16 +32,18 @@ component RecipientSection(title, items, prefix = "peer.", resolving = nil, limi
         SectionGap().frame(height: 12)
         if title != "" { Header(text: title) }
         Card {
-            for p, i in limited ? slice(items, 0, 5) : items key p.id {
-                if i > 0 { RowSeparator(inset: 40) }
-                let mark = recipientMark(p)
-                ZStack(alignment: .leading) {
-                    PeerRow(id: prefix + p.id, avatar: p.avatar, title: p.title, status: p.status ?? peerStatus(p), statusColor: p.active ? "accent" : "secondary",
-                            badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 44, photo: 30).onTap { emit("pick", p.id) }
-                    if p.avatar == "" {
-                        RecipientInitial(title: p.title, side: 30).padding(leading: 14).onTap { emit("pick", p.id) }
+            List(spacing: 0) {
+                for p, i in limited ? slice(items, 0, 5) : items key p.id {
+                    if i > 0 { RowSeparator(inset: 40) }
+                    let mark = recipientMark(p)
+                    ZStack(alignment: .leading) {
+                        PeerRow(id: prefix + p.id, avatar: p.avatar, title: p.title, status: p.status ?? peerStatus(p), statusColor: p.active ? "accent" : "secondary",
+                                badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 44, photo: 30).onTap { emit("pick", p.id) }
+                        if p.avatar == "" {
+                            RecipientInitial(title: p.title, side: 30).padding(leading: 14).onTap { emit("pick", p.id) }
+                        }
+                        if p.id == resolving { HStack { Spacer(); RowLoading().padding(trailing: 14) }.fillWidth() }
                     }
-                    if p.id == resolving { HStack { Spacer(); RowLoading().padding(trailing: 14) }.fillWidth() }
                 }
             }
             if limited {

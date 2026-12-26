@@ -61,7 +61,7 @@ Screen {
                     }.onTap { emit("pick", "") }
                     if count(channels) > 0 { RowSeparator(inset: 41) }
                 }
-                for c, i in slice(channels, 0, firstChannels) key c.id {
+                for c, i in slice(channels, 0, min(firstChannels, 22)) key c.id {
                     if i > 0 { RowSeparator(inset: 40) }
                     ChannelRow(channel: c, peersById: peersById)
                 }

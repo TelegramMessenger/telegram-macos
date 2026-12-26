@@ -765,16 +765,9 @@ private final class PreviewSenderSession {
             return .invoked
         }
 
-        let formats: [(String, InputViewTransformReason)] = [
-            ("bold", .attribute(.bold)), ("underline", .attribute(.underline)), ("spoiler", .attribute(.spoiler)),
-            ("strikethrough", .attribute(.strikethrough)), ("url", .url), ("italic", .attribute(.italic)),
-            ("quote", .attribute(.quote)), ("monospace", .attribute(.code))
-        ]
-        for (name, transform) in formats {
-            window.set(shortcut: "markdown_" + name, with: self, priority: name == "quote" ? .high : .modal) { [weak self] _ in
-                self?.textView.inputApplyTransform(transform)
-                return .invoked
-            }
+        window.set(.All, nil, with: self, priority: .modal) { [weak self] event -> KeyHandlerResult in
+            guard let self, AttachmentComposer.isFrontmost(self.hostModal) else { return .rejected }
+            return self.textView.inputViewProcessFormat(event) ? .invoked : .rejected
         }
 
         window.set(.pressure, with: self, priority: .high) { [weak self] event -> KeyHandlerResult in

@@ -441,25 +441,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         }
         window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in self?.handle("escape") == true ? .invoked : .invokeNext }
 
-        let formatShortcuts: [(String, InputViewTransformReason)] = [
-            ("markdown_bold", .attribute(.bold)),
-            ("markdown_italic", .attribute(.italic)),
-            ("markdown_url", .url),
-            ("markdown_underline", .attribute(.underline)),
-            ("markdown_strikethrough", .attribute(.strikethrough)),
-            ("markdown_spoiler", .attribute(.spoiler)),
-            ("markdown_remove_formatting", .clear),
-        ]
-        for (command, reason) in formatShortcuts {
-            window.set(shortcut: command, with: self, priority: .modal) { [weak self, weak window] _ in
-                guard let self, let window, self.isComposerOpen, let view = self.originView,
-                      let input = GroupCallScreenUIHooks.findRichInput(view, "message-input"),
-                      window.focusTarget === input.focusTarget else { return .rejected }
-                input.applyTransform(reason)
-                return .invoked
-            }
-        }
-
         window.set(responder: { [weak self] in
             guard let self else { return nil }
             self.handle("typingStarted")

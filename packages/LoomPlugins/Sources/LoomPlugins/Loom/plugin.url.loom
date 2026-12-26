@@ -56,9 +56,11 @@ Screen {
     } else {
         SectionGap()
         Card(trailing: 0) {
-            for entry, i in results key entry.id {
-                if i > 0 { RowSeparator(inset: 46) }
-                ResultRow(entry: entry)
+            List(spacing: 0) {
+                for entry, i in results key entry.id {
+                    if i > 0 { RowSeparator(inset: 46) }
+                    ResultRow(entry: entry)
+                }
             }
         }.id("results")
         Spacer().frame(height: sectionGap)

@@ -41,6 +41,7 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func inputApplyTransform(_ reason: InputViewTransformReason)
     
     func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool
+    func inputViewProcessFormat(_ event: PlatformInputEvent) -> Bool
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool
     func inputViewMaybeClosed() -> Bool
     
@@ -976,7 +977,7 @@ extension ChatInputTextView {
 
     public func handleEditorKey(_ event: PlatformInputEvent, insertNewline: () -> Void) -> Bool {
         guard let delegate else { return false }
-        guard delegate.inputViewIsEnabled(event) else { return true }
+        guard delegate.inputViewIsEnabled(event), !delegate.inputViewProcessFormat(event) else { return true }
         let enter = event.keyPress == 0x24 || event.keyPress == 0x4C
         let escape = event.keyPress == 53
         guard enter || escape, let runtime = Self.editableCommands else { return false }

@@ -108,12 +108,14 @@ SettingsPage(sections: [["id": "header"], ["id": "replies"]]) {
                         if count(items) > 0 { RowSeparator(inset: 40) }
                     }
                 }
-                for r, i in items key r.id {
-                    ZStack(alignment: .bottom) {
-                        ReplyRow(r: r, avatar: replies.avatar, editing: editing)
-                        if i < count(items) - 1 { RowSeparator(inset: 40) }
-                    }.moveDisabled(!editing)
-                }.onMove { if editing { emit("reordered", from, to) } }
+                List(spacing: 0) {
+                    for r, i in items key r.id {
+                        ZStack(alignment: .bottom) {
+                            ReplyRow(r: r, avatar: replies.avatar, editing: editing)
+                            if i < count(items) - 1 { RowSeparator(inset: 40) }
+                        }.moveDisabled(!editing)
+                    }.onMove { if editing { emit("reordered", from, to) } }
+                }
             }
         }
     }

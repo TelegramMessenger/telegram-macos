@@ -1007,3 +1007,10 @@ test "A community without its peer shows the plain word, and a coloured channel 
     expect(channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).header.spans[0].color == "#ffffff99" && channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).date.spans[0].color == "#ffffff99" && channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).title.spans[0].color == "white" && channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).cardY == 29)
     expect(channelMeasured(["name": "Lab", "height": 98], cardLook(["width": 384])).header.spans[0].color == "listGray")
 }
+
+test "rows say their role and value to VoiceOver" {
+    expect(actionAccessibilityRole(["title": "Add"]) == "button" && actionAccessibilityValue(["value": ["text": "42"]]) == "42")
+    expect(actionAccessibilityRole(["check": ["on": true]]) == "radioButton" && actionAccessibilityValue(["check": ["on": true]]) == true)
+    expect(actionAccessibilityRole(["permissionSwitch": ["on": false]]) == "checkBox" && actionAccessibilityValue(["permissionSwitch": ["on": false]]) == false)
+    expect(locationAccessibilityLabel(["title": ["text": " location "]]) == "location" && locationAccessibilityValue(["address": ["text": "  Boston, MA  "]]) == "Boston, MA")
+}

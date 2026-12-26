@@ -107,10 +107,12 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
 }
 
 enum PeerInfoProfileTextRow {
-    static func username<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, addresses: [UserInfoAddress],
-                                                           viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>,
-                                                           share: ((String) -> Void)? = nil) -> TextAndLabelItem {
-        let names = Value.list(addresses.map { .string($0.username) })
+    static func username<Context: AccountContextProtocol>(_ usernames: [String], arguments: PeerInfoArguments<Context>, share: ((String) -> Void)? = nil) -> PeerInfoEntry.Content {
+        .init([usernames]) { username($1, $0, usernames, arguments: arguments, share: share) }
+    }
+
+    private static func username<Context: AccountContextProtocol>(_ size: NSSize, _ entry: PeerInfoEntry, _ usernames: [String], arguments: PeerInfoArguments<Context>, share: ((String) -> Void)?) -> TextAndLabelItem {
+        let names = Value.list(usernames.map(Value.string))
         let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar), "prefix": .string(arguments.context.meUrlPrefix)])
         let link = plan["link"]?.asString ?? ""
         let interactions = TextViewInteractions()
@@ -125,19 +127,13 @@ enum PeerInfoProfileTextRow {
         }
         interactions.localizeLinkCopy = (LinkHooks.globalLinkExecutor() as TextViewInteractions).localizeLinkCopy
 
-        return TextAndLabelItem(size, stableId: stableId,
+        return TextAndLabelItem(size, stableId: entry.stableId.hashValue,
                                 label: plan["label"]?.asString ?? "", copyMenuText: plan["copyTitle"]?.asString ?? "",
                                 text: plan["text"]?.asString ?? "", context: arguments.context,
-                                viewType: viewType, profileStyle: true, profileShowsCopyButton: plan["copyButton"] == .bool(true), detectLinks: true,
+                                viewType: entry.viewType, profileStyle: true, profileShowsCopyButton: plan["copyButton"] == .bool(true), detectLinks: true,
                                 isTextSelectable: plan["selectable"] == .bool(true),
                                 callback: { share?(link) }, selectFullWord: plan["selectWhole"] == .bool(true), _copyToClipboard: { arguments.copy(link) },
                                 linkInteractions: interactions, qrCode: { arguments.openQrStudio(from: $0) })
-    }
-
-    static func peerId<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, value: String,
-                                                        viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>) -> TextAndLabelItem {
-        TextAndLabelItem(size, stableId: stableId, label: "PEER ID", copyMenuText: L.text.copyText, text: value,
-                         context: arguments.context, viewType: viewType, profileStyle: true, _copyToClipboard: { arguments.copy(value) })
     }
 
     static func verification(_ size: NSSize, stableId: Int, value: PeerVerification?, fallback: @autoclosure () -> String,

@@ -230,6 +230,8 @@ func warningRoles(scam, fake) = [
     "fake": ["title": l10n("PeerInfo.fake"), "tone": "destructive", "text": fake, "copy": l10n("Text.Copy")]
 ]
 
+func peerIdRole() = ["title": "PEER ID", "copy": l10n("Text.CopyText")]
+
 let userRowRoles = [
     "resetPhoto": ["peerStyle": "resetPhoto", "height": 42],
     "linkedCommunity": ["peerStyle": "linkedCommunity", "height": 50],
@@ -274,7 +276,7 @@ let userRowFacts = ["phone": 1, "about": 2, "agentAbout": 2, "affiliate": 3, "st
 func userRowText(key, d) {
     let label = userRowLabels[key]
     let fact = userRowFacts[key]
-    return fact != nil ? userRowFact(fact, label, d) : label == nil ? nil
+    return key == "peerId" ? peerIdRole() : fact != nil ? userRowFact(fact, label, d) : label == nil ? nil
         : label.copy != nil ? ["title": l10n(label.title), "tone": label.tone, "copy": l10n(label.copy), "text": label.text == nil ? nil : l10n(label.text)]
         : ["title": l10n(label.title), "tone": label.tone, "icon": label.icon, "missing": label.missing == nil ? nil : l10n(label.missing)]
 }
@@ -621,7 +623,7 @@ func managedProfile(d, channel) {
         "reportChannel": ["contactMode": 26, "title": l10n("PeerInfo.Report"), "tone": "destructive"]
     ]
     let removal = channel || p.community == [] ? [:] : ["removeFromCommunity": ["title": l10n("GroupInfo.RemoveGroupFromCommunity"), "tone": "destructive"]]
-    let roles = [...warnings, ...removal, ...editor, ...counters, ...totals, ...directoryRoles, ...footers, "usernames": ["field": "username"],
+    let roles = [...warnings, ...removal, ...editor, ...counters, ...totals, ...directoryRoles, ...footers, "peerId": d.showId ? peerIdRole() : nil, "usernames": ["field": "username"],
         "verifiedInfo": ["text": l10n(channel ? "PeerInfo.VerificationInfo.Channel" : "PeerInfo.VerificationInfo.Group"), "verification": true, "rowId": ids.verifiedInfo],
         "about": ["field": d.sidebar ? "description" : "bio", "title": l10n(d.sidebar ? "Channel.DescriptionHolder" : "PeerInfo.info"), "copy": l10n("Text.CopyLabel_About"), "text": channel ? d.about : p.about]]
     let rows = compact ? (d.missing || p.fields == [] ? [] : map(fields, r => [...r, "visible": true]))
@@ -632,7 +634,7 @@ func managedProfile(d, channel) {
 
 on topicProfile(data) {
     let rows = managedRows(3, ["shareLink"], -3, nil) + managedMedia(["media": profileMedia(data)], 4)
-    result = ["roles": ["shareLink": ["kind": "topicAddress", "title": l10n("PeerInfo.sharelink"), "copy": l10n("Text.CopyLabel_ShareLink")]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
+    result = ["roles": ["gap": ["height": 20], "shareLink": ["kind": "topicAddress", "title": l10n("PeerInfo.sharelink"), "copy": l10n("Text.CopyLabel_ShareLink")]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
 }
 
 func retyped(text, original) = text == nil || text == original || trim(text) == original ? nil : trim(text)

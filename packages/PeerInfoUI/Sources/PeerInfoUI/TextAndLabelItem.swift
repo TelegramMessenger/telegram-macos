@@ -131,24 +131,6 @@ class TextAndLabelItem: PeerInfoRowItem {
         profileStyle && launchApp != nil && label.isEmpty && rowText.isEmpty
     }
 
-    override var accessibilityLabel: String? {
-        isProfileLaunchButtonOnly ? (launchAppTitle ?? L.botInfo.openApp) : super.accessibilityLabel
-    }
-
-    override var accessibilityRole: PlatformAccessibilityRole? {
-        isProfileLaunchButtonOnly ? .button : super.accessibilityRole
-    }
-
-    override var accessibilityIncludesChildren: Bool {
-        !isProfileLaunchButtonOnly && super.accessibilityIncludesChildren
-    }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard isProfileLaunchButtonOnly else { return super.accessibilityPerformPress() }
-        launchApp?()
-        return true
-    }
-
     override var height: CGFloat {
         documentHeight
     }

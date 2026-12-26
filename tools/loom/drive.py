@@ -3,6 +3,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[2]
 engine = root / "packages/Loom/tools/drive/drive.py"
@@ -39,4 +40,7 @@ def telegram(args, temp):
 if __name__ == "__main__":
     if not engine.is_file():
         raise SystemExit("Missing Loom driver. Run git submodule update --init -- packages/Loom")
-    runpy.run_path(str(engine))["main"](host=telegram)
+    if any(option.partition("=")[0] == "--route" for option in sys.argv[1:]):
+        runpy.run_path(str(Path(__file__).with_name("drive_live.py")))["main"](engine)
+    else:
+        runpy.run_path(str(engine))["main"](host=telegram, root=root)

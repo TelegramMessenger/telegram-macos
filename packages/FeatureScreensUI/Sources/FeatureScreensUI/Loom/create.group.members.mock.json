@@ -2,6 +2,8 @@
   "width": 420,
   "height": 480,
   "state": {
+    "initialPeers": [],
+    "limits": {"maxGroupMembers": 2, "maxSupergroupMembers": 200000},
     "list": {
       "ready": true,
       "revision": 1,

@@ -2738,3 +2738,11 @@ test "A title with an emoji can be saved at 128 characters" {
     handle("managedChanges", args: [["title": padStart("😀", 129, "a"), "originalTitle": "News", "cached": true, "description": ""]])
     expect(result.invalid)
 }
+
+test "Peer IDs show the same label and copy command for users, groups and channels" {
+    expect(userRowText("peerId", [:]) == ["title": "PEER ID", "copy": "Copy Text"])
+    handle("groupProfile", args: [["showId": true]])
+    expect(result.roles.peerId == ["title": "PEER ID", "copy": "Copy Text"])
+    handle("channelProfile", args: [["showId": true]])
+    expect(result.roles.peerId == ["title": "PEER ID", "copy": "Copy Text"])
+}

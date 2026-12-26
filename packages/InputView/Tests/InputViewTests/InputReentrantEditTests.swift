@@ -24,6 +24,7 @@ class TestInputHost: ChatInputTextViewDelegate {
     func inputTextSimpleTransform() -> Bool { false }
     func inputApplyTransform(_ reason: InputViewTransformReason) {}
     func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
+    func inputViewProcessFormat(_ event: PlatformInputEvent) -> Bool { false }
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
     func inputViewMaybeClosed() -> Bool { false }
     let acceptsPastedImages = true

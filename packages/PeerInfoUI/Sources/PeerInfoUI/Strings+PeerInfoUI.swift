@@ -10,10 +10,6 @@ enum L {
         static var learnMore: String { Localization.translate(key: "Alert.LearnMore", hash: 0x65c4288f70c31604) }
     }
 
-    enum botInfo {
-        static var openApp: String { Localization.translate(key: "BotInfo.OpenApp", hash: 0xf6a61b008aa9a00a) }
-    }
-
     enum channel {
         static var addBotAsAdmin: String { Localization.translate(key: "Channel.AddBotAsAdmin", hash: 0x8cf7708e77e55fc0) }
         static var addBotErrorHaveRights: String { Localization.translate(key: "Channel.AddBotErrorHaveRights", hash: 0xd78d1f5d72e9d34c) }
@@ -22,11 +18,6 @@ enum L {
     enum chat {
         static func confirmDeleteMessages1(_ p1: Int) -> String { Localization.translate(key: "Chat.Confirm.DeleteMessages1_other", pluralHashes: .init(zeroHolder: 0x011951d0daf1b122, zero: 0x6a1c448527568b4c, one: 0xc3c4787ea9e246c1, two: 0x090cad0794ea4001, few: 0x0affa1b0f0413d29, many: 0x24a6237651fa9a45, other: 0xab52720fc3cbc063), [p1]) }
         static func secretChatPremiumRequired(_ p1: String) -> String { Localization.translate(key: "Chat.SecretChat.PremiumRequired", hash: 0xf4b17afc61b597fd, [p1]) }
-    }
-
-    enum communityInfo {
-        static var community: String { Localization.translate(key: "CommunityInfo.Community", hash: 0x0667c70b2b732c80) }
-        static func communityWithChats(_ p1: Int) -> String { Localization.translate(key: "CommunityInfo.CommunityWithChats_other", pluralHashes: .init(zeroHolder: 0x48d3229feb26b5bc, zero: 0xea57182fcad924e9, one: 0xb2ca3a4d74fdff50, two: 0x389b7a85679cc0d0, few: 0x7a039a97027eb212, many: 0x990d15f80a38048d, other: 0xc6e381853e8c879a), [p1]) }
     }
 
     enum confirm {
@@ -77,7 +68,6 @@ enum L {
         static func confirmStartSecretChat(_ p1: String) -> String { Localization.translate(key: "PeerInfo.Confirm.StartSecretChat", hash: 0x0a94a177e88739b4, [p1]) }
         static var removeChannelCommunity: String { Localization.translate(key: "PeerInfo.RemoveChannelCommunity", hash: 0x7d6f821c73ba3954) }
         static var removeChannelConfirm: String { Localization.translate(key: "PeerInfo.RemoveChannelConfirm", hash: 0x06326c4ffb791ffb) }
-        static var sharedMedia: String { Localization.translate(key: "PeerInfo.SharedMedia", hash: 0x9dc1a1ba0b060d0c) }
         static var verifyAccounts: String { Localization.translate(key: "PeerInfo.VerifyAccounts", hash: 0x7d0c64e0218d94e4) }
     }
 
@@ -103,10 +93,6 @@ enum L {
         static var deleteRestrictionDeleteMessageMulti: String { Localization.translate(key: "Supergroup.DeleteRestriction.DeleteMessage.Multi", hash: 0x532b4dee9dbfb088) }
         static var deleteRestrictionReportSpam: String { Localization.translate(key: "Supergroup.DeleteRestriction.ReportSpam", hash: 0x8df4636fb1bc2b8b) }
         static var deleteRestrictionTitle: String { Localization.translate(key: "Supergroup.DeleteRestriction.Title", hash: 0xbccef01175f617fc) }
-    }
-
-    enum text {
-        static var copyText: String { Localization.translate(key: "Text.CopyText", hash: 0x965b32076d873ab7) }
     }
 
     enum userInfo {

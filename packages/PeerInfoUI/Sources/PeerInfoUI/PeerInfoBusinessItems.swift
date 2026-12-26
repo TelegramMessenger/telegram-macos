@@ -79,14 +79,6 @@ final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
     }
 
     override var height: CGFloat { documentHeight > 0 ? documentHeight : 70 }
-
-    override var accessibilityLabel: String? {
-        return title.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    override var accessibilityValue: String? {
-        return location.address.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
 }
 
 final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
@@ -122,8 +114,6 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
 
     var displayZoneText: String? { schedule["zone"]?.asString }
     override var height: CGFloat { layout.dimension("height") }
-    override var accessibilityLabel: String? { layout["accessibilityLabel"]?.asString }
-    override var accessibilityValue: String? { schedule["accessibility"]?.asString }
 
     override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         guard let previous = previous as? PeerInfoHoursRowItem else { return nil }

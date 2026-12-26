@@ -379,7 +379,7 @@ component SidebarContent() {
                         if count(data.results) == 0 {
                             Label(text: text("NoChatsFound"), role: .small, tone: .secondary).padding(leading: 22, top: 4, trailing: 22, bottom: 6).id("tab-empty-search")
                         } else {
-                            for row in visibleRows(data.results, "results") key row.id { SidebarItem(row, "results") }
+                            List(spacing: 0) { for row in visibleRows(data.results, "results") key row.id { SidebarItem(row, "results") } }
                             ShowMore(data.results, "results")
                         }
                     }
@@ -401,7 +401,7 @@ component SidebarContent() {
                                 SidebarItem(row, section)
                                 if section == "projects" && !closed(row.id) {
                                     let key = "project:" + row.id
-                                    for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, projectChat: true) }
+                                    List(spacing: 0) { for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, projectChat: true) } }
                                     ShowMore(row.chats, key)
                                 }
                             }

@@ -13,10 +13,6 @@ final class CommunityInfoRowItem: PeerInfoButtonRowItem {
     private(set) var chatCount: Int32 = 0
 
     private(set) var hiddenLink = false
-    var title: String { peer?.displayTitle ?? L.communityInfo.community }
-
-    var subtitle: String { peer == nil ? L.communityInfo.community : L.communityInfo.communityWithChats(Int(chatCount)) }
-
     private let disposable = MetaDisposable()
     var onUpdate: (() -> Void)?
 
@@ -42,10 +38,6 @@ final class CommunityInfoRowItem: PeerInfoButtonRowItem {
     }
 
     override var height: CGFloat { 50 }
-
-    override var accessibilityLabel: String? { title }
-
-    override var accessibilityValue: String? { subtitle }
 
     deinit { disposable.dispose() }
 }

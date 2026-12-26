@@ -25,16 +25,7 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
                    inset: PlatformEdgeInsets(top: 29))
     }
 
-    override var accessibilityLabel: String? {
-        return peer._asPeer().displayTitle
-    }
-    
-    override var accessibilityValue: String? {
-        let parts = [spokenPreview, date?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""].filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
-    }
-    
-    private var spokenPreview: String {
+    var spokenPreview: String {
         let text = NSMutableString(string: preview.text)
         let emoji = preview.marks.filter {
             switch $0.style {

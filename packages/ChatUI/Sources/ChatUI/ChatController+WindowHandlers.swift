@@ -176,22 +176,9 @@ extension ChatController {
             return .invoked
         }
 
-        let formattingShortcuts: [(shortcut: String, priority: HandlerPriority, transform: InputViewTransformReason)] = [
-            ("markdown_bold", .medium, .attribute(.bold)),
-            ("markdown_underline", .high, .attribute(.underline)),
-            ("markdown_quote", .high, .attribute(.quote)),
-            ("markdown_spoiler", .medium, .attribute(.spoiler)),
-            ("markdown_strikethrough", .medium, .attribute(.strikethrough)),
-            ("markdown_remove_formatting", .medium, .clear),
-            ("markdown_url", .medium, .url),
-            ("markdown_monospace", .medium, .attribute(.code)),
-            ("markdown_italic", .medium, .attribute(.italic)),
-        ]
-        for item in formattingShortcuts {
-            self.context.window.set(shortcut: item.shortcut, with: self, priority: item.priority) { [weak self] _ -> KeyHandlerResult in
-                self?.genericView.inputView.textView.inputApplyTransform(item.transform)
-                return .invoked
-            }
+        self.context.window.set(.All, nil, with: self, priority: .low) { [weak self] event -> KeyHandlerResult in
+            guard let self, self.acceptsHistoryKeys else { return .rejected }
+            return self.genericView.inputView.textView.inputViewProcessFormat(event) ? .invoked : .rejected
         }
 
         let ownWindow = self.window.flatMap { $0 === context.window ? nil : $0 }

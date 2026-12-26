@@ -37,8 +37,7 @@ public final class TelegramStart {
     public static var hasOwnFolder: Bool { StartFolder.name != nil }
 
     static func minimumSize(for size: CGSize, on screens: [PlatformScreen]) -> CGSize {
-        let areas = screens.map(\.visibleFrame.size)
-        let available = CGSize(width: areas.map(\.width).min() ?? 0, height: areas.map { $0.height - systemBars }.min() ?? 0)
+        let areas = screens.map(\.visibleFrame.size), available = CGSize(width: areas.map(\.width).min() ?? 0, height: areas.map { $0.height - systemBars }.min() ?? 0)
         return LoomWindowScalePlan.clampedMinimum(minimum: WindowColumns.minimumSize, frame: size, maximum: CGSize(width: CGFloat.infinity, height: .infinity), available: available)
     }
 
@@ -59,8 +58,7 @@ public final class TelegramStart {
 
     public static func installsUpdate(_ arguments: [String], warn: (String) -> Void) -> Bool {
         guard arguments.first == UpdateInstallation.argument else { return false }
-        let restart = restartArguments(Array(arguments.dropFirst()), links: [])
-        do { try StartUpdates.installation.replaceAndRestart(restart) } catch { warn("The update isn't installed: \(error.localizedDescription)") }
+        do { try StartUpdates.installation.replaceAndRestart(restartArguments(Array(arguments.dropFirst()), links: [])) } catch { warn("The update isn't installed: \(error.localizedDescription)") }
         return true
     }
 
@@ -68,7 +66,7 @@ public final class TelegramStart {
         self.warn = warn
         ApiEnvironment.ownFolder = folder
         AppHooks.installTexts()
-        let folder = try StartFolder(folder, links: links, warn: warn), language = AppLanguage(in: folder.url)
+        let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, warn: warn) }, language = AppLanguage(in: folder.url)
         self.folder = folder
         share = folder.share
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)

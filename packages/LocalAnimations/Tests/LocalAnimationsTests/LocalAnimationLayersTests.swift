@@ -18,6 +18,7 @@ final class LocalAnimationLayersTests: XCTestCase {
     func testTheFlagsChooseThePolicyAndOtherwiseTheStickerDoes() throws {
         XCTAssertEqual(try source("lottie:monkey_unsee").policy, .once)
         XCTAssertEqual(try source("lottie:freeze_duck").policy, .onceEnd)
+        XCTAssertEqual(try source("lottie:device_mac:recolor:31231").policy, .onceEnd)
         XCTAssertEqual(try source("lottie:global_autoremove").policy, .loop)
         XCTAssertEqual(try source("lottie:monkey_unsee:loop").policy, .loop)
         XCTAssertEqual(try source("lottie:global_autoremove:once").policy, .onceEnd)

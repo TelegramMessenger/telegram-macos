@@ -18,7 +18,6 @@ public extension AppAction where Input == Void, Output == Bool {
 
 public protocol GroupCallRichInput: AnyObject {
     var focusTarget: LoomFocusTarget? { get }
-    func applyTransform(_ reason: InputViewTransformReason)
     func insertRichText(_ text: Updated_ChatTextInputState)
 }
 

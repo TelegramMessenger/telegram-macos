@@ -70,7 +70,7 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 
 1. Read [START_HERE §4](START_HERE.md#4-fixing-a-ui-bug) and the [design guidelines](loom/design/guidelines.md). Use the same `TG_ISOLATED_PROFILE` for Debug and [Dev Inspector](loom/tools/dev-inspector.md). [Test the screen](#test-a-screen) first.
 2. Edit the checkout document live using skin contracts. For skin edits select the skin and run `python3 -B skins/pack.py skins/<skin> --watch` while editing. Keep visual modifiers inside shared components.
-3. Capture before and after with `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Review both themes. Markup alone needs no rebuild, relaunch, tests or `loom check`. See [§5](START_HERE.md#verify-before-committing) for Swift or contract changes and [pre-commit checks](#check-a-change-before-committing).
+3. Capture before and after with `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Review both themes. Markup alone needs no rebuild, relaunch or tests. See [§5](START_HERE.md#verify-before-committing) for Swift or contract changes and [pre-commit checks](#check-a-change-before-committing).
 
 ## Fix a crash from a crash report
 

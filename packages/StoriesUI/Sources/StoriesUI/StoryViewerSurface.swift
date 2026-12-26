@@ -451,13 +451,6 @@ public enum StoryViewerLoomLibrary {
         .init(key: .R, modifiers: [.command], name: "record", defaultPass: .rejected, requiresEmptyInput: true),
         .init(key: .Equal, modifiers: [.command], name: "zoomIn", defaultPass: .rejected, requiresEmptyInput: false),
         .init(key: .Minus, modifiers: [.command], name: "zoomOut", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .B, modifiers: [.command], name: "formatBold", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .U, modifiers: [.shift, .command], name: "formatUnderline", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .P, modifiers: [.shift, .command], name: "formatSpoiler", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .X, modifiers: [.shift, .command], name: "formatStrikethrough", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .Backslash, modifiers: [.command], name: "formatClear", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .U, modifiers: [.command], name: "formatUrl", defaultPass: .rejected, requiresEmptyInput: false),
-        .init(key: .I, modifiers: [.command], name: "formatItalic", defaultPass: .rejected, requiresEmptyInput: false),
     ]
 
     static func mediaFacts(_ medias: [Media]) -> Value {
@@ -570,15 +563,6 @@ public enum StoryViewerLoomLibrary {
 
         deinit { cleanup() }
 
-        private func applyInputFormat(_ key: String, to textView: InputEditingSession) {
-            let map: [String: InputViewTransformReason] = [
-                "bold": .attribute(.bold), "italic": .attribute(.italic),
-                "underline": .attribute(.underline), "spoiler": .attribute(.spoiler),
-                "strikethrough": .attribute(.strikethrough), "clear": .clear, "url": .url,
-            ]
-            if let transform = map[key] { textView.inputApplyTransform(transform) }
-        }
-
         private var playback: LoomAppDataAccountBackend.StoryPlayback?
 
         private func receive(_ value: Value) {
@@ -618,10 +602,6 @@ public enum StoryViewerLoomLibrary {
             case "pause": interactions.update(animated: args.last?.isTruthy == true) { $0.isPaused = args.first?.isTruthy == true }
             case "startRecordingShortcut": startRecordingShortcut()
             case "zoom": if args.first?.asString == "in" { current?.zoomIn() } else { current?.zoomOut() }
-            case "formatInput":
-                if let key = args.first?.asString, let textView = current?.inputTextView {
-                    applyInputFormat(key, to: textView)
-                }
             case "prepareClose": prepareClose()
             case "overlays": updateOverlays()
             case "transition": interactions.update { $0._inTransition = args.first?.isTruthy == true }

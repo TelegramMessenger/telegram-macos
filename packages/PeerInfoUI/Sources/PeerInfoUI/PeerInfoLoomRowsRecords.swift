@@ -26,7 +26,9 @@ extension PeerInfoLoomRowsItem {
                 return .record(row.record(id: localRowId(index), index: index, kind: "location").merging([
                     "name": .string(row.title), "detail": .string(row.location.address), "map": .string(PeerInfoLoomRowsImages.mapName(row) ?? ""),
                 ]))
-            case let row as UnofficialWarningItem: return .record(row.record(id: rowId(at: index), index: index, kind: "unofficialWarning").merging(["text": .string(row.text)]))
+            case let row as UnofficialWarningItem:
+                let spoken = String.spokenLabel(row.text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FFFC}"))))
+                return .record(row.record(id: rowId(at: index), index: index, kind: "unofficialWarning").merging(["text": .string(row.text), "spoken": .string(spoken)]))
             case let row as PersonalChannelRowItem: return personalChannelRecord(row, index: index)
             case let row as CommunityInfoRowItem: return communityRecord(row, index: index, scale: scale)
             case let row as TextAndLabelItem: return infoRecord(row, index: index, links: &targets)
@@ -116,7 +118,7 @@ extension PeerInfoLoomRowsItem {
         return .record(row.record(id: rowId(at: index), index: index, kind: "personalChannel").merging([
             "count": row.subscribers.map { .int(Int($0)) } ?? .null, "avatar": .record(["image": .string(LoomPeerAvatars.name(row.peer.id))]),
             "name": .string(peer.displayTitle), "status": status ?? .null, "message": row.preview.isEmpty ? .null : row.preview.loomModel(icons: true),
-            "timestamp": row.date.map(Value.string) ?? .null, "isLoading": .bool(row.isLoading),
+            "spoken": .string(row.spokenPreview), "timestamp": row.date.map(Value.string) ?? .null, "isLoading": .bool(row.isLoading),
         ]))
     }
 
@@ -138,7 +140,7 @@ extension PeerInfoLoomRowsItem {
     private func actionRecord(_ item: PeerInfoRowItem, index: Int) -> Value {
         var record = item.record(id: rowId(at: index), index: index, kind: "action")
         record["contactMode"] = item.profileRole["contactMode"]
-        if let key = identicons[index] {
+        if let key = (item as? PeerInfoActionRowItem)?.identicon {
             record["identicon"] = .record(["sha1": .list(key.sha1.data().map { .int(Int($0)) }), "sha256": .list(key.sha256.data().map { .int(Int($0)) }), "side": .double(24)])
         }
         if !legacyActionIds.isEmpty { record["hasCard"] = .bool(item.cardLayout != nil) }

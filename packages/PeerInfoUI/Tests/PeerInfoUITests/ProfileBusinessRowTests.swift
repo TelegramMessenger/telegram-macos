@@ -13,15 +13,12 @@ final class ProfileBusinessRowTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    func testLocationAddressHoursAndCardWidthAlignment() {
+    func testLocationAddressHoursAndCardWidthAlignment() throws {
         let size = CGSize(width: 360, height: 50)
         var opens = 0
         let location = PeerInfoLocationRowItem(size, stableId: "location", context: EntryTestContext(),
                                                location: TelegramBusinessLocation(address: "  Boston, MA  ", coordinates: nil), viewType: .singleItem, open: { opens += 1 })
-        XCTAssertEqual(location.accessibilityRole, .button)
-        XCTAssertEqual(location.accessibilityValue, "Boston, MA")
-        XCTAssertFalse(location.accessibilityIncludesChildren)
-        XCTAssertTrue(location.accessibilityPerformPress())
+        try checkProfileButton(location, value: "Boston, MA", press: "row")
         XCTAssertEqual(opens, 1)
 
         let address = "ساحة البلدية، الدور الخامس\nالحي الشرقي، المدخل الجنوبي\nالطابق الرابع، الباب ١٨\nالبريد ٢٢٥١"
@@ -63,8 +60,9 @@ final class ProfileBusinessRowTests: XCTestCase {
         }
         var launched = false
         let bot = TextAndLabelItem(wide, stableId: "app", label: "", copyMenuText: "", text: "", context: nil, viewType: .innerItem, profileStyle: true, canCopy: false, launchApp: { launched = true })
+        bot.profileRole = ["kind": "about"]
         _ = bot.makeSize(wide.width, oldWidth: 0)
-        XCTAssertEqual(bot.accessibilityRole, .button)
-        XCTAssertTrue(bot.accessibilityPerformPress() && launched && bot.isProfileLaunchButtonOnly && bot.blockWidth == 674)
+        try checkProfileButton(bot, id: "launch:r0", press: "launch")
+        XCTAssertTrue(launched && bot.isProfileLaunchButtonOnly && bot.blockWidth == 674)
     }
 }

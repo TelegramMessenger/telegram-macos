@@ -52,14 +52,15 @@ final class PortableTextFocusTests: XCTestCase {
 
     func testAFieldOfADocumentStillCountsAsText() throws {
         let window = PortableWindow(size: CGSize(width: 200, height: 100))
-        let view = LoomView(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"Name\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
+        let view = LoomView(document: try LoomCompiler.compile("state text = \"\"\nVStack {\nTextField(\"Name\", text: $text).id(\"field\")\nSearchField(\"Name\", text: $text).id(\"search\")\n}"), frame: CGRect(x: 0, y: 0, width: 200, height: 80), trust: .app)
         window.root.addSubview(view)
         view.updateNow()
         window.makeFirstResponder(view)
         XCTAssertFalse(window.hasEditableTextResponder || window.hasTextResponder)
         XCTAssertTrue(view.focusField(id: "field"))
         XCTAssertTrue(window.hasEditableTextResponder && window.hasTextResponder && window.isEditingText)
-        XCTAssertFalse(window.isComposingText)
+        XCTAssertFalse(window.isComposingText || window.hasSearchFieldResponder)
+        XCTAssertTrue(view.focusField(id: "search") && window.hasSearchFieldResponder)
     }
 }
 #endif
