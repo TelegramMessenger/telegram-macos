@@ -760,10 +760,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
     }
 
-    func peerInfoScrollWheel(_ event: PlatformInputEvent) {
-        screen?.pageScrollWheel(with: event)
-    }
-
     func addScroll(listener: TableScrollListener) {
         guard !listeners.contains(where: { $0 === listener }) else { return }
         listeners.append(listener)
