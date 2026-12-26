@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
-from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, windows_resource
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, swift_target, windows_resource
 import requirements
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
@@ -92,11 +92,8 @@ def build_ffmpeg(jobs):
 
 
 def copy_swift_runtime(output):
-    runtime = next((Path(path) for path in os.get_exec_path() if (Path(path) / "swiftCore.dll").is_file()), None)
-    if runtime is None:
-        sys.exit("Add the Swift runtime folder to PATH: the helpers that run isolated load it from the folder of the app")
-    for library in runtime.glob("*.dll"):
-        shutil.copy2(library, output)
+    architecture, folders = swift_target()
+    copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()])
 
 
 def native_stamps(manifests):
