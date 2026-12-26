@@ -263,3 +263,8 @@ test "the smiley puts an emoji into the comment at the caret" {
     tap("emojiButton")
     expectCall("share.showEmoji", args: ["comment", "emojiButton"])
 }
+
+test "a new search starts at the top of the list" {
+    handle("searchChanged", args: ["a"])
+    expectCall("scroll.to", args: ["listScroll", "top", false], count: 1)
+}
