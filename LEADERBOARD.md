@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
 | 15 | [@scarexx](https://github.com/scarexx) | 2820 | Legend | 92 | 28 | 154 |
 | 16 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
-| 17 | [@vezmenov](https://github.com/vezmenov) | 2703 | Legend | 72 | 13 | 154 |
-| 18 | [@fizicore](https://github.com/fizicore) | 2474 | Legend | 49 | 27 | 51 |
-| 19 | [@shttrkk](https://github.com/shttrkk) | 2474 | Legend | 66 | 23 | 79 |
+| 17 | [@vezmenov](https://github.com/vezmenov) | 2753 | Legend | 73 | 14 | 154 |
+| 18 | [@shttrkk](https://github.com/shttrkk) | 2512 | Legend | 67 | 23 | 79 |
+| 19 | [@fizicore](https://github.com/fizicore) | 2474 | Legend | 49 | 27 | 51 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
 | 21 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 22 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
@@ -79,9 +79,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
 | 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1595 | Legend | 25 | 13 | 319 |
 | 32 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
-| 33 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 34 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
-| 35 | [@Zebatuq](https://github.com/Zebatuq) | 1444 | Legend | 42 | 5 | 30 |
+| 33 | [@Zebatuq](https://github.com/Zebatuq) | 1482 | Legend | 43 | 5 | 30 |
+| 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
+| 35 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 36 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 37 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 38 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
