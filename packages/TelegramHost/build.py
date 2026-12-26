@@ -162,7 +162,7 @@ def native_stamps(manifests, asked=()):
 @cache
 def tracked(path, exclude=stamp.LEFT_OUT, required=frozenset()):
     found = stamp.contents(path, exclude, required=required)
-    if not found or not required.issubset(found):
+    if not found or not required <= found.keys():
         raise OSError(f"git could not read all inputs in {path}")
     return found
 

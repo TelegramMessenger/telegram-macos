@@ -150,6 +150,21 @@ class BuildTests(unittest.TestCase):
         (self.root / local).unlink()
         self.assertEqual(self.helpers(), ["FilmService"])
 
+    def test_a_source_missing_after_swiftpm_listed_it_prevents_reuse(self):
+        self.helpers()
+
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Films":
+                answer["targets"][0]["sources"].append("build/missing.swift")
+            return answer
+
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), ["FilmService"])
+
     def test_declared_resources_are_inputs_even_when_stamp_leaves_out_their_extension(self):
         def describe(folder):
             answer = self.describe(folder)
