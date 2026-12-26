@@ -52,9 +52,9 @@ scenario "previews" {
         "x5": [
             ["k": "wpStickers", "i": "wpStickers", "n": "", "x": 20, "y": 10, "w": 50, "h": 50, "files": [["still": "icon.menuCocoon"], ["still": "icon.menuCocoon"], ["still": "icon.menuCocoon"]]],
             ["k": "r", "i": "photo", "x": 90, "y": 10, "w": 120, "h": 80, "c": "accent@0.2", "r": 5, "a": 1, "v": 0],
-            ["k": "wpProgress", "i": "wpProgress.a", "x": 90, "y": 10, "w": 120, "h": 80, "st": "fetching", "spins": false],
+            ["k": "wpProgress", "i": "wpProgress.a", "x": 90, "y": 10, "w": 120, "h": 80, "st": "fetching"],
             ["k": "r", "i": "video", "x": 220, "y": 10, "w": 120, "h": 80, "c": "green@0.2", "r": 5, "a": 1, "v": 0],
-            ["k": "wpProgress", "i": "wpProgress.b", "x": 220, "y": 10, "w": 120, "h": 80, "st": "local", "spins": false, "play": ["n": "icon.menuCocoon", "w": 24, "h": 24]]
+            ["k": "wpProgress", "i": "wpProgress.b", "x": 220, "y": 10, "w": 120, "h": 80, "st": "local", "play": ["n": "icon.menuCocoon", "w": 24, "h": 24]]
         ]]])
 }
 

@@ -91,7 +91,7 @@ private func gallerySource(_ media: Media) -> GallerySource<Media> {
         return .file(file, file.galleryFacts, isAllowed: lockdownFileRule(file, scope: .extended) == .allow)
     case let webpage as TelegramMediaWebpage:
         guard case let .Loaded(content) = webpage.content else { return .other }
-        return .webpage(isPlayable: ExternalVideoLoader.isPlayable(content), file: content.file,
+        return .webpage(isPlayable: ExternalVideo.isPlayable(content), file: content.file,
                         isFileAllowed: content.file.map { lockdownFileRule($0, scope: .extended) == .allow } ?? true, image: content.image)
     default:
         return .other
@@ -167,8 +167,6 @@ private enum GalleryMediaRoute {
             }
             if displaysVideo { return MGalleryVideoItem(context, entry, size, cachedData: cachedData) }
             if self == .attachment, file.isGraphicFile { return MGalleryPhotoItem(context, entry, size) }
-        } else if (self == .instantPage || self == .instantPageContinuation), media is TelegramMediaWebpage {
-            return MGalleryExternalVideoItem(context, entry, size)
         }
         return nil
     }
@@ -317,7 +315,7 @@ public class GalleryViewer {
 
         window.setGalleryKeyHandler({ [weak self] event in
             guard let self else { return .rejected }
-            if self.pager.selectedItem is MGalleryVideoItem || self.pager.selectedItem is MGalleryExternalVideoItem {
+            if self.pager.selectedItem is MGalleryVideoItem {
                 self.pager.selectedItem?.togglePlayerOrPause()
                 return .invoked
             }
@@ -859,7 +857,7 @@ public class GalleryViewer {
             let window = self.window
             let protected = isItemProtected(item)
             let selectedText = pager.selectedText
-            if !(item is MGalleryExternalVideoItem), !protected {
+            if !protected {
                 actions["save"] = { [weak self] in self?.saveAs() }
             }
             if let text = selectedText, !protected {
@@ -919,7 +917,7 @@ public class GalleryViewer {
     private func saveAuthorizedMedia(_ fast: Bool) {
         guard let item = pager.selectedItem, item.entry.message?.adAttribute == nil else { return }
         if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-        guard !(item is MGalleryExternalVideoItem), !isItemProtected(item) else { return }
+        guard !isItemProtected(item) else { return }
         let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
         let path = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<String, NoError> in
             guard let self else { return .complete() }
@@ -1019,7 +1017,7 @@ public class GalleryViewer {
         if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
         if let message = item.entry.message, isItemProtected(item) {
             showProtectedCopyAlert(message, for: window)
-        } else if !(item is MGalleryExternalVideoItem), item.entry.message?.containsSecretMedia != true {
+        } else if item.entry.message?.containsSecretMedia != true {
             let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
             let prepared = item.path.get() |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { path -> (URL?, LoomPixelImage?) in
                 let source = (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) ?? path
@@ -1034,10 +1032,6 @@ public class GalleryViewer {
                 if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
                 Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [PlatformImage($0)] } ?? [])
             }))
-        } else if let item = item as? MGalleryExternalVideoItem {
-            let pb = Platform.current.pasteboard
-            pb.clearContents()
-            pb.setString(item.content.url, forType: .string)
         }
     }
 

@@ -78,7 +78,6 @@ final class GalleryEntryTests: XCTestCase {
         for entry in [attached, embedded] {
             XCTAssertEqual(entry.mediaId, photo.id)
             XCTAssertNil(entry.file)
-            XCTAssertNil(entry.webpage)
             XCTAssertNil(entry.publicPhoto)
         }
         XCTAssertTrue(attached.canShare)

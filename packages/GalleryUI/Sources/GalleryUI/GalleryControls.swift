@@ -149,7 +149,7 @@ final class GalleryControls {
         if let webpage = media as? TelegramMediaWebpage {
             let playable: Bool
             if messageDetails, case let .Loaded(content) = webpage.content {
-                playable = ExternalVideoLoader.isPlayable(content)
+                playable = ExternalVideo.isPlayable(content)
             } else {
                 playable = false
             }

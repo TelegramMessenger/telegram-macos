@@ -11,7 +11,7 @@ public enum ChatMessageTimecode {
               case let .Loaded(content) = webpage.content else {
             return false
         }
-        return ExternalVideoLoader.isPlayable(content)
+        return ExternalVideo.isPlayable(content)
     }
 
     private static func directMediaDuration(for message: Message) -> Double? {

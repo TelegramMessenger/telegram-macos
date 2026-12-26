@@ -254,7 +254,7 @@ final class GalleryWiringTests: XCTestCase {
     func testAVideoInTheGalleryPausesTheSoundOfTheAppAndLetsItGoOn() throws {
         try withScreens { _, context in
             let player = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: LocalFileReferenceMediaResource(localFilePath: Self.film.path, randomId: 1), name: nil, performer: nil, duration: 1, id: 0), streamable: false)
-            let message = try stored(Self.video, in: context), page = webpage(picture(1)), external = MGalleryExternalVideoItem(context, .instantMedia(.init(index: 0, media: page, webpage: page), nil), CGSize(width: 800, height: 600))
+            let message = try stored(Self.video, in: context)
             Self.shared.show(player, attachVisible: nil)
             defer { Self.shared.endInlinePlayer(animated: false) }
             player.start()
@@ -267,10 +267,6 @@ final class GalleryWiringTests: XCTestCase {
                 closeGalleryViewer(true)
                 XCTAssertEqual(player.state.status, sound)
                 closeGalleryViewer(false)
-                external.appear(for: nil)
-                XCTAssertEqual(player.state.status, .paused)
-                external.disappear(for: nil)
-                XCTAssertEqual(player.state.status, sound)
             }
         }
     }

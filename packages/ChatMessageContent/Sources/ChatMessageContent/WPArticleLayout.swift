@@ -106,10 +106,6 @@ public class WPArticleLayout: WPLayout {
         imageSize = previewContent.pictureSize(image: content.image.flatMap { largestImageRepresentation($0.representations)?.dimensions.size },
                                                hasFile: content.file != nil, file: content.file?.dimensions?.size, hasAlbum: groupLayout != nil,
                                                hasGradientWallpaper: hasGradientWallpaper)
-
-        if ExternalVideoLoader.isPlayable(content) {
-            _ = sharedVideoLoader.fetch(for: content).start()
-        }
     }
 
     private var previewContent: LinkPreviewContent {
