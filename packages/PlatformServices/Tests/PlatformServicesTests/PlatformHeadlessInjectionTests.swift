@@ -36,6 +36,7 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         _ = platform.geocoder.coordinate(of: "Road") { coordinate = $0 }
         _ = platform.geocoder.place(at: PlatformCoordinate(latitude: 1, longitude: 2)!) { place = $0 }
         platform.sharing.showPicker(items: [.text("a")], relativeTo: .zero, in: NSObject(), preferredEdge: .maxY) { shared = $0 }
+        XCTAssertFalse(platform.geocoder.isSupported)
         XCTAssertNil(coordinate)
         XCTAssertNil(place)
         XCTAssertEqual(shared, false)
@@ -46,6 +47,7 @@ final class PlatformHeadlessInjectionTests: XCTestCase {
         let geocoder = Geocoder(), sharing = Sharing(), codeSigning = CodeSigning()
         let platform = Platform.headless(geocoder: geocoder, sharing: sharing, codeSigning: codeSigning)
         XCTAssertTrue(platform.geocoder === geocoder)
+        XCTAssertTrue(platform.geocoder.isSupported)
         XCTAssertTrue(platform.sharing === sharing)
         XCTAssertTrue(platform.codeSigning === codeSigning)
         XCTAssertTrue(platform.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))

@@ -7,7 +7,6 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "LinuxServices", targets: ["LinuxServices"]),
-        .executable(name: "LinuxGeocoderHelper", targets: ["LinuxGeocoderHelper"]),
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -19,16 +18,11 @@ let package = Package(
             .product(name: "PlatformLinux", package: "PlatformServices"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
-        .executableTarget(name: "LinuxGeocoderHelper", dependencies: [
-            .product(name: "IsolatedProcess", package: "PlatformIsolation"),
-            .product(name: "PlatformLinux", package: "PlatformServices"),
-        ]),
         .testTarget(name: "LinuxServicesTests", dependencies: [
-            "LinuxGeocoderHelper",
             "LinuxServices",
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
             .product(name: "PlatformLinux", package: "PlatformServices"),
             .product(name: "PlatformServices", package: "PlatformServices"),
-        ], exclude: ["Fixtures"]),
+        ]),
     ]
 )

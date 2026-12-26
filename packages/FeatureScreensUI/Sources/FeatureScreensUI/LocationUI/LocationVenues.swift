@@ -12,8 +12,8 @@ func locationPoint(_ value: Value) -> PlatformCoordinate? {
     return PlatformCoordinate(latitude: latitude, longitude: longitude)
 }
 
-private func addressRecord(_ place: PlatformPlace) -> Value {
-    ["street": .optionalString(place.street), "city": .optionalString(place.city), "country": .optionalString(place.country)]
+private func addressRecord(_ place: PlatformPlace?) -> Value {
+    ["street": .optionalString(place?.street), "city": .optionalString(place?.city), "country": .optionalString(place?.country)]
 }
 
 private func address(_ place: PlatformPlace?, street: Bool = true) -> MapGeoAddress? {
@@ -44,7 +44,7 @@ extension LocationPickerHost {
         case let .locationAddress(location):
             emit(LoomAppDataUpdate(.null))
             guard let point = location.flatMap({ locationPoint(.record($0)) }) else { return {} }
-            return (reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude) |> deliverOnMainQueue).start(next: { if let place = $0 { emit(LoomAppDataUpdate(addressRecord(place))) } }).dispose
+            return (reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude) |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate(addressRecord($0))) }).dispose
         default: return nil
         }
     }
