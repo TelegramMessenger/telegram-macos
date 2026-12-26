@@ -172,6 +172,20 @@ final class PlatformPhotoJPEGTests: XCTestCase {
         }
     }
 
+    func testStuffingCanFillTheBufferOnBothAWordAndThePaddedTail() {
+        var writer = JPEGScanWriter(capacity: 8)
+        var file = Data()
+        XCTAssertFalse(writer.put(0, bits: 0xffff, length: 16))
+        XCTAssertTrue(writer.put(0, bits: 0xffff, length: 16))
+        writer.move(to: &file)
+        let stuffed = Data([0xff, 0, 0xff, 0, 0xff, 0, 0xff, 0])
+        XCTAssertEqual(file, stuffed)
+        writer.put(0, bits: 0xffff, length: 16)
+        writer.put(0, bits: 0x1ff, length: 9)
+        writer.finish(to: &file)
+        XCTAssertEqual(file, stuffed + stuffed)
+    }
+
     func testCodesHaveTheLengthsOfMozjpegAndNeverMoreThanSixteenBits() {
         var counts = [1, 1]
         while counts.count < 30 { counts.append(counts[counts.count - 1] + counts[counts.count - 2]) }

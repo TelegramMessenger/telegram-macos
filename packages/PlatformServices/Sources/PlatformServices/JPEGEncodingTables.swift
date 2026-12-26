@@ -88,3 +88,73 @@ struct JPEGEncodingTables {
         0xf9, 0xfa
     ])
 }
+
+extension Data {
+    static var jpegHeader: Data {
+        var file = Data([0xff, 0xd8])
+        file.appendJPEGSegment(0xe0, Array("JFIF\0".utf8) + [1, 1, 0, 0, 1, 0, 1, 0, 0])
+        return file
+    }
+
+    mutating func appendJPEGSegment(_ marker: UInt8, _ payload: [UInt8]) {
+        append(contentsOf: [0xff, marker] + imageWord(payload.count + 2))
+        append(contentsOf: payload)
+    }
+}
+
+struct JPEGScanWriter {
+    private var bytes: [UInt8]
+    private(set) var count = 0
+    private var buffer: UInt64 = 0, pending: UInt64 = 0
+
+    init(capacity: Int) {
+        bytes = [UInt8](repeating: 0, count: capacity)
+    }
+
+    mutating func reserveBlock() {
+        if count + 1024 > bytes.count { bytes.append(contentsOf: repeatElement(0, count: bytes.count)) }
+    }
+
+    @discardableResult
+    @inline(__always)
+    mutating func put(_ code: UInt32, bits: UInt32, length: UInt64) -> Bool {
+        let size = UInt64(code & 255) &+ length
+        buffer = buffer &<< size | UInt64(code &>> 8) &<< length | UInt64(bits)
+        pending &+= size
+        guard pending >= 32 else { return false }
+        pending &-= 32
+        flush(UInt32(truncatingIfNeeded: buffer &>> pending))
+        return count > bytes.count - 8
+    }
+
+    private mutating func flush(_ word: UInt32) {
+        precondition(count >= 0 && count <= bytes.count - 8)
+        if (~word &- 0x0101_0101) & word & 0x8080_8080 == 0 {
+            bytes[count] = UInt8(truncatingIfNeeded: word &>> 24)
+            bytes[count &+ 1] = UInt8(truncatingIfNeeded: word &>> 16)
+            bytes[count &+ 2] = UInt8(truncatingIfNeeded: word &>> 8)
+            bytes[count &+ 3] = UInt8(truncatingIfNeeded: word)
+            count += 4
+        } else {
+            for shift in stride(from: UInt32(24), through: 0, by: -8) { append(UInt8(truncatingIfNeeded: word &>> shift)) }
+        }
+    }
+
+    private mutating func append(_ byte: UInt8) {
+        bytes[count] = byte
+        bytes[count + 1] = 0
+        count += byte == 255 ? 2 : 1
+    }
+
+    mutating func finish(to file: inout Data) {
+        let padding = (0 &- pending) % 8
+        put(0, bits: 1 << padding - 1, length: padding)
+        for shift in stride(from: Int(pending) - 8, through: 0, by: -8) { append(UInt8(truncatingIfNeeded: buffer >> shift)) }
+        move(to: &file)
+    }
+
+    mutating func move(to file: inout Data) {
+        file.append(contentsOf: bytes[..<count])
+        count = 0
+    }
+}
