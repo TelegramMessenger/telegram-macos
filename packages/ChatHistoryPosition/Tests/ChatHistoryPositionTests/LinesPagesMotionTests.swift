@@ -38,6 +38,13 @@ final class LinesPagesMotionTests: XCTestCase {
         c106.assertPlaced(key(100), linePt: viewport.topPt, at: 39, tolerance: 1)
     }
 
+    func testHeldAnchorSurvivesScaleAndInsetChanges() {
+        let held = EngineHarness.runChecked(Scenario(name: "held scale", start: .held(row: 150, placement: .top(gapPx: 0)), frames: 40)
+            .at(5, .scale(1)).at(15, .insets(topPt: 104, bottomPt: nil, curve: .easeOut(duration: 0.25))))
+        XCTAssertEqual(held.result.mode(at: 39)?.hold, .jump)
+        XCTAssertEqual(held.result.mode(at: 39)?.anchor?.key, key(150))
+    }
+
     func testFirstFrameAcrossDisplaysRequestsThePageInTheScrollDirection() {
         func lines(_ scale: PixelScale) -> Lines { Lines(viewportPx: scale.px(400), topPx: 0, bottomPx: scale.px(400), scale: scale) }
         for direction in [PageDirection.older, .newer] {

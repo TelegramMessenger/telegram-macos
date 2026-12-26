@@ -1,8 +1,6 @@
 #if DEBUG
 import AIAssistantUI
 import AppWiring
-import AssistantStudio
-import AssistantStudioEditor
 import Cocoa
 import PlatformServices; import Colors
 import LocalAgent
@@ -32,7 +30,6 @@ enum LoomDebugPreview {
 
 enum LoomDebugEditor {
     private static var monitor: PlatformObservation?
-    private static let activeWorkbenches = NSMapTable<LoomEditorView, StudioWorkbench>.weakToWeakObjects()
 
     private static let themeExport = DispatchQueue(label: "loom-theme-export", qos: .utility)
 
@@ -161,26 +158,14 @@ enum LoomDebugEditor {
             config.demoTools?.agent = { agentTools }
         }
         LoomDemoBrowser.checkoutSource = { LoomLiveRegistry.shared?.checkoutSource(for: $0) }
-        LoomEditorView.openAssistant = { editor in
-            if let target = editor.assistantDefaultContextTarget() {
-                openFloatingAssistant(for: editor, target: target, workbench: activeWorkbenches.object(forKey: editor))
-            } else {
-                openAssistant()
-            }
-        }
         LoomEditorView.openAssistantWithContext = { editor, target in
-            openFloatingAssistant(for: editor, target: target, workbench: activeWorkbenches.object(forKey: editor))
-        }
-        StudioWorkbench.openAppBubble = { workbench, editor, target in
-            activeWorkbenches.setObject(workbench, forKey: editor)
-            return openFloatingAssistant(for: editor, target: target, workbench: workbench)
+            openFloatingAssistant(for: editor, target: target)
         }
         AIFloatingAssistant.contextTargetAdapter = { _, dropTarget in
             guard let window = dropTarget.window,
                   let editor = editorView(in: window) else {
                 return nil
             }
-            let workbench = activeWorkbenches.object(forKey: editor)
             let hostView = dropTarget.view ?? editor
             let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.convert(hostView.bounds, to: nil) : dropTarget.highlightRectInWindow
             return AIFloatingWindowTarget(
@@ -194,7 +179,7 @@ enum LoomDebugEditor {
                 conversationKey: dropTarget.conversationKey ?? dropTarget.id,
                 contextTarget: dropTarget,
                 attach: { contents in
-                    contents.attachment = makeDeveloperAttachment(target: dropTarget, editor: editor, workbench: workbench, contents: contents)
+                    contents.attachment = makeDeveloperAttachment(target: dropTarget, editor: editor, contents: contents)
                     editor.isAssistantBubbleActive = true
                 }
             )
@@ -218,112 +203,27 @@ enum LoomDebugEditor {
         LoomDeveloperWindow.openScreen(context: account, id: id == "developer.workspace" ? nil : id)
     }
 
-    static func openAssistant(projectID: String? = nil) {
+    private static func openFloatingAssistant(for editor: LoomEditorView, target: AssistantDropTarget) {
         guard let account = appDelegate?.activeContext(for: nil) else { return }
-        TelegramLoomPlugins.loadStudio(for: account) { studio in
-            guard let studio else { return }
-            openAssistant(studio: studio, projectID: projectID)
-        }
-    }
-
-    private static func openAssistant(studio: AssistantStudio, projectID: String?) {
-        let items = StudioWorkbench.browserItems(studio: studio) { id in
-            let workbench = StudioWorkbench(studio: studio, model: makeAssistantModel(), projectID: id)
-            DispatchQueue.main.async {
-                if let editor = workbench.editor { activeWorkbenches.setObject(workbench, forKey: editor) }
-            }
-            return workbench
-        }
-        let window = LoomEditorBrowserWindow.present(title: "Developer", items: items, selected: StudioWorkbench.selectedItem(in: items, projectID: projectID),
-                                                     autosaveName: "LoomAssistantWorkbench", warmCapacity: 2)
-        DispatchQueue.main.async {
-            if let editor = editorView(in: window), let target = editor.assistantDefaultContextTarget() {
-                _ = openFloatingAssistant(for: editor, target: target, workbench: activeWorkbenches.object(forKey: editor))
-            }
-        }
-    }
-
-    @discardableResult
-    private static func openFloatingAssistant(for editor: LoomEditorView, target: AssistantDropTarget, workbench: StudioWorkbench?) -> Bool {
-        guard let account = appDelegate?.activeContext(for: nil) else { return false }
-        let attachment = makeDeveloperAttachment(target: target, editor: editor, workbench: workbench, contents: nil)
-        let opened = AIFloatingAssistant.open(for: account, with: target, attachment: attachment)
-        if opened {
+        let attachment = makeDeveloperAttachment(target: target, editor: editor, contents: nil)
+        if AIFloatingAssistant.open(for: account, with: target, attachment: attachment) {
             editor.isAssistantBubbleActive = true
         }
-        return opened
     }
 
-    private static func makeDeveloperAttachment(target: AssistantDropTarget, editor: LoomEditorView, workbench: StudioWorkbench?, contents: AIAssistantChatContents?) -> AIAssistantAttachment {
-        var commands: [AIAssistantAttachment.Command] = []
-        if let workbench {
-            commands.append(AIAssistantAttachment.Command(text: "tests", description: "Run Loom plugin tests", run: { [weak editor, weak workbench] in
-                editor?.setBottomPanelVisible(true, animated: false)
-                editor?.selectBottomTab("tests", revealPanel: true)
-                workbench?.session.runTests()
-            }))
-            commands.append(AIAssistantAttachment.Command(text: "build", description: "Build and validate plugin", run: { [weak editor, weak workbench] in
-                editor?.openPluginPanel()
-                workbench?.pluginPanel.trigger("button", [.string("build")])
-            }))
-            commands.append(AIAssistantAttachment.Command(text: "export", description: "Export .loomplugin package", run: { [weak workbench] in
-                workbench?.pluginPanel.export()
-            }))
-            if workbench.studio.environment.allowsDraftInstallation {
-                commands.append(AIAssistantAttachment.Command(text: "install", description: "Install plugin (consent sheet)", run: { [weak workbench] in
-                    workbench?.session.install()
-                }))
-            }
-        }
-        commands.append(AIAssistantAttachment.Command(text: "detach", description: "Detach from \(target.chipLabel)", run: { [weak contents, weak editor, weak workbench] in
-            contents?.detach(key: target.id, note: nil)
-            workbench?.session.detachContext()
-            editor?.isAssistantBubbleActive = false
-        }))
-
-        let turnHandler: AIAssistantAttachment.TurnHandler? = workbench.map { workbench in
-            AIAssistantAttachment.TurnHandler { prompt, onProgress, onDelta, completion in
-                let session = workbench.session
-                var finished = false
-                session.attachContext(target)
-                session.onBubbleEvent = { event in
-                    switch event {
-                    case let .delta(text):
-                        onDelta(text)
-                    case let .progress(title, detail, running):
-                        onProgress(["type": "tool", "title": title, "detail": detail, "status": running ? "running" : "done"])
-                    case let .finished(summary):
-                        guard !finished else { return }
-                        finished = true
-                        completion(.success(summary ?? ""))
-                    case let .failed(message):
-                        guard !finished else { return }
-                        finished = true
-                        completion(.failure(AIAssistantAttachment.TurnError(message)))
-                    }
-                }
-                session.send(prompt)
-                return { [weak session] in
-                    guard !finished else { return }
-                    finished = true
-                    session?.stop()
-                }
-            }
-        }
-
-        return AIAssistantAttachment(
+    private static func makeDeveloperAttachment(target: AssistantDropTarget, editor: LoomEditorView, contents: AIAssistantChatContents?) -> AIAssistantAttachment {
+        AIAssistantAttachment(
             key: target.id,
             title: target.title,
             chipLabel: target.chipLabel,
             symbol: target.symbol,
             zone: target.zone,
             context: target.contextSummary,
-            commands: commands,
-            onDetach: { [weak editor, weak workbench] in
-                workbench?.session.detachContext()
+            commands: [AIAssistantAttachment.Command(text: "detach", description: "Detach from \(target.chipLabel)", run: { [weak contents, weak editor] in
+                contents?.detach(key: target.id, note: nil)
                 editor?.isAssistantBubbleActive = false
-            },
-            turnHandler: turnHandler
+            })],
+            onDetach: { [weak editor] in editor?.isAssistantBubbleActive = false }
         )
     }
 
@@ -332,23 +232,6 @@ enum LoomDebugEditor {
             return browser.editor
         }
         return window.contentView as? LoomEditorView
-    }
-
-    private static func makeAssistantModel() -> StudioModel {
-        StudioHostedModel(label: localAgentModelLabel()) { prompt, isAuthorized in
-            LocalAgentClient().completeLoomDraft(prompt, isAuthorized: isAuthorized)
-                .mapError { StudioError($0.text, kind: "model") }
-        }
-    }
-
-    private static func localAgentModelLabel() -> String {
-        if let status = AIAssistantService.shared.currentConnection.status {
-            let model = status.model.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !model.isEmpty { return model }
-            let provider = status.providerTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !provider.isEmpty { return provider }
-        }
-        return "AI Assistant"
     }
 
     static func resetOverrides() {

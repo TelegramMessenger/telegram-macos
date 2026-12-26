@@ -44,7 +44,7 @@ extension PositionEngine {
         if tracking == nil && navigation?.isGliding != true {
             offset = clampAndTransition(offset, &out)
             if isPinned && !edges.containsNewest {
-                mode = capture(at: offset).map { .reading($0) } ?? .empty
+                mode = .readingOrEmpty(capture(at: offset))
             }
         }
         updateSlack()
@@ -63,7 +63,7 @@ extension PositionEngine {
         lastPresentedOffset = s.presentedOffsetPx
         if case .held = mode {
             out.release(.userInput)
-            mode = (presentedTopAnchor(s, base: offset) ?? capture(at: offset)).map { .reading($0) } ?? .empty
+            mode = .readingOrEmpty(presentedTopAnchor(s, base: offset))
         } else if case .reading = mode {
             if let a = capture(at: offset) { mode = .reading(a) }
         }
@@ -79,7 +79,7 @@ extension PositionEngine {
             if offset < bottom - currentLines.pinLinePx - epsilon {
                 t.pinReleased = true
                 tracking = t
-                mode = capture(at: offset).map { .reading($0) } ?? .empty
+                mode = .readingOrEmpty(capture(at: offset))
             }
         }
         if slack > 0, !isHeldPrompt { shrinkSlack() }
@@ -97,11 +97,11 @@ extension PositionEngine {
                 offset = target
                 out.settle = true
             }
-            enterPinned(.tucked)
+            mode = .pinned(.tucked)
             return
         }
         offset = clampToRange(offset)
-        setMode(restingMode(at: offset))
+        mode = restingMode(at: offset)
     }
 
     func timerFired(_ request: TimerRequest, snapshot s: Snapshot, _ out: inout DecisionBuilder) {

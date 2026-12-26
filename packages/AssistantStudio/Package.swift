@@ -44,18 +44,14 @@ let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
     .product(name: "LoomTelegram", package: "LoomTelegram"),
     .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC")
-] + toolsGallery, exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+] + toolsGallery)
 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
-    "AssistantStudioEditor",
     .product(name: "LoomAssetServer", package: "Loom"),
     .product(name: "PlatformMac", package: "PlatformMac"),
 ]
 
 let macOnlyTestFiles: [String] = portableOnly ? [
-    "DeveloperBubbleDropTests.swift",
-    "DeveloperPanelUITests.swift",
-    "DeveloperSessionTests.swift",
     "FailureTests.swift",
     "LoomDeveloperEditorTests.swift",
 ] : []
@@ -73,21 +69,8 @@ let assistantStudioTests: Target = .testTarget(name: "AssistantStudioTests", dep
     .product(name: "LoomWidgets", package: "LoomWidgets"),
     .product(name: "LoomStore", package: "LoomStore"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-    .product(name: "LoomTelegram", package: "LoomTelegram"),
-    .product(name: "PlatformServices", package: "PlatformServices")
+    .product(name: "LoomTelegram", package: "LoomTelegram")
 ] + toolsGallery + macOnlyTestDeps, exclude: macOnlyTestFiles, linkerSettings: [windowsStack])
-
-let macTargets: [Target] = portableOnly ? [] : [
-    .target(name: "AssistantStudioEditor", dependencies: [
-        "AssistantStudio",
-        "StudioCore",
-        .product(name: "LoomCore", package: "Loom"),
-        .product(name: "LoomCompiler", package: "Loom"),
-        .product(name: "LoomUI", package: "Loom"),
-        .product(name: "LoomTools", package: "Loom"),
-        .product(name: "LoomPlugins", package: "LoomPlugins")
-    ]),
-]
 
 let macDeps: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 
@@ -95,7 +78,7 @@ let package = Package(
     name: "AssistantStudio",
     platforms: [.macOS(.v10_13)],
     products: [
-        .library(name: "AssistantStudio", targets: portableOnly ? ["AssistantStudio"] : ["AssistantStudio", "AssistantStudioEditor"]),
+        .library(name: "AssistantStudio", targets: ["AssistantStudio"]),
         .executable(name: "assistant-guide", targets: ["AssistantStudioGuide"])
     ],
     dependencies: [
@@ -113,6 +96,6 @@ let package = Package(
         studioCoreTests,
         assistantStudio,
         .executableTarget(name: "AssistantStudioGuide", dependencies: ["AssistantStudio"]),
-        assistantStudioTests,
-    ] + macTargets
+        assistantStudioTests
+    ]
 )

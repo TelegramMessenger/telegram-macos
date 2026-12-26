@@ -187,7 +187,8 @@ extension PlatformFiles {
         let path = nativePath(url.path)
         guard let handle = retrying({ open(path, access: GENERIC_READ | DWORD(GENERIC_WRITE), sharing: shared, disposition: OPEN_ALWAYS) }) else {
             let error = Int32(bitPattern: GetLastError())
-            throw error == ERROR_ACCESS_DENIED || error == ERROR_WRITE_PROTECT ? LockFailure.readOnly : LockFailure.unavailable
+            let refused = error == ERROR_ACCESS_DENIED || error == ERROR_WRITE_PROTECT
+            throw refused && kind(url) != .directory ? LockFailure.readOnly : LockFailure.unavailable
         }
         defer { CloseHandle(handle) }
         guard kind(url) == .file else { throw LockFailure.unavailable }

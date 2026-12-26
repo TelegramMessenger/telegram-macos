@@ -3,6 +3,20 @@ enum Mode: Hashable {
     case pinned(PinTarget)
     case held(Hold)
     case reading(Anchor)
+
+    static func readingOrEmpty(_ anchor: Anchor?) -> Mode {
+        anchor.map { .reading($0) } ?? .empty
+    }
+
+    func mappingAnchor(_ transform: (Anchor) -> Anchor) -> Mode {
+        switch self {
+        case .reading(let anchor): return .reading(transform(anchor))
+        case .held(var hold):
+            hold.anchor = transform(hold.anchor)
+            return .held(hold)
+        case .empty, .pinned: return self
+        }
+    }
 }
 
 public struct PinTarget: Hashable, Codable {

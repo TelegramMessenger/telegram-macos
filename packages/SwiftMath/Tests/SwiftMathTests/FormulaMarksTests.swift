@@ -77,6 +77,16 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 17, height: 29))
     }
 
+    func testIntegralOffsetsOnlyTheUpperScriptAndLeavesSpaceBeforeTheNextLetter() throws {
+        let formula = try XCTUnwrap(MTMathRenderer.render(latex: #"\int_0^1x"#, fontSize: 20, fonts: Platform.headless().formulaFonts))
+        check(formula, [
+            .glyphs([formula.drawing.font.glyph(named: "integral.v1")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 20.328)),
+            .text("1", size: 14, at: .zero, origin: CGPoint(x: 19.98, y: 44.048)),
+            .text("0", size: 14, at: .zero, origin: CGPoint(x: 8.16, y: 0.308)),
+            .text("𝑥", size: 20, at: CGPoint(x: 28.1, y: 0), origin: CGPoint(x: 0, y: 20.328)),
+        ], size: CGSize(width: 40, height: 54))
+    }
+
     func testNestedScriptsInBothLimitsScaleDownToSixPoints() throws {
         let marks = try formula(#"\sum^{1^{2^3}}_{4_5}"#).drawing.marks
         let sizes = marks.compactMap { mark -> CGFloat? in
