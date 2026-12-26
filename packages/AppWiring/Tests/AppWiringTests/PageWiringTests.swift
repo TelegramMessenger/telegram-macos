@@ -73,6 +73,20 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    func testAdsSwitchReplacesTheInFlightRequest() throws {
+        let server = PendingAdsServer(), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
+            transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
+        }
+        let context = WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+        defer { context.cleanup() }
+        let backend = context.loomAppData
+        backend.setStatisticsAdsRestricted(true, for: id)
+        waitUntil("The first ads request reached the server") { server.requests.with { $0 } == 1 }
+        backend.setStatisticsAdsRestricted(false, for: id)
+        waitUntil("The second ads request replaced the first") { server.requests.with { $0 } == 2 && server.cancellations.with { $0 } == 1 }
+    }
+
     func testEmptyPageSurvivesSwitchingToHiddenChats() throws {
         for hidden in [false, true] {
             let page = try LoomScreenController(.screen(id: "widget.emptychat", bundled: "Rect()"), environment: environment, state: ["hiddenSpace": .bool(hidden)])
@@ -380,6 +394,15 @@ final class PageWiringTests: WiringTestCase {
 
     private func makeMediaFile(id: Int64, resource: TelegramMediaResource) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+    }
+}
+
+private final class PendingAdsServer: OfflineServer {
+    let requests = Atomic(value: 0), cancellations = Atomic(value: 0)
+    override func add(_ request: NetworkEngineRequest) -> Disposable {
+        guard request.shortMetadata.description.contains("channels.restrictSponsoredMessages") else { return EmptyDisposable }
+        _ = requests.modify { $0 + 1 }
+        return ActionDisposable { [cancellations] in _ = cancellations.modify { $0 + 1 } }
     }
 }
 
