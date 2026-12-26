@@ -123,15 +123,14 @@ public enum InputPasteboardParser {
             if afterSizeCheck < previous {
                 journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable)
             }
-            if let peer = chatInteraction.presentation.peer, let permissionText = permissionText(from: peer, for: .banSendMedia) {
-                if !files.isEmpty || imageData != nil {
-                    if isMediaReplacement {
-                        chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
-                    }
-                    journey?.fail(.permission)
-                    LoomAppUI.info(permissionText, for: window)
-                    return false
+            let rights = imageData == nil ? files.flatMap { possibleSendingRights(forFile: $0.path) } : [.banSendPhotos, .banSendFiles]
+            if let permissionText = chatInteraction.presentation.restrictionText(ifAllBanned: rights) {
+                if isMediaReplacement {
+                    chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
                 }
+                journey?.fail(.permission)
+                LoomAppUI.info(permissionText, for: window)
+                return false
             }
             
             if files.count == 1, let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia {

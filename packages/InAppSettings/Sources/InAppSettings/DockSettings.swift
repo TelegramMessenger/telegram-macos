@@ -47,15 +47,5 @@ public func dockSettings(accountManager: AccountManager<TelegramAccountManagerTy
 }
 
 public func updateDockSettings(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (DockSettings) -> DockSettings) -> Signal<Void, NoError> {
-    return accountManager.transaction { transaction -> Void in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.dockSettings, { entry in
-            let currentSettings: DockSettings
-            if let entry = entry?.get(DockSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = DockSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.dockSettings, default: .defaultSettings, f)
 }

@@ -1,5 +1,4 @@
 import argparse
-import hashlib
 import os
 import platform
 import re
@@ -11,9 +10,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, copy, pinned, run, unpack
+from calls import DOWNLOADS, HEADERS, HERE, IOS, PATCH, PINS, REPO, SUBMODULES, TREES, copy, digests, finish, own_files, pinned, run, unpack
+import stamp
 
 WINDOWS = HERE / "windows"
+LINUX_ONLY = {"call_engine.map", "linux.cmake", "opus.py", "pipewire_stubs.cc", "pipewire_stubs.h", "pkg-config", "x11_stubs.cc", "x11.sigs"}
 TOOLS = ("clang", "clang-cl", "cmake", "git", "lld-link", "llvm-ar", "llvm-lib", "llvm-readobj", "make", "meson", "nasm", "ninja")
 CMAKE = "cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"
 MESON = "meson setup build --buildtype=release --default-library=static -Db_vscrt=md"
@@ -65,6 +66,10 @@ LIBRARIES = {
 C_FLAGS = "-fms-runtime-lib=dll -DNDEBUG -D_CRT_SECURE_NO_WARNINGS"
 
 
+def presume_neon(configure):
+    return configure.replace("-DOPUS_DRED=ON", "-DOPUS_DRED=ON -DOPUS_MAY_HAVE_NEON=OFF -DOPUS_PRESUME_NEON=ON").replace("DUSE_WEIGHTS_FILE", "DUSE_WEIGHTS_FILE /DOPUS_ARM_MAY_HAVE_NEON_INTR")
+
+
 def recipes(arch):
     if arch == "x64":
         return RECIPES
@@ -72,11 +77,7 @@ def recipes(arch):
         raise ValueError(f"unsupported Windows architecture {arch}")
     return RECIPES | {
         "openssl": [RECIPES["openssl"][0].replace("VC-WIN64A", "VC-WIN64-CLANGASM-ARM"), *RECIPES["openssl"][1:]],
-        "opus": [
-            RECIPES["opus"][0].replace("-DOPUS_DRED=ON", "-DOPUS_DRED=ON -DOPUS_MAY_HAVE_NEON=OFF -DOPUS_PRESUME_NEON=ON")
-                .replace("/DUSE_WEIGHTS_FILE", "/DUSE_WEIGHTS_FILE /DOPUS_ARM_MAY_HAVE_NEON_INTR"),
-            *RECIPES["opus"][1:],
-        ],
+        "opus": [presume_neon(RECIPES["opus"][0]), *RECIPES["opus"][1:]],
         "vpx": [RECIPES["vpx"][0].replace("x86_64-win64-gcc", "arm64-win64-gcc"), RECIPES["vpx"][1]],
         "ffmpeg": [RECIPES["ffmpeg"][0].replace("--arch=x86_64", "--arch=aarch64"), *RECIPES["ffmpeg"][1:]],
     }
@@ -259,7 +260,7 @@ def exports(description):
 
 def check_library(output, library, environment):
     path = output / f"lib/{library}.dll"
-    names = exports(run("llvm-readobj", "--coff-exports", path, env=environment, capture_output=True, text=True).stdout)
+    names = exports(run("llvm-readobj", "--coff-exports", path, env=environment, capture_output=True, encoding="utf-8", errors="replace").stdout)
     foreign = [name for name in names if not name.startswith(f"{library}_")]
     if not names or foreign:
         sys.exit(f"{path.name} exports {', '.join(foreign) or 'nothing'}")
@@ -282,8 +283,8 @@ def check_arm64_compilers(environment):
     compilers = [shutil.which(name, path=environment["PATH"]) for name in ("clang", "clang-cl")]
     if None in compilers or Path(compilers[0]).resolve().parent != Path(compilers[1]).resolve().parent:
         sys.exit("use clang and clang-cl from the same ARM64 Swift toolchain")
-    target = run("clang", "-dumpmachine", env=environment, capture_output=True, text=True).stdout.strip()
-    version = run("clang-cl", "--version", env=environment, capture_output=True, text=True).stdout
+    target = run("clang", "-dumpmachine", env=environment, capture_output=True, encoding="utf-8", errors="replace").stdout.strip()
+    version = run("clang-cl", "--version", env=environment, capture_output=True, encoding="utf-8", errors="replace").stdout
     clang_cl = re.search(r"^Target: (\S+)$", version, re.M)
     def native_target(value):
         return re.fullmatch(r"(?:aarch64|arm64)-[^-]+-windows-msvc\S*", value, re.I) is not None
@@ -332,8 +333,11 @@ def main():
             sys.exit("ARM64 requires Windows on ARM64 to run the native probes")
         check_arm64_image(Path(sys.executable))
     output = options.output.resolve() / arch
-    if output.exists():
-        sys.exit(f"{output} is there already: remove it or choose another folder")
+    if " " in str(output):
+        sys.exit("choose a folder without spaces, configure and the compiler flags can't hold them")
+    built = digests(tuple(RECIPES), own_files(LINUX_ONLY), arch)
+    if stamp.is_current(output, output / "SHA256SUMS", *built):
+        return
     environment = clean_environment(output, visual_studio(arch, options.msvc_version) if options.msvc_version else visual_studio(arch))
     environment["PATH"] = swift_first(environment["PATH"])
     os.environ["PATH"] = environment["PATH"]
@@ -341,10 +345,16 @@ def main():
     if arch == "arm64":
         check_arm64_compilers(environment)
     zlib_library = zlib(environment["PATH"], arch)
+    started = time.monotonic()
+    known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "zlib": WINDOWS.as_posix()}
+    if stamp.only_last_changed(output, output / "build/calls", *built):
+        build_calls(output, known, environment)
+        return finish(output, arch, started, built)
+    stamp.clear(output)
+    stamp.begin(output)
     for name in ("build/temporary", "lib"):
         (output / name).mkdir(parents=True)
-    known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "pkgconfig": pkg_config(output), "zlib": WINDOWS.as_posix()}
-    started = time.monotonic()
+    known["pkgconfig"] = pkg_config(output)
     for name in RECIPES:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
@@ -352,9 +362,7 @@ def main():
     prepare(output / "sources", environment)
     copy_headers(output)
     build_calls(output, known, environment)
-    sums = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted((output / "lib").iterdir()))
-    (output / "SHA256SUMS").write_text(sums)
-    print(f"{sums}{arch} is ready after {time.monotonic() - started:.0f} s")
+    finish(output, arch, started, built)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import DesktopTestFixtures
 import Foundation
 import PlatformServices
 import PlatformWindows
@@ -36,7 +37,11 @@ final class WindowsWebViewsTests: XCTestCase {
         }
     }
 
-    private final class FakeHost: WindowsWebHost {
+    private final class FakeHost: WindowsWebHost, WebTestHost {
+        let recordsFilesAndResize = false
+        var views: PlatformWebViews { WindowsWebViews(host: self) }
+        func settle() { WindowsWebViewsTests.settle() }
+
         var pages: [FakePage] = [], refuses = false, clears = 0
 
         func open(_ options: WindowsWebOptions, client: WindowsWebPageClient) -> WindowsWebPage? {
@@ -48,50 +53,11 @@ final class WindowsWebViewsTests: XCTestCase {
         func clearCache() { clears += 1 }
     }
 
-    private final class Browser {
-        let host = FakeHost()
-        var view: PlatformWebView!
-        var log: [String] = [], loads: [PlatformWebLoad?] = [], messages: [PlatformWebMessage] = []
-        var answer: (PlatformWebNavigationRequest) -> Bool? = { _ in true }
-        var questions: [PlatformReply<Bool>] = []
-        var confirms: [PlatformReply<Bool>] = [], captures: [(PlatformWebCapture, PlatformReply<PlatformWebCaptureAnswer>)] = []
-        var page: FakePage { host.pages[0] }
-
-        init(_ setup: PlatformWebViewSetup = PlatformWebViewSetup(messageName: "app"), refuses: Bool = false) {
-            host.refuses = refuses
-            view = WindowsWebViews(host: host).makeView(setup) { [unowned self] in receive($0) }
-        }
-
-        private func receive(_ event: PlatformWebEvent) {
-            switch event {
-            case let .decide(request, reply):
-                log.append("decide \(request.url?.absoluteString ?? "none") \(request.target)\(request.isLink ? " link" : "")")
-                if let answer = answer(request) { reply(answer) } else { questions.append(reply) }
-            case .started: log.append("started")
-            case let .redirected(load): log.append("redirected"); loads.append(load)
-            case let .committed(load): log.append("committed"); loads.append(load)
-            case .finished: log.append("finished")
-            case let .failed(error, isCommitted): log.append("failed \(error)\(isCommitted ? " shown" : "")")
-            case let .message(message): messages.append(message)
-            case let .title(title): log.append("title \(title)")
-            case let .address(url): log.append("address \(url.absoluteString)")
-            case let .canGoBack(isPossible): log.append("back \(isPossible)")
-            case let .newWindow(url): log.append("window \(url.absoluteString)")
-            case .closed: log.append("closed")
-            case let .alert(text, reply): log.append("alert \(text)"); reply(())
-            case let .confirm(text, reply): log.append("confirm \(text)"); confirms.append(reply)
-            case let .capture(kind, reply): captures.append((kind, reply))
-            case .progress, .window, .resized, .chooseFiles: break
-            }
-        }
-
-        func load(_ address: String) -> PlatformWebLoad? { view.load(PlatformWebRequest(URL(string: address)!)) }
-        func take() -> [String] { defer { log = [] }; return log }
-    }
+    private typealias Browser = TestBrowser<FakeHost>
 
     private let one = "https://a.test/one", two = "https://a.test/two", three = "https://b.test/three"
 
-    private func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
+    private static func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
 
     func testALoadFollowsTheOrderOfTheContractAndBringsItsOwnToken() {
         let browser = Browser()
@@ -232,7 +198,7 @@ final class WindowsWebViewsTests: XCTestCase {
         browser.answer = { _ in false }
         XCTAssertFalse(browser.page.start(2, three, isRedirect: true))
         browser.page.send(.completed(2, status: 14))
-        settle()
+        Self.settle()
         XCTAssertEqual(browser.take(), ["address \(three)", "decide \(three) mainFrame", "address \(one)", "failed interrupted"])
     }
 
@@ -331,7 +297,7 @@ final class WindowsWebViewsTests: XCTestCase {
         browser.page.send(.completed(1, status: 9))
         XCTAssertTrue(browser.page.start(2, two))
         browser.page.send(.committed(2))
-        settle()
+        Self.settle()
         XCTAssertEqual(browser.take(), ["address \(two)", "failed cancelled", "decide \(two) mainFrame", "started", "committed"])
         XCTAssertTrue(browser.loads.last! === second)
     }
@@ -343,12 +309,12 @@ final class WindowsWebViewsTests: XCTestCase {
         _ = browser.take()
         browser.page.send(.completed(2, status: 9))
         browser.page.send(.download(nil))
-        settle()
+        Self.settle()
         XCTAssertEqual(browser.take(), ["address \(one)", "failed interrupted"])
         XCTAssertTrue(browser.page.start(3, two))
         _ = browser.take()
         browser.page.send(.completed(3, status: 9))
-        settle()
+        Self.settle()
         XCTAssertEqual(browser.take(), ["address \(one)", "failed other"])
     }
 
@@ -459,18 +425,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testAnOwnSchemeIsServedByItsLoader() {
-        let setup = PlatformWebViewSetup(messageName: "app")
-        var replies: [PlatformReply<Result<PlatformWebResponse, Error>>] = []
-        setup.loaders = ["Site": { url, reply in replies.append(reply); return nil }]
-        let browser = Browser(setup)
-        XCTAssertEqual(browser.page.options.schemes, ["site"])
-        var statuses: [Int?] = []
-        browser.page.send(.resource("site://a/b") { statuses.append($0?.status) })
-        browser.page.send(.resource("site://a/c") { statuses.append($0?.status) })
-        browser.page.send(.resource("https://a.test") { statuses.append($0?.status) })
-        replies[0](.success(PlatformWebResponse(status: 201, headers: [:], body: Data())))
-        replies.removeAll()
-        XCTAssertEqual(statuses, [nil, 201, nil])
+        Browser.checkScheme(checkPage: { XCTAssertEqual($0.options.schemes, ["site"]) }) { $0.send(.resource($1, $2)) }
     }
 
     func testTheStoreAndTheScriptsReachTheEngine() {
@@ -489,24 +444,12 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testLockdownAndAMissingEngineLoadNothing() {
-        let setup = PlatformWebViewSetup(messageName: "app")
-        setup.enableLockdown(ephemeral: false)
-        for browser in [Browser(setup), Browser(refuses: true)] {
-            XCTAssertNotNil(browser.load(one))
-            XCTAssertEqual(browser.take(), [])
-            settle()
-            XCTAssertEqual(browser.take(), ["failed other"])
-            XCTAssertTrue(browser.host.pages.isEmpty)
-            XCTAssertFalse(browser.view.canFind)
-        }
+        Browser.checkBlockedLoads(one)
     }
 
     func testAScriptAddressIsNeverLoaded() {
         let browser = Browser()
-        _ = browser.load("javascript:alert(1)")
-        settle()
-        XCTAssertEqual(browser.take(), ["failed other"])
-        XCTAssertEqual(browser.page.calls, [])
+        browser.checkScriptAddress(browser.page.calls)
     }
 
     func testACrashEndsTheLoad() {
@@ -515,7 +458,7 @@ final class WindowsWebViewsTests: XCTestCase {
         XCTAssertTrue(browser.page.start(1, one))
         browser.page.send(.crashed)
         browser.page.send(.completed(1, status: 9))
-        settle()
+        Self.settle()
         XCTAssertEqual(browser.take().suffix(1), ["failed other"])
     }
 

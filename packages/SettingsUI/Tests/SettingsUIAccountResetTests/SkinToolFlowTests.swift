@@ -43,16 +43,8 @@ final class SkinToolFlowTests: XCTestCase {
         skins = TelegramSkins()
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
         skins.compiler = LoomCompilerClient { service }
-        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram), makeImage: straightImage)
+        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
         drafts = try DeveloperDirectory.privateFolder(root.appendingPathComponent("Drafts", isDirectory: true))
-    }
-
-    private func straightImage(width: Int, height: Int, bytes: Data) -> LoomPixelImage? {
-        #if os(macOS)
-        return PlatformImage.straightRGBA(width: width, height: height, bytes: bytes)
-        #else
-        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](bytes))
-        #endif
     }
 
     override func tearDownWithError() throws {
@@ -90,7 +82,7 @@ final class SkinToolFlowTests: XCTestCase {
         reply = try call(.skin_contracts, ["query": "bubble background", "skin": "square"])
         let contract = try XCTUnwrap((reply["contracts"] as? [[String: Any]])?.first { $0["name"] as? String == "BubbleFrame" })
         XCTAssertEqual(contract["signature"] as? String, "BubbleFrame(b, m, flip = true, torn = false, fly = nil, selected = false)")
-        XCTAssertEqual(contract["implementedBy"] as? String, "desktop-base")
+        XCTAssertEqual(contract["implementedBy"] as? String, "builtin")
         XCTAssertEqual(contract["protected"] as? Bool, false)
 
         let broken = Self.squareBubble.replacingOccurrences(of: ".cornerRadius(4)", with: ".cornerRadius(4")
@@ -178,10 +170,29 @@ final class SkinToolFlowTests: XCTestCase {
         XCTAssertTrue(try call(.skin_list)["previewing"] is NSNull)
     }
 
-    func testLocalProjectAcceptsLiveEditsAndFallsBackToBuiltInOnDelete() throws {
-        let done = expectation(description: "create")
-        skins.load("builtin", action: "create", name: "Paper") { _ in done.fulfill() }
+    private func loaded(_ id: String?, url: URL? = nil, action: String, name: String = "") -> String? {
+        let done = expectation(description: action)
+        var refusal: String?
+        skins.load(id, url: url, action: action, name: name) { refusal = $0; done.fulfill() }
         wait(for: [done], timeout: 60)
+        return refusal
+    }
+
+    func testARefusedImportKeepsTheCurrentSkin() throws {
+        for (id, count) in [("kept", 1), ("crowded", LoomSkinPackage.maxComponents + 1)] {
+            let file = root.appendingPathComponent(id + ".tgskin")
+            let parts = (1...count).map { ("Part\($0)", "component Part\($0)() { Rect() }") }
+            try JSONSerialization.data(withJSONObject: ["manifest": ["id": id, "name": id, "author": "Test", "version": 1, "minimumBuild": 0, "maximumBuild": 99999999, "minimumLoom": 1, "maximumLoom": 99],
+                                                        "components": Dictionary(uniqueKeysWithValues: parts)]).write(to: file)
+            XCTAssertEqual(loaded(nil, url: file, action: "import")?.contains("at most \(LoomSkinPackage.maxComponents) components"), id == "kept" ? nil : true)
+            XCTAssertEqual(skins.selected?.manifest.id, "kept")
+        }
+        XCTAssertEqual(LoomScreenResolver.activeSkin?()?.source.lastPathComponent, "kept.tgskin")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(skins.folder).path).filter { $0.hasSuffix(".tgskin") }, ["kept.tgskin"])
+    }
+
+    func testLocalProjectAcceptsLiveEditsAndFallsBackToBuiltInOnDelete() throws {
+        XCTAssertNil(loaded("builtin", action: "create", name: "Paper"))
         let skin = try XCTUnwrap(skins.selected), folder = try XCTUnwrap(skins.folder)
         let files = try LoomSkinFolder.read(folder.appendingPathComponent(skin.manifest.id + ".source"))
         let project = try SkinProject(skin, files: files, folder: folder)

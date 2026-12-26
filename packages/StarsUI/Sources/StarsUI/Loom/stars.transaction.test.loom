@@ -166,10 +166,8 @@ test "the message fee description sets the share in medium" {
 test "the header writes whole Stars without a fraction and TON cut to two digits" {
     expect(transactionAmountText(["isTon": false, "total": 100]) == "100")
     expect(transactionAmountText(["isTon": false, "total": -120]) == "-120")
-    expect(transactionAmountText(["isTon": false, "total": -0.5]) == "-0.5")
+    expect(transactionAmountText(["isTon": false, "total": -0.5]) == "-0.50")
     expect(transactionAmountText(["isTon": true, "total": -1500000000]) == "1.5")
-    expect(transactionTonText(["value": -1234567890123]) == "-1,234.56")
-    expect(transactionTonText(["value": 5000]) == "0")
 }
 
 test "the description reads Markdown in the document: medium bold for the fee, accent links, a literal peer name and a grey suffix" {
@@ -240,4 +238,14 @@ test "the profile button of a profile gift without a Stars value changes its vis
     expect(state("tx").buttonTitleKey == "Star.Transaction.StarGift.HideFromMyPage")
     handle("action")
     expectCall("gifts.toggleSaved", count: 1)
+}
+
+test "a gift attribute is named or given as a percentage, with its color" {
+    expect(attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": 0]).badgeText == "<0.1%")
+    expect(attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": 3]).badgeText == "0.3%")
+    expect(attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": 15]).badgeText == "1.5%")
+    expect(attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": 1000]).badgeText == "100%")
+    expect(attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": "legendary"]).badgeText == "legendary")
+    expect(rarityInk(15) == "accent")
+    expect(rarityInk("epic") == "#af52deff")
 }

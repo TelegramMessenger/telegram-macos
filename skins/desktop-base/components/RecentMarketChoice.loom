@@ -1,4 +1,0 @@
-component RecentMarketChoice(collection) {
-    HStack(spacing: 6) { content }.pixelCenter("round").padding(leading: collection ? 6 : 12, trailing: 12).frame(height: 30)
-        .background(.track).cornerRadius(15, curve: "continuous")
-}

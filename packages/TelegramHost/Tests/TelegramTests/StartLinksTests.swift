@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramLinks
 @testable import TelegramStart
 import XCTest
 
@@ -7,13 +8,13 @@ final class StartLinksTests: XCTestCase {
     private typealias Held = (lock: PlatformFileLock, listener: AnyObject?)
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-links-" + UUID().uuidString)
-    private var opened: [[String]] = [], arrives: XCTestExpectation?
+    private var opened: [[String]] = [], shown = 0, arrives: XCTestExpectation?
 
     override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     private func start(_ links: [String] = []) throws -> Held {
-        try StartLinks.hold(folder, links: links, openLinks: { [unowned self] in opened.append($0); arrives?.fulfill() }, warn: { XCTFail($0) })
+        try StartLinks.hold(folder, links: links, openLinks: { [unowned self] in opened.append($0); arrives?.fulfill() }, shown: { [unowned self] in shown += 1 }, warn: { XCTFail($0) })
     }
 
     private func startAgain(_ links: [String], while work: () -> Void = {}, isOver: @escaping (Result<Held, Error>) -> Bool) {
@@ -32,17 +33,21 @@ final class StartLinksTests: XCTestCase {
         return false
     }
 
-    func testASecondStartHandsItsLinksOverAndStopsWithoutLinks() throws {
+    private func isHandedOver(_ result: Result<Held, Error>) -> Bool {
+        if case let .failure(error) = result { return error is TelegramStart.LinksHandedOver }
+        return false
+    }
+
+    func testASecondStartAsksTheFirstToShowItsWindowWithOrWithoutALink() throws {
         let first = try start(["tg://own"])
-        startAgain([], isOver: isAlreadyRunning)
-        let link = expectation(description: "the link arrives")
-        arrives = link
-        startAgain(["tg://resolve?domain=a"]) {
-            if case let .failure(error) = $0 { return error is TelegramStart.LinksHandedOver }
-            return false
+        for links in [[], ["tg://resolve?domain=a"]] {
+            let arrived = expectation(description: "the hand-over arrives")
+            arrives = arrived
+            startAgain(links, isOver: isHandedOver)
+            wait(for: [arrived], timeout: 10)
         }
-        wait(for: [link], timeout: 10)
-        XCTAssertEqual(opened, [["tg://resolve?domain=a"]])
+        XCTAssertEqual(opened, [[], ["tg://resolve?domain=a"]])
+        XCTAssertEqual(shown, 2)
         withExtendedLifetime(first) {}
     }
 
@@ -82,7 +87,19 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), written)
     }
 
-    func testOnlyALinkThatTheDesktopPassesIsTaken() {
+    func testATakenWebAddressOpensAsATelegramLink() {
+        for address in ["https://t.me/durov", "HTTP://Telegram.Me/durov", "https://telegram.dog/durov"] {
+            var arguments = [address]
+            let links = TelegramStart.takeLinks(from: &arguments)
+            guard let link = links.first, case let .followResolvedName(_, username, _, _, _) = parseInAppLink(link as NSString, options: .init(hasContext: true, hasOpenInfo: true)) else {
+                XCTFail(address)
+                continue
+            }
+            XCTAssertEqual(username, "durov")
+        }
+    }
+
+    func testOnlyALinkToTelegramIsTaken() {
         func take(_ arguments: String...) -> [[String]] {
             var rest = arguments
             return [TelegramStart.takeLinks(from: &rest), rest]
@@ -90,9 +107,19 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(take("tg://resolve?domain=a"), [["tg://resolve?domain=a"], []])
         XCTAssertEqual(take("TG:resolve", "--wait", "1"), [["TG:resolve"], ["--wait", "1"]])
         XCTAssertEqual(take("--type", "tg://a"), [[], ["--type", "tg://a"]])
-        XCTAssertEqual(take("https://t.me/a"), [[], ["https://t.me/a"]])
+        XCTAssertEqual(take("https://t.me/a", "--day"), [["https://t.me/a"], ["--day"]])
+        XCTAssertEqual(["http://T.me/a", "https://telegram.me/a", "https://telegram.dog/a?b=c", "https://name.t.me"].map { take($0)[1] }, [[], [], [], []])
+        XCTAssertEqual(["https://t.me.example.org/a", "https://example.org/t.me", "t.me/a", "file://t.me/a"].map { take($0)[0] }, [[], [], [], []])
         XCTAssertEqual(take("tg"), [[], ["tg"]])
         XCTAssertEqual(take(), [[], []])
+    }
+
+    func testAnUpdateNeverTurnsTheTextAfterTheMarkIntoOptions() {
+        let options = ["--root", "/own", "--day"], link = "tg://resolve?domain=a"
+        XCTAssertEqual(TelegramStart.restartArguments(options + ["--", link, "--remove-data", "--root", "/other"], links: [link]), options)
+        XCTAssertEqual(TelegramStart.restartArguments(["--", "--remove-data"], links: []), [])
+        XCTAssertEqual(TelegramStart.restartArguments(options + ["--share", "/home/a.txt"], links: []), options)
+        XCTAssertEqual(TelegramStart.restartArguments(options + [link], links: [link]), options)
     }
 
     func testNothingBehindTheMarkOfTheWindowsCommandIsAnOption() {
@@ -102,6 +129,8 @@ final class StartLinksTests: XCTestCase {
         }
         XCTAssertEqual(take("--", "tg://resolve?domain=a"), [["tg://resolve?domain=a"], []])
         XCTAssertEqual(take("--day", "--", "TG:resolve"), [["TG:resolve"], ["--day"]])
+        XCTAssertEqual(take("--", "https://t.me/a", "HTTP://Telegram.Dog/b", "http://telegram.me/c"), [["https://t.me/a", "HTTP://Telegram.Dog/b", "http://telegram.me/c"], []])
+        XCTAssertEqual(take("--", "https://example.com/a", "/home/user/a"), [[], []])
         XCTAssertEqual(take("--day", "--", "--root", "/other", "--production"), [[], ["--day"]])
         XCTAssertEqual(take("tg://a", "--day"), [[], ["tg://a", "--day"]])
         XCTAssertEqual(take("--"), [[], []])

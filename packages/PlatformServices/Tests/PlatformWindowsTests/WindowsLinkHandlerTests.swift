@@ -57,11 +57,13 @@ final class WindowsLinkHandlerTests: XCTestCase {
         XCTAssertEqual(registry.changes, 2)
     }
 
-    func testTheFirstRegistrationTakesTheLinkAndKeepsTheOtherTelegramListed() {
+    func testTheFirstRegistrationLeavesTheLinkOfAnotherTelegramAndListsUs() {
         installDesktop()
         let before = registry.keys
         register(moved)
-        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" -- "%1""#)
+        XCTAssertEqual(command(), desktop, "somebody has the link: it stays with him")
+        XCTAssertEqual(command(of: ours), #""D:\Telegram\Telegram.exe" -- "%1""#, "but we are there to be chosen")
+        XCTAssertEqual(registry.keys[#"Software\org.telegram.LinkHandler\Capabilities\UrlAssociations"#], ["tg": ours])
         XCTAssertEqual(command(of: "tdesktop.tg"), desktop)
         XCTAssertEqual(registry.keys[#"Software\TelegramDesktop\Capabilities\UrlAssociations"#], before[#"Software\TelegramDesktop\Capabilities\UrlAssociations"#])
         XCTAssertEqual(registry.keys[#"Software\RegisteredApplications"#]?.keys.sorted(), ["Telegram", "Telegram Desktop"])
@@ -91,7 +93,7 @@ final class WindowsLinkHandlerTests: XCTestCase {
         registry.keys = [choices[0]: ["ProgId": "", "Hash": "x"]]
         installDesktop()
         register(moved)
-        XCTAssertEqual(command(), #""D:\Telegram\Telegram.exe" -- "%1""#)
+        XCTAssertEqual(command(), desktop, "an empty choice is no reason to take the link")
     }
 
     func testAMovedProgramIsUpdatedAfterAChoice() {

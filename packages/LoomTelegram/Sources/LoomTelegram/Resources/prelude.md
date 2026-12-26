@@ -146,7 +146,7 @@ Sign-in, passcode and recovery screens are protected: imported skins never reach
 
 Plugin UI is protected too. `PluginBadge(name:icon:text:update:kind:)` is the provenance badge that marks it: the plugin's icon or initial, an update dot and optional text, in the `.floating`, `.page` or `.bar` placement. The caller adds the id, taps, tooltip and announcement. The rest of plugin chrome is protected the same way: `PluginTile(icon:initial:kind:)` (`.row`, `.result`, `.install`, `.hero`), `PluginTag(text:kind:)`, `PluginFloatingButton(symbol:)`, `PluginBarButton(title:)`, `PluginRiskDot(severe:)`, and the composer's `PluginMonogram(text:size:)`, `PluginSendButton(size:)`, `PluginPrompt(text:size:mono:muted:)` and `PluginComposerField(kind:) { }`, whose text input stays a host slot.
 
-The in-app browser draws through `BrowserFrame { }`, `BrowserTab(tab:title:initial:ink:badge:url:maxTextWidth:maxTitleWidth:)` for the selected tab, `BrowserTabIcon(tab:initial:ink:)` and `BrowserButton(media:overlay:)`. A mini app's page uses `MiniAppButton(button:id:)`, `MiniAppBottomBar(fill:border:) { }`, `MiniAppPlaceholder(kind:sticker:)` and `ProgressMeter(variant: .page, value:kind:)`. `MessagePreviewCard(flat:) { }` holds the preview of a message a mini app prepared for sharing over the chat wallpaper, rounded unless the theme is flat. `PageFindBar(summary:canMove:rounded:) { }` is the find-in-page bar of the browser and Instant View: the search field arrives as content; it emits `findMove(backwards)` and `closeFind`.
+The in-app browser draws through `BrowserFrame { }`, `BrowserTab(tab:title:initial:ink:badge:url:maxTextWidth:maxTitleWidth:)` for the selected tab, `BrowserTabIcon(tab:initial:ink:)` and `BrowserButton(media:overlay:)`. A mini app's page uses `MiniAppButton(button:id:)`, `MiniAppBottomBar(fill:border:) { }`, `MiniAppPlaceholder(kind:sticker:)` and `ProgressMeter(variant: .page, value:kind:)`. `PageFindBar(summary:canMove:rounded:) { }` is the find-in-page bar of the browser and Instant View: the search field arrives as content; it emits `findMove(backwards)` and `closeFind`.
 
 `ProgressRing(size:lineWidth:track:)` is an accent activity ring over its track, and `StepMark(state:)` the done, active or pending mark of a step list. `SymbolIcon(name:ink:size:weight:)` draws a system symbol; `PushButton(title:size:)` is the system push button.
 
@@ -154,11 +154,11 @@ Native text inputs are host slots, never contracts. Core screens place them thro
 
 The locked screens draw through protected auth contracts: `AuthButton(title:enabled:loading:variant:)`, `AuthPhotoPicker(photo:)`, `FieldUnderline(error:)`, `ServicePill(visible:) { }`, `HeroGlow(colors:animated:)`, `GlassStatusCard(appearance:) { }`, `AuthUpdateBar(tint:) { }`, `AuthProxyButton(image:connecting:)`, `AuthAccountPill(avatar:)`, `AuthCodeTile(emoji:) { }`, `DatabaseUpgradeBar(width:fraction:)`, `DatabaseUpgradePercent(value:smooth:)`, `RecoveryProgress(value:)`, `InvoicePhoto(image:width:height:)` and `TipChip(title:width:selected:)`. `BusyIndicator(variant: .tinted, ink:)` is a spinner in a data ink.
 
-Editor and input ink layers draw through the editor contracts: `EditorCaret(x:y:width:height:)`, `EditorMarkedUnderline(x:y:width:)`, `EditorMediaSelection(focused:)`, `EditorTableOutline(width:height:topLeading:topTrailing:bottomTrailing:lineWidth:)`, `EditorTableKnob(size:)`, `EditorSpoilerCover(x:y:width:height:)`, `EditorBlockBackground(width:height:quote:dark:)`, `EditorChecklistFill(path:)`, `EditorChecklistCheck(path:)`, `EditorChecklistBorder(path:)`, `EditorListMarkerText(text:font:)`, `EditableQuoteMark(name:)`, `CaptionBlockTitle(text:ink:)`, `InputTokenFill()`, `InputTokenIcon(font:)` and `QuoteFadeMask()`. Shapes whose geometry and ink the core computes use `InkRect(ink:radius:)`, `InkPath(path:ink:)` and `InkClip(path:width:height:) { }`. Inline sticker placeholders shimmer with `StickerShimmerSweep(colors:area:at:outside:radius:width:height:)` and `StickerSilhouetteSweep(colors:area:at:outside:width:height:silhouette:)`; `StatusEmoji(name:tint:)` is a peer's emoji status. A document that only holds logic uses `Spacer().hidden()` as its root.
+Editor and input ink layers draw through the editor contracts: `EditorCaret(x:y:width:height:)`, `EditorMarkedUnderline(x:y:width:)`, `EditorMediaSelection(focused:)`, `EditorTableKnob(size:)`, `EditorSpoilerCover(x:y:width:height:)`, `EditorListMarkerText(text:font:)`, `CaptionBlockTitle(text:ink:)` and `QuoteFadeMask()`. Shapes whose geometry and ink the core computes use `InkRect(ink:radius:)`, `InkPath(path:ink:)` and `InkClip(path:width:height:) { }`. Inline sticker placeholders shimmer with `StickerShimmerSweep(colors:area:at:outside:radius:width:height:)`; `StatusEmoji(name:tint:)` is a peer's emoji status. A document that only holds logic uses `Spacer().hidden()` as its root.
 
 The Instant View article (`instantPage.article`) draws through `ArticleBodyText(spans:size:lineHeight:ink:align:design:)`, `ArticleLine(text:size:ink:design:weight:)`, `ArticleListNumber(text:size:ink:design:)`, `ArticleBullet(ink:)`, `ArticleCodeLanguage(title:ink:fill:id:)`, `ArticleDetailsArrow(ink:)`, `ArticlePressButton(press:) { }`, `ArticleMediaImage(image:width:height:radius:)`, `ArticleMediaRing(state:progress:backing:)`, `ArticleAudioToggle(image:)`, `ArticleAudioTitle(spans:)`, `ArticleAudioProgress(progress:clock:fetching:track:ink:)`, `ArticleAudioIdle(track:ink:)`, `ArticleTableCellFrame(fill:width:height:border:borderWidth:rounded:corners:)`, `ArticleTableCorners(width:height:corners:page:border:borderWidth:)`, `ArticleTableCellText(spans:size:lineHeight:ink:align:design:)` and `ArticlePage(fill:) { }`.
 
-The floating AI assistant draws through `AssistantPanelGlass()`, `AssistantBubbleGlass()`, `AssistantBubbleDisc()`, `AssistantBubbleRing(path:live:)` and `BubbleCount(variant: .count) { }`; Loom Studio's panes through `StudioPage() { }`, `StudioStageChrome() { }`, `StudioEditorScroll() { }` and `BubbleCard(variant: .studio) { }`. Plain engine fields go through `PlainTextInput(text:placeholder:)`. `IconAction(variant: .standard, image:size:enabled:)` and `GlassTextButton(title:ink:tint:size:width:height:radius:appearance:enabled:loading:)` are the shared interactive glass buttons.
+The floating AI assistant draws through `AssistantBubbleGlass()`, `AssistantBubbleDisc()`, `AssistantBubbleRing(path:live:)` and `BubbleCount(variant: .count) { }`. Plain engine fields go through `PlainTextInput(text:placeholder:)`. `IconAction(variant: .standard, image:size:enabled:)` and `GlassTextButton(title:ink:tint:size:width:height:radius:appearance:enabled:loading:)` are the shared interactive glass buttons.
 
 ## Settings, chat list and profile parts
 
@@ -321,6 +321,8 @@ The chat list search, tab bar and header, the empty-chat widgets, the profile an
 | `Screen { }` | InputDataController's scrolling table with `listBackground` |
 | `FillScreen(bottom:) { }` | `Screen` whose direct children may fill the rest of the viewport (`fillHeight()`), as `SearchEmptyRowItem` does; `bottom` is the trailing gap (20, or 0 when the entries end without a section) |
 | `EmptyState(text:header:icon:loading:)` | `SearchEmptyRowItem`: fills the rest of a `FillScreen`; the icon (`icon.emptySearch`) centred, or the text centred with the header 10 pt above it, or a 35 pt spinner |
+| `SearchEmpty(query:)` | what every search shows when nothing was found: `icon.emptySearch`, "No Results Found" and, when something was typed, the sentence that names it, cut at 80 characters. Show it only once the list is loaded and the server has answered this query; until then show `LoadingState` or nothing |
+| `SearchEmptyWords(query:)` | the two lines of `SearchEmpty` for a window with its own picture above them, such as the duck |
 | `LoadingState()` | InputData's `.loading` entry (`SearchEmptyRowItem(isLoading: true)`) |
 | `SectionGap()` | `.sectionId(_, type: .normal)` (20 pt; `.frame(height: 10)` for `.customModern(10)`) |
 | `Header(text:, selectable: false)` / `Footer(text:, selectable: false, bold: true)` | `.desc` with `.textTopItem` / `.textBottomItem`; `selectable` is `isTextSelectable`; markdown (`**bold**`, `[label](target)`, as `detectBold` and `.markdown`), emit `link(target)` on a link click: map it to the legacy `linkHandler`; `bold: false` is `detectBold: false` (links only, `**` stays as typed) |
@@ -400,7 +402,7 @@ The chat list search, tab bar and header, the empty-chat widgets, the profile an
 | `TabStripItem(tab:index:selected:height:left:right:top:bottom:size:weight:active:inactive:selector:id:menu:)` | Individual scrollable tab item inside `TabStrip` |
 | `DatePickerLabel(title:width:height:label:)` | Centred truncated label inside `DatePicker` |
 | `StickerHeaderContent(source:size:bottom:)` | Animated sticker `Media` centred with bottom spacing inside `StickerHeader` |
-| `MenuBadge(text:)` / `MenuPeerRow(title:avatar:status:ring:lock:enabled:selected:pick:)` | Unread count badge and peer row items used inside `Menu` |
+| `MenuPeerRow(title:avatar:status:ring:lock:enabled:selected:pick:)` | Peer row item used inside `Menu` |
 | `ShimmerBlock(radius:background:color:shine:fill:band:vertical:within:at:)` | Loading skeleton rectangle with animated `gradient(type: "shimmer")` sweep |
 | `Glare(radius:curve:color:within:at:)` | Diagonal highlight glare sweep over a card or badge |
 | `InviteLinkButton(title:id:enabled:)` / `InviteLinkBox(id:text:url:copy:menu:textColor:state:short:usage:usageColor:avatars:usageShift:)` / `InviteLinkRow(id:url:title:status:expires:start:expired:revoked:limited:paid:)` | Invite link action button, copyable URL box with usage avatars, and invite link list row with expiry `FireTimer` |
@@ -575,7 +577,7 @@ Every block takes `id`, `hidden`, `gap` (space above it), `inset` (side padding,
 
 ## List pages
 
-A searchable list of data is `ListPage(items:query:)`: a search field, then the rows the search matches, or an empty-state text. The rows come from a run-time `for`, so `items` may be any list the document computes from a source.
+A searchable list of data is `ListPage(items:query:)`: a search field, then the rows the search matches, `SearchEmpty` when none do, or an empty-state text when the list itself is empty. The rows come from a run-time `for`, so `items` may be any list the document computes from a source.
 
 ```
 import newsSettings
@@ -586,12 +588,12 @@ state current = "en"
 func rows() = map(newsSettings.languages(), l => ["id": l.code, "title": l.title, "check": l.code == current])
 on open(id) { ui.done(id) }
 
-ListPage(items: rows(), query: $query, match: ["title"], placeholder: l10n("SearchField.Search"), empty: l10n("Search.NoResults"))
+ListPage(items: rows(), query: $query, match: ["title"], placeholder: l10n("SearchField.Search"))
 ```
 
 | Kit | Builds |
 |---|---|
-| `ListPage(items:query:match:key:placeholder:empty:emptyId:loading:limit:separators:header:footer:top:ready:)` | `Screen` with a `SearchRow` bound to `query`, then `ListSection`. With `match` (the item fields to search), it keeps the items whose fields contain the query, ignoring case; without it the document filters `items` itself. A trailing block goes after the list |
+| `ListPage(items:query:match:key:placeholder:empty:emptyId:loading:limit:separators:header:footer:top:ready:answered:)` | `Screen` with a `SearchRow` bound to `query`, then `ListSection`, or `SearchEmpty` when the query matches nothing, `loading` is false and `answered` is true (pass false when the list failed to load). With `match` (the item fields to search), it keeps the items whose fields contain the query, ignoring case; without it the document filters `items` itself. A trailing block goes after the list |
 | `ListSection(items:key:empty:emptyId:loading:limit:separators:header:footer:)` | `Header`, a `Card` of rows (at most `limit`, 200) or the `empty` text (id `emptyId`) when there are none and `loading` is false, and `Footer`. Use it alone for a list without search |
 | `ListRows(items:key:separators:)` | only the rows, for a hand-built card |
 | `ListRow(item:)` | a `Row` with `icon`, `title`, `value`, `check` (a check mark when true) and `arrow`; a tap emits `open(id)` |

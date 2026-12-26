@@ -1,5 +1,0 @@
-component GiveawayIcon(colors) {
-    Surface(shape: .capsule) {
-        Image("Icon_Giveaway_Random").tint(.white).frame(width: 24, height: 24).accessibility(role: "none")
-    }.frame(width: 35, height: 35).gradient(colors: colors, start: [0, 0.2], end: [0, 1]).mask("thumb")
-}

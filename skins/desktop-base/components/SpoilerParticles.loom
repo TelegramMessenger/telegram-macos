@@ -1,5 +1,0 @@
-component SpoilerParticles(width, height) {
-    ZStack(alignment: .topLeading) {
-        Rect().frame(width: 0, height: 0)
-    }.particles(style: "spoiler", revealed: false).frame(width: width, height: height)
-}

@@ -164,18 +164,13 @@ public extension AppHooks {
     }
 }
 
-public func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?, onError: @escaping () -> Void) {
+public func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
     guard let activeCall = current else {
         createVoiceChat(context: context, peerId: peerId, canBeScheduled: true)
         return
     }
     let join: (PeerId, Date?, Bool) -> Void = { joinAs, _, _ in
-        _ = requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: activeCall, initialInfo: nil, joinHash: nil, reference: nil).start(next: { result in
-            switch result {
-            case let .samePeer(callContext), let .success(callContext): applyGroupCallResult(context.sharedContext, callContext)
-            default: onError()
-            }
-        })
+        _ = requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: activeCall, initialInfo: nil, joinHash: nil, reference: nil).start()
     }
     if let callJoinPeerId {
         join(callJoinPeerId, nil, false)

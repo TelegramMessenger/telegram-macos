@@ -10,7 +10,7 @@ final class MacWebEmbedTests: XCTestCase {
         var allows = true
     }
 
-    private final class OuterScroll: NSScrollView {
+    private final class OuterPage: NSView {
         var wheels = 0
         override func scrollWheel(with event: NSEvent) { wheels += 1 }
     }
@@ -90,9 +90,9 @@ final class MacWebEmbedTests: XCTestCase {
     func testAFixedEmbedLeavesVerticalScrollingToThePage() throws {
         _ = NSApplication.shared
         func outerWheels(scrolls: Bool, vertical: Int32, horizontal: Int32) throws -> Int {
-            let outer = OuterScroll(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+            let outer = OuterPage(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
             let view = try make(Log(), html: "", scrolls: scrolls)
-            outer.documentView = view
+            outer.addSubview(view)
             let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: vertical, wheel2: horizontal, wheel3: 0))
             view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
             return outer.wheels

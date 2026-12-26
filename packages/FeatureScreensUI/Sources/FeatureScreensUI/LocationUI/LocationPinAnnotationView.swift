@@ -26,7 +26,7 @@ class LocationMapView: LoomHostedControl {
         guard let coordinate = PlatformCoordinate(loomValue: venue), let map = map() else { return nil }
         self.init(map)
         self.changed = changed
-        let icon = PlatformImage(TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin])
+        let icon = PlatformImage(darkAppearance.icons[.locationMapPin])
         map.setPin(PlatformMapPin(.icon(icon), accessibilityLabel: L.voiceOver.commonLocation) { [weak self] in self?.changed?("pin") }, at: coordinate)
     }
 

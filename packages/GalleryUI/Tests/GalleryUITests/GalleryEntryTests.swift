@@ -37,6 +37,18 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertFalse(media < instantMedia)
     }
 
+    func testAnItemGivesItsLayerThePixelsOfThePhoto() throws {
+        let pixels = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 64), width: 4, height: 4, bytesPerRow: 16, space: LoomRasterSpace.sRGB))
+        let item = MGalleryItem(GalleryTestContext(), .media(image(1), 0, message(1)), CGSize(width: 600, height: 400)), view = item.singleView()
+        item.view.set(.single(view))
+        for turn in [nil, .right] as [GalleryTurn?] {
+            item.image.set(.single(.image(LoomImage(pixels, size: CGSize(width: 2, height: 2)), turn)))
+            XCTAssertTrue((view as? LoomPlatformView)?.layer?.contents as AnyObject === pixels)
+        }
+        item.releaseDisplayedImage()
+        XCTAssertNil((view as? LoomPlatformView)?.layer?.contents)
+    }
+
     func testSaveControlFactsUseTheSaveProtectionRule() {
         let secret = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7))
         for (parent, expected) in [(message(1), false), (message(2, peerId: secret), true)] {
@@ -103,5 +115,26 @@ final class GalleryEntryTests: XCTestCase {
         }
         XCTAssertEqual(downloads([PixelDimensions(width: 1280, height: 720), PixelDimensions(width: 854, height: 480)]), [[720, 10], [480, 11]])
         XCTAssertEqual(downloads([PixelDimensions(width: 720, height: 1280), PixelDimensions(width: 480, height: 854)]), [[720, 10], [480, 11]])
+    }
+
+    func testCopyProtectedPrivateChatAndCreatorGroupsRestrictShareAndProtection() {
+        let user = TelegramUser(id: peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let userMessage = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(1)], peers: SimpleDictionary([peerId: user]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let userEntry = GalleryEntry.media(image(1), 0, userMessage)
+        let peerLocked = CachedUserData().withUpdatedFlags(.copyProtectionEnabled)
+        let mineLocked = CachedUserData().withUpdatedFlags(.myCopyProtectionEnabled)
+        XCTAssertTrue(userEntry.canShare(cachedData: nil))
+        XCTAssertFalse(userEntry.isProtected(cachedData: nil))
+        XCTAssertFalse(userEntry.canShare(cachedData: peerLocked))
+        XCTAssertTrue(userEntry.isProtected(cachedData: peerLocked))
+        XCTAssertFalse(userEntry.canShare(cachedData: mineLocked))
+        XCTAssertTrue(userEntry.isProtected(cachedData: mineLocked))
+
+        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))
+        let group = TelegramGroup(id: groupId, title: "Group", photo: [], participantCount: 2, role: .creator(rank: nil), membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let groupMessage = Message(stableId: 2, stableVersion: 0, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 2), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 2, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: [image(2)], peers: SimpleDictionary([groupId: group]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let groupEntry = GalleryEntry.media(image(2), 0, groupMessage)
+        XCTAssertFalse(groupEntry.canShare(cachedData: nil))
+        XCTAssertTrue(groupEntry.isProtected(cachedData: nil))
     }
 }

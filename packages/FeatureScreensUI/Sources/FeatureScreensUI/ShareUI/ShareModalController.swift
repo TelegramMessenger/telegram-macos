@@ -1,6 +1,7 @@
 import AppAnalytics
 import ChatModeTypes
 import FeatureNavigation
+import HiddenChats
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -67,7 +68,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
             if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
-            commentAssistant = ShareUIHooks.installed?.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
+            commentAssistant = ShareUIHooks.shared.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
         }
     }
 
@@ -158,10 +159,10 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         return (title, peer.compactDisplayTitle, status, active, isForum, peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
     }
     func shareFilterStrangers(_ remote: [Any], query: String) -> [Any] {
-        let hidden = FeatureHiddenChatsHooks.context(for: context.account).current
+        let hidden = HiddenChatsContext.context(for: context.account).current
         return remote.compactMap { $0 as? RenderedPeer }.filter { r in
             guard let peer = r.peer, hidden.showsAsStranger(peer, query: query) else { return false }
-            return canDisplaySharePeer(FeatureHiddenChatsHooks.strangerPeer(peer), share: share)
+            return canDisplaySharePeer(hiddenChatsStrangerPeer(peer), share: share)
         }
     }
     func shareIsSavedMessagesQuery(_ query: String) -> Bool { query.isSavedMessagesText }

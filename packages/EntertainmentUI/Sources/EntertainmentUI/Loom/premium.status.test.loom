@@ -321,6 +321,13 @@ test "a stale search answer keeps loading and a fresh one shows each file once" 
     expect(!searchLoading() && searchItems() == [["id": "0_7"]])
 }
 
+test "a status search names what was not found" {
+    set(query: "harbour", keywords: ["query": "harbour", "values": []], found: nil)
+    expect(searchLoading() && !element("searchEmpty").exists)
+    set(found: ["query": "harbour", "values": [], "loading": false, "local": []])
+    expect(!searchLoading() && contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+}
+
 test "a chosen emoji is sent once" {
     handle("choose", args: [["id": "a"], "emoji.recent.a", nil])
     handle("choose", args: [["id": "a"], "emoji.recent.a", nil])

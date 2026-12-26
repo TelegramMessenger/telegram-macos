@@ -35,7 +35,7 @@ on change(name) {
         below = preview.page.below
         large = preview.page.large
     }
-    if name == "preview" || name == "address" || name == "label" { emit("renderPreview") }
+    if name == "preview" { emit("renderPreview") }
 }
 
 on renderPreview() {
@@ -96,4 +96,4 @@ FormPage(sections: [
         }
     }
     Spacer().frame(height: 10)
-}
+}.onChange(of: [address, label]) { emit("renderPreview") }

@@ -1,9 +1,0 @@
-component TransactionAvatarBadge(kind) {
-    if kind == "waiting" {
-        ZStack {
-            Image("icon.Icon_SecretTimer.white").frame(width: 11, height: 11)
-        }.frame(width: 14, height: 14).background(.accent).cornerRadius(7).margin(h: 1, v: 1).background(.card).cornerRadius(8)
-    } else {
-        ZStack { InfiniteProgress(nil, lineWidth: 1.5).color("#ffffff").frame(width: 9, height: 9) }.frame(width: 14, height: 14).background(.secondary).cornerRadius(7)
-    }
-}

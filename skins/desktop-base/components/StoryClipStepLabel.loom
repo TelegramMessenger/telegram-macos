@@ -1,3 +1,0 @@
-component StoryClipStepLabel(title, enabled) {
-    Text(title).font(size: 14, weight: .medium).color("#ffffff").textAlign(.center).opacity(enabled ? 1 : 0.4)
-}

@@ -10,6 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import HiddenChats
 import FeatureNavigation
+import HTMLBubbles
 import InputDataUI
 import ChatHistoryModel
 import ChatModeTypes
@@ -108,7 +109,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     func readyOnce() { page?.set("ready", .bool(true)) }
     let commands = ChatListShell()
-    private lazy var htmlDemoContents: AnyObject? = ChatHTMLDemoHooks.shared.makeCache()
+    private lazy var htmlDemoContents = HTMLDemoChatCache()
 
     public let stateValue: Atomic<PeerListState>
     private let stateSignal: ValuePromise<PeerListState>
@@ -873,22 +874,16 @@ public class PeerListSession<Context: AccountContextProtocol> {
         case let .aiChat(id):
             AppActions.perform(.chatListOpenAIChat, context, (id, !instantSelection))
         case let .htmlDemo(id):
-            if let contents = ChatHTMLDemoHooks.shared.makeContents(
-                htmlDemoContents,
-                id,
-                context.peerId,
-                (context.myPeer as? TelegramUser)?.firstName ?? "You",
-                { [context] in
+            if let chat = HTMLDemoCatalog.chat(id) {
+                let contents = htmlDemoContents.contents(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
+                contents.openDemoRival = { [context] in
                     _ = (context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOnMainQueue).start(next: { accounts in
                         if let account = accounts.accounts.first(where: { $0.account.id != context.account.id }) {
                             context.sharedContext.openAccount(id: account.account.id)
                         }
                     })
-                },
-                { url in
-                    LinkHooks.shared.openExternalLink(url, true)
                 }
-            ) {
+                contents.openExternalLink = { LinkHooks.shared.openExternalLink($0, true) }
                 if let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "additional": .bool(true)], native: ["contents": contents]) as? LoomScreenController {
                     navigation.push(controller, !instantSelection, clearStack: true)
                 }

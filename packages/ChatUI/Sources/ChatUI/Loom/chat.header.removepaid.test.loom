@@ -1,6 +1,6 @@
 test "a long RTL name and an integer fee" {
     set(width: 380, panel: ["scopeId": "1", "targetId": "2", "amount": 1234, "peerTitle": "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra Catherine Elizabeth Montgomery 🤡", "monoforum": false])
-    expect(element("").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra ... must pay 🤡  1234 for each message to you. Remove Fee")
+    expect(element("").text == "ليلى عبدالرحمن 👨‍👩‍👧‍👦 Alexandra ... must pay 🤡  1,234 for each message to you. Remove Fee")
     expect(element("removeFee").text == "Remove Fee")
     tap("removeFee")
     expectCall("peers.prepareFeeException", args: ["1", "2"])

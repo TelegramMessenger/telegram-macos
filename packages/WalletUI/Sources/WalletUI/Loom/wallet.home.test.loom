@@ -2066,9 +2066,7 @@ test "Send stops spinning while the system authorization prompt is up" {
     expect(sendLoading())
 }
 
-test "home chooses contrasting action text and builds the live wallet menu" {
-    expect(darkActionInk([1, 1, 1, 1]))
-    expect(!darkActionInk([0, 0.5, 1, 1]))
+test "home builds the live wallet menu" {
     set(home: ["phase": "wallet", "selectedCurrency": "EUR", "currencies": ["USD", "EUR"]], connections: ["items": [["connected": true]]])
     expect(count(menuItems(home)) == 6)
     expect(menuItems(home)[3].id == "apps")

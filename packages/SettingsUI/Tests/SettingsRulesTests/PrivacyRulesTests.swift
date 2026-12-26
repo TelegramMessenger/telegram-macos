@@ -1,3 +1,4 @@
+import AccountTestSupport
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -121,19 +122,14 @@ final class PrivacyRulesTests: XCTestCase {
     }
 
     func testSavingAPageKeepsTheArchiveSwitchFlippedAfterItsSettingsWereRead() throws {
-        initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), done = expectation(description: "changes")
         defer { try? FileManager.default.removeItem(at: root) }
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
+        let postbox = try OfflineAccount.database(at: root.path)
         var stored = global, sent: PrivacyRuleChanges?
         stored.automaticallyArchiveAndMuteNonContacts.toggle()
         let now = stored, page = edit(.presence)
-        let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: false,
-                                   isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true) |> mapToSignal { result -> Signal<PrivacyRuleChanges, NoError> in
-            guard case let .postbox(postbox) = result else { return .complete() }
-            let opened = combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize())
-            return opened |> mapToSignal { _ in postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.globalPrivacySettings) { _ in PreferencesEntry(now) } } }
-            |> mapToSignal { _ in page.changes(["hideReadTime": true], in: TelegramEngine.EngineData(accountPeerId: self.id(1), postbox: postbox)) }
+        let request = (postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.globalPrivacySettings) { _ in PreferencesEntry(now) } } |> mapToSignal { _ in
+            page.changes(["hideReadTime": true], in: TelegramEngine.EngineData(accountPeerId: self.id(1), postbox: postbox))
         }).start(next: {
             sent = $0
             done.fulfill()

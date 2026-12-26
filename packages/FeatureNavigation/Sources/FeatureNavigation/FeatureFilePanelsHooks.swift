@@ -9,8 +9,8 @@ import TelegramMediaResources
 import TelegramTheme
 
 public enum FeatureFilePanelsHooks {
-    public static let mediaExts: [String] = ["png", "jpg", "jpeg", "tiff", "heic", "mp4", "mov", "avi", "gif", "m4v"]
-    public static let photoExts: [String] = ["png", "jpg", "jpeg", "tiff", "heic"]
+    public static var mediaExts: [String] { photoExts + ["mp4", "mov", "avi", "gif", "m4v"] }
+    public static var photoExts: [String] { ["png", "jpg", "jpeg", "tiff", "heic"] + ["jfif"].filter { MIMEType($0, isExt: true) == "image/jpeg" } }
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
     public static let audioExts: [String] = ["mp3", "wav", "m4a", "ogg"]
 

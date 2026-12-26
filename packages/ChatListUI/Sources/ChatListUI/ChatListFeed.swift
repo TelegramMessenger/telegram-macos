@@ -1,4 +1,5 @@
 import FoundationUtils
+import HTMLBubbles
 import InputDataUI
 import SwiftSignalKit
 import Postbox
@@ -180,7 +181,7 @@ struct ChatListFeed {
                 }
             }
             if plan["demo"] {
-                for (index, id) in ChatHTMLDemoHooks.shared.chatIds().enumerated() { mapped.append(.htmlDemo(index, id)) }
+                for (index, chat) in HTMLDemoCatalog.chats.enumerated() { mapped.append(.htmlDemo(index, chat.id)) }
             }
             let freezeTime = inputs.appConfiguration.getGeneralValue("freeze_since_date", orElse: 0)
             let hiddenVisibility = HiddenChatsContext.context(for: context.account).current

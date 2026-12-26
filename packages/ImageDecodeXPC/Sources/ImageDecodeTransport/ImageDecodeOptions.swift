@@ -14,9 +14,20 @@ public struct ImageDecodeColorSpace: Hashable {
         #endif
     }
 
+    private static let cache = ImageDecodeCache<NSData, ImageDecodeColorSpace>(maximumCost: 4 * 1024 * 1024, maximumCount: 8, maximumAge: 120)
+
     public init?(iccData: Data) {
         guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes, ImageDecodeLimits.acceptsProfile(iccData) else { return nil }
         self.profile = iccData
+    }
+
+    public static func cached(iccData: Data) -> ImageDecodeColorSpace? {
+        guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes else { return nil }
+        let key = iccData as NSData
+        if let cached = cache.value(forKey: key) { return cached }
+        guard let space = ImageDecodeColorSpace(iccData: iccData) else { return nil }
+        cache.insert(space, forKey: key, cost: iccData.count)
+        return space
     }
 }
 
@@ -97,6 +108,21 @@ public struct ImageDecodeOptions: Hashable {
     public var expectsPixels: Bool { !probeOnly && format != .svgSlots }
     public var outputSize: CGSize { size ?? CGSize(width: maxPixelSize, height: maxPixelSize) }
     public var slotBytes: Int { svgSlots.reduce(0) { $0 + $1.pixels.count } }
+
+    public static func validRGBA(_ values: [Double]?) -> (red: Double, green: Double, blue: Double, alpha: Double)? {
+        guard let values, values.count == 4, values.allSatisfy({ (0 ... 1).contains($0) }) else { return nil }
+        return (values[0], values[1], values[2], values[3])
+    }
+
+    public func inputBytes(sourceBytes: Int, profileBytes: Int? = nil) -> Int {
+        sourceBytes + slotBytes + (profileBytes ?? displayColorSpace?.profile.count ?? 0)
+    }
+
+    public func hasValidPluginImage(hasProfile: Bool) -> Bool {
+        maxPixelSize <= ImageDecodeLimits.maximumPluginImageSide && frameIndex == 0 && !incremental &&
+            !gifSession && !webPSession && !preserveSourceColorSpace && !preserveSourceBitDepth &&
+            !hasProfile && svgSlots.isEmpty
+    }
 }
 
 public struct ImageDecodeResult {
@@ -207,6 +233,24 @@ extension ImageDecodeLimits {
     public static func filteredProperties(_ properties: [String: Any], depth: Int = 0, skippingInvalidProperties: Bool = false) -> [String: Any]? {
         var nodes = maximumPropertyNodes
         var bytes = 256 * 1024
+        func filterItem(_ value: Any, depth: Int) -> Any?? {
+            if let number = value as? NSNumber {
+                guard number.doubleValue.isFinite else { return nil }
+                bytes -= 8
+                return .some(number)
+            }
+            if let string = value as? String {
+                let stringBytes = string.utf8.count
+                guard stringBytes <= 1024 else { return nil }
+                bytes -= stringBytes
+                return .some(string)
+            }
+            if let dictionary = value as? NSDictionary {
+                guard dictionary.count <= 128, let fields = dictionary as? [String: Any], let filtered = filter(fields, depth: depth + 1) else { return nil }
+                return .some(filtered)
+            }
+            return .some(nil)
+        }
         func filter(_ properties: [String: Any], depth: Int) -> [String: Any]? {
             guard depth < maximumPropertyDepth, properties.count <= 128 else { return nil }
             var result: [String: Any] = [:]
@@ -215,39 +259,19 @@ extension ImageDecodeLimits {
                 nodes -= 1
                 bytes -= keyBytes
                 guard nodes >= 0, bytes >= 0, keyBytes <= 256 else { return nil }
-                if let number = value as? NSNumber {
-                    guard number.doubleValue.isFinite else { return nil }
-                    bytes -= 8
-                    result[key] = number
-                } else if let string = value as? String {
-                    let stringBytes = string.utf8.count
-                    guard stringBytes <= 1024 else { return nil }
-                    bytes -= stringBytes
-                    result[key] = string
-                } else if let dictionary = value as? NSDictionary {
-                    guard dictionary.count <= 128, let fields = dictionary as? [String: Any], let dictionary = filter(fields, depth: depth + 1) else { return nil }
-                    result[key] = dictionary
-                } else if let array = value as? NSArray {
+                if let array = value as? NSArray {
                     guard array.count <= 256 else { return nil }
                     nodes -= array.count
                     guard nodes >= 0 else { return nil }
                     var values: [Any] = []
-                    for value in array {
-                        if let number = value as? NSNumber {
-                            guard number.doubleValue.isFinite else { return nil }
-                            bytes -= 8
-                            values.append(number)
-                        } else if let string = value as? String {
-                            let stringBytes = string.utf8.count
-                            guard stringBytes <= 1024 else { return nil }
-                            bytes -= stringBytes
-                            values.append(string)
-                        } else if let dictionary = value as? NSDictionary {
-                            guard dictionary.count <= 128, let fields = dictionary as? [String: Any], let dictionary = filter(fields, depth: depth + 1) else { return nil }
-                            values.append(dictionary)
-                        } else { return nil }
+                    for element in array {
+                        guard let filtered = filterItem(element, depth: depth), let item = filtered else { return nil }
+                        values.append(item)
                     }
                     result[key] = values
+                } else {
+                    guard let filtered = filterItem(value, depth: depth) else { return nil }
+                    if let item = filtered { result[key] = item }
                 }
                 guard nodes >= 0, bytes >= 0 else { return nil }
             }

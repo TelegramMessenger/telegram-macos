@@ -143,6 +143,10 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         XCTAssertNil(confLoomView.element(withId: "settings"))
     }
 
+    private func picture(in element: Element) -> String? {
+        element.style.image.isEmpty ? element.children.lazy.compactMap(picture).first : element.style.image
+    }
+
     func testParticipantsPillLayoutAndRemoval() throws {
         for count in [1, 2, 3, 5] {
             let external = conference(participantCount: count)
@@ -161,7 +165,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
 
             XCTAssertEqual(try loomFrame("participantsPill", in: loomView), expectedPill, Self.behaviors[1])
             XCTAssertEqual(loomView.element(withId: "participantsText")?.style.text, title)
-            XCTAssertEqual(loomView.element(withId: "participantAvatar_\(external.participants[0].id.toInt64())")?.style.image, "peer:\(external.participants[0].id.toInt64()):letters:11")
+            XCTAssertEqual(loomView.element(withId: "participantAvatar_\(external.participants[0].id.toInt64())").flatMap(picture), "peer:\(external.participants[0].id.toInt64()):letters:11")
             XCTAssertNil(loomView.element(withId: "settings"))
             XCTAssertNil(loomView.element(withId: "invite"))
             XCTAssertEqual(try avatarFrame(in: loomView), NSRect(x: (720 - 120) / 2, y: avatarTop, width: 120, height: 120))

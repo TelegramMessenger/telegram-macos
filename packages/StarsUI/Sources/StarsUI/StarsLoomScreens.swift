@@ -14,7 +14,6 @@ import UniqueGiftBackground
 
 public enum StarsLoomScreens {
     public static func register() {
-        FeaturePeerAvatars.peerDisplayTitleProvider = { $0.displayTitle }
         AppActions.register(.featureShowMultigift) { context, input in
             multigift(context: context, selected: input.0, morphSource: input.1)
         }

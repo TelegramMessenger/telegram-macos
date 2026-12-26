@@ -604,6 +604,39 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         }
     }
 
+    func testTwelveBitTIFFThroughTheClient() throws {
+        let client = makeClient(), file = PictureSample.twelveBitTIFF
+        let full = try XCTUnwrap(decode(client, file, ImageDecodeOptions(thumbnail: false)).result?.raster)
+        XCTAssertEqual([full.width, full.height], [5, 2])
+        XCTAssertEqual(try pixel(full, 1, 0), [64, 191, 32, 255])
+        XCTAssertEqual(try pixel(full, 0, 1), [255, 0, 127, 255])
+        XCTAssertNil(decode(client, file.prefix(12)).result)
+        let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 3)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [3, 1])
+        XCTAssertEqual(try pixel(small, 0, 0), [127, 127, 63, 255])
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testBigTIFFPagesThroughTheClient() throws {
+        let client = makeClient()
+        let file = try XCTUnwrap(Data(base64Encoded: "TU0AKwAIAAAAAAAAAAAAEAAAAAAAAAANAQAABAAAAAAAAAABAAAAEAAAAAABAQAEAAAAAAAAAAEAAAAIAAAAAAECAAMAAAAAAAAAAwAIAAgACAAAAQMAAwAAAAAAAAABgLIAAAAAAAABBgADAAAAAAAAAAEAAgAAAAAAAAERABAAAAAAAAAABAAAAAAAAAEkARUAAwAAAAAAAAABAAMAAAAAAAABFgAEAAAAAAAAAAEAAAACAAAAAAEXAAMAAAAAAAAABAAVABUAFAAUARoABQAAAAAAAAABAAAAAQAAAAEBGwAFAAAAAAAAAAEAAAABAAAAAQEcAAMAAAAAAAAAAQABAAAAAAAAASgAAwAAAAAAAAABAAEAAAAAAAAAAAAAAAABogAAAAAAAAFQAAAAAAAAAWUAAAAAAAABegAAAAAAAAGOAAAAAAAAAAAAAAAAeJz7z8DwHxvCLvoflzBO9QAamh/heJz7z8DwHxvCLvoflzBO9QAamh/heJxjYPjPgA3hAlgV41EPAIZmP8F4nGNg+M+ADeECWBXjUQ8AhmY/wQAAAAAAAAAPAQAABAAAAAAAAAABAAAAEAAAAAABAQAEAAAAAAAAAAEAAAAIAAAAAAECAAMAAAAAAAAAAwAIAAgACAAAAQMAAwAAAAAAAAABgLIAAAAAAAABBgADAAAAAAAAAAEAAgAAAAAAAAESAAMAAAAAAAAAAQAGAAAAAAAAARUAAwAAAAAAAAABAAMAAAAAAAABGgAFAAAAAAAAAAEAAAABAAAAAQEbAAUAAAAAAAAAAQAAAAEAAAABARwAAwAAAAAAAAABAAEAAAAAAAABKAADAAAAAAAAAAEAAQAAAAAAAAFCAAQAAAAAAAAAAQAAABAAAAAAAUMABAAAAAAAAAABAAAAEAAAAAABRAAQAAAAAAAAAAEAAAAAAAAC4AFFABAAAAAAAAAAAQAAAAAAAAAgAAAAAAAAAAAAAHic+8/A8B8bwi76H5fwgKnHJYELDD71o2AgAQDlPb9B"))
+        let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertEqual(probe.typeIdentifier, "public.tiff")
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual([probe.frameCount, Int(probe.originalSize.width), Int(probe.originalSize.height)], [2, 16, 8])
+        try assertCorners(decode(client, file).result?.raster, "strips", within: 0)
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(frameIndex: 2)).result)
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(format: .pluginPNG)).result)
+        var broken = file
+        broken[8] = 255
+        XCTAssertNil(decode(client, broken).result)
+        XCTAssertFalse(client.isPayloadPoisoned(broken))
+        let second = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 8, frameIndex: 1)).result)
+        XCTAssertEqual([second.raster?.width, second.raster?.height, second.orientation], [4, 8, 6])
+        try assertCorners(second.raster, "tile", [Self.blue, Self.red, Self.white, Self.green], within: 0)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testEveryPageOfATIFFComesThroughTheClient() throws {
         let client = makeClient(), half: [[UInt8]] = [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]]
         let plain = [Self.red, Self.green, Self.blue, Self.white], packed: [[UInt8]] = [[250, 2, 0, 255], [3, 254, 1, 255], [1, 0, 254, 255], [255, 255, 255, 255]]
@@ -668,6 +701,22 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
             }
         }
         try assertCorners(decode(client, float32).result?.raster, "after damaged")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testPredictedPhotoshopZIPThroughTheClient() throws {
+        let client = makeClient()
+        let file = try XCTUnwrap(Data(base64Encoded: "OEJQUwABAAAAAAAAAAMAAAAIAAAAEAAIAAMAAAAAAAAAAAAAAAAAA3ic+88AAYxQ+j+JfAY08aHKJxdQai8AtzAT8Q=="))
+        let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual(probe.typeIdentifier, "com.adobe.photoshop-image")
+        XCTAssertEqual([Int(probe.originalSize.width), Int(probe.originalSize.height)], [16, 8])
+        let damaged = Data(file.dropLast())
+        XCTAssertNil(decode(client, damaged).result)
+        XCTAssertFalse(client.isPayloadPoisoned(damaged))
+        let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 8)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [8, 4])
+        try assertCorners(small, "ZIP with prediction", within: 0)
         XCTAssertEqual(backend.launches, 1)
     }
 

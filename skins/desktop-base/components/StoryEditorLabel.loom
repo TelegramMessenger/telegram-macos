@@ -1,4 +1,0 @@
-component StoryEditorLabel(text, kind = "status") {
-    let style = storyEditorLabelStyles[kind] ?? storyEditorLabelStyles.status
-    Text(text).font(size: style.size, weight: style.weight).color(style.ink).textAlign(style.align).lineLimit(1)
-}

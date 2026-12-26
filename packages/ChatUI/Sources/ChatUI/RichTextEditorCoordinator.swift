@@ -67,11 +67,7 @@ final class RichTextEditorCoordinator {
         }))
     }
 
-    private static let videoExtensions: Set<String> = [
-        "mp4", "mov", "m4v", "avi", "mkv", "webm", "qt", "moov",
-        "mpeg", "mpg", "mpe", "m1v", "m2v", "3gp", "3g2", "ts",
-        "mts", "m2ts", "asf", "dv", "dif", "ogv", "flv", "wmv", "vob"
-    ]
+    private static let videoExtensions = Set(MediaFileKinds.filmExtensions + ["ts"])
 
     private static func isVideoURL(_ url: URL) -> Bool {
         videoExtensions.contains(url.pathExtension.lowercased()) || MIMEType(url.path).hasPrefix("video/")
@@ -202,7 +198,7 @@ final class RichTextEditorCoordinator {
             height = Int(CGFloat(height) * CGFloat(maxWidth) / CGFloat(width))
             width = maxWidth
         }
-        let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(width), height: Int32(height), zoom: 15)
+        let resource = MapSnapshotMediaResource(map: map, width: Int32(width), height: Int32(height), zoom: 15)
         return ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: .make(theme: theme),
                                             automaticDownload: true, execute: {}, imageSize: size)
     }

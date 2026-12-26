@@ -30,6 +30,7 @@ final class BundledFontTests: XCTestCase {
             ("\\sum_{i=0}^{n} i^2", [["summation.v1"]]),
             ("\\int_0^\\infty e^{-x}dx", [["integral.v1"]]),
             ("\\left(\\frac{\\frac{a}{b}}{c}\\right)", [["uni239D", "uni239C", "uni239C", "uni239B"], ["uni23A0", "uni239F", "uni239F", "uni239E"]]),
+            (#"\left/\begin{matrix}1\\2\\3\\4\\5\\6\\7\\8\\9\\0\end{matrix}\right/"#, [["slash.v7"], ["slash.v7"]]),
         ] {
             let drawing = try formula(latex).drawing
             let names = drawing.marks.compactMap { mark -> [String]? in

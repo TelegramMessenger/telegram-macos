@@ -896,8 +896,13 @@ test "custom and group calls, report mode and saved profile controls" {
     expect(!headerPeer(["peer": true, "history": true, "own": true]).status)
 }
 
-test "badge count, working ellipsis and menu modes" {
-    expect(headerBadge(-1) == nil && headerBadge(0) == nil && headerBadge(99) == "99" && headerBadge(100) == "99+")
+test "The back button shows up to 99 unread chats and no empty badge" {
+    expect(headerPlan(["w": 600, "h": 62, "inset": 12, "back": true, "search": true, "menu": true, "shown": 2, "titled": true, "titleW": 100, "titleRaw": 100, "statusW": 80, "statusRaw": 80, "activity": 0, "avatar": 36, "companions": 0, "badgeCount": 99, "stripMetrics": [:]]).bar.badge.text == "99")
+    expect(headerPlan(["w": 600, "h": 62, "inset": 12, "back": true, "search": true, "menu": true, "shown": 2, "titled": true, "titleW": 100, "titleRaw": 100, "statusW": 80, "statusRaw": 80, "activity": 0, "avatar": 36, "companions": 0, "badgeCount": 100, "stripMetrics": [:]]).bar.badge.text == "99+")
+    expect(!headerPlan(["w": 600, "h": 62, "inset": 12, "back": true, "search": true, "menu": true, "shown": 2, "titled": true, "titleW": 100, "titleRaw": 100, "statusW": 80, "statusRaw": 80, "activity": 0, "avatar": 36, "companions": 0, "badgeCount": 0, "stripMetrics": [:]]).bar.badge.shown)
+}
+
+test "Working ellipsis and menu modes" {
     expect(headerTitlePlan(["mode": "custom", "status": "Thinking…", "working": true, "connection": ""]).status == "Thinking")
     expect(headerTitlePlan(["mode": "custom", "status": "Thinking...", "working": true, "connection": ""]).status == "Thinking")
     expect(headerTitlePlan(["mode": "custom", "status": "Thinking...", "working": false, "connection": ""]).status == "Thinking...")
@@ -1659,6 +1664,12 @@ test "Recording feedback confirms trimmed resume and locked discard and reports 
     expect(recordingPrompt("resume", true) == ["title": nil, "text": "Resuming will permanently discard the trimmed part of your recording.", "ok": "Resume", "cancel": "Cancel"])
     expect(recordingPrompt("discard", true) == ["title": nil, "text": "Are you sure you want to stop recording and discard\nyour voice message?", "ok": "Discard", "cancel": "No"])
     expect(recordingPrompt("failure", true) == ["title": nil, "text": "An error occurred, please try again later.", "ok": "OK", "single": true])
+}
+
+test "A missing or refused microphone is named and an unknown kind says nothing" {
+    expect(recordingPrompt("microphone", true) == ["title": nil, "text": "No microphone found. Connect a microphone and try again.", "ok": "OK", "single": true])
+    expect(recordingPrompt("microphoneDenied", true) == ["title": nil, "text": "Telegram needs access to your microphone to record voice messages.", "ok": "OK", "single": true])
+    expect(recordingPrompt("other", true) == nil)
 }
 
 test "Transcription failures show one localized notice each" {
@@ -2461,11 +2472,11 @@ test "skin tokens size the desktop bar composer" {
     expect(composerVerticalInset(["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]], 12) == 6 && composerVerticalInset(["composer": "bar"], 12) == 12 && composerVerticalInset([:], 12) == 12)
     expect(composerHeight(40, false, nil, 100, 12, composerVerticalInset(["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]], 12)).height == 46)
     set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]])
-    expect(barIconOpacity("icon") == 1 && barIconOpacity("send") == 1)
+    expect(composerIconOpacity(stripMetrics) == 1)
     set(stripMetrics: ["composer": "bar"])
-    expect(barIconOpacity("fieldbuttons") == 0.4 && barIconOpacity("send") == 1)
+    expect(composerIconOpacity(stripMetrics) == 0.4)
     set(stripMetrics: [:])
-    expect(barIconOpacity("icon") == 1)
+    expect(composerIconOpacity(stripMetrics) == 1)
     expect(composerRule(["composer": "bar", "tokens": ["composerRule": 2]]) == 2 && composerRule(["tokens": ["composerRule": 2]]) == 0)
     set(fieldButtons: [...fieldButtons, "width": 52])
     handle("measureComposer", args: [["w": 600, "attach": 40, "kind": "normal", "draft": 0]])
@@ -3227,16 +3238,16 @@ test "Send cluster dimensions use the native icon and text measurements" {
     expect(sendClusterFrames(60, 40, 18, 18, 60).send == [10, 4, 40, 32])
 }
 
-test "Accessibility labels and hover prompts follow send, dictation and record modes" {
+test "Only a click with Option on the send button asks for the time" {
+    expect(!sendClusterSchedules([]) && !sendClusterSchedules(["shift"]) && !sendClusterSchedules(["cmd", "ctrl"]))
+    expect(sendClusterSchedules(["option"]) && sendClusterSchedules(["shift", "option"]))
+}
+
+test "Accessibility labels follow send, dictation and record modes" {
     expect(sendClusterSendLabel(false, false) == "Send")
     expect(sendClusterSendLabel(false, true) == "Done")
     expect(sendClusterSendLabel(true, false) == "Done")
     expect(sendClusterVoiceLabel(true) != sendClusterVoiceLabel(false))
-    expect(sendClusterTooltip("send", true, false, false) == "Done")
-    expect(sendClusterTooltip("send", false, false, false) == nil)
-    expect(sendClusterTooltip("voice", false, true, false) == nil)
-    expect(sendClusterTooltip("voice", false, false, false) != sendClusterTooltip("voice", false, false, true))
-    expect(sendClusterTooltip("stop", true, false, false) == nil)
     expect(sendClusterSparkles("send", true, false, false, false))
     expect(!sendClusterSparkles("send", true, true, false, false))
     expect(!sendClusterSparkles("send", true, false, true, false))

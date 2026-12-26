@@ -10,15 +10,14 @@ import format
 import navigate
 import peers
 import ui
+import counts from "telegram:counts"
 
 state data = ["ready": false, "channels": [], "selected": ""] from account.personalChannels()
 state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
 state firstChannels = nil
 
 func needsPeer(c) = (trim(c.title ?? "") == "" && trim(c.sourceTitle ?? "") == "") || (c.avatar ?? "") == ""
-func replaceAt(s, i, a, b) = i < 0 ? s : substring(s, 0, i) + b + substring(s, i + count(a))
-func replaceFirst(s, a, b) = replaceAt(s, indexOf(s, a), a, b)
-func status(c) = c.subscribers == nil ? l10n("Peer.Status.channel") : replaceFirst(l10n("Peer.Status.Subscribers_other", c.subscribers), str(c.subscribers), format.number(c.subscribers))
+func status(c) = c.subscribers == nil ? l10n("Peer.Status.channel") : counts.grouped(l10n("Peer.Status.Subscribers_other", c.subscribers), c.subscribers)
 
 on change(name) {
     if name == "data" && data.ready && firstChannels == nil {

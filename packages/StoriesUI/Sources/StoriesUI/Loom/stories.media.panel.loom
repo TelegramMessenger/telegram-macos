@@ -1,3 +1,4 @@
+import "./stories.shared.loom"
 import stories
 import ui
 
@@ -63,9 +64,7 @@ on pinned() {
 }
 
 on archived() {
-    ui.toast(panel.archived
-        ? l10n(data.isChannel ? "Story.Tooltip.SavedToProfile.Channel" : "Story.Tooltip.SavedToProfile")
-        : l10n(data.isChannel ? "Story.Tooltip.RemovedFromProfile.Channel" : "Story.Tooltip.RemovedFromProfile"))
+    ui.toast(storyArchiveToast(panel.archived, data.isChannel))
 }
 
 on deleteReady(ids, token) {

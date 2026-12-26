@@ -1,4 +1,0 @@
-component InkPreviewText(value, frame, id, smooth) {
-    Text(spans: value).smoothFonts(smooth).padding(h: 2, v: 3)
-        .frame(width: frame[2], height: frame[3]).offset(x: frame[0], y: frame[1]).pixelSnap(false).id(id)
-}

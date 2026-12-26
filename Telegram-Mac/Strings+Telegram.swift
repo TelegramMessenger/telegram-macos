@@ -71,18 +71,6 @@ enum L {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
-    enum crashReport {
-        static func caption(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "CrashReport.Caption", hash: 0xb5fbe224d4939d82, [p1, p2, p3]) }
-        static var cardInfo: String { Localization.translate(key: "CrashReport.CardInfo", hash: 0x52a554764d3de0ae) }
-        static var cardTitle: String { Localization.translate(key: "CrashReport.CardTitle", hash: 0x28f8b6ee6d9838e3) }
-        static func cardTitleTimes(_ p1: Int) -> String { Localization.translate(key: "CrashReport.CardTitleTimes_other", pluralHashes: .init(zeroHolder: 0x87641bf879150e2e, zero: 0xa4b6ccaec6471e5a, one: 0x594e7057a723364c, two: 0x648dccb2fe1d9e0c, few: 0xb54a9507e8b998ac, many: 0x9fb19367467dd304, other: 0xc0421287b2e34153), [p1]) }
-        static func couldNotOpenBot(_ p1: String) -> String { Localization.translate(key: "CrashReport.CouldNotOpenBot", hash: 0xc1de36c5475ae669, [p1]) }
-    }
-
-    enum error {
-        static var anError: String { Localization.translate(key: "Error.AnError", hash: 0x02baddfb944750ae) }
-    }
-
     enum focusFilter {
         static var unavailableMessage: String { Localization.translate(key: "FocusFilter.Unavailable.Message", hash: 0xbc1f3f47b989be93) }
         static var unavailableTitle: String { Localization.translate(key: "FocusFilter.Unavailable.Title", hash: 0x8af250d16076ab39) }
@@ -215,10 +203,6 @@ enum L {
 
     enum selectPeers {
         static var titleSelectChat: String { Localization.translate(key: "SelectPeers.Title.SelectChat", hash: 0xb2e7d657397e4a08) }
-    }
-
-    enum storiesHooksInstall {
-        static var reactionLoadFailed: String { Localization.translate(key: "StoriesHooksInstall.ReactionLoadFailed", hash: 0xb58db697eed95951) }
     }
 
     enum twoStepAuth {

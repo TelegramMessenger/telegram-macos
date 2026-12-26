@@ -38,6 +38,16 @@ public func isImportableImageFile(_ url: URL) -> Bool {
     return importableImageTypes.contains { application.typeIdentifier(type, conformsTo: $0) }
 }
 
+public func localFileSize(_ path: String) -> Int? {
+    try? URL(fileURLWithPath: path).followingLinks.resourceValues(forKeys: [.fileSizeKey]).fileSize
+}
+
+public func droppedImageFile(_ paths: [String], limit: Int) -> URL? {
+    guard paths.count == 1, let size = localFileSize(paths[0]), size <= limit else { return nil }
+    let url = URL(fileURLWithPath: paths[0])
+    return isImportableImageFile(url) ? url : nil
+}
+
 private func imagePasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {
     guard let url = anyPasteboardURL(pasteboard), isImportableImageFile(url) else { return nil }
     return url
@@ -80,7 +90,7 @@ public enum ImageImportFile {
 }
 
 private let photoImportTypes: Set<String> = ["public.jpeg", "public.png", "public.heic", "public.heif"]
-private let fileImportTypes: Set<String> = photoImportTypes.union(["com.compuserve.gif", "org.webmproject.webp"])
+private let fileImportTypes: Set<String> = photoImportTypes.union(["com.compuserve.gif", "org.webmproject.webp", "public.tiff"])
 
 public func isolatedImportFile(data: Data, compress: Bool, fallbackTypeIdentifier: String? = nil, client: ImageDecodeClient = .shared) -> ImageImportFile? {
     guard !isPDFImport(data) else { return nil }

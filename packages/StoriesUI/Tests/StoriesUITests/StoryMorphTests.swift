@@ -1,10 +1,10 @@
 import XCTest
 import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme
+import LoomAppKit; import FoundationUtils; import Colors; import TelegramTheme; import PlatformServices
 @testable import StoriesUI
 
 final class StoryMorphSpringTests: XCTestCase {
-    private func integrate(_ spring: StoryMorphSpring, x0: Double, v0: Double, until t: Double) -> (x: Double, v: Double) {
+    private func integrate(_ spring: MorphSpring, x0: Double, v0: Double, until t: Double) -> (x: Double, v: Double) {
         let k = spring.omega * spring.omega
         let c = 2 * spring.damping * spring.omega
         func acceleration(_ x: Double, _ v: Double) -> Double {
@@ -27,7 +27,7 @@ final class StoryMorphSpringTests: XCTestCase {
     }
 
     func testAnalyticSolutionMatchesNumericalIntegration() {
-        let springs: [StoryMorphSpring] = [.position, .width, .height, .roundness, .openness, .collapse, StoryMorphSpring(omega: 10, damping: 1.6)]
+        let springs: [MorphSpring] = [.position, .width, .height, .roundness, .openness, .collapse, MorphSpring(omega: 10, damping: 1.6)]
         for spring in springs {
             for (x0, v0) in [(100.0, 0.0), (-37.5, 800.0), (250.0, -1200.0), (0.0, 300.0)] {
                 for t in [0.016, 0.05, 0.13, 0.31, 0.6] {
@@ -40,7 +40,7 @@ final class StoryMorphSpringTests: XCTestCase {
         }
     }
 
-    private func overshoot(_ spring: StoryMorphSpring) -> Double {
+    private func overshoot(_ spring: MorphSpring) -> Double {
         var minimum = 1.0
         var t = 0.0
         while t < 2 {
@@ -61,7 +61,7 @@ final class StoryMorphSpringTests: XCTestCase {
     }
 
     func testSettlingTimeIsTheLastExcursionOutsideTolerance() {
-        for spring in [StoryMorphSpring.width, .height, .collapse] {
+        for spring in [MorphSpring.width, .height, .collapse] {
             let settle = spring.settlingTime(displacement: 600, velocity: 0, tolerance: 0.2)
             XCTAssertGreaterThan(settle, 0.1)
             var t = settle
@@ -70,7 +70,7 @@ final class StoryMorphSpringTests: XCTestCase {
                 t += 0.0005
             }
         }
-        XCTAssertEqual(StoryMorphSpring.collapse.settlingTime(displacement: 0.1, velocity: 0, tolerance: 0.2), 0)
+        XCTAssertEqual(MorphSpring.collapse.settlingTime(displacement: 0.1, velocity: 0, tolerance: 0.2), 0)
     }
 }
 
@@ -80,7 +80,7 @@ final class StoryMorphPlanTests: XCTestCase {
     let contentSize = CGSize(width: 405, height: 720)
 
     private func openTimeline(snapshot: Bool = true) -> StoryMorphTimeline {
-        let plan = StoryMorphPlan(from: self.avatar.state(openness: 0), to: self.story.state(openness: 1), springs: .expand)
+        let plan = MorphPlan(from: self.avatar.state(openness: 0), to: self.story.state(openness: 1), expanding: true)
         return StoryMorphTimeline(plan: plan, contentSize: self.contentSize, fades: .opening(hasSnapshot: snapshot))
     }
 
@@ -104,13 +104,13 @@ final class StoryMorphPlanTests: XCTestCase {
         let open = self.openTimeline().plan.duration
         XCTAssertGreaterThan(open, 0.35)
         XCTAssertLessThan(open, 0.75)
-        let close = StoryMorphPlan(from: self.story.state(openness: 1), to: self.avatar.state(openness: 0), springs: .collapse).duration
+        let close = MorphPlan(from: self.story.state(openness: 1), to: self.avatar.state(openness: 0), expanding: false).duration
         XCTAssertGreaterThan(close, 0.25)
         XCTAssertLessThan(close, 0.5)
     }
 
     func testContentAlwaysFillsTheBubbleWithoutDistortion() {
-        for timeline in [self.openTimeline(), StoryMorphTimeline(plan: StoryMorphPlan(from: self.story.state(openness: 1), to: self.avatar.state(openness: 0), springs: .collapse), contentSize: self.contentSize, fades: .opening(hasSnapshot: true))] {
+        for timeline in [self.openTimeline(), StoryMorphTimeline(plan: MorphPlan(from: self.story.state(openness: 1), to: self.avatar.state(openness: 0), expanding: false), contentSize: self.contentSize, fades: .opening(hasSnapshot: true))] {
             for sample in timeline.samples {
                 let geometry = sample.geometry
                 let bounds = CGRect(origin: .zero, size: geometry.bubble.size)
@@ -189,12 +189,12 @@ final class StoryMorphPlanTests: XCTestCase {
         for interruptAt in [0.02, 0.08, 0.16, 0.3] {
             let state = open.state(at: interruptAt)
             let velocity = open.velocity(at: interruptAt)
-            let close = StoryMorphPlan(from: state, to: self.avatar.state(openness: 0), velocity: velocity, springs: .collapse)
+            let close = MorphPlan(from: state, to: self.avatar.state(openness: 0), velocity: velocity, expanding: false)
             XCTAssertEqual(close.state(at: 0), state)
             XCTAssertEqual(close.velocity(at: 0), velocity)
             let dt = 1.0 / 2000.0
             let after = close.state(at: dt)
-            let spring = StoryMorphSprings.collapse.position
+            let spring = MorphSpring.collapse
             func predicted(_ x: CGFloat, _ v: CGFloat, _ target: CGFloat) -> CGFloat {
                 let acceleration = -spring.omega * spring.omega * Double(x - target) - 2 * spring.damping * spring.omega * Double(v)
                 return x + CGFloat(Double(v) * dt + 0.5 * acceleration * dt * dt)
@@ -207,7 +207,7 @@ final class StoryMorphPlanTests: XCTestCase {
     }
 
     func testDegenerateInputsDoNotProduceBrokenTimelines() {
-        let same = StoryMorphPlan(from: self.story.state(openness: 1), to: self.story.state(openness: 1), springs: .collapse)
+        let same = MorphPlan(from: self.story.state(openness: 1), to: self.story.state(openness: 1), expanding: false)
         XCTAssertEqual(same.duration, 0)
         let timeline = StoryMorphTimeline(plan: same, contentSize: self.contentSize, fades: .opening(hasSnapshot: false))
         XCTAssertEqual(timeline.samples.count, 1)
@@ -217,7 +217,7 @@ final class StoryMorphPlanTests: XCTestCase {
         XCTAssertFalse(StoryMorphShape(rect: CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10), cornerRadius: 0).isValid)
         XCTAssertFalse(StoryMorphShape(rect: CGRect(x: 0, y: 0, width: 10, height: CGFloat.infinity), cornerRadius: 0).isValid)
 
-        let tiny = StoryMorphTimeline(plan: StoryMorphPlan(from: .init(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), to: .init(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), springs: .collapse), contentSize: self.contentSize, fades: .opening(hasSnapshot: false)).samples[0].geometry
+        let tiny = StoryMorphTimeline(plan: MorphPlan(from: .init(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), to: .init(center: .zero, size: CGSize(width: -5, height: 0), roundness: 3, openness: 0), expanding: false), contentSize: self.contentSize, fades: .opening(hasSnapshot: false)).samples[0].geometry
         XCTAssertEqual(tiny.bubble.size, CGSize(width: 1, height: 1))
         XCTAssertEqual(tiny.cornerRadius, 0.5)
         let noContent = StoryMorphTimeline(plan: same, contentSize: .zero, fades: .opening(hasSnapshot: false)).samples[0].geometry
@@ -682,7 +682,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         XCTAssertLessThan(elapsed.size.height, 760)
         XCTAssertGreaterThan(elapsed.openness, 0)
         XCTAssertLessThan(elapsed.openness, 1)
-        XCTAssertGreaterThan(closePlan.centerY.velocity * (openPlan.to.center.y - openPlan.from.center.y), 0, "the bubble keeps its momentum when the close starts")
+        XCTAssertGreaterThan(closePlan.velocity(at: 0).center.y * (openPlan.to.center.y - openPlan.from.center.y), 0, "the bubble keeps its momentum when the close starts")
         XCTAssertEqual(closePlan.to.rect, avatar.frame)
         XCTAssertEqual(avatar.alphaValue, 0)
         XCTAssertTrue(StoryMorphHold.isHeld(avatar))
@@ -816,7 +816,7 @@ final class StoryMorphTransitionTests: XCTestCase {
         XCTAssertGreaterThan(openPlan.from.size.height, avatar.frame.height + 1, "the new open starts where the landing bubble was, not at the avatar")
         XCTAssertLessThanOrEqual(openPlan.from.size.height, expectedHigh.size.height + 0.5)
         XCTAssertGreaterThanOrEqual(openPlan.from.size.height, expectedLow.size.height - 0.5)
-        XCTAssertLessThan(openPlan.height.velocity, 0, "the landing momentum carries into the reopen")
+        XCTAssertLessThan(openPlan.velocity(at: 0).size.height, 0, "the landing momentum carries into the reopen")
         let firstFades = try XCTUnwrap(reopened.timeline?.samples.first?.fades)
         let landingFades = StoryMorphFades.closing(hasSnapshot: true, hasDestination: true, startOpenness: 1, start: .init(snapshot: 0, chrome: 1, bubble: 1, source: 0)).values(openness: openPlan.from.openness)
         XCTAssertEqual(firstFades.snapshot, landingFades.snapshot, accuracy: 1e-6)

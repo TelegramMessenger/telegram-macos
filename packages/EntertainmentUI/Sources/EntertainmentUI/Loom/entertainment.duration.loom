@@ -1,8 +1,3 @@
-func formatInterval(seconds) =
-    seconds < 60 ? l10nPlural("Timer.Seconds", seconds) :
-    seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60)) :
-    seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600)) :
-    seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400)) :
-    seconds < 2592000 ? l10nPlural("Timer.Weeks", floor(seconds / 604800)) :
-    seconds < 31104000 ? l10nPlural("Timer.Months", floor(seconds / 2592000)) :
-    l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
+import timer from "telegram:timer"
+
+func formatInterval(seconds) = timer.periodTitle(seconds)

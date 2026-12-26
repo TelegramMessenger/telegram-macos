@@ -1,6 +1,0 @@
-component PreviewRendering(preview) {
-    ZStack {
-        Picture(name: preview).fillWidth().fillHeight().contentMode("fill").accessibility(role: "none").id("renderedPreview")
-        MediaRenderingBadge().id("renderingBackdrop")
-    }.pixelCenter("round").fillWidth().fillHeight().clip().hitThrough().id("renderingOverlay")
-}

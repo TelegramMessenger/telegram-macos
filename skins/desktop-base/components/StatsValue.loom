@@ -1,9 +1,0 @@
-component StatsValue(text, kind = "plain") {
-    if kind == "live" {
-        Text(text).font(size: 20, weight: "semibold").monospaced("digits").color(.text).lineLimit(1).contentTransition("textMorph")
-    } else if kind == "counter" {
-        Text(text).font(size: 20, weight: "semibold").color(.text).lineLimit(1).counter()
-    } else {
-        Text(text).font(size: 20, weight: "semibold").color(.text).lineLimit(1)
-    }
-}

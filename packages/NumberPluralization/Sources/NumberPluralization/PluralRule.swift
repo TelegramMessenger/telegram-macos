@@ -4,10 +4,10 @@ public enum NumberPluralizationForm: String {
 
 enum PluralRule: String, CaseIterable {
     case one = "af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi"
-    case oneAndMillions = "ca es it gl scn"
+    case oneAndMillions = "ca es gl it lld scn vec"
     case zeroOrOne = "ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti wa zu"
-    case filipino = "fil tl"
-    case oneTwo = "iu naq se sma smi smj smn sms"
+    case filipino = "ceb fil tl"
+    case oneTwo = "he iu naq sat se sma smi smj smn sms"
     case zeroOne = "ksh lag"
     case eastSlavic = "be ru uk"
     case southSlavic = "bs hr sh sr"
@@ -15,8 +15,8 @@ enum PluralRule: String, CaseIterable {
     case icelandic = "is mk"
     case romanian = "mo ro"
     case portuguese = "pt", europeanPortuguese = "pt-pt"
-    case arabic = "ar", breton = "br", french = "fr", irish = "ga", gaelic = "gd", hebrew = "he", latvian = "lv prg", lithuanian = "lt", maltese = "mt"
-    case manx = "gv", cornish = "kw", polish = "pl", slovenian = "sl", tachelhit = "shi", tamazight = "tzm", welsh = "cy"
+    case arabic = "ar", breton = "br", french = "fr", irish = "ga", gaelic = "gd", latvian = "lv prg", lithuanian = "lt", maltese = "mt"
+    case manx = "gv", cornish = "kw", polish = "pl", samogitian = "sgs", slovenian = "dsb hsb sl", tachelhit = "shi", tamazight = "tzm", welsh = "cy"
 
     static let ofLanguage: [UInt32: PluralRule] = Dictionary(uniqueKeysWithValues: allCases.flatMap { rule in
         rule.rawValue.split(separator: " ").map { (languageHash($0), rule) }
@@ -40,7 +40,7 @@ enum PluralRule: String, CaseIterable {
         case .tamazight: return 0...1 ~= n || 11...99 ~= n ? .one : .other
         case .tachelhit: return 0...1 ~= n ? .one : 2...10 ~= n ? .few : .other
         case .slovenian: return hundred == 1 ? .one : hundred == 2 ? .two : 3...4 ~= hundred ? .few : .other
-        case .hebrew: return n == 1 ? .one : n == 2 ? .two : n != 0 && ten == 0 ? .many : .other
+        case .samogitian: return n == 2 ? .two : ten == 1 && hundred != 11 ? .one : 2...9 ~= ten && !(12...19 ~= hundred) ? .few : .other
         case .irish: return n == 1 ? .one : n == 2 ? .two : 3...6 ~= n ? .few : 7...10 ~= n ? .many : .other
         case .romanian: return n == 1 ? .one : n == 0 || 1...19 ~= hundred ? .few : .other
         case .lithuanian:

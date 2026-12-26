@@ -37,8 +37,7 @@ public enum HTMLTwidgetHistories {
     }
 
     static func history(of view: PlatformHost) -> HTMLTwidgetHistory? {
-        index.history(of: view, parent: { $0.parentHost }, owner: { $0 as? HTMLTwidgetHistory },
-                      isScrollBoundary: { $0 is PlatformScrollBoundary }, fallback: { resolve?($0) })
+        index.history(of: view, parent: { $0.parentHost }, owner: { $0 as? HTMLTwidgetHistory }, fallback: { resolve?($0) })
     }
 }
 

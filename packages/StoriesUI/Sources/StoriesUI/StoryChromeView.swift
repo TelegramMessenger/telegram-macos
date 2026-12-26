@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import PlatformServices; import FoundationUtils
+import PlatformServices
 
 final class StoryChromeView {
     private let screen: LoomEmbeddedScreen

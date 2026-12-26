@@ -1,4 +1,6 @@
 import Foundation
+import Postbox
+import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
 
@@ -46,5 +48,16 @@ final class LoomCalendarDaysTests: XCTestCase {
                 XCTAssertEqual(days.dayStarts(in: calendar), expected)
             }
         }
+    }
+
+    func testADayHidesThePictureThatTheChatCovers() throws {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let days = [1, 2].map { (id: Int32) in
+            (start: Int(id), message: Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [photo], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]))
+        }
+        let images = try XCTUnwrap(LoomAppDataAccountBackend.calendarPreviews(days, accountPeerId: peerId) { $0.id.id == 2 }.native as? LoomAppDataImages)
+        XCTAssertEqual(images.items.keys.map { $0.split(separator: ":")[1] }, ["1"])
+        XCTAssertEqual(images.secretItems.keys.map { $0.split(separator: ":")[1] }, ["2"])
     }
 }

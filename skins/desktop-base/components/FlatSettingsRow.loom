@@ -1,4 +1,0 @@
-component FlatSettingsRow(id, height = 39, enabled = true) {
-    HStack(spacing: 0) { content }.padding(h: 22).frame(minHeight: height).fillWidth().background(.card)
-        .hoverColor(enabled ? "highlight" : "clear").ripple("track").disabled(!enabled).id(id)
-}

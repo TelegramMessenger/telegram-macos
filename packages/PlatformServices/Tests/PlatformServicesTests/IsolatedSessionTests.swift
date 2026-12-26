@@ -221,7 +221,7 @@ final class IsolatedSessionTests: XCTestCase {
     }
 
     func testDeadlinesCoverQueuedActiveAndStartingRequests() {
-        var harness = started()
+        var harness = started { $0.startupTime = 3 }
         let queued = harness.submit(timeout: 0.5), patient = harness.submit()
         harness.advance(0.5)
         XCTAssertEqual(harness.error(queued), .deadlineExceeded)
@@ -340,6 +340,17 @@ final class IsolatedSessionTests: XCTestCase {
         }
     }
 
+    func testAHelperThatADiskStartsSlowlyStillAnswers() {
+        var harness = Harness()
+        let id = harness.submit()
+        harness.advance(20)
+        XCTAssertNil(harness.results[id])
+        harness.ready()
+        harness.reply(1)
+        XCTAssertTrue(harness.succeeded(id))
+        XCTAssertEqual(harness.launched, [1])
+    }
+
     func testRepeatedCrashesSlowTheRelaunchAndASuccessResetsIt() {
         var harness = started()
         harness.disconnect(1)
@@ -360,6 +371,29 @@ final class IsolatedSessionTests: XCTestCase {
         harness.reply(harness.requestIDs.last ?? 0)
         XCTAssertTrue(harness.succeeded(recovered))
         harness.disconnect(7)
+        _ = harness.submit()
+        XCTAssertEqual(harness.launched.last, 8)
+    }
+
+    func testAHelperThatNeverStartsIsTriedOnceAMinuteAndRequestsFailAtOnce() {
+        var harness = Harness()
+        for (generation, delay) in [(UInt64(1), 0), (2, 0.25), (3, 0.5), (4, 1), (5, 60), (6, 60)] {
+            let id = harness.submit()
+            XCTAssertEqual(harness.launched.last, generation)
+            harness.disconnect(generation)
+            XCTAssertEqual(harness.error(id), .unavailable)
+            guard delay > 0 else { continue }
+            harness.now += delay / 2
+            let paused = harness.submit()
+            XCTAssertEqual(harness.error(paused), delay == 60 ? .unavailable : nil)
+            harness.cancel(paused)
+            XCTAssertEqual(harness.launched.last, generation)
+            harness.now += delay / 2
+        }
+        _ = harness.submit()
+        harness.ready()
+        harness.disconnect(7)
+        harness.now += 2
         _ = harness.submit()
         XCTAssertEqual(harness.launched.last, 8)
     }

@@ -78,7 +78,7 @@ final class ChatScreenLoomHost {
 
     private var wallpaperMode: TableBackgroundMode {
         let mode = self.mode ?? .plain
-        guard let skin = LoomSkinHost.wallpaper(dark: chatTheme.colors.isDark), chatTheme.wallpaper.wallpaper == chatTheme.colors.wallpaper.wallpaper, LoomScreenResolver.lockedScreen?("chat.screen") != true else { return mode }
+        guard chatTheme.bubbled, let skin = LoomSkinHost.wallpaper(dark: chatTheme.colors.isDark), chatTheme.wallpaper.wallpaper == chatTheme.colors.wallpaper.wallpaper, LoomScreenResolver.lockedScreen?("chat.screen") != true else { return mode }
         let colors = skin.colors.compactMap { LoomSkinMenuStyle.color($0).map { PlatformColor($0) } }
         guard let first = colors.first else { return mode }
         if skin.pattern, case let .background(image, _, _, _) = mode {

@@ -1,6 +1,0 @@
-component MapPill(title, detail) {
-    VStack(alignment: .center, spacing: 1) {
-        Text(title).font(size: 13, weight: .semibold).color(.text).lineLimit(1)
-        Text(detail).font(size: 11).color(.secondary).lineLimit(1)
-    }.padding(h: 16).frame(height: 40).glass(radius: 20, interactive: true)
-}

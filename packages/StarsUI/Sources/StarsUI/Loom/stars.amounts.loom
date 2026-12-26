@@ -1,3 +1,4 @@
+import amounts from "telegram:amounts"
 import format
 
 func trimmedDecimals(value, digits) {
@@ -7,14 +8,10 @@ func trimmedDecimals(value, digits) {
     return dot < 0 ? value : last < 0 ? substring(value, 0, dot) : substring(value, 0, dot + 1) + substring(fraction, 0, last + 1)
 }
 
-func starsCountText(n) = replace(l10n("Star.List.Item.Count_other", n), str(n), formatUnits(str(n), 0, 0, 0, ".", " "))
-
-func tonCurrencyText(nanotons) = trimmedDecimals(format.currency(nanotons, "TON") ?? "", 2)
-
-func tonDisplayText(nanotons) = formatUnits(nanotons, 9, 9) + " TON"
+func tonDisplayText(nanotons) = amounts.ton(nanotons, 9) + " TON"
 
 func fiatEstimate(value, rate) = value > 0 ? "~$" + (value * rate < 0.01 ? "0" : trimmedDecimals(format.double(value * rate) ?? "", 2)) : ""
 
-func currencyAmountLabel(code, value) = value == nil ? "" : code == "TON" ? tonDisplayText(value) : starsCountText(value)
+func currencyAmountLabel(code, value) = value == nil ? "" : code == "TON" ? tonDisplayText(value) : amounts.starsLabel(value)
 
-func currencyAmountValue(code, value) = value == nil ? "" : code == "TON" ? tonCurrencyText(value) : str(value)
+func currencyAmountValue(code, value) = value == nil ? "" : code == "TON" ? amounts.ton(value, 2) : amounts.stars(value, 0)

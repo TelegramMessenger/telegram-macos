@@ -1,4 +1,0 @@
-component BarBlur(height) {
-    ZStack {}.frame(height: height).fillWidth()
-        .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 30)
-}

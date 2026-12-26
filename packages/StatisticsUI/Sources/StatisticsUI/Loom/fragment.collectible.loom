@@ -19,6 +19,7 @@ import peers
 import time
 import ui
 import markdown from "telegram:markdown"
+import people from "telegram:people"
 
 state peerId = ""
 state item = ["kind": "", "subject": "", "purchaseDate": 0, "cryptoAmount": 0, "cryptoCurrency": "", "amount": 0, "currency": "", "url": ""]
@@ -48,7 +49,7 @@ func prettyPoint(s, point) = point < 0 ? s : cutDigits(s, point, keptDigits(s, p
 func prettyAmount(amount, currency) = prettyPoint(format.currency(amount, currency), indexOf(format.currency(amount, currency), ".", 0))
 func subjectText(item) = item.kind == "phoneNumber" ? app.formatPhone(item.subject) : item.subject
 func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subjectText(item)
-func peerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : (peer.title == "" ? " " : peer.title)
+func peerTitle(peer) = people.readyTitle(peer)
 func purchaseDate() = dates.mediumDate(item.purchaseDate, floor(now), locale == nil ? nil : locale.dates)
 
 func copySubject() {

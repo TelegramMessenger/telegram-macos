@@ -45,7 +45,7 @@ private func patternGradient(_ colors: [PlatformColor], _ arguments: TransformIm
     LoomWallpaperGradient.preview(size: arguments.drawingSize.fitted(CGSize(width: 30, height: 30)), colors: colors.map(\.cgColor))
 }
 
-private func chatWallpaperDatas(account: Account, representations: [TelegramMediaImageRepresentation], file: TelegramMediaFile? = nil, webpage: TelegramMediaWebpage? = nil, autoFetchFullSize: Bool = false, isBlurred: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
+private func chatWallpaperDatas(account: Account, representations: [TelegramMediaImageRepresentation], file: TelegramMediaFile? = nil, webpage: TelegramMediaWebpage? = nil, isBlurred: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
     if let smallestRepresentation = firstImageRepresentation(representations), let largestRepresentation = largestImageRepresentation(representations) {
         let fullRepresentation: CachedMediaResourceRepresentation? = isBlurred ? CachedBlurredWallpaperRepresentation() : nil
         let maybeFullSize: Signal<MediaResourceData, NoError>
@@ -76,59 +76,14 @@ private func chatWallpaperDatas(account: Account, representations: [TelegramMedi
                 let fetchedThumbnail: Signal<FetchResourceSourceType, FetchResourceError> = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: smallReference, statsCategory: .image)
                 let fetchedFullSize: Signal<FetchResourceSourceType, FetchResourceError> = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: fullReference, statsCategory: .image)
                 
-                let thumbnail = Signal<(Data?, String?), NoError> { subscriber in
-                    let fetchedDisposable = fetchedThumbnail.start()
-                    let thumbnailDisposable = account.postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { (next: MediaResourceData) in
-                        let data: Data? = next.size == 0 ? nil : next.read()
-                        subscriber.putNext((data, mediaDecodeIdentity(smallestRepresentation.resource, data: data, complete: next.complete)))
-                    }, error: subscriber.putError, completed: subscriber.putCompletion)
-                    
-                    return ActionDisposable {
-                        fetchedDisposable.dispose()
-                        thumbnailDisposable.dispose()
-                    }
-                }
+                let thumbnail = account.postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad)
+                    |> whileFetching(fetchedThumbnail)
+                    |> map { $0.content(of: smallestRepresentation.resource) }
                 
-                let fullSizeData: Signal<ImageRenderData, NoError>
-                
-                if autoFetchFullSize {
-                    fullSizeData = Signal<ImageRenderData, NoError> { subscriber in
-                        let fetchedFullSizeDisposable = fetchedFullSize.start()
-                        
-                        let fetchData: Signal<MediaResourceData, NoError>
-                        if isBlurred {
-                            fetchData = account.postbox.mediaBox.cachedResourceRepresentation(largestRepresentation.resource, representation: CachedBlurredWallpaperRepresentation(), complete: false, attemptSynchronously: synchronousLoad)
-                        } else {
-                            fetchData = account.postbox.mediaBox.resourceData(largestRepresentation.resource, attemptSynchronously: synchronousLoad)
-                        }
-                        
-                        let fullSizeDisposable = fetchData.start(next: { (next: MediaResourceData) in
-                            let data: Data? = next.size == 0 ? nil : next.read()
-                            let identity = mediaDecodeIdentity(largestRepresentation.resource, representation: fullRepresentation, data: data, complete: next.complete)
-                            subscriber.putNext(ImageRenderData(nil, data, next.complete, fullSizeIdentity: identity))
-                        }, error: subscriber.putError, completed: subscriber.putCompletion)
-                        
-                        return ActionDisposable {
-                            fetchedFullSizeDisposable.dispose()
-                            fullSizeDisposable.dispose()
-                        }
-                    }
-                } else {
-                    let rawFullSize: Signal<MediaResourceData, NoError> = account.postbox.mediaBox.resourceData(largestRepresentation.resource)
-                    fullSizeData = rawFullSize |> map { (next: MediaResourceData) -> ImageRenderData in
-                        let data: Data? = next.size == 0 ? nil : next.read()
-                        let identity = mediaDecodeIdentity(largestRepresentation.resource, data: data, complete: next.complete)
-                        return ImageRenderData(nil, data, next.complete, fullSizeIdentity: identity)
-                    }
-                }
-                
-                return thumbnail |> mapToSignal { (pair: (Data?, String?)) -> Signal<ImageRenderData, NoError> in
-                    let thumbnailData = pair.0
-                    let thumbnailIdentity = pair.1
-                    return fullSizeData |> map { (fullData: ImageRenderData) -> ImageRenderData in
-                        return ImageRenderData(thumbnailData, fullData.fullSizeData, fullData.fullSizeComplete, thumbnailIdentity: thumbnailIdentity, fullSizeIdentity: fullData.fullSizeIdentity)
-                    }
-                }
+                return maybeFullSize
+                    |> whileFetching(fetchedFullSize)
+                    |> map { $0.fullSizeImage(of: largestRepresentation.resource, as: fullRepresentation) }
+                    |> withThumbnail(thumbnail)
             }
         }
         let signal: Signal<ImageRenderData, NoError> = mapped |> filter { (data: ImageRenderData) -> Bool in
@@ -198,38 +153,15 @@ private func patternWallpaperDatas(account: Account, representations: [ImageRepr
                     let fetchedFullSize = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: representations[largestIndex].reference)
                     
                     let thumbnailResource = representations[smallestIndex].representation.resource
-                    let thumbnailData = Signal<(Data?, String?), NoError> { subscriber in
-                        let fetchedDisposable = fetchedThumbnail.start()
-                        let thumbnailDisposable = account.postbox.mediaBox.cachedResourceRepresentation(thumbnailResource, representation: maskRepresentation, complete: false, fetch: true).start(next: { next in
-                            let data = next.size == 0 ? nil : next.read()
-                            subscriber.putNext((data, mediaDecodeIdentity(thumbnailResource, representation: maskRepresentation, data: data, complete: next.complete)))
-                        }, error: subscriber.putError, completed: subscriber.putCompletion)
-                        
-                        return ActionDisposable {
-                            fetchedDisposable.dispose()
-                            thumbnailDisposable.dispose()
-                        }
-                    }
+                    let thumbnailData = account.postbox.mediaBox.cachedResourceRepresentation(thumbnailResource, representation: maskRepresentation, complete: false, fetch: true)
+                        |> whileFetching(fetchedThumbnail)
+                        |> map { $0.content(of: thumbnailResource, as: maskRepresentation) }
                     
                     let fullSizeResource = representations[largestIndex].representation.resource
-                    let fullSizeData = Signal<(Data?, Bool, String?), NoError> { subscriber in
-                        let fetchedFullSizeDisposable = fetchedFullSize.start()
-                        let fullSizeDisposable = account.postbox.mediaBox.cachedResourceRepresentation(fullSizeResource, representation: maskRepresentation, complete: false, fetch: true).start(next: { next in
-                            let data = next.size == 0 ? nil : next.read()
-                            subscriber.putNext((data, next.complete, mediaDecodeIdentity(fullSizeResource, representation: maskRepresentation, data: data, complete: next.complete)))
-                        }, error: subscriber.putError, completed: subscriber.putCompletion)
-                        
-                        return ActionDisposable {
-                            fetchedFullSizeDisposable.dispose()
-                            fullSizeDisposable.dispose()
-                        }
-                    }
-                    
-                    return thumbnailData |> mapToSignal { thumbnailData, thumbnailIdentity in
-                        return fullSizeData |> map { (fullSizeData, complete, fullSizeIdentity) in
-                            return ImageRenderData(thumbnailData, fullSizeData, complete, thumbnailIdentity: thumbnailIdentity, fullSizeIdentity: fullSizeIdentity)
-                        }
-                    }
+                    return account.postbox.mediaBox.cachedResourceRepresentation(fullSizeResource, representation: maskRepresentation, complete: false, fetch: true)
+                        |> whileFetching(fetchedFullSize)
+                        |> map { $0.fullSizeImage(of: fullSizeResource, as: maskRepresentation) }
+                        |> withThumbnail(thumbnailData)
                 }
         }
         
@@ -381,7 +313,7 @@ func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent
     }
 }
 
-public func chatWallpaper(account: Account, representations: [TelegramMediaImageRepresentation], file: TelegramMediaFile? = nil, webpage: TelegramMediaWebpage? = nil, slug: String? = nil, mode: PatternWallpaperDrawMode, isPattern: Bool, autoFetchFullSize: Bool = false, scale: CGFloat = System.backingScale, isBlurred: Bool = false, synchronousLoad: Bool = false, drawPatternOnly: Bool = false, palette: ColorPalette = theme.colors) -> Signal<ImageDataTransformation, NoError> {
+public func chatWallpaper(account: Account, representations: [TelegramMediaImageRepresentation], file: TelegramMediaFile? = nil, webpage: TelegramMediaWebpage? = nil, slug: String? = nil, mode: PatternWallpaperDrawMode, isPattern: Bool, scale: CGFloat = System.backingScale, isBlurred: Bool = false, synchronousLoad: Bool = false, drawPatternOnly: Bool = false, palette: ColorPalette = theme.colors) -> Signal<ImageDataTransformation, NoError> {
     let signal: Signal<ImageRenderData, NoError>
     if isPattern {
         let reps = representations.map { rep -> ImageRepresentationWithReference in
@@ -393,7 +325,7 @@ public func chatWallpaper(account: Account, representations: [TelegramMediaImage
         }
         signal = patternWallpaperDatas(account: account, representations: reps, mode: mode)
     } else {
-        signal = chatWallpaperDatas(account: account, representations: representations, file: file, webpage: webpage, autoFetchFullSize: autoFetchFullSize, isBlurred: isBlurred, synchronousLoad: synchronousLoad)
+        signal = chatWallpaperDatas(account: account, representations: representations, file: file, webpage: webpage, isBlurred: isBlurred, synchronousLoad: synchronousLoad)
     }
     return chatWallpaperInternal(signal, prominent: false, scale: scale, drawPatternOnly: drawPatternOnly, palette: palette)
 }

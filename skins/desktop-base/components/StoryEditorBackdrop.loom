@@ -1,3 +1,0 @@
-component StoryEditorBackdrop(width, height) {
-    Rect().background("#0e0e0e").frame(width: width, height: height)
-}

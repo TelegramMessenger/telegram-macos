@@ -31,10 +31,10 @@ let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .pa
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let whole = !portableOnly || !engine.isEmpty
 let engineModules: [Target.Dependency] = ["Postbox", "RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
-let engineTests: [Target.Dependency] = ["EncryptionProvider", "NetworkPrimitives"].map { .product(name: $0, package: "TelegramEngine") }
+let engineTests: [Target.Dependency] = [.product(name: "NetworkPrimitives", package: "TelegramEngine")]
 let content: [Target.Dependency] = portableOnly ? [.product(name: "Strings", package: "Strings"), .product(name: "FoundationUtils", package: "FoundationUtils")] + engineModules : [.product(name: "SharedCore", package: "SharedCore")]
 let screenPackages = [
-    "SharedCore", "InlineStickerLayer", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "FeatureNavigation", "AppAnalytics", "InputTextView", "MediaPlayerCore",
+    "SharedCore", "InlineStickerLayer", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "FeatureNavigation", "HiddenChats", "AppAnalytics", "InputTextView", "MediaPlayerCore",
     "LottiePlayer", "TelegramMediaImages", "TelegramMedia", "ChatCore", "ChatModeTypes", "ChatHistoryModel", "TelegramCallsCore",
 ]
 let macOnlyScreenTests = [
@@ -45,9 +45,9 @@ let systemPackages: [Package.Dependency] = portableOnly
     ? [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "FoundationUtils", path: "../FoundationUtils")]
     : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 let screens: [Target] = [
-    .target(name: "StoryContent", dependencies: [.product(name: "LoomCore", package: "Loom")] + content),
+    .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")] + content),
     .testTarget(name: "StoryContentTests", dependencies: [
-        "StoryContent", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+        "StoryContent", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
     ] + content + (portableOnly ? engineTests : [])),
     .target(
         name: "StoriesUI",

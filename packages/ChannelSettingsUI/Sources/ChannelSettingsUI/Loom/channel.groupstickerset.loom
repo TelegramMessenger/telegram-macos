@@ -33,6 +33,7 @@ func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
 func doneBar() = ["title": "Navigation.Done", "enabled": canSave || saving, "loading": saving]
+func syncBar() { canSave = savable(); bar = doneBar() }
 func stickerLink(prefix) = prefix == nil ? "" : prefix + "addstickers/"
 func packShortName(text, prefix) = groupPack.shortName(text, prefix)
 func mentionLink(segment) {
@@ -46,13 +47,10 @@ func mentionLinks(text) {
 
 on change(name) {
     if name == "initial" && initial.ready {
-        if !edited {
-            input = initial.pack != nil ? initial.pack.shortName : ""
-        }
+        if !edited { input = initial.pack != nil ? initial.pack.shortName : "" }
         ready = true
     }
-    canSave = savable()
-    bar = doneBar()
+    syncBar()
 }
 
 on input(id, text) {
@@ -64,8 +62,7 @@ on editLink(name) {
     edited = true
     picked = nil
     lookup = name
-    canSave = savable()
-    bar = doneBar()
+    syncBar()
 }
 
 on open(id) {
@@ -75,8 +72,7 @@ on open(id) {
         input = picked.shortName
         edited = true
         lookup = ""
-        canSave = savable()
-        bar = doneBar()
+        syncBar()
     }
 }
 
@@ -85,8 +81,7 @@ on link(url) { navigate.username("stickers") }
 on done() {
     if savable() {
         saving = true
-        canSave = false
-        bar = doneBar()
+        syncBar()
         try {
             await stickers.setGroupPack(peerId, loaded() != nil ? loaded().id : "")
             ui.done()
@@ -96,66 +91,55 @@ on done() {
     }
 }
 
-component PackRow(pack, id, checked = false, separator = false, grouped = false, roundTop = false, roundBottom = false) {
-    GroupStickerPackRowFrame(grouped: grouped, roundTop: roundTop, roundBottom: roundBottom) {
-        groupPack.PackRow(pack: pack, id: id, checked: checked)
-        if separator { RowSeparator(inset: 50) }
-    }
-}
-
-component LinkNotFound() {
-    groupPack.LinkNotFound(headerKey: "GroupStickers.EmptyHeader", descKey: "GroupStickers.EmptyDesc")
-}
-
 FillScreen(bottom: 0) {
     SectionGap()
-    VStack(spacing: 0) {
-        VStack(spacing: 0, alignment: .leading) {
-            let currentPack = shownPack()
-            Card(trailing: 0) {
-                ZStack(alignment: .bottomLeading) {
-                    ZStack(alignment: .topTrailing) {
-                        HStack(spacing: 0) {
-                            PlainTextInput(text: $input).limit(55).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
-                                .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
-                                .onChange { emit("input", "packLink", newValue) }
-                                .onTap { emit("submit", "packLink") }
-                        }.padding(leading: 14, top: 12, bottom: 12, trailing: 40).fillWidth()
-                        ImageButton(image: "icon.recentDismiss", width: 24, height: 24).id("clearLink")
-                            .margin(top: 8, trailing: 14)
-                            .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                            .onTap { if input != "" { emit("editLink", "") } }
-                    }.fillWidth()
-                    if resolving() || failed() || currentPack != nil { RowSeparator(inset: 2) }
+    groupPack.PackSection {
+        let currentPack = shownPack()
+        Card(trailing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                ZStack(alignment: .topTrailing) {
+                    HStack(spacing: 0) {
+                        PlainTextInput(text: $input).limit(55).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
+                            .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
+                            .onChange { emit("input", "packLink", newValue) }
+                            .onTap { emit("submit", "packLink") }
+                    }.padding(leading: 14, top: 12, bottom: 12, trailing: 40).fillWidth()
+                    ImageButton(image: "icon.recentDismiss", width: 24, height: 24).id("clearLink")
+                        .margin(top: 8, trailing: 14)
+                        .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
+                        .onTap { if input != "" { emit("editLink", "") } }
                 }.fillWidth()
-                if resolving() {
-                    LoadingRow(height: 51).id("linkLoading")
-                } else if failed() {
-                    LinkNotFound()
-                } else if currentPack != nil {
-                    PackRow(pack: currentPack, id: "currentPack")
+                if resolving() || failed() || currentPack != nil { RowSeparator(inset: 2) }
+            }.fillWidth()
+            if resolving() {
+                LoadingRow(height: 51).id("linkLoading")
+            } else if failed() {
+                groupPack.LinkNotFound(headerKey: "GroupStickers.EmptyHeader", descKey: "GroupStickers.EmptyDesc")
+            } else if currentPack != nil {
+                GroupStickerPackRowFrame(grouped: false, roundTop: false, roundBottom: false) {
+                    groupPack.PackRow(pack: currentPack, id: "currentPack")
                 }
             }
-            Label(text: mentionLinks(l10n("GroupStickers.CreateDescription")), role: .secondary)
-                .markdown("links").onLink { emit("link", url) }
-                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
-        }.frame(maxWidth: 640)
-    }.pixelCenter().fillWidth()
+        }
+        Label(text: mentionLinks(l10n("GroupStickers.CreateDescription")), role: .secondary)
+            .markdown("links").onLink { emit("link", url) }
+            .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+    }
     SectionGap()
-    VStack(spacing: 0) {
-        VStack(spacing: 0, alignment: .leading) {
-            Label(text: l10n("GroupStickers.ChooseHeader"), role: .secondary).id("installedHeader")
-                .padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
-            let total = count(installed)
-            let selection = selectedId()
-            List(spacing: 0) {
-                for pack, i in installed key pack.id {
-                    let roundTop = total <= 1 || i == 0
-                    let roundBottom = total <= 1 || i == total - 1
-                    PackRow(pack: pack, id: pack.id, checked: pack.id == selection, separator: !roundBottom, grouped: true, roundTop: roundTop, roundBottom: roundBottom)
+    groupPack.PackSection {
+        Label(text: l10n("GroupStickers.ChooseHeader"), role: .secondary).id("installedHeader")
+            .padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
+        let total = count(installed)
+        let selection = selectedId()
+        List(spacing: 0) {
+            for pack, i in installed key pack.id {
+                let roundTop = total <= 1 || i == 0
+                let roundBottom = total <= 1 || i == total - 1
+                GroupStickerPackRowFrame(grouped: true, roundTop: roundTop, roundBottom: roundBottom) {
+                    groupPack.PackRow(pack: pack, id: pack.id, checked: pack.id == selection, separator: !roundBottom)
                 }
-            }.frame(height: total * 50).padding(h: pageInset).fillWidth()
-        }.frame(maxWidth: 640)
-    }.pixelCenter().fillWidth()
+            }
+        }.frame(height: total * 50).padding(h: pageInset).fillWidth()
+    }
     SectionGap()
 }

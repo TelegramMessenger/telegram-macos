@@ -1,3 +1,0 @@
-component NewsCompactBody(spans, size, lines, active = false) {
-    TintedRichLabel(spans: spans, font: size, ink: active ? "listSelectionGray" : "secondary").lineLimit(lines)
-}

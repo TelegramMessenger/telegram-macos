@@ -18,6 +18,7 @@ import ui
 
 import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
+import timer from "telegram:timer"
 
 state currency = "XTR"
 state restrictsTrading = false
@@ -61,12 +62,10 @@ func buttonFor(value) = [
 ]
 
 func durations() = (details.debug ? [120] : []) + [21600, 43200, 86400, 129600, 172800, 259200]
-func durationLabel(value) = value < 3600 ? l10n("Timer.Minutes_other", value / 60)
-    : value % 86400 == 0 ? l10n("Timer.Days_other", value / 86400)
-    : l10n("Timer.Hours_other", value / 3600)
-func timerLabel(value) = value < 3600 ? padStart(format.duration(value), 5, "0")
-    : value < 86400 ? padStart(format.duration(value), 8, "0")
-    : durationLabel(value)
+func durationLabel(value) = value < 3600 ? l10nPlural("Timer.Minutes", value / 60)
+    : value % 86400 == 0 ? l10nPlural("Timer.Days", value / 86400)
+    : l10nPlural("Timer.Hours", value / 3600)
+func timerLabel(value) = value < 86400 ? timer.timerText(value) : durationLabel(value)
 func giftLabel() = "\(details.giftTitle) #\(details.giftNumber)"
 func currencyLabel() = l10n(currency == "TON" ? "StarGift.Offer.CurrencyTon" : "StarGift.Offer.CurrencyStars")
 
@@ -77,8 +76,9 @@ on appear() {
 
 on input(id, raw) {
     if id == "amount" {
-        if validInput(raw, currency) {
-            acceptedText = raw
+        let typed = amounts.latinDigits(raw)
+        if validInput(typed, currency) {
+            acceptedText = typed
         }
         amountText = acceptedText
         button = buttonFor(amount(amountText, currency))

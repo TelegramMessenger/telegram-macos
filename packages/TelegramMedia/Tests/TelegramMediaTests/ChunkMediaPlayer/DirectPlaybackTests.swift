@@ -1,4 +1,5 @@
 #if canImport(AVFoundation)
+import AccountTestSupport
 import AVFoundation
 #endif
 import Postbox
@@ -12,18 +13,7 @@ final class DirectPlaybackTests: XCTestCase {
     private func withResource(size: Int64 = 0, _ body: (ChunkMediaPlayerV2.SourceDescription.ResourceDescription) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        initializeAccountManagement()
-        let enc = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        let prepared = expectation(description: "postbox"); var storage: Postbox?
-        let setup = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: enc, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true) |> deliverOnMainQueue).start(next: {
-            if case let .postbox(p) = $0 { storage = p; prepared.fulfill() }
-        })
-        wait(for: [prepared], timeout: 15); setup.dispose()
-        let postbox = try XCTUnwrap(storage)
-        for box in [postbox.mediaBox.storageBox, postbox.mediaBox.cacheStorageBox] {
-            let opened = expectation(description: "storage box"), probe = (box.totalSize() |> take(1)).start(completed: { opened.fulfill() })
-            wait(for: [opened], timeout: 15); probe.dispose()
-        }
+        let postbox = try OfflineAccount.database(at: root.path)
         try body(.init(postbox: postbox, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, statsCategory: .video, fetchAutomatically: false))
     }
 

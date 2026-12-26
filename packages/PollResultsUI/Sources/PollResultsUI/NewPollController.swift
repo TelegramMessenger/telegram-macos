@@ -1,25 +1,44 @@
+import ChatModeTypes
 import Foundation
 import LoomCore
 import InputDataUI
 import TelegramEngineBackend
 
-private final class PollDraft: LoomScreenLibrary {
+public final class PollScreen: LoomBoundLibrary {
+    private let media: PollMediaBindings
+    private let state: [String: Value]
     private var release: (() -> Void)?
-    init(_ release: @escaping () -> Void) { self.release = release }
-    func close() { release?(); release = nil }
-    deinit { close() }
-}
 
-public extension NewPollSource {
-    func modal(_ chatInteraction: any NewPollChatInteraction, isQuiz: Bool? = nil) -> LoomScreenModal? {
-        guard let context = chatInteraction.pollContext as? any LoomAppDataAccountProviding else { return nil }
-        let media = PollMediaBindings(chatInteraction: chatInteraction, source: self)
-        let preset: Value = ["isChannel": .bool(chatInteraction.pollMainPeer?.isChannel ?? false), "isQuiz": isQuiz.map(Value.bool) ?? .null]
-        let draft = context.loomAppData.pollComposer(peerId: chatInteraction.pollPeerId, preset: preset, attachments: media.attachments.get(),
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let chatInteraction: any PollChatInteraction = arguments.native("interaction"), let source: ChatPollSource = arguments.native("source"),
+              let context = arguments.context as? any LoomAppDataAccountProviding else { return nil }
+        let media = PollMediaBindings(chatInteraction: chatInteraction, source: source)
+        var isQuiz: Bool?, options: [String]?
+        switch source {
+        case .new: break
+        case let .setup(quiz): isQuiz = quiz
+        case let .addOption(_, existing): options = existing
+        }
+        let preset: Value = ["isChannel": .bool(arguments.native("isChannel") ?? false), "isQuiz": isQuiz.map(Value.bool) ?? .null]
+        let draft = context.loomAppData.pollComposer(peerId: chatInteraction.peerId, preset: preset, attachments: media.attachments.get(),
             prepared: media.prepared, start: media.start, progress: media.progress, uploaded: media.uploaded,
             remove: media.removeMedia, rewrite: media.rewrite, cancelRewrite: media.cancelRewrite, send: media.send, addOption: media.addOption)
-        var state: [String: Value] = ["session": .string(draft.key)]
-        if case let .addOption(_, options) = self { state["existingOptions"] = .list(options.map(Value.string)) }
-        return LoomScreens.modal("poll.new", context: chatInteraction.pollContext, state: state, native: ["attachments": media, "draft": PollDraft(draft.close), "images": media.images])
+        (self.media, release) = (media, draft.close)
+        state = ["session": .string(draft.key), "existingOptions": options.map { .list($0.map(Value.string)) } ?? .null]
+    }
+
+    deinit { close() }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(state) { $1 }
+        screen.images = media.images
+    }
+
+    public func attach(_ screen: LoomScreenController) { media.attach(screen) }
+
+    public func close() {
+        media.stop()
+        release?()
+        release = nil
     }
 }

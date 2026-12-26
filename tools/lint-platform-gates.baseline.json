@@ -1,11 +1,10 @@
 {
   "files_total": 0,
   "types_total": 0,
-  "portables_total": 6,
+  "portables_total": 5,
   "files": [],
   "types": [],
   "portables": [
-    "packages/CallVideoLayer/Sources/Portable/CallVideoBackdrop.swift",
     "packages/CallVideoLayer/Sources/Portable/PeerCallWindow.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaDecodeService.swift",
     "packages/MediaDecodeXPC/Sources/MediaDecodeServer/Portable/PortableMediaProbe.swift",

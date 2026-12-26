@@ -404,7 +404,7 @@ ScrollView {
         }
     } else {
         if listPhase() == "noResults" {
-            MediaEmpty(available: width, search: true)
+            SearchEmpty(query: data.search[0]).id("searchEmpty")
         } else if listPhase() == "loading" {
             SkeletonRows()
         } else {

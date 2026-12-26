@@ -1,3 +1,0 @@
-component NewsReaderTabs(titles, selected, position) {
-    Segments(titles: titles, selected: selected, position: position)
-}

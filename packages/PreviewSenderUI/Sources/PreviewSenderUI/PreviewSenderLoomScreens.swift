@@ -93,26 +93,16 @@ public struct PreviewSenderEmojiSelectedItem: Equatable {
 
 public struct PreviewSenderEmojies {
     public let controller: LoomScreenHost
-    public let update: (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, AnyObject) -> Void
+    public let update: (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void
 
-    public init(controller: LoomScreenHost, update: @escaping (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, AnyObject) -> Void) {
+    public init(controller: LoomScreenHost, update: @escaping (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void) {
         self.controller = controller
         self.update = update
     }
 }
 
-public enum PreviewSenderSendMode: String {
-    case scheduled, normal, disabled
-}
-
 public protocol PreviewSenderAgentGlowHost: AnyObject {
-    func show()
     func finish()
-}
-
-public protocol PreviewSenderDocumentPasteCoordinator: AnyObject {
-    func paste(_ signal: Signal<RichTextPaste, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void)
-    func dispose()
 }
 
 public protocol PreviewSenderMediaContentViewHost: AnyObject {
@@ -120,86 +110,11 @@ public protocol PreviewSenderMediaContentViewHost: AnyObject {
     func update(with media: Media, size: NSSize, parameters: ChatMediaLayoutParameters?)
 }
 
-public protocol PreviewSenderGroupedLayoutHost: AnyObject {
-    var count: Int { get }
-    var messages: [Message] { get }
-    var dimensions: NSSize { get }
-    func measure(_ size: NSSize, preview: Bool)
-    func frame(at index: Int) -> NSRect
-}
-
-public protocol PreviewSenderChatSession: AnyObject {
-    var context: any AccountContextProtocol { get }
-    var contextUnderlyingObject: AnyObject { get }
-    var peer: Peer? { get }
-    var peerId: PeerId { get }
-    var isSecretChat: Bool { get }
-    var isThreadMode: Bool { get }
-    var isHistoryOrThreadMode: Bool { get }
-    var hasCustomChatContents: Bool { get }
-    var sendMode: PreviewSenderSendMode { get }
-    var cachedData: CachedPeerData? { get }
-    var threadInfo: MessageHistoryThreadData? { get }
-    var slowMode: SlowMode? { get }
-    var sendPaidMessageStars: StarsAmount? { get }
-    var starsState: StarsContext.State? { get }
-    var alwaysPaidMessage: Bool { get }
-    var totalBoostNeed: Int32? { get }
-    var canScheduleWhenOnline: Bool { get }
-    var isNormalState: Bool { get }
-    var inputState: ChatTextInputState { get }
-    var effectiveInput: ChatTextInputState { get }
-    var chatMessageEffect: ChatInterfaceMessageEffect? { get }
-    var contextMessageEffect: ChatInterfaceMessageEffect? { get }
-    var contextMessageEffectValue: AvailableMessageEffects.MessageEffect? { get }
-    var hasContextQueryResult: Bool { get }
-
-    func setInheritedAnalyticsContext(_ analyticsContext: AnalyticsContext)
-    func captureAnalyticsContext(inherited: AnalyticsContext?) -> AnalyticsContext
-    func captureDeferredSendAction() -> ChatDeferredSendAction
-    func clearChatInputAndEffect()
-    func restoreChatInputAndEffect(_ input: ChatTextInputState?)
-    func setChatEffectiveInput(_ input: ChatTextInputState)
-    func setAlwaysPaidMessage(_ value: Bool)
-    func setContextMessageEffect(_ effect: ChatInterfaceMessageEffect?)
-    func removeContextMessageEffectRect()
-    func setContextEffectiveInput(_ input: ChatTextInputState)
-    func appendContextText(_ text: Updated_ChatTextInputState)
-    func replaceContextMention(peer: Peer, in textInputState: ChatTextInputState)
-    func setContextMovePeerToInput(_ handler: @escaping (Peer) -> Void)
-    func observeContextUpdates(_ handler: @escaping (ChatTextInputState, ChatTextInputState, Bool, Bool) -> Void) -> Disposable
-    func observeChatRestrictions(_ handler: @escaping (Bool, Bool, Bool) -> Void) -> Disposable
-    func updateContextQuery(state: ChatTextInputState, hosts: @escaping () -> (PlatformHost, PlatformHost)?)
-    func disposeContextQuery()
-    func launchMediaSendFlight(view: LoomView, rect: NSRect)
-    func sendAppFile(_ file: TelegramMediaFile, silent: Bool, caption: ChatTextInputState?, atDate: ChatInteraction.Schedule?)
-    func sendMessageObserved(silent: Bool, atDate: ChatInteraction.Schedule?, effect: AvailableMessageEffects.MessageEffect?, submission: AnalyticsMediaSubmission?, part: Int)
-    func sendMediasObserved(_ medias: [Media], input: ChatTextInputState, isCollage: Bool, additionalMessage: ChatTextInputState?, silent: Bool, atDate: ChatInteraction.Schedule?, isSpoiler: Bool, spoilerIndices: Set<Int>, effect: AvailableMessageEffects.MessageEffect?, leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int)
-    func isPaidMessagePriceCurrent(_ price: StarsAmount) -> Bool
-    func boostToUnrestrict(totalBoostNeed: Int32)
-}
-
-private final class PlaceholderPreviewSenderDocumentPasteCoordinator: PreviewSenderDocumentPasteCoordinator {
-    func paste(_ signal: Signal<RichTextPaste, NoError>, chatSession: any PreviewSenderChatSession, completion: @escaping (RichTextPaste, (Updated_ChatTextInputState) -> Void) -> Void) {}
-    func dispose() {}
-}
-
 public struct PreviewSenderChatHooks {
-    public var makeChatSession: (AnyObject) -> (any PreviewSenderChatSession)? = { _ in nil }
     public var makeMediaContentView: (Media, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
     public var mediaContentIdentifier: (Media) -> String = { _ in "" }
-    public var mediaContentSize: (Media, CGFloat) -> NSSize = { _, width in NSMakeSize(width, width) }
-    public var makeGroupedLayout: ([Message]) -> (any PreviewSenderGroupedLayoutHost)? = { _ in nil }
     public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], [PreviewSenderEmojiSelectedItem], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _, _ in nil }
-    public var makeDocumentPasteCoordinator: () -> any PreviewSenderDocumentPasteCoordinator = { PlaceholderPreviewSenderDocumentPasteCoordinator() }
-    public var canProcessPasteboard: (PlatformPasteboard, any AccountContextProtocol) -> Bool = { _, _ in false }
-    public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
-    public var pasteboardUrls: (PlatformPasteboard, any AccountContextProtocol) -> Signal<[URL], NoError> = { _, _ in .single([]) }
-    public var transformAgentCaption: (Int64, PeerId, ChatTextInputState) -> (marked: String, signal: Signal<String, NoError>)? = { _, _, _ in nil }
-    public var decodeAgentCaption: (String, ChatTextInputState) -> ChatTextInputState? = { _, _ in nil }
     public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
-    public var archiveResourceReady: (LocalFileArchiveMediaResource) -> Signal<PreviewSenderArchiveState, NoError> = { _ in .single(.waiting) }
-    public var removeArchiveResource: (LocalFileArchiveMediaResource) -> Void = { _ in }
 
     public init() {}
 

@@ -13,11 +13,13 @@ meta returnKey = "primary"
 meta ready = "setup"
 meta analytics = "boosts.giveaway_create"
 
+import "./feature.shared.loom"
 import app
 import format
 import giveaway
 import navigate
 import ui
+import amounts from "telegram:amounts"
 
 state setup = ["ready": false] from giveaway.setup()
 state premium = ["monthly": 1, "options": []] from giveaway.premiumOptions()
@@ -134,7 +136,7 @@ on channelConfirmed() {
 }
 on menu(id) {
     if id != setup.peer.id && any(channels, p => p.id == id) {
-        ui.menu("removeChannel", [["id": id, "title": l10n("Giveaway.Channels.Context.Remove"), "destructive": true, "icon": "menu_delete"]])
+        ui.menu("removeChannel", [featureMenuDanger(l10n("Giveaway.Channels.Context.Remove"), id, "menu_delete")])
     }
 }
 on removeChannel(id) {
@@ -225,7 +227,7 @@ component StarPackage(option, separator) {
     let chosen = option.id == selectedStars
     let perUser = chosen ? starWinner().perUser : (defaultWinner(option).perUser ?? option.stars)
     let detail = l10n("Giveaway.Star.AmountPer_other", perUser)
-    let title = l10n("Star.List.Item.Count_other", option.stars)
+    let title = amounts.starsLabel(option.stars)
     let raw = str(option.stars)
     let offset = findIndex(range(count(title)), i => substring(title, i, i + count(raw)) == raw)
     let label = offset < 0 ? title : substring(title, 0, offset) + format.number(option.stars) + substring(title, offset + count(raw))
@@ -419,9 +421,9 @@ Screen {
                 Footer(text: starsPrizeText())
             } else if additionalPrizes {
                 let hasPrize = trim(prize) != ""
-                let subscriptions = replace(l10n(hasPrize ? "BoostGift.AdditionalPrizesInfoWithSubscriptions_other" : "BoostGift.AdditionalPrizesInfoSubscriptions_other", quantity), "\(quantity) ", "")
+                let subscriptions = replace(l10nPlural(hasPrize ? "BoostGift.AdditionalPrizesInfoWithSubscriptions" : "BoostGift.AdditionalPrizesInfoSubscriptions", quantity), "\(quantity) ", "")
                 let description = hasPrize ? "\(prize) \(subscriptions)" : subscriptions
-                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOn", quantity, description, l10n("BoostGift.AdditionalPrizesInfoForMonths_other", months)))
+                Footer(text: l10n("BoostGift.AdditionalPrizesInfoOn", quantity, description, l10nPlural("BoostGift.AdditionalPrizesInfoForMonths", months)))
             } else {
                 Footer(text: l10n(givesStars() ? "BoostGift.AdditionalPrizesInfoStarsOff" : "BoostGift.AdditionalPrizesInfoOff"))
             }

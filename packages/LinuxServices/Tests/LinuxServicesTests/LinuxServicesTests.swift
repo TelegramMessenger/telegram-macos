@@ -163,6 +163,31 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(shown?.preview(of: "desktop_capturer_screen_0", settings)?.content === view)
     }
 
+    private final class ScreenCast: PortalScreenCastBus {
+        var asked = 0
+        func availableSourceTypes(reply: @escaping (UInt32?) -> Void) { asked += 1; reply(1) }
+    }
+
+    func testAWaylandSessionSharesThroughThePortalOnlyWhenTheHostGivesItsBus() {
+        let names = ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"], before = names.map { ProcessInfo.processInfo.environment[$0] }
+        defer {
+            for (name, value) in zip(names, before) {
+                if let value { setenv(name, value, 1) } else { unsetenv(name) }
+            }
+        }
+        unsetenv("DISPLAY")
+        setenv("XDG_SESSION_TYPE", "wayland", 1)
+        setenv("WAYLAND_DISPLAY", "wayland-0", 1)
+        let bus = ScreenCast()
+        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
+        XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(screenCast: bus)).screenSharing is LinuxWaylandScreenSharing)
+        XCTAssertEqual(bus.asked, 1)
+        setenv("XDG_SESSION_TYPE", "x11", 1)
+        unsetenv("WAYLAND_DISPLAY")
+        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(screenCast: bus)).screenSharing)
+        XCTAssertEqual(bus.asked, 1)
+    }
+
     func testTheServicesFitTheInstallOfTheBackendAndInstallItOnce() {
         var backends = 0
         let services = LinuxServices.services(LinuxServices.Options(geocoder: endpoint, transport: answering(searchJSON), followsTimeZone: false))

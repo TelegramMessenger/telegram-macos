@@ -18,3 +18,5 @@ int32_t isolated_probe_filter(void);
 #endif
 void isolated_probe_spin(void);
 void isolated_probe_crash(void);
+void isolated_probe_fault(void);
+void isolated_probe_overflow(void);

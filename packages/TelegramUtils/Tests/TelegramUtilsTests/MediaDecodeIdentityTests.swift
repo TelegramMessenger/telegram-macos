@@ -1,5 +1,6 @@
 import XCTest
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import LoomUI; import FoundationUtils; import Colors
 @testable import TelegramUtils
@@ -97,5 +98,30 @@ final class MediaDecodeIdentityTests: XCTestCase {
         }
         XCTAssertTrue(CachedStickerAJpegRepresentation(size: nil).isEqual(to: CachedStickerAJpegRepresentation(size: nil)))
         XCTAssertEqual(CachedPatternWallpaperMaskRepresentation().uniqueId, "-------pattern-wallpaper-mask-")
+    }
+
+    func testAFileIsReadOnlyWhileItIsFetched() {
+        var events: [String] = []
+        func source(_ name: String, _ values: [Int]) -> Signal<Int, NoError> {
+            Signal { subscriber in
+                events.append("\(name) starts")
+                values.forEach(subscriber.putNext)
+                return ActionDisposable { events.append("\(name) ends") }
+            }
+        }
+        let reading = (source("file", [1, 2]) |> whileFetching(source("fetch", [9]))).start(next: { events.append("\($0)") })
+        XCTAssertEqual(events, ["fetch starts", "file starts", "1", "2"])
+        reading.dispose()
+        XCTAssertEqual(events.suffix(2), ["fetch ends", "file ends"])
+    }
+
+    func testAnImageGetsItsThumbnailAndKeepsBothIdentities() throws {
+        var image: ImageRenderData?
+        let fullSize = Signal<ImageRenderData, NoError>.single(ImageRenderData(nil, data, true, fullSizeIdentity: "full"))
+        _ = (fullSize |> withThumbnail(.single((Data([1]), "small")))).start(next: { image = $0 })
+        let result = try XCTUnwrap(image)
+        XCTAssertEqual([result.thumbnailData, result.fullSizeData], [Data([1]), data])
+        XCTAssertEqual([result.thumbnailIdentity, result.fullSizeIdentity], ["small", "full"])
+        XCTAssertTrue(result.fullSizeComplete)
     }
 }

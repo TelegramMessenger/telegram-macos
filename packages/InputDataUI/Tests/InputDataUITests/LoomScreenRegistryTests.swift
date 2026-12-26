@@ -180,7 +180,7 @@ final class LoomScreenRegistryTests: XCTestCase {
 
     private func interface(in window: Window) -> (LoomLibraries, LoomUIEnvironment) {
         let libraries = LoomTelegramLibraries.registry()
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }, opens: { id, _ in id == "test.registry.taken" }))
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }, opens: { id, _ in id == "test.registry.taken" }))
         let environment = LoomUIEnvironment {
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libraries

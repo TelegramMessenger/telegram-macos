@@ -8,6 +8,7 @@ requires account
 import ui
 import navigate
 import "./settings.peer-title.shared.loom"
+import counts from "telegram:counts"
 
 state feeExceptions = false
 state data = ["ready": false, "items": []]
@@ -22,18 +23,7 @@ func apply(items) {
     ui.publish(map(items, p => p.key ?? p.id))
 }
 
-func groupDigits(digits) {
-    let split = count(digits) - 3
-    return split <= 0 ? digits : groupDigits(substring(digits, 0, split)) + " " + substring(digits, split)
-}
-
-func groupedMemberStatus(members) {
-    let digits = str(members)
-    return replace(l10nPlural("PrivacySettings.GroupMembersCount", members), digits, groupDigits(digits))
-}
-
-func memberStatus(members) = members == nil ? "" : members < 1000
-    ? l10nPlural("PrivacySettings.GroupMembersCount", members) : groupedMemberStatus(members)
+func memberStatus(members) = members == nil ? "" : counts.grouped(l10nPlural("PrivacySettings.GroupMembersCount", members), members)
 
 on barButton(id) {
     if id == "edit" {

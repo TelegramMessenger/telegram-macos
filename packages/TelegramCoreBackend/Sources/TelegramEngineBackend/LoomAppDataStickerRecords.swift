@@ -1,3 +1,4 @@
+import EmojiCatalog
 import Foundation
 import LoomCore
 import Postbox
@@ -5,19 +6,7 @@ import TelegramCore
 
 package enum LoomStickerPackRecords {
     static func thumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, preview: Bool = false) -> TelegramMediaFile? {
-        guard let thumbnail = info.thumbnail else { return topItem?.file._parse() }
-        return TelegramMediaFile(
-            fileId: MediaId(namespace: 0, id: info.id.id),
-            partialReference: nil,
-            resource: thumbnail.resource,
-            previewRepresentations: [thumbnail],
-            videoThumbnails: [],
-            immediateThumbnailData: preview ? info.immediateThumbnailData : nil,
-            mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker",
-            size: nil,
-            attributes: [.FileName(fileName: preview && thumbnail.typeHint == .video ? "webm-preview" : "sticker.tgs"), .Sticker(displayText: "", packReference: .id(id: info.id.id, accessHash: info.accessHash), maskData: nil)],
-            alternativeRepresentations: []
-        )
+        info.thumbnailFile(topItem: topItem, preview: preview)
     }
 
     package static func pack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, name: (TelegramMediaFile) -> String, files: inout [TelegramMediaFile]) -> Value {

@@ -90,5 +90,6 @@ extension ChatHistoryMediaModeTests {
         let handoff = try topic("Handoff", 23)
         publish([handoff], width: 300, settled: true)
         XCTAssertTrue(press(handoff, "Handoff") && opened == [17, 23])
+        XCTAssertTrue(list.performDrawnService(.topic, item: handoff) && !list.performDrawnService(.datePill, item: handoff) && opened == [17, 23, 23])
     }
 }

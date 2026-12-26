@@ -1,9 +1,0 @@
-component QuoteBox(x, m = null) {
-    if x.bar {
-        ZStack(alignment: .topLeading) {
-            QuoteBar(bar: x.bar, m: m, rounded: x.r >= 5)
-        }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y).animation(m)
-    } else {
-        Rect().background(x.c).frame(width: x.w, height: x.h).cornerRadius(x.r, curve: "continuous").offset(x: x.x, y: x.y).animation(m)
-    }
-}

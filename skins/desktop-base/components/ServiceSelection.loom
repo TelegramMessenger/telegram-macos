@@ -1,4 +1,0 @@
-component ServiceSelection(v) {
-    Rect().background(v.c).border(v.b, 1.5).cornerRadius(v.r).frame(width: v.w, height: v.h).offset(x: v.x, y: v.y)
-        .transition("fade|fade").animation(duration: 0.2, curve: "easeOut")
-}

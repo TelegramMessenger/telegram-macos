@@ -1,5 +1,6 @@
 import Foundation; import LoomCore
 import FoundationUtils
+import LocalAnimations
 import LoomUI
 import TelegramCore
 import SwiftSignalKit
@@ -113,7 +114,7 @@ extension ChatAccessoryModel {
         let entities = quote.entities.filter { entity in
             switch entity.type {
             case .CustomEmoji: return !spoilers.contains { $0.overlaps(entity.range) }
-            case .BlockQuote, .Pre: return false
+            case .BlockQuote, .Pre, .FormattedDate: return false
             default: return true
             }
         }
@@ -186,9 +187,10 @@ public class ReplyModel: ChatAccessoryModel {
     public func thumbnail(scale: CGFloat) -> ChatReplyThumbnail? {
         guard let message = replyMessage, let media = updatedMedia else { return nil }
         let reference = MessageReference(message)
+        let isCovered = context.coversMedia(of: message)
         return ChatReplyThumbnail.make(
             media: media, account: context.account, plate: plate, scale: scale,
-            source: "message:\(message.id):\(message.isMediaSpoilered)", isSpoilered: message.isMediaSpoilered,
+            source: "message:\(message.id):\(isCovered)", isSpoilered: isCovered,
             round: (media as? TelegramMediaFile)?.isInstantVideo == true, supportsStickers: true,
             imageRef: { .message(message: reference, media: $0) },
             fileRef: { .message(message: reference, media: $0) }
@@ -349,8 +351,7 @@ public class ExpiredStoryReplyModel: ChatAccessoryModel {
         guard let peer = message.peers[storyId.peerId] else { return }
         let disabled = presentation.disabledText
         let label = ChatTextSpans(TINY_SPACE + L.chat.replyExpiredStory, color: disabled, font: .normal(.text))
-        let icon = ChatHistoryModelHooks.shared.expiredStoryMonochromeFile().map { ChatTextSpans.embedded($0, color: disabled, font: .normal(.text)) }
-            ?? ChatTextSpans(clown, color: disabled, font: .normal(.text))
+        let icon = ChatTextSpans.embedded(LocalAnimatedSticker.expired_story.monochromeFile, color: disabled, font: .normal(.text))
         setReplyText(header: ChatTextSpans(peer.displayTitle, color: presentation.colors.main, font: .medium(.text)), message: icon.appending(label))
         measureReply()
     }

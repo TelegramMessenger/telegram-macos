@@ -111,15 +111,5 @@ public func autoNightSettings(accountManager: AccountManager<TelegramAccountMana
 }
 
 public func updateAutoNightSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (AutoNightThemePreferences) -> AutoNightThemePreferences) -> Signal<Void, NoError> {
-    return accountManager.transaction { transaction -> Void in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.autoNight, { entry in
-            let currentSettings: AutoNightThemePreferences
-            if let entry = entry?.get(AutoNightThemePreferences.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = AutoNightThemePreferences.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.autoNight, default: .defaultSettings, f)
 }

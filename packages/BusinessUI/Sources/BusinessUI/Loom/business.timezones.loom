@@ -60,7 +60,7 @@ FillScreen(surface: "card") {
             SearchInput(text: $query).id("search").fillWidth()
         }
         if count(matches) == 0 {
-            EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")
+            SearchEmpty(query: query).id("empty")
         } else {
             List(spacing: 0) {
                 for zone in matches key zone.id {

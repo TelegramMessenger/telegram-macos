@@ -1,8 +1,0 @@
-component ConnectedAppIcon(loaded, app) {
-    ZStack {
-        if !loaded {
-            TintedLabel(text: upper(substring(trim(app.name), 0, 1)), font: 40, ink: "#ffffff", weight: "bold").textAlign(.center)
-        }
-        Picture(name: "\(app.icon):88").contentMode("fill").frame(width: 88, height: 88)
-    }.frame(width: 88, height: 88).background(loaded ? "clear" : "#2aabee").cornerRadius(44).clip().accessibility(role: "none")
-}

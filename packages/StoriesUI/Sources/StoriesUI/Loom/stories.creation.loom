@@ -12,6 +12,7 @@ meta analytics = "stories.creation"
 meta structuralAnimation = 0
 meta tokens = ["fieldText": "white", "fieldPlaceholder": "white@0.72"]
 
+import "./stories.shared.loom"
 import account
 import motion
 import "./stories.creation.policy.loom"
@@ -19,6 +20,7 @@ import stories
 import time
 import ui
 import videoTrim
+import timer from "telegram:timer"
 
 state session = ""
 state premium = nil from account.isPremium()
@@ -155,35 +157,25 @@ on appear() {
     ui.publish(["start"])
 }
 
+func alertMessage(kind) = kind == "cropFailed" ? l10n("UnknownError")
+    : kind == "cameraAccessRequired" ? l10n("StoryCreationController.CameraAccessRequired")
+    : kind == "collageFileLimit" ? l10n("StoryCreationController.CollageFileLimit")
+    : kind == "combineCamerasFailed" ? l10n("StoryCreationController.CombineCamerasFailed")
+    : kind == "dualCameraOpenFailed" ? l10n("StoryCreationController.DualCameraOpenFailed")
+    : kind == "joinRecordingsFailed" ? l10n("StoryCreationController.JoinRecordingsFailed")
+    : kind == "mediaOpenFailed" ? l10n("StoryCreationController.MediaOpenFailed")
+    : kind == "recordingZoomFailed" ? l10n("StoryCreationController.RecordingZoomFailed")
+    : kind == "saveDraftFailed" ? l10n("StoryCreationController.SaveDraftFailed")
+    : kind == "videoNoteCameraAccessRequired" ? l10n("StoryCreationController.VideoNoteCameraAccessRequired")
+    : kind == "videoNoteCameraUnavailable" ? l10n("StoryCreationController.VideoNoteCameraUnavailable")
+    : kind == "videoNoteRecordingFailed" ? l10n("StoryCreationController.VideoNoteRecordingFailed")
+    : kind == "videoRecordingFailed" ? l10n("StoryCreationController.VideoRecordingFailed") : ""
+
 on alert(kind) {
-    if kind == "saveFailed" {
-        ui.toast(l10n("UnknownError"))
-    } else if kind == "cropFailed" {
-        ui.info(l10n("UnknownError"))
-    } else if kind == "cameraAccessRequired" {
-        ui.info(l10n("StoryCreationController.CameraAccessRequired"))
-    } else if kind == "collageFileLimit" {
-        ui.info(l10n("StoryCreationController.CollageFileLimit"))
-    } else if kind == "combineCamerasFailed" {
-        ui.info(l10n("StoryCreationController.CombineCamerasFailed"))
-    } else if kind == "dualCameraOpenFailed" {
-        ui.info(l10n("StoryCreationController.DualCameraOpenFailed"))
-    } else if kind == "joinRecordingsFailed" {
-        ui.info(l10n("StoryCreationController.JoinRecordingsFailed"))
-    } else if kind == "mediaOpenFailed" {
-        ui.info(l10n("StoryCreationController.MediaOpenFailed"))
-    } else if kind == "recordingZoomFailed" {
-        ui.info(l10n("StoryCreationController.RecordingZoomFailed"))
-    } else if kind == "saveDraftFailed" {
-        ui.info(l10n("StoryCreationController.SaveDraftFailed"))
-    } else if kind == "videoNoteCameraAccessRequired" {
-        ui.info(l10n("StoryCreationController.VideoNoteCameraAccessRequired"))
-    } else if kind == "videoNoteCameraUnavailable" {
-        ui.info(l10n("StoryCreationController.VideoNoteCameraUnavailable"))
-    } else if kind == "videoNoteRecordingFailed" {
-        ui.info(l10n("StoryCreationController.VideoNoteRecordingFailed"))
-    } else if kind == "videoRecordingFailed" {
-        ui.info(l10n("StoryCreationController.VideoRecordingFailed"))
+    if kind == "saveFailed" { ui.toast(l10n("UnknownError")) }
+    else {
+        let message = alertMessage(kind)
+        if message != "" { ui.info(message) }
     }
 }
 
@@ -193,15 +185,14 @@ on alertThen(kind) {
     ui.publish(["alertClosed", answer.ok])
 }
 
-on dismissNow() {
+func closeCreator() {
     ui.publish(["cleanup"])
     ui.done()
 }
 
-on posted() {
-    ui.publish(["cleanup"])
-    ui.done()
-}
+on dismissNow() { closeCreator() }
+
+on posted() { closeCreator() }
 
 on previewHandoff(active, h) {
     previewTransitioning = active
@@ -353,10 +344,7 @@ on requestExit(dismiss) {
         } else if s.hasSource && !s.busy && !s.recording && !s.capturePending {
             if !creationDraftConfirmation(s.draftContext) {
                 ui.publish(["discardStory", dismiss])
-                if dismiss {
-                    ui.publish(["cleanup"])
-                    ui.done()
-                }
+                if dismiss { closeCreator() }
             } else {
                 pendingDismiss = dismiss
                 ui.publish(["setConfirmingClose", true])
@@ -367,8 +355,7 @@ on requestExit(dismiss) {
         } else if s.busy || s.recording || s.capturePending || s.hasCollageTiles {
             ui.confirm("confirmDiscard", nil, l10n("StoryCreationController.DiscardStoryConfirmation"), l10n("Alert.Discard"), false, l10n("Alert.Cancel"))
         } else {
-            ui.publish(["cleanup"])
-            ui.done()
+            closeCreator()
         }
     }
 }
@@ -378,35 +365,23 @@ on draftChoice(choice) {
         ui.publish(["saveDraft", "draftSaved", pendingDismiss])
     } else if choice == "discard" {
         ui.publish(["discardStory", pendingDismiss])
-        if pendingDismiss {
-            ui.publish(["cleanup"])
-            ui.done()
-        }
+        if pendingDismiss { closeCreator() }
     }
 }
 
 on draftSaved(ok, dismiss) {
-    if ok && dismiss {
-        ui.publish(["cleanup"])
-        ui.done()
-    }
+    if ok && dismiss { closeCreator() }
 }
 
-on confirmDiscard() {
-    ui.publish(["cleanup"])
-    ui.done()
-}
+on confirmDiscard() { closeCreator() }
 
 on confirmRemoveNote() {
     ui.publish(["removeVideoNote"])
 }
 
 on galleryMenu(id) {
-    if id == "files" {
-        ui.publish(["chooseFiles"])
-    } else if id == "photos" && s.canPhotosPicker {
-        ui.publish(["choosePhotos"])
-    }
+    if id == "files" { ui.publish(["chooseFiles"]) }
+    else if id == "photos" && s.canPhotosPicker { ui.publish(["choosePhotos"]) }
 }
 
 on draftsMenu(id) {
@@ -416,25 +391,11 @@ on draftsMenu(id) {
 }
 
 on collageMenu(id) {
-    if id == "cancel" {
-        ui.publish(["cancelCollage"])
-    } else if id == "removeLast" {
-        ui.publish(["removeLastCollageTile"])
-    } else if id == "tile0" {
-        ui.publish(["beginCollageTileEdit", 0])
-    } else if id == "tile1" {
-        ui.publish(["beginCollageTileEdit", 1])
-    } else if id == "tile2" {
-        ui.publish(["beginCollageTileEdit", 2])
-    } else if id == "tile3" {
-        ui.publish(["beginCollageTileEdit", 3])
-    } else if id == "tile4" {
-        ui.publish(["beginCollageTileEdit", 4])
-    } else if id == "tile5" {
-        ui.publish(["beginCollageTileEdit", 5])
-    } else {
-        ui.publish(["selectCollage", id])
-    }
+    let tileIndex = indexOf(["tile0", "tile1", "tile2", "tile3", "tile4", "tile5"], id)
+    if id == "cancel" { ui.publish(["cancelCollage"]) }
+    else if id == "removeLast" { ui.publish(["removeLastCollageTile"]) }
+    else if tileIndex >= 0 { ui.publish(["beginCollageTileEdit", tileIndex]) }
+    else { ui.publish(["selectCollage", id]) }
 }
 
 on timerMenu(hours) {
@@ -453,15 +414,10 @@ on enhanceChanged() {
 }
 
 on audioMenu(id) {
-    if id == "edit" {
-        ui.publish(["beginSoundtrackEdit"])
-    } else if id == "replace" {
-        ui.publish(["chooseSoundtrack"])
-    } else if id == "move" {
-        ui.publish(["moveSoundtrackToPlayhead"])
-    } else if id == "remove" {
-        ui.publish(["removeSoundtrack"])
-    }
+    if id == "edit" { ui.publish(["beginSoundtrackEdit"]) }
+    else if id == "replace" { ui.publish(["chooseSoundtrack"]) }
+    else if id == "move" { ui.publish(["moveSoundtrackToPlayhead"]) }
+    else if id == "remove" { ui.publish(["removeSoundtrack"]) }
 }
 
 on dualInsetMenu(id) {
@@ -599,6 +555,16 @@ component GlassIconButton(img, w, h, radius, enabled = true, kind = "plain", lab
         }
     }.accessibility(label, value: value != "" ? value : nil).busy(pending)
 }
+
+component CancelIconButton(size) {
+    GlassIconButton(img: creatorIcon("Icon_StoryClose", "white"), w: size, h: size, radius: size / 2.0, enabled: true, label: l10n("Alert.Cancel"))
+}
+
+component DoneIconButton(size, kind = "accent") {
+    GlassIconButton(img: creatorIcon("Icon_Chat_Done_Checkbox", "white"), w: size, h: size, radius: size / 2.0, enabled: true, kind: kind, label: l10n("Navigation.Done"))
+}
+
+func collageLayoutItem(title, id) = ["title": title, "id": id, "checked": s.hasCollage && collageRowsKey() == id]
 
 component ToolbarIconButton(img, w, h, enabled = true, label = "", value = "", selected = false) {
     StoryAction(variant: .tool, image: img.name, width: w, height: h, enabled: enabled, selected: selected) {
@@ -1123,36 +1089,23 @@ ZStack(alignment: .topLeading) {
                 ui.publish(["editEditorCollage"])
             } else {
                 let isNew = !s.isEditingCollageFromEditor
-                let cancelItems = s.hasCollage ? [[
-                    "title": isNew ? l10n("StoryCreationController.DiscardCollage") : l10n("Alert.Cancel"),
-                    "id": "cancel",
-                    "destructive": isNew,
-                    "icon": isNew ? "menu_delete" : "menu_leave"
-                ]] : []
-                let removeItems = s.hasCollage && s.collageTileCount > 0 && isNew ? [[
-                    "title": l10n("StoryCreationController.RemoveLastTile"),
-                    "id": "removeLast",
-                    "icon": "menu_reset"
-                ]] : []
+                let cancelItems = s.hasCollage ? [storyMenuFlagged(isNew ? l10n("StoryCreationController.DiscardCollage") : l10n("Alert.Cancel"), "cancel", isNew ? "menu_delete" : "menu_leave", isNew)] : []
+                let removeItems = s.hasCollage && s.collageTileCount > 0 && isNew ? [storyMenuEntry(l10n("StoryCreationController.RemoveLastTile"), "removeLast", "menu_reset")] : []
                 let tileItems = s.hasCollage && s.collageTileCount > 0
-                    ? map(filter([0, 1, 2, 3, 4, 5], i => i < s.collageTileCount), i => [
-                        "title": l10n("StoryCreationController.EditTile_other", i + 1),
-                        "id": "tile\(i)",
-                        "icon": "menu_edit"
-                    ])
+                    ? map(filter([0, 1, 2, 3, 4, 5], i => i < s.collageTileCount), i => storyMenuEntry(l10n("StoryCreationController.EditTile_other", i + 1), "tile\(i)", "menu_edit"))
                     : []
-                let sepItems = s.hasCollage && s.collageTileCount == 0 ? [["separator": true]] : []
+                let sepItems = s.hasCollage && s.collageTileCount == 0 ? [storyMenuSep()] : []
                 let layoutItems = s.collageTileCount == 0 ? [
-                    ["title": "2 × 2", "id": "2-2", "checked": s.hasCollage && collageRowsKey() == "2-2"],
-                    ["title": l10n("StoryCreationController.Rows_other", 2), "id": "1-1", "checked": s.hasCollage && collageRowsKey() == "1-1"],
-                    ["title": l10n("StoryCreationController.Columns_other", 2), "id": "2", "checked": s.hasCollage && collageRowsKey() == "2"],
-                    ["title": "2 + 1", "id": "2-1", "checked": s.hasCollage && collageRowsKey() == "2-1"],
-                    ["title": "1 + 2", "id": "1-2", "checked": s.hasCollage && collageRowsKey() == "1-2"],
-                    ["title": l10n("StoryCreationController.Rows_other", 3), "id": "1-1-1", "checked": s.hasCollage && collageRowsKey() == "1-1-1"],
-                    ["title": l10n("StoryCreationController.Columns_other", 3), "id": "3", "checked": s.hasCollage && collageRowsKey() == "3"],
-                    ["title": "1 + 2 + 2", "id": "1-2-2", "checked": s.hasCollage && collageRowsKey() == "1-2-2"],
-                    ["title": "2 + 2 + 1", "id": "2-2-1", "checked": s.hasCollage && collageRowsKey() == "2-2-1"],
-                    ["title": "2 × 3", "id": "2-2-2", "checked": s.hasCollage && collageRowsKey() == "2-2-2"]
+                    collageLayoutItem("2 × 2", "2-2"),
+                    collageLayoutItem(l10n("StoryCreationController.Rows_other", 2), "1-1"),
+                    collageLayoutItem(l10n("StoryCreationController.Columns_other", 2), "2"),
+                    collageLayoutItem("2 + 1", "2-1"),
+                    collageLayoutItem("1 + 2", "1-2"),
+                    collageLayoutItem(l10n("StoryCreationController.Rows_other", 3), "1-1-1"),
+                    collageLayoutItem(l10n("StoryCreationController.Columns_other", 3), "3"),
+                    collageLayoutItem("1 + 2 + 2", "1-2-2"),
+                    collageLayoutItem("2 + 2 + 1", "2-2-1"),
+                    collageLayoutItem("2 × 3", "2-2-2")
                 ] : []
                 ui.menu("collageMenu", cancelItems + removeItems + tileItems + sepItems + layoutItems)
             }
@@ -1184,8 +1137,8 @@ ZStack(alignment: .topLeading) {
         ).margin(leading: footerL + 4.0, top: bottom + 10.0).id("galleryButton").onTap {
             if s.canChooseMedia {
                 ui.menu("galleryMenu", [
-                    ["title": l10n("StoryCreationController.ChooseFiles"), "id": "files", "icon": "menu_file"],
-                    ["title": l10n("StoryCreationController.ChooseFromPhotos"), "id": "photos", "icon": "menu_copy_media", "enabled": s.canPhotosPicker]
+                    storyMenuEntry(l10n("StoryCreationController.ChooseFiles"), "files", "menu_file"),
+                    [...storyMenuEntry(l10n("StoryCreationController.ChooseFromPhotos"), "photos", "menu_copy_media"), "enabled": s.canPhotosPicker]
                 ])
             }
         }
@@ -1220,7 +1173,7 @@ ZStack(alignment: .topLeading) {
 
     if s.recording {
         let seconds = s.recordingSeconds ?? 0
-        let clock = padStart(floor(seconds / 60), 2, "0") + ":" + padStart(seconds % 60, 2, "0")
+        let clock = timer.clock(seconds)
         StoryRecordingClock(clock)
             .margin(leading: sceneMidX - 34.0, top: sceneY + 14.0)
             .accessibility(l10n("StoryCreationCamera.RecordingDuration"), value: clock)
@@ -1275,19 +1228,11 @@ ZStack(alignment: .topLeading) {
     }
 
     if isCollageEdit {
-        GlassIconButton(
-            img: creatorIcon("Icon_StoryClose", "white"),
-            w: iconSize, h: iconSize, radius: 18.0, enabled: true,
-            label: l10n("Alert.Cancel")
-        ).margin(leading: collageCancelX, top: bottom + 10.0).id("collageTrimCancel").onTap {
+        CancelIconButton(size: iconSize).margin(leading: collageCancelX, top: bottom + 10.0).id("collageTrimCancel").onTap {
             ui.publish(["finishCollageTileEdit", false])
         }
 
-        GlassIconButton(
-            img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
-            w: iconSize, h: iconSize, radius: 18.0, enabled: true, kind: "accent",
-            label: l10n("Navigation.Done")
-        ).margin(leading: collageDoneX, top: bottom + 10.0).id("collageTrimDone").onTap {
+        DoneIconButton(size: iconSize).margin(leading: collageDoneX, top: bottom + 10.0).id("collageTrimDone").onTap {
             ui.publish(["finishCollageTileEdit", true])
         }
 
@@ -1392,12 +1337,7 @@ ZStack(alignment: .topLeading) {
                 label: l10n("Story.CreationView.StoryDuration"),
                 value: l10n("Timer.Hours_other", s.period)
             ).margin(leading: captionGlassW - 35.0, top: captionHeight - 36.0).id("timerButton").onTap {
-                ui.menu("timerMenu", [
-                    ["title": l10n("Timer.Hours_other", 6), "id": 6, "checked": s.period == 6],
-                    ["title": l10n("Timer.Hours_other", 12), "id": 12, "checked": s.period == 12],
-                    ["title": l10n("Timer.Hours_other", 24), "id": 24, "checked": s.period == 24],
-                    ["title": l10n("Timer.Hours_other", 48), "id": 48, "checked": s.period == 48]
-                ])
+                ui.menu("timerMenu", map([6, 12, 24, 48], hours => ["title": l10n("Timer.Hours_other", hours), "id": hours, "checked": s.period == hours]))
             }
         }.frame(width: captionGlassW, height: captionHeight)
             .margin(leading: captionRowX, top: captionRowY)
@@ -1426,11 +1366,7 @@ ZStack(alignment: .topLeading) {
             if s.hasNoteCamera {
                 ui.publish(["toggleVideoNote"])
             } else if s.isDualVideoNote {
-                ui.menu("dualInsetMenu", [[
-                    "title": s.dualInsetVisible ? l10n("StoryCreationController.RemoveCameraInset") : l10n("StoryCreationController.RestoreCameraInset"),
-                    "id": "toggle",
-                    "icon": s.dualInsetVisible ? "menu_eye_slash" : "menu_eye"
-                ]])
+                ui.menu("dualInsetMenu", [storyMenuEntry(s.dualInsetVisible ? l10n("StoryCreationController.RemoveCameraInset") : l10n("StoryCreationController.RestoreCameraInset"), "toggle", s.dualInsetVisible ? "menu_eye_slash" : "menu_eye")])
             } else if s.hasVideoNote {
                 ui.confirm("confirmRemoveNote", nil, l10n("StoryCreationController.RemoveVideoNote"), l10n("Alert.Discard"), false, l10n("Alert.Cancel"))
             } else {
@@ -1473,17 +1409,11 @@ ZStack(alignment: .topLeading) {
                             if !s.hasSoundtrack {
                                 ui.publish(["chooseSoundtrack"])
                             } else {
-                                let baseItems = [
-                                    ["title": l10n("StoryCreationController.EditAudio"), "id": "edit", "icon": "menu_edit"],
-                                    ["title": l10n("StoryCreationController.ReplaceAudio"), "id": "replace", "icon": "menu_replace"]
-                                ]
-                                let moveItems = creatorIsVideo() ? [
-                                    ["title": l10n("StoryCreationController.MoveAudioToPlayhead"), "id": "move", "icon": "menu_forward"]
-                                ] : []
-                                let removeItems = [
-                                    ["title": l10n("StoryCreationController.RemoveAudio"), "id": "remove", "destructive": true, "icon": "menu_delete"]
-                                ]
-                                ui.menu("audioMenu", baseItems + moveItems + removeItems)
+                                ui.menu("audioMenu", [
+                                    storyMenuEntry(l10n("StoryCreationController.EditAudio"), "edit", "menu_edit"),
+                                    storyMenuEntry(l10n("StoryCreationController.ReplaceAudio"), "replace", "menu_replace")
+                                ] + (creatorIsVideo() ? [storyMenuEntry(l10n("StoryCreationController.MoveAudioToPlayhead"), "move", "menu_forward")] : [])
+                                  + [storyMenuDanger(l10n("StoryCreationController.RemoveAudio"), "remove", "menu_delete")])
                             }
                         }
                     ToolbarIconButton(img: creatorArtwork("Adjustments", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("Story.CreationView.Adjustments"))
@@ -1506,19 +1436,11 @@ ZStack(alignment: .topLeading) {
     }
 
     if showSoundtrackFooter {
-        GlassIconButton(
-            img: creatorIcon("Icon_StoryClose", "white"),
-            w: editorFooterH, h: editorFooterH, radius: editorFooterH / 2.0, enabled: true,
-            label: l10n("Alert.Cancel")
-        ).margin(leading: closeX, top: editorFooterY).id("audioCancel").onTap {
+        CancelIconButton(size: editorFooterH).margin(leading: closeX, top: editorFooterY).id("audioCancel").onTap {
             ui.publish(["finishSoundtrackEdit", false])
         }
 
-        GlassIconButton(
-            img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
-            w: editorFooterH, h: editorFooterH, radius: editorFooterH / 2.0, enabled: true, kind: "accent",
-            label: l10n("Navigation.Done")
-        ).margin(leading: audioDoneX, top: editorFooterY).id("audioDone").onTap {
+        DoneIconButton(size: editorFooterH).margin(leading: audioDoneX, top: editorFooterY).id("audioDone").onTap {
             ui.publish(["finishSoundtrackEdit", true])
         }
 
@@ -1679,11 +1601,7 @@ ZStack(alignment: .topLeading) {
                 }.frame(width: sceneW, height: panelFooterY)
             }
 
-            GlassIconButton(
-                img: creatorIcon("Icon_StoryClose", "white"),
-                w: iconSize, h: iconSize, radius: 18.0, enabled: true,
-                label: l10n("Alert.Cancel")
-            ).margin(leading: 7.0, top: panelFooterY + 6.0).id("adjustCancel").onTap {
+            CancelIconButton(size: iconSize).margin(leading: 7.0, top: panelFooterY + 6.0).id("adjustCancel").onTap {
                 ui.publish(["finishAdjustments", false])
             }
 
@@ -1697,11 +1615,7 @@ ZStack(alignment: .topLeading) {
                 .margin(leading: (sceneW - modesW) / 2.0, top: panelFooterY + 4.0)
                 .id("adjustmentModes")
 
-            GlassIconButton(
-                img: creatorIcon("Icon_Chat_Done_Checkbox", "white"),
-                w: iconSize, h: iconSize, radius: 18.0, enabled: true, kind: "confirm",
-                label: l10n("Navigation.Done")
-            ).margin(leading: sceneW - 43.0, top: panelFooterY + 6.0).id("adjustDone").onTap {
+            DoneIconButton(size: iconSize, kind: "confirm").margin(leading: sceneW - 43.0, top: panelFooterY + 6.0).id("adjustDone").onTap {
                 ui.publish(["finishAdjustments", true])
             }
         }.frame(width: sceneW, height: panelH)

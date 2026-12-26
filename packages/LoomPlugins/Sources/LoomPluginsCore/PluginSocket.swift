@@ -407,7 +407,7 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
                 refusal = "redirect"; finish(code: 1008, reason: "redirect"); return
             }
             events?(.opened); receive()
-            let timer = Timer(timeInterval: LoomPluginSocketLimits.pingInterval, repeats: true) { [weak self] _ in
+            let timer = PlatformTimer.runLoop(after: LoomPluginSocketLimits.pingInterval, repeats: true) { [weak self] _ in
                 self?.task?.sendPing { if $0 != nil { onMain { self?.finish(code: 1006, reason: "network") } } }
             }
             RunLoop.main.add(timer, forMode: .common)

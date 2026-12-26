@@ -15,11 +15,11 @@
   "scenarios": {
     "phrase": {
       "state": {
-        "lastError": "invalid",
+        "lastError": "invalidCode",
         "data": {
           "ready": true,
           "locked": true,
-          "error": "invalid",
+          "error": "invalidCode",
           "errorRevision": 0,
           "kind": "phrase",
           "startsWith": null,

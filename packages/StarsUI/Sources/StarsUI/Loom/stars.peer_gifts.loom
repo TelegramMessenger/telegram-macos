@@ -30,7 +30,7 @@ state data = [
     "liquidGlass": false,
     "profileCardColor": nil,
     "profileLabelColor": nil,
-    "accentColor": nil,
+    "cardInk": nil,
     "themeTextColor": nil,
     "collections": [],
     "wornGiftId": nil,
@@ -55,11 +55,7 @@ func rgba(color, opacity) = hexByte(color.red) + hexByte(color.green) + hexByte(
 func colorToken(color, fallback) = color == nil ? fallback : "#" + rgba(color, 1)
 func profileTextColor() = data.profileLabelColor == nil ? "text" : "#ffffffff"
 func chipSelectionFill() = data.profileLabelColor == nil ? "listGray@0.15" : "#" + rgba(data.profileLabelColor, 0.15)
-func panelInk() {
-    let tint = data.profileCardColor ?? data.accentColor
-    let lightness = 0.2126 * tint.red + 0.7152 * tint.green + 0.0722 * tint.blue
-    return colorToken(data.profileLabelColor, data.liquidGlass ? (lightness > 0.8 ? "#000000ff" : "#ffffffff") : "text")
-}
+func panelInk() = colorToken(data.profileLabelColor ?? (data.liquidGlass ? data.cardInk : nil), "text")
 func giftDirectory() = profileMediaList == 1
 func groupedGiftNumber(n) {
     let digits = str(n)
@@ -258,7 +254,7 @@ component CollectionStrip() {
             }.justify(.center).frame(minWidth: max(0, width - (giftDirectory() ? 0 : 40)), height: stripHeight()).pixelCenter("round")
         }.frame(height: stripHeight()).fillWidth()
     }.padding(h: pageInset).frame(height: stripHeight()).fillWidth()
-        .accessibility(l10n("VoiceOver.Common.Filter"), role: "group")
+        .accessibility(l10n("VoiceOver.Common.Filter"), role: "groupWithChildren")
         .id("collections")
 }
 

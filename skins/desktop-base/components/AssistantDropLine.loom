@@ -1,3 +1,0 @@
-component AssistantDropLine() {
-    Rect().background(.accent).cornerRadius(1)
-}

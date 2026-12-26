@@ -1,6 +1,0 @@
-component MediaDuration(text, live = false, smooth = false, kind = "tile", variant = "standard") {
-    Text(text).font(size: 10).color(.white).lineLimit(1).smoothFonts(smooth)
-        .padding(leading: 6, trailing: 6, top: kind == "search" || smooth ? 4 : 3.5, bottom: kind == "search" || smooth ? 2 : 2.5).background(.black, opacity: 0.6)
-        .cornerRadius(live ? 8 : (kind == "search" ? 10 : 9.5), curve: kind == "search" ? "continuous" : nil)
-        .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
-}

@@ -1,9 +1,0 @@
-component StudioPage() {
-    VStack(spacing: 0, alignment: .leading) { content }.fillWidth().fillHeight().background(.background)
-}
-component StudioStageChrome() {
-    VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().background(.groupedBackground)
-}
-component StudioEditorScroll() {
-    ScrollView { content }.fillWidth().fillHeight().background(.editorBg)
-}

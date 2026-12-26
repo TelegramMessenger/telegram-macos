@@ -1,3 +1,0 @@
-component ChatSearchLoadingColumn() {
-    VStack(spacing: 0, alignment: .leading) { content }.background(.card)
-}

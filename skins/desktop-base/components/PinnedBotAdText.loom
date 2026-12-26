@@ -1,9 +1,0 @@
-component PinnedBotAdText(p, ns, panelBotAdTextY) {
-    Group {
-        if p.drawn == true {
-            Text(spans: p.text).font(.body).frame(maxWidth: max(p.textWidth, p.textConstrainedWidth)).margin(leading: 20, top: panelBotAdTextY).disabled(true)
-        } else {
-            Media("ad:text").frame(width: p.textWidth, height: p.textHeight).margin(leading: 20, top: panelBotAdTextY)
-        }
-    }
-}

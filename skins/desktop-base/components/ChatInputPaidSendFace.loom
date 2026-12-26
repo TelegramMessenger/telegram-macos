@@ -1,9 +1,0 @@
-component ChatInputPaidSendFace(pd, idp, iconX, iconY, textX, textY) {
-    ZStack(alignment: .topLeading) {
-        Picture(name: pd.icon).frame(width: pd.iconW, height: pd.iconH).margin(leading: iconX, top: iconY).id(idp + "paid.star")
-        TintedLabel(text: pd.price, font: 13, ink: pd.fg, weight: "medium").lineLimit(1).margin(leading: textX, top: textY).id(idp + "paid.price")
-    }
-        .frame(width: pd.pw, height: 32)
-        .background(pd.bg)
-        .cornerRadius(16, curve: "continuous")
-}

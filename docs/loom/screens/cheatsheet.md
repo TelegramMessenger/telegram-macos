@@ -103,7 +103,7 @@ LoomScreens.present(controller, for: window, style: .overlay, source: .region { 
 | Text input | `InputRow(text: $slot, id:, placeholder:, limit:, secure:)`, `SearchRow`, `RichInputRow` |
 | Sliders | `StepSliderRow(value:, steps:, id:)` + `on select(id, index)`; `PreciseSliderRow(value: 0…1, id:)` + `on update(id, value)` |
 | Peers | `import peers`, `state peers = [] from peers.get(ids)`, `PeerRow(…)`; the host passes `images:` (`LoomPeerAvatars`) |
-| Empty and loading states | `FillScreen(bottom: 0) { EmptyState(text:, header:, icon:) }`, `LoadingState()`, `ShimmerBlock` |
+| Empty and loading states | `FillScreen(bottom: 0) { EmptyState(text:, header:, icon:) }`, `SearchEmpty(query:)`, `LoadingState()`, `ShimmerBlock` |
 | Sticker header | `StickerHeader(source: "lottie:x", text:)` |
 | Charts | `StatsChart(chart:, detail:)` |
 | Long lists, grids | `ScrollView { List { for x in xs key x.id { … } } }`, `LazyGrid(…)` ([START_HERE §6](../../START_HERE.md#6-lists)) |

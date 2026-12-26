@@ -1,9 +1,0 @@
-component RichEditorPullQuote(width, height, quoteHeight, mark) {
-    ZStack(alignment: .topLeading) {
-        Text("“").font(size: 14, weight: "bold").color(.systemBlue).lineLimit(1).pixelSnap(false)
-            .offset(x: 6, y: 6 - mark[1] * 0.15)
-        Text("“").font(size: 14, weight: "bold").color(.systemBlue).lineLimit(1).pixelSnap(false)
-            .frame(width: mark[0], height: mark[1]).rotation(180).offset(x: width - 6 - mark[0], y: quoteHeight - 6 - mark[1] * 0.85)
-    }.frame(width: width, height: height).pixelSnap(false)
-        .background(color(.systemBlue, 0.1)).cornerRadius(2.5)
-}

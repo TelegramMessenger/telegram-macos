@@ -61,6 +61,22 @@ final class TypingAfterCustomEmojiTests: XCTestCase {
         }
     }
 
+    func testNoStyleOfADeletedTextIsLeftForTheNextOne() {
+        for style in [ChatTextInputAttribute.bold(0 ..< 5), .italic(0 ..< 5), .underline(0 ..< 5), .strikethrough(0 ..< 5), .spoiler(0 ..< 5)] {
+            let view = editor("Alice", style, caret: 5)
+            view.setSelectedRange(NSRange(location: 0, length: 5))
+            view.insertText("", replacementRange: none)
+            refresh(view)
+            view.insertText("next", replacementRange: none)
+            refresh(view)
+            XCTAssertEqual(view.string, "next")
+            XCTAssertEqual(chatTextAttributes(from: view.attributedString()), [], "\(style)")
+            for key in [NSAttributedString.Key.underlineStyle, .strikethroughStyle] {
+                XCTAssertNil(view.textStorage.attribute(key, at: 0, effectiveRange: nil), "\(style)")
+            }
+        }
+    }
+
     func testALinkStillGrowsWithWhatIsTypedInsideAndAfterIt() {
         for (caret, expected) in [(2, 0 ..< 6), (5, 0 ..< 6)] {
             let view = editor("Alice", .url(0 ..< 5, "https://telegram.org"), caret: caret)

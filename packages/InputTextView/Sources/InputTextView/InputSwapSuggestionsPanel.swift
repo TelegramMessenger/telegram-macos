@@ -69,7 +69,7 @@ public final class InputSwapSuggestionsPanel {
     private var screen: LoomEmbeddedScreen?
     private weak var anchorView: PlatformHost?
     private weak var relativeView: PlatformHost?
-    private let highlightRect: (NSRange, Bool) -> NSRect
+    private let highlightRect: (NSRange) -> NSRect
     public var allowsSelection: ((NSRange, String) -> Bool)?
 
     private var range: NSRange?
@@ -77,16 +77,16 @@ public final class InputSwapSuggestionsPanel {
     private var filesByMedia: [String: TelegramMediaFile] = [:]
     private var pushed: Value?
     private var leaving: InputSwapSuggestionsPanel?
-    private var scrollObserver: NSObjectProtocol?
+    private var scrollObserver: Int?
 
-    public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
+    public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange) -> NSRect) {
         self.highlightRect = highlightRect
         self.inputView = inputView
         self.anchorView = anchorView
         self.context = context
         self.relativeView = relativeView
-        scrollObserver = NotificationCenter.default.addObserver(forName: Notification.Name("NSViewBoundsDidChangeNotification"), object: inputView.scrollView.contentView, queue: nil) { [weak self] _ in
-            self?.updateRect(transition: .immediate)
+        scrollObserver = inputView.scrollView.addScrollObserver { [weak self] _ in
+            self?.updateRect()
         }
 
         if let environment = (context as? LoomUIContextProviding)?.loomUI,
@@ -157,7 +157,7 @@ public final class InputSwapSuggestionsPanel {
     }
 
     deinit {
-        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        scrollObserver.map(inputView.scrollView.removeScrollObserver)
     }
 
     public func apply(_ items: [TelegramMediaFile], range: NSRange, animated: Bool, isNew: Bool) {
@@ -195,24 +195,24 @@ public final class InputSwapSuggestionsPanel {
         let structuralAnimation = screen.view.structuralAnimation
         if !animated { screen.view.structuralAnimation = 0 }
         Platform.current.compositor.begin(animated: animated)
-        place(transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate, first: isNew, nextRows: nextRows)
+        place(animated: animated, first: isNew, nextRows: nextRows)
         Platform.current.compositor.commit()
         screen.view.structuralAnimation = structuralAnimation
     }
 
-    public func updateRect(transition: ContainedViewLayoutTransition) {
-        place(transition: transition, first: false, nextRows: .null)
+    public func updateRect(animated: Bool = false) {
+        place(animated: animated, first: false, nextRows: .null)
     }
 
-    private func place(transition: ContainedViewLayoutTransition, first: Bool, nextRows: Value) {
+    private func place(animated: Bool, first: Bool, nextRows: Value) {
         guard let anchorView, let relativeView, let range, let screen else { return }
-        let rect = highlightRect(range, false)
+        let rect = highlightRect(range)
         let anchor = anchorView.rect(rect, toHost: relativeView)
-        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.scrollView.contentView.documentVisibleRect)
+        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.view.shownRect)
         screen.view.frame = relativeView.bounds
         screen.view.runtime.handle("place", [
             .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),
-            .bool(visible), .bool(transition.isAnimated), .bool(first), nextRows,
+            .bool(visible), .bool(animated), .bool(first), nextRows,
         ])
         screen.view.updateNow()
     }

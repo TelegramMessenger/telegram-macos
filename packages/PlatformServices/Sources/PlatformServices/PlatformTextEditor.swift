@@ -251,7 +251,6 @@ public protocol PlatformTextEditor: PlatformTextEditing {
     var defaultAttributes: [NSAttributedString.Key: Any] { get set }
     func copySelection()
     func deleteSelection()
-    func scrollRangeToVisible(_ range: NSRange)
 
     var textInset: CGSize { get set }
     var alignment: PlatformTextAlignment { get set }

@@ -1,4 +1,8 @@
 import Foundation
+#if os(macOS)
+import ImageIO
+#endif
+import LoomCore
 import LoomUI
 import XCTest
 @testable import TelegramMediaImages
@@ -38,6 +42,32 @@ final class LocalFilePhotoAndThumbnailTests: XCTestCase {
     }
 
     #if os(macOS)
+    func testAPictureThatIsStillAnOriginalLooksLikeThePhotoItBecomes() throws {
+        let decoder = TestImageDecodeXPC(installShared: true); defer { decoder.invalidate() }
+        let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        let source = try XCTUnwrap(context.makeImage())
+        func shown(_ orientation: Int, _ size: CGSize, secret: Bool = false) throws -> (LoomPixelImage, (CGFloat, CGFloat) -> [Int]) {
+            let file = NSMutableData(), writer = try XCTUnwrap(CGImageDestinationCreateWithData(file, "public.png" as CFString, 1, nil))
+            CGImageDestinationAddImage(writer, source, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(writer))
+            let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size), data = ImageRenderData(nil, file as Data, true)
+            var drawn: LoomPicture?; let done = expectation(description: "drawn")
+            DispatchQueue.global().async { drawn = secret ? drawChatSecretPhoto(arguments: arguments, data: data, scale: 1, onlyThumbnail: true, isOriginal: true) : drawChatMessagePhoto(arguments: arguments, data: data, scale: 1, isOriginal: true); done.fulfill() }
+            wait(for: [done], timeout: 20); let picture = try XCTUnwrap(drawn)
+            return (try XCTUnwrap(picture.makeImage()), { x, y in (picture.colorAt(CGPoint(x: x, y: y)).components ?? []).prefix(4).map { Int(($0 * 255).rounded()) } })
+        }
+        let (flat, color) = try shown(1, CGSize(width: 80, height: 40))
+        XCTAssertEqual([flat.width, flat.height], [80, 40])
+        XCTAssertGreaterThan(color(20, 20)[0], 200); XCTAssertLessThan(color(20, 20)[1], 60)
+        for x in [44, 60] { XCTAssertEqual(color(CGFloat(x), 20), [255, 255, 255, 255]) }
+        for secret in [false, true] {
+            let turned = try shown(6, CGSize(width: 40, height: 80), secret: secret).1
+            XCTAssertLessThan(turned(20, 10)[1], 100, "\(secret)")
+            XCTAssertGreaterThan(turned(20, 70)[1], 200, "\(secret)")
+        }
+    }
+
     func testExtensionImagesAreKeptForEachBackingScale() throws {
         let orig = System.backingScale; defer { System.updateScaleFactor(orig) }
         for (scale, exp) in [(CGFloat(1), 42), (CGFloat(2), 84)] {

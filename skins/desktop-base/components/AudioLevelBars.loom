@@ -1,7 +1,0 @@
-component AudioLevelBars(a, v) {
-    ZStack(alignment: .topLeading) {
-        for d, i in a.bd key i {
-            LevelAudioBar(i: i, d: d, playing: v.bars == "playing", since: v.bs, from: v.bf ? v.bf[i] : nil)
-        }
-    }.frame(width: 40, height: 40).background(a.bc).cornerRadius(20).clip()
-}

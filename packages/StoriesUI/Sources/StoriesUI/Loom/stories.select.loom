@@ -10,11 +10,13 @@ meta analytics = "stories.album_picker"
 meta ready = "data"
 meta widthState = "width"
 
+import "./stories.shared.loom"
 import account
 import app
-import format
 import stories
 import ui
+import timer from "telegram:timer"
+import "./stories.spoken.loom"
 
 state source = ""
 state backingScale = 2
@@ -85,16 +87,14 @@ on scrollEnd() {
 
 func viewsText(count) = count == nil ? "" : (formatCompactNumber(count) ?? "")
 
-func spokenDuration(story) = story.duration == nil || story.duration < 1 ? nil : formatDuration(floor(story.duration), "full")
-func spokenValue(story) = story.seenCount == nil ? (spokenDuration(story) ?? "")
-    : (spokenDuration(story) == nil ? "" : spokenDuration(story) + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
+func spokenDuration(story) = spokenStoryDuration(story.duration)
 
 component SelectStoryTile(story, smoothText, tileWidth, tileHeight, storyLabel) {
     ZStack(alignment: .topLeading) {
         if story.hasThumbnail {
             Picture(name: "storyTile:" + story.id).fillWidth().fillHeight().margin(trailing: 1).contentMode("stretch").alignSelf(.topLeading)
             if story.duration != nil {
-                MediaDuration(text: padStart(format.duration(story.duration), 5, "0"), live: story.streamable, smooth: smoothText)
+                MediaDuration(text: timer.clock(story.duration), live: story.streamable, smooth: smoothText)
                     .margin(leading: 5, top: 5).id("duration.\(story.id)")
             }
             if story.seenCount != nil {
@@ -111,7 +111,7 @@ component SelectStoryTile(story, smoothText, tileWidth, tileHeight, storyLabel) 
         Checkbox(selected: isSelected(story.id), selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected", role: "none")
             .margin(top: 5, trailing: 5).alignSelf(.topTrailing).id("select.\(story.id)")
     }.frame(width: tileWidth, height: tileHeight).id(story.id).pressOpacity(1)
-        .accessibility(storyLabel + app.fullDate(story.timestamp), role: "button", value: spokenValue(story), selected: isSelected(story.id))
+        .accessibility(storyLabel + app.fullDate(story.timestamp), role: "button", value: spokenValue(story, spokenDuration(story)), selected: isSelected(story.id))
         .onTap { emit("toggle", story.id) }
 }
 
@@ -119,17 +119,15 @@ Screen {
     if isReady() {
         let smoothText = backingScale == 1
         let storyLabel = l10n("VoiceOver.Common.Story") + ", "
-        let baseTileWidth = (width - 40 - 3 * 2) / 3
-        let tileWidth = ceil(baseTileWidth) + 2
-        let tileHeight = ceil(baseTileWidth * 1.36) + 2
+        let tile = storyGridTile((width - 40 - 3 * 2) / 3)
         Card(trailing: 0) {
             List(spacing: 0) {
                 for row in range(ceil(count(data.items) / 3.0)) key data.items[row * 3].id {
                     HStack(spacing: 0) {
                         for story in slice(data.items, row * 3, row * 3 + 3) key story.id {
-                            SelectStoryTile(story: story, smoothText: smoothText, tileWidth: tileWidth, tileHeight: tileHeight, storyLabel: storyLabel)
+                            SelectStoryTile(story: story, smoothText: smoothText, tileWidth: tile.tileWidth, tileHeight: tile.tileHeight, storyLabel: storyLabel)
                         }
-                    }.justify(.start).align(.top).frame(height: tileHeight + 1).id("row:\(row)")
+                    }.justify(.start).align(.top).frame(height: tile.tileHeight + 1).id("row:\(row)")
                 }
             }
         }

@@ -1,3 +1,0 @@
-component GiftPreviewUpgradeSweep(spans, active) {
-    GiftPreviewUpgradeNote(spans: spans).mask(active ? "pending" : "")
-}

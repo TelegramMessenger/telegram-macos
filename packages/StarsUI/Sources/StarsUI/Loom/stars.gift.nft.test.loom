@@ -693,7 +693,7 @@ test "gift prices respect the buyer and sale restrictions" {
 test "the button title follows the gift's mode, owner and price" {
     expect(okTitle(["mode": "quickLook", "canManageOwner": true, "hasNextUpgrade": true, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "Upgrade Next Gift")
     expect(okTitle(["mode": "quickLook", "canManageOwner": true, "hasNextUpgrade": false, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "OK")
-    expect(okTitle(["mode": "quickLook", "canManageOwner": false, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "Buy for 1 000 Stars")
+    expect(okTitle(["mode": "quickLook", "canManageOwner": false, "allowsListing": true, "listing": ["currency": "stars", "value": 1000]]) == "Buy for 1,000 Stars")
     expect(okTitle(["mode": "quickLook", "canManageOwner": false, "allowsListing": true, "listing": nil]) == "OK")
     expect(okTitle(["mode": "quickLook", "isConfirmingOnchainSale": true, "acceptsOnchainGift": true, "allowsListing": true, "listing": ["currency": "grams", "value": 1000000000]]) == "Waiting for Confirmation")
     expect(okTitle(["mode": "quickLook", "acceptsOnchainGift": true, "canManageOwner": true]) == "Accept Gift")
@@ -708,7 +708,7 @@ test "the upgrade button pays the next price that has not started yet" {
     expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 100, "last": 10, "next": [["date": 90, "stars": 40], ["date": 150, "stars": 30], ["date": 200, "stars": 20]]]]) == "Pay 30 Stars")
     expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 300, "last": 10, "next": [["date": 200, "stars": 20]]]]) == "Pay 10 Stars")
     expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 300, "last": nil, "next": []]]) == "Pay 25 Stars")
-    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 1, "now": 0, "last": 1, "next": []]]) == "Pay 1 Stars")
+    expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": 1, "now": 0, "last": 1, "next": []]]) == "Pay 1 Star")
     expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": true, "upgradePricing": ["stars": nil, "now": 0, "next": []]]) == "OK")
     expect(okTitle(["mode": "upgrade", "converted": false, "hasUpgradeForm": false, "upgradePricing": ["stars": 25, "now": 100, "last": 10, "next": [["date": 90, "stars": 40], ["date": 150, "stars": 30], ["date": 200, "stars": 20]]]]) == "Confirm")
     expect(okTitle(["mode": "upgrade", "converted": true, "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "now": 100, "last": 10, "next": [["date": 90, "stars": 40], ["date": 150, "stars": 30], ["date": 200, "stars": 20]]]]) == "OK")
@@ -740,11 +740,11 @@ test "rarity badges match the legacy texts and colours" {
     expect(rarityBadge("legendary").bg == "#d57e3233")
     expect(rarityBadge("uncommon").text == "uncommon")
     expect(rarityBadge(15) == ["text": "1.5%", "color": "accent", "bg": "accent@0.2", "action": ""])
-    expect(rarityPercent(0) == "<0.1%")
-    expect(rarityPercent(3) == "0.3%")
-    expect(rarityPercent(10) == "1%")
-    expect(rarityPercent(1000) == "100%")
-    expect(rarityPercent(1234) == "123.4%")
+    expect(rarityBadge(0).text == "<0.1%")
+    expect(rarityBadge(3).text == "0.3%")
+    expect(rarityBadge(10).text == "1%")
+    expect(rarityBadge(1000).text == "100%")
+    expect(rarityBadge(1234).text == "123.4%")
     expect(attributeRow(["kind": "model", "index": 2, "value": "Cozy", "rarity": 15]).id == "model.2")
 }
 
@@ -825,9 +825,9 @@ test "the header title, sale caption, prices and explorer links are built in the
     expect(buyPriceText(["currency": "grams", "value": 1]) == "0" + substring(formatNumber(1.5), 1, 2) + "000000001 Grams")
     expect(buyPriceText(["currency": "ton", "value": 1234567891234]) == "1,234.56 TON")
     expect(buyPriceText(["currency": "ton", "value": 1]) == "0 TON")
-    expect(buyPriceText(["currency": "stars", "value": 15000]) == "15 000 Stars")
+    expect(buyPriceText(["currency": "stars", "value": 15000]) == "15,000 Stars")
     expect(buyPriceText(["currency": "stars", "value": 1]) == "1 Star")
-    expect(starsAmountText(12, 500000000) == "12.50")
+    expect(saleAmountText(["ton": false, "value": 12, "nanos": 500000000]) == "12.50")
     expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).label == "On sale for TON " + formatNumber(1.5))
     expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).pillHeight == 20)
     expect(onSaleCaptionFor(["ton": true, "value": 1500000000]).spans[1] == ["text": "🤡", "size": 13, "color": "#00000000"])
@@ -869,14 +869,14 @@ test "the original details sentence picks its template and links the sender and 
 }
 
 test "the header message builds its spans, measures its bubble and grows the header" {
-    expect(giftMessageBody(["text": "Hi there", "entities": [["type": "bold", "offset": 3, "length": 5]], "avatar": "peer:1"]).spans == [
+    expect(measuredGiftMessage(["text": "Hi there", "entities": [["type": "bold", "offset": 3, "length": 5]], "avatar": "peer:1"], false).spans == [
         ["text": "Hi ", "size": 13, "weight": "regular", "color": "#ffffff"], ["text": "there", "size": 13, "weight": "bold", "color": "#ffffff"]])
-    expect(giftMessageBody(["text": "Hi", "entities": []]).bubbleWidth == 26 + giftMessageBody(["text": "Hi", "entities": []]).textWidth)
-    expect(giftMessageBody(["text": "Hi", "entities": []]).bubbleHeight == 10 + giftMessageBody(["text": "Hi", "entities": []]).textHeight)
-    expect(giftMessageBody(["text": "Hi", "entities": [], "avatar": "peer:1"]).avatar == "peer:1")
-    expect(giftMessageBody(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []]).textWidth <= 208)
-    expect(giftMessageBody(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []]).textHeight > giftMessageBody(["text": "Hi", "entities": []]).textHeight)
-    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1, "giftMessage": ["text": "Hi", "entities": []]]]).giftMessageHeight == 14 + giftMessageBody(["text": "Hi", "entities": []]).bubbleHeight)
+    expect(measuredGiftMessage(["text": "Hi", "entities": []], false).bubbleWidth == 26 + measuredGiftMessage(["text": "Hi", "entities": []], false).textWidth)
+    expect(measuredGiftMessage(["text": "Hi", "entities": []], false).bubbleHeight == 10 + measuredGiftMessage(["text": "Hi", "entities": []], false).textHeight)
+    expect(measuredGiftMessage(["text": "Hi", "entities": [], "avatar": "peer:1"], false).avatar == "peer:1")
+    expect(measuredGiftMessage(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []], false).textWidth <= 208)
+    expect(measuredGiftMessage(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []], false).textHeight > measuredGiftMessage(["text": "Hi", "entities": []], false).textHeight)
+    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1, "giftMessage": ["text": "Hi", "entities": []]]]).giftMessageHeight == 14 + measuredGiftMessage(["text": "Hi", "entities": []], false).bubbleHeight)
     expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1]]).giftMessageHeight == 0)
     expect(giftMessageSpans("x", [["type": "url", "offset": 0, "length": 1]], [:])[0] == ["text": "x", "color": "link"])
     expect(giftMessageSpans("🙂", [["type": "customEmoji", "fileId": "42", "offset": 0, "length": 2]], [:])[0].emoji == "42")

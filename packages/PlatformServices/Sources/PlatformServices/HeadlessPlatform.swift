@@ -18,7 +18,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let capturePermissions: PlatformCapturePermissions
     let captureDevices: PlatformCaptureDevices
     private let cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)?
-    let location: PlatformLocation = HeadlessLocation()
+    let location: PlatformLocation
     let userVerification: PlatformUserVerification = HeadlessUserVerification()
     let application: PlatformApplication
     let input: PlatformInput
@@ -52,7 +52,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
          notifications: PlatformNotifications? = nil, mapSnapshots: PlatformMapSnapshots? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
-         network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil,
+         network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, location: PlatformLocation = HeadlessLocation(),
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
@@ -78,7 +78,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         ownAudio = audio
         ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
-        self.videoMedia = videoMedia
+        self.videoMedia = videoMedia ?? films?.makeVideoMedia(isolatedHelpers)
         self.films = films
         ownModelPreview = modelPreview
         self.webViews = webViews
@@ -93,6 +93,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.input = input ?? application
         self.network = network ?? UnknownNetwork()
         self.passkeys = passkeys ?? UnavailablePasskeys()
+        self.location = location
     }
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
@@ -287,6 +288,8 @@ private final class HeadlessPanel: PlatformPanel {
 }
 
 private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
+    let isAvailable = false
+
     func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
               completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         completion(.failed)
@@ -445,6 +448,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func activateCooperatively() {}
     func hide() {}
     func terminate() {}
+    var restartArguments: [String] = []
     func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
     var deviceModelName: String { SystemDeviceModel.current?.name ?? "" }
     var dockBadgeLabel: String?

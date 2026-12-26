@@ -53,23 +53,23 @@ extension LoomAppDataAccountBackend {
             }
             self.active = active
             let previous = lastPage
-            let pages = active.state |> deliverOnMainQueue |> map { [weak self] state -> EngineStoryViewListContext.State? in
+            let pages = active.state |> deliverOnMainQueue |> map { [weak self] state -> (EngineStoryViewListContext.State, Bool)? in
                 guard let self else { return nil }
                 if state.loadMoreToken != nil { self.active?.loadMore() }
-                if state.items.isEmpty && state.totalCount > 0 && state.loadMoreToken != nil { return previous }
-                lastPage = state
-                return state
+                let pending = state.items.isEmpty && state.loadMoreToken != nil
+                if !pending || state.totalCount == 0 { lastPage = state; return (state, pending) }
+                return previous.map { ($0, true) }
             }
-            return combineLatest(pages, hooks.visibility) |> deliverOnMainQueue |> mapToSignal { [weak self] state, visibility -> AppDataSignal in
-                guard let self, let state else { return .single(.emptyUpdate) }
+            return combineLatest(pages, hooks.visibility) |> deliverOnMainQueue |> mapToSignal { [weak self] page, visibility -> AppDataSignal in
+                guard let self, let (state, pending) = page else { return .single(.emptyUpdate) }
                 let items = state.items.filter { visibility.allowsActivity(from: $0.peer.id) }, keys = Set(items.map { self.menuKey($0.peer.id) })
-                guard !keys.isEmpty else { return .single(self.records([], state: state, views: nil)) }
+                guard !keys.isEmpty else { return .single(self.records([], state: state, pending: pending, views: nil)) }
                 return engine.loomProfileViews(keys: Array(keys)) |> deliverOnMainQueue
-                |> map { [weak self] views in self?.records(items, state: state, views: views) ?? .emptyUpdate }
+                |> map { [weak self] views in self?.records(items, state: state, pending: pending, views: views) ?? .emptyUpdate }
             }
         }
         private func menuKey(_ peerId: PeerId) -> PostboxViewKey { .peer(peerId: peerId, components: [.cachedData]) }
-        private func records(_ items: [EngineStoryViewListContext.Item], state: EngineStoryViewListContext.State, views: CombinedView?) -> LoomAppDataUpdate {
+        private func records(_ items: [EngineStoryViewListContext.Item], state: EngineStoryViewListContext.State, pending: Bool, views: CombinedView?) -> LoomAppDataUpdate {
             var kinds: [String: String] = [:], entries: [(String, EngineStoryViewListContext.Item)] = [], records: [Value] = []
             for item in items {
                 let peer = item.peer._asPeer(), peerId = String(peer.id.toInt64())
@@ -106,7 +106,7 @@ extension LoomAppDataAccountBackend {
             let missing = peers.subtracting(refreshed)
             refreshed.formUnion(missing)
             refresh(missing)
-            return LoomAppDataUpdate(["rows": .list(records), "total": .int(state.totalCount), "loaded": .int(state.items.count)])
+            return LoomAppDataUpdate(["rows": .list(records), "total": .int(state.totalCount), "loaded": .int(state.items.count), "pending": .bool(pending)])
         }
         func update(_ id: PeerId, action: String, event: String, call: LoomCall) {
             guard peers.contains(id) else { return }

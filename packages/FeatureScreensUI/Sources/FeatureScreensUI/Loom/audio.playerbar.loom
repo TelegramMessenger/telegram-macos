@@ -1,12 +1,12 @@
 import audioPlayer
 import dates from "telegram:dates"
-import format
 import motion
 import playlist from "./audio.playlist.presentation.loom"
 import text
 import store
 import time
 import ui
+import timer from "telegram:timer"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -96,8 +96,8 @@ func transportTitle(track, current) {
 }
 
 func timeTip(duration, fraction) {
-    let current = format.duration(duration * min(1, max(0, fraction ?? 0)))
-    let total = "  " + format.duration(duration)
+    let current = timer.clock(duration * min(1, max(0, fraction ?? 0)))
+    let total = "  " + timer.clock(duration)
     let spans = [["text": current, "weight": "medium", "color": "text"], ["text": total, "color": "grayText"]]
     return fraction == nil || duration <= 0 ? nil : ["spans": spans, "width": text.measure(spans, 13, 160, 1)[0], "fraction": fraction, "label": current + total]
 }
@@ -363,7 +363,7 @@ component CompactTransport(bar, view, w) {
     let rate = boost ?? bar.rate ?? 1
     let rateText = str(round(rate * 10) / 10) + "X"
     let played = player.timeline.played
-    let time = player.timeline.fetching == true ? string(round(progress * 100)) + "%" : format.duration(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
+    let time = player.timeline.fetching == true ? string(round(progress * 100)) + "%" : timer.clock(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
     let timeWidth = expanded && volumeX - nameX >= 100 ? text.measure(time, 13, 80, 1)[0] + 12 : 0
     let available = max(0, (expanded ? volumeX : w - 39) - nameX - 8 - timeWidth)
     ZStack(alignment: .topLeading) {

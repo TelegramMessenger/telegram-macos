@@ -220,7 +220,7 @@ final class ScenarioTests: StudioTestCase {
         ok(agent.result("addon_remove"))
         XCTAssertNil(registry.record(id))
         XCTAssertEqual(user.confirmations.last, "Remove Unread chats?")
-        let package = try studio.compilePackage(id)
+        let package = try studio.package(id, files: try studio.drafts.files(id)).0
         XCTAssertTrue(waitUntil { (try? self.registry.prepare(package)) != nil })
         agent.run("restore", Script([call("addon_rollback", ["id": id])]).next)
         XCTAssertEqual(registry.record(id)?.manifest.version.description, "1.0.3")

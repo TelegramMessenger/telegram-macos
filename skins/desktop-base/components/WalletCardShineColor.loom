@@ -1,3 +1,0 @@
-component WalletCardShineColor(table, roll = 0, suspended = false, frozen = false) {
-    Rect().fillWidth().fillHeight().pointerTransform(reference: "card", raw: true, returnSpring: 0, roll: roll, suspended: suspended, frozen: frozen, colors: table, colorAxis: 1)
-}

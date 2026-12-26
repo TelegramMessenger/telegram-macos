@@ -1,3 +1,0 @@
-component PreviewDialogLabel(text, caption = false) {
-    Label(text: text, role: .listMedium, tone: caption ? "accent" : "secondary")
-}

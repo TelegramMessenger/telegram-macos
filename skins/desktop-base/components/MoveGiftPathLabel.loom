@@ -1,3 +1,0 @@
-component MoveGiftPathLabel(item, titles) {
-    Text(item.titleIndex == nil ? "›" : titles[item.titleIndex]).font(size: item.size).color("text@0.5").lineLimit(1).frame(maxWidth: item.width).margin(trailing: item.after).accessibility(role: "none")
-}

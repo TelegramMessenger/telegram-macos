@@ -20,8 +20,6 @@ func transactionNotice(kind, r) = kind == "collectibleSent" ? collectibleSent(r)
     : kind == "phraseRequired" ? question("SecretPhraseRequiredTitle", "SecretPhraseRequiredInfo", "Proceed")
     : walletErrorMessage(r) ?? notice("DecryptFailedTitle", "DecryptFailedInfo")
 
-func noticeQuestion(notice) = notice.cancel == nil ? [...notice, "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"] : [...notice, "palette": "wallet"]
-
 on show(kind, r) {
     let notice = transactionNotice(kind, r)
     let answer = await ui.ask(noticeQuestion(notice))

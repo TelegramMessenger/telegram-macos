@@ -6,9 +6,10 @@ import WinSDK
 final class WindowsRestart {
     private let waiting: () -> Bool
 
-    static func command(program: String, systemDirectory: String) -> (shell: String, arguments: String) {
-        let pathData = Data(program.utf8).base64EncodedString()
-        let script = "[Console]::In.ReadToEnd() | Out-Null; Start-Process -FilePath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(pathData)')))"
+    static func command(program: String, programArguments: [String], systemDirectory: String) -> (shell: String, arguments: String) {
+        let text = { (value: String) in "([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(Data(value.utf8).base64EncodedString())')))" }
+        let quoted = programArguments.map { "\"\($0)\(String(repeating: "\\", count: $0.reversed().prefix { $0 == "\\" }.count))\"" }.joined(separator: " ")
+        let script = "[Console]::In.ReadToEnd() | Out-Null; Start-Process -FilePath \(text(program))\(quoted.isEmpty ? "" : " -ArgumentList " + text(quoted))"
         let encoded = Data(script.utf16.flatMap { [UInt8($0 & 0xff), UInt8($0 >> 8)] }).base64EncodedString()
         let shell = systemDirectory + "\\WindowsPowerShell\\v1.0\\powershell.exe"
         return (shell, "\"\(shell)\" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand \(encoded)")
@@ -29,18 +30,14 @@ final class WindowsRestart {
     private let process: HANDLE?
     private let writeEnd: HANDLE?
 
-    init(program: String) throws {
+    init(program: String, programArguments: [String]) throws {
         var readEnd: HANDLE?
         var output: HANDLE?
         guard CreatePipe(&readEnd, &output, nil, 0), let readEnd, let output else {
             throw CocoaError(.executableNotLoadable)
         }
         defer { CloseHandle(readEnd) }
-        guard SetHandleInformation(output, HANDLE_FLAG_INHERIT, 0) else {
-            CloseHandle(output)
-            throw CocoaError(.executableNotLoadable)
-        }
-        guard SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) else {
+        guard SetHandleInformation(output, HANDLE_FLAG_INHERIT, 0), SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) else {
             CloseHandle(output)
             throw CocoaError(.executableNotLoadable)
         }
@@ -51,7 +48,7 @@ final class WindowsRestart {
             throw CocoaError(.executableNotLoadable)
         }
         let systemDirectory = String(decoding: system.prefix(Int(systemLength)), as: UTF16.self)
-        let commandParts = Self.command(program: program, systemDirectory: systemDirectory)
+        let commandParts = Self.command(program: program, programArguments: programArguments, systemDirectory: systemDirectory)
         var command = Array(commandParts.arguments.utf16) + [0]
         let nullPath = Array("NUL".utf16) + [0]
         guard let nullOutput = CreateFileW(nullPath, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil),

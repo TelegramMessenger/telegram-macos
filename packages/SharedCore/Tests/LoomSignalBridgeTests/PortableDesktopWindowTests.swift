@@ -21,6 +21,14 @@ final class PortableDesktopWindowTests: XCTestCase {
 
     private let second = PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 100, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 100, width: 1280, height: 680), backingScaleFactor: 1)
 
+    private final class Laid: LoomHostView {
+        var count = 0
+        override func layout() {
+            super.layout()
+            count += 1
+        }
+    }
+
     private let letter: UInt16 = 8, space: UInt16 = 49, escape: UInt16 = 53, right: UInt16 = 124
 
     private func press(_ key: UInt16, in window: DesktopWindow) { (window as? PortableWindow).map { $0.sendEvent(event(.keyDown, key: key, in: $0)) } }
@@ -28,7 +36,7 @@ final class PortableDesktopWindowTests: XCTestCase {
     func testAGalleryWindowHasItsSizeAndTitleAndWaitsToBeShown() {
         let window = Hosts.current.galleryWindow(CGRect(x: 0, y: 0, width: 1280, height: 720), title: "Gallery", on: second)
         XCTAssertEqual(window.frame, second.frame)
-        XCTAssertEqual((window as? LoomViewWindow)?.title, "Gallery")
+        XCTAssertEqual((window as? LoomPresentedWindow).map { [$0.title, "\($0.isShownFullScreen)"] }, ["Gallery", "true"])
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
         var shown: [Bool] = []
         let watching = window.exposure.start(next: { shown.append($0) })
@@ -66,7 +74,30 @@ final class PortableDesktopWindowTests: XCTestCase {
 
     func testAGalleryWindowWithoutAScreenKeepsItsFrame() {
         let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
+        for screen in [nil, second] { XCTAssertEqual((Hosts.current.galleryWindow(frame, title: "", on: screen) as? PortableWindow)?.isShownFullScreen, false) }
         XCTAssertEqual(Hosts.current.galleryWindow(frame, title: "", on: nil).frame, frame)
+    }
+
+    func testAWindowTakesTheColorOfANewThemeAndShowsItInItsPicture() throws {
+        let window = PortableWindow(size: CGSize(width: 40, height: 30)), color = PlatformColor(0x112233)
+        window.backingScaleFactor = 2
+        window.apply(appearance: .dark, background: color, titlebar: PlatformColor(0xffffff))
+        XCTAssertEqual(window.root.background, color.cgColor)
+        let picture = try XCTUnwrap(Hosts.current.windowImage(of: window))
+        XCTAssertEqual([picture.width, picture.height], [80, 60])
+        XCTAssertEqual(Array(picture.pixels.prefix(4)), [0x33, 0x22, 0x11, 0xff])
+        window.drawsToFile = true
+        XCTAssertNil(Hosts.current.windowImage(of: window))
+    }
+
+    func testAWindowLaysItsContentOutAfterANewTheme() {
+        let window = PortableWindow(size: CGSize(width: 40, height: 30)), laid = Laid(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        window.root.addSubview(laid)
+        window.layoutAfterAppearanceChange()
+        laid.count = 0
+        laid.needsLayout = true
+        window.layoutAfterAppearanceChange()
+        XCTAssertEqual(laid.count, 1)
     }
 
     func testAChildHidesReturnsAndClosesWithItsWindow() {

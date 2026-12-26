@@ -13,18 +13,17 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-public final class GiftOrder: LoomBoundLibrary, LoomGiftOrder {
-    private let context: any AccountContextProtocol
+public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
+    let context: any AccountContextProtocol
     private let option: GiftCardAsset
-    private let peer: EnginePeer
+    let peer: EnginePeer
     private let myPeer: EnginePeer
     private let disallowedGifts: TelegramDisallowedGifts
-    private let session = StarPurchaseSession()
-    public let profile: ProfileGiftsContext
-    public var auction: GiftAuctionContext?
-    public var gift: StarGift.Gift? { option.nativeStarGift }
-    public var recipient: PeerId { peer.id }
-    public var starsOption: CachedPremiumGiftOption? {
+    let session = StarPurchaseSession()
+    let profile: ProfileGiftsContext
+    var auction: GiftAuctionContext?
+    var gift: StarGift.Gift? { option.nativeStarGift }
+    var starsOption: CachedPremiumGiftOption? {
         option.starProduct.map { CachedPremiumGiftOption(months: $0.months, currency: $0.giftOption.currency, amount: $0.giftOption.amount, botUrl: nil, storeProductId: $0.giftOption.storeProductId) }
     }
 
@@ -55,7 +54,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomGiftOrder {
         _ = screen.hostObject("premiumGift") { PremiumGiftOrder(context: context, recipient: peer.id, product: product) }
     }
 
-    public var appearance: Signal<LoomRecord, NoError> {
+    var appearance: Signal<LoomRecord, NoError> {
         var revision = 0
         return appearanceSignal |> deliverOnMainQueue |> map { [self] _ in
             revision += 1
@@ -101,18 +100,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomGiftOrder {
         return fields
     }
 
-    public func purchase(_ count: Int, make: @escaping () -> Signal<SendBotPaymentResult, BotPaymentFormRequestError>) -> Signal<SendBotPaymentResult, BotPaymentFormRequestError>? {
-        starGiftPurchaseSignal(count: count, session: session, make: make)
-    }
-
-    public func failure(_ error: SendBotPaymentFormError) -> Value { .list(StarsPaymentFormFailure(error).previewArguments) }
-
-    public func refresh() {
-        context.starsContext.load(force: true)
-        context.starsSubscriptionsContext.load(force: true)
-    }
-
-    public func showRecipient() {
+    func showRecipient() {
         if peer._asPeer().isChannel { AppActions.perform(.featureOpenProfileGifts, context, (peer.id, profile)) }
         else { context.pushChat(peer.id, additional: true, reuse: .focus(.CenterEmpty)) }
     }
@@ -122,18 +110,18 @@ public final class GiftOrder: LoomBoundLibrary, LoomGiftOrder {
         LoomScreens.present("stars.marketplace", context: context, native: ["gift": gift, "peerId": peer.id], window: call.window(in: context))
     }
 
-    public func preview(_ traits: StarGiftUpgradePreview, _ call: LoomCall) {
+    func preview(_ traits: StarGiftUpgradePreview, _ call: LoomCall) {
         guard let gift, let modal = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": StarGift.generic(gift), "source": StarGiftNftSource.preview(peer, traits)]) else { return }
         LoomScreens.present(modal, for: call.window(in: context))
     }
 
-    public func bid(_ hidden: Bool, _ text: String, _ entities: [MessageTextEntity], _ call: LoomCall) -> Bool {
+    func bid(_ hidden: Bool, _ text: String, _ entities: [MessageTextEntity], _ call: LoomCall) -> Bool {
         guard let gift, gift.isAuction, let auction,
               let request = GiftBidRequest(context: context, auction: auction, peerId: peer.id, hideName: hidden, text: text, entities: entities) else { return false }
         return LoomScreens.present("stars.auctionbid", context: context, native: ["request": request], window: call.window(in: context)) != nil
     }
 
-    public func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {
+    func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {
         guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.currentEvent else { return }
         let window = call.window(in: context)
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil

@@ -5,8 +5,6 @@ import ChatModeTypes
 import ChatUI
 import FeatureScreensUI
 import Foundation
-import FoundationUtils
-import GroupCallScreenUI
 import InlineStickerLayer
 import InputDataUI
 import InputView
@@ -35,11 +33,6 @@ extension inAppLink: SettingsSearchInAppLinkValue {
     }
 }
 
-extension InlineStickerItemLayer: @retroactive LoomOverlayEffect {
-    public var layer: LoomPlatformLayer { self }
-    public func play(finished: @escaping () -> Void) {}
-}
-
 extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {
     public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
         update(entries: messages.map { previewEntry($0, bubbled: bubbled) }, presentation: presentation)
@@ -62,16 +55,6 @@ func installSettings(appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
     }
     hooks.makeThemeChatPreview = { context, editing in
         ChatLoomAppearancePreview(interaction: ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true), layout: editing ? .editor : .theme)
-    }
-    hooks.makeStatusOverlayEffect = { context, name, width, height in
-        let parts = name.split(separator: ":"), size = CGSize(width: width, height: height)
-        guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
-        switch parts[0] {
-        case "sticker":
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: (context as? any InlineStickersContextProviding)?.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size)
-        case "effect": return GroupCallScreenUIHooks.shared.makeCustomReactionEffect(context, fileId, size)
-        default: return nil
-        }
     }
     hooks.makeAvatarVideoLayer = SettingsRootAvatarVideoLayer.init
     hooks.importWallpaperImage = { importWallpaperImage(postbox: $0.postbox, data: $1) }
@@ -97,7 +80,6 @@ extension LoomAppDataAccountHooks {
             guard let context else { return call.reply() }
             SettingsAgentSearch.openResult(context: context, id: id, index: index, call: call)
         }
-        clearRecentSettings = { [weak context] in context?.engine.clearRecentSettingsSearchItems() }
         themeDraft = { [manager = context.sharedContext.accountManager] call, title in
             if let title { return AppearanceThemeDraft.upload(call, title: title) }
             let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
@@ -111,20 +93,6 @@ extension LoomAppDataAccountHooks {
         pickAutoremoveChats = { [weak context] timeout, apply in
             guard let context else { return }
             LoomScreens.present("share.modal", context: context, native: ["share": SettingsAutoremoveCallbackObject(context, currentValue: timeout, callback: apply)], window: context.window)
-        }
-        solarTimes = { latitude, longitude in
-            guard let sun = SunTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) else { return .null }
-            return ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))]
-        }
-        locateNight = { call, apply in
-            let schedule = requestUserLocation() |> take(1) |> mapToSignal { result -> Signal<AutoNightSchedule, UserLocationError> in
-                switch result {
-                case let .success(point):
-                    return reverseGeocodeLocation(latitude: point.latitude, longitude: point.longitude) |> castError(UserLocationError.self)
-                        |> map { .sunrise(latitude: point.latitude, longitude: point.longitude, localizedGeo: $0?.city) }
-                }
-            }
-            call.complete(schedule, value: { apply($0); return .null })
         }
     }
 }

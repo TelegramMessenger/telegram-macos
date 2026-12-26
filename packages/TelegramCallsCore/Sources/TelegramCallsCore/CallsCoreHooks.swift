@@ -44,7 +44,7 @@ public struct CallsCoreHooks {
         self.streamPlayer = streamPlayer
     }
 
-    private static var value: CallsCoreHooks?
+    private static var value: CallsCoreHooks?, quitting: PlatformObservation?
 
     public static var shared: CallsCoreHooks {
         guard let value = value else {
@@ -54,6 +54,7 @@ public struct CallsCoreHooks {
     }
 
     public static func install(_ hooks: CallsCoreHooks) {
-        self.value = hooks
+        value = hooks
+        quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)], CallInstance.prepareToQuit)
     }
 }

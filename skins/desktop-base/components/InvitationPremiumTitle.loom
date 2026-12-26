@@ -1,3 +1,0 @@
-component InvitationPremiumTitle(title) {
-    Text(title).font(size: 18, weight: .medium).lineLimit(1)
-}

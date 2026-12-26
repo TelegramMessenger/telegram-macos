@@ -1,3 +1,0 @@
-component GiftCraftGlow(colors, size, alpha) {
-    Circle().gradient(colors: colors, stops: [0, 0.32, 0.68], type: "radial").frame(width: size, height: size).cornerRadius(size / 2).clip().opacity(alpha)
-}

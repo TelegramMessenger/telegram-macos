@@ -1,18 +1,11 @@
 import ChatCore
 import ChatHeaderPanels
-import ChatHistoryModel
 import ChatInputPanel
-import ChatMessageContent
-import HiddenChats
-import InputDataUI
-import LocalAnimations
 import MediaRecorder
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramEngineBackend
-import TelegramHelpers
-import TelegramMedia
 import TelegramUtils
 
 public extension ChatUIHooks {
@@ -24,19 +17,6 @@ public extension ChatUIHooks {
         }
         sponsoredHistory = { [sponsoredHistory] in data($0)?.sponsoredHistory($1) ?? sponsoredHistory($0, $1) }
         draftMessages = { [draftMessages] in data($0)?.draftMessages() ?? draftMessages($0) }
-    }
-}
-
-public extension ChatHistoryModelHooks {
-    static func installChat() {
-        install(ChatHistoryModelHooks(textInputStateContextQueryRange: { state, includeContext in
-            textInputStateContextQueryRangeAndType(state, includeContext: includeContext).map { ($0.0, ChatInputContextQueryTypes(rawValue: $0.1.rawValue), $0.2) }
-        }, replaceEmojis: { $0.emojiShortcutReplacements(skipping: $1) }, interactiveDiceEmojis: { InteractiveEmojiConfiguration.with(appConfiguration: $0).emojis }, filterVisibleMessages: { account, messages in
-            let visibility = HiddenChatsContext.context(for: account).current
-            return messages.filter { visibility.isVisible($0) }
-        }, expiredStoryMonochromeFile: { LocalAnimatedSticker.expired_story.monochromeFile }, lockdownGeneration: { LockdownContentPolicy.generation },
-        effectiveAutoplayMedia: { LockdownContentPolicy.restrictsAutomaticMedia ? LockdownContentPolicy.stillAutoplay : $0 },
-        isDownloable: { $0.isDownloable($1) }, toast: { LoomAppUI.toast($0, for: $1.window) }))
     }
 }
 

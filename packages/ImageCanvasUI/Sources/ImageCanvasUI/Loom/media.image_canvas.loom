@@ -71,12 +71,6 @@ let textStyleArt = ["regular": "Default", "filled": "Filled", "semi": "Semi"]
 func toolHasBand(id) = id != "blur" && id != "eraser"
 func toolHasTip(id) = id != "eraser"
 func toolTipAbove(id) = id == "pen" || id == "arrow" || id == "eraser"
-func toolLabelKey(id) = id == "pen" ? "VoiceOver.ImageEditor.Pen"
-    : id == "arrow" ? "VoiceOver.ImageEditor.Arrow"
-    : id == "marker" ? "VoiceOver.ImageEditor.Marker"
-    : id == "neon" ? "VoiceOver.ImageEditor.Neon"
-    : id == "blur" ? "VoiceOver.ImageEditor.Blur"
-    : id == "eraser" ? "VoiceOver.ImageEditor.Eraser" : ""
 func toolLabel(id) = id == "pen" ? l10n("VoiceOver.ImageEditor.Pen")
     : id == "arrow" ? l10n("VoiceOver.ImageEditor.Arrow")
     : id == "marker" ? l10n("VoiceOver.ImageEditor.Marker")
@@ -273,6 +267,10 @@ on windowSize(width, height) {
 }
 
 on appear() {
+    ui.publish(["resized"])
+}
+
+on appeared() {
     ui.publish(["didAppear"])
 }
 
@@ -725,6 +723,7 @@ component CanvasTextEditing(w, h) {
         CanvasEditScrim()
             .frame(width: w, height: h)
             .onPress { if pressed { ui.publish(["endTextEditing", true]) } }
+            .yieldsToControls()
             .id("canvas-edit-scrim")
         Media("canvas:caption")
             .frame(width: w, height: h)
@@ -1109,7 +1108,7 @@ ZStack(alignment: .topLeading) {
             .aboveNatives()
             .transition("springGrow@0.9/0.3|")
             .id("color-picker")
-            .accessibility(role: "group")
+            .accessibility(role: "groupWithChildren")
     }
 
     if data.eyedropperOpen {

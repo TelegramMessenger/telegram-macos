@@ -3,7 +3,8 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 import "./chat.history.drawn.visual.loom"
-import format
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 state media = null
 state editorCanResize = false
@@ -12,11 +13,11 @@ on resolveEditorResize(kind, map, spoiler) {
     editorCanResize = kind == "visual" && !map && !spoiler
 }
 
-func fileSubtitle(m) = format.bytes(m.size)
+func fileSubtitle(m) = sizes.text(m.size)
 
 func musicTitle(m) = m.trackTitle ?? m.name ?? ""
 
-func audioSubtitle(m) = (m.performer ?? "") != "" ? m.performer : format.duration(m.duration)
+func audioSubtitle(m) = (m.performer ?? "") != "" ? m.performer : timer.clock(m.duration)
 
 func tileLabel(t) = t.photo ? l10n("VoiceOver.Common.Photo")
     : t.video ? l10n("VoiceOver.Common.Video")
@@ -24,6 +25,8 @@ func tileLabel(t) = t.photo ? l10n("VoiceOver.Common.Photo")
     : t.music ? ((t.name ?? "") != "" ? t.name : l10n("VoiceOver.Common.Music"))
     : t.sticker || t.animatedSticker ? l10n("VoiceOver.Common.Sticker")
     : (t.name ?? "") != "" ? t.name : l10n("VoiceOver.Common.File")
+
+func photoCells(m) = filter(m.b.cells ?? [], (c, i) => (m.a ?? [])[i].photo == true)
 
 func mediaLabel(m) = m ? join(map(m.a, t => tileLabel(t)), ", ") : ""
 
@@ -72,7 +75,7 @@ component PreviewVoice(m) {
         if waveformWidth(m.w) > 0 {
             PreviewWaveform(m: m)
         }
-        InkLabel(text: format.duration(m.duration), role: .secondary, ink: m.gc).lineLimit(1)
+        InkLabel(text: timer.clock(m.duration), role: .secondary, ink: m.gc).lineLimit(1)
             .offset(x: 50, y: 22).id("mediaPreviewSubtitle")
     }.frame(width: m.w, height: m.h)
 }
@@ -80,6 +83,9 @@ component PreviewVoice(m) {
 ZStack(alignment: .topLeading) {
     if media {
         if media.kind == "visual" {
+            for c, i in photoCells(media) key i {
+                QuoteBox(x: ["x": c.x, "y": c.y, "w": c.w, "h": c.h, "r": max(c.tl, c.tr, c.bl, c.br), "c": "grayBackground"]).id("mediaPreviewWaiting")
+            }
             VisualBubble(b: media.b)
             if media.amount != nil {
                 PreviewPaid(m: media)

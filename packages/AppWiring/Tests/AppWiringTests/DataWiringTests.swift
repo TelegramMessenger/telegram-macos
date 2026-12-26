@@ -1,4 +1,4 @@
-import AppWiring
+@testable import AppWiring
 import ChatModeTypes
 import ColorPalette
 import FeatureScreensUI
@@ -68,10 +68,8 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertTrue(space.isVisible(friend))
     }
 
-    func testCountriesAndBusinessCategoriesAreNamed() throws {
+    func testBusinessCategoriesAreNamed() throws {
         let hooks = try account().hooks
-        XCTAssertEqual(hooks.countryFlag("KZ"), "\u{1F1F0}\u{1F1FF}")
-        XCTAssertEqual(hooks.countryFlag("KAZ"), "")
         let ids = ["existingChats", "newChats", "contacts", "nonContacts"].compactMap { hooks.businessCategory($0)?.peer.id }
         XCTAssertEqual(Set(ids).count, 4)
         XCTAssertNil(hooks.businessCategory("friends"))
@@ -123,7 +121,7 @@ final class DataWiringTests: WiringTestCase {
         watch("share.modal")
         let context = try account()
         var hooks = context.hooks, picked: [[PeerId]] = []
-        hooks.connectSettings(context)
+        hooks.connectSettingsPages(context)
         hooks.pickAutoremoveChats(86400) { picked.append($0); return .complete() }
         waitUntil("The window for choosing chats opens") { !OpenedScreen.opened.isEmpty }
         let share: ShareObject = try XCTUnwrap(OpenedScreen.opened.first?.native("share"))
@@ -170,5 +168,13 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertEqual(made.nativeFonts["appText.medium"], theme.fonts.medium(.text))
         XCTAssertNotEqual(made.nativeFonts["appText"], made.nativeFonts["appText.medium"])
         XCTAssertNotNil(made.wallpaperProvider)
+    }
+
+    func testPlainGlassTakesTheBackgroundOfTheTheme() {
+        show(darkPalette)
+        let made = AppTheme.loomTheme(theme)
+        XCTAssertEqual(LoomGlassSetup.baseTint?(made, nil), made.colors["background"])
+        XCTAssertEqual(LoomGlassSetup.baseTint?(made, "dark"), darkPalette.background.cgColor)
+        XCTAssertEqual(LoomGlassSetup.baseTint?(made, "light"), whitePalette.background.cgColor)
     }
 }

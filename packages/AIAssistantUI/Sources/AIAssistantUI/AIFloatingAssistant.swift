@@ -111,9 +111,9 @@ public final class AIFloatingAssistant {
     private static let screenKey = "ai_floating_assistant_screen"
 
     public static var isShown: Bool {
-        get { UserDefaults.standard.object(forKey: shownKey) as? Bool ?? true }
+        get { UserDefaults.settings.object(forKey: shownKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: shownKey)
+            UserDefaults.settings.set(newValue, forKey: shownKey)
             instances.allObjects.forEach { $0.updateVisibility() }
             NotificationCenter.default.post(name: visibilityChanged, object: nil)
         }
@@ -241,7 +241,7 @@ public final class AIFloatingAssistant {
     private var releasedSince: TimeInterval?
     private static let headerHeight: CGFloat = 56
     private var chat: LoomScreenHost?
-    private var plan: AIFloatingMorphPlan? {
+    private var plan: MorphPlan? {
         didSet { viewportStateChanged() }
     }
     private var planStart: TimeInterval = 0
@@ -531,7 +531,7 @@ public final class AIFloatingAssistant {
     }
 
     private func restoredScreen() -> PlatformScreen? {
-        let stored = UserDefaults.standard.object(forKey: AIFloatingAssistant.screenKey) as? NSNumber
+        let stored = UserDefaults.settings.object(forKey: AIFloatingAssistant.screenKey) as? NSNumber
         return AIFloatingPlacement.screen(in: Platform.current.screens, saved: stored?.uint32Value, near: window?.frame)
     }
 
@@ -560,7 +560,7 @@ public final class AIFloatingAssistant {
             guard let host, let content = bubble.content else { return }
             host.attachSlot(content, below: nil)
             bubble.attached()
-            let stored = UserDefaults.standard.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
+            let stored = UserDefaults.settings.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
             physics = AIFloatingPhysics(position: AIFloatingPlacement.restored(stored, in: fullSpace, size: AIFloatingBubbleView.size, flipped: bubble.content?.superview?.isFlipped == true))
             apply()
             overlay.orderFrontRegardless()
@@ -605,7 +605,7 @@ public final class AIFloatingAssistant {
             return
         }
         guard selectionTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.refreshSelection() }
+        let timer = PlatformTimer.runLoop(after: 0.2, repeats: true) { [weak self] _ in self?.refreshSelection() }
         RunLoop.main.add(timer, forMode: .common)
         selectionTimer = timer
         refreshSelection()
@@ -616,7 +616,7 @@ public final class AIFloatingAssistant {
             bubble.setDuckDisplayRate(Double(max(60, rate)))
         }
         guard passThroughTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updatePassThrough() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updatePassThrough() }
         RunLoop.main.add(timer, forMode: .common)
         passThroughTimer = timer
         updatePassThrough()
@@ -711,7 +711,7 @@ public final class AIFloatingAssistant {
         pressPoint = press.flatMap { fromScreen($0) }
         dragPoint = drag.flatMap { fromScreen($0) }
         if let id = screen.displayID {
-            UserDefaults.standard.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
+            UserDefaults.settings.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
         }
         apply()
     }
@@ -974,9 +974,9 @@ public final class AIFloatingAssistant {
 
     private func savePosition() {
         guard host != nil else { return }
-        UserDefaults.standard.set(AIFloatingPlacement.saved(physics.target ?? physics.position, in: fullSpace, flipped: bubble.content?.superview?.isFlipped == true), forKey: AIFloatingAssistant.positionKey)
+        UserDefaults.settings.set(AIFloatingPlacement.saved(physics.target ?? physics.position, in: fullSpace, flipped: bubble.content?.superview?.isFlipped == true), forKey: AIFloatingAssistant.positionKey)
         if let overlay, let id = Platform.current.screens.screen(for: overlay.frame)?.displayID {
-            UserDefaults.standard.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
+            UserDefaults.settings.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
         }
     }
 
@@ -1008,7 +1008,7 @@ public final class AIFloatingAssistant {
     private func startTicking() {
         guard timer == nil else { return }
         lastTick = ProcessInfo.processInfo.systemUptime
-        let timer = Foundation.Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in self?.tick() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 120.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -1116,7 +1116,7 @@ public final class AIFloatingAssistant {
 
     private func startHovering() {
         guard hoverTimer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updateHover() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.updateHover() }
         RunLoop.main.add(timer, forMode: .common)
         hoverTimer = timer
     }
@@ -1681,19 +1681,19 @@ public final class AIFloatingAssistant {
     private func morph(_ panel: AIFloatingPanelView, opening: Bool) {
         let now = PlatformClock.now
         let duckMode = AIFloatingBubbleView.usesDuck
-        let final = AIFloatingMorphState(rect: panel.frame, cornerRadius: panel.cornerRadius, openness: 1)
+        let final = MorphState(rect: panel.frame, cornerRadius: panel.cornerRadius, openness: 1)
         let collapsedRect = duckMode ? duckMorphRect : bubbleRect
-        let collapsed = AIFloatingMorphState(rect: collapsedRect, cornerRadius: collapsedRect.height / 2, openness: 0)
+        let collapsed = MorphState(rect: collapsedRect, cornerRadius: collapsedRect.height / 2, openness: 0)
         if duckMode {
             if opening { flyDuckBubble(into: panel) } else { emergeDuckBubble(from: panel) }
         }
         var from = opening ? collapsed : final
-        var velocity = Array(repeating: 0.0, count: 6)
+        var velocity = MorphState.zero
         if let plan, now - planStart < plan.duration {
             from = plan.state(at: now - planStart)
             velocity = plan.velocity(at: now - planStart)
         }
-        let plan = AIFloatingMorphPlan(from: from, to: opening ? final : collapsed, velocity: velocity, expanding: opening)
+        let plan = MorphPlan(from: from, to: opening ? final : collapsed, velocity: velocity, expanding: opening)
         generation += 1
         let generation = self.generation
         self.plan = plan

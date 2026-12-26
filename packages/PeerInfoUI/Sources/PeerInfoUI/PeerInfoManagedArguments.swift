@@ -65,6 +65,27 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         pushLoomScreen("invite.links", native: native)
     }
 
+    func openReactions(_ allowed: PeerAllowedReactions?, available: AvailableReactions?, maximum: Int32?, paid: Bool?) {}
+
+    func shareAddress(_ link: String) { showShareLink(link) }
+
+    override func perform(_ key: String, _ role: LoomRecord) {
+        switch key {
+        case "inviteLinks": openInviteLinks()
+        case "requests": openRequests()
+        case "welcomeMessages": openWelcomeMessages()
+        case "administrators": admins()
+        case "members": members()
+        case "blocked": blocked()
+        case "recentActions": eventLog()
+        case "discussion", "linkedChannel": setupDiscussion()
+        case "addToCommunity": addToCommunity()
+        case "balance": openStats(canSeeTon: role["ton"] == .bool(true), canSeeStars: role["stars"] == .bool(true))
+        case "leave", "leaveChannel": delete()
+        default: super.perform(key, role)
+        }
+    }
+
     func openRequests() {
         pushLoomScreen("invitelinks.joinrequests", native: ["peerId": peerId, "manager": requestManager as Any], onResult: { [weak self] in if $0 == "inviteLinks" { self?.openInviteLinks() } })
     }
@@ -114,7 +135,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
             guard let peer = peerViewMainPeer(peerView) else { return true }
             let channel = isBroadcastInfo || peer.isSupergroup ? peerView.cachedData as? CachedChannelData : nil
             let group = isBroadcastInfo ? nil : peerView.cachedData as? CachedGroupData
-            guard channel != nil || group != nil else { return true }
+            guard channel != nil || group != nil else { return false }
             updateState {
                 $0.savingData = false
                 $0.editingState = .init(editingName: peer.displayTitle, editingDescriptionText: channel?.about ?? group?.about ?? "")

@@ -20,7 +20,8 @@ final class CMYKProfileTests: XCTestCase {
 
     private func tableCurve(_ points: [Int]) -> [UInt8] {
         let number = PhotoshopWriter.number
-        var data = Array("curv".utf8) + [0, 0, 0, 0] + number(points.count, 4) + points.flatMap { number($0, 2) }
+        var data: [UInt8] = Array("curv".utf8) + [0, 0, 0, 0]
+        data += number(points.count, 4) + points.flatMap { number($0, 2) }
         if data.count % 4 != 0 { data += [0, 0] }
         return data
     }
@@ -282,7 +283,10 @@ final class CMYKProfileTests: XCTestCase {
                 let p1 = sample(cv, mi + legs[0].1.0, yi + legs[0].1.1, ki + legs[0].1.2)
                 let p2 = sample(cv, mi + legs[0].1.0 + legs[1].1.0, yi + legs[0].1.1 + legs[1].1.1, ki + legs[0].1.2 + legs[1].1.2)
                 let p3 = sample(cv, mi + 1, yi + 1, ki + 1)
-                return (0 ..< 3).map { p0[$0] + (p1[$0] - p0[$0]) * legs[0].0 + (p2[$0] - p1[$0]) * legs[1].0 + (p3[$0] - p2[$0]) * legs[2].0 }
+                return (0 ..< 3).map { index -> Double in
+                    let first: Double = (p1[index] - p0[index]) * legs[0].0, second: Double = (p2[index] - p1[index]) * legs[1].0, third: Double = (p3[index] - p2[index]) * legs[2].0
+                    return p0[index] + first + second + third
+                }
             }
             let raw = lerp(tetra(ci), tetra(ci + 1), c - Double(ci))
             let v = [

@@ -3,27 +3,18 @@ import AppKit
 import LoomAppKit
 import LoomCore
 import LoomUI
-import PlatformFormulaMac
 import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
-import SwiftMath
 import XCTest
 
 typealias TestHostView = NSView
 typealias TestWindow = NSWindow
-typealias TestScrollView = NSScrollView
 typealias TestEvent = NSEvent
 
 private let preparedPlatform: Void = {
     _ = NSApplication.shared
     NSApp.setActivationPolicy(.accessory)
-    RichTextFormulaRenderer.render = { latex, fontSize, color in
-        guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text, fonts: MacFormulaFonts.shared) else {
-            return nil
-        }
-        return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color.nsColor), size: rendered.size, descent: rendered.descent)
-    }
 }()
 
 func prepareTestPlatform() { _ = preparedPlatform }
@@ -32,6 +23,20 @@ func makeTestWindow() -> NSWindow {
     NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
 }
 
+func makeEditorWindow(_ view: NSView, dark: Bool) -> NSWindow {
+    let window = NSWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    show(view, in: window)
+    return window
+}
+
+func testWindow(of view: NSView) -> NSWindow? { view.window }
+func shownView(in window: NSWindow?) -> NSView? { window?.contentView }
+func show(_ view: NSView, in window: NSWindow?) { window?.contentView = view }
+
+func requireScrollActions() throws {}
+func requirePicturesOfLongTables() throws {}
 func moveContent(of window: NSWindow, by offset: CGPoint) { window.contentView?.setBoundsOrigin(offset) }
 
 func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint = .zero, clicks: Int = 1, in window: NSWindow?) -> NSEvent {
@@ -54,6 +59,8 @@ func inEveryAppearance(_ body: () -> Void) throws {
 }
 
 func georgia(size: CGFloat) -> LoomFont? { LoomFont.named("Georgia", size: size) }
+func emojiFont(size: CGFloat) -> LoomFont? { LoomFont.named("AppleColorEmoji", size: size) }
+func attachmentSize(_ image: Any) -> CGSize { (image as? NSImage)?.size ?? .zero }
 
 final class CountingLayer: SimpleLayer {
     var placements = 0
@@ -61,6 +68,9 @@ final class CountingLayer: SimpleLayer {
     override var frame: CGRect { didSet { placements += 1 } }
     override var isHidden: Bool { didSet { visibilityWrites += 1 } }
 }
+
+@available(macOS 12, *)
+typealias DrawnEditorTestCase = AppKitTestCase
 
 @available(macOS 12, *)
 extension AppKitTestCase {
@@ -75,9 +85,9 @@ extension AppKitTestCase {
 }
 
 extension NSBitmapImageRep {
-    func shows(_ color: NSColor, in rect: CGRect, tolerance: CGFloat = 0.12) -> Bool {
+    func shows(_ color: PlatformColor, in rect: CGRect, tolerance: CGFloat = 0.12) -> Bool {
         let scale = CGFloat(pixelsWide) / size.width, area = rect.applying(.init(scaleX: scale, y: scale)).integral
-        guard let wanted = color.usingColorSpace(.sRGB), let picture = converting(to: .sRGB, renderingIntent: .default) else { return false }
+        guard let wanted = color.nsColor.usingColorSpace(.sRGB), let picture = converting(to: .sRGB, renderingIntent: .default) else { return false }
         return stride(from: Int(area.minY), to: min(Int(area.maxY), pixelsHigh), by: 1).contains { y in
             stride(from: Int(area.minX), to: min(Int(area.maxX), pixelsWide), by: 1).contains { x in
                 guard let pixel = picture.colorAt(x: x, y: y) else { return false }

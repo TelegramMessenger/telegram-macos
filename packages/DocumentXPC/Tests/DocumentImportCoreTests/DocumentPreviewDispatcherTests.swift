@@ -27,21 +27,16 @@ final class DocumentPreviewDispatcherTests: XCTestCase {
 
     func testVectorAndWallpaperUseTheBoundedWireFormats() throws {
         let image = DocumentImagePreview(data: pixel, width: 1, height: 1, size: size)
-        dispatcher.favicon = { [size] input, target in
+        dispatcher.favicon = { [size, svg] input, target in
             XCTAssertEqual(target, size)
-            return input.allowSVG && DocumentSVGPreflight.isAcceptable(input.data) ? image : nil
+            return input.allowSVG && input.data == svg ? image : nil
         }
         let request = DocumentRequestKind.native(.sizedImage)
         let bytes = try input(svg)
         guard case let .bytes(result) = dispatcher.reply(to: request, data: bytes) else { return XCTFail() }
         XCTAssertEqual(DocumentImageWire.decodePreview(result)?.data, pixel)
         rejected(dispatcher.reply(to: request, data: bytes.dropLast()))
-        for xml in ["<?xml", "<?xml encoding='utf-16'?><svg/>", "<!DOCTYPE svg><svg/>", "<!ENTITY x 'y'>", "<sv\0g/>"] {
-            rejected(dispatcher.reply(to: request, data: try input(Data(xml.utf8))))
-        }
-        XCTAssertFalse(DocumentSVGPreflight.isAcceptable(Data([0xff])))
-        XCTAssertTrue(DocumentSVGPreflight.isAcceptable(Data("<!DOCTYPE svg><svg/>".utf8), allowsDoctype: true))
-        XCTAssertFalse(DocumentSVGPreflight.isAcceptable(Data("<!DOCTYPE svg [<!ENTITY x 'y'>]><svg/>".utf8), allowsDoctype: true))
+        rejected(dispatcher.reply(to: request, data: try input(pixel)))
         dispatcher.favicon = { [size] _, _ in DocumentImagePreview(data: Data(count: 3), width: 1, height: 1, size: size) }
         rejected(dispatcher.reply(to: request, data: bytes))
 

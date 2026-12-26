@@ -254,7 +254,7 @@ final class AIDuckRig {
             return
         }
         lastTick = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1 / min(max(displayRate, 60), 120), repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 1 / min(max(displayRate, 60), 120), repeats: true) { [weak self] _ in
             self?.tick()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -373,7 +373,7 @@ final class AIDuckRig {
         }
         blinkCount += 1
         let delay = 3.2 + Double((blinkCount * 7919) % 26) / 10
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: delay, repeats: false) { [weak self] _ in
             guard let self, self.holding, self.duckPose == .rest else {
                 return
             }

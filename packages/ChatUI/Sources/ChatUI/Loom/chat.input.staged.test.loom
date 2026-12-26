@@ -13,7 +13,7 @@ test "Caption and layout for clip.mkv" {
     expect(element("tile.1").frame.width == 200 && element("tile.1").frame.height == 64)
     expect(element("fileName.1").frame.x - element("tile.1").frame.x == 62 && element("fileName.1").frame.y - element("tile.1").frame.y == 16)
     expect(element("fileInfo.1").frame.x - element("tile.1").frame.x == 62 && element("fileInfo.1").frame.y - element("tile.1").frame.y == 34)
-    expect(element("fileInfo.1").text == "MKV · 1:05 · 8 KB")
+    expect(element("fileInfo.1").text == "MKV · 01:05 · 8 KB")
     tap("remove.1")
     expectEvent("partRemove", args: ["", 1], count: 1)
 }

@@ -299,7 +299,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                     }
                     if tooltip != nil { HeaderGiftTooltip(data: tooltip) }
                 }.frame(height: row.height).fillWidth().aboveNatives()
-                    .dropKinds("files,image").onDropHover { emit("headerDropHover", hovering) }.onDrop { emit("headerDrop", pasteboard) }
+                    .dropKinds("files,image").onDropHover { emit("headerDropHover", hovering, files) }.onDrop { emit("headerDrop", pasteboard, files) }
                     .id("peerHeader:controls")
             }.frame(height: row.height).fillWidth().id("peerHeader")
         }
@@ -519,7 +519,7 @@ component HeaderIdentity(record, width, height, visible = true, scroll = 0, home
                         } else {
                             ZStack(alignment: .topLeading) {
                                 HeaderIdentityText(t: d.status, x: 2, y: 3, id: "peerHeader:identity:status", selectable: d.selectStatus)
-                                    .keyframes(opacity: d.slide == nil ? [] : [0, 1], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial ?? 0)
+                                    .keyframes(opacity: d.slide == nil ? [] : [0, 1], duration: 0.3, curve: "easeInOut", restart: d.slide.serial ?? 0)
                             }.frame(width: d.status.w + 4, height: d.status.h + 6)
                                 .margin(leading: g.moving ? 0 : g.statusX - 2, top: g.moving ? 0 : g.statusY - 3)
                                 .offset(x: g.moving ? g.statusX - 2 : 0, y: g.moving ? g.statusY - 3 : 0).scrollPath(offset: scroll, at: path.at, x: path.statusX, y: path.statusY)
@@ -531,11 +531,11 @@ component HeaderIdentity(record, width, height, visible = true, scroll = 0, home
                         ZStack(alignment: .topLeading) {
                             if d.slide.snapshot != nil {
                                 Picture(name: d.slide.snapshot).frame(width: old.w + 4, height: old.h + 6).opacity(0).accessibility(role: "none")
-                                    .keyframes(opacity: [1, 0], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial)
+                                    .keyframes(opacity: [1, 0], duration: 0.3, curve: "easeInOut", restart: d.slide.serial)
                             } else {
                                 HeaderIdentityText(t: old, x: 2, y: 3, id: "peerHeader:identity:previousStatus", selectable: false, alpha: 0)
                                     .accessibility(role: "none")
-                                    .keyframes(opacity: [1, 0], duration: 0.3, curve: "easeInEaseOut", restart: d.slide.serial)
+                                    .keyframes(opacity: [1, 0], duration: 0.3, curve: "easeInOut", restart: d.slide.serial)
                             }
                         }.frame(width: old.w + 4, height: old.h + 6).margin(leading: g.oldX, top: g.oldY)
                             .keyframes(x: [0, 0 - d.slide.direction * 100], duration: headerSubtitleSlideDuration, curve: cubicBezier(0.380, 0.700, 0.125, 1), restart: d.slide.serial)

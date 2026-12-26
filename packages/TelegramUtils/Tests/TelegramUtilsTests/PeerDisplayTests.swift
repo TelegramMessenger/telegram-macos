@@ -5,6 +5,8 @@ import XCTest
 @testable import TelegramUtils
 
 final class PeerDisplayTests: XCTestCase {
+    private let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
+
     func testDisplayLettersUseTheFirstGraphemeOfEachAvailableName() {
         XCTAssertEqual(peerDisplayLetters(user(firstName: "ßeta", lastName: "👩🏽‍🚀Name")), ["SS", "👩🏽‍🚀"])
         XCTAssertEqual(peerDisplayLetters(user(firstName: "Alice", lastName: "")), ["A"])
@@ -117,6 +119,45 @@ final class PeerDisplayTests: XCTestCase {
         let dict = SimpleDictionary<PeerId, Peer>([ada.id: ada, bob.id: bob])
         XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, missing.id], dict), "Ada, Bob")
         XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, ada.id], dict), "Ada, Bob, Ada")
+    }
+
+    func testActivityLineTakesItsStringFromTheKindOfChat() throws {
+        let ann = user(firstName: "Ann", lastName: "Lee", id: 5)
+        let direct = try XCTUnwrap(ChatActivityPresentation.resolve((ann.id, [(ann, .recordingVoice)])))
+        XCTAssertEqual(direct.text, TelegramUtils.L.peer.activityUserRecordingAudio)
+        XCTAssertEqual(direct.fallbackText, direct.text)
+        let inGroup = try XCTUnwrap(ChatActivityPresentation.resolve((group, [(ann, .recordingVoice)])))
+        XCTAssertEqual(inGroup.text, TelegramUtils.L.peer.activityChatRecordingAudio(ann.compactDisplayTitle))
+        XCTAssertEqual(inGroup.fallbackText, direct.text)
+        XCTAssertNil(ChatActivityPresentation.resolve((group, []), includesCompactTitle: true))
+        let two = (group, [(ann, PeerInputActivity.recordingVoice), (ann, .recordingVoice)] as [(Peer, PeerInputActivity)])
+        XCTAssertNil(ChatActivityPresentation.resolve(two)?.compactTitle)
+        XCTAssertEqual(ChatActivityPresentation.resolve(two, includesCompactTitle: true)?.compactTitle, TelegramUtils.L.peer.activityChatMultiRecordingAudio1(ann.compactDisplayTitle, 1))
+    }
+
+    func testSendingAVideoMessageIsNotShownAsTyping() throws {
+        let ann = user(firstName: "Ann", lastName: "Lee", id: 5), bo = user(firstName: "Bo", lastName: nil, id: 6)
+        let direct = try XCTUnwrap(ChatActivityPresentation.resolve((ann.id, [(ann, .uploadingInstantVideo(progress: 1))])))
+        XCTAssertEqual(direct.text, TelegramUtils.L.peer.activityUserSendingVideo)
+        let inGroup = try XCTUnwrap(ChatActivityPresentation.resolve((group, [(ann, .uploadingInstantVideo(progress: 1))])))
+        XCTAssertEqual(inGroup.text, TelegramUtils.L.peer.activityChatSendingVideo(ann.compactDisplayTitle))
+        let several = try XCTUnwrap(ChatActivityPresentation.resolve((group, [(ann, .uploadingInstantVideo(progress: 1)), (bo, .uploadingInstantVideo(progress: 1))])))
+        XCTAssertEqual(several.text, TelegramUtils.L.peer.activityChatMultiSendingVideo1(ann.displayTitle, 1))
+        XCTAssertEqual(several.animation, .uploading)
+    }
+
+    func testActivityLinePicksItsAnimation() throws {
+        let ann = user(firstName: "Ann", lastName: nil, id: 5), bo = user(firstName: "Bo", lastName: nil, id: 6)
+        let expected: [(PeerInputActivity, ChatActivityAnimation)] = [
+            (.typingText, .text), (.playingGame, .text), (.recordingVoice, .recording), (.recordingInstantVideo, .recording),
+            (.uploadingFile(progress: 1), .uploading), (.uploadingPhoto(progress: 1), .uploading), (.uploadingVideo(progress: 1), .uploading),
+            (.uploadingInstantVideo(progress: 1), .uploading),
+            (.choosingSticker, .choosingSticker), (.seeingEmojiInteraction(emoticon: "👍"), .choosingSticker),
+        ]
+        for (activity, animation) in expected {
+            XCTAssertEqual(try XCTUnwrap(ChatActivityPresentation.resolve((group, [(ann, activity)]))).animation, animation, "\(activity)")
+        }
+        XCTAssertEqual(try XCTUnwrap(ChatActivityPresentation.resolve((group, [(ann, .recordingVoice), (bo, .typingText)]))).animation, .text)
     }
 
     private func user(firstName: String?, lastName: String?, botInfo: BotUserInfo? = nil, phone: String? = nil, id: Int64 = 1) -> TelegramUser {

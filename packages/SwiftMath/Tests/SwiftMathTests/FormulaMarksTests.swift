@@ -50,12 +50,50 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 31, height: 25))
     }
 
+    func testTextDisplaysKeepRangesWithoutRetainingSourceAtoms() throws {
+        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
+        weak var digit: MTMathAtom?
+        weak var lastVariable: MTMathAtom?
+        let line: MTMathListDisplay
+        do {
+            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy")?.finalized)
+            digit = list.atoms.first
+            lastVariable = list.atoms.last
+            line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .display, cramped: false))
+        }
+
+        XCTAssertNil(digit)
+        XCTAssertNil(lastVariable)
+        let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
+        XCTAssertEqual(runs.map(\.text), ["1", "+", "𝑥𝑦"])
+        XCTAssertEqual(runs.map(\.range), [NSMakeRange(0, 1), NSMakeRange(1, 1), NSMakeRange(2, 2)])
+    }
+
     func testScriptsUseTheSmallerSizeAtTheRightEdge() throws {
         check(try formula("1^2_3"), [
             .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 8.92)),
             .text("2", size: 14, at: .zero, origin: CGPoint(x: 10, y: 18.6)),
             .text("3", size: 14, at: .zero, origin: CGPoint(x: 10, y: 2.8)),
         ], size: CGSize(width: 17, height: 29))
+    }
+
+    func testIntegralOffsetsOnlyTheUpperScriptAndLeavesSpaceBeforeTheNextLetter() throws {
+        let formula = try XCTUnwrap(MTMathRenderer.render(latex: #"\int_0^1x"#, fontSize: 20, fonts: Platform.headless().formulaFonts))
+        check(formula, [
+            .glyphs([formula.drawing.font.glyph(named: "integral.v1")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 20.328)),
+            .text("1", size: 14, at: .zero, origin: CGPoint(x: 19.98, y: 44.048)),
+            .text("0", size: 14, at: .zero, origin: CGPoint(x: 8.16, y: 0.308)),
+            .text("𝑥", size: 20, at: CGPoint(x: 28.1, y: 0), origin: CGPoint(x: 0, y: 20.328)),
+        ], size: CGSize(width: 40, height: 54))
+    }
+
+    func testNestedScriptsInBothLimitsScaleDownToSixPoints() throws {
+        let marks = try formula(#"\sum^{1^{2^3}}_{4_5}"#).drawing.marks
+        let sizes = marks.compactMap { mark -> CGFloat? in
+            guard case let .text(_, size, _, _) = mark else { return nil }
+            return size
+        }
+        XCTAssertEqual(sizes, [14, 7, 6, 14, 7])
     }
 
     func testLimitsAreCenteredAndPaintedBeforeTheOperator() throws {

@@ -1,3 +1,0 @@
-component NewsFeedClip(modern = false) {
-    ZStack(alignment: .topLeading) { content }.cornerRadius(topLeading: modern ? 20 : 8, topTrailing: modern ? 20 : 8).clip()
-}

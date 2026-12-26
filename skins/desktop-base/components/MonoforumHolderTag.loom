@@ -1,5 +1,0 @@
-component MonoforumHolderTag(active = false) {
-    ZStack {
-        Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(active ? "chatHolderSelectedText" : "secondary").lineLimit(1)
-    }.padding(2).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5)
-}

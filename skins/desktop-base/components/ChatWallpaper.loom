@@ -1,7 +1,0 @@
-component ChatWallpaper(bg) {
-    let fill = bg.w == nil && bg.colors != nil
-    Rect()
-        .gradient(colors: bg.colors, type: "wallpaper", rotation: bg.rotation, phase: 0, pattern: bg.pattern, patternSize: bg.patternSize, intensity: bg.intensity, invert: bg.invert)
-        .frame(width: fill ? nil : max(0, bg.w), height: fill ? nil : max(0, bg.h), maxWidth: fill ? "infinity" : nil, maxHeight: fill ? "infinity" : nil)
-        .offset(x: fill ? 0 : bg.x, y: fill ? 0 : bg.y)
-}

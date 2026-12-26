@@ -1,6 +1,0 @@
-component AuthField(lines = 1) {
-    ZStack(alignment: .topLeading) {
-        content
-        if lines > 1 { Rect().background(.separator).frame(width: 260, height: 1).margin(leading: 10, top: 40) }
-    }.frame(width: 280, height: lines * 40).background(.surface).cornerRadius(10, curve: "continuous")
-}

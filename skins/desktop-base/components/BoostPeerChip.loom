@@ -1,8 +1,0 @@
-component BoostPeerChip(avatar, peerTitle) {
-    ButtonFrame {
-        Picture(name: avatar).frame(width: 30, height: 30)
-        Label(text: peerTitle, role: .textMedium).lineLimit(1).frame(maxWidth: 300)
-    }.spacing(10).padding(trailing: 10).frame(height: 30).pixelCenter("round").background(.card)
-        .cornerRadius(15, curve: "continuous").pressScale(1.03).pressOpacity(1).id("peer")
-        .onTap { emit("boostsOverviewPeerTap") }
-}

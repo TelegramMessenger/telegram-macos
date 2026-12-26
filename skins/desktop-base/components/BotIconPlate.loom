@@ -1,6 +1,0 @@
-component BotIconPlate(name) {
-    ZStack {
-        Rect().fill(.white).frame(width: 18, height: 18)
-        Icon(name: name, size: 24)
-    }.frame(width: 24, height: 24)
-}

@@ -62,7 +62,7 @@ swift test --package-path <folder> --skip-build
 Everything runs in PowerShell on the machine itself. The checkout can have any `core.autocrlf` and `core.symlinks` setting: the staged sources are the same, byte for byte, as on Linux. Install, all for the machine's own processor:
 
 - Visual Studio 2022 or newer, or its Build Tools, with the C++ build tools and a Windows SDK. On ARM64 add the C++ ARM64 build tools.
-- Swift 6.2 from [swift.org](https://www.swift.org/install/windows/).
+- Swift 6.4.4 from [swift.org](https://www.swift.org/install/windows/), without its assertions, as [Stage](#stage) shows.
 - Rust 1.96.1 or newer from [rustup.rs](https://rustup.rs) with its default `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc` toolchain.
 
 Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Windows fails on paths with accents or non-Latin letters, so the checkout, `<folder>` and `TEMP` must not have any. If Git can't check out a submodule, run `git config --global core.longpaths true`.
@@ -77,7 +77,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 | `Package.swift` | The manifest of the staged package |
 | `Patches/engine.patch` | Edits to telegram-ios sources that Linux and Windows need |
 | `Shims/` | Portable replacements for Apple and Objective-C modules |
-| `Tests/` | `EngineTests`: file calls, network state, proxy logs, the system proxy and the release of a database. `swift test` in the staged folder runs them once `native/` is built |
+| `Tests/` | `EngineTests`: file calls, network state, proxy logs, the system proxy, the release of a database, damaged databases and files that another program holds. `swift test` in the staged folder runs them once `native/` is built |
 | `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, AES-GCM and HKDF, gzip, big numbers, sound output and, on Linux and Windows, the microphone. `cargo test --manifest-path native/Cargo.toml` in the staged folder runs every kind of proxy against servers on the same machine |
 
 ## Change a patched file

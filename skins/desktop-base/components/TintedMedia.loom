@@ -1,1 +1,0 @@
-component TintedMedia(name, ink = "text") { Media(name).color(ink) }

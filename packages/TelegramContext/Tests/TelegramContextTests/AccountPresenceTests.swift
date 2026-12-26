@@ -69,13 +69,25 @@ final class AccountPresenceTests: XCTestCase {
         XCTAssertEqual(changes(presence.update), ["first": ["online"]])
     }
 
-    func testSleepEndsTheConnectionUntilTheComputerAndItsScreensAreAwake() {
+    func testAccountsStayConnectedWhileOnlyTheScreensSleep() {
         let presence = presence()
         open("first", "second")
         tick()
-        XCTAssertEqual(changes(observers[.screensDidSleep]!), ["first": ["off"], "second": ["off"]])
+        XCTAssertEqual(changes(observers[.screensDidSleep]!), ["first": ["connected"], "second": ["connected"]])
+        XCTAssertEqual(changes(tick), ["first": ["connected"], "second": ["connected"]])
+        XCTAssertEqual(changes(observers[.screensDidWake]!), ["first": ["online"], "second": ["connected"]])
+        withExtendedLifetime(presence) {}
+    }
+
+    func testSleepEndsTheConnectionUntilTheComputerIsAwake() {
+        let presence = presence()
+        open("first", "second")
+        tick()
+        observers[.screensDidSleep]!()
         XCTAssertEqual(changes(observers[.willSleep]!), ["first": ["off"], "second": ["off"]])
         XCTAssertEqual(changes(tick), ["first": ["off"], "second": ["off"]])
+        XCTAssertEqual(changes(observers[.didWake]!), ["first": ["connected"], "second": ["connected"]])
+        XCTAssertEqual(changes(observers[.willSleep]!), ["first": ["off"], "second": ["off"]])
         XCTAssertEqual(changes(observers[.screensDidWake]!), ["first": ["off"], "second": ["off"]])
         XCTAssertEqual(changes(observers[.didWake]!), ["first": ["online"], "second": ["connected"]])
         withExtendedLifetime(presence) {}

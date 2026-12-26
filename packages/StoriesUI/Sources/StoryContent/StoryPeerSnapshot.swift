@@ -1,8 +1,9 @@
+import ChatPermissions
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-typealias StoryPeerSnapshot = (EnginePeer?, Bool, Bool, Bool, Int32?, Int32?, Bool, StarsAmount?)
+typealias StoryPeerSnapshot = (EnginePeer?, Bool, Bool, Bool, Int32?, Int32?, Int32?, Int32?, StarsAmount?)
 
 func subscribeStoryPeer(_ data: TelegramEngine.EngineData, peerId: PeerId) -> Signal<StoryPeerSnapshot, NoError> {
     typealias Item = TelegramEngine.EngineData.Item
@@ -13,14 +14,15 @@ func subscribeStoryPeer(_ data: TelegramEngine.EngineData, peerId: PeerId) -> Si
         Item.Peer.IsPremiumRequiredForMessaging(id: peerId),
         Item.Peer.SlowmodeTimeout(id: peerId),
         Item.Peer.SlowmodeValidUntilTimeout(id: peerId),
-        Item.Peer.CanAvoidGroupRestrictions(id: peerId),
+        Item.Peer.BoostsToUnrestrict(id: peerId),
+        Item.Peer.AppliedBoosts(id: peerId),
         Item.Peer.SendPaidMessageStars(id: peerId)
     )
 }
 
 func storyPeerData(_ snapshot: StoryPeerSnapshot, preferHighQualityStories: Bool, restrictPremium: Bool) -> (EnginePeer, StoryContentContextState.AdditionalPeerData)? {
     let (peer, voiceMessages, canViewStats, premiumRequired,
-         slowmodeTimeout, slowmodeValidUntilTimeout, canAvoidGroupRestrictions, paidMessage) = snapshot
+         slowmodeTimeout, slowmodeValidUntilTimeout, boostsToUnrestrict, appliedBoosts, paidMessage) = snapshot
     guard let peer else { return nil }
     return (peer, .init(
         areVoiceMessagesAvailable: voiceMessages,
@@ -29,7 +31,7 @@ func storyPeerData(_ snapshot: StoryPeerSnapshot, preferHighQualityStories: Bool
         preferHighQualityStories: preferHighQualityStories,
         slowModeTimeout: slowmodeTimeout,
         slowModeValidUntilTimestamp: slowmodeValidUntilTimeout,
-        canAvoidRestrictions: canAvoidGroupRestrictions,
+        canAvoidRestrictions: ChatBoosts(required: boostsToUnrestrict, applied: appliedBoosts)?.isEnough == true,
         paidMessage: paidMessage
     ))
 }

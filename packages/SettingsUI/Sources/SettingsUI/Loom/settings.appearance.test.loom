@@ -406,3 +406,14 @@ test "a single variant remains available after choosing a built-in theme" {
     expect(element("theme.palette.paper.day").text == "Paper")
     expect(!element("theme.palette.paper.night").exists)
 }
+
+test "an app that can't make skins shows the official ones without the ways to make or import one" {
+    scenario("officialSkins")
+    expect(element("theme.skin.builtin").exists && element("theme.skin.tdesktop").exists)
+    expect(!element("theme.createSkin").exists && !element("theme.importSkin").exists)
+    expect(skinFooter() == "")
+    handle("menu", args: ["skin.tdesktop"])
+    expectCall("ui.menu", count: 0)
+    tap("skin.tdesktop")
+    expectCall("app.chooseSkin", args: ["tdesktop"])
+}

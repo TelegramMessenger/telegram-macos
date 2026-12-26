@@ -7,6 +7,7 @@ import TelegramEngineBackend
 import TelegramScreenBackend
 import InAppSettings
 import ChatUI
+import CallsUI
 import ChatCore
 import StoriesUI
 import FoundationUtils
@@ -671,7 +672,7 @@ private extension LinkResolver {
         let morphSource = LoomModalMorphContext.current
         let morphSnapshot = LoomModalMorphContext.consumeSnapshot()
         _ = pending(context.engine.calls.getCurrentGroupCall(reference: .link(slug: slug))).start(next: { summary in
-            if let summary, let controller = AppLinks.shared.conference(context, summary, slug) {
+            if let summary, let controller = conferencePreview(context: context, summary: summary, slug: slug) {
                 _ = LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) {
                     LoomScreens.present(controller, for: window, source: morphSnapshot.map(LoomModalSource.snapshot) ?? .automatic)
                 }

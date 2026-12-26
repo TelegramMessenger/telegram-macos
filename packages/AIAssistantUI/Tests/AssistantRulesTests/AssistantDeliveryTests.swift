@@ -1,16 +1,18 @@
 import XCTest
 @testable import AssistantRules
 
-final class AssistantDeliveryTests: XCTestCase {
-    private var store = QueueStore()
-    private lazy var outbox = AssistantOutbox(history: store)
+class AssistantOutboxTestCase: XCTestCase {
+    var store = QueueStore()
+    lazy var outbox = AssistantOutbox(history: store)
 
     override func setUp() {
         super.setUp()
         store = QueueStore()
         outbox = AssistantOutbox(history: store)
     }
+}
 
+final class AssistantDeliveryTests: AssistantOutboxTestCase {
     private func step(compacting: Bool = false, answering: Bool = false, checksTurns: Bool = true, parent: String? = nil) -> String {
         switch outbox.step(compacting: compacting, answering: answering, checksTurns: checksTurns, parent: { parent }) {
         case .wait: return "wait"

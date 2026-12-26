@@ -1,5 +1,6 @@
 import Foundation
 import ImageDecodeValidation
+import PictureCompression
 
 public protocol RowPicture {
     var width: Int { get }
@@ -34,7 +35,7 @@ public struct TIFFPicture: RowPicture {
         case unassociated
     }
 
-    private static let maximumRawBytes = 512 * 1024 * 1024
+    static let maximumRawBytes = 512 * 1024 * 1024
     private static let profileBytes = 8 * 1024 * 1024
 
     public let width: Int
@@ -56,12 +57,14 @@ public struct TIFFPicture: RowPicture {
     private let cell: (width: Int, height: Int)
     private let ycbcr: TIFFYCbCr?
 
+    public static func matches(_ data: Data) -> Bool { TIFFBytes.offsetSize(in: data) != nil }
+
     public init?(_ bytes: [UInt8], page: Int) {
-        guard let file = TIFFBytes(bytes), let pages = file.directories(), page >= 0, page < pages.count, let directory = TIFFDirectory(file, at: pages.offsets[page]) else { return nil }
+        guard let file = TIFFBytes(bytes, allowBigTIFF: true), let pages = file.directories(), page >= 0, page < pages.count, let directory = TIFFDirectory(file, at: pages[page]) else { return nil }
         func value(_ tag: TIFFDirectory.Tag, _ standard: Int? = nil) -> Int? { directory.fields[tag] == nil ? standard : directory.value(tag, in: file) }
         guard let width = value(.width), let height = value(.height), ImageDecodeLimits.validSource(width: width, height: height),
               let model = value(.photometric).flatMap(Model.init), let samples = value(.samplesPerPixel, 1), (model.channels ... 8).contains(samples),
-              let depths = directory.values(.bitsPerSample, atMost: 8, in: file), let bits = (depths + [1]).first, [1, 2, 4, 8, 16, 32].contains(bits), depths.allSatisfy({ $0 == bits }),
+              let depths = directory.values(.bitsPerSample, atMost: 8, in: file), let bits = (depths + [1]).first, [1, 2, 4, 8, 12, 16, 32].contains(bits), depths.allSatisfy({ $0 == bits }),
               model != .palette || bits <= 8,
               let formats = directory.values(.sampleFormat, atMost: 8, in: file),
               let compression = value(.compression, 1).flatMap(TIFFCompression.init), let rawPredictor = value(.predictor, 1),
@@ -73,6 +76,9 @@ public struct TIFFPicture: RowPicture {
         if isFloat || bits == 32 {
             guard formats.allSatisfy({ isFloat ? $0 == 3 : ($0 == 1 || $0 == 4) }), bits == 16 || bits == 32,
                   model != .palette, model != .ycc, !model.isLab, compression != .jpeg, !compression.isFax else { return nil }
+        } else if bits == 12 {
+            guard model == .white || model == .black || model == .rgb, samples == model.channels,
+                  formats.allSatisfy({ $0 == 1 }), rawPredictor == 1 else { return nil }
         } else {
             guard formats.allSatisfy({ [1, 2, 4].contains($0) }) else { return nil }
         }
@@ -125,7 +131,7 @@ public struct TIFFPicture: RowPicture {
         } ?? 0)
         guard columns * cell.width * bands * cell.height <= 2 * ImageDecodeLimits.maximumSourcePixels,
               rawBytes <= Self.maximumRawBytes,
-              compression == .none || packedBytesFit() else { return nil }
+              packedBytesFit() else { return nil }
     }
 
     private var rowBytes: Int { (cell.width * (isPlanar && ycbcr == nil ? 1 : samples) * bits + 7) / 8 }
@@ -161,9 +167,12 @@ public struct TIFFPicture: RowPicture {
     }
 
     private func packedBytesFit() -> Bool {
+        if compression == .none && !file.isBigTIFF { return true }
         var room = file.bytes.count
         for index in 0 ..< columns * bands * (isPlanar ? samples : 1) {
-            room -= packed(index, rawBytes: rowBytes * cell.height).count
+            let range = packed(index, rawBytes: rowBytes * cell.height)
+            if file.isBigTIFF && range.isEmpty { return false }
+            room -= range.count
             if room < 0 { return false }
         }
         return true
@@ -172,8 +181,14 @@ public struct TIFFPicture: RowPicture {
     private func packed(_ index: Int, rawBytes: Int) -> Range<Int> {
         let end = file.bytes.count
         guard let offset = directory.value(isTiled ? .tileOffsets : .stripOffsets, at: index, in: file), offset < end else { return end ..< end }
-        var count = compression == .none ? rawBytes : directory.value(isTiled ? .tileByteCounts : .stripByteCounts, at: index, in: file) ?? 0
-        if count == 0, hasOneCell { count = max(0, end - 8 - directory.size) }
+        if compression == .none && !file.isBigTIFF { return offset ..< offset + min(rawBytes, end - offset) }
+        var count = directory.value(isTiled ? .tileByteCounts : .stripByteCounts, at: index, in: file) ?? 0
+        if file.isBigTIFF {
+            guard offset >= file.headerSize, count > 0, count <= end - offset,
+                  !directory.range.overlaps(offset ..< offset + count) else { return end ..< end }
+        } else if count == 0, hasOneCell {
+            count = max(0, end - file.headerSize - directory.range.count)
+        }
         return offset ..< offset + min(count, end - offset)
     }
 
@@ -233,7 +248,9 @@ public struct TIFFPicture: RowPicture {
                         }
                         line.replaceSubrange(0 ..< length, with: bytes[from ..< from + length])
                         for index in length ..< rowBytes { line[index] = 0 }
-                        if isPredicted { undoPrediction(&line, scratch: &scratch) }
+                        if isPredicted {
+                            Self.undoPrediction(&line, scratch: &scratch, bits: bits, step: isPlanar ? 1 : samples, floatingPoint: predictor == 3, littleEndian: file.isLittleEndian)
+                        }
                         if isDirect {
                             painter.paint(line, from: 0, bits: bits, count: count, into: &row, at: start * 4)
                         } else {
@@ -255,8 +272,9 @@ public struct TIFFPicture: RowPicture {
         let source = reversed.isEmpty ? file.bytes : file.bytes[range].map { reversed[Int($0)] }, range = reversed.isEmpty ? range : 0 ..< range.count
         if compression == .none { return source }
         guard compression.isFax else { return compression.expanded(source, in: range, size: size, isCancelled: isCancelled) }
-        var fax = TIFFFax(source, in: range, width: cell.width)
-        return fax.rows(cell.height, compression: compression, isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0, isCancelled: isCancelled)
+        var fax = FaxReader(source, in: range, width: cell.width)
+        let layout: FaxReader.Layout = compression == .group4 ? .compared : compression == .group3 ? .lines(isCompared: (directory.value(.faxOptions, in: file) ?? 0) & 1 != 0) : .plain
+        return fax.rows(cell.height, layout, alignment: compression == .ccittRLEW ? 16 : compression == .ccittRLE ? 8 : 1, isCancelled: isCancelled)
     }
 
     private func joined(_ range: Range<Int>, _ jpeg: ([UInt8], Int, Int) -> [UInt8]?) -> [UInt8]? {
@@ -276,22 +294,21 @@ public struct TIFFPicture: RowPicture {
         for index in step ..< count { bytes[index] &+= bytes[index - step] }
     }
 
-    private func undoPrediction(_ line: inout [UInt8], scratch: inout [UInt8]) {
-        let step = isPlanar ? 1 : samples
-        if predictor == 3 {
+    static func undoPrediction(_ line: inout [UInt8], scratch: inout [UInt8], bits: Int, step: Int, floatingPoint: Bool, littleEndian: Bool) {
+        if floatingPoint {
             let bytesPerSample = bits / 8
             guard line.count % bytesPerSample == 0 else { return }
             Self.undoBytes(&line, count: line.count, step: step)
             let count = line.count / bytesPerSample
             for plane in 0 ..< bytesPerSample {
-                let base = plane * count, offset = file.isLittleEndian ? bytesPerSample - 1 - plane : plane
+                let base = plane * count, offset = littleEndian ? bytesPerSample - 1 - plane : plane
                 for sample in 0 ..< count { scratch[sample * bytesPerSample + offset] = line[base + sample] }
             }
             swap(&line, &scratch)
         } else if bits == 8 {
             Self.undoBytes(&line, count: line.count, step: step)
         } else if bits == 16 {
-            let low = file.isLittleEndian ? 0 : 1
+            let low = littleEndian ? 0 : 1
             for index in stride(from: step * 2, to: line.count - 1, by: 2) {
                 let sum = UInt16(line[index + low]) + UInt16(line[index - step * 2 + low])
                 line[index + low] = UInt8(truncatingIfNeeded: sum)
@@ -301,9 +318,9 @@ public struct TIFFPicture: RowPicture {
             let strideBytes = step * 4
             guard strideBytes < line.count else { return }
             for index in stride(from: strideBytes, to: line.count - 3, by: 4) {
-                let sum = TIFFFloat.readUInt32(line, at: index - strideBytes, isLittleEndian: file.isLittleEndian)
-                    &+ TIFFFloat.readUInt32(line, at: index, isLittleEndian: file.isLittleEndian)
-                for byte in 0 ..< 4 { line[index + (file.isLittleEndian ? byte : 3 - byte)] = UInt8(truncatingIfNeeded: sum >> (byte * 8)) }
+                let sum = TIFFFloat.readUInt32(line, at: index - strideBytes, isLittleEndian: littleEndian)
+                    &+ TIFFFloat.readUInt32(line, at: index, isLittleEndian: littleEndian)
+                for byte in 0 ..< 4 { line[index + (littleEndian ? byte : 3 - byte)] = UInt8(truncatingIfNeeded: sum >> (byte * 8)) }
             }
         }
     }
@@ -313,6 +330,12 @@ public struct TIFFPicture: RowPicture {
         switch bits {
         case 8:
             for index in 0 ..< total { values[plane + index * step] = UInt16(line[index]) }
+        case 12:
+            for index in 0 ..< total {
+                let offset = index * 3 / 2
+                let pair = UInt16(line[offset]) << 8 | UInt16(line[offset + 1])
+                values[plane + index * step] = index.isMultiple(of: 2) ? pair >> 4 : pair & 0x0fff
+            }
         case 16:
             let low = file.isLittleEndian ? 0 : 1
             for index in 0 ..< total {

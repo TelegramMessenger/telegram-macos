@@ -70,9 +70,7 @@ class TextAndLabelItem: PeerInfoRowItem {
             let text = text.trimmed.fullTrimmed
             var links: [(range: NSRange, value: Any)] = []
             if detectLinks, let context {
-                links = ChatHistoryLink.linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { settings in
-                    ChatNavigationHooks.shared.applyExternalProxy(settings, context.sharedContext.accountManager)
-                })
+                links = ChatHistoryLink.linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { showProxy($0, context: context) })
             }
             self.rowText = PeerInfoRowText(plain: text, font: textFont, color: textColor, links: links, linkColor: theme.colors.link)
         }
@@ -112,7 +110,6 @@ class TextAndLabelItem: PeerInfoRowItem {
             Platform.current.pasteboard.copy(wholeWordCopyText)
             return true
         }
-        if linkInteractions.copy?() == true { return true }
         let source = rowText.string as NSString
         guard range.location >= 0, range.length > 0, range.location <= source.length - range.length,
               source.substring(with: range) == text, let copy = rowText.selection(range) else { return false }

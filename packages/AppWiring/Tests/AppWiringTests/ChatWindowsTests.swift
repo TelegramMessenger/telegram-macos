@@ -1,3 +1,4 @@
+import AccountTestSupport
 @testable import AppWiring
 import ChatListUI
 import Foundation
@@ -43,9 +44,13 @@ final class ChatWindowsTests: WiringTestCase {
 
     private func open(accounts count: Int) throws {
         for number in 0 ..< count {
-            let context = number == 0 ? try account() : WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+            let context = number == 0 ? try account() : WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
             if number > 0 { addTeardownBlock { context.cleanup() } }
             parents.append(context)
+            let shared = context.sharedContext, account = context.account
+            shared.openAccounts(with: OpenAccounts.Host(open: { _ in .single(.authorized(account)) }, openSignIn: { _ in .never() }, setup: { _ in }, cleanup: { .never() }, signsInToTest: true))
+            shared.openAccounts.start()
+            waitUntil("The account is open") { shared.openAccounts.state?.primary === account }
         }
         windows.page = { [environment] _, _ in try! LoomScreenController(.source("Rect()"), environment: environment) }
         windows.register()
@@ -103,11 +108,21 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(made.count, 2)
     }
 
-    func testSigningOutClosesTheWindowsOfThatAccount() throws {
+    func testLoggingOutClosesTheWindowsOfThatAccount() throws {
+        try checkTheWindows { _ = logoutFromAccount(id: $0.account.id, accountManager: $0.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start() }
+    }
+
+    func testAServerThatEndsTheSessionClosesTheWindowsOfThatAccount() throws {
+        try checkTheWindows { $0.account.network.loggedOut?() }
+    }
+
+    private func checkTheWindows(logOut: (WiredAccount) -> Void) throws {
         try open(accounts: 2)
         request(friend, from: 1)
         request(friend)
-        parents[1].account.network.loggedOut?()
+        settle()
+        XCTAssertEqual(made.map(\.isVisible), [true, true])
+        logOut(parents[1])
         waitUntil("The window closes") { windows.context(peerId: friend, accountId: parents[1].account.id) == nil }
         XCTAssertFalse(made[0].isVisible)
         XCTAssertNotNil(windows.context(peerId: friend, accountId: parents[0].account.id))

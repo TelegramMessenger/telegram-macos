@@ -15,49 +15,17 @@ import XCTest
 @testable import DocumentRecognitionService
 #endif
 
-private final class RecordingBackend: IsolatedBackend {
-    private let lock = NSLock()
-    private var frames: [Data] = []
-    private var started = 0
-
-    var launches: Int { lock.withLock { started } }
-    func sent(_ text: String) -> Int { lock.withLock { frames.filter { $0.range(of: Data(text.utf8)) != nil }.count } }
-
-    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let link = try ProcessIsolatedBackend(directory: DocumentProcessTests.programs).launch(helper, events: events)
-        lock.withLock { started += 1 }
-        return Connection(link) { [self] frame in lock.withLock { frames.append(frame) } }
-    }
-
-    private final class Connection: IsolatedConnection {
-        private let link: IsolatedConnection
-        private let record: (Data) -> Void
-
-        init(_ link: IsolatedConnection, record: @escaping (Data) -> Void) {
-            self.link = link
-            self.record = record
-        }
-
-        func send(_ frame: Data) {
-            record(frame)
-            link.send(frame)
-        }
-
-        func terminate() { link.terminate() }
-    }
-}
-
 final class DocumentProcessTests: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: Array(resources))
+    private static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: Array(resources))
     private static let resources = Set(IsolatedHelper.documentHelpers.flatMap { $0.files(in: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()) })
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
-    fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private static let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL:ivan@example.org\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
-    private let backend = RecordingBackend()
+    private let backend = RecordingBackend(ProcessIsolatedBackend(directory: DocumentProcessTests.programs))
     private var scratch = URL(fileURLWithPath: "")
     private var earlier: Set<HelperProcesses.ID> = []
 
@@ -468,7 +436,14 @@ final class DocumentProcessTests: XCTestCase {
         try source.write(to: file)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try source.write(to: folder.appendingPathComponent("TXT.rtf"))
-        for url in [file, folder] {
+        let flat = scratch.appendingPathComponent("flat.rtfd")
+        var data = Data("rtfd".utf8)
+        data.append(contentsOf: [0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 7, 0, 0, 0])
+        data.append(contentsOf: "TXT.rtf".utf8)
+        data.append(contentsOf: [UInt8(source.count + 8), 0, 0, 0, 1, 0, 0, 0, UInt8(source.count), 0, 0, 0])
+        data.append(source)
+        try data.write(to: flat)
+        for url in [file, folder, flat] {
             var shown: DocumentAttributedText?
             let preview: (data: Data, ext: String)? = answer { done in
                 DocumentFilePreview.prepareDocument(at: url, client: client, pdf: { content in
@@ -967,15 +942,24 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running(.documentFast).count, 1)
     }
 
+    func testMalformedFlatRTFDIsRejectedWithoutReplacingTheHelper() throws {
+        let request = DocumentRequest(.text(.sanitizedRTFD, nil), data: Data("rtfd".utf8))
+        for helper in IsolatedHelper.documentHelpers {
+            let service = service(helper)
+            XCTAssertEqual(try outcome(service, request), .failure(.rejected(.malformedInput)))
+            let processes = running(helper)
+            XCTAssertEqual(processes.count, 1)
+            let next = client(service)
+            XCTAssertNotNil(html(next, "<p>next</p>"))
+            XCTAssertEqual(running(helper), processes)
+        }
+        XCTAssertNil(poison)
+    }
+
     func testRequestsWithoutADecoderAreRefusedAndNotRemembered() throws {
         let bytes = Data("%PDF-1.4".utf8)
         let surface = try XCTUnwrap(DocumentSurface(width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 16)))
-        #if os(Windows)
         let requests = [DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
-        #else
-        let requests = [DocumentRequest(.receivedPDF, data: bytes), DocumentRequest(.naturalPDF(page: 0, includeText: true), data: bytes),
-                        DocumentRequest(.text(.sanitizedRTFD, nil), data: bytes)]
-        #endif
         for helper in IsolatedHelper.documentHelpers {
             let service = service(helper)
             var unsupported = requests
@@ -993,47 +977,9 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(running(helper).count, 1)
         }
         let service = service(), client = client(service)
-        #if !os(Windows)
-        XCTAssertNil(answer { client.renderPDFNatural(data: bytes, completion: $0) } as DocumentPDFPage?)
-        #endif
         XCTAssertNil(answer { client.importSanitizedText(data: Data("{\\rtf1 text}".utf8), format: .rtfd, completion: $0) } as DocumentAttributedText?)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>next</p>"))
-    }
-
-    #if os(Windows)
-    private func makePDF(pages: [(width: Int, height: Int, rgb: String)], encrypted: Bool = false) -> Data {
-        var body = Data("%PDF-1.4\n".utf8)
-        var offsets = [0]
-        func appendObject(_ content: String) {
-            offsets.append(body.count)
-            body.append(Data("\(offsets.count - 1) 0 obj\n\(content)\nendobj\n".utf8))
-        }
-        let kids = (0 ..< pages.count).map { "\(3 + $0 * 2) 0 R" }.joined(separator: " ")
-        appendObject("<< /Type /Catalog /Pages 2 0 R >>")
-        appendObject("<< /Type /Pages /Kids [\(kids)] /Count \(pages.count) >>")
-        for (index, page) in pages.enumerated() {
-            let stream = "\(page.rgb) rg 0 0 \(page.width) \(page.height) re f"
-            let contentNumber = 4 + index * 2
-            appendObject("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 \(page.width) \(page.height)] /Contents \(contentNumber) 0 R >>")
-            appendObject("<< /Length \(stream.utf8.count) >>\nstream\n\(stream)\nendstream")
-        }
-        let encryptClause: String
-        if encrypted {
-            let encryptNumber = offsets.count
-            let padding = String(repeating: "0", count: 32)
-            appendObject("<< /Filter /Standard /V 1 /R 2 /O (\(padding)) /U (\(padding)) /P -4 >>")
-            encryptClause = " /Encrypt \(encryptNumber) 0 R"
-        } else {
-            encryptClause = ""
-        }
-        let xrefOffset = body.count
-        body.append(Data("xref\n0 \(offsets.count)\n0000000000 65535 f \n".utf8))
-        for offset in offsets.dropFirst() {
-            body.append(Data(String(format: "%010d 00000 n \n", offset).utf8))
-        }
-        body.append(Data("trailer\n<< /Size \(offsets.count) /Root 1 0 R\(encryptClause) >>\nstartxref\n\(xrefOffset)\n%%EOF\n".utf8))
-        return body
     }
 
     private func assertColor(_ actual: [UInt8], equals expected: [UInt8], tolerance: Int = 2, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
@@ -1044,6 +990,7 @@ final class DocumentProcessTests: XCTestCase {
         }
     }
 
+    #if os(Windows)
     private func bitmap(width: Int, height: Int, topDown: Bool = false, _ pixel: (Int, Int) -> [UInt8]) -> [UInt8] {
         func word(_ value: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
         var bytes = Array("BM".utf8) + word(54 + width * height * 4) + word(0) + word(54) + word(40) + word(width) + word(topDown ? -height : height)
@@ -1080,6 +1027,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(shrunk(Array(page.prefix(53)), 2, 2))
         XCTAssertNil(shrunk(Array(page.prefix(18)) + [1, 0, 0, 0x40] + page.dropFirst(22), 2, 2))
     }
+    #endif
 
     func testALargePDFPageGetsItsRequestedSize() throws {
         let size = (width: 2600, height: 1700), service = service(), client = client(service)
@@ -1090,7 +1038,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(poison)
     }
 
-    func testWindowsPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {
+    func testPDFRendersReceivedAndNaturalPagesThroughBothPrograms() throws {
         let twoPage = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
         let red: [UInt8] = [255, 0, 0, 255]
         let blue: [UInt8] = [0, 0, 255, 255]
@@ -1119,7 +1067,7 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(poison)
     }
 
-    func testWindowsPDFRejectsInvalidInputsAndKeepsTheHelperRunning() throws {
+    func testPDFRejectsInvalidInputsAndKeepsTheHelperRunning() throws {
         let valid = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
         let encrypted = makePDF(pages: [(40, 20, "1 0 0")], encrypted: true)
         let oversized = makePDF(pages: [(9000, 20, "1 0 0")])
@@ -1146,7 +1094,6 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(running(helper), before, helper.name)
         }
     }
-    #endif
 
     #if os(Linux) || os(Windows)
     private static let wallpaper = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red" opacity="0.5"/></svg>"#.utf8)
@@ -1353,7 +1300,7 @@ final class DocumentProcessTests: XCTestCase {
     }
 
     func testFormulasGoWithoutPicturesWhenTheFontIsMissing() throws {
-        let name = IsolatedHelper.documentFast.name, folder = try IsolatedHelperFolder.make([name: name], isPrepared: true)
+        let name = IsolatedHelper.documentFast.name, folder = try IsolatedHelperFolder.make([name: name])
         defer { IsolatedHelperFolder.remove(folder) }
         let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: folder)).isolatedService(.documentFast)
         let page = try XCTUnwrap(page(client(service), Self.page))

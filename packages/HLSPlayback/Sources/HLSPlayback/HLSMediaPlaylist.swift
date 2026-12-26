@@ -76,38 +76,35 @@ public struct HLSMediaPlaylist: Equatable {
         
         func noteResource(_ uri: ArraySlice<UInt8>) throws {
             if let resource {
-                if resource != uri, resource.text != uri.text {
-                    throw HLSPlaylistError.multipleResources
-                }
+                if resource != uri, resource.text != uri.text { throw HLSPlaylistError.multipleResources }
             } else {
                 resource = uri
             }
         }
+        func resolveRange(_ byteRange: (length: Int64, offset: Int64?), defaultStart: Int64, tag: String) throws -> Range<Int64> {
+            let start = byteRange.offset ?? defaultStart
+            let (end, endOverflow) = start.addingReportingOverflow(byteRange.length)
+            guard !endOverflow else { throw HLSPlaylistError.malformedTag(tag) }
+            return start ..< end
+        }
+        func parseUniqueInt(_ value: ArraySlice<UInt8>, tag: String, into slot: inout Int?, transform: (Int) -> Int = { $0 }) throws {
+            if slot != nil { throw HLSPlaylistError.duplicateTag(tag) }
+            guard let parsed = parseDecimalInteger(value.text) else { throw HLSPlaylistError.malformedTag(tag) }
+            slot = transform(parsed)
+        }
         
         while let line = lines.next()?.trimmed {
-            if line.isEmpty {
-                continue
-            }
+            if line.isEmpty { continue }
             if !line.hasCharacter("#", at: line.startIndex) {
                 // A URI line closes the pending segment.
                 try noteResource(line)
-                guard let byteRange = pendingByteRange else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE")
-                }
-                let start = byteRange.offset ?? segments.last?.byteRange.upperBound ?? 0
-                let (end, endOverflow) = start.addingReportingOverflow(byteRange.length)
-                guard !endOverflow else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE")
-                }
+                guard let byteRange = pendingByteRange else { throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE") }
+                let range = try resolveRange(byteRange, defaultStart: segments.last?.byteRange.upperBound ?? 0, tag: "EXT-X-BYTERANGE")
                 let duration = pendingDuration ?? 0.0
                 let nextTotalDuration = totalDuration + duration
-                guard nextTotalDuration.isFinite else {
-                    throw HLSPlaylistError.malformedTag("EXTINF")
-                }
-                segments.append(Segment(index: segments.count, start: totalDuration, duration: duration, byteRange: start ..< end))
-                totalDuration = nextTotalDuration
-                pendingDuration = nil
-                pendingByteRange = nil
+                guard nextTotalDuration.isFinite else { throw HLSPlaylistError.malformedTag("EXTINF") }
+                segments.append(Segment(index: segments.count, start: totalDuration, duration: duration, byteRange: range))
+                (totalDuration, pendingDuration, pendingByteRange) = (nextTotalDuration, nil, nil)
                 continue
             }
             
@@ -115,69 +112,33 @@ public struct HLSMediaPlaylist: Equatable {
             let value = tail ?? []
             switch tag.text {
             case "#EXTINF":
-                guard let duration = Double(value.split(at: ",").head.trimmed.text), duration.isFinite, duration >= 0.0 else {
-                    throw HLSPlaylistError.malformedTag("EXTINF")
-                }
+                guard let duration = Double(value.split(at: ",").head.trimmed.text), duration.isFinite, duration >= 0.0 else { throw HLSPlaylistError.malformedTag("EXTINF") }
                 pendingDuration = duration
             case "#EXT-X-BYTERANGE":
-                guard let byteRange = parseByteRange(value) else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE")
-                }
+                guard let byteRange = parseByteRange(value) else { throw HLSPlaylistError.malformedTag("EXT-X-BYTERANGE") }
                 pendingByteRange = byteRange
             case "#EXT-X-MAP":
                 let attributes = parseAttributes(value.text)
-                guard let uri = attributes["URI"], !uri.isEmpty else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-MAP")
-                }
+                guard let uri = attributes["URI"], !uri.isEmpty else { throw HLSPlaylistError.malformedTag("EXT-X-MAP") }
                 try noteResource(Array(uri.utf8)[...])
                 if let byteRangeString = attributes["BYTERANGE"] {
                     // The init's offset defaults to 0: no previous segment applies to it.
-                    guard let byteRange = parseByteRange(Array(byteRangeString.utf8)[...]) else {
-                        throw HLSPlaylistError.malformedTag("EXT-X-MAP")
-                    }
-                    let start = byteRange.offset ?? 0
-                    let (end, endOverflow) = start.addingReportingOverflow(byteRange.length)
-                    guard !endOverflow else {
-                        throw HLSPlaylistError.malformedTag("EXT-X-MAP")
-                    }
-                    initSegment = start ..< end
+                    guard let byteRange = parseByteRange(Array(byteRangeString.utf8)[...]) else { throw HLSPlaylistError.malformedTag("EXT-X-MAP") }
+                    initSegment = try resolveRange(byteRange, defaultStart: 0, tag: "EXT-X-MAP")
                 }
             case "#EXT-X-VERSION":
-                if version != nil {
-                    throw HLSPlaylistError.duplicateTag("EXT-X-VERSION")
-                }
-                guard let parsed = parseDecimalInteger(value.text) else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-VERSION")
-                }
-                version = parsed
+                try parseUniqueInt(value, tag: "EXT-X-VERSION", into: &version)
             case "#EXT-X-TARGETDURATION":
-                if targetDuration != nil {
-                    throw HLSPlaylistError.duplicateTag("EXT-X-TARGETDURATION")
-                }
-                guard let parsed = parseDecimalInteger(value.text) else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-TARGETDURATION")
-                }
-                targetDuration = max(parsed, 1)
+                try parseUniqueInt(value, tag: "EXT-X-TARGETDURATION", into: &targetDuration) { max($0, 1) }
             case "#EXT-X-MEDIA-SEQUENCE":
-                if mediaSequence != nil {
-                    throw HLSPlaylistError.duplicateTag("EXT-X-MEDIA-SEQUENCE")
-                }
-                if !segments.isEmpty {
-                    throw HLSPlaylistError.mediaSequenceAfterSegment
-                }
-                guard let parsed = parseDecimalInteger(value.text) else {
-                    throw HLSPlaylistError.malformedTag("EXT-X-MEDIA-SEQUENCE")
-                }
-                mediaSequence = parsed
+                if mediaSequence != nil { throw HLSPlaylistError.duplicateTag("EXT-X-MEDIA-SEQUENCE") }
+                if !segments.isEmpty { throw HLSPlaylistError.mediaSequenceAfterSegment }
+                try parseUniqueInt(value, tag: "EXT-X-MEDIA-SEQUENCE", into: &mediaSequence)
             case "#EXT-X-PLAYLIST-TYPE":
-                if playlistType != nil {
-                    throw HLSPlaylistError.duplicateTag("EXT-X-PLAYLIST-TYPE")
-                }
+                if playlistType != nil { throw HLSPlaylistError.duplicateTag("EXT-X-PLAYLIST-TYPE") }
                 playlistType = value.text.uppercased()
             case "#EXT-X-ENDLIST":
-                if hasEndList {
-                    throw HLSPlaylistError.duplicateTag("EXT-X-ENDLIST")
-                }
+                if hasEndList { throw HLSPlaylistError.duplicateTag("EXT-X-ENDLIST") }
                 hasEndList = true
             default:
                 // Unknown tags and comments are ignored, as hls.js keeps them only in a fragment's tag list.
@@ -220,22 +181,13 @@ public struct HLSMediaPlaylist: Equatable {
     
     // The segment whose [start, end) contains `time`: 0 before the start, nil at or after the end.
     public func segmentIndex(containing time: Double) -> Int? {
-        if time >= self.totalDuration {
-            return nil
-        }
-        if time < 0.0 {
-            return self.segments.isEmpty ? nil : 0
-        }
+        if time >= self.totalDuration { return nil }
+        if time < 0.0 { return self.segments.isEmpty ? nil : 0 }
         // Ends are non-decreasing, so binary-search the first segment ending after `time`.
-        var low = 0
-        var high = self.segments.count
+        var low = 0, high = self.segments.count
         while low < high {
             let mid = (low + high) / 2
-            if self.segments[mid].end > time {
-                high = mid
-            } else {
-                low = mid + 1
-            }
+            if self.segments[mid].end > time { high = mid } else { low = mid + 1 }
         }
         return low < self.segments.count ? low : nil
     }
@@ -325,16 +277,10 @@ private func parseDecimalInteger(_ value: String) -> Int? {
 // `<length>[@<offset>]`.
 private func parseByteRange(_ value: ArraySlice<UInt8>) -> (length: Int64, offset: Int64?)? {
     let (head, tail) = value.trimmed.split(at: "@")
-    guard let length = Int64(head.text), length >= 0 else {
-        return nil
-    }
-    if let tail {
-        guard let offset = Int64(tail.text), offset >= 0 else {
-            return nil
-        }
-        return (length, offset)
-    }
-    return (length, nil)
+    guard let length = Int64(head.text), length >= 0 else { return nil }
+    guard let tail else { return (length, nil) }
+    guard let offset = Int64(tail.text), offset >= 0 else { return nil }
+    return (length, offset)
 }
 
 // `KEY=value,KEY="quoted, value"`.

@@ -1,3 +1,0 @@
-component UsagePie(items, text) {
-    PieChart(items, text: text).borderColor(.background).lineWidth(1).color(.text).tint(.white)
-}

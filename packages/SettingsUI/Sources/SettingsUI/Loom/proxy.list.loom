@@ -18,6 +18,7 @@ state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hi
 state measureButtons = proxySettingsLayout == 1
 state showUseCalls = true
 state settings = ["enabled": false, "selectedKind": nil, "serverCount": 0, "calls": false] from proxy.settings()
+state system = nil from proxy.system()
 state known = ["saved": [], "active": nil] from proxy.servers()
 
 func serverList(known) {
@@ -25,6 +26,16 @@ func serverList(known) {
     return known.active == nil || any(saved, s => s.id == known.active.id) ? saved : [known.active] + saved
 }
 func active() = settings.enabled && settings.selectedKind != nil
+func choices() = system == nil ? ["disable", "enable"] : ["disable", "system", "enable"]
+func choice() = active() ? "enable" : (system == true ? "system" : "disable")
+func choose(option) {
+    if option == "enable" {
+        if !active() { if count(serverList(known)) == 0 { proxy.edit("") } else { proxy.enable() } }
+    } else {
+        if system != nil && system != (option == "system") { proxy.useSystem(option == "system") }
+        if active() { proxy.disable() }
+    }
+}
 func callsAllowed() = !active() || (settings.selectedKind != "mtp" && settings.selectedKind != "web")
 
 func proxyConnectionState(server) {
@@ -88,7 +99,7 @@ component ProxyRow(server, last) {
         ProxyConnectionRow {
             ZStack(alignment: .leading) {
                 if server.active && (server.network == "connecting" || server.network == "waitingForNetwork") {
-                    BusyIndicator(variant: .standard, tone: .indicator).frame(width: 23, height: 22).padding(leading: 3, top: 2).accessibility("", role: "none")
+                    BusyIndicator(variant: .standard, tone: .indicator).padding(leading: 3, top: 2).frame(width: 23, height: 22).accessibility("", role: "none")
                 } else {
                     if server.selected && !server.active { Icon(name: "icon.proxyNextWaitingListItem").padding(top: 2) } else { if server.active { Icon(name: "icon.proxyConnectedListItem").padding(top: 2) } }
                 }
@@ -153,16 +164,13 @@ if measureButtons {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0, alignment: .leading) {
-                    for option in ["disable", "enable"] key option {
+                    for option in choices() key option {
                         FlatSettingsRow(id: option, height: 33) {
-                            DesktopRadio(selected: active() == (option == "enable"))
+                            DesktopRadio(selected: choice() == option)
                             Spacer().frame(width: 10)
-                            Label(text: l10n(option == "disable" ? "ProxySettings.DisableProxy" : "ProxySettings.CustomProxy"), role: .list)
+                            Label(text: option == "disable" ? l10n("ProxySettings.DisableProxy") : (option == "system" ? l10n("ProxySettings.SystemProxy") : l10n("ProxySettings.CustomProxy")), role: .list)
                             Spacer()
-                        }.onTap {
-                            if option == "disable" { if active() { proxy.disable() } }
-                            else if !active() { if count(servers) == 0 { proxy.edit("") } else { proxy.enable() } }
-                        }
+                        }.onTap { choose(option) }
                     }
                     if showUseCalls {
                         FlatSettingsRow(id: "calls", height: 35, enabled: callsAllowed()) {
@@ -199,12 +207,14 @@ if measureButtons {
     }
 } else {
     SettingsPage(sections: [
-        ["rows": [["kind": "enable", "id": "enable"], ["kind": "calls", "id": "calls", "hidden": !showUseCalls]]],
+        ["rows": [["kind": "enable", "id": "enable"], ["kind": "system", "id": "system", "hidden": system == nil], ["kind": "calls", "id": "calls", "hidden": !showUseCalls]]],
         ["id": "servers"]
     ]) {
         slot row(r) {
             if r.id == "enable" {
                 SwitchRow(title: l10n("ProxySettings.Enable"), on: active(), id: "enable", enabled: settings.serverCount > 0 || active()).onTap { if active() { proxy.disable() } else { proxy.enable() } }
+            } else if r.id == "system" {
+                SwitchRow(title: l10n("ProxySettings.SystemProxy"), on: choice() == "system", id: "system", enabled: !active()).onTap { if !active() { proxy.useSystem(system != true) } }
             } else {
                 SwitchRow(title: l10n("ProxySettings.UseForCalls"), on: settings.calls && callsAllowed(), id: "calls", enabled: callsAllowed()).onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }
             }

@@ -122,7 +122,7 @@ package final class VideoCaptionsSession<Speech: VideoCaptionsSpeech> {
         refreshWords()
         tick()
         guard !stopped else { return }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.tick() }
+        let timer = PlatformTimer.runLoop(after: 1.0 / 30, repeats: true) { [weak self] _ in self?.tick() }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
     }

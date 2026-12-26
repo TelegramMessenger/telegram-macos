@@ -1,5 +1,6 @@
 import Colors
 import Foundation
+import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 @testable import TelegramUtils
@@ -28,5 +29,20 @@ final class TopicIconTests: XCTestCase {
         XCTAssertEqual(file.mimeType, "bundle/jpeg")
         XCTAssertEqual((file.resource as? LocalBundleResource)?.name, "Icon_Topic_General")
         XCTAssertEqual((file.resource as? LocalBundleResource)?.color, PlatformColor(0xFF0000))
+    }
+
+    func testTheDrawnPicturesAreReadyWithoutAFile() throws {
+        let general = try XCTUnwrap(TopicIcon.generalFile(color: PlatformColor(0xFF0000)).resource as? LocalBundleResource)
+        for signal in [makeTopicIcon("R", 0xFFD67E), makeGeneralTopicIcon(general, scale: 2)] {
+            var isReady: Bool?
+            let drawn = expectation(description: "drawn")
+            let disposable = signal.start(next: { value in
+                isReady = value.data.fullSizeComplete
+                drawn.fulfill()
+            })
+            wait(for: [drawn], timeout: 30)
+            disposable.dispose()
+            XCTAssertEqual(isReady, true)
+        }
     }
 }

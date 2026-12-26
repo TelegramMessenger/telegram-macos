@@ -1,5 +1,0 @@
-component MessageSkeletonAvatar(s, size, skWaveArea, skWaveAt) {
-    Rect().cornerRadius(size / 2).frame(width: size, height: size)
-        .gradient(type: "shimmer", colors: [color(s.avatar, 0.22), color(s.avatar, 0.5)], band: 180, duration: 2.0, within: skWaveArea, at: skWaveAt)
-        .accessibility(role: "none")
-}

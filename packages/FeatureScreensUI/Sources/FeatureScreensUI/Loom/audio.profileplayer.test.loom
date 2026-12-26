@@ -38,7 +38,7 @@ test "track rows show their length, built in the document from the raw duration"
         ["id": "d", "saveId": "4", "title": "exact.mp3", "artist": "", "size": 5242880, "artwork": ""],
         ["id": "e", "saveId": "5", "title": "bare.mp3", "artist": "", "artwork": ""]]])
     expect(element("a").text == (compact ? "M83 – Midnight City 03:00" : "Midnight City M83 03:00"))
-    expect(element("b").text == (compact ? "M83 – Long Mix 1:02:05" : "Long Mix M83 01:02:05"))
+    expect(element("b").text == (compact ? "M83 – Long Mix 1:02:05" : "Long Mix M83 1:02:05"))
     expect(element("e").text == "bare.mp3")
 }
 
@@ -146,7 +146,7 @@ test "track facts become labels, cover sources and times in the document" {
     set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "M83", "cover": "9", "profileCover": true, "stopped": false], "timeline": ["phase": "paused", "position": 65.9, "length": 3790.9]])
     handle("change", args: ["playbackData"])
     expect(playback.title == "M83" && playback.artist == "M83" && playback.cover == "profile-artwork:9" && playback.hasBars)
-    expect(playback.played == "01:05" && playback.remaining == "01:02:05")
+    expect(playback.played == "01:05" && playback.remaining == "1:02:05")
     set(playbackData: ["track": ["trackId": "y", "title": "Next", "artist": "", "cover": "8", "profileCover": false, "stopped": true], "timeline": ["phase": "paused"]])
     handle("change", args: ["playbackData"])
     expect(playback.title == "Next" && playback.artist == "" && playback.cover == "playlist-cover:8" && !playback.hasBars)

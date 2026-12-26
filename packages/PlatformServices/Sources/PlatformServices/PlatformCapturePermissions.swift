@@ -32,6 +32,12 @@ package final class PlatformPermissionWaiters {
     package func respond(_ granted: Bool, to completion: @escaping (Bool) -> Void) { deliver { completion(granted) } }
 }
 
+public extension PlatformCapturePermissions {
+    func settingsPage(refused devices: [PlatformCaptureDevice]) -> PlatformSettingsPage {
+        devices.first { status(of: $0) != .granted } == .video ? .camera : .microphone
+    }
+}
+
 public final class HeadlessCapturePermissions: PlatformCapturePermissions {
     public var statuses: [PlatformCaptureDevice: PlatformPermissionStatus]
 

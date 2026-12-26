@@ -1,7 +1,0 @@
-component StatsDelta(text, tint = "") {
-    HStack(spacing: 0) {
-        Text(text).font(size: 11, weight: "semibold").monospaced("digits").color(tint == "" ? "secondary" : tint).lineLimit(1).contentTransition("textMorph")
-    }.padding(h: tint == "" ? 0 : 7).frame(height: 18)
-        .background(tint == "" ? "clear" : color(light: tint + "@0.13", dark: tint + "@0.2"))
-        .cornerRadius(9)
-}

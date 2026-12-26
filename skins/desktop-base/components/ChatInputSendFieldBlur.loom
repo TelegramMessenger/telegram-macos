@@ -1,8 +1,0 @@
-component ChatInputSendFieldBlur(width, height, shown) {
-    ZStack(alignment: .topLeading) {
-        content
-    }
-        .frame(width: width, height: height)
-        .blur(shown ? 0 : 6)
-        .animation(duration: 0.15, curve: "easeOut")
-}

@@ -4,6 +4,8 @@ meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
 
+import "telegram:searchfield"
+
 state width = 200
 state height = 30
 state facts = [:]
@@ -24,8 +26,6 @@ func searchTrailing(w, h, f) {
         : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
     return ["clear": clear, "spinner": spinner, "rect": rect]
 }
-
-func searchContains(p, r, inset) = p[0] >= r[0] - inset && p[1] >= r[1] - inset && p[0] < r[0] + r[2] + inset && p[1] < r[1] + r[3] + inset
 
 on searchChrome(value, animated) {
     facts = value

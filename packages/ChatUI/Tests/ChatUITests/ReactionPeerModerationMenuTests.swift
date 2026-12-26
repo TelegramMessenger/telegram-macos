@@ -5,6 +5,7 @@ import LoomCore
 import Postbox
 import TelegramCore
 import TelegramUtils
+import ThemeTestSupport
 @testable import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 

@@ -73,17 +73,18 @@ public enum DeveloperCLI {
         return (method, params)
     }
 
+    private static func decodePNG(_ fields: [String: Any]?) throws -> Data {
+        guard let encoded = fields?["base64"] as? String, let png = Data(base64Encoded: encoded),
+              png.count <= DeveloperWire.fileLimit, png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { throw DeveloperBridgeError("invalid_response", "Invalid PNG response.") }
+        return png
+    }
+
     private static func execute(_ args: [String], _ client: DeveloperClient, dryRun: Bool) throws -> Any {
         let (method, params) = try arguments(args, dryRun: dryRun)
         let result = try client.call(method, params: params)
-        if method == .design_review {
-            return try savedReview(result, id: args[2], folder: args.count == 4 ? args[3] : nil)
-        }
+        if method == .design_review { return try savedReview(result, id: args[2], folder: args.count == 4 ? args[3] : nil) }
         if method == .screenshot {
-            guard let fields = result as? [String: Any], let encoded = fields["base64"] as? String,
-                  let png = Data(base64Encoded: encoded), png.count <= DeveloperWire.fileLimit,
-                  png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { throw DeveloperBridgeError("invalid_response", "Invalid PNG response.") }
-            let url = URL(fileURLWithPath: args[2])
+            let png = try decodePNG(result as? [String: Any]), url = URL(fileURLWithPath: args[2])
             try png.write(to: url, options: .atomic)
             return ["path": url.path, "bytes": png.count] as [String: Any]
         }
@@ -93,19 +94,13 @@ public enum DeveloperCLI {
     static func savedReview(_ result: Any, id: String, folder: String?) throws -> Any {
         guard var review = result as? [String: Any] else { throw DeveloperBridgeError("invalid_response", "Invalid review response.") }
         let images = review.removeValue(forKey: "images") as? [[String: Any]] ?? []
-        guard let folder else {
-            review["images"] = images.count
-            return review
-        }
+        guard let folder else { review["images"] = images.count; return review }
         let directory = URL(fileURLWithPath: folder, isDirectory: true).standardizedFileURL
         var saved: [String] = []
         for image in images {
             let theme = (image["theme"] as? String ?? "").filter { $0.isASCII && $0.isLetter }.lowercased()
-            guard let width = image["width"] as? Int, let encoded = image["base64"] as? String, let png = Data(base64Encoded: encoded),
-                  png.count <= DeveloperWire.fileLimit, png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]), !theme.isEmpty else {
-                throw DeveloperBridgeError("invalid_response", "Invalid PNG response.")
-            }
-            let url = directory.appendingPathComponent("\(id)-\(theme)-\(width).png")
+            guard let width = image["width"] as? Int, !theme.isEmpty else { throw DeveloperBridgeError("invalid_response", "Invalid PNG response.") }
+            let png = try decodePNG(image), url = directory.appendingPathComponent("\(id)-\(theme)-\(width).png")
             try png.write(to: url, options: .atomic)
             saved.append(url.path)
         }

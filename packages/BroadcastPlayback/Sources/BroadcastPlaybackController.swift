@@ -50,9 +50,8 @@ public final class BroadcastPlaybackController {
     private static let defaultEstimate = 500_000.0
     private static let partDurationMs = BroadcastLivePosition.partDurationMs
 
-    final class PartLoad {
+    class PartLoad {
         let request: BroadcastPartRequest
-        let endpointId: String?
         var info: BroadcastPartInfo?
         var bytes: Int64 = 0
         var progressBytes: Int64 = 0
@@ -66,9 +65,8 @@ public final class BroadcastPlaybackController {
         // Seconds of link busy time the store charged its data response.
         var charged: Double = 0.0
 
-        init(request: BroadcastPartRequest, endpointId: String?) {
+        init(_ request: BroadcastPartRequest) {
             self.request = request
-            self.endpointId = endpointId
         }
 
         var isDone: Bool {
@@ -90,7 +88,7 @@ public final class BroadcastPlaybackController {
     }
 
     final class Segment {
-        let timestampMs: Int64
+        var timestampMs: Int64 { primary.request.timestampMs }
         var primary: PartLoad
         // Endpoint → video part.
         var video: [String: PartLoad] = [:]
@@ -101,8 +99,7 @@ public final class BroadcastPlaybackController {
         var isDropped = false
         var isSampled = false
 
-        init(timestampMs: Int64, primary: PartLoad, channels: [BroadcastVideoChannelRequest], isRequestedWithMapping: Bool) {
-            self.timestampMs = timestampMs
+        init(primary: PartLoad, channels: [BroadcastVideoChannelRequest], isRequestedWithMapping: Bool) {
             self.primary = primary
             self.channels = channels
             self.isRequestedWithMapping = isRequestedWithMapping
@@ -117,25 +114,18 @@ public final class BroadcastPlaybackController {
         }
 
         var value: BroadcastSegment {
-            var video: [String: BroadcastPartRequest] = [:]
-            for (endpointId, load) in self.video {
-                video[endpointId] = load.request
-            }
-            return BroadcastSegment(timestampMs: self.timestampMs, primary: self.primary.request, video: video, info: self.primary.info ?? BroadcastPartInfo())
+            BroadcastSegment(timestampMs: timestampMs, primary: primary.request, video: video.mapValues(\.request), info: primary.info ?? BroadcastPartInfo())
         }
     }
 
     // A delivered, not yet playing segment's video part fetched again at a raised ceiling.
-    final class Refetch {
-        let timestampMs: Int64
+    final class Refetch: PartLoad {
         let endpointId: String
-        let load: PartLoad
         var isDropped = false
 
-        init(timestampMs: Int64, endpointId: String, load: PartLoad) {
-            self.timestampMs = timestampMs
+        init(_ request: BroadcastPartRequest, endpointId: String) {
             self.endpointId = endpointId
-            self.load = load
+            super.init(request)
         }
     }
 
@@ -314,8 +304,7 @@ public final class BroadcastPlaybackController {
         let current = Set(channels.map(\.endpointId))
         for removed in previous.map(\.endpointId) where !current.contains(removed) {
             for segment in self.loading {
-                segment.video[removed].map { self.cancel($0) }
-                segment.video[removed] = nil
+                self.replaceVideo(in: segment, endpointId: removed, with: nil)
                 segment.channels.removeAll(where: { $0.endpointId == removed })
             }
             self.dropRefetches(where: { $0.endpointId == removed })
@@ -530,19 +519,19 @@ public final class BroadcastPlaybackController {
             // fetched full only.
             let stream = BroadcastVideoChannelRequest(endpointId: BroadcastPlaybackController.unifiedEndpointId, minQuality: .medium, maxQuality: .full)
             let quality = self.chooseQualities([stream])[stream.endpointId] ?? .full
-            let segment = Segment(timestampMs: timestampMs, primary: PartLoad(request: BroadcastPartRequest(timestampMs: timestampMs, kind: .unified(quality: quality)), endpointId: stream.endpointId), channels: [stream], isRequestedWithMapping: false)
+            let segment = Segment(primary: PartLoad(.init(timestampMs: timestampMs, kind: .unified(quality: quality))), channels: [stream], isRequestedWithMapping: false)
             self.loading.append(segment)
             self.issue(segment.primary, in: segment)
             return
         }
-        let primary = PartLoad(request: BroadcastPartRequest(timestampMs: timestampMs, kind: .audio), endpointId: nil)
-        let segment = Segment(timestampMs: timestampMs, primary: primary, channels: self.requestedChannels, isRequestedWithMapping: self.newestMapping != nil)
+        let primary = PartLoad(.init(timestampMs: timestampMs, kind: .audio))
+        let segment = Segment(primary: primary, channels: self.requestedChannels, isRequestedWithMapping: self.newestMapping != nil)
         if let mapping = self.newestMapping {
             let present = self.requestedChannels.filter({ mapping[$0.endpointId] != nil })
             let qualities = self.chooseQualities(present)
             for channel in present {
                 if let channelId = mapping[channel.endpointId], let quality = qualities[channel.endpointId] {
-                    segment.video[channel.endpointId] = PartLoad(request: BroadcastPartRequest(timestampMs: timestampMs, kind: .video(channelId: channelId, quality: quality)), endpointId: channel.endpointId)
+                    segment.video[channel.endpointId] = PartLoad(.init(timestampMs: timestampMs, kind: .video(channelId: channelId, quality: quality)))
                 }
             }
         }
@@ -592,16 +581,9 @@ public final class BroadcastPlaybackController {
     }
 
     private var loadsInFlight: Int {
-        var count = 0
-        for segment in self.loading {
-            for load in segment.allLoads where load.isInFlight {
-                count += 1
-            }
+        loading.reduce(refetches.lazy.filter(\.isInFlight).count) { count, segment in
+            count + (segment.primary.isInFlight ? 1 : 0) + segment.video.values.lazy.filter(\.isInFlight).count
         }
-        for refetch in self.refetches where refetch.load.isInFlight {
-            count += 1
-        }
-        return count
     }
 
     private func issue(_ load: PartLoad, in segment: Segment) {
@@ -756,26 +738,10 @@ public final class BroadcastPlaybackController {
         for channel in segment.channels {
             let endpointId = channel.endpointId
             let wanted = mapping[endpointId]
-            if let existing = segment.video[endpointId] {
-                guard case let .video(channelId, quality) = existing.request.kind else {
-                    continue
-                }
-                if wanted == channelId {
-                    continue
-                }
-                self.cancel(existing)
-                self.discardIfLoaded(existing)
-                segment.video[endpointId] = nil
-                if let wanted {
-                    let replacement = PartLoad(request: BroadcastPartRequest(timestampMs: segment.timestampMs, kind: .video(channelId: wanted, quality: quality)), endpointId: endpointId)
-                    segment.video[endpointId] = replacement
-                    self.issue(replacement, in: segment)
-                }
-            } else if let wanted {
-                let load = PartLoad(request: BroadcastPartRequest(timestampMs: segment.timestampMs, kind: .video(channelId: wanted, quality: self.currentQuality(for: channel))), endpointId: endpointId)
-                segment.video[endpointId] = load
-                self.issue(load, in: segment)
-            }
+            let old = segment.video[endpointId]?.request.kind
+            let quality = segment.video[endpointId]?.quality ?? self.currentQuality(for: channel)
+            let next = wanted.map { BroadcastPartKind.video(channelId: $0, quality: quality) }
+            if next != old { self.replaceVideo(in: segment, endpointId: endpointId, with: next) }
         }
     }
 
@@ -801,11 +767,17 @@ public final class BroadcastPlaybackController {
         return first
     }
 
-    // A part that landed and is replaced before its segment is delivered.
-    private func discardIfLoaded(_ load: PartLoad) {
-        if load.isDone {
-            self.environment.discard([load.request])
+    private func replaceVideo(in segment: Segment, endpointId: String, with kind: BroadcastPartKind?) {
+        if let old = segment.video.removeValue(forKey: endpointId) {
+            self.cancel(old)
+            if old.isDone && !segment.video.values.contains(where: { $0.isDone && $0.request == old.request }) {
+                self.environment.discard([old.request])
+            }
         }
+        guard let kind else { return }
+        let load = PartLoad(.init(timestampMs: segment.timestampMs, kind: kind))
+        segment.video[endpointId] = load
+        self.issue(load, in: segment)
     }
 
     // MARK: The in-place update
@@ -825,30 +797,26 @@ public final class BroadcastPlaybackController {
             guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality.isLower(than: choice) else {
                 continue
             }
-            self.cancel(existing)
-            self.discardIfLoaded(existing)
-            let replacement = PartLoad(request: BroadcastPartRequest(timestampMs: segment.timestampMs, kind: .video(channelId: channelId, quality: choice)), endpointId: endpointId)
-            segment.video[endpointId] = replacement
             segment.isSampled = false
-            self.issue(replacement, in: segment)
+            self.replaceVideo(in: segment, endpointId: endpointId, with: .video(channelId: channelId, quality: choice))
         }
         // Delivered segments not yet playing: fetch again, and deliver again when it lands.
         for entry in self.timeline.queue {
             guard let segment = self.delivered[entry.timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality.isLower(than: choice) else {
                 continue
             }
-            if self.refetches.contains(where: { $0.timestampMs == entry.timestampMs && $0.endpointId == endpointId && !($0.load.quality ?? .thumbnail).isLower(than: choice) }) {
+            if self.refetches.contains(where: { $0.request.timestampMs == entry.timestampMs && $0.endpointId == endpointId && !($0.quality ?? .thumbnail).isLower(than: choice) }) {
                 continue
             }
-            self.dropRefetches(where: { $0.timestampMs == entry.timestampMs && $0.endpointId == endpointId })
-            let refetch = Refetch(timestampMs: entry.timestampMs, endpointId: endpointId, load: PartLoad(request: BroadcastPartRequest(timestampMs: entry.timestampMs, kind: .video(channelId: channelId, quality: choice)), endpointId: endpointId))
+            self.dropRefetches(where: { $0.request.timestampMs == entry.timestampMs && $0.endpointId == endpointId })
+            let refetch = Refetch(.init(timestampMs: entry.timestampMs, kind: .video(channelId: channelId, quality: choice)), endpointId: endpointId)
             self.refetches.append(refetch)
             self.issueRefetch(refetch)
         }
     }
 
     private func issueRefetch(_ refetch: Refetch) {
-        self.start(refetch.load, completion: { [weak self, weak refetch] outcome in
+        self.start(refetch, completion: { [weak self, weak refetch] outcome in
             guard let self, let refetch else {
                 return
             }
@@ -860,26 +828,24 @@ public final class BroadcastPlaybackController {
         if refetch.isDropped || self.state == .stopped {
             return
         }
-        self.account(outcome, load: refetch.load)
+        self.account(outcome, load: refetch)
         switch outcome {
-        case let .data(bytes, _, info):
-            refetch.load.info = info
-            refetch.load.bytes = bytes
+        case let .data(bytes, _, _):
             self.refetches.removeAll(where: { $0 === refetch })
-            if refetch.load.tokenClass == self.networkClass {
-                self.takeSample(bytes: bytes, chargedSeconds: refetch.load.charged, openedBusyPeriod: refetch.load.issuedWhileIdle)
+            if refetch.tokenClass == self.networkClass {
+                self.takeSample(bytes: bytes, chargedSeconds: refetch.charged, openedBusyPeriod: refetch.issuedWhileIdle)
             }
-            if self.timeline.queue.contains(where: { $0.timestampMs == refetch.timestampMs }), var segment = self.delivered[refetch.timestampMs], let old = segment.video[refetch.endpointId] {
-                segment.video[refetch.endpointId] = refetch.load.request
-                self.delivered[refetch.timestampMs] = segment
+            if self.timeline.queue.contains(where: { $0.timestampMs == refetch.request.timestampMs }), var segment = self.delivered[refetch.request.timestampMs], let old = segment.video[refetch.endpointId] {
+                segment.video[refetch.endpointId] = refetch.request
+                self.delivered[refetch.request.timestampMs] = segment
                 self.environment.deliver(segment)
                 self.environment.discard([old])
             } else {
                 // It started playing meanwhile: the part is not needed.
-                self.environment.discard([refetch.load.request])
+                self.environment.discard([refetch.request])
             }
         case .notReady:
-            refetch.load.retry = self.environment.schedule(after: self.configuration.notReadyRetryDelay, { [weak self, weak refetch] in
+            refetch.retry = self.environment.schedule(after: self.configuration.notReadyRetryDelay, { [weak self, weak refetch] in
                 guard let self, let refetch, !refetch.isDropped, self.state != .stopped else {
                     return
                 }
@@ -893,7 +859,7 @@ public final class BroadcastPlaybackController {
     private func dropRefetches(where predicate: (Refetch) -> Bool) {
         for refetch in self.refetches where predicate(refetch) {
             refetch.isDropped = true
-            self.cancel(refetch.load)
+            self.cancel(refetch)
         }
         self.refetches.removeAll(where: { $0.isDropped })
     }
@@ -964,7 +930,7 @@ public final class BroadcastPlaybackController {
                 case .unified, .audio:
                     kind = .unified(quality: level)
                 }
-                let replacement = PartLoad(request: BroadcastPartRequest(timestampMs: segment.timestampMs, kind: kind), endpointId: endpointId)
+                let replacement = PartLoad(.init(timestampMs: segment.timestampMs, kind: kind))
                 if load === segment.primary {
                     segment.primary = replacement
                 } else {
@@ -1059,7 +1025,7 @@ public final class BroadcastPlaybackController {
                 }
                 self.hasStartedPlaying = true
                 self.forgetPlayedSegments(before: timestampMs)
-                self.dropRefetches(where: { $0.timestampMs <= timestampMs })
+                self.dropRefetches(where: { $0.request.timestampMs <= timestampMs })
                 self.state = .playing
                 self.startAbandonTimerIfNeeded()
             case let .stall(hostTime):

@@ -8,7 +8,7 @@ class InputUndoLimitTests: XCTestCase {
     func testUndoingTheFirstDraftRestoresThePlaceholderAndRedoHidesIt() throws {
         prepareEditors()
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40))
-        let container = try XCTUnwrap(input.scrollView.documentView)
+        let container = input.containerView
         let original = Set(container.subviews.map(ObjectIdentifier.init))
         let draft = NSAttributedString(string: "hello")
         input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: ""), be: draft, wasRange: NSMakeRange(0, 0), beRange: NSMakeRange(draft.length, 0)))
@@ -39,11 +39,11 @@ class InputUndoLimitTests: XCTestCase {
     func testTheCaretOfAnEmptyFieldStandsAtTheStartOfThePlaceholderWhereTheFirstLetterAppears() throws {
         prepareEditors()
         for rightToLeft in [false, true] {
-            let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40)), container = try XCTUnwrap(input.scrollView.documentView), before = container.subviews
+            let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40)), container = input.containerView, before = container.subviews
             func inField(_ rect: CGRect) -> CGRect { container.convert(rect, from: input.textView.surface as? LoomView) }
             input.rightToLeftInterface = rightToLeft
             input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
-            input.updateLayout(size: CGSize(width: 300, height: 40), textHeight: input.textHeightForWidth(300), transition: .immediate)
+            input.updateLayout(size: CGSize(width: 300, height: 40), textHeight: input.textHeightForWidth(300))
             let label = try XCTUnwrap(container.subviews.first { !before.contains($0) }).frame.insetBy(dx: 2, dy: 3)
             let caret = inField(input.textView.caretRect(at: 0))
             XCTAssertEqual(rightToLeft ? caret.maxX : caret.minX, rightToLeft ? label.maxX : label.minX)

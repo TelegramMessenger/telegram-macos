@@ -90,7 +90,7 @@ extension LoomAppDataAccountBackend {
         var cached: [StarGift.Gift] = []
         jobs.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: id).startStrict())
         jobs.add(engine.payments.keepStarGiftsUpdated().startStrict())
-        jobs.add((state |> deliverOnMainQueue).start(next: { [avatar = hooks.avatarName] recipient, gifts, owned, _ in
+        jobs.add((state |> deliverOnMainQueue).start(next: { recipient, gifts, owned, _ in
             guard let peer = recipient.0 else { return }
             let denied: TelegramDisallowedGifts = id == account ? [] : recipient.2 ?? [], (name, products) = assets.prepare(peer, denied)
             if let gifts { cached = gifts.compactMap { if case let .generic(gift) = $0 { return gift } else { return nil } } }
@@ -109,7 +109,7 @@ extension LoomAppDataAccountBackend {
                 if !denied.contains(.unique) { scope.transferable[item] = gift }
                 return assets.collectible(item, gift)
             }
-            emit(LoomAppDataUpdate(["ready": true, "peerId": .peerKey(id), "peerName": .string(name), "avatar": .string(avatar(id)),
+            emit(LoomAppDataUpdate(["ready": true, "peerId": .peerKey(id), "peerName": .string(name), "avatar": .string(id.avatarName),
                 "user": .bool(id.namespace == Namespaces.Peer.CloudUser), "channel": .bool(id.namespace == Namespaces.Peer.CloudChannel),
                 "birthMonth": .optionalInt(recipient.1?.month), "birthDay": .optionalInt(recipient.1?.day),
                 "rejectsAll": .bool(denied == .All), "noPremium": .bool(denied.contains(.premium)),

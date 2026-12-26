@@ -1,3 +1,4 @@
+import sys
 import os
 from pathlib import Path
 import plistlib
@@ -81,6 +82,7 @@ class DryRunTests(unittest.TestCase):
                 self.assertIn("deploys only Beta builds", result.stderr)
                 self.assertEqual(events, [])
 
+    @unittest.skipUnless(sys.platform == "darwin", "the Beta deploy uses BSD cp -c and PlistBuddy")
     def test_without_a_dry_run_beta_publishes_and_records_as_before(self):
         result, events = self.run_internal("Beta")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

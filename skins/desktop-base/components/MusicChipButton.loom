@@ -1,8 +1,0 @@
-component MusicChipButton(title, icon, palette = nil) {
-    Button {
-        HStack(spacing: 6) {
-            Image(icon).color(palette == nil ? .text : .white).frame(width: 10, height: 10)
-            Text(title).font(size: 11, weight: .semibold).color(palette == nil ? .text : .white).lineLimit(1)
-        }.padding(h: 11)
-    }.frame(height: 28).background(palette == nil ? color(.accent, opacity: 0.11) : color(.white, opacity: 0.14)).cornerRadius(14).pressScale(0.96)
-}

@@ -23,6 +23,13 @@ final class CurrencyFormattingTests: XCTestCase {
         XCTAssertEqual(formatTonAmountText(1_234_500_000_000), "1\(grouping)234\(decimal)5")
     }
 
+    func testZerosAtTheEndCanBeLeftOut() {
+        for (amount, code, text) in [(1200, "USD", "$12"), (1230, "USD", "$12.3"), (1234, "USD", "$12.34"), (0, "USD", "$0"), (100_500, "ZzZ", "1,005 ZzZ"), (1000, "XTR", "1,000")] as [(Int64, String, String)] {
+            XCTAssertEqual(formatCurrencyAmount(amount, currency: code, trimZeros: true), text)
+        }
+        XCTAssertEqual(formatCurrencyAmount(1200, currency: "USD"), "$12.00")
+    }
+
     func testUnknownCurrencyKeepsItsCode() {
         XCTAssertEqual(formatCurrencyAmount(-123456, currency: "ZzZ"), "-1,234.56 ZzZ")
         XCTAssertEqual(currencyDecimalDigits("ZzZ"), 2)
@@ -59,5 +66,9 @@ final class CurrencyFormattingTests: XCTestCase {
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "XTR"), "-9,223,372,036,854,775,808")
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "TON"), "-9,223,372,036.854775808")
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "USD"), "-$92,233,720,368,547,758.08")
+        XCTAssertEqual(formatCurrencyAmount(123456, currency: "CHF"), "1'234.56 CHF")
+        XCTAssertEqual(formatCurrencyAmount(123456, currency: "DKK"), "1234,56 kr.")
+        XCTAssertEqual(walletFormattedNumber(.min, "::"), "-9::223::372::036::854::775::808")
+        XCTAssertEqual(walletFormattedNumber(.max, ""), "9223372036854775807")
     }
 }

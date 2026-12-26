@@ -189,7 +189,7 @@ public enum ChatMessageEntities {
                                  mediaDuration: Double? = nil, timecode: @escaping (Double?) -> Void = { _ in }) -> ChatTextSpans? {
         let isMonoforum = message.peers[message.id.peerId]?.isMonoForum == true
         let (text, original) = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
-        let entities = addLocallyGeneratedEntities(text, enabledTypes: [.timecode], entities: original, mediaDuration: mediaDuration) ?? original
+        let entities = addTimecodeEntities(text, entities: original, mediaDuration: mediaDuration) ?? original
         let resolve: (MessageTextEntityType, String) -> Any? = { type, text in
             linkValue(type, text: text, message: message, context: context, openInfo: openInfo, botCommand: botCommand, hashtag: hashtag,
                       applyProxy: applyProxy, openBank: openBank, openPhoneNumber: openPhoneNumber, openTonAddress: openTonAddress, confirm: true,

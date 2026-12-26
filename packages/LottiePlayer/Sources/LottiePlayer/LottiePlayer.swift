@@ -1142,6 +1142,10 @@ public enum ASCachePurpose {
     case temporaryLZ4(ASLiveTime)
 }
 
+public extension CGFloat {
+    var animationScale: Int { Swift.max(1, Int(rounded(.up))) }
+}
+
 public struct LottieAnimationEntryKey : Hashable {
     public let size: CGSize
     public let backingScale: Int
@@ -1149,7 +1153,7 @@ public struct LottieAnimationEntryKey : Hashable {
     public let fitzModifier: Int32?
     public let colors: [LottieColor]
     public let mirror: Bool
-    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = Int(System.backingScale.rounded(.up)), fitzModifier: Int32? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
+    public init(key: LottieAnimationKey, size: CGSize, backingScale: Int = System.backingScale.animationScale, fitzModifier: Int32? = nil, colors: [LottieColor] = [], mirror: Bool = false) {
         self.key = key
         self.size = size
         self.backingScale = backingScale
@@ -1196,53 +1200,33 @@ public enum LottiePlayPolicy : Hashable, ValueEquatable {
     case framesCount(Int32)
     case onceToFrame(Int32)
     case playCount(Int32)
-    
-    
-    public func isValueEqual(to rhs: LottiePlayPolicy) -> Bool {
-    
-    
-        let lhs = self
-        switch lhs {
-        case .loop:
-            if case .loop = rhs {
-                return true
-            }
-        case let .loopAt(firstStart, range):
-            if case .loopAt(firstStart, range) = rhs {
-                return true
-            }
-        case .once:
-            if case .once = rhs {
-                return true
-            }
-        case .onceEnd:
-            if case .onceEnd = rhs {
-                return true
-            }
-        case .toEnd:
-            if case .toEnd = rhs {
-                return true
-            }
-        case .toStart:
-            if case .toStart = rhs {
-                return true
-            }
-        case let .framesCount(count):
-            if case .framesCount(count) = rhs {
-                return true
-            }
-        case let .onceToFrame(count):
-            if case .onceToFrame(count) = rhs {
-                return true
-            }
-        case .playCount:
-            if case .playCount = rhs {
-                return true
-            }
-        }
-        return false
+
+    private enum Identity: Hashable {
+        case loop, loopAt(Int32?, ClosedRange<Int32>), once, onceEnd
+        case toEnd, toStart, framesCount(Int32), onceToFrame(Int32), playCount
     }
 
+    private var identity: Identity {
+        switch self {
+        case .loop: return .loop
+        case let .loopAt(start, range): return .loopAt(start, range)
+        case .once: return .once
+        case .onceEnd: return .onceEnd
+        case .toEnd: return .toEnd
+        case .toStart: return .toStart
+        case let .framesCount(count): return .framesCount(count)
+        case let .onceToFrame(frame): return .onceToFrame(frame)
+        case .playCount: return .playCount
+        }
+    }
+
+    public func isValueEqual(to rhs: LottiePlayPolicy) -> Bool {
+        identity == rhs.identity
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        identity.hash(into: &hasher)
+    }
 }
 
 public struct LottieColor : Equatable {
@@ -1362,38 +1346,45 @@ private final class WebPRenderer : RenderContainer {
     }
 }
 
-private final class WebmEndFrame {
-    let detected: Atomic<Int32?>
-    private let fileSupplyment: LottieFileSupplyment?
+class WebmFrameCache {
+    fileprivate let detected: Atomic<Int32?>
+    fileprivate let fileSupplyment: LottieFileSupplyment?
 
-    init(_ fileSupplyment: LottieFileSupplyment?) {
+    fileprivate init(_ fileSupplyment: LottieFileSupplyment?) {
         self.fileSupplyment = fileSupplyment
         let storedEndFrame = fileSupplyment?.endFrame ?? 0
         self.detected = Atomic(value: storedEndFrame > 0 ? storedEndFrame : nil)
     }
 
-    func reached(at frameIndex: Int32, fps: Int) {
+    fileprivate final func reached(at frameIndex: Int32, fps: Int) {
         guard frameIndex > 0, self.detected.modify({ $0 ?? frameIndex }) == frameIndex else { return }
         if let fileSupplyment, fileSupplyment.endFrame != frameIndex {
             fileSupplyment.initialize(fps: Int32(fps), startFrame: 0, endFrame: frameIndex)
         }
     }
+
+    final func cacheFrame(_ current: RenderedFrame) {
+        if let fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
+            fileSupplyment.addFrame(pixels: current.pixels!, frame: current.frame)
+        }
+    }
+
+    final var endFrame: Int32 { detected.with { $0 } ?? 180 }
+    final var startFrame: Int32 { 0 }
+    final var mainFps: Int { 1 }
 }
 
 private let webmUnpremultiplyAlpha = false
 
-final class WebmExportRenderer: RenderContainer {
+final class WebmExportRenderer: WebmFrameCache, RenderContainer {
     private let animation: LottieAnimation
     private var reader: WebmExportReader
-    private let fileSupplyment: LottieFileSupplyment?
-    private let end: WebmEndFrame
     private(set) var hasTerminalFailure = false
 
     init(animation: LottieAnimation, reader: WebmExportReader, fileSupplyment: LottieFileSupplyment?) {
         self.animation = animation
         self.reader = reader
-        self.fileSupplyment = fileSupplyment
-        self.end = WebmEndFrame(fileSupplyment)
+        super.init(fileSupplyment)
     }
 
     func render(at frameIndex: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
@@ -1403,7 +1394,7 @@ final class WebmExportRenderer: RenderContainer {
         case let .pixels(pixels, fromCache):
             return RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: fromCache)
         case .end:
-            end.reached(at: frameIndex, fps: fps)
+            reached(at: frameIndex, fps: fps)
             return nil
         case .unavailable:
             hasTerminalFailure = true
@@ -1417,43 +1408,27 @@ final class WebmExportRenderer: RenderContainer {
         return hasTerminalFailure ? .failed : .end
     }
 
-    func cacheFrame(_ current: RenderedFrame) {
-        if let fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
-            fileSupplyment.addFrame(pixels: current.pixels!, frame: current.frame)
-        }
-    }
-
     func markFinished() {
         guard let fileSupplyment else { return }
         fileSupplyment.markFinished()
         reader.releaseDecoder()
     }
 
-    var endFrame: Int32 { end.detected.with { $0 } ?? 180 }
-    var startFrame: Int32 { 0 }
     var fps: Int { reader.fps }
-    var mainFps: Int { 1 }
 }
 
 
-final class WebmRenderer : RenderContainer {
+final class WebmRenderer: WebmFrameCache, RenderContainer {
 
     private let animation: LottieAnimation
     private let decoder = Atomic<IsolatedVideoSource?>(value: nil)
     private let initializationFailed = Atomic(value: false)
     private let framerate: Atomic<Int>
 
-
-    private var index: Int32 = 1
-
-    private let fileSupplyment: LottieFileSupplyment?
-    private let end: WebmEndFrame
-
     init(animation: LottieAnimation, path: String, fileSupplyment: LottieFileSupplyment?, isCancelled: @escaping () -> Bool = { false }, ready: ((Bool) -> Void)? = nil) {
         self.animation = animation
-        self.fileSupplyment = fileSupplyment
         self.framerate = Atomic(value: max(1, Int(fileSupplyment?.fps ?? 30)))
-        self.end = WebmEndFrame(fileSupplyment)
+        super.init(fileSupplyment)
         if fileSupplyment?.isFinished == true {
             ready?(true)
         } else {
@@ -1480,7 +1455,7 @@ final class WebmRenderer : RenderContainer {
         let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
         repeat {
             if let result = render(at: frame, frames: [], previousFrame: nil) { return result }
-            if initializationFailed.with({ $0 }) || end.detected.with({ $0.map { frame >= $0 } ?? false }) { return nil }
+            if initializationFailed.with({ $0 }) || detected.with({ $0.map { frame >= $0 } ?? false }) { return nil }
             if ProcessInfo.processInfo.systemUptime >= deadline { return nil }
             Thread.sleep(forTimeInterval: 0.001)
         } while true
@@ -1497,12 +1472,11 @@ final class WebmRenderer : RenderContainer {
         let s:(w: Int, h: Int) = (w: Int(animation.size.width) * animation.backingScale, h: Int(animation.size.height) * animation.backingScale)
 
         if let fileSupplyment = fileSupplyment {
-            let previous = frameIndex == startFrame ? nil : frames.last ?? previousFrame
             if let pixels = fileSupplyment.readFrame(frame: Int(frameIndex)) {
                 return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: pixels, backingScale: animation.backingScale, fromCache: true))
             }
             if fileSupplyment.isFinished {
-                self.end.reached(at: frameIndex, fps: self.fps)
+                self.reached(at: frameIndex, fps: self.fps)
                 return .end
             }
         }
@@ -1512,7 +1486,7 @@ final class WebmRenderer : RenderContainer {
         switch decoder.takeFrame() {
         case let .value(frame): decoded = frame
         case .end:
-            self.end.reached(at: frameIndex, fps: self.fps)
+            self.reached(at: frameIndex, fps: self.fps)
             return .end
         case .waiting:
             return .waiting
@@ -1521,7 +1495,6 @@ final class WebmRenderer : RenderContainer {
         }
         let bytesPerRow = LoomBitmap.rowBytes(s.w)
         guard let data = decoded.pixels.bgra(width: s.w, height: s.h, bytesPerRow: bytesPerRow, unpremultiply: webmUnpremultiplyAlpha) else { return fail() }
-        self.index += 1
         return .value(RenderedWebmFrame(key: animation.key, frame: frameIndex, fps: self.fps, size: animation.size, pixels: [UInt8](data), backingScale: animation.backingScale))
     }
     private func fail() -> RenderFrameResult {
@@ -1530,28 +1503,14 @@ final class WebmRenderer : RenderContainer {
         return .failed
     }
 
-    func cacheFrame(_ current: RenderedFrame) {
-        if let fileSupplyment = fileSupplyment, (current as? RenderedWebmFrame)?.fromCache != true {
-            fileSupplyment.addFrame(pixels: current.pixels!, frame: current.frame)
-        }
-    }
     func markFinished() {
         if let fileSupplyment = fileSupplyment {
             fileSupplyment.markFinished()
             _ = self.decoder.swap(nil)
         }
     }
-    var endFrame: Int32 {
-        return self.end.detected.with { $0 } ?? Int32(180)
-    }
-    var startFrame: Int32 {
-        return 0
-    }
     var fps: Int {
         return max(1, min(30, framerate.with { $0 }))
-    }
-    var mainFps: Int {
-        return 1
     }
 }
 

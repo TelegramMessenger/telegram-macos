@@ -1,7 +1,0 @@
-component OnchainOfferExplanation(proceeds, giftTitle, giftNumber) {
-    Text {
-        Span(l10n("StarGift.OnchainOffer.OfferAmountExplanation"))
-        Span("\(giftTitle) #\(giftNumber).").weight("medium")
-        Span(" " + (proceeds != "" ? l10n("StarGift.OnchainOffer.FeeIncludedOwnerReceives", proceeds) : l10n("StarGift.OnchainOffer.FeeIncluded")))
-    }.font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("help")
-}

@@ -202,6 +202,22 @@ protocol AnalyticsFlowJourney: AnalyticsRevocable {
 }
 
 extension AnalyticsFlowJourney {
+    static func eligibleScope(for context: AnalyticsContext, source: AnalyticsScreen? = nil) -> AnalyticsScope? {
+        context.isExcluded || source?.isAnalyticsExcluded == true ? nil : context.scope
+    }
+
+    func start(context: AnalyticsContext, source: AnalyticsScreen? = nil, prepare: (AnalyticsFlow<Spec>) -> Void, activate: (AnalyticsFlow<Spec>) -> Void) {
+        scope?.perform {
+            guard let analytics = context.analytics, !context.isExcluded else { return }
+            let flow = AnalyticsFlow<Spec>(analytics: analytics, scope: scope, source: source)
+            prepare(flow)
+            guard scope?.isValid == true else { return }
+            self.flow = flow
+            scope?.observe(self)
+            activate(flow)
+        }
+    }
+
     func finish(_ outcome: AnalyticsFlowOutcome) {
         let flow = self.flow
         self.flow = nil
@@ -222,7 +238,70 @@ extension AnalyticsFlowJourney {
         }
     }
 
+    func discardIf(_ condition: () -> Bool) {
+        scope?.policy.sync { if condition() { endObservation() } }
+    }
+
+    func restrictScope(to context: AnalyticsContext, when active: () -> Bool = { true }) {
+        discardIf { active() && (context.isExcluded || context.scope !== scope) }
+    }
+
     func retained(_ state: @autoclosure () -> [Bool]) -> Int {
         scope?.policy.sync { (flow?.storedStepCount ?? 0) + state().filter { $0 }.count } ?? 0
+    }
+}
+
+protocol AnalyticsStagedFlowJourney: AnalyticsFlowJourney {
+    associatedtype Stage: Equatable
+    var stage: Stage? { get set }
+}
+
+protocol AnalyticsRetryFlowJourney: AnalyticsStagedFlowJourney {
+    var retryPending: Bool { get set }
+    var retryCount: Int { get set }
+}
+
+extension AnalyticsRetryFlowJourney {
+    func consumeRetry(param: Spec.Param, step: Spec.Step) {
+        guard retryPending else { return }
+        retryPending = false
+        retryCount = min(retryCount + 1, 4)
+        flow?.setValue(param, .string(retryCount == 1 ? "1" : retryCount < 4 ? "2_3" : "4_plus"))
+        flow?.step(step)
+    }
+}
+
+extension AnalyticsStagedFlowJourney {
+    func transition(from expected: Stage, to next: Stage, step: Spec.Step) {
+        scope?.perform {
+            guard stage == expected else { return }
+            stage = next
+            flow?.step(step)
+        }
+    }
+
+    func step(in expected: Stage, _ step: Spec.Step) {
+        scope?.perform { if stage == expected { flow?.step(step) } }
+    }
+
+    func finishStep(from expected: Stage, step: Spec.Step, outcome: AnalyticsFlowOutcome) {
+        finishStep(when: { stage == expected }, step: step, outcome: outcome)
+    }
+
+    func finishStep(when valid: () -> Bool, step: Spec.Step, outcome: AnalyticsFlowOutcome) {
+        scope?.perform {
+            guard valid() else { return }
+            flow?.step(step)
+            finish(outcome)
+        }
+    }
+
+    func finishResult<ResultValue: RawRepresentable>(from expected: Stage, param: Spec.Param, result: ResultValue, outcome: AnalyticsFlowOutcome) where ResultValue.RawValue == String {
+        scope?.perform {
+            guard stage == expected else { return }
+            flow?.setValue(param, .string(result.rawValue))
+            if let step = Spec.Step(rawValue: result.rawValue) { flow?.step(step) }
+            finish(outcome)
+        }
     }
 }

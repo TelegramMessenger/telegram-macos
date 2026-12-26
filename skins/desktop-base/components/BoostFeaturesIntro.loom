@@ -1,6 +1,0 @@
-component BoostFeaturesIntro() {
-    Text {
-        Span(l10n("ChannelBoost.AdditionalFeatures.Title") + "\n").font(size: 15, weight: .medium)
-        Span(l10n("ChannelBoost.AdditionalFeatures.Text")).font(size: 13)
-    }.textAlign(.center).color(.text).lineHeight(points: 19).padding(top: 8.5, bottom: 1.5).fillWidth()
-}

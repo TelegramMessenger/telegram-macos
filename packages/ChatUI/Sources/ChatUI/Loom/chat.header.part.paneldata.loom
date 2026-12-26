@@ -1,3 +1,4 @@
+import amounts from "telegram:amounts"
 import text
 import markdown from "telegram:markdown"
 
@@ -78,11 +79,10 @@ func headerRequestData(p, width) {
 }
 
 func headerFeeName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : name
-func headerFeeAmount(amount) = fixed(amount, amount % 1 == 0 ? 0 : 2)
 
 func headerFeeData(p) {
     let key = p.monoforum ? "Chat.Header.RemoveFee.Monoforum.Text" : "Chat.Header.RemoveFee.Text"
-    let label = p.amount == nil ? "" : l10n(key, headerFeeName(p.peerTitle), "🤡  " + headerFeeAmount(p.amount))
+    let label = p.amount == nil ? "" : l10n(key, headerFeeName(p.peerTitle), "🤡  " + amounts.stars(p.amount, 0))
     let parts = split(label, "🤡")
     return p.amount == nil ? p : [
         "spans": count(parts) > 1
@@ -96,7 +96,7 @@ func headerRemoveFeeQuestion(request) = [
     "title": l10n("Chat.Header.RemoveFee.Confirm.Header"),
     "text": l10n(request.monoforum ? "Chat.Header.RemoveFee.Monoforum.Confirm.Info" : "Chat.Header.RemoveFee.Confirm.Info", request.title),
     "ok": l10n("Chat.Header.RemoveFee.Confirm.OK"),
-    "option": request.revenue > 0 ? l10n("Chat.Header.RemoveFee.Confirm.Option", l10nPlural("Star.List.Item.Count", request.revenue)) : nil,
+    "option": request.revenue > 0 ? l10n("Chat.Header.RemoveFee.Confirm.Option", amounts.starsLabel(request.revenue)) : nil,
     "checked": false
 ]
 

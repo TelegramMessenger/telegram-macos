@@ -1,7 +1,0 @@
-component StoryStreamReaction(b) {
-    ZStack(alignment: .topLeading) {
-        Image(b.av).frame(width: 14, height: 14).margin(leading: 1, top: 1)
-        Image(b.star).frame(width: 9.72, height: 9.72).margin(leading: 18, top: 3.08)
-        Text(b.text).font(size: 10, weight: "bold", design: "rounded").color("#ffffff").lineLimit(1).margin(leading: 28.5, top: 3)
-    }.frame(width: b.w, height: b.h).background("#ffac04").cornerRadius(8)
-}

@@ -1,0 +1,20 @@
+test "every refusal has one sentence and an unknown one never blames the code" {
+    expect(refusal("invalidCode") == "Invalid code. Please try again.")
+    expect(refusal("expired") == "Code expired, please start over.")
+    expect(refusal("codeExpired") == "Code expired, please start over.")
+    expect(refusal("invalidPassword") == "Invalid password. Please try again.")
+    expect(refusal("wrong") == "Invalid password. Please try again.")
+    expect(refusal("limitExceeded") == "Attempts exceeded, please try again later.")
+    expect(refusal("phoneLimitExceeded") == "Attempts exceeded, please try again later.")
+    expect(refusal("flood") == "Attempts exceeded, please try again later.")
+    expect(refusal("timeout") == "Please check your internet connection and try again.")
+    expect(refusal("invalidEmail") == "Please enter a valid email address.")
+    expect(refusal("invalidEmailAddress") == "Sorry, this email can't be used.")
+    expect(refusal("emailNotAllowed") == "Sorry, this email can't be used.")
+    expect(refusal("generic") == "An error occurred, please try again later.")
+    expect(refusal("somethingNew") == "An error occurred, please try again later.")
+}
+
+test "nothing is said when nothing was refused" {
+    expect(refusal(nil) == "" && refusal("") == "")
+}

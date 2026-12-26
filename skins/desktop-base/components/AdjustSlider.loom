@@ -1,7 +1,0 @@
-component AdjustSlider(id, value, min = 0, max = 100, origin = nil) {
-    Slider(value, min: min, max: max, knob: 17, origin: origin)
-        .tint("#ffffffcc")
-        .background("#ffffff40")
-        .onChange { emit("adjustChange", id, newValue) }
-        .onScrub { emit("adjustScrub", id, phase) }
-}

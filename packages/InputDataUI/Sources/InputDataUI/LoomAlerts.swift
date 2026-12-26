@@ -83,7 +83,7 @@ public struct ModalAlertData: Equatable {
     public var title: String?, info: String, richInfo: RichText?, description: Description? = nil, ok: String = translate(key: "Modal.OK", []), options: [Option] = [], mode: Mode = .alert, disclaimer: String?
     public var header: Header?, footer: Footer?, footer1: Footer?, footerNote: FooterNote?, footerField: Field?, footer1Field: Field?
     public var alignment: LoomTextAlignment = .center, width: CGFloat? = nil, showCloseButton: Bool = false, backgroundColor: PlatformColor?
-    public var stacksButtons: Bool = false, usesExactWidePrimaryActionWidth: Bool = false, isDestructive: Bool = false, fullHeader: Bool = false, footerBottomInset: CGFloat = 20
+    public var stacksButtons: Bool = false, usesExactWidePrimaryActionWidth: Bool = false, isDestructive: Bool = false, needsPress: Bool = false, fullHeader: Bool = false, footerBottomInset: CGFloat = 20
     public var hasClose: Bool { if showCloseButton { return true }; if case let .confirm(_, third) = mode { return third }; return false }
     public init(title: String? = nil, info: String, description: Description? = nil, ok: String = translate(key: "Modal.OK", []), options: [Option] = [], mode: Mode = .alert, disclaimer: String? = nil, header: Header? = nil, footer: Footer? = nil, footer1: Footer? = nil, alignment: LoomTextAlignment = .center, width: CGFloat? = nil, showCloseButton: Bool = false) {
         self.title = title; self.info = info; self.description = description; self.ok = ok; self.options = options; self.mode = mode; self.disclaimer = disclaimer; self.header = header; self.footer = footer; self.footer1 = footer1; self.alignment = alignment; self.width = width; self.showCloseButton = showCloseButton
@@ -112,14 +112,14 @@ public func showModalAlert(for window: PlatformWindow, data: ModalAlertData, com
 }
 
 @discardableResult
-public func presentModalAlert(for window: PlatformWindow, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void, onDeinit: (() -> Void)?, presentation: TelegramPresentationTheme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)?) -> LoomScreenModal? {
+public func presentModalAlert(for window: PlatformWindow, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void, onDeinit: (() -> Void)?, presentation: TelegramPresentationTheme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)?, style: LoomModalStyle = .alert) -> LoomScreenModal? {
     let request = ModalAlertRequest(data: data, presentation: presentation, completion: completion, cancel: cancel, onDeinit: onDeinit, takeNewData: takeNewData)
     guard let environment = AlertsLoomScreens.environment(presentation), let alert = AlertsLoomScreens.makeAlert(request) else { return nil }
-    return LoomScreens.present("alerts.modal", environment: environment, for: window, native: ["alert": alert, "presentation": presentation], style: .alert)
+    return LoomScreens.present("alerts.modal", environment: environment, for: window, native: ["alert": alert, "presentation": presentation], style: style)
 }
 
-public func showDismissableModalAlert(for window: PlatformWindow, data: ModalAlertData, presentation: TelegramPresentationTheme = theme, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) -> () -> Void {
-    let controller = presentModalAlert(for: window, data: data, completion: completion, cancel: cancel, onDeinit: onDeinit, presentation: presentation, takeNewData: nil)
+public func showDismissableModalAlert(for window: PlatformWindow, data: ModalAlertData, presentation: TelegramPresentationTheme = theme, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil, style: LoomModalStyle = .alert) -> () -> Void {
+    let controller = presentModalAlert(for: window, data: data, completion: completion, cancel: cancel, onDeinit: onDeinit, presentation: presentation, takeNewData: nil, style: style)
     return { [weak controller] in controller?.close() }
 }
 
@@ -159,7 +159,7 @@ public struct LoomAskAnswer {
 }
 
 public enum LoomAsk {
-    public static var palettes: [String: () -> TelegramPresentationTheme] = [:]
+    public static var palettes: [String: () -> TelegramPresentationTheme] = ["call": { darkAppearance }]
     public static var headerSources: [String: LoomScreenSource] = [:]
     public static let fieldLimit = 4_096, plainTextLimit = 16_384, plainTitleLimit = 256, plainDisclaimerLimit = 1_024, tableRowLimit = 32, headerHeightLimit: Double = 600
     public static var presentProvider: ((PlatformWindow, Value, String, LoomImageSource?, ModalAlertData.Header?, LoomAskHost?, (() -> Void)?, @escaping (Value) -> Void) -> Void)? = LoomAlertsBackend.presentAsk
@@ -246,6 +246,9 @@ public enum LoomAppUI {
         let req = spec(.string(text), title: title, ok: ok, cancel: cancel, third: third, option: option, checked: checked, destructive: destructive, single: single, plain: plain, palette: palette, disclaimer: disclaimer, fullHeader: fullHeader)
         let hdr = header ?? transfer.map { ModalAlertData.Header(id: "avatar_header", context: $0.context, fromPeer: $0.from, toPeer: $0.to) }
         LoomAsk.present(for: window, spec: req, appName: "Telegram", images: nil, header: hdr, closed: closed) { reply(LoomAskAnswer($0)) }
+    }
+    static func askToDiscard(for window: PlatformWindow, reply: @escaping (Bool) -> Void) {
+        ask(translate(key: "ChatList.Filter.Discard.Text", []), title: translate(key: "ChatList.Filter.Discard.Header", []), ok: translate(key: "ChatList.Filter.Discard.OK", []), for: window) { reply($0.ok) }
     }
     public static func ask(plain runs: Value, title: String? = "Telegram", ok: String? = nil, cancel: String? = nil, third: String? = nil, single: Bool = false, for window: PlatformWindow, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) {
         LoomAsk.present(for: window, spec: spec(runs, title: title, ok: ok, cancel: cancel, third: third, single: single, plain: true), appName: "Telegram", images: nil) { reply(LoomAskAnswer($0)) }

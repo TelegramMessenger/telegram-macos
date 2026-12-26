@@ -1,4 +1,0 @@
-component SimilarChannelList(transparent, themed) {
-    VStack(spacing: 0) { content }.background(transparent && !themed ? "clear" : "card")
-        .cornerRadius(bottomLeading: themed ? 20 : 0, bottomTrailing: themed ? 20 : 0).clip()
-}

@@ -1,3 +1,0 @@
-component WalletTilePlaceholder(side, radius) {
-    Rect().background(.track).cornerRadius(radius, curve: "continuous").frame(width: side, height: side)
-}

@@ -19,7 +19,7 @@ public final class LinuxFilePreviews: PlatformFilePreviews {
     public init(bus: LinuxPreviewerBus, workspace: PlatformWorkspace, deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
         previews = DesktopFilePreviews(workspace: workspace, deliver: deliver, observe: bus.observePreviewer,
             dismiss: bus.hidePreview,
-            location: { PortalWorkspace.localPath($0, allowDirectory: false).flatMap(LinuxFileThumbnails.uri(forPath:)) },
+            location: { PortalWorkspace.localPath($0, allowDirectory: false).flatMap(LinuxFileThumbnails.uri(forPath:)).map { .previewer($0) } },
             present: { uri, _, reply in bus.showPreview(uri: uri, reply: reply) })
     }
 

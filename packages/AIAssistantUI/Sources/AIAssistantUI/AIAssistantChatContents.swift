@@ -625,7 +625,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func startThinkingWords() {
         thinkingWord = 0
         thinkingTimer?.invalidate()
-        let timer = Foundation.Timer(timeInterval: 3.2, repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 3.2, repeats: true) { [weak self] _ in
             guard let self else { return }
             let count = AIAssistantChatContents.thinkingWords.count
             self.thinkingWord = (self.thinkingWord + 1 + Int.random(in: 0 ..< count - 1)) % count
@@ -3296,7 +3296,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private var offerParent: String? {
-        guard connection.status?.editableTurnQueue == true, group == nil, attachment?.turnHandler == nil,
+        guard connection.status?.editableTurnQueue == true, group == nil,
               stops.count == 1, let parent = nativeTurns.first(where: { stops[$0.key] != nil })?.value,
               chatPeer.flatMap({ chats?.chatAgentNames($0) })?.isEmpty != false else { return nil }
         return parent
@@ -3304,7 +3304,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func drainOutbox() {
         guard !restoringTurns, !checkingDelivery, !deliveryRetryScheduled, !LocalAgentPasscodeGate.shared.isLocked, connection.isOnline else { return }
-        switch outbox.step(compacting: compactingId != nil, answering: pending > 0, checksTurns: group == nil && attachment?.turnHandler == nil, parent: { offerParent }) {
+        switch outbox.step(compacting: compactingId != nil, answering: pending > 0, checksTurns: group == nil, parent: { offerParent }) {
         case .wait:
             break
         case let .change(record, turn, change):
@@ -3599,10 +3599,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 if reply != nil { self?.showPlan(after: id) }
                 finished?(reply)
             }
-        }
-        if let turnHandler = attachment?.turnHandler {
-            request({ _, _, _, _ in .success("") }, customTurn: (text, turnHandler), continueAfter: continuable && !plan ? id : nil, delivery: delivery, finished: done)
-            return
         }
         dispatchStream(text: text, suffix: suffix, own: own, before: id, plan: plan, continueAfter: continuable && !plan ? id : nil, delivery: delivery, finished: done)
     }
@@ -4102,7 +4098,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     static let queuedText = L.aiAssistant.chatContentsQueued
 
-    private func request(_ body: @escaping (LocalAgentClient, @escaping (String) -> Void, @escaping ([String: Any]) -> Void, @escaping (String) -> Void) -> Result<String, LocalAgentError>, customTurn: (prompt: String, handler: AIAssistantAttachment.TurnHandler)? = nil, transcript: ((String) -> Void)? = nil, replyAgent: Int? = nil, resume: TurnResume? = nil, continueAfter: Int32? = nil, delivery: String? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
+    private func request(_ body: @escaping (LocalAgentClient, @escaping (String) -> Void, @escaping ([String: Any]) -> Void, @escaping (String) -> Void) -> Result<String, LocalAgentError>, transcript: ((String) -> Void)? = nil, replyAgent: Int? = nil, resume: TurnResume? = nil, continueAfter: Int32? = nil, delivery: String? = nil, failed: (() -> Void)? = nil, finished: ((String?) -> Void)? = nil) {
         guard let born = beginRequest(finished: finished) else { return }
         let started = resume?.started ?? Date().timeIntervalSince1970
         let activity = AIAssistantActivity(started: started)
@@ -4174,7 +4170,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             _ = turnFailure.swap(failure)
         }
         let rerun: ((@escaping () -> Void) -> Void)? = resume == nil ? { [weak self] completed in
-            self?.request(body, customTurn: customTurn, replyAgent: replyAgent, continueAfter: continueAfter, failed: failed, finished: { _ in completed() })
+            self?.request(body, replyAgent: replyAgent, continueAfter: continueAfter, failed: failed, finished: { _ in completed() })
         } : nil
         let onTranscript: (String) -> Void = { [weak self] spoken in
             Queue.mainQueue().async {
@@ -4193,12 +4189,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             self.publish()
             finished?(nil)
         }
-        var cancelCustomTurn: (() -> Void)?
-        stops[token] = {
-            cancelCustomTurn?()
-            cancelCustomTurn = nil
-            stop()
-        }
+        stops[token] = stop
         handOffs[token] = { [weak self] expectLater in
             guard let self, !answer.isOver, self.generation == born, activity.dropHandedOff(expectLater: expectLater) else { return false }
             if activity.isEmpty, answer.card != nil {
@@ -4214,27 +4205,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         apply(answer.begin(in: history, placeholder: resume?.placeholder))
         kindPipe.putNext(())
         publish()
-        let work: Signal<String, LocalAgentError>
-        if let customTurn {
-            work = Signal<String, LocalAgentError> { subscriber in
-                let cancel = customTurn.handler.run(customTurn.prompt, onProgress, onDelta) { result in
-                    switch result {
-                    case let .success(text):
-                        subscriber.putNext(text)
-                        subscriber.putCompletion()
-                    case let .failure(error):
-                        subscriber.putError(.agent(error.message))
-                    }
-                }
-                cancelCustomTurn = cancel
-                return ActionDisposable { cancel() }
-            }
-        } else {
-            work = service.perform(account: accountPeerId.toInt64()) { client in
-                var client = client
-                client.turnSink = sink
-                return body(client, onTranscript, onProgress, onDelta)
-            }
+        let work: Signal<String, LocalAgentError> = service.perform(account: accountPeerId.toInt64()) { client in
+            var client = client
+            client.turnSink = sink
+            return body(client, onTranscript, onProgress, onDelta)
         }
         disposables.add((work |> deliverOnMainQueue).start(next: { [weak self] reply in
             guard let self, self.acceptsRequest(startedIn: born, done: answer.isOver, retire: retire) else { return }
@@ -4717,7 +4691,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         loopPoll?.invalidate()
         loopPoll = nil
         guard active else { return }
-        let timer = Foundation.Timer(timeInterval: AIAssistantChatContents.loopPollInterval, repeats: false) { [weak self] _ in self?.refreshLoops() }
+        let timer = PlatformTimer.runLoop(after: AIAssistantChatContents.loopPollInterval, repeats: false) { [weak self] _ in self?.refreshLoops() }
         RunLoop.main.add(timer, forMode: .common)
         loopPoll = timer
     }

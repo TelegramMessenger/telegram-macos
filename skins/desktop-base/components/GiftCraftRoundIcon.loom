@@ -1,5 +1,0 @@
-component GiftCraftRoundIcon(kind, id) {
-    ZStack {
-        CraftGlyph(kind: kind)
-    }.frame(width: 36, height: 36).glass(radius: 999, appearance: "chrome", interactive: true).id(id)
-}

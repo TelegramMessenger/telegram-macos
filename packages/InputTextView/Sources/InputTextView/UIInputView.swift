@@ -108,6 +108,7 @@ public final class TextView_Interactions {
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }
     
+    var filterCharacters: (String?) -> Bool = { _ in true }
     public var filterEvent: (PlatformInputEvent) -> Bool = { _ in return true }
 }
 
@@ -154,28 +155,26 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool {
-        return interactions.canMutateContent && interactions.filterEvent(event) && interactions.inputIsEnabled
+        guard interactions.canMutateContent, interactions.filterEvent(event), interactions.inputIsEnabled else { return false }
+        switch event.keyPress.flatMap(LoomKeyNames.navigation) {
+        case "return": return interactions.filterCharacters("\r")
+        case "space": return interactions.filterCharacters(" ")
+        case nil: return event.modifiers.contains(.command) || interactions.filterCharacters(event.characters ?? "")
+        default: return true
+        }
+    }
+
+    func allowsInput(_ characters: String?) -> Bool {
+        interactions.canMutateContent && interactions.inputIsEnabled && interactions.filterCharacters(characters)
     }
     
-    public func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool {
-        return interactions.processEnter(theEvent)
-    }
-    
-    public func inputViewMaybeClosed() -> Bool {
-        return false
-    }
+    public func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { interactions.processEnter(theEvent) }
+    public func inputViewMaybeClosed() -> Bool { false }
     public var acceptsPastedImages: Bool { interactions.processPaste != nil }
-    public func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool {
-        interactions.processPaste?(pboard) ?? richInputControl?.pasteReaction(pboard) ?? false
-    }
-    public func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool {
-        return self.interactions.processAttriburedCopy(attributedString)
-    }
-    
-    public func inputViewResponderDidUpdate() {
-        self.interactions.responderDidUpdate()
-    }
-    
+    public func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { interactions.processPaste?(pboard) ?? richInputControl?.pasteReaction(pboard) ?? false }
+    public func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { interactions.processAttriburedCopy(attributedString) }
+    public func inputViewResponderDidUpdate() { interactions.responderDidUpdate() }
+
     public func applyInputTheme(_ palette: LoomTheme, fontSize: CGFloat? = nil) {
         let base = theme.inputTheme
         func resolve(_ token: String, _ fallback: PlatformColor) -> PlatformColor {
@@ -259,26 +258,12 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
 
     }
     
-    public func chatInputTextViewDidBeginEditing() {
-        
-    }
-    
-    public func chatInputTextViewDidFinishEditing() {
-        
-    }
-    
-    public func chatInputTextView(shouldChangeTextIn _: NSRange, replacementText _: String) -> Bool {
-        return interactions.canMutateContent
-    }
-    
-    public func inputTextCanTransform() -> Bool {
-        return interactions.canTransform
-    }
-    
-    public func inputTextSimpleTransform() -> Bool {
-        return interactions.simpleTransform
-    }
-    
+    public func chatInputTextViewDidBeginEditing() {}
+    public func chatInputTextViewDidFinishEditing() {}
+    public func chatInputTextView(shouldChangeTextIn _: NSRange, replacementText text: String) -> Bool { allowsInput(text) }
+    public func inputTextCanTransform() -> Bool { interactions.canTransform }
+    public func inputTextSimpleTransform() -> Bool { interactions.simpleTransform }
+
     public func inputViewRevealSpoilers() {
         self.revealSpoilers = true
         delayDisposable.set((Signal<NoValue, NoError>.complete() |> delay(5.0, queue: .mainQueue())).start(completed: { [weak self] in
@@ -467,44 +452,19 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         }
     }
     
-    public func scrollToCursor() {
-        self.view.scrollToCursor()
-    }
-    
-    public func string() -> String {
-        return self.inputView.string
-    }
-    
-    public func highlight(for range: NSRange, whole: Bool) -> NSRect {
-        return self.view.highlight(for: range, whole: whole)
-    }
-    
-    public var inputView: PlatformTextEditor {
-        return self.view.inputView
-    }
-    
-    public var selectedRange: NSRange {
-        return self.view.selectedRange
-    }
+    public func scrollToCursor() { view.scrollToCursor() }
+    public func string() -> String { inputView.string }
+    public func highlight(for range: NSRange) -> NSRect { view.highlight(for: range) }
+    public var inputView: PlatformTextEditor { view.inputView }
+    public var selectedRange: NSRange { view.selectedRange }
     public var tokens: InputTextTokens? {
-        get {
-            return self.view.tokens
-        }
-        set {
-            self.view.tokens = newValue
-        }
+        get { view.tokens }
+        set { view.tokens = newValue }
     }
-    public var scrollView: ScrollView {
-        return self.view.scrollView
-    }
-    
-    public var max_height: CGFloat {
-        return interactions.max_height
-    }
-    public var min_height: CGFloat {
-        return interactions.min_height
-    }
-    
+    public var scrollView: LoomView { view.scrollView }
+    public var max_height: CGFloat { interactions.max_height }
+    public var min_height: CGFloat { interactions.min_height }
+
     public let view: ChatInputTextView
     
     private var passNext: Bool = false
@@ -645,9 +605,9 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         set { view.animatesTextPlacement = newValue }
     }
 
-    public func updateLayout(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        LoomViewSlot(scrollView).move(to: frame, curve: transition.curve)
-        view.updateLayout(size: frame.size, textHeight: textHeight, transition: transition)
+    public func updateLayout(frame: NSRect, textHeight: CGFloat, curve: LoomCurve? = nil) {
+        LoomViewSlot(scrollView).move(to: frame, curve: curve)
+        view.updateLayout(size: frame.size, textHeight: textHeight, curve: curve)
     }
     
     public func height(for width: CGFloat) -> CGFloat {
@@ -716,7 +676,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public func reveal(_ range: NSRange) {
-        inputView.scrollRangeToVisible(range)
+        view.reveal(range)
     }
 
     public func typeText(_ text: String) {

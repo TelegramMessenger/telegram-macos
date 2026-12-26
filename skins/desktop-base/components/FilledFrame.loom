@@ -1,6 +1,0 @@
-component FilledFrame(width, height, fill) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: width, height: height)
-        .background(fill)
-}

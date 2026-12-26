@@ -1,6 +1,6 @@
 import PlatformServices
 import Foundation
-import FeatureNavigation
+import HiddenChats
 import InAppSettings
 import InputDataUI
 import InlineStickerLayer
@@ -12,6 +12,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import FoundationUtils
 
 final class LeftSidebarSession {
@@ -63,7 +64,7 @@ extension ChatListFilter {
 private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
     _ = (environment.filterPredicates |> take(1) |> mapToSignal { predicateForFilter -> Signal<Never, NoError> in
         guard var predicate = predicateForFilter(filter) else { return .complete() }
-        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
+        let visibility = HiddenChatsContext.context(for: context.account).current
         if !visibility.isPrivate { predicate.excludePeerIds.formUnion(visibility.hiddenPeerIds) }
         let items: [(EngineChatList.Group, ChatListFilterPredicate?)] = [(.root, predicate)] + predicate.includeAdditionalPeerGroupIds.map { (EngineChatList.Group($0), predicate) }
         return context.engine.messages.markAllChatsAsReadInteractively(items: items)
@@ -87,13 +88,13 @@ func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter
     case .editFolders: LoomScreens.open("settings.folders", context: context, native: ["environment": environment], presentation: .push)
     case .addChats:
         guard let current = data else { return }
-        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
-        let limits = context.premiumLimits, limit = context.isPremium ? limits.dialog_filters_chats_limit_premium : limits.dialog_filters_chats_limit_default
+        let visibility = HiddenChatsContext.context(for: context.account).current
+        let limit = context.limit(.folderChats)
         let selected = Set(current.includePeers.peers.filter(visibility.allowsActivity)), pickerLimit = max(limit - (current.includePeers.peers.count - selected.count), 1)
         environment.selectPeers(defaultSelectedIds: selected, categories: [], limit: pickerLimit, limitReachedText: L.chatList.filterIncludeLimitReachedNew(limit)) { peerIds in
             context.engine.peers.updateChatListFiltersInteractively { filters in
                 guard var updated = data else { return filters }
-                let currentVisibility = FeatureHiddenChatsHooks.context(for: context.account).current
+                let currentVisibility = HiddenChatsContext.context(for: context.account).current
                 updated = sidebarMenuAddingPeers(updated, peerIds: peerIds, limit: limit, keepsUnlisted: { !currentVisibility.isVisible($0) })
                 data = updated
                 var filters = filters

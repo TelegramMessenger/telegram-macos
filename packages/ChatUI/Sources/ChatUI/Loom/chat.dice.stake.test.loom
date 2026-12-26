@@ -140,6 +140,13 @@ test "the next dice face never repeats the shown one" {
     expect(nextSticker(7, 1) == 1)
 }
 
+test "The last stake fills the field with plain digits in every region" {
+    set(game: ["parameters": [], "previousStake": 12345670000000], funds: ["available": true, "balance": 0])
+    handle("change", args: ["game"])
+    expect(state("stake") == "12345.67" && amount() == 12345670000000)
+    expect(tonLabel(12345670000000) == formatNumber(12345.67))
+}
+
 test "TON labels match the trimmed two digit currency format" {
     expect(tonLabel(nil) == "")
     expect(tonLabel(0) == "0")

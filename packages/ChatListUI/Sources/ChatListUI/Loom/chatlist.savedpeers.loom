@@ -13,6 +13,8 @@ import navigate
 import app
 import ui
 import "./chatlist.saved-peer.view.loom"
+import "./chatlist.shared.loom"
+import people from "telegram:people"
 
 state data = ["ready": false, "items": []] from savedMessages.list()
 state search = ["active": false, "query": "", "responder": false]
@@ -22,10 +24,6 @@ state matches = ["query": "", "items": []] from savedMessages.search(search.quer
 state marks = [] from peers.get(map(matches.items, "id"))
 state menuId = ""
 state deleteId = ""
-
-func moved(items, from, to) = from < to
-    ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items))
-    : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
 
 func isMyNotes(chat) = chat.id == data.accountPeerId
 
@@ -39,24 +37,17 @@ on savedEditSearch(active, query, responder) {
     search = ["active": active, "query": query, "responder": responder]
 }
 
-func searchTitle(peer) {
-    let user = peer.user
-    let name = user.firstName ?? user.lastName
-    return user == nil ? titleOrSpace(peer.title) :
-        user.anonymous ? l10n("ChatList.AuthorHidden") :
-        user.firstName != nil && user.lastName != nil ? user.firstName + " " + user.lastName :
-        name == nil ? l10n("Peer.DeletedUser") : name == "" ? titleOrSpace(user.phone) : name
-}
+func searchTitle(peer) = peer.user == nil ? titleOrSpace(peer.title) : people.longName(peer.user)
 
 func menuItems(chat) = filter([
-    data.privateSpace ? ["title": l10n("HiddenChats.ShowInMainList"), "id": "unhide", "icon": "menu_show"] : nil,
-    data.privateSpace ? ["separator": true] : nil,
-    isMyNotes(chat) ? ["title": l10n("Account.OpenInWindow"), "id": "window", "icon": "menu_open_with"] : nil,
-    isMyNotes(chat) ? ["separator": true] : nil,
-    ["title": l10n(chat.pinned ? "ChatList.Context.Unpin" : "ChatList.Context.Pin"), "id": "pin", "icon": chat.pinned ? "menu_unpin" : "menu_pin"],
-    ["title": l10n("ChatList.Context.Preview"), "id": "preview", "icon": "menu_eye"],
-    ["separator": true],
-    ["title": l10n("ChatList.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]
+    data.privateSpace ? chatMenuEntry(l10n("HiddenChats.ShowInMainList"), "unhide", "menu_show") : nil,
+    data.privateSpace ? chatMenuSep() : nil,
+    isMyNotes(chat) ? chatMenuEntry(l10n("Account.OpenInWindow"), "window", "menu_open_with") : nil,
+    isMyNotes(chat) ? chatMenuSep() : nil,
+    chatMenuEntry(l10n(chat.pinned ? "ChatList.Context.Unpin" : "ChatList.Context.Pin"), "pin", chat.pinned ? "menu_unpin" : "menu_pin"),
+    chatMenuEntry(l10n("ChatList.Context.Preview"), "preview", "menu_eye"),
+    chatMenuSep(),
+    chatMenuDanger(l10n("ChatList.Context.Delete"), "delete", "menu_delete")
 ], item => item != nil)
 
 on menu(id) {
@@ -107,7 +98,7 @@ on reorder(from, to) {
     let items = reverse(data.items)
     let pinned = filterEq(items, "pinned", true)
     if from != to && from >= 0 && to >= 0 && from < count(pinned) && to < count(pinned) {
-        let reordered = moved(pinned, from, to)
+        let reordered = chatListMoved(pinned, from, to)
         data.items = reverse(reordered + filterEq(items, "pinned", false))
         savedMessages.reorder(map(reordered, "id"))
     }
@@ -131,7 +122,7 @@ component SearchPeer(peer, mark) {
 
 if search.query != "" && matches.query != "" {
     if count(matches.items) == 0 {
-        ScrollPage(role: .card) { EmptyState().id("empty-search").accessibility(l10n("RequestJoin.List.SearchEmpty.Header")); Spacer().frame(height: 0) }
+        ScrollPage(role: .card) { SearchEmpty(query: matches.query).id("empty-search"); Spacer().frame(height: 0) }
     } else {
         let hasMarks = count(marks) != 0
         let marksById = hasMarks ? groupBy(marks, item => item.id) : nil

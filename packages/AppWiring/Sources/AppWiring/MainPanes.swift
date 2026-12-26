@@ -1,3 +1,4 @@
+import AppAnalytics
 import ChatListUI
 import ChatUI
 import EntertainmentUI
@@ -18,6 +19,19 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import WindowChrome
+
+public func folderWindow(_ frame: CGRect, screen: CGRect?, fixed: Bool, width: CGFloat, delta: CGFloat, onRight: Bool, movable: Bool = true) -> (frame: CGRect?, minimum: CGSize) {
+    var minimum = WindowColumns.minimumSize
+    minimum.width += width
+    guard let screen, !screen.isEmpty else { return (nil, minimum) }
+    minimum.width = min(minimum.width, screen.width)
+    minimum.height = min(minimum.height, screen.height)
+    guard delta != 0, !fixed else { return (nil, minimum) }
+    guard frame.height < screen.height || (frame.minX > screen.minX && frame.maxX < screen.maxX) else { return (nil, minimum) }
+    let size = min(screen.width, max(minimum.width, frame.width + delta))
+    let x = onRight ? frame.minX : frame.maxX - size
+    return (CGRect(x: movable ? min(max(screen.minX, x), screen.maxX - size) : frame.minX, y: frame.minY, width: size, height: frame.height), minimum)
+}
 
 public final class MainPanes<Context: AppAccountContext> {
     public let columns: WindowColumns
@@ -157,12 +171,27 @@ public final class MainPanes<Context: AppAccountContext> {
         on("show_calls") { [weak shell] in shell?.showCalls() }
         on("show_settings") { [weak shell] in shell?.showPreferences() }
         on("switch_account", priority: .supreme) { LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]) }
+        window.set(shortcut: "quick_search", with: self) { [weak window] event in
+            guard let window, !context.sharedContext.lockState.isLocked else { return .rejected }
+            let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing)
+            notices.forEach { $0.close() }
+            guard !LoomModals.has(in: window) else { return .rejected }
+            guard notices.isEmpty else { return window.perform(shortcut: "quick_search", event: event) }
+            LoomScreens.open("quick.switcher", context: context)
+            return .invoked
+        }
+        window.set(shortcut: "global_search", with: self) { [weak shell] event in
+            guard !context.sharedContext.lockState.isLocked else { return .rejected }
+            if event?.kind == .keyDown { Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch)) }
+            shell?.focusSearch(animated: true)
+            return .invoked
+        }
         on(.Slash, .command) { LoomScreens.open("settings.shortcuts", context: context, presentation: .push); return .invoked }
-        let digits: [KeyboardKey] = [.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
-        for (index, key) in (digits + [.Minus]).enumerated() {
-            on(key, [.command, .option]) { [weak shell] in shell?.openChat(index, force: true); return .invoked }
+        for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
+            window.set(key, key == .Minus ? [.command, .option] : .command, with: self) { [weak shell] event in
+                shell?.openChat(index, force: event.modifiers.contains(.option)); return .invoked
+            }
             guard key != .Minus else { continue }
-            on(key, .command) { [weak shell] in shell?.openChat(index); return .invoked }
             on(key, .control) {
                 _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
                     if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }

@@ -24,7 +24,7 @@ let macCrashSignalMarker: [Target] = [
 let package: Package
 if !portableOnly || !engine.isEmpty {
 let deps = [
-    "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatMessageContent", "ChatModeTypes", "FeatureNavigation", "TelegramMedia", "HostedRows",
+    "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatMessageContent", "ChatModeTypes", "FeatureNavigation", "HiddenChats", "TelegramMedia", "HostedRows",
     "InlineStickerLayer", "InputDataUI", "InputView", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "SharedCore", "TelegramContext",
     "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "OnDeviceSpeech", "PlatformServices",
 ]
@@ -39,18 +39,18 @@ let markerChild: [Target.Dependency] = portableOnly ? ["CrashSignalMarkerChild"]
 let editor: Package.Dependency = portableOnly
     ? .package(name: "TelegramEngine", path: engine)
     : .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor")
-let named: [Package.Dependency] = (["ApiCredentials", "HiddenChats"] + deps + macPackages).map { .package(name: $0, path: "../" + $0) }
+let named: [Package.Dependency] = (["ApiCredentials"] + deps + macPackages).map { .package(name: $0, path: "../" + $0) }
 let shared: [Target.Dependency] = deps.map { .product(name: $0, package: $0) }
 let sharedInTests: [Target.Dependency] = (testDeps + macPackages).map { .product(name: $0, package: $0) }
 let rules: [Target] = [
     .target(name: "AdminLogFacts", dependencies: ["SharedCore"]),
     .testTarget(name: "AdminLogFactsTests", dependencies: ["AdminLogFacts", "SharedCore"]),
-    .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", "SharedCore"]),
+    .target(name: "AppRecovery", dependencies: ["CrashSignalMarker", "PlatformServices", "SharedCore"]),
     .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", "SharedCore"] + markerChild),
     .target(name: "NotificationRules", dependencies: ["PlatformServices", "SharedCore"]),
-    .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", "PlatformServices", "SharedCore"]),
+    .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", .product(name: "AccountTestSupport", package: "TelegramContext"), "PlatformServices", "SharedCore"]),
     .target(name: "NotificationsCore", dependencies: ["NotificationRules", "PlatformServices", .product(name: "LoomCore", package: "Loom")] + notificationDeps.map { .product(name: $0, package: $0) }),
-    .testTarget(name: "NotificationsCoreTests", dependencies: ["NotificationsCore", "PlatformServices", .product(name: "LoomUI", package: "Loom")] + ["HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme"].map { .product(name: $0, package: $0) }),
+    .testTarget(name: "NotificationsCoreTests", dependencies: ["NotificationsCore", .product(name: "AccountTestSupport", package: "TelegramContext"), "PlatformServices", .product(name: "LoomUI", package: "Loom")] + ["HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme"].map { .product(name: $0, package: $0) }),
 ]
 let screens: [Target] = [
     .target(

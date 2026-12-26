@@ -1,6 +1,0 @@
-component CanvasBrushPreview() {
-    Circle()
-        .fill("#ffffff")
-        .border("#919191", 1)
-        .shadow(color: "#000000", radius: 20, x: 0, y: 0, opacity: 0.5)
-}

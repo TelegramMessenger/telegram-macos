@@ -1,7 +1,0 @@
-component CanvasCutoutSubject(image, width, height, since) {
-    Image(image)
-        .contentMode("stretch")
-        .frame(width: width, height: height)
-        .shadow(color: "#ffffff", radius: 10, x: 0, y: 0, opacity: 0)
-        .keyframes(shadowOpacity: [0, 0.9, 0], times: [0, 0.4, 1], duration: 0.8, since: since)
-}

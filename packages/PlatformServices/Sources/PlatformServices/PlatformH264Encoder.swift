@@ -16,6 +16,13 @@ public struct PlatformH264EncoderConfiguration: Equatable {
         self.bitRate = bitRate
         self.timescale = timescale
     }
+
+    public static func size(nearest width: Int, _ height: Int) -> (width: Int, height: Int) {
+        let shortest = 16, short = Double(min(width, height)), long = Double(max(width, height))
+        let scale = min(max(1, Double(shortest) / short), 2160 / short, 3840 / long)
+        func edge(_ length: Int) -> Int { max(shortest, Int((Double(length) * scale / 2).rounded()) * 2) }
+        return (edge(width), edge(height))
+    }
 }
 
 public struct PlatformH264Frame: Equatable {

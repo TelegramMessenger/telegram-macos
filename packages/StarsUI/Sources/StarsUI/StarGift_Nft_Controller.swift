@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices
 import Foundation
 import InputDataUI
@@ -29,7 +30,7 @@ public func openGiftCraft(context: any AccountContextProtocol, gift: StarGift.Un
 
 func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: EnginePeer?, refunded: Bool) -> Star_TransactionPurpose {
     let unique = gift.gift.unique
-    return .starGift(
+    return .starGift(.init(
         gift: gift.gift,
         convertStars: unique == nil ? gift.convertStars ?? 0 : gift.convertStars,
         text: gift.text,
@@ -54,7 +55,7 @@ func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: Engi
         canCraftAt: gift.canCraftAt,
         craftChancePermille: unique?.craftChancePermille,
         upgradeStars: gift.upgradeStars
-    )
+    ))
 }
 
 public final class GiftSaleRequest: LoomScreenLibrary {

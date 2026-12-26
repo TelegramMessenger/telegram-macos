@@ -3,7 +3,7 @@ import AppKit
 import LoomAppKit
 #endif
 import ColorPalette
-import FeatureNavigation
+import HiddenChats
 import Foundation
 import Postbox
 import RepliesPeerIds
@@ -28,10 +28,7 @@ enum GroupCallInvitationScenarios {
 #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in image },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }
+            liteMode: { .standart }
         ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
@@ -105,7 +102,7 @@ enum GroupCallInvitationScenarios {
         return out
     }
 
-    static let visibility = FeatureHiddenChatsVisibility(hiddenPeerIds: hidden, privatePeerIds: nil)
+    static let visibility = HiddenChatsVisibility(hiddenPeerIds: hidden, privatePeerIds: nil)
 
     static var fixture: URL {
         var url = URL(fileURLWithPath: #filePath)

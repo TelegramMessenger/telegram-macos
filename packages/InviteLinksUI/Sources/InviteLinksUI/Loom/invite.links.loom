@@ -10,6 +10,8 @@ import invite from "./invite.shared.loom"
 import peers
 import time
 import ui
+import countdown from "telegram:countdown"
+import removals from "telegram:removals"
 
 state peerId = ""
 state adminId = ""
@@ -19,7 +21,6 @@ state navTitle = ""
 state navStatus = nil
 state width = 600
 state now = 0 from time.now(1000, hasCountdown())
-state revokeURL = nil
 state busy = ""
 
 func adminTitle() = data.admin != nil ? invite.peerTitle(data.admin) : nil
@@ -38,13 +39,7 @@ func selected(url) = url == data.primary.url ? data.primary : find((data.active 
 func menuItem(url, action, key, icon) = ["id": ["url": url, "action": action], "title": l10n(key), "icon": icon]
 
 func shortCount(text, n) = n < 1000 ? text : replace(text, str(n), formatCompactNumber(n))
-func twoDigits(n) = padStart(str(n), 2, "0")
-func expiryUnits(seconds, weeks) = ceil(weeks ? seconds / 604800 : seconds / 86400)
-func timeLeft(seconds) {
-    let weeks = seconds >= 604800
-    return seconds <= 86400 ? twoDigits(floor(seconds / 3600)) + ":" + twoDigits(floor(seconds / 60) % 60) + ":" + twoDigits(seconds % 60) :
-        l10n(weeks ? "Timer.Weeks_other" : "Timer.Days_other", expiryUnits(seconds, weeks))
-}
+func timeLeft(seconds) = countdown.expiry(seconds)
 func usage(link) {
     let joined = link.joined ?? 0
     let requests = link.requested ?? 0
@@ -139,14 +134,13 @@ on linkAction(choice) {
         }
         busy = ""
     } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" {
-        revokeURL = url
-        ui.confirm("revokeConfirmed", l10n("Channel.RevokeLink.Confirm.Header"), l10n("Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"), true, l10n("Modal.Cancel"))
+        let answer = await ui.ask(removals.inviteLink(false))
+        if answer.ok { emit("revoke", url) }
     }
 }
 
-on revokeConfirmed() {
-    let link = selected(revokeURL)
-    revokeURL = nil
+on revoke(url) {
+    let link = selected(url)
     if link != nil && !link.revoked && !adminIsBot() && busy == "" {
         busy = link.url
         try {

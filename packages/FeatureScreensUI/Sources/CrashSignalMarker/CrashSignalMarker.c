@@ -9,6 +9,7 @@
 #include <limits.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -97,10 +98,10 @@ void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnul
     crashMarkerDone = 0;
     crashMarkerWriter = 0;
     crashMarkerArmed = 1;
-    if (crashSignalHandlerInstalled || strlcpy(crashMarkerPath, markerPath, sizeof(crashMarkerPath)) >= sizeof(crashMarkerPath)) {
+    if (crashSignalHandlerInstalled || (size_t)snprintf(crashMarkerPath, sizeof(crashMarkerPath), "%s", markerPath) >= sizeof(crashMarkerPath)) {
         return;
     }
-    strlcpy(crashMarkerBundleVersion, bundleVersion, sizeof(crashMarkerBundleVersion));
+    snprintf(crashMarkerBundleVersion, sizeof(crashMarkerBundleVersion), "%s", bundleVersion);
     if (__builtin_available(macOS 10.14, *)) {
         crashMarkerReadsThreadName = 1;
     }

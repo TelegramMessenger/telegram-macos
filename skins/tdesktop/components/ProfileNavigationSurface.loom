@@ -6,7 +6,7 @@ component ProfileNavigationSurface(width, height, bar, colored = false, edge = n
         if colored {
             ZStack(alignment: .topLeading) {
                 if cover != nil && count(cover.colors ?? []) > 0 {
-                    ProfileBackdrop(colors: cover.colors, width: cover.w ?? width, height: cover.h ?? max(437, h), kind: cover.kind ?? "profile")
+                    ZStack(alignment: .topLeading) { ProfileBackdrop(colors: cover.colors, width: cover.w ?? width, height: cover.h ?? max(437, h), kind: cover.kind ?? "profile") }
                         .offset(x: cover.offsetX ?? 0, y: cover.offsetY ?? 0)
                 } else {
                     Rect().frame(width: width, height: h).fill(edge.fill ?? "#000000")

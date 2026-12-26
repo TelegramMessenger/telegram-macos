@@ -18,8 +18,6 @@ enum ChatListLoomBench {
         return result
     }
 
-    static var htmlDemoIds: [String] { ChatHTMLDemoHooks.shared.chatIds() }
-
     static func sampleArchive(_ items: [EngineChatList.Item], mix: String) -> UIChatListEntry? {
         if mix == "aiAssistant", let peer = items.first?.renderedPeer.chatMainPeer {
             return .aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me anything", timestamp: items.first?.messages.first?.timestamp ?? 0, isOnline: true, unread: 2))
@@ -27,7 +25,6 @@ enum ChatListLoomBench {
         if mix == "aiChat", let peer = items.first?.renderedPeer.chatMainPeer {
             return .aiChat(ChatListAIChatItem(id: 1, peer: peer, title: "Trip planning", preview: "Draft itinerary", timestamp: items.first?.messages.first?.timestamp ?? 0, unread: 0, pinned: 1), appearMode: .normal, hideContent: false)
         }
-        if mix == "htmlDemo", let id = htmlDemoIds.first { return .htmlDemo(0, id) }
         guard mix == "archive" else { return nil }
         let peers = items.prefix(4).enumerated().map { i, item in EngineChatList.GroupItem.Item(peer: item.renderedPeer, isUnread: i % 2 == 0) }
         let group = EngineChatList.GroupItem(id: .archive, topMessage: items.first?.messages.first, items: peers, unreadCount: 3)

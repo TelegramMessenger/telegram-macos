@@ -16,9 +16,7 @@ import AppAnalytics
 import LoomCore
 import LoomUI
 
-extension Star_TransactionPurpose.GiftDetails: @retroactive LoomReceivedGift {}
-
-public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
+public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = UniqueGiftLoomImages(context: context, fallback: avatars)
         backdropImages = images
@@ -33,16 +31,16 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
     }
 
     let context: any AccountContextProtocol
-    public let fromPeerId: PeerId
-    public let initialPeer: EnginePeer?
+    let fromPeerId: PeerId
+    let initialPeer: EnginePeer?
     let purpose: Star_TransactionPurpose
-    public let reference: StarGiftReference?
-    public weak var profileContext: ProfileGiftsContext?
-    public let transactionUpdates: Signal<StarsContext.State.Transaction, NoError>?
+    let reference: StarGiftReference?
+    weak var profileContext: ProfileGiftsContext?
+    let transactionUpdates: Signal<StarsContext.State.Transaction, NoError>?
 
-    public private(set) var transaction: StarsContext.State.Transaction
+    private(set) var transaction: StarsContext.State.Transaction
     private var peer: EnginePeer?
-    private let currency: CurrencyAmount.Currency
+    let currency: CurrencyAmount.Currency
     let mediaImages: LoomMediaImages
     let avatars: any LoomPeerAvatarSource
     var currentGiftFile: TelegramMediaFile?
@@ -68,9 +66,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
         }
     }
 
-    public var saved: Bool? { purpose.giftDetails?.savedToProfile }
-    public var appearance: Signal<Void, NoError> { appearanceSignal |> map { _ in () } }
-    public func bind(_ tx: StarsContext.State.Transaction, _ peer: EnginePeer?, _ peers: [Peer]) -> String {
+    func bind(_ tx: StarsContext.State.Transaction, _ peer: EnginePeer?, _ peers: [Peer]) -> String {
         transaction = tx
         self.peer = peer
         avatars.replacePeers(peers)
@@ -101,13 +97,18 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
         }
     }
 
-    public func openLink(_ url: String, call: LoomCall, lookup: @escaping (MessageId) -> Signal<Bool, GetMessagesError>) {
+    func openLink(_ url: String, call: LoomCall) {
         guard !url.isEmpty else { return }
         let win = call.window(in: self.context)
         let context = self.context
         context.openLink(url) { _, _, messageId, _ in
             if let messageId {
-                _ = pendingToast(lookup(messageId), for: win).startStandalone(next: { found in
+                let found = context.engine.messages.getMessagesLoadIfNecessary([messageId], strategy: .cloud(skipLocal: false))
+                |> mapToSignal { result -> Signal<Bool, GetMessagesError> in
+                    if case let .result(messages) = result { return .single(!messages.isEmpty) }
+                    return .complete()
+                } |> take(1)
+                _ = pendingToast(found, for: win).startStandalone(next: { found in
                     if found {
                         context.pushChat(messageId.peerId, focus: .init(messageId: messageId))
                         LoomModals.closeAll()
@@ -119,7 +120,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
         }
     }
 
-    public func previewMedia(call: LoomCall) {
+    func previewMedia(call: LoomCall) {
         let medias = transaction.media
         let amount = transaction.count.amount
         guard !medias.isEmpty, let peer = self.peer?._asPeer() else { return }
@@ -128,13 +129,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
         context.openGallery(.media(medias, parent: message), from: supplyment)
     }
 
-    public func celebrate(_ call: LoomCall) { PlayConfetti(for: call.window(in: context), stars: true) }
-
-    public func openAffiliate() {
-        LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(fromPeerId.toInt64()))], presentation: .push)
-    }
-
-    public func upgrade(prepaidHash: String?, call: LoomCall) -> ((StarGiftUpgradePreview) -> Void)? {
+    func upgrade(prepaidHash: String?, call: LoomCall) -> ((StarGiftUpgradePreview) -> Void)? {
         let tx = transaction
         guard let gift = tx.starGift, gift.generic != nil else { return nil }
         let source: (StarGiftUpgradePreview) -> StarGiftNftSource
@@ -158,7 +153,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
         }
     }
 
-    public func transferUnique(event: String, call: LoomCall, transfer: @escaping (Bool, PeerId) -> Signal<Never, TransferStarGiftError>?) {
+    func transferUnique(event: String, call: LoomCall) {
         guard case let .unique(gift) = transaction.starGift,
               let reference,
               let details = purpose.giftDetails else {
@@ -170,12 +165,12 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
             gift: gift, reference: reference,
             giftsContext: profileContext ?? ProfileGiftsContext(account: context.account, peerId: context.peerId),
             canExportDate: details.canExportDate, transferStars: details.transferStars,
-            transfer: transfer,
+            transfer: { context.engine.payments.transferStarGift(prepaid: $0, reference: reference, peerId: $1) },
             transferred: { call.send(event, []) }
         )
     }
 
-    public func changeFee() {
+    func changeFee() {
         let context = self.context
         let privacySignal = context.privacy |> take(1) |> deliverOnMainQueue
         _ = (privacySignal |> deliverOnMainQueue).startStandalone(next: { info in
@@ -192,28 +187,12 @@ public final class StarReceipt: LoomBoundLibrary, LoomStarReceipt {
         })
     }
 
-    public func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ event: String, _ call: LoomCall) {
+    func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ event: String, _ call: LoomCall) {
         guard let view = call.origin as? LoomView else { return }
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer._asPeer()) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) {
             call.send(event, [.string(String(peer.id.toInt64()))])
         }
         view.showMenu(items)
-    }
-
-    public var receiptContext: (String, String, PeerId, Bool) {
-        let kind: String = switch purpose {
-        case .payment: "payment"
-        case .gift: "gift"
-        case .tonGift: "tonGift"
-        case .unavailableGift: "unavailableGift"
-        case .starGift: "starGift"
-        }
-        return (kind, context.meUrlDisplayPrefix, servicePeerId, currency == .ton)
-    }
-    public var giftInput: Star_TransactionPurpose.GiftDetails? { purpose.giftDetails }
-    public func peerFacts(_ peer: EnginePeer) -> (String, Bool, Bool, Bool, Bool) {
-        let model = peer._asPeer(), access = model.groupAccess
-        return (model.compactDisplayTitle, model.isUser, model.isChannel, access.isCreator, access.canManageGifts)
     }
 }

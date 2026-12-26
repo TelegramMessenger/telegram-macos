@@ -1,7 +1,6 @@
 import Foundation
 #if !SHARE
 import TelegramTheme
-import StoriesUI
 #endif
 import Colors
 import TelegramIconsTheme
@@ -22,8 +21,6 @@ func installTelegramThemeHooks() {
     TelegramThemeHooks.platformImage = PlatformImage.init
     TelegramThemeHooks.install(TelegramThemeHooks(
         image: themeHookImage,
-        icons: generateIcons(from:bubbled:),
-        setDefaultTheme: setDefaultTheme(for:),
         liteMode: {
             #if !SHARE
             if let value = appDelegate?.sharedApplicationContextValue?.sharedContext.baseSettings.liteMode {
@@ -31,13 +28,6 @@ func installTelegramThemeHooks() {
             }
             #endif
             return .standart
-        },
-        darkAppearance: {
-            #if !SHARE
-            return darkAppearance
-            #else
-            return theme
-            #endif
         }
     ))
     installTelegramUtilsHooks()

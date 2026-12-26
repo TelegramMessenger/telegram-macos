@@ -1,5 +1,6 @@
 title "Checkout.Receipt.Title"
 meta presentation = "modal"
+meta host = "StarsUI.PaymentReceipt"
 meta button = "Modal.Done"
 meta closeButton = true
 meta returnKey = "primary"

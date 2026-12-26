@@ -1,3 +1,0 @@
-component HeaderStatusText(spans, size, maxWidth, shimmer) {
-    Text(spans: spans).font(size: size).lineLimit(1).frame(maxWidth: maxWidth).mask(shimmer ? "shimmer" : "")
-}

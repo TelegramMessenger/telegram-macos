@@ -33,7 +33,7 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
         } else {
             gift = .generic(.init(id: 1, title: nil, file: LocalAnimatedSticker.gift.file, price: 50, convertStars: 43, availability: nil, soldOut: nil, flags: [], upgradeStars: nil, releasedBy: nil, perUserLimit: nil, lockedUntilDate: nil, auctionSlug: nil, auctionGiftsPerRound: nil, auctionStartDate: nil, upgradeVariantsCount: nil, background: nil))
         }
-        let details = ChatStarGiftDetails(gift: gift, savedToProfile: false, upgraded: unique, reference: nil, isRefunded: refunded)
+        let details = Star_TransactionPurpose.GiftDetails(gift: gift, savedToProfile: false, upgraded: unique, reference: nil, isRefunded: refunded)
         return .starGift(amount: 0, date: 1, from: nil, to: nil, details: details)
     }
 

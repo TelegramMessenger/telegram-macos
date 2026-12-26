@@ -101,7 +101,7 @@ extension ChatServiceContent {
             }
 
             
-            let details = ChatStarGiftDetails(
+            let details = Star_TransactionPurpose.GiftDetails(
                 gift: .generic(gift),
                 convertStars: convertStars,
                 text: text,
@@ -200,7 +200,7 @@ extension ChatServiceContent {
                 appendLinkingAuthor(text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
                 composer.detectBoldColorInString(with: .medium(.text))
                 
-                let details = ChatStarGiftDetails(
+                let details = Star_TransactionPurpose.GiftDetails(
                     gift: .unique(gift),
                     text: giftText,
                     entities: giftEntities,
@@ -290,7 +290,7 @@ extension ChatServiceContent {
                 let header = LoomCoreTextBackend.Label(giftSenderHeading(sender), font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
                 let info = ChatTextSpans(L.chat.serviceStarGiftRefunded, color: grayTextColor, font: .normal(theme.fontSize))
 
-                let details = ChatStarGiftDetails(
+                let details = Star_TransactionPurpose.GiftDetails(
                     gift: .generic(gift),
                     savedToProfile: savedToProfile,
                     reference: .message(messageId: message.id),

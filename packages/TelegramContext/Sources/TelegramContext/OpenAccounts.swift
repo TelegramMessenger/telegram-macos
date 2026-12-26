@@ -4,17 +4,16 @@ import TelegramCore
 
 public final class OpenAccounts {
     public typealias State = (primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)
-    public typealias Phone = (String, AccountRecordId, Bool)
-    public typealias SignInRequest = (account: UnauthorizedAccount, phones: (Phone?, [Phone]))
+    public typealias SignInRequest = (account: UnauthorizedAccount, otherAccounts: [(String?, AccountRecordId, Bool)])
 
     public struct Host {
         let open: (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: (AccountEntry) -> Signal<AccountResult, NoError>
-        let setup: (Account) -> Void, closed: (AccountRecordId) -> Void, upgrading: (Float, Bool) -> Void
+        let setup: (Account) -> Void, upgrading: (Float, Bool) -> Void
         let cleanup: () -> Signal<Void, NoError>, signsInToTest: Bool
 
         public init(open: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, setup: @escaping (Account) -> Void,
-                    closed: @escaping (AccountRecordId) -> Void = { _ in }, upgrading: @escaping (Float, Bool) -> Void = { _, _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
-            (self.open, self.openSignIn, self.setup, self.closed, self.upgrading, self.cleanup, self.signsInToTest) = (open, openSignIn, setup, closed, upgrading, cleanup, signsInToTest)
+                    upgrading: @escaping (Float, Bool) -> Void = { _, _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
+            (self.open, self.openSignIn, self.setup, self.upgrading, self.cleanup, self.signsInToTest) = (open, openSignIn, setup, upgrading, cleanup, signsInToTest)
         }
     }
 
@@ -31,31 +30,27 @@ public final class OpenAccounts {
     public var signIns: Signal<SignInRequest?, NoError> {
         states |> distinctUntilChanged(isEqual: { $0.currentAuth === $1.currentAuth }) |> mapToSignal { state -> Signal<SignInRequest?, NoError> in
             guard let account = state.currentAuth else { return .single(nil) }
-            let phones = state.accounts.map { _, account, _ in
-                account.postbox.transaction { transaction -> Phone? in
-                    guard let phone = (transaction.getPeer(account.peerId) as? TelegramUser)?.phone else { return nil }
-                    return (phone, account.id, account.testingEnvironment)
+            let others = state.accounts.map { id, opened, _ in
+                opened.postbox.transaction { transaction in
+                    ((transaction.getPeer(opened.peerId) as? TelegramUser)?.phone, id, opened.testingEnvironment)
                 }
             }
-            return combineLatest(phones) |> map { entries in
-                let numbers = entries.compactMap { $0 }
-                return (account, (numbers.first { $0.1 == state.primary?.id }, numbers))
-            }
+            return combineLatest(others) |> map { (account, $0) }
         } |> deliverOnMainQueue
     }
 
     public let manager: AccountManager<TelegramAccountManagerTypes>
-    private let host: Host
+    private let host: Host, closed: (AccountRecordId) -> Void
     private let published = Promise<State>()
-    private let records = MetaDisposable(), opening = MetaDisposable(), cleanup = MetaDisposable(), backups = DisposableDict<AccountRecordId>()
+    private let records = MetaDisposable(), opening = MetaDisposable(), cleanup = MetaDisposable(), backups = DisposableDict<AccountRecordId>(), sessions = DisposableDict<AccountRecordId>()
     private var cleansUp = false
 
-    public init(_ manager: AccountManager<TelegramAccountManagerTypes>, host: Host) {
-        (self.manager, self.host) = (manager, host)
+    public init(_ manager: AccountManager<TelegramAccountManagerTypes>, host: Host, closed: @escaping (AccountRecordId) -> Void) {
+        (self.manager, self.host, self.closed) = (manager, host, closed)
     }
 
     deinit {
-        for disposable in [records, opening, cleanup, backups] as [Disposable] { disposable.dispose() }
+        for disposable in [records, opening, cleanup, backups, sessions] as [Disposable] { disposable.dispose() }
     }
 
     public func start() {
@@ -144,6 +139,9 @@ public final class OpenAccounts {
             state.accounts.removeAll { $0.0 == account.id }
             state.accounts.append((account.id, account, order))
             backups.set(dropBackup(of: account).start(), forKey: account.id)
+            #if !SHARE
+            sessions.set(logOutWhenEnded(account).start(), forKey: account.id)
+            #endif
             account.resetStateManagement()
             changed = true
         }
@@ -171,13 +169,20 @@ public final class OpenAccounts {
         self.state = state
         for id in gone {
             backups.set(nil, forKey: id)
-            host.closed(id)
+            sessions.set(nil, forKey: id)
+            closed(id)
         }
         if changed { published.set(.single(state)) }
         if state.primary == nil && state.currentAuth == nil { beginSignIn(testing: host.signsInToTest) }
         if (auth != nil || state.primary != nil) && !cleansUp {
             cleansUp = true
             cleanup.set(host.cleanup().start())
+        }
+    }
+
+    private func logOutWhenEnded(_ account: Account) -> Signal<Void, NoError> {
+        account.loggedOut |> filter { $0 } |> take(1) |> mapToSignal { [manager, id = account.id] _ in
+            logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: false)
         }
     }
 

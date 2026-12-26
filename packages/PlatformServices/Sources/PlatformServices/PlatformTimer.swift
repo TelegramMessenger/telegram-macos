@@ -5,6 +5,10 @@ import WinSDK
 #endif
 
 public final class PlatformTimer {
+    public static func runLoop(after delay: TimeInterval, repeats: Bool, block: @escaping @Sendable (Timer) -> Void) -> Timer {
+        Timer(fire: Date(timeIntervalSinceNow: delay), interval: delay, repeats: repeats, block: block)
+    }
+
     private static let longest = 1_000_000_000.0
     private static let shortest = 0.001
 
@@ -12,16 +16,16 @@ public final class PlatformTimer {
     private let leeway: DispatchTimeInterval
     private let timer: DispatchSourceTimer
     private var action: () -> Void = {}
+    private var plan: (due: TimeInterval, interval: TimeInterval?)?
     #if os(Windows)
     private var alarm: WindowsAlarm?
-    private var plan: (due: TimeInterval, interval: TimeInterval?)?
     #endif
 
     public init(queue: DispatchQueue, leeway: DispatchTimeInterval = .milliseconds(1)) {
         self.leeway = leeway
         timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .distantFuture)
-        timer.setEventHandler { [weak self] in self?.act() }
+        timer.setEventHandler { [weak self] in self?.ring() }
         timer.resume()
         #if os(Windows)
         alarm = WindowsAlarm { [weak self] in
@@ -41,27 +45,20 @@ public final class PlatformTimer {
 
     public func schedule(after delay: TimeInterval, repeating interval: TimeInterval? = nil) {
         let delay = min(max(0, delay), Self.longest), interval = interval.map { min(max(Self.shortest, $0), Self.longest) }
-        #if os(Windows)
-        if let alarm {
-            return lock.withLock {
-                plan = (PlatformClock.now + delay, interval)
-                alarm.set(after: delay)
-            }
+        lock.withLock {
+            plan = (PlatformClock.now + delay, interval)
+            arm(after: delay)
         }
-        #endif
-        timer.schedule(deadline: .now() + delay, repeating: interval ?? .infinity, leeway: leeway)
     }
 
     public func stop() {
-        #if os(Windows)
-        if let alarm {
-            return lock.withLock {
-                plan = nil
-                alarm.clear()
-            }
+        lock.withLock {
+            plan = nil
+            #if os(Windows)
+            if let alarm { return alarm.clear() }
+            #endif
+            timer.schedule(deadline: .distantFuture)
         }
-        #endif
-        timer.schedule(deadline: .distantFuture)
     }
 
     public static func onMain(after delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation {
@@ -71,26 +68,27 @@ public final class PlatformTimer {
         return PlatformBlockObservation { timer.stop() }
     }
 
-    private func act() {
-        onFire()
+    private func arm(after delay: TimeInterval) {
+        #if os(Windows)
+        if let alarm { return alarm.set(after: delay) }
+        #endif
+        timer.schedule(deadline: .now() + delay, leeway: leeway)
     }
 
-    #if os(Windows)
     private func ring() {
-        let isDue = lock.withLock {
-            guard let alarm, let (due, interval) = plan else { return false }
+        let action: (() -> Void)? = lock.withLock {
+            guard let (due, interval) = plan else { return nil }
             let now = PlatformClock.now
             guard now >= due else {
-                alarm.set(after: due - now)
-                return false
+                arm(after: due - now)
+                return nil
             }
             plan = interval.map { (due + (((now - due) / $0).rounded(.down) + 1) * $0, $0) }
-            if let plan { alarm.set(after: plan.due - now) }
-            return true
+            if let plan { arm(after: plan.due - now) }
+            return self.action
         }
-        if isDue { act() }
+        action?()
     }
-    #endif
 }
 
 #if os(Windows)

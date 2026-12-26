@@ -1,15 +1,9 @@
+import amounts from "telegram:amounts"
+import countdown from "telegram:countdown"
+
 state output = nil
 
-func durationLabel(seconds) {
-    let weeks = floor(seconds / 604800)
-    return seconds < 60 ? l10nPlural("Timer.Seconds", seconds)
-        : seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60))
-        : seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600))
-        : seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400))
-        : weeks < 4 ? l10nPlural("Timer.Weeks", weeks)
-        : seconds < 31104000 ? l10nPlural("Timer.Months", floor(weeks / 4))
-        : l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
-}
+func durationLabel(seconds) = countdown.setting(seconds)
 
 func timerText(f) {
     let enabled = f.seconds > 0
@@ -98,24 +92,6 @@ on copyRequest(f) {
     output = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil
 }
 
-func twoDigits(value) = padStart(str(value), 2, "0")
-
-func callClock(t) {
-    let hours = floor(abs(t) / 3600)
-    let minutes = floor(abs(t) / 60) % 60
-    let seconds = abs(t) % 60
-    let mins = t < 0 && minutes != 0 ? "-\(minutes)" : twoDigits(minutes)
-    let secs = t < 0 && seconds != 0 ? "-\(seconds)" : twoDigits(seconds)
-    return t >= 3600 ? "\(hours):\(mins):\(secs)" : "\(mins):\(secs)"
-}
-
-on phoneCall(f) {
-    output = f.reason == "busy" ? l10n("ChatList.Service.Call.Cancelled")
-        : f.reason == "disconnect" || f.reason == "missed" ? l10n("ChatList.Service.Call.Missed")
-        : f.seconds == nil ? nil
-        : f.outgoing ? l10n("ChatList.Service.Call.outgoing", callClock(f.seconds)) : l10n("ChatList.Service.Call.incoming", callClock(f.seconds))
-}
-
 func groupCallText(f) {
     let finished = f.seconds != nil
     let duration = finished ? durationLabel(f.seconds) : ""
@@ -160,9 +136,7 @@ on memberNotice(f) {
         : f.channel ? l10n("ChatService.UserJoinedChannelByRequest", f.author) : l10n("ChatService.UserJoinedGroupByRequest", f.author)
 }
 
-on joinedChannel(f) {
-    output = ["text": l10n("ChatService.JoinedChannel"), "suggest": f.recommended > 0 && !f.hidden]
-}
+on joinedChannel { output = l10n("ChatService.JoinedChannel") }
 
 on communityChanged(f) {
     let text = !f.linked ? l10n("TextUtils.RemovedFromCommunity")
@@ -339,14 +313,13 @@ func premiumDuration(days) =
     : days < 360 ? l10nPlural("Timer.Months", floor(days / 30))
     : l10nPlural("Timer.Years", max(1, floor(days / 365)))
 
-func starsCount(stars) = l10nPlural("Star.List.Item.Count", stars)
 
 func giftNotice(byAccount, sender, amount) =
     byAccount ? l10n("Chat.Service.PremiumGift.SentYou", amount)
     : l10n("Chat.Service.PremiumGift.Sent", sender, amount)
 
 on premiumGift(f) {
-    let amount = f.currency == "XTR" ? starsCount(f.stars) : f.amount
+    let amount = f.currency == "XTR" ? amounts.starsLabel(f.stars) : f.amount
     let note = f.note != nil && f.note != ""
     output = [
         "heading": l10n("Gift.Premium.Header", premiumDuration(f.days)),
@@ -357,7 +330,7 @@ on premiumGift(f) {
 
 on currencyGift(f) {
     let ton = f.kind == "ton"
-    let heading = ton ? f.cryptoCurrency != nil ? f.cryptoAmount + " " + f.cryptoCurrency : f.amount : starsCount(f.stars)
+    let heading = ton ? f.cryptoCurrency != nil ? f.cryptoAmount + " " + f.cryptoCurrency : f.amount : amounts.starsLabel(f.stars)
     let sender = f.servicePeer ? l10n("Chat.Service.Premium.Unknown") : f.author
     output = [
         "heading": heading, "info": ton ? l10n("Chat.Service.TonGift.Info") : l10n("Stars.Gift.ServiceInfo"),
@@ -393,7 +366,7 @@ on boostsApplied(f) {
 }
 
 on paidMessage(f) {
-    let countLabel = starsCount(f.stars)
+    let countLabel = amounts.starsLabel(f.stars)
     output = f.refund ? f.byAccount ? l10n("Notification.PaidMessageRefundYou", countLabel, f.peer)
         : l10n("Notification.PaidMessageRefund", f.author, countLabel)
         : f.byAccount ? l10n("Notification.PaidMessagePriceChangedYou", countLabel)

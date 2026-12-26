@@ -5,13 +5,13 @@ meta analytics = "auth.word"
 
 import ui
 import auth
+import refusals from "telegram:refusals"
 
 state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "kind": nil, "startsWith": nil, "number": ""] from auth.step("word")
 state lastErrorRevision = 0
 state lastError = ""
 
-func errorKind(error) = error == nil ? nil : error == "limitExceeded" ? "flood" : error == "invalidCode" ? "invalid" : "expired"
-func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "invalid" ? l10n("Login.WrongPhraseError") : kind == "expired" ? l10n("PHONE_CODE_EXPIRED") : ""
+func errorText(error) = error == "invalidCode" ? l10n("Login.WrongPhraseError") : refusals.refusal(error)
 func phrase() = data.kind == "phrase"
 func info() = (data.startsWith ?? "") != "" ? l10n(phrase() ? "Login.EnterPhraseBeginningText" : "Login.EnterWordBeginningText", data.startsWith, data.number) : l10n(phrase() ? "Login.EnterPhraseText" : "Login.EnterWordText", data.number)
 
@@ -22,7 +22,7 @@ on willAppear() {
 on change(name) {
     if name == "data" {
         if data.error != "" {
-            lastError = errorKind(data.error)
+            lastError = data.error
             if data.errorRevision != lastErrorRevision {
                 ui.shakeWhole("wordBox")
             }
@@ -51,7 +51,7 @@ VStack(spacing: 0) {
             FieldUnderline(error: data.error != "").frame(height: 1).fillWidth().alignSelf(.bottomLeading).aboveNatives().id("underline")
         }.frame(height: 40).fillWidth().padding(h: pageInset).margin(top: 20).id("wordBox")
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != "")
+            ErrorLabel(text: errorText(lastError), shown: data.error != "").id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
         AuthButton(title: l10n("Login.Next"), enabled: !data.locked)
             .id("next")

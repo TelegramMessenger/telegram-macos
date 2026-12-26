@@ -114,6 +114,7 @@ final class DesktopLinkHandlerTests: XCTestCase {
             #"/a"b`c$d\e/telegram"#: #""/a\\"b\\`c\\$d\\\\e/telegram""#,
             "/a\"\u{301}/telegram": "\"/a\\\\\"\u{301}/telegram\"",
             "/50%u/telegram": "env /50%%u/telegram",
+            "/50%F/telegram": "env /50%%F/telegram",
             "/50 %/telegram": #"env "/50 %%/telegram""#,
         ]
         for character in " '><~|&;*?#()" { commands["/a\(character)b"] = "\"/a\(character)b\"" }

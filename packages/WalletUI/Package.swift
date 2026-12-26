@@ -26,6 +26,7 @@ package = Package(
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
+        .package(name: "HiddenChats", path: "../HiddenChats"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
@@ -53,6 +54,7 @@ package = Package(
             dependencies: [
                 "WalletRules",
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+                .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),

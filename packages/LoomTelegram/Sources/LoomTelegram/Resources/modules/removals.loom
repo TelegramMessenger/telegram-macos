@@ -1,0 +1,9 @@
+func question(title, text, ok) = ["title": title, "text": text, "ok": ok, "cancel": l10n("Modal.Cancel"), "destructive": true]
+
+func member(name, isChannel) = question(nil, l10n(isChannel ? "VoiceChat.RemovePeer.Confirm.Channel" : "VoiceChat.RemovePeer.Confirm", name), l10n("VoiceChat.RemovePeer.Confirm.OK"))
+func admin() = question(nil, l10n("CommunityAdmin.DismissConfirm"), l10n("Channel.Admin.Dismiss"))
+func quickReply() = question(nil, l10n("Business.QuickReply.ConfirmDelete"), l10n("Modal.Delete"))
+func businessMessage(title) = question(title, l10n("Chat.Confirm.ActionUndonable"), l10n("Modal.Delete"))
+func emojiPack() = question(nil, l10n("CustomEmoji.Remove.Confirm"), l10n("InstalledStickers.Remove.Delete"))
+func inviteLink(isCall) = question(l10n("Channel.RevokeLink.Confirm.Header"), l10n(isCall ? "Chat.Confirm.ActionUndonable" : "Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"))
+func session() = question(nil, l10n("RecentSessions.Confirm.Revoke"), l10n("SessionPreview.TerminateSession"))

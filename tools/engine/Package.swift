@@ -145,7 +145,7 @@ let targets: [Target] = [
     module("TelegramApi"),
     module("TelegramCore", [
         "Postbox", "SwiftSignalKit", "NetworkPrimitives", "WebProxyTransport", "TelegramApi", "CryptoUtils", "NetworkLogging", "DarwinDirStat",
-        "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC",
+        "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC", .product(name: "PlatformServices", package: "PlatformServices"),
     ], settings: api),
     module("PortableCrypto", ["ClientNative", commonCrypto]),
     module("PasscodeCore", ["PortableCrypto", commonCrypto, "SwiftSignalKit", .product(name: "PlatformServices", package: "PlatformServices")]),
@@ -162,7 +162,7 @@ func suite(_ name: String, _ dependencies: [Target.Dependency], path: String? = 
 let suites: [Target] = [
     suite("PasscodeCoreTests", ["PasscodeCore", .product(name: "PlatformServices", package: "PlatformServices")]),
     suite("PortableCryptoTests", ["PortableCrypto"]),
-    suite("EngineTests", ["EncryptionProvider", "MTProtoRustEngine", "NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
+    suite("EngineTests", ["EncryptionProvider", "MTProtoRustEngine", "NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramApi", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
 ]
 
 let wallet: [Target] = !hasWalletEngine ? [] : [

@@ -1,4 +1,0 @@
-component MessageSkeletonShape(w, h, r, m, fill, alpha, waveArea, waveAt) {
-    Rect().frame(width: w, height: h).cornerRadius(r, curve: "continuous").animation(m)
-        .gradient(type: "shimmer", colors: [color(fill, alpha), color(fill, min(1, alpha + 0.18))], band: 220, duration: 2.0, within: waveArea, at: waveAt)
-}

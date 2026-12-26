@@ -35,7 +35,7 @@ package = Package(
         .library(name: "HiddenChats", targets: ["HiddenChats"]),
         .library(name: "HiddenSpace", targets: ["HiddenSpace"]),
     ],
-    dependencies: foundation + [.package(name: "SharedCore", path: "../SharedCore")],
+    dependencies: foundation + [.package(name: "SharedCore", path: "../SharedCore"), .package(name: "TelegramContext", path: "../TelegramContext")],
     targets: hiddenSpace + [
         .target(
             name: "HiddenChats",
@@ -45,7 +45,7 @@ package = Package(
             path: "Sources/HiddenChats"),
         .testTarget(
             name: "HiddenChatsTests",
-            dependencies: ["HiddenChats", "HiddenSpace", .product(name: "SharedCore", package: "SharedCore")],
+            dependencies: ["HiddenChats", "HiddenSpace", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "SharedCore", package: "SharedCore")],
             path: "Tests/HiddenChatsTests"),
     ]
 )

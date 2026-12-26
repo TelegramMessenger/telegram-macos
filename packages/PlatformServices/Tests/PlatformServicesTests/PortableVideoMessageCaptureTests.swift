@@ -58,11 +58,12 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             }
         }
 
-        func getReady() {
+        func getReady() -> Bench {
             call { $0.start() }
             hear(seconds: 0.1)
             frame()
             hear(seconds: 0.01)
+            return self
         }
 
         func record(seconds: Double) {
@@ -116,8 +117,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testTheLevelAndTheTimeFollowTheSound() throws {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.record(seconds: 0.2)
         let levels = bench.events.compactMap { event -> (Float, Double)? in if case let .level(level, seconds) = event { (level, seconds) } else { nil } }
         XCTAssertEqual(levels.count, 20)
@@ -127,8 +127,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testAfterAPauseTheNextPartStartsFromZero() {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.record(seconds: 0.4)
         bench.call { $0.end() }
         _ = bench.take()
@@ -143,8 +142,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testTheTakeIsBusyUntilItsFileIsWritten() {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.prepareWriter = { $0.completes = false }
         bench.record(seconds: 0.2)
         _ = bench.take()
@@ -163,7 +161,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         let bench = Bench()
         bench.call { $0.begin(bench.path) }
         XCTAssertTrue(bench.writers.isEmpty)
-        bench.getReady()
+        _ = bench.getReady()
         _ = bench.take()
         bench.call { $0.begin(bench.path) }
         XCTAssertTrue(bench.exists)
@@ -173,9 +171,21 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         XCTAssertFalse(bench.exists)
     }
 
+    func testOnlyWrittenFramesSetTheStartAndLengthOfTheTake() {
+        let bench = Bench().getReady()
+        bench.prepareWriter = { $0.frameAnswers = [.skipped, .written, .skipped, .written] }
+        bench.record(seconds: 0.16)
+        XCTAssertEqual(bench.writer.times, [0, 0.08])
+        XCTAssertEqual(bench.writer.sound.count, 120 * 48 * 2)
+        bench.frame(after: 460)
+        XCTAssertEqual(bench.writer.sound.count, 280 * 48 * 2)
+        bench.call { $0.end() }
+        XCTAssertEqual(bench.writer.end, 0.68)
+        XCTAssertEqual(bench.writer.sound.count, 680 * 48 * 2)
+    }
+
     func testTheEndIsTheEndOfTheSoundWhenTheCameraStalls() throws {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.record(seconds: 0.2)
         bench.hear(seconds: 0.5)
         _ = bench.take()
@@ -186,8 +196,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testALostMicrophoneIsReportedAndThePictureGoesOn() {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.record(seconds: 0.2)
         _ = bench.take()
         bench.queue.sync { bench.devices.sound.unplug("microphone") }
@@ -200,8 +209,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testALostCameraIsReported() {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.record(seconds: 0.2)
         _ = bench.take()
         bench.session?.removeDevice()
@@ -245,15 +253,13 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testAWriteErrorEndsTheTake() {
-        let refused = Bench()
-        refused.getReady()
+        let refused = Bench().getReady()
         _ = refused.take()
         refused.refusesFormats = true
         refused.call { $0.begin(refused.path) }
         XCTAssertEqual(refused.take(), ["failed unavailable"])
         for prepare: (StoryCameraBench.Writer) -> Void in [{ $0.frameAnswers = [.written, .skipped, .failed] }, { $0.soundAnswer = .failed }] {
-            let bench = Bench()
-            bench.getReady()
+            let bench = Bench().getReady()
             _ = bench.take()
             bench.prepareWriter = prepare
             bench.record(seconds: 0.4)
@@ -269,8 +275,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
 
     func testStoppingOrForgettingTheCaptureClosesEverything() {
         for forgets in [false, true] {
-            let bench = Bench()
-            bench.getReady()
+            let bench = Bench().getReady()
             bench.record(seconds: 0.2)
             _ = bench.take()
             if forgets { bench.queue.sync { bench.capture = nil } } else { (0 ..< 2).forEach { _ in bench.call { $0.stop() } } }
@@ -290,8 +295,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testAFinishedPartOutlivesTheCapture() {
-        let bench = Bench()
-        bench.getReady()
+        let bench = Bench().getReady()
         bench.prepareWriter = { $0.completes = false }
         bench.record(seconds: 0.2)
         bench.call { $0.end() }

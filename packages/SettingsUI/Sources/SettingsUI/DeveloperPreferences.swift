@@ -7,7 +7,6 @@ import NetworkPrimitives
 import Postbox
 import TelegramContext
 import TelegramUtils
-import FoundationUtils
 import AccountResetSupport
 import InAppSettings
 import LoomCore
@@ -40,7 +39,7 @@ public enum DeveloperLoomTools {
 final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol
     static let defaultsKeys = ["remoteVideo": "CallsRemoteSoftwareVideo", "remoteAudio": "CallsRemoteOpusAudio", "compactMemory": "CompactMemoryAllocator"]
-    var defaults = defaultsKeys.mapValues { UserDefaults.standard.object(forKey: $0) as? Bool ?? true }
+    var defaults = defaultsKeys.mapValues { UserDefaults.settings.object(forKey: $0) as? Bool ?? true }
     let changes = ValuePromise(0, ignoreRepeated: true)
     let resetDisposable = MetaDisposable()
     private var revision = 0
@@ -109,7 +108,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         case "nativeGraphicContext": if FastSettings.useNativeGraphicContext != on { FastSettings.toggleNativeGraphicContext() }
         case "remoteVideo", "remoteAudio", "compactMemory":
             defaults[key] = on
-            UserDefaults.standard.set(on, forKey: Self.defaultsKeys[key] ?? "")
+            UserDefaults.settings.set(on, forKey: Self.defaultsKeys[key] ?? "")
         case "debugWebApp": if FastSettings.debugWebApp != on { FastSettings.toggleDebugWebApp() }
         #if DEBUG
         case "simulateSpeedLimit":
@@ -225,8 +224,8 @@ private func developerResetBackupStore(context: any AccountContextProtocol) -> D
 }
 
 private func relaunchForDeveloperFreshLogin(_ on: Bool, call: LoomCall) {
-    UserDefaults.standard.set(on, forKey: DeveloperFreshLogin.defaultsKey)
-    UserDefaults.standard.synchronize()
+    UserDefaults.settings.set(on, forKey: DeveloperFreshLogin.defaultsKey)
+    UserDefaults.settings.synchronize()
     do {
         try Platform.current.application.relaunchAfterExit()
         exit(0)

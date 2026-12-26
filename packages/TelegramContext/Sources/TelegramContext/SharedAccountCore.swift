@@ -51,7 +51,7 @@ open class SharedAccountCore {
     #endif
 
     public func openAccounts(with host: OpenAccounts.Host) {
-        openAccounts = OpenAccounts(accountManager, host: host)
+        openAccounts = OpenAccounts(accountManager, host: host) { [weak self] in self?.accountClosed($0) }
         accountsWithInfo.set(activeAccounts |> mapToSignal { primary, accounts, _ -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> in
             combineLatest(accounts.map { _, account, _ -> Signal<AccountWithInfo?, NoError> in
                 TelegramEngine(account: account).data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
@@ -60,6 +60,8 @@ open class SharedAccountCore {
             }) |> map { (primary?.id, $0.compactMap { $0 }) }
         })
     }
+
+    open func accountClosed(_ id: AccountRecordId) {}
 
     public func clearDatabaseMemoryCaches() {
         openAccounts.state?.accounts.forEach { $0.1.postbox.clearCaches() }

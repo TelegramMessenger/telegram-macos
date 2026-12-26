@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -34,20 +35,8 @@ final class HiddenChatsDeleteSpaceTests: XCTestCase {
         self.store = HiddenSpaceStore(directory: self.root.appendingPathComponent("hidden-space", isDirectory: true), parameters: HiddenSpaceKDFParameters(memoryKiB: 64, iterations: 1, lanes: 1))
         try self.store.prepare()
         try self.store.adoptUniformSlots()
-        initializeAccountManagement()
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 1, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 2, count: 16))))
-        let opening = openPostbox(basePath: self.root.appendingPathComponent("postbox").path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        let opened = expectation(description: "the database is open")
-        var postbox: Postbox?
-        let disposable = (opening |> deliverOnMainQueue).start(next: { result in
-            if case let .postbox(value) = result {
-                postbox = value
-                opened.fulfill()
-            }
-        })
-        wait(for: [opened], timeout: 30)
-        disposable.dispose()
-        self.context = HiddenChatsContext(accountId: AccountRecordId(rawValue: 7), userId: PeerId(1), postbox: try XCTUnwrap(postbox), account: nil)
+        let postbox = try OfflineAccount.database(at: self.root.appendingPathComponent("postbox").path)
+        self.context = HiddenChatsContext(accountId: AccountRecordId(rawValue: 7), userId: PeerId(1), postbox: postbox, account: nil)
     }
 
     override func tearDown() {

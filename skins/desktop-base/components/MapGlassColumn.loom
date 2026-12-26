@@ -1,3 +1,0 @@
-component MapGlassColumn() {
-    VStack(spacing: 0) { content }.glass(radius: 18)
-}

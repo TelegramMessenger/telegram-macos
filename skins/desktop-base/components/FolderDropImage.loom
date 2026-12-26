@@ -1,4 +1,0 @@
-component FolderDropImage(name, frame, opacity = 1, duration = 0.14, curve = "easeOut") {
-    Image(name).contentMode("stretch").frame(width: frame[2], height: frame[3]).offset(x: frame[0], y: frame[1])
-        .opacity(opacity).animation(duration: duration, curve: curve).accessibility(role: "none")
-}

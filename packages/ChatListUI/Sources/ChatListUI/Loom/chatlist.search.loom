@@ -29,7 +29,6 @@ state channelsRevealed = false
 state excludedAds = []
 state excludeAllAds = false
 state showingPrevious = false
-state hasContent = false
 state smoothText = false
 state viewportWidth = 350
 state viewportHeight = 350
@@ -60,7 +59,6 @@ func rebuildResults(keepPreviousOnLoading) {
         return
     }
     showingPrevious = false
-    hasContent = count(built) > 0 && !isAllLoading(built)
     results = built
     if searchWriting { writingIds = writingIdsOf(built) }
 }
@@ -86,24 +84,23 @@ on applyRaw(snapshot) {
     rebuildResults(true)
 }
 
-func evalSnapshot(snapshot, keepPreviousOnLoading) {
+func evalSnapshot(snapshot, keepsRows) {
     var built = []
     if snapshot?.mode == "active" {
         built = sizedRows(logic.buildActiveRows(snapshot, revealed, excludedAds, excludeAllAds))
     } else {
         built = sizedRows(logic.buildRows(snapshot, revealed, channelsRevealed, excludedAds, excludeAllAds))
     }
-    if keepPreviousOnLoading && hasContent && isAllLoading(built) {
+    if keepsRows && isAllLoading(built) {
         emit("evalResult", true, [])
         return
     }
     showingPrevious = false
-    hasContent = count(built) > 0 && !isAllLoading(built)
     emit("evalResult", false, built)
 }
 
-on evalRaw(snapshot, keepPreviousOnLoading) {
-    evalSnapshot(snapshot, keepPreviousOnLoading)
+on evalRaw(snapshot, keepsRows) {
+    evalSnapshot(snapshot, keepsRows)
 }
 
 on invalidate(keepVisible) {
@@ -113,39 +110,28 @@ on invalidate(keepVisible) {
         raw = nil
         results = []
         selected = ""
-        hasContent = false
+    }
+}
+
+func commitSearchMutation(snapshot) {
+    if snapshot != nil {
+        evalSnapshot(snapshot, false)
+    } else if raw != nil {
+        rebuildResults(false)
+        emit("resultsChanged")
     }
 }
 
 on toggleReveal(section, snapshot) {
-    if section == "globalPeers" {
-        revealed = !revealed
-    } else {
-        channelsRevealed = !channelsRevealed
-    }
-    if snapshot != nil {
-        evalSnapshot(snapshot, false)
-        return
-    }
-    if raw != nil {
-        rebuildResults(false)
-        emit("resultsChanged")
-    }
+    if section == "globalPeers" { revealed = !revealed }
+    else { channelsRevealed = !channelsRevealed }
+    commitSearchMutation(snapshot)
 }
 
 on excludeAd(adId, all, snapshot) {
     if all { excludeAllAds = true }
-    if (adId ?? "") != "" && !contains(excludedAds, adId) {
-        excludedAds.append(adId)
-    }
-    if snapshot != nil {
-        evalSnapshot(snapshot, false)
-        return
-    }
-    if raw != nil {
-        rebuildResults(false)
-        emit("resultsChanged")
-    }
+    if (adId ?? "") != "" && !contains(excludedAds, adId) { excludedAds.append(adId) }
+    commitSearchMutation(snapshot)
 }
 
 on searchMenuPick(id) { emit("searchMenuSelection", id) }
@@ -208,7 +194,7 @@ func presentEmptyList(row) = row.emptyType == "bots"
 
 
 component Badge(text, muted, active) {
-    UnreadCount(variant: .row, text: text, state: active ? "selected" : muted ? "muted" : "unread", smooth: smoothText)
+    UnreadCount(variant: .row, text: text, state: fields.badgeState(["muted": muted], active), smooth: smoothText)
 }
 
 component Photo(row, size, top = 0, active = false) {
@@ -312,7 +298,7 @@ component MessageResultCaptions(row, active) {
         ZStack(alignment: .topLeading) { Photo(row, row.inset < 70 ? 30 : 50, active: active) }
             .margin(leading: row.inset < 70 ? 12 : 10, top: row.inset < 70 ? 15 : 10)
         if row.secret != nil {
-            Icon(name: active ? "icon.chatListSecretActive" : "icon.chatListSecret")
+            marks.SecretIcon(active: active)
                 .frame(width: row.secret.width, height: row.secret.height)
                 .margin(leading: row.inset, top: 12).accessibility(role: "none")
         }
@@ -341,9 +327,7 @@ component MessageResultCaptions(row, active) {
                 .lineLimit(1).frame(maxWidth: row.authorWidth)
                 .margin(leading: row.inset, top: row.authorTop)
             if (row.forum ?? "") != "" {
-                ZStack(alignment: .leading) { Icon(name: active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }
-                    .frame(width: 8, height: 18).accessibility(role: "none")
-                    .margin(leading: row.inset + row.authorWidth + 2, top: row.authorTop)
+                marks.TopicArrow(active: active).margin(leading: row.inset + row.authorWidth + 2, top: row.authorTop)
                 ChatListText(text: row.forum, role: .senderSearch, active: active, smooth: smoothText)
                     .lineLimit(1).frame(maxWidth: row.forumWidth)
                     .margin(leading: row.inset + row.authorWidth + 12, top: row.authorTop)
@@ -376,7 +360,7 @@ component DialogMessageResult(row, active) {
         ZStack(alignment: .topLeading) { Photo(row, size, active: active) }.margin(leading: 10, top: floor((row.height - size) / 2))
         VStack(spacing: textTop - titleTop - 17, alignment: .leading) {
             HStack(spacing: 0, alignment: .center) {
-                if row.secret != nil { Icon(name: active ? "icon.chatListSecretActive" : "icon.chatListSecret").margin(trailing: 2).accessibility(role: "none") }
+                if row.secret != nil { marks.SecretIcon(active: active).margin(trailing: 2).accessibility(role: "none") }
                 marks.TypeGlyph(kind: row.peerKind ?? "", active: active)
                 ChatListDenseTitle(text: row.title ?? "", nameSize: tokens.chatNameFontSize ?? 0, active: active, ink: row.secret.titleColor ?? "text").lineLimit(1)
                 if hasPeerMark(row) { ZStack { PeerMark(row, active) }.margin(leading: 3) }
@@ -388,8 +372,7 @@ component DialogMessageResult(row, active) {
                 if row.author != nil {
                     ChatListRichText(spans: row.author, role: .sender, active: active).lineLimit(1).frame(maxWidth: 160)
                     if (row.forum ?? "") != "" {
-                        ZStack(alignment: .leading) { Icon(name: active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }
-                            .frame(width: 8, height: 18).margin(leading: 2, trailing: 2).accessibility(role: "none")
+                        marks.TopicArrow(active: active).margin(leading: 2, trailing: 2)
                         ChatListText(text: row.forum, role: .sender, active: active).lineLimit(1).frame(maxWidth: 120)
                     }
                     ChatListText(text: ":", role: .sender, active: active).margin(trailing: 4)
@@ -575,11 +558,7 @@ component SearchContent(row, active, lit) {
     } else if row.kind == "approve" {
         PostSearchApproval(row)
     } else if row.kind == "empty" {
-        VStack(spacing: 7, alignment: .center) {
-            if (row.emptyIcon ?? "") != "" { Icon(name: row.emptyIcon) }
-            Label(text: row.title, role: .heading, tone: .secondary).textAlign(.center)
-            if (row.status ?? "") != "" { Label(text: row.status, role: .secondary).textAlign(.center) }
-        }.padding(h: pageInset).frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
+        ZStack { SearchEmpty(query: row.query) }.frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
     } else if row.kind == "disclaimer" {
         Label(text: row.title, role: .note, tone: .secondary).textAlign(.center).markdown("medium").padding(h: 10)
             .frame(height: row.height).fillWidth().id(row.id).onTap { emit("disclaimer", row.id, row.token) }.accessibility(row.title, role: "button")

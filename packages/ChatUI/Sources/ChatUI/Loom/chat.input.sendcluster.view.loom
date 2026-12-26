@@ -70,10 +70,9 @@ func sendIconChange(previous, v) {
         "twinkle": v.twinkle, "w": 40, "h": 32]
     return ["icon": icon, "animated": morph, "seed": morph && !previous.morph && key != previous.key ? [...previous, "morph": true] : nil]
 }
+func sendClusterSchedules(modifiers) = contains(modifiers, "option")
 func sendClusterSendLabel(editing, dictating) = editing || dictating ? l10n("VoiceOver.Common.Done") : l10n("VoiceOver.MessageContextSend")
 func sendClusterVoiceLabel(video) = video ? l10n("VoiceOver.Chat.RecordModeVideoMessage") : l10n("VoiceOver.Chat.RecordModeVoiceMessage")
-func sendClusterTooltip(part, dictating, assistant, video) = part == "send" && dictating ? l10n("VoiceOver.Common.Done")
-    : part == "voice" && !assistant ? (video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord")) : nil
 
 component ChatInputSendClusterSlot(c, p, name) {
     ZStack(alignment: .topLeading) {
@@ -113,7 +112,7 @@ component ChatInputSendClusterSend(key, c, s, flight, capsule, shown, on, idp) {
                             .pressScale(c.se ? 1.03 : 1)
                             .pressOpacity(1)
                             .accessibility(sendClusterSendLabel(c.editing, c.dictating), role: "button")
-                            .onTap { emit("partTap", key, "send") }
+                            .onTap { if sendClusterSchedules(modifiers) { emit("partSchedule", key, "send") } else { emit("partTap", key, "send") } }
                             .onLongPress { emit("partLong", key, "send") }
                             .onMenu { emit("partMenu", key, "send") }
                             .onHover { if hovering && c.dictating { ui.tooltip(idp + "send.tap", l10n("VoiceOver.Common.Done"), ["alignment": "left"]) } }
@@ -190,9 +189,12 @@ component ChatInputSendClusterPart(key, st) {
                     .accessibility(sendClusterVoiceLabel(vo.video), role: "button", help: l10n("VoiceOver.Chat.RecordModeHint"))
                     .accessibilityAction(l10n("VoiceOver.Chat.Record")) { emit("partRecord", key) }
                     .onTap { emit("partTap", key, "voice") }
-                    .onLongPress { emit("partLong", key, "voice") }
+                    .onLongPress {
+                        ui.tooltip(idp + "voice.tap", "", ["hovering": false])
+                        emit("partLong", key, "voice")
+                    }
                     .onMenu { emit("partMenu", key, "voice") }
-                    .onHover { if hovering && vo.on && !c.assistant { ui.tooltip(idp + "voice.tap", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left"]) } }
+                    .onHover { if !hovering || (vo.on && !c.assistant) { ui.tooltip(idp + "voice.tap", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left", "hovering": hovering]) } }
                     .onDrag { emit("partDrag", key, "voice", dx, dy, ended) }
                     .id(idp + "voice.tap")
             }

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -37,6 +38,7 @@ class TemporaryTest(unittest.TestCase):
         return directory.name
 
 
+@unittest.skipUnless(sys.platform == "darwin", "scripts/flatc is a Mac binary")
 class FlatSerializationTests(TemporaryTest):
     def setUp(self):
         super().setUp()
@@ -198,6 +200,7 @@ class LeanGenerationTests(TemporaryTest):
 
 
 class SyncTests(TemporaryTest):
+    @unittest.skipUnless(shutil.which("rsync"), "sync-headers.sh needs rsync")
     def test_headers_preserve_unchanged_files_repair_changes_and_remove_stale_files(self):
         source = self.root / "source"
         target = self.root / "target"
@@ -221,6 +224,7 @@ class SyncTests(TemporaryTest):
         run(command)
         self.assertFalse(copied.exists())
 
+    @unittest.skipUnless(sys.platform == "darwin", "sync-source.sh serves the Mac build and needs the Mac sh")
     def test_source_sync_preserves_only_build_owned_paths(self):
         source = self.root / "checkout"
         target = self.root / "build"
@@ -262,6 +266,7 @@ class SyncTests(TemporaryTest):
         run(["sh", str(ROOT / "buildbox/sync-source.sh"), str(source), str(target)])
         self.assertTrue(all((target / name).exists() for name in preserved))
 
+    @unittest.skipUnless(sys.platform == "darwin", "sync-source.sh serves the Mac build and needs the Mac sh")
     def test_source_sync_keeps_the_build_copy_timestamps_of_rewritten_unchanged_files(self):
         source = self.root / "checkout"
         target = self.root / "build"
@@ -288,6 +293,7 @@ class SyncTests(TemporaryTest):
         self.assertEqual(timing.read_text().split("\t")[::2], ["failure", "37\n"])
 
 
+@unittest.skipUnless(sys.platform == "darwin", "configure_frameworks.sh builds the Mac frameworks and needs the Mac sh")
 class FrameworkTests(TemporaryTest):
     libraries = ["OpenH264", "OpenSSL", "libopus", "libvpx", "mozjpeg", "libwebp", "dav1d", "ffmpeg", "webrtc", "tde2e", "wallet-engine", "mtproto-engine", "nova-engine", "speech-native"]
     projects = ["OpenH264", "OpenSSLEncryption", "libopus", "libvpx", "Mozjpeg", "libwebp", "dav1d", "ffmpeg", "webrtc", "tde2e", "WalletEngine", "MTProtoEngine", "NovaEngine", "SpeechNative"]
@@ -435,6 +441,7 @@ fi
         self.assertEqual(len(self.runs()), count + 2)
 
 
+@unittest.skipUnless(sys.platform == "darwin", "build-mac.sh builds the Mac app and needs the Mac sh")
 class ArchiveTests(TemporaryTest):
     def setUp(self):
         super().setUp()
@@ -534,6 +541,7 @@ print("Build Timing Summary\\nCompileSwift: fixture")
 
 
 class TlottieTests(TemporaryTest):
+    @unittest.skipUnless(sys.platform == "darwin", "tlottie/build.sh builds the Mac universal library with lipo")
     def test_warm_build_preserves_library_and_does_not_reinstall_toolchain(self):
         script = self.root / "core-xprojects/tlottie/build.sh"
         script.parent.mkdir(parents=True)
@@ -567,6 +575,29 @@ cat "$2" "$3" > "$5"
         self.assertEqual(before, output.stat().st_mtime_ns)
         run(["sh", str(script)], env=dict(environment, LIBRARY_CONTENT="changed"))
         self.assertEqual(output.read_text(), "changedchanged")
+
+    def test_linux_finds_a_rustup_that_is_not_on_the_path(self):
+        script = self.root / "core-xprojects/tlottie/build.sh"
+        script.parent.mkdir(parents=True)
+        shutil.copy2(ROOT / "core-xprojects/tlottie/build.sh", script)
+        write(self.root / "submodules/tlottie/Cargo.toml", "fixture")
+        uname = write(self.root / "bin/uname", "#!/bin/sh\necho Linux\n")
+        cargo = write(self.root / "home/.cargo/bin/cargo", '''#!/bin/sh
+mkdir -p "$CARGO_TARGET_DIR/release"
+printf library > "$CARGO_TARGET_DIR/release/libtlottie.a"
+''')
+        rustup = write(self.root / "home/.cargo/bin/rustup", "#!/bin/sh\n")
+        for executable in [uname, cargo, rustup]:
+            executable.chmod(0o755)
+        for name in ["dirname", "mkdir", "cp"]:
+            (uname.parent / name).symlink_to(shutil.which(name))
+        environment = {"HOME": str(self.root / "home"), "PATH": str(uname.parent)}
+        run(["/bin/sh", str(script)], env=environment)
+        self.assertEqual((script.parent / "build/libtlottie.a").read_text(), "library")
+        rustup.unlink()
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            run(["/bin/sh", str(script)], env=environment)
+        self.assertIn("rustup was not found", failure.exception.stdout)
 
 
 if __name__ == "__main__":

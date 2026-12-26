@@ -46,6 +46,7 @@ public final class TelegramSkins {
     public static var hasNews: ((any AccountContextProtocol) -> Bool)?
     public static var verify: ((Data, Data) -> Bool)?
     public static var launchStamp: (() -> String)?
+    public static var makesOwn = false
 
     let queue = DispatchQueue(label: "Telegram.Skins", qos: .userInitiated)
     private let lock = NSLock()
@@ -90,7 +91,6 @@ public final class TelegramSkins {
 
     private var resolver: LoomScreenResolver?
     var isInstalled: Bool { resolver != nil }
-    private var makeImage: ((Int, Int, Data) -> LoomPixelImage?)?
     private var dialogSubscriptions = [LoomOverrideWatcher.Subscription]()
     private var resetMonitor: PlatformObservation?
     var selected: LoomSkinPackage? { current?.package }
@@ -124,15 +124,14 @@ public final class TelegramSkins {
     private var observers = [UUID: (Value) -> Void]()
     let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
     private let domain = "Telegram.Skins." + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"] ?? "default")
-    private let defaults = UserDefaults.standard
+    private let defaults = UserDefaults.settings
     private var imported: [String] { defaults.stringArray(forKey: domain + ".installed") ?? [] }
     var folder: URL? { resolver?.directory?.appendingPathComponent("Skins", isDirectory: true) }
     private var selectedID: String { defaults.string(forKey: domain + ".selected") ?? "builtin" }
 
-    public func install(_ resolver: LoomScreenResolver, makeImage: @escaping (Int, Int, Data) -> LoomPixelImage?) {
+    public func install(_ resolver: LoomScreenResolver) {
         guard Self.isAvailable else { return }
         self.resolver = resolver
-        self.makeImage = makeImage
         if let directory = resolver.directory {
             LoomSkinHost.observeChrome(directory)
             let watcher = LoomOverrideWatcher.shared(directory)
@@ -247,7 +246,7 @@ public final class TelegramSkins {
             layers.append(LaunchLayer(id: fields[0], digest: fields[1], official: true))
         }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes, package.manifest.id == id,
-              (try? package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
+              (try? package.validate(build: build)) != nil else { return nil }
         return (package, layers)
     }
 
@@ -482,10 +481,26 @@ public final class TelegramSkins {
         PaletteFile.patched(base, hexColors: colors.filter { LoomSkinPackage.paletteKeys.contains($0.key) && LoomSkinPackage.isPaletteColor($0.value) })
     }
 
+    static func image(width: Int, height: Int, rgba: Data) -> LoomPixelImage? {
+        let row = width.multipliedReportingOverflow(by: 4), count = row.partialValue.multipliedReportingOverflow(by: height)
+        guard width > 0, height > 0, !row.overflow, !count.overflow, count.partialValue == rgba.count, let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
+        return LoomBitmap.image(premultiplied(rgba), width: width, height: height, bytesPerRow: row.partialValue, space: space)
+    }
+
+    static func premultiplied(_ rgba: Data) -> [UInt8] {
+        var pixels = [UInt8](rgba)
+        for pixel in stride(from: 0, to: pixels.count, by: 4) {
+            let alpha = Int(pixels[pixel + 3])
+            for channel in pixel ..< pixel + 3 { pixels[channel] = UInt8((Int(pixels[channel]) * alpha + 127) / 255) }
+            pixels.swapAt(pixel, pixel + 2)
+        }
+        return pixels
+    }
+
     private func prepare(_ assets: [String: LoomSkinAsset]) -> [String: LoomPixelImage] {
         var images = [String: LoomPixelImage]()
         for (id, asset) in assets {
-            images["asset." + id] = makeImage?(asset.width, asset.height, asset.rgba)
+            images["asset." + id] = Self.image(width: asset.width, height: asset.height, rgba: asset.rgba)
         }
         return images
     }
@@ -648,7 +663,7 @@ public final class TelegramSkins {
         }
         guard !stale || allowingStale else { return nil }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes,
-              package.manifest.id == id, (try? package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
+              package.manifest.id == id, (try? package.validate(build: build)) != nil else { return nil }
         if !stale, remembering { remember((package, layers.map { LaunchLayer(id: $0[0], digest: $0[1], official: $0[2] == "official") })) }
         return (package, digest, stale)
     }

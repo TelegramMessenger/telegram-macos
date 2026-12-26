@@ -95,7 +95,7 @@ extension ChatController {
                         let state = ChatRecordingVideoState(context: chatInteraction.interactionContext, liveUpload: chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat, autohold: hold)
                         state.inheritAnalyticsContext(analyticsContext)
                         state.analyticsRecordingJourney = journey
-                        guard let recorder = VideoRecorderPresentationHooks.shared.present(context, state, { [weak chatInteraction] medias in
+                        guard let recorder = VideoRecorderModal.present(context, state, { [weak chatInteraction] medias in
                             chatInteraction?.sendMediaObserved(medias, journey: nil, analyticsContext: analyticsContext)
                         }, { [weak chatInteraction] medias, request in
                             guard let chatInteraction else {
@@ -156,7 +156,7 @@ extension ChatController {
                             LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
                                 defer { analyticsPresentation.end() }
                                 if case let .record(result) = answer, result["button"] == .string("third") {
-                                    openSystemSettings(recordingMode == .video && Platform.current.capturePermissions.status(of: .video) == .denied ? .camera : .microphone)
+                                    Platform.current.workspace.openSettings(Platform.current.capturePermissions.settingsPage(refused: recordingMode == .video ? [.video, .audio] : [.audio]))
                                 }
                             }
                         }

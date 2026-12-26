@@ -83,6 +83,12 @@ struct ModelMeshSource {
     func point(_ index: Int) -> SIMD3<Float> {
         SIMD3(positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2])
     }
+
+    mutating func flipTexcoordsV() {
+        for index in stride(from: 1, to: texcoords.count, by: 2) {
+            texcoords[index] = 1 - texcoords[index]
+        }
+    }
 }
 
 struct ModelCorner: Hashable {
@@ -168,21 +174,11 @@ struct ModelAssembly {
         let texcoordBound = UInt32(clamping: source.texcoords.count / 2)
         var withNormals = normalBound > 0
         var withTexcoords = texcoordBound > 0
-        var shared = true
-        var triangle = 0
-        while triangle + 3 <= corners.count {
-            for index in triangle ..< triangle + 3 {
-                withNormals = withNormals && corners[index].normal < normalBound
-                withTexcoords = withTexcoords && corners[index].texcoord < texcoordBound
-            }
-            triangle += 3
+        for corner in corners.prefix(corners.count - corners.count % 3) {
+            withNormals = withNormals && corner.normal < normalBound
+            withTexcoords = withTexcoords && corner.texcoord < texcoordBound
         }
-        for corner in corners {
-            if (withNormals && corner.normal != corner.position) || (withTexcoords && corner.texcoord != corner.position) {
-                shared = false
-                break
-            }
-        }
+        let shared = !corners.contains { (withNormals && $0.normal != $0.position) || (withTexcoords && $0.texcoord != $0.position) }
 
         let (normalMatrix, mirrored) = ModelMath.normalTransform(transform)
         let skin = source.skin.flatMap { $0.indices.count == vertexCount * 4 && $0.weights.count == vertexCount * 4 ? $0 : nil }
@@ -194,7 +190,7 @@ struct ModelAssembly {
         var keys: [VertexKey] = []
         var used: Int32 = 0
 
-        triangle = 0
+        var triangle = 0
         while triangle + 3 <= corners.count {
             let first = triangle
             triangle += 3
@@ -231,16 +227,12 @@ struct ModelAssembly {
                     guard Int(used) <= limits.maxVertices - vertices else { throw ModelReaderError.tooComplex }
                     let position = Int(corner.position)
                     let point = transform * SIMD4<Float>(source.positions[position * 3], source.positions[position * 3 + 1], source.positions[position * 3 + 2], 1)
-                    guard point.x.isFinite, point.y.isFinite, point.z.isFinite else { throw ModelReaderError.malformed }
-                    mesh.positions.append(point.x)
-                    mesh.positions.append(point.y)
-                    mesh.positions.append(point.z)
+                    let xyz = SIMD3(point.x, point.y, point.z)
+                    guard xyz.isFinite else { throw ModelReaderError.malformed }
+                    mesh.positions.append(xyz)
                     if withNormals {
                         let at = Int(corner.normal) * 3
-                        let normal = ModelMath.direction(normalMatrix * SIMD3<Float>(source.normals[at], source.normals[at + 1], source.normals[at + 2]))
-                        mesh.normals.append(normal.x)
-                        mesh.normals.append(normal.y)
-                        mesh.normals.append(normal.z)
+                        mesh.normals.append(ModelMath.direction(normalMatrix * SIMD3<Float>(source.normals[at], source.normals[at + 1], source.normals[at + 2])))
                     }
                     if withTexcoords {
                         let at = Int(corner.texcoord) * 2

@@ -1,7 +1,0 @@
-component ChatAgentGlowFill(width, height, radius, dark) {
-    Rect()
-        .cornerRadius(radius)
-        .background("accent")
-        .opacity(dark ? 0.10 : 0.06)
-        .frame(width: width, height: height)
-}

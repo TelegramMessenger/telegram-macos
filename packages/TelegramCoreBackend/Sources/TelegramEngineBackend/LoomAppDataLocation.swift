@@ -8,7 +8,7 @@ import TelegramCore
 
 private typealias GeocodedPlace = PlatformPlace
 
-private func reverseGeocode(latitude: Double, longitude: Double) -> Signal<GeocodedPlace?, NoError> {
+func reverseGeocode(latitude: Double, longitude: Double) -> Signal<PlatformPlace?, NoError> {
     Signal { subscriber in
         guard let coordinate = PlatformCoordinate(latitude: latitude, longitude: longitude) else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
         let request = Platform.current.geocoder.place(at: coordinate) { subscriber.putNext($0); subscriber.putCompletion() }

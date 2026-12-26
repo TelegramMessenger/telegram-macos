@@ -7,7 +7,8 @@ import LoomTelegram
 import PlatformServices
 
 extension LoomCompileHelper {
-    public static func composeSkin(_ layers: [LoomSkinLayer], prelude: String, checking: Bool) throws -> LoomSkinComposition {
+    public static func composeSkin(_ layers: [LoomSkinLayer], prelude: String, checking: Bool,
+                                   refusing: (_ bytes: Int, _ steps: Int, _ name: String) -> String? = { _, _, _ in nil }) throws -> LoomSkinComposition {
         var contracts = LoomSkinContracts.all
         guard !contracts.isEmpty, contracts.count == LoomSkinContracts.links.count else { throw LoomCompileRefusal("Invalid contracts.json") }
         func key(_ parameter: String) -> String { String(parameter.prefix { !" =:".contains($0) }) }
@@ -41,12 +42,13 @@ extension LoomCompileHelper {
         }
         guard Set(contracts.values.map(\.name)).count == contracts.count else { throw LoomCompileRefusal("Duplicate contract component") }
         var result = LoomSkinComposer.compose(prelude: prelude, protectedPrelude: LoomPrelude.telegram, contracts: contracts,
-            definition: LoomSkinContracts.definition, layers: layers, checksOfficialLayers: checking) { name, source in
+            definition: LoomSkinContracts.definition, layers: layers, checksOfficialLayers: checking, refusing: refusing) { name, source in
             guard !contracts.values.contains(where: { $0.name == name }), let definition = LoomSkinContracts.definition(name) else {
                 throw LoomCompileRefusal("Unknown prelude component \(name)")
             }
             return try LoomComponentLayout.replacement(source, for: definition)
         }
+        if let refusal = result.refusal { throw LoomCompileRefusal(refusal) }
         if layers.allSatisfy(\.official) { result.protectedPrelude = result.prelude }
         let direct = result.implementations
         var prepared: LoomCompiler.PreparedPrelude?
@@ -59,16 +61,21 @@ extension LoomCompileHelper {
             guard checking || layer != nil, let contract = contracts[name] else { continue }
             if prepared == nil { prepared = try LoomCompiler.PreparedPrelude(result.prelude) }
             guard let prepared else { continue }
-            do { try LoomComponentContracts.check(contract, prelude: prepared) }
+            do { try LoomComponentContracts.check(contract, prelude: prepared) { result.steps += $0 } }
             catch {
-                guard let layer, let ancestor else { throw error }
+                guard let layer, let ancestor else {
+                    result.failures["component." + name] = String(describing: error)
+                    continue
+                }
                 layers[layer].components[ancestor] = nil
                 let prefix = layer == layers.count - 1 ? "" : layers[layer].id + "."
                 rejected["component." + prefix + ancestor] = String(describing: error)
             }
+            if let refusal = refusing(result.bytes, result.steps, name) { throw LoomCompileRefusal(refusal) }
         }
         if !rejected.isEmpty {
-            result = try composeSkin(layers, prelude: prelude, checking: checking)
+            let spent = result.steps
+            result = try composeSkin(layers, prelude: prelude, checking: checking) { refusing($0, spent + $1, $2) }
             result.failures.merge(rejected) { $1 }
         }
         return result
@@ -160,10 +167,6 @@ private struct SkinSource: Decodable {
         }
     }
 
-    static func refusedInUserLayers(_ contract: String) -> Bool {
-        LoomSkinContracts.named(contract)?.protected == true
-    }
-
     static func compile(_ data: Data, build: Int, checking: Bool) throws -> LoomSkinPackage {
         guard LoomPlatform.allows(.user) else { throw LoomCompileRefusal("Expected a source skin package") }
         let inputs = try layers(data)
@@ -198,14 +201,13 @@ private struct SkinSource: Decodable {
             slots.merge(layer.source.slots ?? [:]) { $1 }
             assets.merge(layer.source.assets ?? [:]) { $1 }
             for (id, text) in (layer.source.screens ?? [:]).merging(layer.source.replacements ?? [:], uniquingKeysWith: { $1 }).merging(layer.source.components ?? [:], uniquingKeysWith: { $1 }) {
-                guard LoomSkinPackage.isValidID(id), !id.lowercased().hasSuffix(".loomb"), text.utf8.count <= 128 << 10,
+                guard LoomSkinPackage.isValidID(id), !id.lowercased().hasSuffix(".loomb"), text.utf8.count <= LoomSkinPackage.maxSourceBytes,
                       !text.utf8.contains(0), !text.utf8.starts(with: Document.magic) else {
-                    throw LoomCompileRefusal("Use at most 32 screens and \(LoomSkinPackage.maxComponents) components, 128 KiB per source. Slots must point to added screens. Remove binary input or duplicate ids.")
+                    throw LoomCompileRefusal("Shorten or rename \(id.prefix(64)): a source has a valid id and at most \(LoomSkinPackage.maxSourceBytes >> 10) KiB of plain Loom text.")
                 }
             }
-            let componentLimit = layer.official ? LoomSkinPackage.maxOfficialComponents : LoomSkinPackage.maxComponents
-            guard (layer.source.components ?? [:]).keys.filter({ layer.official || !Self.refusedInUserLayers($0) }).count <= componentLimit else {
-                throw LoomCompileRefusal("Use at most \(componentLimit) components per package.")
+            guard (layer.source.components?.count ?? 0) <= LoomSkinPackage.maxComponents else {
+                throw LoomCompileRefusal("Use at most \(LoomSkinPackage.maxComponents) components per package.")
             }
         }
         if styleObject["chatListButtons"] as? String == "sidebar" {
@@ -217,7 +219,7 @@ private struct SkinSource: Decodable {
         let theme = themeObject.isEmpty ? nil : try JSONDecoder().decode(LoomSkinTheme.self, from: JSONSerialization.data(withJSONObject: themeObject))
         guard screens.count + replacements.count <= 32, Set(screens.keys).isDisjoint(with: replacements.keys),
               slots.values.allSatisfy({ screens[$0] != nil }) else {
-            throw LoomCompileRefusal("Use at most 32 screens and \(LoomSkinPackage.maxComponents) components, 128 KiB per source. Slots must point to added screens. Remove binary input or duplicate ids.")
+            throw LoomCompileRefusal("Use at most 32 screens and replacements with different ids. Slots must point to added screens.")
         }
         var failures = [String: String]()
         var icons: Data?
@@ -228,13 +230,7 @@ private struct SkinSource: Decodable {
                                    chain: parsed.map { $0.source.manifest.id }, theme: theme, implementations: composition?.implementations, icons: icons,
                                    probes: composition?.probes)
         }
-        func contractLimit(_ official: Bool) -> Int { official ? LoomSkinPackage.maxOfficialComponents : LoomSkinPackage.maxContracts }
-        for layer in parsed {
-            let refused = layer.official ? 0 : layer.source.manifest.contracts.keys.filter(Self.refusedInUserLayers).count
-            try result([:], [:], nil).validate(build: build, manifest: layer.source.manifest, contractLimit: contractLimit(layer.official) + refused)
-        }
-        let packageLimit = contractLimit(parsed.contains { $0.official })
-        try result([:], [:], nil).validate(build: build, contractLimit: packageLimit)
+        for layer in parsed { try result([:], [:], nil).validate(build: build, manifest: layer.source.manifest) }
         do {
             let compiled = try LoomSkinIcons.compile(parsed.map { LoomSkinIcons.Layer(id: $0.source.manifest.id, official: $0.official, icons: $0.source.icons ?? [:]) })
             icons = compiled.table.map { Data($0) }
@@ -244,19 +240,23 @@ private struct SkinSource: Decodable {
         }
         let base = LoomPrelude.styled(tokens: style?.tokens ?? [:])
         let officialChain = parsed.allSatisfy { $0.official }
-        let protectedBase = officialChain ? base : LoomPrelude.telegram
+        let room = LoomCompilerXPCInterface.maximumPreludeBytes - max(base.utf8.count, officialChain ? 0 : LoomPrelude.telegram.utf8.count)
         let composition = try LoomCompileHelper.composeSkin(parsed.map {
             LoomSkinLayer(id: $0.source.manifest.id, official: $0.official, components: $0.source.components ?? [:], versions: $0.source.manifest.contracts)
-        }, prelude: base, checking: checking)
+        }, prelude: base, checking: checking) { bytes, steps, name in
+            if bytes > room { return "The skin's components add more than \(room >> 10) KiB of text at \(name). Shorten or remove components." }
+            return officialChain || steps <= LoomSkinPackage.maxCheckSteps ? nil : "The skin's components take too many steps to check at \(name). Simplify or remove components."
+        }
         for (key, reason) in composition.failures { failures[key] = LoomCompilerXPCInterface.boundedDiagnostic(reason) }
-        for contract in input.manifest.contracts.keys where LoomSkinContracts.named(contract) == nil {
-            failures["component." + contract] = "This app has no contract \(contract.prefix(64)); the component is skipped."
+        for contract in input.manifest.contracts.keys {
+            if LoomSkinContracts.named(contract) == nil {
+                failures["component." + contract] = "This app has no contract \(contract.prefix(64)); the component is skipped."
+            } else if input.components?[contract] == nil {
+                failures["component." + contract] = "manifest.contracts names \(contract.prefix(64)), but the package has no such component; the version is skipped."
+            }
         }
         let text = composition.prelude
-        let overlayLimit = parsed.reduce(0) { $0 + ($1.official ? LoomSkinPackage.maxOfficialOverlayBytes : LoomSkinPackage.maxOverlayBytes) }
-        let overlay = text.utf8.count - base.utf8.count
-        let protectedOverlay = composition.protectedPrelude.map { $0.utf8.count - protectedBase.utf8.count } ?? 0
-        guard overlay <= overlayLimit, protectedOverlay <= overlayLimit, text.utf8.count <= LoomCompilerXPCInterface.maximumPreludeBytes,
+        guard text.utf8.count <= LoomCompilerXPCInterface.maximumPreludeBytes,
               (composition.protectedPrelude?.utf8.count ?? 0) <= LoomCompilerXPCInterface.maximumPreludeBytes else {
             throw LoomCompileRefusal("Skin prelude too large")
         }
@@ -284,7 +284,7 @@ private struct SkinSource: Decodable {
         let overrides = try compile(replacements, replacing: true)
         let added = try compile(screens, replacing: false)
         let package = result(overrides, added, composition)
-        try package.validate(build: build, contractLimit: packageLimit)
+        try package.validate(build: build)
         return package
     }
 }

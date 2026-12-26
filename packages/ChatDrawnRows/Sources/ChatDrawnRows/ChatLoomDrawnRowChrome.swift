@@ -110,16 +110,7 @@ public final class ChatLoomDrawnChromeAvatars: LoomImageSource {
 
 public struct ChatLoomDrawnRowChrome {
     public static func statusImage(_ peer: Peer, color: PlatformColor) -> LoomPixelImage? {
-        if peer.isVerified {
-            return theme.icons[.verifyDialog]
-        } else if peer.isScam {
-            return theme.icons[.scam]
-        } else if peer.isFake {
-            return theme.icons[.fake]
-        } else if peer.isPremium {
-            return theme.chat.premiumBadge(color)
-        }
-        return nil
+        PremiumStatusControl.badge(peer)?.image(color)
     }
 
     public typealias Avatar = (peer: Peer, message: Message?, name: String, frame: CGRect)

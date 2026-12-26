@@ -56,11 +56,11 @@ test "Badge taps route to the NFT link, Premium, the tooltip or nothing" {
 }
 
 test "Accessibility labels match the status presentation" {
-    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "scam": true, "verified": true], false) == "scam")
-    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], true) == "verified")
-    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], false) == "emojiStatus")
-    expect(identityLabelKind([...["accent": "#3390ecff", "profileLayout": true], "premium": true], false) == "premium")
-    expect(identityLabelKind(["accent": "#3390ecff", "profileLayout": true], false) == "")
+    expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "scam": true, "verified": true], false) == "Scam")
+    expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], true) == "Verified")
+    expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], false) == "Emoji Status")
+    expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "premium": true], false) == "Premium")
+    expect(identityLabel(["accent": "#3390ecff", "profileLayout": true], false) == "")
 }
 
 test "The show pill measures its title and tints with the accent" {

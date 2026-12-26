@@ -3,10 +3,12 @@ import AppKit
 import LoomAppKit
 #endif
 import ChatHistoryModel
+import ChatModeTypes
 import Foundation
 import InlineStickerLayer
-import InputDataUI
 import InputView
+import LoomCompiler
+import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
@@ -19,6 +21,16 @@ import XCTest
 @testable import ChatCompactRows
 @testable import ChatDrawnRows
 @testable import ChatUI
+@testable import InputDataUI
+
+final class OpenedGiftPage: LoomBoundLibrary {
+    static var opened: [LoomScreenArguments] = []
+
+    init?(_ arguments: LoomScreenArguments) {
+        Self.opened.append(arguments)
+        return nil
+    }
+}
 
 extension ChatHistoryMediaModeTests {
     private func giftEntry(_ action: TelegramMediaActionType, incoming: Bool = true, bubble: Bool = true, protected: Bool = false, in context: MediaModeTestContext)
@@ -259,30 +271,34 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(codeItem.perform(codeRegion.name))
             XCTAssertEqual(copied, "let gift = 42\nprint(gift)")
 
-            let spoilerRow = try giftEntry(uniqueGiftAction(withMessage: "A secret gift", entities: [.init(range: 2 ..< 8, type: .Spoiler)]), in: context)
+            let pageContext = LoomMediaTestContext(account: context.account, accountManager: context.accountManager)
+            pageContext.playbackWindow = context.playbackWindow
+            defer { pageContext.playbackWindow = nil }
+            let spoilerRow = try giftEntry(uniqueGiftAction(withMessage: "A secret gift", entities: [.init(range: 2 ..< 8, type: .Spoiler)]), in: pageContext)
             let spoilerItem = try XCTUnwrap(spoilerRow.item)
             let (sLayout, sFrame, _) = try giftRichText(spoilerItem)
             let cover = try XCTUnwrap(sLayout.shape.coverRects(for: NSRange(location: 2, length: 6)).first).rect
-            var opened = 0
-            let prevNav = ChatNavigationHooks.shared
-            var hooks = prevNav
-            hooks.showCollectibleGift = { _, _, _, _, _, _ in opened += 1 }
-            ChatNavigationHooks.install(hooks)
-            defer { ChatNavigationHooks.install(prevNav) }
-            let mSpoiler = try MountedGift(spoilerItem, context: context)
+            OpenedGiftPage.opened = []
+            LoomScreenIndex.added["stars.gift.nft"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: "stars.gift.nft"))
+            defer { (LoomScreenIndex.added["stars.gift.nft"], OpenedGiftPage.opened) = (nil, []) }
+            let mSpoiler = try MountedGift(spoilerItem, context: pageContext)
             defer { mSpoiler.close() }
             XCTAssertEqual(mSpoiler.list.isDrawn(spoilerItem), true)
             XCTAssertEqual(mSpoiler.row.height, spoilerItem.height, accuracy: 0.5)
             mSpoiler.click(CGPoint(x: sFrame.minX + cover.midX, y: sFrame.minY + cover.midY))
             XCTAssertTrue(spoilerRow.interaction.presentation.interfaceState.revealedSpoilers.contains(spoilerRow.message.id))
-            XCTAssertEqual(opened, 0)
+            XCTAssertEqual(OpenedGiftPage.opened.count, 0)
             let rebuilt = try XCTUnwrap(ChatCompactGiftCardItem.makeGift(CGSize(width: 460, height: 0), entry: spoilerRow.entry, interaction: spoilerRow.interaction, presentation: theme))
             _ = rebuilt.makeSize(460, oldWidth: 0)
             XCTAssertTrue(try XCTUnwrap(try admittedTexts(rebuilt).first { ($0.string as String) == "A secret gift" }).spoilers.isEmpty)
-            let mRevealed = try MountedGift(rebuilt, context: context)
+            let mRevealed = try MountedGift(rebuilt, context: pageContext)
             defer { mRevealed.close() }
             mRevealed.click(CGPoint(x: sFrame.minX + cover.midX, y: sFrame.minY + cover.midY))
-            XCTAssertEqual(opened, 1)
+            XCTAssertEqual(OpenedGiftPage.opened.count, 1)
+            let page = try XCTUnwrap(OpenedGiftPage.opened.first), purpose = try XCTUnwrap(page.native("purpose", as: Star_TransactionPurpose.self))
+            XCTAssertEqual(purpose.giftDetails?.text, "A secret gift")
+            XCTAssertEqual(page.native("gift", as: StarGift.self), purpose.giftDetails?.gift)
+            XCTAssertNotNil(page.native("transaction", as: StarsContext.State.Transaction.self))
 
             let linkItem = try XCTUnwrap(try giftEntry(uniqueGiftAction(withMessage: "Look at telegram.org now", entities: [.init(range: 8 ..< 20, type: .Url)]), in: context).item)
             let (lLayout, lFrame, _) = try giftRichText(linkItem)

@@ -5,6 +5,7 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
+import TelegramUtils
 
 func starsTransactionMediaItem(account: Account, transaction: StarsContext.State.Transaction, side: CGFloat) -> LoomMediaImages.Item? {
     guard let media = transaction.media.first, let messageId = transaction.paidMessageId else { return nil }
@@ -32,12 +33,6 @@ func starsWebPhotoItem(account: Account, photo: TelegramMediaWebFile, side: CGFl
 }
 
 public func starsWebPhoto(account: Account, photo: TelegramMediaWebFile, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
-    Signal { subscriber in
-        let fetch = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: .standalone(resource: photo.resource)).start()
-        let image = chatMessageWebFilePhoto(account: account, photo: photo, scale: scale).start(next: subscriber.putNext, completed: subscriber.putCompletion)
-        return ActionDisposable {
-            image.dispose()
-            fetch.dispose()
-        }
-    }
+    chatMessageWebFilePhoto(account: account, photo: photo, scale: scale)
+        |> whileFetching(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: .standalone(resource: photo.resource)))
 }

@@ -138,13 +138,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "color: \"#ff9500\", shape: .capsule"
     },
-    "ColorChoice": {
-      "family": "data", "version": 1, "protected": false,
-      "summary": "One colour in a colour picker row: a ring with a disc that shrinks when selected. The caller adds the frame, tap and radioButton accessibility.",
-      "parameters": ["color", "selected"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "color: \"#34c759\", selected: true"
-    },
     "ColorTag": {
       "family": "data", "version": 1, "protected": false,
       "summary": "A small tag in a data colour with a tinted fill (the folder colour preview).",
@@ -817,13 +810,6 @@
       "events": {}, "ids": ["schedule-timer"], "roles": [], "sizes": {},
       "sample": "title: \"Starts in\", timer: \"01:23\", date: \"Today at 18:00\", width: 360"
     },
-    "CallCaption": {
-      "family": "call", "version": 1, "protected": false,
-      "summary": "Live captions over the call: rich spans in a panel of width by height points; text is the accessible value.",
-      "parameters": ["spans", "text", "width", "height"],
-      "events": {}, "ids": ["caption-text"], "roles": ["staticTextValue"], "sizes": {},
-      "sample": "spans: [[\"text\": \"Hello there\"]], text: \"Hello there\", width: 240, height: 48"
-    },
     "CallHintArrow": {
       "family": "call", "version": 1, "protected": false,
       "summary": "The arrow under a call controls hint.",
@@ -895,19 +881,20 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "on: true, kind: .progress"
     },
+    "InputLevel": {
+      "family": "feedback", "version": 1, "protected": false,
+      "summary": "The row with the level of a microphone, from 0 to 1, in twenty segments.",
+      "parameters": ["value", "kind = \"standard\""],
+      "allowedValues": {"kind": ["standard", "progress"]},
+      "events": {}, "ids": [], "roles": ["staticText"], "sizes": {},
+      "sample": "value: 0.5, kind: .progress"
+    },
     "CodeText": {
       "family": "primitive", "version": 1, "protected": false,
       "summary": "A credential or code value in the accent monospaced style.",
       "parameters": ["text"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "text: \"rtmps://dc4.rtmp.t.me/s/\""
-    },
-    "SecretCodeHost": {
-      "family": "primitive", "version": 1, "protected": false,
-      "summary": "A host slot that draws a secret code or password the host shapes (an export password behind its spoiler): the code font, letter spacing and ink it inherits, which the host reads from the element. The caller sizes it and adds the id.",
-      "parameters": ["source"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "source: \"export:password\""
     },
     "TintedLabel": {
       "family": "data", "version": 1, "protected": false,
@@ -1749,13 +1736,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "g: nil, s: nil, name: nil"
     },
-    "ChatInputGlassMember": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "One glass shape of the composer's glass group: the field or a button.",
-      "parameters": ["g", "s", "name"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "g: nil, s: nil, name: nil"
-    },
     "ChatInputMicrophoneGlyph": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The microphone glyph of the record button, in the given colour.",
@@ -1777,26 +1757,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "key: nil, t: nil, m: nil, x: nil, left: nil"
     },
-    "HostSlotArea": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "A transparent placeholder where the host puts a native view (the text field), at the host's frame.",
-      "parameters": ["r", "name"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "r: nil, name: nil"
-    },
     "ChatInputSendClusterBubble": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The speech bubble shape behind the send button while a message flies out.",
       "parameters": ["c", "idp"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "c: nil, idp: nil"
-    },
-    "ChatInputSendClusterSlowBody": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The slow mode countdown of the send button, on glass when boosted.",
-      "parameters": ["sl", "idp"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "sl: nil, idp: nil"
     },
     "ChatInputSendClusterVoiceGlyph": {
       "family": "chat", "version": 1, "protected": false,
@@ -1811,13 +1777,6 @@
       "parameters": ["c", "idp"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "c: nil, idp: nil"
-    },
-    "ChatInputSendPart": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The send button of the composer: the capsule, the send icon in flight and the sparkles.",
-      "parameters": ["key", "st"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, st: nil"
     },
     "ChatInputSendSparkles": {
       "family": "chat", "version": 1, "protected": false,
@@ -1981,14 +1940,6 @@
       "parameters": ["r", "x", "y", "id"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "r: nil, x: nil, y: nil, id: nil"
-    },
-    "ServiceBubble": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The background of a fallback service message: blurred or filled contours around its lines.",
-      "parameters": ["p"],
-      "events": {"link": [1], "hover": [2]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["p: [\"hover\": [[\"id\": 1, \"key\": \"open\"]]]"],
-      "sample": "p: nil"
     },
     "ServiceContour": {
       "family": "chat", "version": 1, "protected": false,
@@ -2173,44 +2124,9 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "data: nil, showCompletion: nil, animated: nil, motion: nil"
     },
-    "MessageSkeletonInk": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The ink lines of a loading message skeleton.",
-      "parameters": ["fits = true", "m = nil", "w", "x", "top", "skInk", "skWaveArea", "skWaveAt", "skScribble"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "w: nil, x: nil, top: nil, skInk: nil, skWaveArea: nil, skWaveAt: nil, skScribble: nil"
-    },
-    "MessageSkeletonName": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The name line of a loading message skeleton.",
-      "parameters": ["s", "it", "skWaveArea", "skWaveAt", "skScribble"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "s: nil, it: nil, skWaveArea: nil, skWaveAt: nil, skScribble: nil"
-    },
-    "MessageSkeletonAvatar": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The avatar circle of a loading message skeleton.",
-      "parameters": ["s", "size", "skWaveArea", "skWaveAt"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "s: nil, size: nil, skWaveArea: nil, skWaveAt: nil"
-    },
     "ChatInputRecordingTrim": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The trim range of a recorded voice message in the composer.",
-      "parameters": ["key", "st"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, st: nil"
-    },
-    "ChatInputRecordModeButton": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The composer button that switches between voice and video recording.",
-      "parameters": ["key", "st"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, st: nil"
-    },
-    "ChatInputSlowModeTimer": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The slow mode timer in the composer.",
       "parameters": ["key", "st"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "key: nil, st: nil"
@@ -2460,21 +2376,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "title: nil, open: nil, chevron: nil"
     },
-    "ServiceFallbackRow": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "A service message row drawn without the drawn history.",
-      "parameters": ["p", "servicePosition"],
-      "events": {"link": [1], "hover": [2]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["p: [\"cardFallback\": false, \"hover\": [[\"id\": 1, \"key\": \"open\"]]], servicePosition: 0"],
-      "sample": "p: nil, servicePosition: nil"
-    },
-    "ChatInputGlass": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The glass of the composer.",
-      "parameters": ["key", "st"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, st: nil"
-    },
     "ChatInputRecordingThumbs": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The thumbnails of a recorded video message in the composer.",
@@ -2523,13 +2424,6 @@
       "parameters": ["s", "flight", "idp"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "s: nil, flight: nil, idp: nil"
-    },
-    "ChatInputSendBody": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The send button body of the composer send cluster.",
-      "parameters": ["c", "s", "flight", "capsule", "shown", "pressed", "idp"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "c: nil, s: nil, flight: nil, capsule: nil, shown: nil, pressed: nil, idp: nil"
     },
     "ChatInputSendFace": {
       "family": "chat", "version": 1, "protected": false,
@@ -2593,7 +2487,7 @@
       "family": "chat", "version": 1, "protected": false,
       "summary": "The action row for selected messages, in a bar composer or, when the skin sets the selectionInHeader token, in the chat header bar (key selection, height the bar band): the actions in order (records with name, title, n for the selected count, enabled and label; forward first, delete when allowed, or a single report action), then cancel (a record with title and label). Header actions may include titleWidth and countWidth. A report header carries the reason in cancel.report and instruction in cancel.prompt. Each tap emits chatInputSelectionTap(name) with the action name or cancel; every button keeps its name as its id (forward, delete, cancel) and the row is flat.",
       "parameters": ["key", "actions", "cancel", "width", "height", "label"],
-      "events": {"chatInputSelectionTap": [1]}, "ids": ["flat", "cancel"], "roles": ["group", "button"], "sizes": {},
+      "events": {"chatInputSelectionTap": [1]}, "ids": ["flat", "cancel"], "roles": ["groupWithChildren", "button"], "sizes": {},
       "sample": "key: \"\", actions: [[\"name\": \"forward\", \"title\": \"Forward\", \"n\": 2, \"enabled\": true, \"label\": \"Forward\"], [\"name\": \"delete\", \"title\": \"Delete\", \"n\": 2, \"enabled\": true, \"label\": \"Delete\"]], cancel: [\"title\": \"Cancel\", \"label\": \"Cancel\"], width: 600, height: 40, label: \"2 messages selected\""
     },
     "ComposerActionChip": {
@@ -2602,13 +2496,6 @@
       "parameters": ["key", "c", "chip"],
       "events": {"chatInputActionChipsTap": [1], "chatInputActionChipsMenu": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "key: nil, c: nil, chip: nil"
-    },
-    "ChatInputPaidStarsBar": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The composer bar that sends paid stars. Emits chatPaidStarsSend.",
-      "parameters": ["key", "st", "iconX", "paidStarsCenter", "paidStarsCenter2"],
-      "events": {"chatPaidStarsSend": [0]}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, st: nil, iconX: nil, paidStarsCenter: nil, paidStarsCenter2: nil"
     },
     "AppUpdateCard": {
       "family": "chat", "version": 1, "protected": false,
@@ -2641,7 +2528,7 @@
       "sample": "spans: [[\"text\": \"Grace period\"]], smooth: false"
     },
     "UnreadCount": {
-      "family": "chatList", "version": 1, "protected": false,
+      "family": "feedback", "version": 1, "protected": false,
       "summary": "Unread count on a list row, avatar or dense list.",
       "parameters": ["text", "state = \"unread\"", "smooth = false", "ink = \"\"", "variant = \"row\""],
       "allowedValues": {"variant": ["row", "avatar", "dense"], "state": ["unread", "muted", "selected", "accent"]},
@@ -2909,26 +2796,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"icon.modalClose\", story: true, live: false"
     },
-    "NewsMediaBadge": {
-      "family": "news", "version": 1, "protected": false,
-      "summary": "The duration pill on a News video thumbnail or gallery tile: a play mark and the time in white on a dark translucent capsule.",
-      "parameters": ["text"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "text: \"1:23\""
-    },
     "NewsCompactBody": {
       "family": "news", "version": 1, "protected": false,
       "summary": "The text excerpt below the author in a compact News row. Preserve the measured font size and line limit.",
       "parameters": ["spans", "size", "lines", "active = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: [[\"text\": \"A story\"]], size: 13, lines: 2, active: false"
-    },
-    "NewsRowPlate": {
-      "family": "news", "version": 1, "protected": false,
-      "summary": "The rounded plate behind a compact News post: the selection fill when active, the card fill in the reader, clear otherwise, with hover and press feedback around caller content.",
-      "parameters": ["active = false", "filled = false"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "active: false, filled: true"
     },
     "NewsSidebarTabs": {
       "family": "news", "version": 1, "protected": false,
@@ -3980,26 +3853,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"value\", text: \"0.01 TON\""
     },
-    "WalletRecipientText": {
-      "family": "wallet", "version": 1, "protected": true,
-      "summary": "The recipient address spans of the send sheet, placed by the host's layout.",
-      "parameters": ["spans", "x", "y", "w", "h", "opacity"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "spans: [[\"text\": \"UQBy\"]], x: 0, y: 0, w: 100, h: 20, opacity: 1"
-    },
     "WalletKeyUpdateHeader": {
       "family": "wallet", "version": 1, "protected": true,
       "summary": "The header of a key update transaction: the key mark on a grey gradient circle and the title.",
       "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
-    },
-    "WalletCommentText": {
-      "family": "wallet", "version": 1, "protected": true,
-      "summary": "The text of a long transaction comment, placed by the host's layout.",
-      "parameters": ["spans", "x", "y", "w", "h", "smooth"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "spans: [[\"text\": \"Hi\"]], x: 0, y: 0, w: 100, h: 20, smooth: true"
     },
     "WordSuggestionChip": {
       "family": "wallet", "version": 1, "protected": true,
@@ -4021,13 +3880,6 @@
       "parameters": ["loading", "id"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "loading: false, id: \"more\""
-    },
-    "WalletStickerGloss": {
-      "family": "wallet", "version": 1, "protected": true,
-      "summary": "The moving gloss over a sticker on the wallet card, cut to the sticker's shape.",
-      "parameters": ["t"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "t: [\"id\": \"s0\", \"aspect\": 1]"
     },
     "WalletCardShineColor": {
       "family": "wallet", "version": 1, "protected": true,
@@ -4446,28 +4298,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "r: nil, width: nil"
     },
-    "CollectiblePlainHero": {
-      "family": "wallet", "version": 1, "protected": true,
-      "summary": "The header of a collectible without a gift: its photo or placeholder, title, caption and status line.",
-      "parameters": ["width", "header", "caption", "data", "photoKey", "captionSpans", "captionSpans2"],
-      "events": {"replayCollectibleLottie": [0], "plainHeroTap": [0], "link": [1]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["width: 320, header: [\"title\": [], \"description\": \"\"], caption: [\"text\": \"Gift\"], data: [\"lottieId\": 1, \"collectionUrl\": \"collection\"], photoKey: \"\", captionSpans: [[\"text\": \"Gift\"]], captionSpans2: []"],
-      "sample": "width: nil, header: nil, caption: nil, data: nil, photoKey: nil, captionSpans: nil, captionSpans2: nil"
-    },
     "WalletHomeBannerRow": {
       "family": "wallet", "version": 1, "protected": true,
       "summary": "A banner row of the wallet home (Walt funds, earnings, previous wallets): its text with the highlighted part and a chevron.",
       "parameters": ["banner", "last", "home"],
       "events": {"bannerRowTap": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "banner: nil, last: nil, home: nil"
-    },
-    "WalletSendRecipientCard": {
-      "family": "wallet", "version": 1, "protected": true,
-      "summary": "The recipient card of the send sheet: the peer or address, copy and info buttons; its taps become events.",
-      "parameters": ["r", "live", "since", "track", "contentOpacity"],
-      "events": {"recipientCardTap3": [0], "recipientCardTap2": [0], "recipientCardTap": [0]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["r: [\"hasPeer\": true, \"hasUsername\": true, \"canOpenPeer\": true, \"canInfo\": true], live: false, since: 0, track: 0, contentOpacity: 1"],
-      "sample": "r: nil, live: nil, since: nil, track: nil, contentOpacity: nil"
     },
     "WalletTxCommentBubble": {
       "family": "wallet", "version": 1, "protected": true,
@@ -5284,13 +5120,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "fill: \"#f1f1f1\", border: \"#d0d0d0\""
     },
-    "MessagePreviewCard": {
-      "family": "webapp", "version": 1, "protected": false,
-      "summary": "The card that previews a message a mini app prepared for sharing: the app's chat wallpaper behind caller content, at most 600 points wide and centred, its corners rounded unless flat (a theme whose list and card backgrounds are the same colour).",
-      "parameters": ["flat = false"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "flat: false"
-    },
     "MiniAppPlaceholder": {
       "family": "webapp", "version": 1, "protected": false,
       "summary": "What a mini app shows while its page loads: the placeholder image, the bot's preload sticker or a spinner.",
@@ -5581,13 +5410,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: nil, dx: nil, opacity: nil, duration: nil, delay: nil, mask: nil, wipe: nil, pen: nil, penDelay: nil"
     },
-    "MessageRevealGhost": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The skeleton ghost that wipes away while a new message reveals. The caller draws the skeleton.",
-      "parameters": ["height", "opacity", "curve", "mask", "wipe", "pen", "penDelay"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "height: nil, opacity: nil, curve: nil, mask: nil, wipe: nil, pen: nil, penDelay: nil"
-    },
     "MessageMark": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "A small mark image in a drawn message (chrome marks of voice and music rows).",
@@ -5608,13 +5430,6 @@
       "parameters": ["spans", "x", "y", "motion"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: nil, x: nil, y: nil, motion: nil"
-    },
-    "MessageSkeletonShape": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "A shimmering skeleton block of the loading history.",
-      "parameters": ["w", "h", "r", "m", "fill", "alpha", "waveArea", "waveAt"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "w: nil, h: nil, r: nil, m: nil, fill: nil, alpha: nil, waveArea: nil, waveAt: nil"
     },
     "RichImage": {
       "family": "chat", "version": 1, "protected": false,
@@ -5679,13 +5494,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: nil, height: nil"
     },
-    "ReactionsMoreBackdrop": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The solid backdrop of the more reactions button.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
     "BlackHoleShockwave": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The flash and expanding wave of the black hole delete animation. The document computes the curves.",
@@ -5721,13 +5529,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: nil, x: nil, y: nil"
     },
-    "TextFlightInk": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The text of a message flying from the composer into the history.",
-      "parameters": ["spans", "smooth"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "spans: nil, smooth: nil"
-    },
     "AppUpdatePreviewBubble": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The message bubble of the app update preview. The caller draws the message and its time.",
@@ -5762,13 +5563,6 @@
       "parameters": ["width", "height"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: nil, height: nil"
-    },
-    "ScreenGlassMember": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "One floating glass shape of the chat screen chrome.",
-      "parameters": ["m", "g"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "m: nil, g: nil"
     },
     "ScreenProgress": {
       "family": "chat", "version": 2, "protected": false,
@@ -6203,6 +5997,13 @@
       "parameters": ["b"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "b: [\"id\": \"giftOrbit:g1\", \"sticker\": \"giftOrbit:sticker:g1\", \"diameter\": 60, \"stickerSize\": 32, \"stickerInset\": 14, \"x\": 0, \"y\": 0, \"z\": 0, \"scale\": 1, \"opacity\": 1, \"lean\": 0, \"fill\": [\"colors\": [\"clear\", \"#3a7bd521\", \"#3a7bd585\", \"#3a7bd561\"], \"stops\": [0, 0.57, 0.82, 1], \"start\": [0.46, 0.43], \"end\": [0.98, 0.94]], \"rim\": [\"colors\": [\"#ffffff91\", \"#3a7bd55c\", \"#ffffff38\"], \"start\": [0.2, 0.1], \"end\": [0.8, 0.9], \"path\": \"M0.8 30 A29.2 29.2 0 1 1 59.2 30 A29.2 29.2 0 1 1 0.8 30 Z\", \"width\": 1.6], \"specular\": [\"colors\": [\"#ffffff85\", \"clear\"], \"start\": [0.5, 0.5], \"end\": [1, 1], \"frame\": [8, 7, 22, 15], \"angle\": -30], \"deform\": [1, 0, 0, 1, 0, 0], \"glint\": [\"path\": \"M6 0 L7 5 L12 6 L7 7 L6 12 L5 7 L0 6 L5 5 Z\", \"size\": 12], \"rear\": [[\"x\": 34, \"y\": 32, \"opacity\": 0.4, \"angle\": -17, \"scale\": 1.1]], \"front\": [[\"x\": 14, \"y\": 12, \"opacity\": 0.6, \"angle\": 40, \"scale\": 0.9]]]"
+    },
+    "ProfileGiftLens": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The lens of a glass gift drop: a square that shows what lies behind it, bent by its content. Red and green of the content say how far a point is taken from the side and from below or above, half means not at all; bend is the greatest distance in points. The content's alpha is the shape. Decorative; the caller owns position and id.",
+      "parameters": ["size", "bend"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "size: 64, bend: 16"
     },
     "ProfileLinkTile": {
       "family": "profile", "version": 1, "protected": false,
@@ -6821,7 +6622,7 @@
       "summary": "The title of the update button when it is docked as a full-width bar (dockedBars): title is Update Telegram, ink the text colour chosen for the button fill, icon the update glyph theme key in the same colour. The caller centres it",
       "parameters": ["title", "ink", "icon"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "title: \"Update Telegram\", ink: \"#ffffff\", icon: \"icon.appUpdate.white\""
+      "sample": "title: \"Update Telegram\", ink: \"accentText\", icon: \"theme:Icon_AppUpdate:accentText\""
     },
     "UpdateCapsule": {
       "family": "chatList", "version": 1, "protected": true,
@@ -7496,14 +7297,6 @@
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": "text: \"+2\""
     },
-    "BubbleCard": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "Floating window card with a clipped interior and shadow.",
-      "parameters": ["variant = \"assistant\""],
-      "allowedValues": {"variant": ["assistant", "studio"]},
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
     "LimitPointerBubble": {
       "family": "premium", "version": 1, "protected": false,
       "summary": "A gradient pointer bubble above a limit scale: the slotted count and icon on the gradient, with a notch pointing at ratio along the width.",
@@ -7780,14 +7573,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "source: \"panel.chat\""
     },
-    "StudioStageFrame": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "The window frame of a plugin stage: a grouped chrome panel for the caller's content above a centred, rounded, clipped plugin area.",
-      "parameters": ["pluginSource", "pluginWidth", "pluginHeight"],
-      "events": {}, "ids": ["stage.chrome", "stage.plugin"], "roles": [], "sizes": {},
-      "variants": ["pluginSource: \"stage\", pluginWidth: 0, pluginHeight: 0"],
-      "sample": "pluginSource: \"\", pluginWidth: 0, pluginHeight: 0"
-    },
     "GroupStickerPackRowFrame": {
       "family": "list", "version": 1, "protected": false,
       "summary": "The frame of a sticker pack row in the group sticker set screen; grouped rows sit on the card surface with rounded first and last corners.",
@@ -7984,13 +7769,6 @@
       "parameters": ["avatar", "title", "status", "titleColor", "statusColor", "maxWidth", "statusMedia", "statusWidth"],
       "events": {}, "ids": ["preview_profile_name", "preview_profile_status"], "roles": [], "sizes": {},
       "sample": "avatar: \"\", title: \"Name\", status: \"recently\", titleColor: \"text\", statusColor: \"listGray\", maxWidth: 300, statusMedia: \"\", statusWidth: 0"
-    },
-    "CreatePeerPhotoRing": {
-      "family": "chatList", "version": 1, "protected": false,
-      "summary": "The outline circle of the empty photo picker when creating a group or channel",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
     },
     "VoiceStatusDisc": {
       "family": "media", "version": 1, "protected": false,
@@ -8923,13 +8701,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "focused: true"
     },
-    "EditorTableOutline": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The outline around a selected table row or column in the rich editor, with the given outer corners rounded and the line width.",
-      "parameters": ["width", "height", "topLeading", "topTrailing", "bottomTrailing", "lineWidth"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "width: 100, height: 60, topLeading: 6, topTrailing: 6, bottomTrailing: 0, lineWidth: 2"
-    },
     "EditorTableKnob": {
       "family": "editor", "version": 1, "protected": false,
       "summary": "A round knob at the end of a table selection in the rich editor, size points across.",
@@ -8950,13 +8721,6 @@
       "parameters": ["x", "y", "width", "height"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "x: 5, y: 5, width: 60, height: 16"
-    },
-    "EditorBlockBackground": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The background of a quote or code block in the rich editor: the leading accent bar on the block fill, lighter for quotes and darker for code in dark mode.",
-      "parameters": ["width", "height", "quote = false", "dark = false"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "width: 150, height: 40, quote: true, dark: false"
     },
     "CanvasEmojiStamp": {
       "family": "editor", "version": 1, "protected": false,
@@ -9042,27 +8806,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"\", width: 60, height: 50, path: \"M10 10L50 40\", stroke: 3"
     },
-    "EditorChecklistFill": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The accent fill of a checked checklist box in the rich editor, in the box outline the caller passes.",
-      "parameters": ["path"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "path: \"M0 0 L15 0 L15 15 L0 15 Z\""
-    },
-    "EditorChecklistCheck": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The white check mark inside a checked checklist box in the rich editor.",
-      "parameters": ["path"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "path: \"M0 3.3 L3.15 6.6 L9 0\""
-    },
-    "EditorChecklistBorder": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The faint outline of an unchecked checklist box in the rich editor.",
-      "parameters": ["path"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "path: \"M0 0 L15 0 L15 15 L0 15 Z\""
-    },
     "EditorListMarkerText": {
       "family": "editor", "version": 1, "protected": false,
       "summary": "A bullet or number marker of a list item in the rich editor, in the item's font.",
@@ -9070,33 +8813,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "text: \"1.\", font: 13"
     },
-    "EditableQuoteMark": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The quote, expand or collapse mark in the corner of a quote block in the message field, in the quote ink.",
-      "parameters": ["name"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "name: \"icon.quote\""
-    },
     "CaptionBlockTitle": {
       "family": "editor", "version": 1, "protected": false,
       "summary": "The language or title of a code block in the caption editor, in the block's ink.",
       "parameters": ["text", "ink"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "text: \"Swift\", ink: \"#3390ec\""
-    },
-    "InputTokenFill": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The selection plate behind a selected file token in the message field. The caller sizes it.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
-    "InputTokenIcon": {
-      "family": "editor", "version": 1, "protected": false,
-      "summary": "The clipboard icon of a file token in the message field at the token's icon font size.",
-      "parameters": ["font"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "font: 9"
     },
     "QuoteFadeMask": {
       "family": "editor", "version": 1, "protected": false,
@@ -9111,13 +8833,6 @@
       "parameters": ["colors", "area", "at", "outside", "radius", "width", "height"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "colors: [\"#cccccc\", \"#eeeeee\", \"#dddddd\"], area: [0, 0, 24, 24], at: [0, 0], outside: \"clear\", radius: 6, width: 24, height: 24"
-    },
-    "StickerSilhouetteSweep": {
-      "family": "media", "version": 1, "protected": false,
-      "summary": "The loading shimmer of an inline custom emoji or sticker cut to its silhouette image.",
-      "parameters": ["colors", "area", "at", "outside", "width", "height", "silhouette"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "colors: [\"#cccccc\", \"#eeeeee\", \"#dddddd\"], area: [0, 0, 24, 24], at: [0, 0], outside: \"clear\", width: 24, height: 24, silhouette: \"icon.quote\""
     },
     "GiftStickerShimmer": {
       "family": "media", "version": 1, "protected": false,
@@ -9315,13 +9030,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "fill: \"#ffffff\""
     },
-    "AssistantPanelGlass": {
-      "family": "assistant", "version": 1, "protected": false,
-      "summary": "The 22-point rounded glass behind the floating AI assistant panel, filling the panel.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
     "AssistantBubbleGlass": {
       "family": "assistant", "version": 1, "protected": false,
       "summary": "The 56-point round glass of the floating AI assistant bubble.",
@@ -9344,40 +9052,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
-    "StudioPage": {
-      "family": "studio", "version": 1, "protected": false,
-      "summary": "The page column of a Loom Studio pane on the window background.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
-    "StudioStageChrome": {
-      "family": "studio", "version": 1, "protected": false,
-      "summary": "The grouped band at the top of the Studio stage around its controls and log.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
-    "StudioEditorScroll": {
-      "family": "studio", "version": 1, "protected": false,
-      "summary": "The scrolling Studio plugin panel on the editor background.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
     "RoundedFrame": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "Fixed frame with rounded corners around media or a strip.",
       "parameters": ["width", "height", "radius"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: nil, height: nil, radius: nil"
-    },
-    "PaidStarsText": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Star glyph and amount on a paid media pill.",
-      "parameters": ["amount"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "amount: nil"
     },
     "GlassEditBar": {
       "family": "chat", "version": 1, "protected": false,
@@ -9391,20 +9071,6 @@
       "summary": "Round dark badge with a spinner while media renders.",
       "parameters": [],
       "events": {}, "ids": ["renderingSpinner"], "roles": [], "sizes": {},
-      "sample": ""
-    },
-    "PreviewPaidSendButton": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Accent send button with the paid stars price in the media sender.",
-      "parameters": ["text"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "text: nil"
-    },
-    "PreviewSendButton": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Accent send button in the media sender.",
-      "parameters": [],
-      "events": {}, "ids": ["sendGlyph"], "roles": [], "sizes": {},
       "sample": ""
     },
     "PreviewRendering": {
@@ -9513,13 +9179,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: nil"
     },
-    "SpoilerParticles": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Spoiler particles that hide media.",
-      "parameters": ["width", "height"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "width: nil, height: nil"
-    },
     "MaskedAvatar": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "Avatar cut by a mask, for overlapping avatar stacks.",
@@ -9611,40 +9270,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: nil, height: nil, radius: nil"
     },
-    "TintedImage": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Theme image in one color.",
-      "parameters": ["name", "ink"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "name: nil, ink: nil"
-    },
     "TopLeadingScreenFill": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "Full screen on one fill color that lays children out from the top leading corner.",
       "parameters": ["fill"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "fill: nil"
-    },
-    "ToolbarGlassGroup": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Glass capsule that groups rich editor toolbar buttons.",
-      "parameters": ["spacing"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "spacing: nil"
-    },
-    "ToolbarGlassSquare": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Round glass well for a single rich editor toolbar button.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
-    "GlassToast": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "Glass capsule behind a short toast.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
     },
     "FilledCircle": {
       "family": "chat", "version": 1, "protected": false,
@@ -9884,13 +9515,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 420, height: 83, bar: 50, colored: false, edge: [\"fill\": \"listBackground\", \"alpha\": 0.46, \"fade\": 72, \"capture\": 73, \"captureEdge\": 62, \"radius\": 4, \"opacity\": 1, \"animated\": false]"
     },
-    "ProfileMediaHeaderEdge": {
-      "family": "profile", "version": 1, "protected": false,
-      "summary": "The blur under the navigation bar over a profile's pinned media pages, width by height (the bar's overflow and 68 points below it): the page places it under the tab strip while the media pages are pinned and blur is on. The built-in look is a variable blur of radius 1 that fades out over the bottom 60 points.",
-      "parameters": ["width", "height"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "width: 380, height: 132"
-    },
     "ProfileSectionSurface": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "The backdrop under one full-width row of a profile page, height points tall: part header (identity and action buttons), section (info cards, media and other rows) or break (the space between sections; first when no section precedes it). colored is true when the peer's profile colours paint the page. The built-in look draws nothing and lets the page backdrop show; a blockless skin paints the header band, the page surface and the divider bands.",
@@ -10062,20 +9686,6 @@
       "parameters": ["sticker"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "sticker: \"folder_empty\""
-    },
-    "ChatListHeaderStatus": {
-      "family": "chatList", "version": 1, "protected": false,
-      "summary": "The status badge beside the chat list title. Content hosts the account emoji at its intrinsic dimensions. The document supplies the button label and handles taps.",
-      "parameters": ["width", "height"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "width: 16, height: 16"
-    },
-    "ChatListEmptyPrompt": {
-      "family": "chatList", "version": 1, "protected": false,
-      "summary": "Slot body(inlineActions) selects the illustrated list placeholder or a centered prompt with inline links and a bottom compose action.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
     },
     "ChatListStateButton": {
       "family": "chatList", "version": 1, "protected": false,
@@ -11216,13 +10826,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"icon.glassClose\""
     },
-    "ChatBannerCard": {
-      "family": "chatList", "version": 1, "protected": false,
-      "summary": "Interactive notice in the chat list.",
-      "parameters": ["fill", "stroke", "press"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "fill: \"card\", stroke: \"separator\", press: \"highlight\""
-    },
     "NewSessionNotice": {
       "family": "chatList", "version": 1, "protected": true,
       "summary": "Security notice in the chat list.",
@@ -11475,13 +11078,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "image: \"send-icon\", size: 23"
     },
-    "ChatFocusPulseFill": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The fill of the focus pulse over a focused history row, in the chatFocusPulse colour the host sets; the caller sizes it and drives its opacity.",
-      "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
     "ChatListRowContent": {
       "family": "chatList", "version": 1, "protected": false,
       "summary": "Conversation row content. Compact rows keep the detailed slot. A custom row height can use the condensed preview. The caller owns swipe, focus, menu and open actions.",
@@ -11538,13 +11134,6 @@
       "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
-    },
-    "VideoRecorderPreview": {
-      "family": "media", "version": 1, "protected": false,
-      "summary": "The round video recorder's camera and playback picture: the host's media source in a 264-point circle with continuous corners, over VideoRecorderBackdrop.",
-      "parameters": ["source"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "source: \"videoRecorder:preview\""
     },
     "MemberTagPreviewBubble": {
       "family": "chat", "version": 1, "protected": false,

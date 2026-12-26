@@ -1,0 +1,19 @@
+func noNames(user) = user.firstName == nil && user.lastName == nil
+
+func phoneOr(user, fallback) = (user.phone ?? "") != "" ? user.phone : fallback
+
+func nameless(user) = user.deleted == true || noNames(user) ? l10n("Peer.DeletedUser") : " "
+
+func joinedName(user) = user.deleted == true ? ""
+    : (user.firstName ?? "") + (user.firstName != nil && user.lastName != nil ? " " : "") + (user.lastName ?? "")
+
+func longName(user) = user.anonymous == true ? l10n("ChatList.AuthorHidden")
+    : noNames(user) ? l10n("Peer.DeletedUser")
+    : joinedName(user) != "" ? joinedName(user) : phoneOr(user, nameless(user))
+
+func shortName(user) = user.anonymous == true ? l10n("ChatList.AuthorHidden")
+    : (user.firstName ?? "") != "" ? user.firstName
+    : (user.lastName ?? "") != "" ? user.lastName : phoneOr(user, nameless(user))
+
+func readyTitle(peer) = (peer.title ?? "") != "" ? peer.title
+    : phoneOr(peer, peer.deleted == true ? l10n("Peer.DeletedUser") : " ")

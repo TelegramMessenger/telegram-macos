@@ -4,14 +4,12 @@ import Postbox
 import TelegramCore
 
 import SwiftSignalKit
-import HostedRows
 import LoomUI; import FoundationUtils
 import InAppSettings
 import InputDataUI
 import LoomCore
 import TelegramContext
 import TelegramScreenBackend
-import TelegramTheme
 import TelegramUtils
 
 extension AddGroupMemberError {
@@ -23,11 +21,6 @@ extension AddGroupMemberError {
         case .tooManyChannels: return .tooMuchJoined
         }
     }
-}
-
-enum TopicsLimitedReason: Equatable {
-    case participants(Int)
-    case discussion
 }
 
 public func selectForumMembers<Context: AccountContextProtocol>(context: Context, peerId: PeerId) -> Disposable {
@@ -116,9 +109,20 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         pushViewController(page)
     }
 
-    func openReactions(allowedReactions: PeerAllowedReactions?) {
+    override func openReactions(_ allowed: PeerAllowedReactions?, available: AvailableReactions?, maximum: Int32?, paid: Bool?) {
         manageStep?(.openReactions)
-        pushLoomScreen("peerinfo.reactions", state: ["peer": .string(String(peerId.toInt64()))], native: ["allowed": allowedReactions as Any])
+        pushLoomScreen("peerinfo.reactions", state: ["peer": .string(String(peerId.toInt64()))], native: ["allowed": allowed as Any])
+    }
+
+    override func perform(_ key: String, _ role: LoomRecord) {
+        switch key {
+        case "groupType": visibilitySetup()
+        case "preHistory": preHistorySetup()
+        case "stickerSet": setGroupStickerset()
+        case "permissions": blacklist()
+        case "topics": if role["enabled"] == .bool(false) { notice("topicsLimited", [role["limit"] ?? .null]) } else { openForumSettings() }
+        default: super.perform(key, role)
+        }
     }
 
     private func changeControllers(_ peer: Peer?) {
@@ -170,12 +174,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         }?.onDeinit = { complete?(nil) }
     }
 
-    func openForumSettings(_ limit: TopicsLimitedReason?) {
-        switch limit {
-        case let .participants(minimum)?: return notice("topicsLimited", [.int(minimum)])
-        case .discussion?: return notice("topicsLimited", [.null])
-        case nil: break
-        }
+    func openForumSettings() {
         manageStep?(.toggleForum)
         let upgrade = upgradeToSupergroup()
         weak var settings: LoomScreenHost?
@@ -293,91 +292,6 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
     }
 }
 
-struct GroupInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
-    enum Content: Equatable {
-        case info(editingState: Bool, updatingPhotoState: PeerInfoUpdatingPhotoState?, mutedByDefault: Bool, view: PeerInfoEntryHeader)
-        case input
-        case scam(title: String, text: String)
-        case about(text: String)
-        case addressName(name: [UserInfoAddress])
-        case verifiedInfo(value: PeerVerification?)
-        case peerId(value: String)
-        case balance(stars: String, canSeeStars: Bool)
-        case groupTypeSetup, inviteLinks, requests, linkedChannel
-        case reactions(text: String, allowedReactions: PeerAllowedReactions?)
-        case welcomeMessages
-        case color(peer: PeerEquatable)
-        case groupAboutDescription, groupStickerset, preHistory
-        case toggleForum(limit: TopicsLimitedReason?)
-        case forumInfo, members, administrators, recentActions, permissions, blocked, leave
-        case media(PeerInfoEntryMedia)
-        case addToCommunity
-        case community(communityId: PeerId)
-        case removeFromCommunity(communityId: PeerId)
-        case section
-    }
-
-    let placement: PeerInfoPlacement
-    let content: Content
-
-    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> HostedRowItem {
-        let arguments = arguments as! GroupInfoArguments<Context>
-        let sid = stableId.hashValue
-        let actionCardTheme: PeerInfoRowTheme? = (arguments.state as! PeerInfoManagedState).editingState == nil ? .init(cardLayout: PeerInfoCardAppearance.cardLayout) : nil
-        switch content {
-        case let .info(editable, updatingPhotoState, mutedByDefault, peerView):
-            return PeerInfoProfileHeader(initialSize, stableId: sid, context: arguments.context, arguments: arguments, peerView: peerView.view, threadData: nil, threadId: nil, viewType: viewType, editing: editable, updatingPhotoState: updatingPhotoState, updatePhoto: arguments.selectAvatar, giftsContext: arguments.getStarGiftsContext?(), mutedByDefault: mutedByDefault)
-        case let .scam(title, text):
-            return PeerInfoSharedRows.scam(initialSize, stableId: sid, title: title, text: text, viewType: viewType, context: arguments.context)
-        case let .about(text):
-            return PeerInfoSharedRows.about(initialSize, stableId: sid, label: L.peerInfo.info, text: text, viewType: viewType, arguments: arguments)
-        case let .addressName(value):
-            return PeerInfoProfileTextRow.username(initialSize, stableId: sid, addresses: value, viewType: viewType, arguments: arguments) { arguments.showShareLink($0) }
-        case let .peerId(value):
-            return PeerInfoProfileTextRow.peerId(initialSize, stableId: sid, value: value, viewType: viewType, arguments: arguments)
-        case .input:
-            return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: sid, field: editField, arguments: arguments)
-        case let .verifiedInfo(value):
-            return PeerInfoProfileTextRow.verification(initialSize, stableId: sid, value: value, fallback: L.peerInfo.verificationInfoGroup, viewType: viewType)
-        case let .balance(stars, canSeeStars):
-            return PeerInfoSharedRows.balance(initialSize, stableId: sid, ton: nil, stars: stars, canSeeTon: false, canSeeStars: canSeeStars, viewType: viewType, arguments: arguments, customTheme: actionCardTheme)
-        case .preHistory: return editorAction(initialSize, arguments.preHistorySetup)
-        case let .toggleForum(limit):
-            return PeerInfoActionRowItem(initialSize, stableId: sid, name: editorTitle, type: .nextContext(""), viewType: viewType, action: { arguments.openForumSettings(limit) }, enabled: limit == nil, disabledAction: { arguments.openForumSettings(limit) })
-        case .forumInfo:
-            return PeerInfoEditFooterItem(initialSize, stableId: sid, kind: .topicsFooter, text: editorTitle, viewType: viewType)
-        case .groupAboutDescription:
-            return PeerInfoEditFooterItem(initialSize, stableId: sid, kind: .aboutFooter, text: editorTitle, viewType: viewType)
-        case .groupTypeSetup: return editorAction(initialSize, arguments.visibilitySetup)
-        case let .reactions(text, allowedReactions):
-            return editorAction(initialSize, { arguments.openReactions(allowedReactions: allowedReactions) }, type: .nextContext(text))
-        case .linkedChannel: return editorAction(initialSize, arguments.setupDiscussion)
-        case .groupStickerset: return editorAction(initialSize, arguments.setGroupStickerset)
-        case .permissions: return editorAction(initialSize, arguments.blacklist)
-        case .blocked: return editorAction(initialSize, arguments.blocked)
-        case .members: return editorAction(initialSize, arguments.members)
-        case .administrators: return editorAction(initialSize, arguments.admins)
-        case .recentActions: return editorAction(initialSize, arguments.eventLog)
-        case .inviteLinks: return editorAction(initialSize, arguments.openInviteLinks)
-        case .requests: return editorAction(initialSize, arguments.openRequests)
-        case .welcomeMessages: return editorAction(initialSize, arguments.openWelcomeMessages)
-        case .leave: return editorAction(initialSize, arguments.delete)
-        case let .color(peer):
-            return editorAction(initialSize, { arguments.openNameColor(peer: peer.peer) }, type: .colorSwatches(PeerInfoAppActions.peerColors(peer.peer, context: arguments.context)))
-        case let .media(media):
-            return PeerInfoSharedRows.media(initialSize, stableId: sid, media: media, viewType: viewType, arguments: arguments)
-        case .addToCommunity:
-            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.groupInfo.addGroupToCommunity, nameColor: theme.colors.accent, type: .none, viewType: viewType, action: { [weak arguments] in arguments?.addToCommunity() })
-        case let .community(communityId):
-            return CommunityInfoRowItem(initialSize, stableId: sid, context: arguments.context, peerId: arguments.peerId, communityId: communityId, viewType: viewType, customTheme: actionCardTheme)
-        case let .removeFromCommunity(communityId):
-            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.groupInfo.removeGroupFromCommunity, nameColor: theme.colors.redUI, type: .none, viewType: viewType, action: { [weak arguments] in arguments?.removeFromCommunity(communityId) }, customTheme: actionCardTheme)
-        case .section:
-            return PeerInfoRowItem(initialSize, height: PeerInfoView<Context>.profileSectionSpacing, stableId: sid, viewType: .separator)
-        }
-    }
-}
-
 func groupInfoEntries<Context: AccountContextProtocol>(
     view: PeerView, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, inviteLinksCount: Int32,
     joinRequestsCount: Int32, availableReactions: AvailableReactions?, revenueState: StarsRevenueStatsContextState?,
@@ -385,7 +299,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
 ) -> [PeerInfoEntry] {
     guard let group = resolveMainPeer(view, arguments.context), let arguments = arguments as? GroupInfoArguments<Context>,
           let state = arguments.state as? PeerInfoManagedState else { return [] }
-    typealias Entry = GroupInfoEntry<Context>
     let basic = group as? TelegramGroup
     let channel = group as? TelegramChannel
     let cachedGroup = view.cachedData as? CachedGroupData
@@ -395,7 +308,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
     let communityId = channel?.linkedCommunityId
     let access = group.groupAccess
     let draft = state.editingState
-    let usernames = peerInfoProfileUsernames(group)
     let configuredForumMinimum = (arguments.context.appConfiguration.data?["forum_upgrade_participants_min"] as? Double).map(Int.init)
     let stars = revenueState?.stats?.balances.availableBalance
     let basicAdmin = basic.flatMap { group -> TelegramChatAdminRights? in
@@ -408,7 +320,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
     let isMember: Bool
     if case .member? = channel?.participationStatus { isMember = true } else { isMember = false }
 
-    let controller = arguments.mediaController()
     let plan = PeerInfoStructure.record("groupProfile", [
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
         "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? (group.addressName != nil)),
@@ -418,6 +329,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "stickerTitle": cachedChannel?.stickerPack.map { .string($0.title) } ?? .null,
         "adminCount": summary?.adminCount.map { .int(Int($0)) } ?? .null, "blockedCount": summary?.kickedCount.map { .int(Int($0)) } ?? .null,
         "displayTitle": .string(group.displayTitle),
+        "reactions": draft == nil ? .null : .string(peerInfoReactionTitle((cachedGroup?.reactionSettings.knownValue ?? cachedChannel?.reactionSettings.knownValue)?.allowedReactions, availableReactions: availableReactions)),
         "inviteCount": .int(Int(inviteLinksCount)), "level": .int(Int(channel?.approximateBoostLevel ?? 0)),
         "editName": draft?.editingName.map(Value.string) ?? .null, "editDescription": draft.map { .string($0.editingDescriptionText) } ?? .null,
         "basic": .bool(basic != nil), "cached": .bool(basic != nil ? cachedGroup != nil : channel != nil && cachedChannel != nil),
@@ -433,55 +345,11 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "scam": .bool(group.isScam), "fake": .bool(group.isFake),
         "basicAbout": cachedGroup?.about.map(Value.string) ?? .null, "channelAbout": cachedChannel?.about.map(Value.string) ?? .null,
-        "usernames": .bool(!usernames.isEmpty), "showId": .bool(FastSettings.canViewPeerId),
+        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(FastSettings.canViewPeerId),
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
         "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
-        "loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)
+        "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: PeerInfoPresentationLocalization.shared)
-    return Entry.entries(plan) { key in
-        switch key {
-        case "gap": return .section
-        case "media": return controller.map { .media(.init(controller: $0, isVisible: plan["media"] == .bool(true), tabs: mediaTabsData)) }
-        case "header": return .info(editingState: draft != nil, updatingPhotoState: state.updatingPhotoState, mutedByDefault: mutedByDefault, view: .init(view: view, matchesSingleMissingPeer: true))
-        case "aboutFooter": return .groupAboutDescription
-        case "forumFooter": return .forumInfo
-        case "verifiedInfo": return .verifiedInfo(value: cachedChannel?.verification)
-        case "balance": return stars.map { .balance(stars: $0.fullyFormatted, canSeeStars: true) }
-        case "leave": return .leave
-        case "title", "description": return .input
-        case "groupType": return .groupTypeSetup
-        case "preHistory": return .preHistory
-        case "color": return channel.map { .color(peer: PeerEquatable(peer: $0)) }
-        case "reactions":
-            let allowed = (cachedGroup?.reactionSettings.knownValue ?? cachedChannel?.reactionSettings.knownValue)?.allowedReactions
-            return .reactions(text: peerInfoReactionTitle(allowed, availableReactions: availableReactions), allowedReactions: allowed)
-        case "welcomeMessages": return .welcomeMessages
-        case "inviteLinks": return .inviteLinks
-        case "requests": return .requests
-        case "permissions": return .permissions
-        case "administrators": return .administrators
-        case "linkedChannel": return .linkedChannel
-        case "stickerSet": return .groupStickerset
-        case "topics":
-            switch plan["topics"]?.asString {
-            case "discussion": return .toggleForum(limit: .discussion)
-            case "participants": return plan["minimumTopics"]?.asInt.map { .toggleForum(limit: .participants($0)) }
-            default: return .toggleForum(limit: nil)
-            }
-        case "members": return .members
-        case "blocked": return .blocked
-        case "recentActions": return .recentActions
-        case "addToCommunity": return .addToCommunity
-        case "community": return communityId.map { .community(communityId: $0) }
-        case "removeFromCommunity": return communityId.map { .removeFromCommunity(communityId: $0) }
-        case "scam": return .scam(title: L.peerInfo.scam, text: L.groupInfo.scamWarning)
-        case "fake": return .scam(title: L.peerInfo.fake, text: L.groupInfo.fakeWarning)
-        case "about": return plan["about"]?.asString.map { .about(text: $0) }
-        case "usernames": return .addressName(name: usernames)
-        case "peerId": return .peerId(value: "\(group.id.id._internalGetInt64Value())")
-        default:
-            assertionFailure("Unknown group profile row \(key)")
-            return nil
-        }
-    }
+    return ManagedInfoEntry.rows(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
+                                 stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
 }

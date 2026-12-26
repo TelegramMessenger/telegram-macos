@@ -21,7 +21,6 @@ final class SettingsWiringTests: WiringTestCase {
         XCTAssertNotNil(SettingsHooks.shared.makeDrawnChatPreview(context, false))
         XCTAssertNotNil(SettingsHooks.shared.makeThemeChatPreview(context, true))
         XCTAssertTrue(AppActions.isRegistered(.settingsDownloadAndApplyCloudTheme))
-        XCTAssertNotNil(context.hooks.solarTimes(52.5, 13.4).asRecord?["sunset"])
     }
 
     func testAnAvatarFindsItsPersonWithoutThePageHandingItOver() throws {
@@ -32,8 +31,9 @@ final class SettingsWiringTests: WiringTestCase {
         _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [person]) { $1 } }.start(completed: { stored.fulfill() })
         wait(for: [stored], timeout: 30)
         var shown: LoomPixelImage?
-        let request = LoomPeerAvatars.make(account: context.account, fallback: nil).loadImage("peer:\(id.toInt64()):letters:30", size: CGSize(width: 120, height: 120), scale: 1) { image, _ in shown = image }
-        waitUntil("the letters of the person") { shown?.width == 120 }
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
+        let request = avatars.loadImage("peer:\(id.toInt64()):letters:30", size: CGSize(width: 120, height: 120), scale: 1) { image, _ in shown = image }
+        withExtendedLifetime(avatars) { waitUntil("the letters of the person") { shown?.width == 120 } }
         request?.cancel()
     }
 
@@ -55,6 +55,7 @@ final class SettingsWiringTests: WiringTestCase {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumLimit) && AppActions.isRegistered(.featureShowFileLimit) && AppActions.isRegistered(.featureShowMultigift))
         XCTAssertTrue(AppActions.isRegistered(.starsOpenMarketplaceWallet) && AppActions.isRegistered(.starsSendOnchainGiftOffer) && AppActions.isRegistered(.starsGiftMoveToGiftsAction))
-        XCTAssertTrue(GiftOrder.self is any LoomGiftOrder.Type && PaymentSheet.self is any LoomPaymentHost.Type && StarReceipt.self is any LoomStarReceipt.Type)
+        let pages: [Any.Type] = [GiftOrder.self, PaymentSheet.self, StarReceipt.self, GiftPresentation.self, GiftResaleAssets.self, GiftAlbumAssets.self, StarsScreenContext.self]
+        XCTAssertTrue(pages.allSatisfy { $0 is any LoomPageBackend.Type })
     }
 }

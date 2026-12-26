@@ -5,17 +5,52 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: loom-focus-storage
+  group: loom-focus-final
   cancel-in-progress: false
 jobs:
-  storage:
-    runs-on: macos-26-intel
-    timeout-minutes: 30
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: sw_vers && xcodebuild -version && swift --version
+          fetch-depth: 4
+      - name: Confirm every production file matches the published branch
+        run: |
+          git fetch --depth 4 https://github.com/zkelo/telegram-macos.git 4b97c79c4576005bd82df21e3c774beb38361cea
+          git diff --exit-code HEAD FETCH_HEAD -- . ':(exclude)tools/tests/**' ':(exclude).github/workflows/loom-focus-checks.yml'
+          git diff --check 7789f9ed75f156fe58742a53108a845c87751ac9 FETCH_HEAD
+          bash -n scripts/setup_build_env.sh
+          python3 -B tools/lint-swift-size --top 3
+      - run: swift test --package-path packages/FocusFilterCore
+      - run: python3 tools/tests/focus-catalog-queries/run.py
+      - run: python3 -B buildbox/test_verify_x86_64_loading.py FocusDeploymentTests -v
+      - name: Initialize Loom and Dictator for project checks
+        if: always()
+        run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom tools/agent-harness
+      - name: Project checks
+        if: always()
+        run: |
+          failed=0
+          for lint in lint-deps lint-libraries lint-platform lint-skin-coverage lint-skin-branches lint-screen-registrations lint-platform-gates lint-portable; do
+            python3 -B tools/$lint --ci || failed=1
+          done
+          python3 -B tools/lint-native-ui --ci --base 7789f9ed75f156fe58742a53108a845c87751ac9 || failed=1
+          exit "$failed"
+      - name: Check generated localizations
+        if: always()
+        run: |
+          python3 -B tools/l10n gen
+          git diff --exit-code -- Telegram-Mac/Strings+Telegram.swift packages/ChatListUI packages/FeatureScreensUI
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version && xcrun swiftc -frontend -parse $(cat tools/tests/focus-files.txt)
       - run: git -c url.https://github.com/.insteadOf="git@github.com:" submodule update --init --depth 1 -- packages/Loom
-      - name: Test Focus rules, persistence and lifecycle
-        run: swift test --package-path packages/FocusFilterCore
+      - name: Build the embedded Focus target for local Debug testing
+        run: python3 tools/tests/focus-filters/build_extension.py --configuration Debug

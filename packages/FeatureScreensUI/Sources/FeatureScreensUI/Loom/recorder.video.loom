@@ -69,6 +69,12 @@ on selectVideoShape(option) {
     }
 }
 
+func finish(result) {
+    closed = true
+    videoRecorder.stopCapture()
+    ui.done(result)
+}
+
 on appear() {
     videoRecorder.start()
 }
@@ -96,14 +102,10 @@ on change(name) {
         } else if status.kind == "madeThumbnail" {
             videoRecorder.saveThumbnail()
         } else if status.kind == "failed" {
-            closed = true
             videoRecorder.fail()
-            videoRecorder.stopCapture()
-            ui.done("failed")
+            finish("failed")
         } else if status.kind == "stopped" {
-            closed = true
-            videoRecorder.stopCapture()
-            ui.done("stopped")
+            finish("stopped")
         }
     }
     if !closed && name == "trim" && phase == "paused" && trim != nil {
@@ -117,13 +119,7 @@ on change(name) {
 
 on limitRequested(accepted) {
     if !closed {
-        if accepted {
-            closed = true
-            videoRecorder.stopCapture()
-            ui.done("submitted")
-        } else {
-            limitPending = false
-        }
+        if accepted { finish("submitted") } else { limitPending = false }
     }
 }
 
@@ -133,9 +129,7 @@ on key(name) {
 
 on escape() {
     if !closed && !limitPending {
-        closed = true
         videoRecorder.cancel()
-        videoRecorder.stopCapture()
-        ui.done("cancelled")
+        finish("cancelled")
     }
 }

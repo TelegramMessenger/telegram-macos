@@ -1,3 +1,0 @@
-component ProfileSolidAction(width, height, fill, radius) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(fill).cornerRadius(radius, curve: "continuous")
-}

@@ -43,7 +43,6 @@ public struct GroupCallScreenUIHooks {
     public var updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void = { _, _ in }
     public var showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
     public var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { _ in .single(nil) }
-    public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
     public var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { _ in nil }
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
@@ -53,17 +52,10 @@ public struct GroupCallScreenUIHooks {
 
     public init() {}
 
-    private static var _shared: GroupCallScreenUIHooks?
-
-    public static var shared: GroupCallScreenUIHooks {
-        if let value = _shared {
-            return value
-        }
-        preconditionFailure("GroupCallScreenUIHooks.install must be called before group call screens are used")
-    }
+    public private(set) static var shared = GroupCallScreenUIHooks()
 
     public static func install(_ hooks: GroupCallScreenUIHooks) {
         assert(Thread.isMainThread, "GroupCallScreenUIHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
 }

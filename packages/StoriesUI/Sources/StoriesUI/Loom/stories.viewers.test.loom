@@ -5,6 +5,14 @@ test "the first searchable viewer count reserves space for the field" {
     expect(showSearch() && bodyHeight() == 410)
 }
 
+test "a viewer search waits for the server before it says nothing was found" {
+    scenario("search")
+    set(query: "harbour", page: ["rows": [], "loaded": 0, "total": 0, "pending": true])
+    expect(element("emptySearch").exists && !contains(element("emptySearch").text, "No Results"))
+    set(page: ["rows": [], "loaded": 0, "total": 0, "pending": false])
+    expect(contains(element("emptySearch").text, "No Results Found") && contains(element("emptySearch").text, "\"harbour\""))
+}
+
 test "a Premium change updates the expired viewer list" {
     set(story: [...story, "timestamp": 86401, "expiresAt": 0], isPremium: false)
     expect(expired())

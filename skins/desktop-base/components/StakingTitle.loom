@@ -1,3 +1,0 @@
-component StakingTitle(titleText) {
-    Text(titleText).font(size: 24, weight: .bold).textAlign(.center)
-}

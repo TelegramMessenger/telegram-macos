@@ -119,3 +119,17 @@ test "a refused link says why" {
     expect(validationText(["name": "ada", "status": "taken", "format": ""]) == "This username is already taken.")
     expect(validationText(["name": "ada", "status": "purchaseAvailable", "format": ""]) == "This link is already taken.")
 }
+
+test "a link of a channel waits for the answer" {
+    set(peerId: "10", busy: "")
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.revokeInviteLink", count: 0)
+}
+
+test "a link of a channel goes after a yes" {
+    scenario("confirmed")
+    set(peerId: "10", busy: "")
+    handle("linkAction", args: ["revoke"])
+    expectCall("peers.revokeInviteLink", args: ["10", ""], count: 1)
+}

@@ -1,4 +1,6 @@
 import MediaDecodeXPC
+import MediaPlayerCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import XCTest
@@ -35,8 +37,7 @@ final class PlaybackPartsTests: XCTestCase {
         let first = part(0, 2), second = part(2, 4), overlap = part(2, 5)
         let input = ChunkMediaPlayerPartsState(duration: 10, content: .parts([second, first, overlap]), startNotBefore: 65, minimumPlayableDuration: 0.2)
         let ordered = ChunkMediaPlayerV2.orderedPartsState(input)
-        guard case let .parts(parts) = ordered.content else { return XCTFail() }
-        XCTAssertEqual(parts.map(\.id), [first.id, second.id, overlap.id])
+        switch ordered.content { case let .parts(parts): XCTAssertEqual(parts.map(\.id), [first.id, second.id, overlap.id]) }
         XCTAssertEqual(ordered.duration, input.duration); XCTAssertEqual(ordered.startNotBefore, input.startNotBefore)
         XCTAssertEqual(ordered.minimumPlayableDuration, input.minimumPlayableDuration)
         XCTAssertTrue(ChunkMediaPlayerV2.orderedPartsState(ordered) === ordered)
@@ -154,7 +155,7 @@ final class PlaybackPartsTests: XCTestCase {
             let info: MediaDecodeInfo; let readError: MediaDecodeError; var closeCount = 0
             init(info: MediaDecodeInfo, readError: MediaDecodeError) { self.info = info; self.readError = readError }
             func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void) { completion(.failure(readError)) }
-            func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) { completion(true) }
+            func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) { XCTFail("A file part starts at its beginning"); completion(false) }
             func setStateHandler(_ handler: @escaping (MediaDecodeStreamState) -> Void) {}
             func close() { closeCount += 1 }
         }
@@ -163,7 +164,7 @@ final class PlaybackPartsTests: XCTestCase {
         let queue = Queue(name: "test-isolated-chunk-reader"), ready = expectation(description: "Reader updated"); ready.assertForOverFulfill = false
         var reader: IsolatedChunkMediaDataReader?, result: IsolatedChunkMediaDataReader.ReadResult?, hasAudio = true, closed = 0
         queue.async {
-            reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, startAt: 0, appliesContentFilter: false, updated: {
+            reader = IsolatedChunkMediaDataReader(queue: queue, isVideo: false, appliesContentFilter: false, updated: {
                 guard let current = reader else { return }
                 let next = current.readSampleBuffer()
                 if case .waitingForMoreData = next { return }
@@ -173,5 +174,45 @@ final class PlaybackPartsTests: XCTestCase {
         wait(for: [ready], timeout: 2); queue.sync { reader = nil }
         guard case .endOfStream? = result else { return XCTFail("Expected .endOfStream, got \(String(describing: result))") }
         XCTAssertEqual(closed, 1); XCTAssertFalse(hasAudio)
+    }
+
+    func testChunkPlayerPausesOnSleepOnlyWhenSoundIsEnabledAndCancelsOnDeinit() {
+        let previous = Platform.current
+        let workspace = SleepWorkspace()
+        Platform.install(Platform.headless(workspace: workspace, videoSamples: previous as? PlatformVideoSamples, audio: UnavailableAudio()))
+        defer { Platform.install(previous) }
+
+        var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: true, playerSurface: .init())
+        var soundingStatus: MediaPlayerPlaybackStatus?
+        let soundingWatch = sounding!.status.start(next: { soundingStatus = $0.status })
+        defer { soundingWatch.dispose() }
+        sounding?.play()
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: true))
+        XCTAssertEqual(workspace.count(.willSleep), 1)
+        workspace.fire(.willSleep)
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: false))
+
+        sounding?.play()
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: true))
+        let bgSleep = expectation(description: "background chunk sleep")
+        DispatchQueue.global().async {
+            workspace.fire(.willSleep)
+            DispatchQueue.main.async { bgSleep.fulfill() }
+        }
+        wait(for: [bgSleep], timeout: 5)
+        XCTAssertEqual(soundingStatus, .buffering(initial: false, whilePlaying: false))
+        sounding = nil
+        XCTAssertEqual(workspace.count(.willSleep), 0)
+
+        var muted: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: .init())
+        var mutedStatus: MediaPlayerPlaybackStatus?
+        let mutedWatch = muted!.status.start(next: { mutedStatus = $0.status })
+        defer { mutedWatch.dispose() }
+        muted?.play()
+        XCTAssertEqual(mutedStatus, .buffering(initial: false, whilePlaying: true))
+        workspace.fire(.willSleep)
+        XCTAssertEqual(mutedStatus, .buffering(initial: false, whilePlaying: true))
+        muted = nil
+        XCTAssertEqual(workspace.count(.willSleep), 0)
     }
 }

@@ -1,3 +1,0 @@
-component TonConnectAppIcon(data) {
-    Picture(name: "walletTC:appIcon:\(data.iconVersion)").frame(width: 88, height: 88).cornerRadius(44).clip().id("appIcon")
-}

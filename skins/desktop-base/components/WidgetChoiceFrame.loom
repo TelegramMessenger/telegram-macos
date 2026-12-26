@@ -1,3 +1,0 @@
-component WidgetChoiceFrame(fill, border, width) {
-    ZStack { content }.frame(width: 90, height: 30).background(fill).cornerRadius(15).border(border, width)
-}

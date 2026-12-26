@@ -30,6 +30,15 @@ test "English auction countdown matches the Swift output" {
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 2147484647, "auctionStart": 0])
     handle("change", args: ["data"])
     expect(button.subtitle == "24855d 3h 14m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 184600, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "2d 3h 0m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 605800, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "7d 0h 0m left")
+    set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1210600, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "14d 0h 0m left")
 }
 
 test "Japanese auction countdown matches the Swift output" {

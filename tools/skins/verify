@@ -192,7 +192,7 @@ def environment(skin, screen):
 
 
 def run(command, env=None):
-    result = subprocess.run([str(part) for part in command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    result = subprocess.run([str(part) for part in command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
     return result.returncode, result.stdout
 
 
@@ -673,6 +673,7 @@ def verify(skin, update, out, screens, jobs=4):
 
 
 def main():
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(usage=USAGE)
     parser.add_argument("skins", nargs="*")
     parser.add_argument("--update", action="store_true")

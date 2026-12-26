@@ -631,6 +631,9 @@ def typecheck_targets(change, report):
     if not files:
         report.add("typecheck", "skip", ["no package or app library Swift files"])
         return
+    if not MACOS:
+        report.add("typecheck", "skip", ["tools/tgcheck needs Xcode; build the touched package with swift build"])
+        return
     run_tool("typecheck touched targets (tools/tgcheck)", [sys.executable, "-B", os.path.join(HERE, "tgcheck")] + files, report, timeout=1800)
 
 
@@ -638,6 +641,9 @@ def check_1013(change, report):
     files = [p for p in library_sources(change.paths((".swift",), include_deleted=True)) if p.startswith("packages/") and p.count("/") > 2]
     if not files:
         report.add("macOS 10.13 build", "skip", ["no package library Swift files"])
+        return
+    if not MACOS:
+        report.add("macOS 10.13 build", "skip", ["tools/tgcheck needs Xcode; build the touched package with swift build"])
         return
     run_tool("macOS 10.13 build of the touched targets", [sys.executable, "-B", os.path.join(HERE, "tgcheck"), "--1013"] + files, report, timeout=3600)
 

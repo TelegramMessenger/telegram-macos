@@ -1,6 +1,6 @@
-@testable import LoomAppKit
 import LoomCore
 import MiniAppSecurity
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -68,20 +68,17 @@ final class WebGameSessionTests: WebPageTestCase {
     }
 
     func testEscapeBelongsToTheWindowThePageIsIn() throws {
-        let page = makePage(), other = Window(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
-        other.isReleasedWhenClosed = false
-        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: KeyboardKey.Escape.rawValue))
-        func escape(_ window: Window) -> KeyHandlerResult { window.routeKeyDown(key, isKeyWindow: { true }) }
+        let page = makePage(), other = TestWindow.make(.zero)
         view.host = window.contentView
         view.send(.window(window)); view.send(.window(window))
-        XCTAssertEqual(escape(window), .invoked)
+        XCTAssertEqual(try window.pressEscape(), .invoked)
         XCTAssertEqual(window.contentView?.isHidden, false)
         view.send(.window(other))
-        XCTAssertEqual(escape(window), .invokeNext)
-        XCTAssertEqual(escape(other), .invoked)
+        XCTAssertEqual(try window.pressEscape(), .invokeNext)
+        XCTAssertEqual(try other.pressEscape(), .invoked)
         view.send(.window(nil))
         XCTAssertEqual(window.contentView?.isHidden, true)
-        XCTAssertEqual(escape(other), .invokeNext)
+        XCTAssertEqual(try other.pressEscape(), .invokeNext)
         XCTAssertEqual(events, ["escape", "escape"])
         withExtendedLifetime(page) {}
     }

@@ -210,7 +210,7 @@ private struct DocumentRTFReader {
         let count = bytes.count
         guard index < count else { return }
         let first = bytes[index]
-        guard Self.isLetter(first) else {
+        guard first.isASCIILetter else {
             index += 1
             symbol(first)
             return
@@ -219,7 +219,7 @@ private struct DocumentRTFReader {
         let start = index
         var a: UInt64 = 0
         var b: UInt64 = 0
-        while index < count, Self.isLetter(bytes[index]) {
+        while index < count, bytes[index].isASCIILetter {
             let offset = index - start
             if offset < 8 {
                 a = a << 8 | UInt64(bytes[index])
@@ -273,7 +273,7 @@ private struct DocumentRTFReader {
 
     private mutating func symbol(_ byte: UInt8) {
         if byte == 0x27 {
-            guard index + 1 < bytes.count, let high = Self.hex(bytes[index]), let low = Self.hex(bytes[index + 1]) else { return }
+            guard index + 1 < bytes.count, let high = bytes[index].asciiHexDigit, let low = bytes[index + 1].asciiHexDigit else { return }
             index += 2
             character(high << 4 | low)
             return
@@ -592,19 +592,6 @@ private struct DocumentRTFReader {
             }
             self.a = a
             self.b = b
-        }
-    }
-
-    @inline(__always) private static func isLetter(_ byte: UInt8) -> Bool {
-        (byte | 0x20) &- 0x61 < 26
-    }
-
-    private static func hex(_ byte: UInt8) -> UInt8? {
-        switch byte {
-        case 0x30 ... 0x39: return byte - 0x30
-        case 0x41 ... 0x46: return byte - 0x37
-        case 0x61 ... 0x66: return byte - 0x57
-        default: return nil
         }
     }
 

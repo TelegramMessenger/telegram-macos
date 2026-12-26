@@ -1,5 +1,0 @@
-component CanvasEmojiStamp(spans, font, side, origin) {
-    ZStack(alignment: .topLeading) {
-        Text(spans: spans).font(size: font).lineLimit(1).pixelSnap(false).offset(x: origin[0], y: origin[1])
-    }.frame(width: side, height: side)
-}

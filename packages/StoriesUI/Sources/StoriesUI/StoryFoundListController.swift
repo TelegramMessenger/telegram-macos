@@ -47,7 +47,7 @@ final class StorySearch: LoomBoundLibrary {
         (screen.title, screen.libraries, screen.images) = (title, libraries, avatars)
         screen.media = { [coordinate, presentation] element, _ in
             guard element.style.image == "stories-search:map", let coordinate else { return nil }
-            return StoriesHooks.shared.makeStorySearchMap?(coordinate, presentation)
+            return storySearchMap(coordinate: coordinate, appearance: presentation.colors.appearance)
         }
         screen.state["source"] = .string(search.key)
         screen.state["coordinate"] = coordinate.map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) }
@@ -100,4 +100,26 @@ private func storyVenue(_ coordinate: PlatformCoordinate, screen: LoomScreenCont
         publish()
     }))
     return requests
+}
+
+private func storySearchMap(coordinate: PlatformCoordinate, appearance: PlatformAppearance) -> LoomHostProvider? {
+    guard let map = Platform.current.makePreviewMap(showsPitchControl: false, showsBuildings: false), let host = map.host as? LoomHost else { return nil }
+    return StorySearchMap(map, host: host, coordinate: coordinate, appearance: appearance)
+}
+
+private final class StorySearchMap: LoomHostedControl {
+    private let map: PlatformPreviewMap
+
+    init(_ map: PlatformPreviewMap, host: LoomHost, coordinate: PlatformCoordinate, appearance: PlatformAppearance) {
+        self.map = map
+        super.init(host)
+        map.host.frame = CGRect(x: 0, y: 0, width: 350, height: 200)
+        map.setAppearance(isDark: appearance == .dark)
+        map.focus(coordinate, span: 0.005, animated: false)
+        map.setPin(PlatformMapPin(.icon(PlatformImage(darkAppearance.icons[.locationMapPin]))), at: coordinate)
+    }
+
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        map.setAccessibilityLabel(element.style.accessibilityLabel)
+    }
 }

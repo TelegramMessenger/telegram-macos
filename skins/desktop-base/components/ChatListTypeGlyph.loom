@@ -1,3 +1,0 @@
-component ChatListTypeGlyph(kind, active) {
-    Spacer().frame(width: 0, height: 0)
-}

@@ -11,11 +11,7 @@ public enum MediaEncoders {
     }
 
     public static func video(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? {
-        #if os(Linux)
-        return MediaEncodeVideo(configuration)
-        #else
-        return Platform.current.makeVideoEncoder(configuration) ?? MediaEncodeVideo(configuration)
-        #endif
+        Platform.current.makeVideoEncoder(configuration) ?? MediaEncodeVideo(configuration)
     }
 
     public static func movies(service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.mediaDecode) }) -> PlatformMovieEncoders {

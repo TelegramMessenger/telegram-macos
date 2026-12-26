@@ -22,7 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 
-enum { channel_descriptor = 3, spare_descriptor = 16 };
+enum { channel_descriptor = 3, report_descriptor = 4, spare_descriptor = 16 };
 static const rlim_t memory_limit = (rlim_t)1 << 30;
 static const rlim_t descriptor_limit = 32;
 
@@ -31,16 +31,17 @@ static void limit(int resource, rlim_t soft, rlim_t hard) {
     if (setrlimit(resource, &value)) _exit(EXIT_FAILURE);
 }
 
-static _Noreturn void become_helper(const char *program, int channel, pid_t parent, int32_t cpu_seconds) {
+static _Noreturn void become_helper(const char *program, int channel, int report, pid_t parent, int32_t cpu_seconds) {
     if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent || setsid() < 0) _exit(EXIT_FAILURE);
     int socket = fcntl(channel, F_DUPFD, spare_descriptor);
+    int reporter = fcntl(report, F_DUPFD, spare_descriptor);
     int null = open("/dev/null", O_RDWR);
     int spare = null < 0 ? -1 : fcntl(null, F_DUPFD, spare_descriptor);
-    if (socket < 0 || spare < 0) _exit(EXIT_FAILURE);
+    if (socket < 0 || reporter < 0 || spare < 0) _exit(EXIT_FAILURE);
     for (int descriptor = 0; descriptor < channel_descriptor; descriptor++) {
         if (dup2(spare, descriptor) < 0) _exit(EXIT_FAILURE);
     }
-    if (dup2(socket, channel_descriptor) < 0 || syscall(SYS_close_range, channel_descriptor + 1, ~0U, 0)) _exit(EXIT_FAILURE);
+    if (dup2(socket, channel_descriptor) < 0 || dup2(reporter, report_descriptor) < 0 || syscall(SYS_close_range, report_descriptor + 1, ~0U, 0)) _exit(EXIT_FAILURE);
     for (int number = 1; number < 32; number++) signal(number, SIG_DFL);
     sigset_t none;
     sigemptyset(&none);
@@ -58,22 +59,31 @@ static _Noreturn void become_helper(const char *program, int channel, pid_t pare
 }
 
 isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds) {
-    isolated_process process = { -1, -1, -1, -1, 0 };
-    int channel[2];
+    isolated_process process = { -1, -1, -1, -1, 0, .report = -1 };
+    int channel[2], report[2];
     if (access(program, X_OK) || socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, channel)) {
         process.failure = errno;
         return process;
     }
+    if (pipe2(report, O_CLOEXEC | O_NONBLOCK)) {
+        process.failure = errno;
+        close(channel[0]);
+        close(channel[1]);
+        return process;
+    }
     pid_t parent = getpid(), child = fork();
-    if (child == 0) become_helper(program, channel[1], parent, cpu_seconds);
+    if (child == 0) become_helper(program, channel[1], report[1], parent, cpu_seconds);
     if (child < 0) {
         process.failure = errno;
         close(channel[0]);
+        close(report[0]);
     } else {
         process.process = child;
         process.input = process.output = channel[0];
+        process.report = report[0];
     }
     close(channel[1]);
+    close(report[1]);
     return process;
 }
 
@@ -131,6 +141,12 @@ int32_t isolated_process_end_status(isolated_process process, int32_t *signal) {
 void isolated_process_close(isolated_process process) {
     while (waitpid((pid_t)process.process, NULL, 0) < 0 && errno == EINTR) {}
     close((int)process.input);
+    close((int)process.report);
+}
+
+uint64_t isolated_process_culprit(isolated_process process) {
+    uint64_t request = 0;
+    return read((int)process.report, &request, sizeof(request)) == sizeof(request) ? request : 0;
 }
 
 struct landlock_rules {
@@ -219,12 +235,12 @@ static int still_reaches_out(void) {
 }
 
 isolated_process isolated_process_enter(void) {
-    isolated_process process = { getpid(), -1, channel_descriptor, channel_descriptor, 1 };
+    isolated_process process = { getpid(), -1, channel_descriptor, channel_descriptor, 1, .report = report_descriptor };
     int type = 0;
     socklen_t size = sizeof(type);
     if (getsockopt(channel_descriptor, SOL_SOCKET, SO_TYPE, &type, &size) || type != SOCK_STREAM) return process;
     if (isolated_process_status_value("/proc/self/status", "Threads:") != 1 || mallopt(M_ARENA_MAX, 1) != 1) return process;
-    if (syscall(SYS_close_range, channel_descriptor + 1, ~0U, 0) || prctl(PR_SET_DUMPABLE, 0) || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return process;
+    if (syscall(SYS_close_range, report_descriptor + 1, ~0U, 0) || prctl(PR_SET_DUMPABLE, 0) || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return process;
     if (deny_files_and_network() || deny_system_calls() || still_reaches_out()) return process;
     process.failure = 0;
     return process;

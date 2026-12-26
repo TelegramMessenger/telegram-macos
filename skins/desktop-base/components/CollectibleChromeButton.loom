@@ -1,7 +1,0 @@
-component CollectibleChromeButton(image, label, id, isGift, tint, tapOnPress = false) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true)
-        .glass(radius: 999, tint: isGift && tint != "" ? tint : nil, appearance: isGift ? "light" : nil)
-        .tapOnPress(tapOnPress)
-        .accessibility(label, role: "button")
-        .id(id)
-}

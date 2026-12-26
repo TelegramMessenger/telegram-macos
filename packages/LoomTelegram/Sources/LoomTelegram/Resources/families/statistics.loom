@@ -31,7 +31,7 @@ component BoostActionTile(id, title, art) {
             Image(art).padding(top: 5).accessibility(role: "none")
             Label(text: title).textAlign(.center).frame(maxWidth: 125)
         }.padding(bottom: 11).pixelCenter()
-    }.frame(minWidth: 125, maxWidth: 150).grow().glass(radius: 20, tint: .card, appearance: "light").id(id)
+    }.frame(minWidth: 125, maxWidth: 150).grow().glass(radius: 20, tint: .card, appearance: "light", interactive: true).id(id)
 }
 component BoostLevelMeter(status, width, fraction, colors, group = false) {
     let fillWidth = width * fraction

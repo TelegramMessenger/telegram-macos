@@ -392,11 +392,18 @@ final class AppUpdatesTests: XCTestCase {
         try good.write(to: archive)
         let item = try XCTUnwrap(UpdateFeedReader(Data("<rss><channel>\(self.item(enclosure("1", good)))</channel></rss>".utf8))?.items.first)
         let file = try XCTUnwrap(UpdateArchive.openIntact(archive, item: item, publicKey: key.publicKey))
-        try manager.moveItem(at: archive, to: scratch.appendingPathComponent("moved"))
+        let moved = scratch.appendingPathComponent("moved")
+        #if os(Windows)
+        XCTAssertThrowsError(try manager.moveItem(at: archive, to: moved))
+        #else
+        try manager.moveItem(at: archive, to: moved)
         try other.write(to: archive)
+        #endif
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let contents = try UpdateArchive.unpack(file, named: archive.lastPathComponent, into: folder, program: program)
         XCTAssertEqual(try String(contentsOf: contents.root.appendingPathComponent(program), encoding: .utf8), "good")
+        try file.close()
+        try other.write(to: archive)
         XCTAssertNil(UpdateArchive.openIntact(archive, item: item, publicKey: key.publicKey))
     }
 
@@ -439,6 +446,7 @@ final class AppUpdatesTests: XCTestCase {
             XCTAssertEqual(Set(lines.dropFirst(2)), ["100 starts a link", "100 stays: notReplaced"], behaviour)
             XCTAssertEqual(["build", "stays"].map(read), ["100", "mine"], behaviour)
             XCTAssertEqual(installation.refused, ["101"], behaviour)
+            XCTAssertEqual(installation.refused(at: Date(timeIntervalSinceNow: UpdateInstallation.refusalPeriod + 1)), [], behaviour)
             Thread.sleep(forTimeInterval: 0.5)
             try manager.removeItem(at: scratch)
             try manager.createDirectory(at: scratch, withIntermediateDirectories: true)

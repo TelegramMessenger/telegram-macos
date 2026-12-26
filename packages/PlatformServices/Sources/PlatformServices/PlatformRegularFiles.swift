@@ -96,19 +96,6 @@ public struct PlatformRegularFiles {
         return readFile(url.path, member, maximumBytes, followLinks: followLinks)
     }
 
-    public func resolvingParent(of file: URL) -> String? {
-        guard file.isFileURL, !file.path.utf8.contains(0), !file.lastPathComponent.isEmpty else { return nil }
-        let parent = file.deletingLastPathComponent()
-        #if os(Windows)
-        return parent.followingLinks.appendingPathComponent(file.lastPathComponent, isDirectory: false).path
-        #else
-        var directory = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
-        guard realpath(parent.path, &directory) != nil else { return nil }
-        let path = String(decoding: directory.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        return (path == "/" ? path : path + "/") + file.lastPathComponent
-        #endif
-    }
-
     public func isLink(_ path: String) -> Bool {
         guard !path.utf8.contains(0) else { return false }
         #if os(Windows)
@@ -255,9 +242,9 @@ public struct PlatformRegularFiles {
         #else
         if isFolder(original), !isFolder(replacement) { throw CocoaError(.fileWriteFileExists) }
         #if os(Windows)
-        let current = nativePath(original.path)
-        if GetFileAttributesW(current) != INVALID_FILE_ATTRIBUTES,
-           MoveFileExW(nativePath(replacement.path), current, DWORD(MOVEFILE_REPLACE_EXISTING)) { return }
+        let attributes = GetFileAttributesW(nativePath(original.path))
+        if attributes != INVALID_FILE_ATTRIBUTES, attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY) == 0,
+           PlatformFiles.move(replacement, over: original) { return }
         #else
         let attributes = try manager.attributesOfItem(atPath: original.path)
         if attributes[.type] as? FileAttributeType == .typeRegular, let permissions = attributes[.posixPermissions] {
@@ -374,9 +361,13 @@ public struct PlatformRegularFiles {
     #if os(Windows)
     public func moveFile(_ source: String, toUnused destination: String) throws {
         guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
-        guard !MoveFileExW(nativePath(source), nativePath(destination), DWORD(MOVEFILE_COPY_ALLOWED)) else { return }
-        let taken = [DWORD(ERROR_ALREADY_EXISTS), DWORD(ERROR_FILE_EXISTS)].contains(GetLastError())
-        throw CocoaError(taken ? .fileWriteFileExists : .fileWriteUnknown)
+        let (from, to) = (nativePath(source), nativePath(destination))
+        guard PlatformFiles.retrying({ MoveFileExW(from, to, DWORD(MOVEFILE_COPY_ALLOWED)) ? true : nil }) == nil else { return }
+        switch Int32(bitPattern: GetLastError()) {
+        case ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS: throw CocoaError(.fileWriteFileExists)
+        case ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION: throw CocoaError(.fileWriteNoPermission)
+        default: throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64) -> (handle: FileHandle, size: Int64, identity: String)? {

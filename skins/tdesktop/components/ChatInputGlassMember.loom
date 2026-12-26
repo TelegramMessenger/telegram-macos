@@ -1,7 +1,0 @@
-component ChatInputGlassMember(g, s, name) {
-    ZStack {}
-        .frame(width: s.w, height: s.h)
-        .margin(leading: s.x, top: s.y)
-        .animation(duration: s.d, curve: s.c)
-        .id(name)
-}

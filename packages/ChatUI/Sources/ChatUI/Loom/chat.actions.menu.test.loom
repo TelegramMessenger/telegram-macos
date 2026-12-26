@@ -1,6 +1,6 @@
 test "A private chat offers edit, info, mute, call, group, background, auto-delete, clear and delete" {
-    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["voiceChat": false, "liveStream": false, "user": true, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "clearHistory": true, "kind": "chat", "timer": ["selected": 0, "values": [["value": 0, "label": ""], ["value": 86400, "label": "1 day"]]]]]])
-    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "id": "autoDelete", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["voiceChat": false, "liveStream": false, "user": true, "me": false, "bot": false, "servicePeer": false, "paidMessages": false, "clearHistory": true, "kind": "chat", "timer": ["selected": 0]]]])
+    expect(state("items") == [["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Mute", "icon": "menu_mute", "id": "notifications"], ["title": "Video", "icon": "menu_video_call", "id": "videoCall"], ["title": "Create Group", "icon": "menu_create_group", "id": "createGroup"], ["title": "Change Wallpaper", "icon": "menu_change_colors", "id": "background"], ["separator": true], ["title": "Auto-Delete Messages", "icon": "menu_secret_chat", "id": "autoDelete", "items": [["title": "Never", "icon": "menu_autodelete_never", "id": ["timer", 0], "checked": true], ["title": "1 day", "icon": "menu_autodelete_1d", "id": ["timer", 86400], "checked": false], ["title": "1 week", "icon": "menu_autodelete_1w", "id": ["timer", 604800], "checked": false], ["title": "1 month", "icon": "menu_autodelete_1m", "id": ["timer", 2678400], "checked": false]]], ["title": "Clear Chat History", "icon": "menu_clear_history", "id": "clearHistory"], ["title": "Delete Chat", "icon": "menu_delete", "id": "leave", "destructive": true]])
 }
 
 test "A channel offers live stream, export and leave, with translation and plugins around" {
@@ -58,4 +58,12 @@ test "A member cannot manage a topic and only the active paid direct chat offers
     expect(count(items) == 4 && items[0].id == "pin" && items[1].id == "mute" && items[3].id == "delete")
     handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": false]])
     expect(count(items) == 4 && items[0].id == "pin" && items[1].id == "mute" && items[3].id == "delete")
+}
+
+test "a timer of two weeks stands between a week and a month, thirty days are the month" {
+    expect(autoDeleteItem(1209600).icon == "menu_autodelete_customize" && count(autoDeleteItem(1209600).items) == 5)
+    expect(autoDeleteItem(1209600).items[2].id == ["timer", 604800] && autoDeleteItem(1209600).items[4].id == ["timer", 2678400])
+    expect(autoDeleteItem(1209600).items[3] == ["title": "2 weeks", "icon": "menu_autodelete_customize", "id": ["timer", 1209600], "checked": true])
+    expect(autoDeleteItem(2592000).icon == "menu_autodelete_1m" && count(autoDeleteItem(2592000).items) == 4)
+    expect(autoDeleteItem(2592000).items[3] == ["title": "1 month", "icon": "menu_autodelete_1m", "id": ["timer", 2592000], "checked": true])
 }

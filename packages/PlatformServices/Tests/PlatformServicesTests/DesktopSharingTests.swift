@@ -27,6 +27,12 @@ final class DesktopSharingTests: XCTestCase {
 
     private final class FakeWindow {}
 
+    func testSharePickerIsAvailableOnlyWithATransport() {
+        XCTAssertFalse(Platform.headless().sharing.isAvailable)
+        let sharing = DesktopSharing(transport: FakeTransport())
+        XCTAssertTrue(Platform.headless(sharing: sharing).sharing.isAvailable)
+    }
+
     func testTextSanitizationStripsNULAndDropsEmptyStrings() {
         let items: [PlatformShareItem] = [
             .text("hello\0world"),

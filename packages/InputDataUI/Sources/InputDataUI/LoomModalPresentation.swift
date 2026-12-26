@@ -356,7 +356,7 @@ enum ModalChromeState {
         let badge = controller.modalHeader?.center?.badge
         let overrides: [String: PlatformColor] = [
             "text": pres.text, "secondary": pres.grayText, "accent": accent,
-            "accentText": interactions?.footerState.accentText ?? PlatformColor(UInt32(contrast(accent)["text"]!.asInt!)),
+            "accentText": interactions?.footerState.accentText ?? (accent == presentation.colors.accent ? presentation.colors.underSelectedColor : accent.readableInk),
             "background": pres.background, "listBackground": pres.listBackground, "border": pres.border,
             "modalDim": controller.background, "modalContainer": controller.containerBackground,
             "modalBorder": pres.grayText.withAlphaComponent(ContainerLayout.metric("border")),
@@ -480,12 +480,12 @@ public extension ModalPresentable {
         case "askReturn":
             return ModalChromeState.keyResult((self as? LoomNavigationHost)?.controller.returnKeyAction() ?? returnKeyAction())
         case "headerButton":
-            if arguments.first?.asString == "close" { modal.dismiss(); return nil }
+            if arguments.first?.asString == "close" { leaveStack { modal.dismiss() }; return nil }
             let header = modalHeader
             guard let button = arguments.first?.asString == "left" ? header?.left : header?.right else { return nil }
             if let handler = button.handler { handler() }
             else if let navigation = self as? LoomNavigationHost {
-                if button.isCloseButton { modal.dismiss() } else { navigation.back() }
+                if button.isCloseButton { leaveStack { modal.dismiss() } } else { navigation.back() }
             }
         case "accept": modal.interactions?.accept?()
         case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
@@ -494,10 +494,14 @@ public extension ModalPresentable {
             let point = arguments.count == 2 ? modal.rootView.view.convert(NSPoint(x: arguments[0].asDouble ?? 0, y: arguments[1].asDouble ?? 0), to: nil) : nil
             modalBackgroundClick()
             if let point, modal.isClosing, !LoomModals.has(in: modal.window) { LoomModals.backdrop.putNext((modal.window, point)) }
-        case "close": close(animationType: .common)
+        case "close": leaveStack { self.close(animationType: .common) }
         default: break
         }
         return nil
+    }
+    private func leaveStack(_ close: @escaping () -> Void) {
+        let edited = (self as? LoomNavigationHost)?.stack.last { ($0 as? LoomScreenController)?.hasUnsavedInput == true } as? LoomScreenController
+        if edited?.asksBeforeLeaving(then: close) != true { close() }
     }
 }
 
@@ -573,7 +577,7 @@ extension LoomDocumentModal {
     public var window: HandlerWindow { presentingWindow as! HandlerWindow }
     public var interactions: ModalInteractions? { record?.interactions }
     var overlayPresentation: ModalOverlay? { attachment as? ModalOverlay }
-    func updateChrome(refreshTheme: Bool = false) {
+    func updateChrome(refreshTheme: Bool = false, size: NSSize? = nil, animated: Bool = false) {
         guard let controller = presentable, let record else { return }
         let badge = controller.modalHeader?.center?.badge
         let footerColors = ModalChromeState.footerColors(record.interactions)
@@ -586,7 +590,8 @@ extension LoomDocumentModal {
             context.theme.images = { [weak rootView] name in rootView?.images[name] ?? lookup?(name) }
             rootView.loomView.update(theme: context)
         }
-        apply(ModalChromeState.chromeValues(controller: controller, interactions: record.interactions, images: rootView.images))
+        let values = ModalChromeState.chromeValues(controller: controller, interactions: record.interactions, images: rootView.images)
+        if let size { resize(to: size, animated: animated, values: values) } else { apply(values) }
     }
     public func updateHeader(animated: Bool) {
         guard presentable != nil else { return }

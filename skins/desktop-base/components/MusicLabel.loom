@@ -1,6 +1,0 @@
-component MusicLabel(text, role = "title", palette = nil, centered = false) {
-    let style = musicLabelStyles[role] ?? musicLabelStyles.title
-    Text(text).font(size: style.size, weight: style.weight)
-        .color(style.muted ? (palette == nil ? color(.text, opacity: 0.73) : color(.white, opacity: 0.84)) : (palette == nil ? .text : .white))
-        .textAlign(centered ? "center" : nil)
-}

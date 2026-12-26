@@ -59,7 +59,7 @@ extension PositionEngine {
         }
         offset = w
         if isPinned && !edges.containsNewest {
-            mode = capture(at: w).map { .reading($0) } ?? .empty
+            mode = .readingOrEmpty(capture(at: w))
         }
         updateSlack()
         if !out.anchorSet {
@@ -85,16 +85,10 @@ extension PositionEngine {
         func rescaled(_ a: Anchor) -> Anchor {
             Anchor(key: a.key, pointPx: old.rescale(a.pointPx, to: scale), line: a.line, distancePx: old.rescale(a.distancePx, to: scale))
         }
-        switch mode {
-        case .reading(let a):
-            mode = .reading(rescaled(a))
-        case .held(var hold):
-            hold.anchor = rescaled(hold.anchor)
-            mode = .held(hold)
-        case .pinned(let pin):
+        if case .pinned(let pin) = mode {
             mode = .pinned(PinTarget(revealedTrailingPx: old.rescale(pin.revealedTrailingPx, to: scale)))
-        case .empty:
-            break
+        } else {
+            mode = mode.mappingAnchor(rescaled)
         }
         s.modelOffsetPx = old.rescale(s.modelOffsetPx, to: scale)
         s.presentedOffsetPx = old.rescale(s.presentedOffsetPx, to: scale)
@@ -379,7 +373,7 @@ extension PositionEngine {
         case .held(var hold):
             if tracked.modeHandedOver {
                 out.release(.heldRowDeleted)
-                mode = (tracked.mode ?? capture(at: offset)).map { .reading($0) } ?? .empty
+                mode = .readingOrEmpty(tracked.mode ?? capture(at: offset))
             } else if let a = tracked.mode {
                 hold.anchor = a
                 mode = .held(hold)

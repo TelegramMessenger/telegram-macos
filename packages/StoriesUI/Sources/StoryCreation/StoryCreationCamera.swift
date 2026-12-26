@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import PlatformServices
 import SwiftSignalKit
-import TelegramUtils
 
 package enum StoryCameraCapture {
     case photo(StoryDraftFile)

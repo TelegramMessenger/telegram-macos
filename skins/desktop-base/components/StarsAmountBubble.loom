@@ -1,7 +1,0 @@
-component StarsAmountBubble(width, tail, tint, inset, badgeId) {
-    ZStack {
-        StarsAmountPlate(width: width, tail: tail, tint: tint, height: 58).value(tail).id(badgeId)
-        StarsSparkles(width: width, height: 48, white: tint != nil).offset(x: inset - 20, y: -15)
-        content
-    }.frame(width: width, height: 58)
-}

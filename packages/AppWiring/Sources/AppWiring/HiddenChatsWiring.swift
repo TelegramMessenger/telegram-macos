@@ -32,8 +32,11 @@ public final class HiddenChatsCoordinator {
 
     private init() {}
 
+    private static let emptyId = "widget.emptychat"
+    public static func isEmptyPage(_ controller: LoomScreenHost) -> Bool { (controller as? LoomScreenController)?.screenId == emptyId }
+
     public static func emptyPage(_ context: any AppAccountContext, isPrivate: Bool) -> LoomScreenHost {
-        return LoomScreens.controller("widget.emptychat", context: context, state: ["hiddenSpace": .bool(isPrivate)]) as? LoomScreenHost ?? LoomScreenHost()
+        return LoomScreens.controller(emptyId, context: context, state: ["hiddenSpace": .bool(isPrivate)]) as? LoomScreenHost ?? LoomScreenHost()
     }
 
     public static func replaceEmptyPage(_ previous: LoomScreenHost, with next: LoomScreenHost, in pages: LoomNavigationHost, context: any AppAccountContext) {
@@ -216,7 +219,7 @@ public final class HiddenChatsCoordinator {
 
     private func startIdleTimer() {
         self.idleTimer?.invalidate()
-        let timer = Foundation.Timer(timeInterval: 30, repeats: true, block: { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 30, repeats: true, block: { [weak self] _ in
             let input = Platform.current.input
             if min(input.idleTime, input.interactionIdleTime) >= HiddenChatsCoordinator.idleLimit {
                 self?.leaveAll()
@@ -275,7 +278,7 @@ private func scrubHiddenChatTraces(context: any AppAccountContext, peerIds: Set<
     for peerId in peerIds {
         HTMLWidgetStorage.shared.removeAll(basePath: context.account.basePath, peerId: peerId)
     }
-    let defaults = UserDefaults.standard
+    let defaults = UserDefaults.settings
     var exact: Set<String> = []
     var prefixes: [String] = []
     var suffixed: [(prefix: String, suffix: String)] = []

@@ -25,11 +25,11 @@ final class CommunityMemberCountsTests: XCTestCase {
     }
 
     private func channel(_ value: Int64, _ status: TelegramChannelParticipationStatus, address: String? = nil) -> Peer {
-        TelegramChannel(id: id(value), accessHash: nil, title: "Group", username: address, photo: [], creationDate: 0, version: 0, participationStatus: status, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        PickerPeers.channel(value, "Group", group: true, membership: status, username: address)
     }
 
     private func group(_ value: Int64) -> Peer {
-        TelegramGroup(id: id(value), title: "Group", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        PickerPeers.group(value, "Group")
     }
 
     private func known(_ peers: [Peer]) -> [PeerId: EnginePeer] {

@@ -1,10 +1,13 @@
+import AccountTestSupport
 import BuildConfig
 import ChatModeTypes
 import ColorPalette
 import Foundation
 import InAppSettings
 import LoomCore
+import LoomUI
 import NetworkPrimitives
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -12,13 +15,6 @@ import TelegramCore
 import TelegramTheme
 import XCTest
 @testable import SettingsUI
-#if canImport(OpenSSLEncryption)
-import OpenSSLEncryption
-private typealias Encryption = OpenSSLEncryptionProvider
-#else
-import EncryptionProvider
-private typealias Encryption = PortableEncryptionProvider
-#endif
 
 final class SettingsRootDataTests: XCTestCase {
     private let server = SilentServer()
@@ -105,51 +101,13 @@ final class SettingsRootDataTests: XCTestCase {
 
     private func openContext() throws -> OfflineContext {
         UITestBootstrap.install()
-        initializeAccountManagement()
-        let logger = Logger(rootPath: "", basePath: ""), root = root
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "SettingsUITests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: Encryption(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: server)
-        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        let ready = expectation(description: "Open the account")
-        var opened: Account?
-        let disposable = (manager.transaction { $0.createRecord([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { id in
-            openPostbox(basePath: root + "/" + accountRecordIdPathName(id) + "/postbox", seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                        isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { result -> Signal<AccountRecordId, NoError> in
-                guard case let .postbox(postbox) = result else { return .complete() }
-                return postbox.transaction { transaction in
-                    transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), state: nil, invalidatedChannels: []))
-                    return id
-                }
-            } |> take(1)
-        } |> mapToSignal { id in
-            accountWithId(accountManager: manager, networkArguments: network, id: id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root, beginWithTestingEnvironment: true,
-                          backupData: nil, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
-        } |> mapToSignal { result -> Signal<Account, NoError> in
-            guard case let .authorized(account) = result else { return .complete() }
-            let media = account.postbox.mediaBox
-            return combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in account }
-        } |> take(1) |> deliverOnMainQueue).start(next: { account in
-            opened = account
-            ready.fulfill()
-        })
-        wait(for: [ready], timeout: 30)
-        disposable.dispose()
-        let context = OfflineContext(try XCTUnwrap(opened), manager)
+        let offline = try OfflineAccount.open(at: root, server: server), context = OfflineContext(offline.account, offline.manager)
         self.context = context
         return context
     }
 }
 
-private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-    let kind: NetworkEngineKind = .rust, datacenterId = 2
-    var requestService: NetworkEngineRequestService { self }
+private final class SilentServer: OfflineServer {
     var days: UInt32? {
         didSet {
             guard let days else { return }
@@ -159,15 +117,7 @@ private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEn
     }
     private var waiting: [NetworkEngineRequest] = []
 
-    func makeEngine(context: MTContext) -> NetworkEngine { self }
-    func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-    func setPaused(_ paused: Bool) {}
-    func setOnline(_ online: Bool) {}
-    func awaitLaunchLead() {}
-    func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-    func stop() {}
-
-    func add(_ request: NetworkEngineRequest) -> Disposable {
+    override func add(_ request: NetworkEngineRequest) -> Disposable {
         DispatchQueue.main.async { [self] in
             if let days { answer(request, days) } else { waiting.append(request) }
         }
@@ -201,7 +151,7 @@ private final class OfflineContext: AccountContextProtocol, SharedAccountContext
     var sharedContext: OfflineContext { self }; var peerId: PeerId { account.peerId }; var myPeer: Peer? { nil }; var hostWindow: PlatformWindow { fatalError() }; var bindings: AccountContextBindings { fatalError() }
     var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }; var premiumIsBlocked: Bool { false }; var hasActiveCall: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
-    var meUrlPrefix: String { "" }; var meUrlDisplayPrefix: String { "" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }; var isKeyWindow: Signal<Bool, NoError> { .single(true) }
+    var meUrlPrefix: String { "" }; var meUrlDisplayPrefix: String { "" }; var meUrlHost: String { "" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }; var isKeyWindow: Signal<Bool, NoError> { .single(true) }
     var contentSettings: ContentSettings { .default }; var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var globalLocationId: ChatLocation? { nil }
     var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }; var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: .defaultValue) }; var premiumOrder: PremiumPromoOrder { fatalError() }
     var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }; var stickerSettings: StickerSettings { .defaultSettings }; var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }

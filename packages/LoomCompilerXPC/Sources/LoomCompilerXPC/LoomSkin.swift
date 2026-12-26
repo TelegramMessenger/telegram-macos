@@ -247,11 +247,9 @@ public struct LoomSkinPackage: Codable {
     public static let maxInput = LoomCompilerXPCInterface.maximumSkinBytes
     public static let maxChainInput = LoomCompilerXPCInterface.maximumSkinChainBytes
     public static let maxReply = LoomCompilerXPCInterface.maximumSkinReplyBytes
-    public static let maxComponents = 176
-    public static let maxOfficialComponents = 2048
-    public static let maxContracts = maxComponents
-    public static let maxOverlayBytes = 512 << 10
-    public static let maxOfficialOverlayBytes = 2 << 20
+    public static let maxComponents = 2048
+    public static let maxSourceBytes = 128 << 10
+    public static let maxCheckSteps = 6_000_000
     public let manifest: LoomSkinManifest
     public let style: LoomSkinStyle?
     public let assets: [String: LoomSkinAsset]
@@ -288,7 +286,7 @@ public struct LoomSkinPackage: Codable {
     public static func compiled(_ reply: Data, build: Int) throws -> LoomSkinPackage {
         guard reply.count <= maxReply else { throw LoomCompilation.Failure(message: "Invalid skin response") }
         let result = try PropertyListDecoder().decode(LoomSkinPackage.self, from: reply).sharingPreludes
-        try result.validate(build: build, contractLimit: maxOfficialComponents)
+        try result.validate(build: build)
         return result
     }
 
@@ -436,7 +434,7 @@ public struct LoomSkinPackage: Codable {
             digits.allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
     }
 
-    public func validate(build: Int, manifest checked: LoomSkinManifest? = nil, contractLimit: Int = LoomSkinPackage.maxContracts) throws {
+    public func validate(build: Int, manifest checked: LoomSkinManifest? = nil) throws {
         let info = checked ?? manifest
         func label(_ string: String) -> Bool {
             (1...100).contains(string.utf8.count) && !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -445,8 +443,11 @@ public struct LoomSkinPackage: Codable {
         let valid = LoomScreenResolver.isValidScreenId
         guard valid(info.id), info.id.lowercased() == info.id, !["builtin", "add"].contains(info.id), label(info.name), label(info.author),
               info.version >= 0, LoomSkinManifest.semver(info.release) != nil, info.minimumBuild >= 0,
-              info.extends.map({ valid($0) && $0 != info.id }) ?? true, info.contracts.count <= contractLimit else {
+              info.extends.map({ valid($0) && $0 != info.id }) ?? true else {
             throw LoomCompilation.Failure(message: "Use a lowercase skin id, a short name and author, a semantic version and a different parent id.")
+        }
+        guard info.contracts.count <= Self.maxComponents else {
+            throw LoomCompilation.Failure(message: "Name at most \(Self.maxComponents) contract versions in manifest.contracts.")
         }
         guard info.platform == "macos" else {
             throw LoomCompilation.Failure(message: "Incompatible skin. It is made for \(info.platform.prefix(16)); this app is macos.")
@@ -522,7 +523,7 @@ public struct LoomSkinPackage: Codable {
         guard (icons?.count ?? 0) <= LoomVectorTable.maxIconSetBytes else {
             throw LoomCompilation.Failure(message: "Simplify the skin icons.")
         }
-        guard screens.count + replacements.count <= 32, failures.count <= contractLimit + LoomSkinPackage.maxContracts + LoomVectorTable.maxIconSetEntries,
+        guard screens.count + replacements.count <= 32, failures.count <= 2 * Self.maxComponents + LoomVectorTable.maxIconSetEntries,
               (prelude?.utf8.count ?? 0) <= LoomCompilerXPCInterface.maximumPreludeBytes,
               slots.keys.allSatisfy({ ["chatList.leading", "settings"].contains($0) }),
               slots.values.allSatisfy(valid), Set(screens.keys).isDisjoint(with: replacements.keys),

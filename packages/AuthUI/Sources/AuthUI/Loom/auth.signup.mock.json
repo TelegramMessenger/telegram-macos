@@ -11,12 +11,12 @@
   "scenarios": {
     "error": {
       "state": {
-        "lastError": "firstNameInvalid",
+        "lastError": "invalidFirstName",
         "first": "Ann",
         "data": {
           "ready": true,
           "locked": true,
-          "error": "firstNameInvalid"
+          "error": "invalidFirstName"
         }
       }
     }

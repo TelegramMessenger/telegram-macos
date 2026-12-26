@@ -39,22 +39,9 @@ extension WalletCall {
     }
 }
 
-private func mapGroupCallJoinResult(_ result: RequestOrJoinGroupCallResult) -> ChatGroupCallJoinResult {
-    switch result {
-    case let .success(callContext): return .success(callContext)
-    case .fail: return .fail
-    case let .samePeer(callContext): return .samePeer(callContext)
-    }
-}
-
 func installChatUIHooks() {
     ChatNavigationHooks.install(makeChatNavigationHooks())
     var hooks = AppHooks.chat
-    hooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
-        requestOrJoinGroupCall(context: context.concrete, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map(mapGroupCallJoinResult)
-    }
-    hooks.createVoiceChat = { context, peerId, canBeScheduled in createVoiceChat(context: context.concrete, peerId: peerId, canBeScheduled: canBeScheduled) }
-    hooks.getGroupCallPanelData = { context, peerId in getGroupCallPanelData(context: context.concrete, peerId: peerId) }
     hooks.showSingleStory = { StoryModalController.ShowSingleStory(context: $0.concrete, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
     hooks.updateForumSidebarPane = { context, owner, controller, open in
         if context.isExternal {
@@ -79,12 +66,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     HTMLWidgetWallet.open = { context, message, call, complete in
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
         openWidgetWallet(context: context, message: message, call: call.checked) { complete($0.map(WidgetRequestAnswer.init(result:))) }
-    }
-    hooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map(mapGroupCallJoinResult) }
-    hooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
-    hooks.applyGroupCallResult = { sharedContext, call in
-        guard let call = call as? any GroupCallContextProtocol else { return }
-        PhoneCallUIHooks.shared.applyGroupCallResult(sharedContext, call)
     }
     return hooks
 }

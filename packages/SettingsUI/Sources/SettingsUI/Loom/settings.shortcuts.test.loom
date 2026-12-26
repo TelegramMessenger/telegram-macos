@@ -11,13 +11,13 @@ test "replace without swapping a call shortcut into an app-wide conflict" {
 }
 
 test "recording keeps the shortcut row height and restores its key" {
-    expect(element("value:edit_media").text == "⌘R")
+    expect(element("value:edit_media").text == keyLabel("⌘R"))
     tap("edit_media")
     expect(recording == "edit_media")
     expect(element("edit_media").frame.height == element("search_in_chat").frame.height)
     expect(element("value:edit_media").text == "Press a shortcut…")
     tap("edit_media")
-    expect(element("value:edit_media").text == "⌘R")
+    expect(element("value:edit_media").text == keyLabel("⌘R"))
 }
 
 test "interface scale reserves both increase keys, decrease and reset" {

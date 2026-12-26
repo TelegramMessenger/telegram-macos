@@ -1,7 +1,0 @@
-component GiftCraftDemoBadge() {
-    ZStack {
-        TintedLabel(text: l10n("StarGift.Craft.Demo"), font: 10, ink: "#1E1433", weight: "bold").lineLimit(1).padding(h: 7)
-    }.frame(height: 20).background("#C4A4FF").cornerRadius(10).pressScale(1.05).cursor("pointingHand")
-        .onTap { emit("demoBadgeTap") }
-        .accessibility(l10n("StarGift.Craft.MenuDemo"), role: "button", help: l10n("StarGift.Craft.DemoInfo")).id("craft.demo")
-}

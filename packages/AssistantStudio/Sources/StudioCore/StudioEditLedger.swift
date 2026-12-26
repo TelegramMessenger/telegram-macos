@@ -13,7 +13,6 @@ public struct StudioEdit: Codable, Equatable {
 package final class StudioEditLedger {
     static let maxEntries = 120
     static let maxIndexBytes = 8 * 1024 * 1024
-    static let coalesceWindow: TimeInterval = 30
 
     package let root: URL
     private let metadata: StudioMetadata
@@ -93,30 +92,13 @@ package final class StudioEditLedger {
     }
 
     @discardableResult
-    package func record(_ id: String, actor: String, summary: String, before: [String: Data], after: [String: Data], coalesce: Bool = false,
-                undoFrom: Int? = nil, apply: () throws -> Void = {}) throws -> StudioEdit? {
+    package func record(_ id: String, actor: String, summary: String, before: [String: Data], after: [String: Data],
+                        apply: () throws -> Void = {}) throws -> StudioEdit? {
         guard DraftStore.validPluginID(id) else { return nil }
         let paths = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }.sorted()
         guard !paths.isEmpty else { return nil }
         let previous = try load(id)
         var list = previous
-        if let undoFrom {
-            for index in list.indices where list[index].seq >= undoFrom && list[index].actor != "undo" {
-                list[index].undone = true
-            }
-        }
-        if coalesce, var last = list.last, last.actor == actor, !last.undone, Date().timeIntervalSince(last.date) < Self.coalesceWindow {
-            last.date = Date()
-            last.paths = Array(Set(last.paths).union(paths).sorted().prefix(DraftStore.maxFiles * 2))
-            last.summary = String(summary.prefix(200))
-            list[list.count - 1] = last
-            try save(id, list)
-            do { try apply() } catch {
-                try? save(id, previous)
-                throw error
-            }
-            return last
-        }
         let seq = (list.last?.seq ?? 0) + 1
         try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
         let encoder = PropertyListEncoder()

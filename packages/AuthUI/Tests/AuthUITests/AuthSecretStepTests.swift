@@ -18,18 +18,21 @@ final class AuthSecretStepTests: XCTestCase {
         var inputCaptureHint: String?
         private(set) var secretText = ""
         private(set) var names: [String] = []
-        private let field = LoomSecretField()
+        private var field: LoomSecretField?
 
         init(_ request: LoomViewSurfaceRequest) {
             session = LoomLayoutSession(document: request.document, state: request.state, measurer: Measurer(), environment: request.environment,
                                         libraries: request.context.libraries, trust: request.trust)
-            field.attach(self) { true }
         }
 
         func wear(_ theme: LoomTheme) {}
-        func secretField(_ name: String) -> LoomSecretField { names.append(name); return field }
+        func bindSecretField(_ name: String, _ field: LoomSecretField) {
+            names.append(name)
+            self.field = field
+            field.attach(self) { true }
+        }
         func setSecretText(_ text: String) { secretText = text }
-        func submitSecretText() { field.onSubmit?(secretText) }
+        func submitSecretText() { field?.onSubmit?(secretText) }
     }
 
     private typealias Secret = (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)

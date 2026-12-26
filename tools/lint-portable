@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import importlib.machinery
-import importlib.util
 import json
 import os
 import re
@@ -10,6 +8,10 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from lint_common import MISSING, allow_entries, json_rows, load_json, package_of, path_matcher
+from swift_masking import mask_source
 
 TOOL = "tools/lint-portable"
 BASELINE = "tools/lint-portable.baseline.json"
@@ -40,8 +42,10 @@ def import_pattern(frameworks):
 IMPORT = import_pattern(FRAMEWORKS)
 DRAWING_IMPORT = import_pattern(DRAWING_FRAMEWORKS)
 C_LIBRARY_IMPORT = import_pattern(C_LIBRARIES)
-DRAWING = re.compile(r"\b(?:CG(?:Context|MutablePath|Gradient|Shading|Pattern)|CT(?:Line|Run|Font|Frame|Framesetter|Typesetter)"
-                     r"|CI(?:Image|Filter|Context|Kernel)|CA(?:[A-Z]\w*)?(?:Layer|Animation|AnimationGroup|Transaction)|DrawingContext)(?![a-z])\w*")
+DRAWING_TYPES = ("CGContext", "CGMutablePath", "CGGradient", "CGShading", "CGPattern", "CTLine", "CTRun", "CTFont", "CTFrame",
+                 "CTFramesetter", "CTTypesetter", "CIImage", "CIFilter", "CIContext", "CIKernel", "DrawingContext")
+LAYER_TYPE = r"CA(?:[A-Z]\w*)?(?:Layer|Animation|AnimationGroup|Transaction)"
+DRAWING = re.compile(r"\b(?:" + "|".join((*DRAWING_TYPES, LAYER_TYPE)) + r")(?![a-z])\w*")
 APPLE_TYPES = ("CGImage", "CGColor", "CGColorSpace", "CATransform3D", "IOSurface", "IOSurfaceRef", "CVPixelBuffer", "CVImageBuffer",
                "CMSampleBuffer", "NSView", "NSWindow", "NSEvent", "NSImage", "NSColor", "NSFont", "NSResponder", "NSTextAlignment",
                "TextLine", "TextTypesetter", "PlatformResponder")
@@ -68,25 +72,10 @@ APPLE_HINT = ("These Apple types reach the package without an import, through th
 OBJC_HINT = "Use a plain Swift class, a protocol, a closure or a Loom action. A delegate that Apple requires belongs in PlatformMac or LoomAppKit."
 
 
-def load_platform_lint():
-    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "lint-platform")
-    loader = importlib.machinery.SourceFileLoader("lint_platform", path)
-    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("lint_platform", loader))
-    loader.exec_module(module)
-    return module
-
-
-shared = load_platform_lint()
-
-
 def counted(path):
     if not path.startswith("packages/") or not path.endswith(".swift") or path.startswith(EXCLUDED + PLATFORM_LAYER):
         return False
     return "/Tests/" not in path and not path.endswith(("Tests.swift", "/Package.swift"))
-
-
-def package_of(path):
-    return path.split("/")[1]
 
 
 def imports_of(masked, pattern):
@@ -118,7 +107,7 @@ def sources(root, words, *options):
             key = (full, status.st_mtime_ns, status.st_size)
             if key not in MASKED:
                 with open(full, encoding="utf-8-sig", errors="replace") as handle:
-                    MASKED[key] = shared.masked_source(handle.read())
+                    MASKED[key] = mask_source(handle.read())
         except OSError:
             continue
         yield path, MASKED[key]
@@ -130,7 +119,7 @@ def scan(root):
 
 
 def scan_drawing(root):
-    found = {path: drawing_of(masked) for path, masked in sources(root, (*DRAWING_FRAMEWORKS, "CG[A-Z]", "CT[A-Z]", "CI[A-Z]", "CA[A-Z]", "DrawingContext"))}
+    found = {path: drawing_of(masked) for path, masked in sources(root, (*DRAWING_FRAMEWORKS, *DRAWING_TYPES, "CA[A-Z]"))}
     return {path: {name: count for name, count in counts.items() if count} for path, counts in found.items() if any(counts.values())}
 
 
@@ -167,10 +156,8 @@ def drawing_packages(drawing):
 
 
 def load_baseline(root):
-    try:
-        with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
+    data = load_json(os.path.join(root, BASELINE), MISSING)
+    if data is MISSING:
         return None, None, None, None, None
     files = data.get("files")
     if not isinstance(files, dict) or not all(isinstance(names, list) and names and set(names) <= set(FRAMEWORKS) for names in files.values()):
@@ -194,7 +181,7 @@ def load_baseline(root):
 
 def write_baseline(root, files, drawing, objc, apple, frameworks):
     def table(name, rows):
-        body = ",\n".join(f"    {json.dumps(key)}: {json.dumps(value)}" for key, value in rows.items())
+        body = "\n".join(json_rows(rows))
         return f"  {json.dumps(name)}: {{\n{body}\n  }}" if rows else f"  {json.dumps(name)}: {{}}"
     files, drawing = dict(sorted(files.items())), dict(sorted(drawing.items()))
     with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
@@ -203,12 +190,6 @@ def write_baseline(root, files, drawing, objc, apple, frameworks):
                      + f",\n  \"drawing_total\": {uses_of(drawing)},\n" + table("drawing", drawing)
                      + f",\n  \"objc_total\": {sum(objc.values())},\n" + table("objc", objc)
                      + f",\n  \"apple_total\": {sum(apple.values())},\n" + table("apple", dict(sorted(apple.items()))) + "\n}\n")
-
-
-def path_matcher(path):
-    prefix = path.endswith("/")
-    body = "".join("[^/]*" if part == "*" else re.escape(part) for part in re.split(r"(\*)", path))
-    return re.compile(body + (".*" if prefix else "") + r"\Z")
 
 
 class AllowEntry:
@@ -228,15 +209,7 @@ class AllowEntry:
 
 
 def load_allowlist(root):
-    path = os.path.join(root, ALLOWLIST)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return []
-    raw_entries = data.get("allow") if isinstance(data, dict) else None
-    if not isinstance(raw_entries, list):
-        raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
+    raw_entries = allow_entries(root, ALLOWLIST)
     entries = []
     problems = []
     known = {"path", "frameworks", "reason"}

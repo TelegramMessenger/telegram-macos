@@ -4,7 +4,6 @@ import Foundation
 import PlatformServices
 import AppAnalytics
 import InAppSettings
-import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -13,6 +12,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import CurrencyFormat
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -548,8 +548,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             return
         }
         let context = self.context
-        overlay.view.overlayEffects = { name, size in
-            SettingsHooks.shared.makeStatusOverlayEffect(context, name, Double(size.width), Double(size.height))
+        overlay.view.overlayEffects = { [weak flight = overlay.view] name, size in
+            let parts = name.split(separator: ":")
+            guard let flight, parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
+            return parts[0] == "sticker" ? LoomStickerOverlay(fileId, size: size, over: flight, context: context) : FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: flight, context: context)
         }
         overlay.view.onEmit = { [weak self, weak overlay] (name: String, _: [Value]) in
             switch name {

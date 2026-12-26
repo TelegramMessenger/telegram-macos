@@ -10,7 +10,8 @@ requires account
 import app
 import contacts
 import peers
-import presence from "telegram:presence"
+import dates from "telegram:dates"
+import nameMark from "telegram:peerStatus"
 import time
 import ui
 import usernames from "telegram:usernames"
@@ -44,11 +45,9 @@ func initial(title) {
 }
 
 func transferPeer(p, frequent, birthday) {
-    let activity = p.presence
-    let kind = activity.status == "online" || activity.status == "offline" ? "present" : activity.status
-    let status = activity == nil ? nil : presence.status(["kind": kind, "until": activity.at, "lastActivity": activity.at], directory.now, directory.timeDifference)
+    let status = p.presence == nil ? nil : dates.userStatus(p.presence, directory.now, directory.timeDifference)
     return ["id": p.id, "title": p.title, "avatar": p.avatar, "address": p.username ?? "", "initial": initial(p.title),
-            "frequent": frequent, "birthday": birthday, "presence": status.text, "accent": status.online == true]
+            "frequent": frequent, "birthday": birthday, "presence": status.text, "accent": status.online == true, "mark": nameMark.row(p, p.id)]
 }
 
 on change(slot) {
@@ -111,7 +110,8 @@ component Recipients(items, prefix) {
                 if i > 0 { RowSeparator(inset: 40) }
                 PeerRow(id: prefix + peer.id, avatar: peer.avatar, title: peer.title,
                         status: peer.presence ?? (peer.address == "" ? "" : "@" + peer.address),
-                        statusColor: peer.accent ? "accent" : "secondary", height: 44, photo: 30)
+                        statusColor: peer.accent ? "accent" : "secondary", badge: peer.mark.badge, mark: peer.mark.mark,
+                        markWidth: peer.mark.markWidth, leftMark: peer.mark.leftMark, trust: peer.mark.trust, height: 44, photo: 30)
                     .onTap { emit("open", peer.id) }
             }
         }
@@ -145,7 +145,7 @@ FillScreen(bottom: 20) {
                 Recipients(items: map(matches, p => transferPeer(p, false, false)), prefix: "search.")
             } else if search.complete {
                 SectionGap().frame(height: 12)
-                EmptyState().id("empty").accessibility(l10n("RequestJoin.List.SearchEmpty.Header"), role: "staticText")
+                SearchEmpty(query: search.query).id("empty")
             }
         }
     }

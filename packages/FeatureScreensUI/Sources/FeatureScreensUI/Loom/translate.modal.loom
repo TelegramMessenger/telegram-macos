@@ -14,6 +14,7 @@ meta analytics = "chat.translation"
 meta ready = "data"
 meta textInteractionOccluder = "standalone_reveal_from"
 
+import "./feature.shared.loom"
 import languages from "./translate.languages.loom"
 import account
 import navigate
@@ -198,9 +199,9 @@ func copyRestrictionText(kind) = kind == "chat" ? l10n("CopyRestricted.Chat")
 
 func toneMenuItems() = [["title": l10n("ChatHeader.Tone.Neutral"), "id": "tone:neutral", "checked": isDefaultTone()]] + map(filter(tones(), t => t.id != "neutral"), t => ["title": styleTitle(t), "id": "tone:" + t.id, "checked": data.toneId == t.id])
 
-func toMenuItems() = [["title": l10n("Translate.Tone"), "icon": "menu_tune_fork", "items": toneMenuItems()], ["separator": true]] + map(languages.menu(data.toCode), l => ["title": l.title, "id": "lang:" + l.id, "checked": l.checked])
+func toMenuItems() = [["title": l10n("Translate.Tone"), "icon": "menu_tune_fork", "items": toneMenuItems()], featureMenuSep()] + map(languages.menu(data.toCode), l => ["title": l.title, "id": "lang:" + l.id, "checked": l.checked])
 
-func styleMenuItems(s) = (s.isAuthor ? [["title": l10n("TranslateModal.EditStyle"), "id": "edit:" + s.id, "icon": "menu_edit"]] : []) + [["title": l10n("TranslateModal.ShareStyle"), "id": "share:" + s.id, "icon": "menu_share"], ["separator": true], ["title": l10n("TranslateModal.DeleteStyle"), "id": "delete:" + s.id, "destructive": true, "icon": "menu_delete"]]
+func styleMenuItems(s) = (s.isAuthor ? [featureMenuEntry(l10n("TranslateModal.EditStyle"), "edit:" + s.id, "menu_edit")] : []) + [featureMenuEntry(l10n("TranslateModal.ShareStyle"), "share:" + s.id, "menu_share"), featureMenuSep(), featureMenuDanger(l10n("TranslateModal.DeleteStyle"), "delete:" + s.id, "menu_delete")]
 
 func tabIndex(mode) = mode == "style" ? 1 : (mode == "fix" ? 2 : 0)
 
@@ -365,6 +366,8 @@ on rightButton() {
     }
 }
 
+func copyTranslationResult() { translate.copyTranslation(); ui.toast(l10n("Share.Link.Copied")) }
+
 on primary() {
     if hasTranslated() && !data.isTranslating {
         if data.limitExceeded {
@@ -376,8 +379,7 @@ on primary() {
         } else if data.dismissOnly {
             ui.done()
         } else {
-            translate.copyTranslation()
-            ui.toast(l10n("Share.Link.Copied"))
+            copyTranslationResult()
         }
     }
 }
@@ -430,19 +432,10 @@ on styleMenu(choice) {
     }
 }
 
-on deleteStyleConfirmed(forAll) {
-    if pendingDeleteStyleId != "" {
-        removeStyle(pendingDeleteStyleId, forAll)
-        pendingDeleteStyleId = ""
-    }
-}
+func finishDeleteStyle(forAll) { if pendingDeleteStyleId != "" { removeStyle(pendingDeleteStyleId, forAll); pendingDeleteStyleId = "" } }
 
-on deleteStyleNonAuthorConfirmed() {
-    if pendingDeleteStyleId != "" {
-        removeStyle(pendingDeleteStyleId, false)
-        pendingDeleteStyleId = ""
-    }
-}
+on deleteStyleConfirmed(forAll) { finishDeleteStyle(forAll) }
+on deleteStyleNonAuthorConfirmed() { finishDeleteStyle(false) }
 
 on input(id, text) {
     if id == "custom_prompt" {
@@ -496,6 +489,20 @@ component EditorSelection(index, itemW, isTab) {
         .animation(duration: 0.2, curve: "easeOut")
 }
 
+component TranslateTabChoice(target, title, icon, mode, tabW) {
+    let selected = mode == target
+    EditorChoice(title: title, selected: selected, itemW: tabW, height: 56, id: "tab_" + target) {
+        Icon("theme:Icon_InputTranslate_" + icon + (selected ? ":text" : ":grayIcon"))
+    }.onTap {
+        changeMode(target)
+        if target == "style" && data.styleId == "" && !data.emojify && count(activeStyles()) >= 2 {
+            let styles = activeStyles()
+            let anchor = "style." + styles[floor(count(styles) / 2) - 1].id
+            after(0.2) { ui.tooltip(anchor, l10n("Translate.SelectStyle")) }
+        }
+    }
+}
+
 component TranslateTabs(mode) {
     let containerW = screenWidth - 40
     let tabW = floor(containerW / 3)
@@ -505,23 +512,9 @@ component TranslateTabs(mode) {
             Surface(role: .card, shape: .smoothCapsule) {}.frame(width: containerW, height: 56)
             EditorSelection(index: sel, itemW: tabW, isTab: true)
             HStack(spacing: 0) {
-                EditorChoice(title: l10n("Translate.TabTranslate"), selected: mode == "translate", itemW: tabW, height: 56, id: "tab_translate") {
-                    Icon(mode == "translate" ? "theme:Icon_InputTranslate_Translate:text" : "theme:Icon_InputTranslate_Translate:grayIcon")
-                }.onTap { changeMode("translate") }
-                EditorChoice(title: l10n("Translate.TabStyle"), selected: mode == "style", itemW: tabW, height: 56, id: "tab_style") {
-                    Icon(mode == "style" ? "theme:Icon_InputTranslate_Style:text" : "theme:Icon_InputTranslate_Style:grayIcon")
-                }.onTap {
-                    changeMode("style")
-                    let styles = activeStyles()
-                    if data.styleId == "" && !data.emojify && count(styles) >= 2 {
-                        let mid = floor(count(styles) / 2) - 1
-                        let anchor = "style." + styles[mid].id
-                        after(0.2) { ui.tooltip(anchor, l10n("Translate.SelectStyle")) }
-                    }
-                }
-                EditorChoice(title: l10n("Translate.TabFix"), selected: mode == "fix", itemW: tabW, height: 56, id: "tab_fix") {
-                    Icon(mode == "fix" ? "theme:Icon_InputTranslate_Fix:text" : "theme:Icon_InputTranslate_Fix:grayIcon")
-                }.onTap { changeMode("fix") }
+                TranslateTabChoice(target: "translate", title: l10n("Translate.TabTranslate"), icon: "Translate", mode: mode, tabW: tabW)
+                TranslateTabChoice(target: "style", title: l10n("Translate.TabStyle"), icon: "Style", mode: mode, tabW: tabW)
+                TranslateTabChoice(target: "fix", title: l10n("Translate.TabFix"), icon: "Fix", mode: mode, tabW: tabW)
             }
         }.frame(width: containerW, height: 56).accessibility(role: "tabGroup").id("tab_selector")
     }.padding(h: pageInset).fillWidth()
@@ -725,10 +718,7 @@ Screen {
 
                 if showCopy {
                     ImageButton(image: "theme:Icon_CopyLink:accent", scale: 1.03).margin(trailing: 14, bottom: 8)
-                        .onTap {
-                            translate.copyTranslation()
-                            ui.toast(l10n("Share.Link.Copied"))
-                        }
+                        .onTap { copyTranslationResult() }
                         .accessibility(l10n("VoiceOver.Common.Copy"), role: "button")
                         .id("copy_button")
                 }
@@ -744,10 +734,7 @@ Screen {
             SectionGap()
             Card {
                 if showCopy {
-                    ActionRow(title: l10n("Translate.CopyToClipboard"), id: "copy_translation", color: "accent").onTap {
-                        translate.copyTranslation()
-                        ui.toast(l10n("Share.Link.Copied"))
-                    }
+                    ActionRow(title: l10n("Translate.CopyToClipboard"), id: "copy_translation", color: "accent").onTap { copyTranslationResult() }
                     RowSeparator()
                 }
                 ActionRow(title: l10n("Translate.TranslateEntireChat"), id: "translate_chat", color: "accent").onTap {

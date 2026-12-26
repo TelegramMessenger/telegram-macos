@@ -17,7 +17,7 @@ func backupFailureChoice(code) = contains(["keyMismatch", "identityMismatch", "p
 
 func backupFailureSpec(failure) {
     let choice = backupFailureChoice(failure.code)
-    let message = ["title": backupFailureTitle(failure), "text": backupFailureText(failure), "palette": "wallet"]
-    return choice == "" ? [...message, "ok": l10n("Modal.OK"), "single": true]
-        : [...message, "ok": l10n(choice == "retry" ? "Wallet.AuthorizedOperation.Retry" : "Wallet.AuthorizedOperation.EnterCurrentPhrase"), "cancel": l10n("Wallet.AuthorizedOperation.Cancel")]
+    let message = ["title": backupFailureTitle(failure), "text": backupFailureText(failure)]
+    return choice == "" ? walletAlertSpec(message, nil)
+        : [...message, "ok": l10n(choice == "retry" ? "Wallet.AuthorizedOperation.Retry" : "Wallet.AuthorizedOperation.EnterCurrentPhrase"), "cancel": l10n("Wallet.AuthorizedOperation.Cancel"), "palette": "wallet"]
 }

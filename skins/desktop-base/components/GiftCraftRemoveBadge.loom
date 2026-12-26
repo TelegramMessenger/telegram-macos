@@ -1,3 +1,0 @@
-component GiftCraftRemoveBadge(i) {
-    ZStack { Path("M0 0 L8 8 M8 0 L0 8").border("#FFFFFF", 1.7).lineCap("round").frame(width: 8, height: 8) }.frame(width: 22, height: 22).glass(radius: 999, appearance: "dark").onPress { emit("removeBadgePress", pressed, i) }.onTap { emit("removeBadgeTap", i) }.accessibility(l10n("VoiceOver.Common.Remove"), role: "button").id("craft.remove\(i)")
-}

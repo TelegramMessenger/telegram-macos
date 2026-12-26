@@ -1,0 +1,270 @@
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(tempfile.mkdtemp(prefix="fw-test-", dir=None if os.environ.get("FW_SANDBOX") else "/private/tmp")).resolve()
+os.environ.update(FW_HOME=str(ROOT), FW_HOST="none", GIT_CONFIG_GLOBAL="/dev/null", GIT_AUTHOR_NAME="a", GIT_AUTHOR_EMAIL="a@b", GIT_COMMITTER_NAME="a",
+                  GIT_COMMITTER_EMAIL="a@b", GIT_ALLOW_PROTOCOL="file")
+os.environ.pop("FW_SLOT", None)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from fwlib import agent, host, main, pins, slots  # noqa: E402
+
+host.CONFIG.update(slots=2, slot_gb=1, free_gb=0, builds=1)
+
+
+def git(repo, *arguments):
+    return subprocess.run(["git", "-C", str(repo), *arguments], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def repository(path, files):
+    path.mkdir(parents=True)
+    git(path, "init", "-q", "-b", "beta")
+    for name, text in files.items():
+        write(path / name, text)
+    git(path, "add", "-A")
+    git(path, "commit", "-q", "-m", "first")
+    return git(path, "rev-parse", "HEAD")
+
+
+def make_set(name, library, api, sha):
+    folder = host.PINS / "sets" / name
+    source = folder / "telegram-ios"
+    subprocess.run(["git", "clone", "-q", str(ROOT / "ios"), str(source)], check=True)
+    git(source, "checkout", "-q", "--detach", sha)
+    write(source / "generated.swift", api)
+    write(folder / "builds/core-xprojects/opus/build/lib.a", library)
+    write(folder / "builds/core-xprojects/wallet-engine/build/WalletEngineFFI.swift", "ffi")
+    write(folder / "builds/LINKS.txt", "core-xprojects/opus/build\n")
+    write(folder / "dot-build/api/state.json", "{}")
+    inputs = git(host.MAIN, "rev-parse", "HEAD:core-xprojects/opus")
+    write(folder / "SET.txt", f"native submodules/telegram-ios {sha} sets/{name}/telegram-ios\ninput core-xprojects/opus {inputs}\n")
+    return folder
+
+
+class Farm(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ios = repository(ROOT / "ios", {"Core.swift": "core"})
+        repository(host.MAIN, {"README.md": "read me", "core-xprojects/opus/build.sh": "make", ".gitignore": "build/\n.build/\nresults/\n*.swiftgen\n" + pins.WALLET + "\n",
+                               "packages/ChatUI/Package.swift": "package"})
+        git(host.MAIN, "update-index", "--add", "--cacheinfo", f"160000,{cls.ios},submodules/telegram-ios")
+        git(host.MAIN, "commit", "-q", "-m", "gitlink")
+        origin = ROOT / "origin.git"
+        subprocess.run(["git", "clone", "-q", "--bare", str(host.MAIN), str(origin)], check=True)
+        git(host.MAIN, "remote", "add", "origin", str(origin))
+        git(host.MAIN, "fetch", "-q", "origin")
+        make_set("1", "library one", "api one", cls.ios)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(ROOT)
+
+    def tearDown(self):
+        for slot in slots.slots():
+            if slot.lease:
+                slots.end(slot)
+
+    def saved(self, lane):
+        return sorted(str(p.relative_to(sorted((host.HANDOVER / lane).iterdir())[-1])) for p in host.HANDOVER.glob(f"{lane}/*/**/*") if p.is_file())
+
+    def test_start_makes_a_complete_tree(self):
+        slot = slots.start("first", pid=os.getpid())
+        self.assertEqual((slot.tree / "core-xprojects/opus/build/lib.a").read_text(), "library one")
+        self.assertEqual((slot.tree / "submodules/telegram-ios/generated.swift").read_text(), "api one")
+        self.assertFalse((slot.tree / "submodules/telegram-ios").is_symlink())
+        self.assertEqual(os.readlink(slot.tree / "packages/ChatUI/.build"), str(slot.spm / "ChatUI"))
+        self.assertEqual(git(slot.tree, "rev-parse", "HEAD"), git(host.MAIN, "rev-parse", "HEAD"))
+
+    def test_an_untouched_slot_saves_nothing_and_keeps_its_builds(self):
+        slot = slots.start("quiet", pid=os.getpid())
+        write(slot.dd / "Build/object.o", "object")
+        write(slot.out / "Telegram.app/x", "copy")
+        times = (slot.tree / "README.md").stat().st_mtime_ns
+        (host.HANDOVER / "quiet").mkdir(parents=True)
+        slots.end(slot)
+        self.assertFalse((host.HANDOVER / "quiet").exists())
+        self.assertFalse((host.HANDOVER / "quiet").exists())
+        self.assertTrue((slot.dd / "Build/object.o").exists())
+        self.assertEqual(list(slot.out.iterdir()), [])
+        slots.start("next", pid=os.getpid())
+        self.assertEqual((slot.tree / "README.md").stat().st_mtime_ns, times)
+
+    def test_the_end_saves_work_and_removes_litter(self):
+        slot = slots.start("messy", pid=os.getpid())
+        write(slot.tree / "README.md", "committed")
+        git(slot.tree, "commit", "-q", "-am", "work")
+        write(slot.tree / "README.md", "edited")
+        write(slot.tree / "note.md", "note")
+        write(slot.tree / "tools/results/shot.png", "ignored litter")
+        write(slot.tree / "core-xprojects/opus/build/lib.a", "broken")
+        write(slot.tree / "submodules/telegram-ios/Core.swift", "changed core")
+        slots.end(slot)
+        self.assertEqual(self.saved("messy"), ["telegram-ios/Core.swift", "telegram.bundle", "telegram.patch", "telegram/note.md"])
+        self.assertEqual((slot.tree / "README.md").read_text(), "read me")
+        self.assertFalse((slot.tree / "note.md").exists() or (slot.tree / "tools").exists())
+        self.assertEqual((slot.tree / "core-xprojects/opus/build/lib.a").read_text(), "library one")
+        self.assertEqual((slot.tree / "submodules/telegram-ios/Core.swift").read_text(), "core")
+
+    def test_a_dead_owner_frees_its_slot_and_its_programs_stop(self):
+        ended = subprocess.Popen(["sleep", "60"])
+        slot = slots.start("dead", pid=ended.pid)
+        write(slot.tree / "note.md", "note")
+        left = subprocess.Popen(["sleep", "60"], cwd=slot.tree, start_new_session=True)
+        ended.kill()
+        ended.wait()
+        slots.reap()
+        self.assertIsNone(slot.lease)
+        self.assertIsNotNone(left.wait(5))
+        self.assertEqual(self.saved("dead"), ["telegram/note.md"])
+
+    def test_a_late_cleaner_never_ends_the_next_lane(self):
+        slot = slots.start("before", pid=os.getpid())
+        old = slot.lease
+        slots.end(slot)
+        slot = slots.start("after", pid=os.getpid())
+        slots.end(slot, old)
+        self.assertEqual(slot.lease["lane"], "after")
+
+    def test_a_live_owner_is_alive_in_every_language_and_time_zone(self):
+        slots.start("abroad", pid=os.getpid())
+        script = "import sys;sys.path.insert(0,sys.argv[1])\nfrom fwlib import slots\nprint([s.alive() for s in slots.slots() if s.lease])"
+        for language, zone in (("C", "UTC"), ("de_DE.UTF-8", "Asia/Dubai"), ("ja_JP.UTF-8", "America/New_York")):
+            environment = {"FW_HOME": str(ROOT), "FW_HOST": "none", "PATH": "/usr/bin:/bin", "LC_ALL": language, "TZ": zone}
+            answer = subprocess.run([sys.executable, "-B", "-c", script, str(host.TOOL)], env=environment, capture_output=True, text=True)
+            self.assertEqual(answer.stdout, "[True]\n", answer.stderr)
+
+    def test_two_lanes_never_share_a_slot(self):
+        first, second = slots.start("one", pid=os.getpid()), slots.start("two", pid=os.getpid())
+        self.assertNotEqual(first.number, second.number)
+        with self.assertRaises(host.Failure):
+            slots.start("three", pid=os.getpid())
+        self.assertEqual(slots.start("one", pid=os.getpid()).number, first.number)
+
+    def test_a_lane_in_a_sandbox_waits_for_the_set_that_reap_builds(self):
+        have, builder = host.PINS / "sets/1", host.PINS / "refresh-pins.sh"
+        away = ROOT / "away"
+        have.rename(away)
+        write(builder, f'#!/bin/bash\necho "$1" >> {ROOT}/asked\nmv {away} {have}\n')
+        builder.chmod(0o755)
+        commit = git(host.MAIN, "rev-parse", "HEAD")
+        with mock.patch.dict(os.environ, FW_SANDBOX="1"), mock.patch.object(pins.time, "sleep") as sleep:
+            sleep.side_effect = lambda _: self.assertFalse((ROOT / "asked").exists())
+            self.assertRaises(host.Failure, pins.sources, host.MAIN, commit)
+            with mock.patch.dict(os.environ):
+                os.environ.pop("FW_SANDBOX")
+                main.reap([])
+            self.assertIn("submodules/telegram-ios", pins.sources(host.MAIN, commit))
+        self.assertEqual((ROOT / "asked").read_text(), "origin/beta\n")
+        builder.unlink()
+
+    def test_a_new_set_replaces_only_what_differs(self):
+        source, target = ROOT / "mirror/a", ROOT / "mirror/b"
+        write(source / "same", "same")
+        write(source / "moved/file", "old")
+        state, _ = pins.mirror(source, target, None)
+        times = (target / "same").stat().st_mtime_ns
+        other = ROOT / "mirror/c"
+        write(other / "same", "same")
+        write(other / "moved", "now a file")
+        state, count = pins.mirror(other, target, state)
+        self.assertEqual((target / "same").stat().st_mtime_ns, times)
+        self.assertEqual((target / "moved").read_text(), "now a file")
+        self.assertEqual(pins.mirror(other, target, state)[1], 0)
+
+    def test_the_limit_removes_the_oldest_package_build_first(self):
+        slot = slots.Slot(9)
+        for name, age in (("Old", 900), ("New", 10)):
+            write(slot.spm / name / "x", "x")
+            os.utime(slot.spm / name, (time.time() - age, time.time() - age))
+        write(slot.dd / "Build/x", "x")
+        sizes = {"dd": 0.5, "spm": 0.8, "Old": 0.4, "New": 0.4}
+        original, slots.size_gb = slots.size_gb, lambda folder: sizes.get(folder.name, 0)
+        try:
+            slots.trim(slot)
+        finally:
+            slots.size_gb = original
+        self.assertFalse((slot.spm / "Old/x").exists())
+        self.assertTrue((slot.spm / "New/x").exists() and (slot.dd / "Build/x").exists())
+
+    def test_the_shared_caches_have_a_limit_and_a_running_build_keeps_them(self):
+        cache = slots.SHARED[0]
+        for name, age in (("old", 900), ("new", 10)):
+            write(cache / name / "x", "x" * 40_000)
+            os.utime(cache / name, (time.time() - age,) * 2)
+        before, builders = host.CONFIG["shared_gb"], slots.BUILDERS
+        host.CONFIG["shared_gb"] = host.size_gb(cache / "new") * 1.5
+        try:
+            slots.BUILDERS = {"python3", "Python", Path(sys.executable).name}
+            slots.trim_shared()
+            self.assertTrue((cache / "old").exists())
+            slots.BUILDERS = set()
+            slots.trim_shared()
+        finally:
+            host.CONFIG["shared_gb"], slots.BUILDERS = before, builders
+        self.assertEqual([p.name for p in cache.iterdir()], ["new"])
+
+    def test_the_end_removes_derived_data_outside_the_slot(self):
+        slot = slots.start("stray", pid=os.getpid())
+        for name, path in (("Mine-abc", slot.tree / "Telegram-Mac.xcworkspace"), ("Other-abc", "/elsewhere/Telegram-Mac.xcworkspace")):
+            write(slots.DERIVED / name / "info.plist", "")
+            (slots.DERIVED / name / "info.plist").write_bytes(plistlib.dumps({"WorkspacePath": str(path)}))
+        slots.end(slot)
+        self.assertEqual([p.name for p in slots.DERIVED.glob("*-abc")], ["Other-abc"])
+
+    def test_a_full_disk_costs_the_idle_slots_their_builds_first_and_then_refuses(self):
+        for slot in slots.slots():
+            write(slot.dd / "Build/x", "x")
+        original, slots.free_gb = slots.free_gb, lambda: -1
+        try:
+            with self.assertRaises(host.Failure):
+                slots.start("full", pid=os.getpid())
+        finally:
+            slots.free_gb = original
+        self.assertEqual(sum((slot.dd / "Build/x").exists() for slot in slots.slots()), 1)
+
+    def test_a_place_is_free_again_when_its_holder_is_killed(self):
+        script = "import sys,time;sys.path.insert(0,sys.argv[1])\nfrom fwlib import host\nwith host.turn('build',1): print('in',flush=True); time.sleep(60)"
+        holder = subprocess.Popen([sys.executable, "-B", "-c", script, str(host.TOOL)], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(holder.stdout.readline(), "in\n")
+        self.assertEqual(host.busy("build", 1), 1)
+        holder.kill()
+        holder.wait()
+        holder.stdout.close()
+        with host.turn("build", 1):
+            self.assertEqual(host.busy("build", 1), 1)
+        self.assertEqual(host.busy("build", 1), 0)
+
+    def test_an_overloaded_machine_delays_a_build_only_for_a_while(self):
+        original, os.getloadavg = os.getloadavg, lambda: (10_000, 0, 0)
+        began = time.time()
+        try:
+            host.calm(minutes=0.02)
+        finally:
+            os.getloadavg = original
+        self.assertLess(time.time() - began, 10)
+
+    @unittest.skipIf(os.environ.get("FW_SANDBOX"), "no sandbox inside a sandbox")
+    def test_the_sandbox_allows_only_the_lanes_own_folders(self):
+        slot = slots.start("boxed", pid=os.getpid())
+        outside = ROOT / "projects/litter"
+        code = subprocess.run(agent.wrap(slot, "boxed", ["/bin/sh", "-c", f"echo 1 > {slot.out}/fine; echo 1 > {outside}"]), capture_output=True)
+        self.assertTrue((slot.out / "fine").exists())
+        self.assertNotEqual(code.returncode, 0)
+        self.assertFalse(outside.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,7 +1,0 @@
-component WalletCardWaveMask(soft, outer, origin) {
-    ZStack(alignment: .topLeading) {
-        Rect().gradient(colors: ["#000000", "#000000", "#00000000"], stops: [0, soft, 1], type: "radial")
-            .frame(width: outer * 2, height: outer * 2).pixelSnap(false)
-            .offset(x: origin[0] - outer, y: origin[1] - outer)
-    }.fillWidth().fillHeight()
-}

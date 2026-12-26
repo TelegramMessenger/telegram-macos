@@ -5,19 +5,13 @@ meta analytics = "auth.email_setup"
 
 import ui
 import auth
+import refusals from "telegram:refusals"
 
 state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0] from auth.step("emailSetup")
 state email = ""
 state lastErrorRevision = 0
 state lastError = ""
 state wasLocked = false
-
-func errorText(kind) =
-    kind == "limitExceeded" ? l10n("Login.FloodWait") :
-    kind == "invalidEmail" ? l10n("AuthEmailSetup.ErrorInvalidEmail") :
-    kind == "emailNotAllowed" ? l10n("AuthEmailSetup.ErrorEmailNotAllowed") :
-    kind == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") :
-    kind == "generic" || kind == "timeout" ? l10n("UnknownError") : ""
 
 on willAppear() {
     ui.focus("email")
@@ -58,7 +52,7 @@ VStack(spacing: 0) {
                 .onTap { emit("submit") }
         }.margin(top: 20).id("emailBox")
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != "")
+            ErrorLabel(text: refusals.refusal(lastError), shown: data.error != "").id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
         AuthButton(title: l10n("Login.Next"), enabled: !data.locked)
             .id("next")

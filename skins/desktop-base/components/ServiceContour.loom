@@ -1,6 +1,0 @@
-component ServiceContour(p, color) {
-    for contour, index in p.contours key index {
-        Path(contour.path).fill(color).frame(width: contour.w, height: contour.h)
-            .offset(x: contour.x, y: contour.y).pixelSnap(false).accessibility(role: "none")
-    }
-}

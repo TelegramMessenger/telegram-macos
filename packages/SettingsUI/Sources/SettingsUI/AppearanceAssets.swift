@@ -90,6 +90,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
         fields["activeCloud"] = active.cloudTheme.map { .string(LoomThemeThumbnails.cloudKey($0)) } ?? .null
         fields["customAccent"] = .bool(active.colors.accent != active.colors.basicAccent)
         fields["skins"] = .bool(TelegramSkins.shared.isInstalled)
+        fields["ownSkins"] = .bool(TelegramSkins.makesOwn)
         return .record(fields)
     }
 

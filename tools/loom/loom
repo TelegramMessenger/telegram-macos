@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+unset CDPATH
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 package="$root/packages/LoomTelegramCLI"
 build="$root/packages/LoomTelegram/.build/devtools"
@@ -25,7 +26,7 @@ tree_key() {
 source_key() {
     local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py) package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
-    { tree_key "$root/packages/Loom" "${inputs[@]}" && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | shasum -a 256 | cut -d' ' -f1
+    { tree_key "$root/packages/Loom" "${inputs[@]}" && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"; } 2>/dev/null | git hash-object --stdin
 }
 key="$(source_key)"
 if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then

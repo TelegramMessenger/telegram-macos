@@ -8,6 +8,12 @@ let webp = root.appendingPathComponent("core-xprojects/libwebp/build/libwebp/lib
 let mac: TargetDependencyCondition = .when(platforms: [.macOS])
 let others: TargetDependencyCondition = .when(platforms: [.linux, .windows, .android])
 
+#if arch(arm64)
+let processor = "arm64"
+#else
+let processor = "x64"
+#endif
+
 let package = Package(
     name: "ImageDecodeXPC",
     platforms: [.macOS(.v10_13)],
@@ -113,7 +119,7 @@ if portableOnly {
     let clientParts: [Target.Dependency] = ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")] + transport + native[1]
     let portableTargets: [Target] = [
         .target(name: "ImageDecodeValidation"),
-        .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate")]),
+        .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PictureCompression", package: "BoundedInflate")]),
         .testTarget(name: "ImageDecodeTIFFTests", dependencies: ["ImageDecodeTIFF"]),
         .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeTIFF", "ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeHEIFTests", dependencies: ["ImageDecodeHEIF"], exclude: ["Samples"]),
@@ -125,7 +131,7 @@ if portableOnly {
                     sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "PortableColorSpace", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),
     ]
     package.targets = package.targets.filter { kept.contains($0.name) } + portableTargets
-    let ffmpeg = ["arm64", "x64"].map { root.appendingPathComponent("core-xprojects/ffmpeg/build/" + $0).path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavcodec/avcodec.h") }
+    let ffmpeg = [processor].map { root.appendingPathComponent("core-xprojects/ffmpeg/build/" + $0).path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavcodec/avcodec.h") }
     let tiles: [Target.Dependency] = ffmpeg == nil ? [] : ["ImageDecodeHEIFTiles"]
     if let ffmpeg = ffmpeg {
         let libraries = ["avcodec", "avutil", "dav1d"].map { LinkerSetting.linkedLibrary($0) }, onLinux = [LinkerSetting.linkedLibrary("m", .when(platforms: [.linux]))], onWindows = [LinkerSetting.linkedLibrary("bcrypt", .when(platforms: [.windows]))]

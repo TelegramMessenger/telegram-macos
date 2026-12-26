@@ -269,15 +269,5 @@ public func baseAppSettings(accountManager: AccountManager<TelegramAccountManage
 }
 
 public func updateBaseAppSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (BaseApplicationSettings) -> BaseApplicationSettings) -> Signal<Void, NoError> {
-    return accountManager.transaction { transaction -> Void in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.baseAppSettings, { entry in
-            let currentSettings: BaseApplicationSettings
-            if let entry = entry?.get(BaseApplicationSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = BaseApplicationSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.baseAppSettings, default: .defaultSettings, f)
 }

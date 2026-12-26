@@ -751,7 +751,7 @@ public final class ChatInteraction {
 
     public var voiceSendFlight: ChatVoiceSendFlight?
     public var voiceTranscriptionStorage: (any ChatVoiceDictation)?
-    public var mediaSendFlightStorage: AnyObject?
+    public var sendFlight: (any ChatSendFlight)?
     public var walletTransferAnimationStorage: AnyObject?
     
     public var freezeAccountAlert:()->Void = { }
@@ -1067,7 +1067,7 @@ public final class ChatInteraction {
     
     public static let maxInput:Int32 = 50000
     public var messageLengthLimit: Int32 {
-        Int32(context.isPremium ? context.premiumLimits.message_length_limit_premium : context.premiumLimits.message_length_limit_default)
+        Int32(context.limit(.messageLength))
     }
     public var maxInputCharacters: Int32 {
         let presentation = self.presentation
@@ -1075,11 +1075,11 @@ public final class ChatInteraction {
             return ChatInteraction.maxInput
         }
         guard editState.hasCaptionedMedia else { return messageLengthLimit }
-        return Int32(context.isPremium ? context.premiumLimits.caption_length_limit_premium : context.premiumLimits.caption_length_limit_default)
+        return Int32(context.limit(.captionLength))
     }
 
     public func applyProxy(_ server:ProxyServerSettings) -> Void {
-        ChatNavigationHooks.shared.applyExternalProxy(server, context.sharedContext.accountManager)
+        showProxy(server, context: context)
     }
     
     public func call(isVideo: Bool = false) {
@@ -1382,7 +1382,7 @@ public final class ChatInteraction {
 
     public func openWebviewFromMenu(buttonText: String, url: String) {
         if let bot = peer {
-            ChatNavigationHooks.shared.openBrowserTab(context, .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: nil, replyTo: nil, fromMenu: true))
+            ChatNavigationHooks.shared.openBrowserTab(context, .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: nil, replyTo: nil, fromMenu: true), nil)
         }
     }
     
@@ -1405,7 +1405,7 @@ public final class ChatInteraction {
             tab = .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: presentation.chatLocation.threadId,
                           replyTo: presentation.interfaceState.replyMessageId?.messageId, fromMenu: false)
         }
-        ChatNavigationHooks.shared.openBrowserTab(context, tab)
+        ChatNavigationHooks.shared.openBrowserTab(context, tab, nil)
     }
     
     func allowMessageButtonAction(_ message: Message) -> Bool {
@@ -1491,7 +1491,7 @@ public final class ChatInteraction {
                         }
                     })
                 case let .setupPoll(isQuiz):
-                    ChatNavigationHooks.shared.showNewPoll(strongSelf, .setup(isQuiz: isQuiz), nil)
+                    strongSelf.showPoll(.setup(isQuiz: isQuiz))
                 case let .openUserProfile(peerId: peerId):
                     strongSelf.openInfo(peerId, false, nil, nil)
                 case let .openWebView(hashUrl, simple):
@@ -1549,14 +1549,13 @@ public final class ChatInteraction {
                     let spec = ChatPresentationDocument.actions.record("suggestPublish", facts)
 
                     if attribute.timestamp == nil {
-                        let infoText = spec?["info"]?.asString ?? ""
-                        let immediate = ChatDateSelectorMode.Action(string: spec?["now"]?.asString ?? "", callback: { approve() })
                         showDateSelector(
                             context: context,
-                            mode: .dateAction(title: spec?["acceptTitle"]?.asString ?? "", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm", action: immediate),
+                            mode: .publishDate(title: spec?["acceptTitle"]?.asString ?? "", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm", info: spec?["info"]?.asString ?? "", action: spec?["now"]?.asString ?? "", callback: {
+                                schedulingAnalyticsContext.withChatPresentation { approve() }
+                            }),
                             analyticsContext: schedulingAnalyticsContext,
-                            selectedAt: { date, _ in approve(timestamp: Int32(date.timeIntervalSince1970)) },
-                            infoText: infoText
+                            selectedAt: { date, _ in approve(timestamp: Int32(date.timeIntervalSince1970)) }
                         )
                     } else {
                         LoomAppUI.ask(spec?["confirmText"]?.asString ?? "", title: spec?["confirmTitle"]?.asString, ok: spec?["confirmOk"]?.asString, for: context.window) { answer in if answer.ok { approve() } }

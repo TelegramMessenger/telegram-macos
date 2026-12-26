@@ -1,5 +1,0 @@
-component MarketCraftChance(text) {
-    HStack(spacing: 0) {
-        TintedLabel(text: text, font: 11, ink: "white", weight: "semibold").lineLimit(1)
-    }.justify(.center).pixelCenter().padding(h: 7).frame(minWidth: 40, height: 20).background("black@0.3").cornerRadius(10, curve: "continuous")
-}

@@ -1,3 +1,0 @@
-component MarketPurchaseFrame() {
-    ButtonFrame { content }.frame(height: 40).fillWidth().glass(radius: 20, tint: .accent, interactive: true)
-}

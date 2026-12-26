@@ -66,6 +66,7 @@ You can fork this application and make something awesome! Make sure that your fo
 ## Working on the code
 
 - [docs/START_HERE.md](docs/START_HERE.md) explains the architecture: the app's UI is written in Loom, a declarative UI language and engine (`packages/Loom`), and almost every feature lives in a Swift package under `packages/`.
+- Linux and Windows: [packages/TelegramHost/README.md](packages/TelegramHost/README.md) says how to build the app there, on Linux from a fresh clone.
 - [docs/HOW_TO.md](docs/HOW_TO.md) has step-by-step recipes (add a screen, a setting, a string, an XPC service; fix a crash from a report; port a feature from telegram-ios).
 - `tools/tgdocs/tgdocs` searches all of it from the terminal: `tgdocs search "<words>"`, `tgdocs module <Package>`, `tgdocs where "<UI text, screen id or type>"`. [AGENTS.md](AGENTS.md) holds the rules for coding agents and humans alike.
 

@@ -1,3 +1,0 @@
-component LiveTextSubject(source) {
-    Image(source).contentMode("stretch").shadow(color: "#FFFFFF", radius: 10, x: 0, y: 0, opacity: 0.6, path: false)
-}

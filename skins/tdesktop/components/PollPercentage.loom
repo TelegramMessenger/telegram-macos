@@ -1,6 +1,0 @@
-component PollPercentage(percent, incoming, bubbled) {
-    Text("\(percent)%").font(size: 12, weight: "semibold", design: "app")
-        .color(bubbled ? (incoming ? "textBubble_incoming" : "textBubble_outgoing") : "text")
-        .lineLimit(1).textAlign(.trailing).frame(width: 36, height: 16)
-        .accessibility(role: "staticText")
-}

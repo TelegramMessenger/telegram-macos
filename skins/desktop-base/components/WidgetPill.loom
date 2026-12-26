@@ -1,4 +1,0 @@
-component WidgetPill(selected = false, monochrome = false, bubbled = false, smooth = false) {
-    ZStack { content }.background(monochrome && selected ? "track" : "surface").cornerRadius(15, curve: smooth ? "continuous" : nil)
-        .border(selected ? "accent" : "separator", selected ? (monochrome ? 1.5 : 1.66) : (bubbled ? 0 : 1), opacity: monochrome && selected ? 0.65 : 1)
-}

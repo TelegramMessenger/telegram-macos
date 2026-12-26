@@ -1,5 +1,0 @@
-component SidebarPanel() {
-    ZStack(alignment: .topLeading) {
-        content
-    }.fillWidth().fillHeight().background(.background).cornerRadius(20).border(color(.separator, 0.5), 1).shadow(color: .black, radius: 14, x: 0, y: -5, opacity: 0.16)
-}

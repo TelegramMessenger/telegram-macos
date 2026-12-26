@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import InlineStickerLayer
 import PlatformServices; import Colors
@@ -36,7 +37,7 @@ public struct ChatMediaSendFlightSource {
     }
 }
 
-public final class ChatMediaSendFlight {
+public final class ChatMediaSendFlight: ChatSendFlight {
     private weak var view: ChatControllerView?
     private let canLaunch: () -> Bool
 
@@ -54,6 +55,16 @@ public final class ChatMediaSendFlight {
         LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.media, frame: source.windowRect(in: host), cornerRadius: source.cornerRadius,
                                             snapshot: source.snapshot, parks: source.snapshot != nil, timeout: ChatSendFlightIds.handOverTimeout,
                                             conceals: source.sourceLayer), in: window)
+    }
+
+    public func launch(from view: LoomPlatformView, _ layer: LoomHostLayer?, mediaId: MediaId) {
+        guard let source = ChatMediaSendFlightSource(view: view, rect: view.bounds, sourceLayer: layer, capture: nil) else { return }
+        launch(source, mediaId: mediaId)
+    }
+
+    public func launch(from view: LoomView, rect: CGRect) {
+        guard let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: view.layer, isOwnLayer: true, capture: view.snapshotPicture(in: rect)) else { return }
+        launch(source)
     }
 
     func cancel() {

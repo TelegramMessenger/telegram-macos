@@ -62,7 +62,7 @@ component PendingBadge(chrome, cancellable = false) {
     .justify(.center)
     .frame(width: 44, height: 44)
     .cornerRadius(22)
-    .glass(radius: 22, tint: chrome.tint, tintAlpha: 0.9, shadow: false, border: false)
+    .glass(radius: 22, tint: chrome.tint, tintAlpha: 0.9, shadow: false, border: false, interactive: cancellable)
     .border(chrome.rim, chrome.isDark ? 0 : chrome.hairline)
     .shadow(color: chrome.shadowColor, radius: 8, x: 0, y: -2, opacity: chrome.isDark ? 0 : 0.12)
     .pressScale(cancellable ? 1.03 : 1)
@@ -116,7 +116,7 @@ component AlertWideButton(title, color, tint = "", enabled = true, buttonWidth =
         }
     }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled)
         .frame(width: buttonWidth, maxWidth: locksWidth ? buttonWidth : "infinity")
-        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glass)
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glass, interactive: true)
         .opacity(enabled ? 1 : 0.8)
 }
 component AlertPrimaryWideButton(title, enabled, destructive = false, tint = "red", glass = nil, buttonWidth = nil, locksWidth = false) {

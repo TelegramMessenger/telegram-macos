@@ -1,57 +1,65 @@
 test "centers short text with the prior rounding and fills the scrolling document" {
-    handle("configure", args: [62, 19, nil, false, false, true, true])
+    handle("configure", args: [300, 62, 19, nil, false, false, true, true])
     expect(layout.documentHeight == 62 && layout.textY == 22)
-    handle("configure", args: [62, 93, nil, false, false, true, true])
+    handle("configure", args: [300, 62, 93, nil, false, false, true, true])
     expect(layout.documentHeight == 93 && layout.textY == 0)
-    handle("configure", args: [62, 62, 22, false, false, true, true])
+    handle("configure", args: [300, 62, 62, 22, false, false, true, true])
     expect(layout.documentHeight == 62 && layout.textY == 0)
 }
 
 test "uses an anchor below the viewport and ignores an anchor at or above it" {
-    handle("configure", args: [62, 20, 39, false, false, true, true])
+    handle("configure", args: [300, 62, 20, 39, false, false, true, true])
     expect(layout.documentHeight == 62 && layout.textY == 10)
-    handle("configure", args: [62, 20, 12, false, false, true, true])
+    handle("configure", args: [300, 62, 20, 12, false, false, true, true])
     expect(layout.textY == 0)
-    handle("configure", args: [62, 20, 62, false, false, true, true])
+    handle("configure", args: [300, 62, 20, 62, false, false, true, true])
     expect(layout.textY == 21)
-    handle("configure", args: [62, 20, 80, false, false, true, true])
+    handle("configure", args: [300, 62, 20, 80, false, false, true, true])
     expect(layout.textY == 21)
 }
 
 test "moves the editor and emoji surface only when enabled, requested, and attached" {
-    handle("configure", args: [62, 19, nil, true, true, true, false])
+    handle("configure", args: [300, 62, 19, nil, true, true, true, false])
     expect(layout.animateText && !layout.animateEmoji)
-    handle("configure", args: [62, 19, nil, true, true, false, true])
+    handle("configure", args: [300, 62, 19, nil, true, true, false, true])
     expect(!layout.animateText && layout.animateEmoji)
-    handle("configure", args: [62, 19, nil, true, false, true, true])
+    handle("configure", args: [300, 62, 19, nil, true, false, true, true])
     expect(!layout.animateText && !layout.animateEmoji)
-    handle("configure", args: [62, 19, nil, false, true, true, true])
+    handle("configure", args: [300, 62, 19, nil, false, true, true, true])
     expect(!layout.animateText && !layout.animateEmoji)
 }
 
-test "uses AppKit's measured document height for overscroll" {
-    handle("elasticity", args: [62, 62])
-    expect(!elastic)
-    handle("elasticity", args: [62.25, 62])
-    expect(elastic)
-    handle("elasticity", args: [60, 62])
-    expect(!elastic)
+test "bounces only when the text is higher than the field" {
+    handle("configure", args: [300, 62, 62, nil, false, false, true, true])
+    expect(layout.elastic == "none")
+    handle("configure", args: [300, 62, 62.25, nil, false, false, true, true])
+    expect(layout.elastic == "both")
 }
 
-test "clamps the caret request, including short documents delegated to AppKit clipping" {
-    handle("scrollToCursor", args: [["x": 4, "y": 220], 200, 62, ["left": 0, "right": 100, "top": 0, "bottom": 62]])
-    expect(cursorTarget.x == 4 && cursorTarget.y == 138)
-    handle("scrollToCursor", args: [["x": 4, "y": -4], 200, 62, ["left": 0, "right": 100, "top": 13, "bottom": 75]])
-    expect(cursorTarget.y == 0)
-    handle("scrollToCursor", args: [["x": 4, "y": 17], 42, 62, ["left": 0, "right": 100, "top": 0, "bottom": 62]])
-    expect(cursorTarget.y == -20)
+test "scrolls only as far as the caret needs and shows the margin at both ends" {
+    handle("configure", args: [300, 62, 400, nil, false, false, true, true])
+    set(extent: ["y": 100, "height": 62])
+    handle("reveal", args: [110, 126])
+    expect(target == nil)
+    handle("reveal", args: [170, 186])
+    expect(target == 124)
+    handle("reveal", args: [40, 56])
+    expect(target == 40)
+    handle("reveal", args: [5, 21])
+    expect(target == 0)
+    handle("reveal", args: [379, 395])
+    expect(target == 338)
 }
 
-test "uses the same inclusive leading and exclusive trailing visible edges as CGRect" {
-    handle("scrollToCursor", args: [["x": 5, "y": 17], 200, 62, ["left": 5, "right": 100, "top": 17, "bottom": 79]])
-    expect(cursorTarget == nil)
-    handle("scrollToCursor", args: [["x": 100, "y": 17], 200, 62, ["left": 5, "right": 100, "top": 17, "bottom": 79]])
-    expect(cursorTarget.x == 100)
-    handle("scrollToCursor", args: [["x": 5, "y": 79], 200, 62, ["left": 5, "right": 100, "top": 17, "bottom": 79]])
-    expect(cursorTarget.y == 79)
+test "brings the line of the cursor into sight" {
+    handle("configure", args: [300, 62, 400, nil, false, false, true, true])
+    set(extent: ["y": 100, "height": 62])
+    handle("scrollToCursor", args: [110, 126])
+    expect(target == nil)
+    handle("scrollToCursor", args: [150, 166])
+    expect(target == 104)
+    handle("scrollToCursor", args: [200, 216])
+    expect(target == 200)
+    handle("scrollToCursor", args: [40, 56])
+    expect(target == 40)
 }

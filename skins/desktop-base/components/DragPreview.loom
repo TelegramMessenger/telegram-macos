@@ -1,6 +1,0 @@
-component DragPreview(image, width, height, inset, ink) {
-    ZStack {
-        Image(image).frame(width: width, height: height)
-            .shadow(color: ink, radius: 5, x: 0, y: 2, opacity: 0.25, path: false)
-    }.padding(inset)
-}

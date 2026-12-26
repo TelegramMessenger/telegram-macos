@@ -1,8 +1,0 @@
-component ArticlePressButton(press = nil) {
-    Button { content }
-        .spacing(0)
-        .fillWidth()
-        .background("clear")
-        .pressColor(press)
-        .pressOpacity(1)
-}

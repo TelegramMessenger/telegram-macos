@@ -10,6 +10,7 @@ import TelegramCore
 import SwiftSignalKit
 import LottiePlayer
 import TelegramContext
+import TelegramUtils
 
 public final class CustomReactionEffect {
     public enum Style {
@@ -178,7 +179,7 @@ public final class CustomReactionEffect {
             guard let data = data ?? SceneEffectsHooks.shared.customReactionFallbackData() else {
                 return nil
             }
-            return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: Int(System.backingScale), fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
+            return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: System.backingScale.animationScale, fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
         } |> deliverOnMainQueue
 
         let fileSignal = SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(context, fileId, size)
@@ -191,7 +192,7 @@ public final class CustomReactionEffect {
             if case .inlinePattern = style {
                 showsLottie = true
             } else {
-                showsLottie = !SceneEffectsHooks.shared.isDefaultStatusesPack(statusFile)
+                showsLottie = !isDefaultStatusesPackId(statusFile.emojiReference)
             }
             if showsLottie {
                 self.setAnimation(animation)

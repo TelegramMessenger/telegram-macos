@@ -12,6 +12,7 @@ requires account
 
 import calls
 import dates from "telegram:dates"
+import nameMark from "telegram:peerStatus"
 import scroll
 import account
 import ui
@@ -62,29 +63,10 @@ func callTitle(c) = c.title + (count(c.messageIds) > 1 ? " (\(count(c.messageIds
 
 func callDurationSeconds(c) = !callFailed(c) && !c.conference && count(c.messageIds) == 1 ? c.durationSeconds : 0
 
-func hasMark(c) = c.isVerified || c.isScam || c.isFake || c.isPremium || c.hasEmojiStatus
-
-func markName(c) = hasMark(c) ? "peerStatus:" + (c.peerId ?? "") : ""
-
-func markWidth(c) = hasMark(c) ? 16 + (c.isScam || c.isFake ? 20 : 0) + (c.isVerified && c.hasEmojiStatus ? 18 : 0) : 16
-
-func leftMarkName(c) = c.hasVerificationIcon ? "peerStatus:" + (c.peerId ?? "") + ":left" : ""
-
-func leftMarkWidth(c) = c.hasVerificationIcon ? 16 + (c.isScam || c.isFake ? 20 : 0) : 0
-
-func trustLabel(c) = c.isScam ? l10n("VoiceOver.Common.Scam")
-    : (c.isFake ? l10n("VoiceOver.Common.Fake")
-        : (c.isVerified || c.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""))
-
 func callDisplay(c) = [
     "title": callTitle(c),
     "failed": callFailed(c),
     "durationSeconds": callDurationSeconds(c),
-    "mark": markName(c),
-    "markWidth": markWidth(c),
-    "leftMark": leftMarkName(c),
-    "leftMarkWidth": leftMarkWidth(c),
-    "trust": trustLabel(c),
 ]
 
 func callDuration(seconds) = seconds < 60 ? l10nPlural("Call.ShortSeconds", seconds) : l10nPlural("Call.ShortMinutes", floor(seconds / 60))
@@ -143,11 +125,12 @@ on callFailed(code) {
 
 component CallRow(c, separator, groupLabel, missedLabel, outgoingLabel, incomingLabel, deleteLabel) {
     let display = callDisplay(c)
+    let mark = nameMark.row(c, c.peerId)
     CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing,
                 status: callStatus(c, display.failed, display.durationSeconds, groupLabel, missedLabel, outgoingLabel, incomingLabel),
                 date: dates.messageListDateIn(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
-                leftMark: display.leftMark, leftMarkWidth: display.leftMarkWidth, mark: display.mark, markWidth: display.markWidth,
-                trust: display.trust, deleteLabel: deleteLabel)
+                leftMark: mark.leftMark, leftMarkWidth: 16, mark: mark.status, markWidth: mark.statusWidth,
+                trust: mark.trust, deleteLabel: deleteLabel)
 }
 
 component StartCall(empty) {

@@ -346,8 +346,16 @@ test "the profile switch changes only when the server confirms, one change at a 
 }
 
 test "collectible attributes and rarities are worded and coloured here" {
-    expect(rarityText(15) == "1.5%" && rarityText(20) == "2%" && rarityText(0) == "<0.1%" && rarityText("epic") == "epic")
-    expect(rarityColor("rare") == "#25a3b9" && rarityColor("uncommon") == "#22b447" && rarityColor(12) == "accent")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 0]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "<0.1%")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 15]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "1.5%")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 20]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "2%")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 1000]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "100%")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": "rare"]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "rare")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": nil]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == nil)
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 15]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeColor == "accent")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": "rare"]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeColor == "#25a3b9ff")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": "uncommon"]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeColor == "#22b447ff")
+    expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": nil]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeColor == "")
 }
 
 test "Fragment links match the old library" {

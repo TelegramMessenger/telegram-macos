@@ -17,8 +17,6 @@ public enum MediaEncodeFormat: Equatable {
     case pictures(Pictures)
     case sounds(Sounds)
 
-    static let longestEdge: Int32 = 3840
-    static let shortEdges: ClosedRange<Int32> = 16 ... 2160
     static let soundRates: ClosedRange<Int32> = 8000 ... 192_000
     public static let maximumBytes = PlatformVideoFrame.bytes(width: 3840, height: 2160)
 
@@ -48,7 +46,7 @@ public enum MediaEncodeFormat: Equatable {
     }
 
     static func fits(_ width: Int32, _ height: Int32) -> Bool {
-        width % 2 == 0 && height % 2 == 0 && shortEdges.contains(min(width, height)) && max(width, height) <= longestEdge
+        width > 0 && height > 0 && PlatformH264EncoderConfiguration.size(nearest: Int(width), Int(height)) == (Int(width), Int(height))
     }
 }
 

@@ -1,3 +1,0 @@
-component MessageMark(m, motion) {
-    Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(motion)
-}

@@ -35,10 +35,10 @@ import "./wallet.collectible.tile.loom"
 import "./wallet.sticker.rules.loom"
 import "./wallet.transfer.motion.loom"
 import motion
+import "telegram:avatar"
 
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state platform = ["arch": "arm64"] from app.info()
-state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state home = ["ready": false, "collectibles": [], "transactions": []] from payments.walletDashboard()
 state authorizing = false from app.authorizationPrompt()
 state tab = "transactions"
@@ -109,7 +109,6 @@ state gramTipShown = false
 state gramTipDelay = nil
 state gramTipDismissal = nil
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func gramTipEligible() = home.ready && gramTipReady && gramTipVisibleIcon && gramTipAddress != ""
 
 func requestGramTip() {
@@ -1056,10 +1055,8 @@ component TransactionRow(tx, at, first, last, date, effects, withdrawal = nil) {
 
 func sendLoading() = home.pending == "send" && !authorizing
 
-func darkActionInk(accent) = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2] > 0.8
-
 component HomeAction(id, event, title, enabled, loading = false) {
-    WalletActionButton(title: title, enabled: enabled, loading: loading, darkInk: darkActionInk(accentInk))
+    WalletActionButton(title: title, enabled: enabled, loading: loading)
         .id(id).onTap { if event == "receive" { navigate.walletReceive() } else { emit("openSend") } }
 }
 

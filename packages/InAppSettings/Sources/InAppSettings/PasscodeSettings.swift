@@ -45,11 +45,5 @@ public func passcodeSettingsView(_ accountManager: AccountManager<TelegramAccoun
 }
 
 public func updatePasscodeSettings(_ accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping(PasscodeSettings) -> PasscodeSettings) -> Signal<Never, NoError> {
-    return accountManager.transaction { transaction in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.passcodeSettings, { entry in
-            let current = entry?.get(PasscodeSettings.self) ?? PasscodeSettings.defaultValue
-            
-            return PreferencesEntry(f(current))
-        })
-    }  |> ignoreValues
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.passcodeSettings, default: .defaultValue, f) |> ignoreValues
 }

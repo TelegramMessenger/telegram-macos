@@ -10,6 +10,8 @@ import navigate
 import format
 import text
 import ui
+import "telegram:boosts"
+import people from "telegram:people"
 
 state peerId = ""
 state isGroup = false
@@ -27,7 +29,6 @@ on change(slot) {
 func progress(status) = status.next == nil ? 1 : min(1, max(0, (status.boosts - status.current) / max(1, status.next - status.current)))
 func boosterTail() = data.loadingMore || (data.canLoadMore && data.boosterCount > count(data.boosters))
 func linkLabel(link) = substring(link, 0, 8) == "https://" ? substring(link, 8) : link
-func boostDigitWidth() = reduce([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 0, (widest, digit) => max(widest, text.measure(str(digit), ["size": 20, "weight": "bold", "design": "rounded"])[0]))
 func measuredStatus(status) = [...status, "levelLabelWidth": text.measure(l10n("Boost.Badge.Level", status.level), ["size": 13, "weight": "medium"])[0], "counterWidth": count(str(status.boosts)) * boostDigitWidth() + 50]
 func premiumFraction(status) = (status.premiumTotal ?? 0) > 0 ? (status.premiumValue ?? 0) / status.premiumTotal : 0
 func boosterMonths(booster) = booster.peer == nil && booster.stars == nil && booster.date != nil && booster.expiresAt != nil ? round((booster.expiresAt - booster.date) / 2592000) : nil
@@ -140,7 +141,7 @@ component BoostLink(link) {
 
 func expiryDate(timestamp) = dates.fullDate(timestamp)
 
-func boosterTitle(booster) = booster.peer != nil ? (booster.peer.deleted ? l10n("Peer.DeletedUser") : booster.peer.title)
+func boosterTitle(booster) = booster.peer != nil ? people.readyTitle(booster.peer)
     : booster.stars != nil ? l10n("ChannelBoost.Booster.Stars_other", booster.stars)
     : booster.unclaimed ? l10n("ChannelBoost.Booster.Unclaimed")
     : booster.giveaway ? l10n("ChannelBoost.Booster.ToBeDistributed") : l10n("VoiceOver.Chat.Unknown")

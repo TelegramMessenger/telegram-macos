@@ -1,4 +1,0 @@
-component VideoRecorderBackdrop() {
-    Rect().gradient(colors: ["surface|track", "track|card"], type: "radial").frame(width: 264, height: 264).cornerRadius(132)
-        .shadow(color: .black, radius: 12, y: 0, opacity: 0.3).accessibilityRole("none")
-}

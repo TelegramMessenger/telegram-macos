@@ -1,3 +1,4 @@
+import DesktopTestFixtures
 import Foundation
 import PlatformLinux
 import PlatformServices
@@ -57,7 +58,12 @@ final class LinuxWebViewsTests: XCTestCase {
 
     private final class Answer { var values: [Bool] = [] }
 
-    private final class FakeHost: LinuxWebHost {
+    private final class FakeHost: LinuxWebHost, WebTestHost {
+        let recordsFilesAndResize = true
+        private var later: [() -> Void] = []
+        var views: PlatformWebViews { LinuxWebViews(host: self, deliver: { [unowned self] in later.append($0) }) }
+        func settle() { later.forEach { $0() } }
+
         var pages: [FakePage] = [], refuses = false, clears = 0
 
         func open(_ setup: PlatformWebViewSetup, client: LinuxWebPageClient) -> LinuxWebPage? {
@@ -69,49 +75,7 @@ final class LinuxWebViewsTests: XCTestCase {
         func clearCache() { clears += 1 }
     }
 
-    private final class Browser {
-        let host = FakeHost()
-        var view: PlatformWebView!
-        var log: [String] = [], loads: [PlatformWebLoad?] = [], messages: [PlatformWebMessage] = []
-        var answer: (PlatformWebNavigationRequest) -> Bool? = { _ in true }
-        var questions: [PlatformReply<Bool>] = [], confirms: [PlatformReply<Bool>] = [], files: [PlatformReply<[URL]?>] = []
-        var captures: [(PlatformWebCapture, PlatformReply<PlatformWebCaptureAnswer>)] = []
-        var page: FakePage { host.pages[0] }
-        var later: [() -> Void] = []
-
-        init(_ setup: PlatformWebViewSetup = PlatformWebViewSetup(messageName: "app"), refuses: Bool = false) {
-            host.refuses = refuses
-            view = LinuxWebViews(host: host, deliver: { [unowned self] in later.append($0) }).makeView(setup) { [unowned self] in receive($0) }
-        }
-
-        private func receive(_ event: PlatformWebEvent) {
-            switch event {
-            case let .decide(request, reply):
-                log.append("decide \(request.url?.absoluteString ?? "none") \(request.target)\(request.isLink ? " link" : "")")
-                if let answer = answer(request) { reply(answer) } else { questions.append(reply) }
-            case .started: log.append("started")
-            case let .redirected(load): log.append("redirected"); loads.append(load)
-            case let .committed(load): log.append("committed"); loads.append(load)
-            case .finished: log.append("finished")
-            case let .failed(error, isCommitted): log.append("failed \(error)\(isCommitted ? " shown" : "")")
-            case let .message(message): messages.append(message)
-            case let .title(title): log.append("title \(title)")
-            case let .address(url): log.append("address \(url.absoluteString)")
-            case let .canGoBack(isPossible): log.append("back \(isPossible)")
-            case let .newWindow(url): log.append("window \(url.absoluteString)")
-            case .closed: log.append("closed")
-            case let .alert(text, reply): log.append("alert \(text)"); reply(())
-            case let .confirm(text, reply): log.append("confirm \(text)"); confirms.append(reply)
-            case let .chooseFiles(multiple, folders, reply): log.append("files \(multiple) \(folders)"); files.append(reply)
-            case let .capture(kind, reply): captures.append((kind, reply))
-            case .resized: log.append("resized")
-            case .progress, .window: break
-            }
-        }
-
-        func load(_ address: String) -> PlatformWebLoad? { view.load(PlatformWebRequest(URL(string: address)!)) }
-        func take() -> [String] { defer { log = [] }; return log }
-    }
+    private typealias Browser = TestBrowser<FakeHost>
 
     private let one = "https://a.test/one", two = "https://a.test/two", three = "https://b.test/three"
     private let cancelled = LinuxWebEvent.failed(.cancelled)
@@ -562,17 +526,7 @@ final class LinuxWebViewsTests: XCTestCase {
     }
 
     func testAnOwnSchemeIsServedByItsLoader() {
-        let setup = PlatformWebViewSetup(messageName: "app")
-        var replies: [PlatformReply<Result<PlatformWebResponse, Error>>] = []
-        setup.loaders = ["Site": { url, reply in replies.append(reply); return nil }]
-        let browser = Browser(setup)
-        var statuses: [Int?] = []
-        browser.page.send(.resource("site://a/b") { statuses.append($0?.status) })
-        browser.page.send(.resource("site://a/c") { statuses.append($0?.status) })
-        browser.page.send(.resource("https://a.test") { statuses.append($0?.status) })
-        replies[0](.success(PlatformWebResponse(status: 201, headers: [:], body: Data())))
-        replies.removeAll()
-        XCTAssertEqual(statuses, [nil, 201, nil])
+        Browser.checkScheme { $0.send(.resource($1, $2)) }
     }
 
     func testTheSetupAndTheCacheReachTheEngine() {
@@ -584,24 +538,12 @@ final class LinuxWebViewsTests: XCTestCase {
     }
 
     func testLockdownAndAMissingEngineLoadNothing() {
-        let setup = PlatformWebViewSetup(messageName: "app")
-        setup.enableLockdown(ephemeral: false)
-        for browser in [Browser(setup), Browser(refuses: true)] {
-            XCTAssertNotNil(browser.load(one))
-            XCTAssertEqual(browser.take(), [])
-            browser.later.forEach { $0() }
-            XCTAssertEqual(browser.take(), ["failed other"])
-            XCTAssertTrue(browser.host.pages.isEmpty)
-            XCTAssertFalse(browser.view.canFind)
-        }
+        Browser.checkBlockedLoads(one)
     }
 
     func testAScriptAddressIsNeverLoaded() {
         let browser = Browser()
-        _ = browser.load("javascript:alert(1)")
-        browser.later.forEach { $0() }
-        XCTAssertEqual(browser.take(), ["failed other"])
-        XCTAssertEqual(browser.page.calls, [])
+        browser.checkScriptAddress(browser.page.calls)
     }
 
     func testACrashTellsWhetherAPageWasShown() {

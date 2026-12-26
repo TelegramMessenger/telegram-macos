@@ -25,9 +25,14 @@ class MGalleryVideoItem: MGalleryItem {
         playback.isLoaded ? playback.mediaPlayer.videoQualityState() : nil
     }
 
-    override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize) {
-        playback = SVideoController(context: context, reference: entry.reference(for: entry.file!), message: entry.message, isProtected: entry.isProtected, isControlsLimited: entry.message?.adAttribute != nil)
+    override convenience init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize) {
+        self.init(context, entry, pagerSize, cachedData: nil)
+    }
+
+    init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize, cachedData: CachedPeerData?) {
+        playback = SVideoController(context: context, reference: entry.reference(for: entry.file!), message: entry.message, isProtected: entry.isProtected(cachedData: cachedData), isControlsLimited: entry.message?.adAttribute != nil)
         super.init(context, entry, pagerSize)
+        self.cachedPeerData = cachedData
 
         rotateDisposable.set((rotate.get() |> deliverOnMainQueue).start(next: { [weak self] orientation in
             guard let self, orientation != nil || self.playback.isLoaded else { return }
@@ -146,23 +151,11 @@ class MGalleryVideoItem: MGalleryItem {
         hasRequested = true
         requestDimensions()
         let signal = chatMessageVideo(account: context.account, fileReference: entry.reference(for: media), scale: System.backingScale, synchronousLoad: true, noVideoCover: true)
-        let size = sizeValue
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, resizeMode: .none)
-        let result = signal |> mapToThrottled { data -> Signal<LoomPixelImage?, NoError> in
-            Signal<ImageDataTransformation, NoError> { subscriber in
-                let prepared = {
-                    subscriber.putNext(data)
-                    subscriber.putCompletion()
-                }
-                if let prepare = data.prepare { prepare(arguments, data.data, prepared) } else { prepared() }
-                return EmptyDisposable
-            } |> deliverOn(graphicsThreadPool) |> map { $0.execute(arguments, $0.data)?.makeImage() }
-        }
         bindResourcePath(media.resource, extension: kMediaVideoExt)
         if media.previewRepresentations.isEmpty {
             image.set(.single(.image(nil, nil)) |> deliverOnMainQueue)
         } else {
-            publishBackingPreview(result)
+            publishBackingPreview(renderVideoPreview(signal, size: sizeValue))
         }
         fetch()
     }

@@ -8,18 +8,19 @@ let recognition: [Target] = [
 ]
 let recognitionLibraries = ["InputDataUI", "OnDeviceSpeech", "PlatformServices", "SharedCore", "TelegramTheme"].map { Target.Dependency.product(name: $0, package: $0) }
     + ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
-let recognitionScreen: [Target] = [
-    .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries),
-]
-
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+
+let recognitionScreen: [Target] = [
+    .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries
+        + (portableOnly ? [] : [.product(name: "MacPixels", package: "PlatformMac")])),
+]
 
 let galleryRules: Target = .target(
     name: "GalleryRules",
@@ -33,13 +34,13 @@ let galleryRulesTests: Target = .testTarget(
     name: "GalleryRulesTests",
     dependencies: ["GalleryRules", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")])
 
-let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia", "TelegramMediaImages"]
+let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"]
 let galleryPlayer: Target = .target(
     name: "GalleryPlayer",
     dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) })
 let galleryPlayerTests: Target = .testTarget(
     name: "GalleryPlayerTests",
-    dependencies: ["GalleryPlayer"] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
+    dependencies: ["GalleryPlayer", .product(name: "AccountTestSupport", package: "TelegramContext")] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
         + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]))
 
 let package: Package
@@ -63,6 +64,7 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
     ("AppAnalytics", "../AppAnalytics"),
     ("DocumentXPC", "../DocumentXPC"),
     ("InstantPageRendering", "../InstantPageRendering"),
@@ -98,7 +100,7 @@ let screens: [Target] = [
         name: "GalleryUITests",
         dependencies: [
             "GalleryPlayer",
-            "GalleryUI",
+            "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),

@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 
 public struct OpenTypeFace {
     public typealias Reader = (_ offset: Int, _ count: Int) -> [UInt8]?
@@ -15,7 +16,7 @@ public struct OpenTypeFace {
     }
 
     private init?(_ read: @escaping Reader, at start: Int) {
-        guard let count = read(start, 12).flatMap({ FontBytes(bytes: $0).uint(4, 2) }), count <= Self.maximumTables, let records = read(start + 12, count * 16).map(FontBytes.init) else { return nil }
+        guard let count = read(start, 12).flatMap({ FontBytes($0).uint(4, 2) }), count <= Self.maximumTables, let records = read(start + 12, count * 16).map(FontBytes.init) else { return nil }
         var tables: [String: (offset: Int, count: Int)] = [:]
         for at in stride(from: 0, to: count * 16, by: 16) {
             guard let offset = records.uint(at + 8, 4), let count = records.uint(at + 12, 4) else { return nil }

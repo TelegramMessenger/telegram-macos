@@ -83,10 +83,9 @@ final class PortableActionWiringTests: WiringTestCase {
     func testBrowserOpenInvoicePresentsStarsAndPaymentsModals() throws {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.browserOpenInvoice))
-        watch("stars.purchase", "payments.checkout")
+        watch("stars.purchase", "payments.checkout", asModal: true)
 
-        let context = try account()
-        let origin = Analytics.shared.unresolvedContext()
+        let context = try account(), origin = Analytics.shared.unresolvedContext()
         var results: [String] = []
 
         let xtrInvoice = TelegramMediaInvoice(title: "Stars", description: "Pack", photo: nil, receiptMessageId: nil, currency: "XTR", totalAmount: 100, startParam: "stars", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: TelegramMediaInvoice.lastVersion)
@@ -113,8 +112,8 @@ final class PortableActionWiringTests: WiringTestCase {
 
     func testPeerInfoInviteLinksAndFragmentActionsAreWired() throws {
         AppHooks.install { nil }
-        XCTAssertTrue(AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
-        XCTAssertTrue(AppActions.isRegistered(.peerInfoOpenFragment))
+        AppHooks.installProfile(WiredAccount.self)
+        XCTAssertTrue(AppActions.isRegistered(.peerInfoMakeInviteLinksManager) && AppActions.isRegistered(.peerInfoOpenFragment))
 
         let context = try account()
         let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))

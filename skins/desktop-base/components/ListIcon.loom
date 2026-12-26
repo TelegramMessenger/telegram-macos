@@ -1,1 +1,0 @@
-component ListIcon(name) { Image(name).mask("thumb") }

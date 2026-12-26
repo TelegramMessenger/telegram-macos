@@ -65,11 +65,6 @@ final class MacGlassFactory: PlatformGlassFactory {
         take(.group(flipped, spacing)) as? PlatformGlassGroup
     }
 
-    func makeLens(map: AnyObject, mask: AnyObject, blur: CGFloat) -> PlatformGlassLens? {
-        guard let map = map as? CALayer, let mask = mask as? CALayer else { return nil }
-        return MacGlassLens(map: map, mask: mask, blur: blur)
-    }
-
     func beginRecording() { recording = [] }
 
     func endRecording() {

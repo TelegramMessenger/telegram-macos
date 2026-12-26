@@ -4,30 +4,28 @@ import Foundation
 import PlatformServices
 import XCTest
 
-final class DesktopCallSoundTests: XCTestCase {
-    private final class FakeMicrophone {
+final class DesktopCallSoundTests: XCTestCase, CallTapChecks {
+    final class Microphone: CallMicrophone<Voice> {
         let isHeld = Shared(false)
-        let attempts = Shared(0)
-        let voices = Shared<[FakeVoice]>([])
 
         func open() -> DesktopCallMicrophoneSession {
             attempts.change { $0 += 1 }
             _ = isHeld.wait { !$0 }
-            let voice = FakeVoice()
+            let voice = Voice()
             voices.change { $0.append(voice) }
             return (48_000, { voice.closings.change { $0 += 1 } })
         }
     }
 
-    private final class FakeVoice {
+    final class Voice {
         let closings = Shared(0)
     }
 
-    private let host = FakeCallSoundHost()
-    private let microphone = FakeMicrophone()
+    let host = FakeCallSoundHost()
+    let microphone = Microphone()
     private let queue = DispatchQueue(label: "desktop-call")
-    private let includesMicrophone = Shared(false)
-    private let heard = Shared<[[PlatformCallStream]]>([])
+    let includesMicrophone = Shared(false)
+    let heard = Shared<[[PlatformCallStream]]>([])
 
     private lazy var sound = DesktopCallSound(name: "tests", usedTapError: 22, isSupported: { true }, open: { [host] in try host.openSource() })
 
@@ -35,7 +33,7 @@ final class DesktopCallSoundTests: XCTestCase {
         try sound.makeTap(openMicrophone: { [microphone] _, _, _ in microphone.open() }, queue: queue, includesMicrophone: includesMicrophone, handler: handler)
     }
 
-    private func makeTap() throws -> PlatformCallTap {
+    func makeTap() throws -> PlatformCallTap {
         try makeTap(on: queue, includesMicrophone: { [includesMicrophone] in includesMicrophone.value }, handler: { [heard] streams in heard.change { $0.append(streams) } })
     }
 
@@ -44,32 +42,6 @@ final class DesktopCallSoundTests: XCTestCase {
         let tap = try makeTap(on: queue, includesMicrophone: { includesMicrophone }, handler: { streams in heard.change { $0.append(streams) } })
         try tap.start()
         return (tap, heard)
-    }
-
-    private func started() throws -> (PlatformCallTap, FakeCallSoundSource) {
-        let tap = try makeTap()
-        try tap.start()
-        return (tap, try XCTUnwrap(host.sources.value.last))
-    }
-
-    private func hear(_ source: FakeCallSoundSource, frames: Int = 480, level: Float = 0.5) -> [PlatformCallStream] {
-        let count = heard.value.count
-        source.play([Float](repeating: level, count: 2 * frames))
-        XCTAssertTrue(heard.wait { $0.count > count })
-        return heard.value.last ?? []
-    }
-
-    private func openedVoice(_ source: FakeCallSoundSource, count: Int = 1) throws -> FakeVoice {
-        includesMicrophone.change { $0 = true }
-        var tries = 0
-        while tries < 5_000 {
-            let streams = hear(source)
-            if microphone.voices.value.count >= count, streams.count == 2 { break }
-            tries += 1
-            Thread.sleep(forTimeInterval: 0.001)
-        }
-        XCTAssertEqual(microphone.voices.value.count, count)
-        return try XCTUnwrap(microphone.voices.value.last)
     }
 
     func testTheSoundOfTheAppArrivesInOrderAsOneStereoStreamOnTheQueue() throws {
