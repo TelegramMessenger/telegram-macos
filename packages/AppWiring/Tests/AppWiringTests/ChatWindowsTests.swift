@@ -1,14 +1,14 @@
 import AccountTestSupport
 @testable import AppWiring
 import ChatListUI
+import ChatModeTypes
 import Foundation
 import GroupCallScreenUI
+import HiddenChats
 import InputDataUI
 import Localization
 import LoomCore
-import LoomSignalBridge
 import LoomUI
-import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -17,6 +17,14 @@ import TelegramUtils
 import XCTest
 
 final class ChatWindowsTests: WiringTestCase {
+    private final class HiddenSlot: HiddenChatsSpaceSlot {
+        let index = 1, directory: URL
+        init(_ directory: URL) { self.directory = directory }
+        func readPaddedSealedFile(name: String, label: String) -> Data? { nil }
+        func writePaddedSealedFile(_ data: Data, name: String, label: String) throws {}
+        func scrubFile(name: String) throws {}
+    }
+
     private final class Window: PortableWindow {
         var fronts = 0
         override func makeKeyAndOrderFront(_ sender: Any?) {
@@ -106,6 +114,76 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(AppActions.perform(.groupCallIsExternalChatOpen, owner), false)
         request(friend)
         XCTAssertEqual(made.count, 2)
+    }
+
+    func testHashtagReturnsToTheMatchingAccount() throws {
+        try open(accounts: 2)
+        request(friend, from: 1)
+        let parent = parents[1], chat = try XCTUnwrap(windows.contexts.first)
+        var searches: [String] = []
+        parent.bindings = AccountContextBindings(globalSearch: { [friend] query, peer, _ in
+            XCTAssertEqual(peer, friend)
+            searches.append(query)
+        })
+        window.orderOut(nil)
+        chat.bindings.globalSearch("#samples", friend, nil)
+        XCTAssertTrue(window.isVisible)
+        parent.sharedContext.lock.update { $0.isPasscodeLocked = true }
+        chat.bindings.globalSearch("#locked", nil, nil)
+        parent.sharedContext.lock.update { $0.isPasscodeLocked = false }
+        parents.removeLast()
+        chat.bindings.globalSearch("#switched", friend, nil)
+        XCTAssertEqual(parent.sharedContext.switched, [parent.account.id])
+        parent.sharedContext.mainWindowOpened.putNext(parents[0])
+        parent.sharedContext.mainWindowOpened.putNext(parent)
+        parent.sharedContext.mainWindowOpened.putNext(parent)
+        chat.bindings.globalSearch("#closing", friend, nil)
+        made[0].close()
+        parents.append(parent)
+        parent.sharedContext.mainWindowOpened.putNext(parent)
+        chat.bindings.globalSearch("#closed", nil, nil)
+        XCTAssertEqual(searches, ["#samples", "#switched"])
+    }
+
+    func testQuickSearchOpensTheSelectionInTheMainWindow() throws {
+        try open(accounts: 1)
+        request(friend)
+        let main = parents[0], own = try XCTUnwrap(windows.contexts.first), page = own.bindings.rootNavigation().controller
+        MainPanes<WiredAccount>.installQuickSearch(in: main, for: self)
+        watch("quick.switcher", asModal: true)
+        OpenedScreen.answer = .null
+        var selection: ChatOpening?
+        AppActions.register(.chatOpen) { _, opening in selection = opening }
+        defer { AppActions.unregister(.chatOpen); LoomModals.closeAll(in: window) }
+        XCTAssertEqual(made[0].perform(shortcut: "quick_search"), .invoked)
+        let switcher = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
+        XCTAssertTrue(OpenedScreen.opened.last?.account === main)
+        let call = LoomCall(origin: try XCTUnwrap(switcher.screen.loomView), trust: .app) { _, _ in }
+        libraries.callAction("navigate.pushChat", [.string(String(other.toInt64())), .string("")], call)
+        XCTAssertEqual(selection?.location.peerId, other)
+        XCTAssertTrue(selection?.navigation === navigation)
+        XCTAssertTrue(own.bindings.rootNavigation().controller === page)
+    }
+
+    func testPasscodeSetupOpensInTheChatWindow() throws {
+        try open(accounts: 1)
+        request(friend)
+        watch("settings.passcode_settings")
+        XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
+        waitUntil("Passcode settings open") { OpenedScreen.opened.last?.id == "settings.passcode_settings" }
+        XCTAssertTrue(OpenedScreen.opened.last?.account === windows.contexts.first)
+    }
+
+    func testLockShortcutLeavesTheHiddenSpaceFromItsChatWindow() throws {
+        try open(accounts: 1)
+        let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
+        hidden.enterPrivate(slot: slot)
+        defer { hidden.leavePrivate(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
+        _ = hidden.hide([friend]).start()
+        request(friend)
+        XCTAssertTrue(hidden.current.isPrivate && hidden.current.hiddenPeerIds.contains(friend))
+        XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
+        XCTAssertFalse(hidden.isPrivate)
     }
 
     func testLoggingOutClosesTheWindowsOfThatAccount() throws {

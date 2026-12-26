@@ -12,7 +12,6 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramUtils
 import WebAppUI
 
 open class AppShared: SharedAccountCore, SharedAudioPlayer {
@@ -27,6 +26,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     private let playing = ValuePromise<APController?>(nil)
 
     open var openWindows: [any AppAccountContext] { [] }
+    let mainWindowOpened = ValuePipe<any AppAccountContext>()
     public private(set) lazy var lock = AppLock(self)
     public var lockState: AppLockState { lock.state }
     public var lockStates: Signal<AppLockState, NoError> { lock.states }

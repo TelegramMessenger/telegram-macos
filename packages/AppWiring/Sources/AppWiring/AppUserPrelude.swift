@@ -47,8 +47,9 @@ public final class AppUserPrelude {
         }, warm: warm)
     }
 
+    var caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
     private var cacheDirectory: URL? {
-        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first, let overrides = resolver.directory else { return nil }
+        guard let caches, let overrides = resolver.directory else { return nil }
         return caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
             .appendingPathComponent("Loom Prelude", isDirectory: true)
             .appendingPathComponent(overrides.lastPathComponent, isDirectory: true)

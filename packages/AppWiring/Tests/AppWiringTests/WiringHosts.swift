@@ -2,7 +2,6 @@ import AccountTestSupport
 import AppWiring
 import BuildConfig
 import ColorPalette
-import FeatureNavigation
 import Foundation
 import Localization
 import LoomCompiler
@@ -15,7 +14,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 import ThemeTestSupport
@@ -131,7 +129,7 @@ private let englishTexts: Void = {
     let root = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wiring-english-" + UUID().uuidString)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try? FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("en-catalog.lproj"), withDestinationURL: root.appendingPathComponent("Telegram-Mac/en.lproj"))
+    try? FileManager.default.copyItem(at: root.appendingPathComponent("Telegram-Mac/en.lproj"), to: folder.appendingPathComponent("en-catalog.lproj"))
     setEnglishCatalogCopyDirectory(folder)
 }()
 
@@ -151,14 +149,9 @@ class WiringTestCase: XCTestCase {
     private var platform: PlatformServicing?
     private let presentAsk = LoomAsk.presentProvider, presentToast = LoomToast.presentProvider, compile = LoomCompilation.compile
 
-    override class func setUp() {
-        super.setUp()
-        setenv("XDG_CACHE_HOME", FileManager.default.temporaryDirectory.appendingPathComponent("wiring-" + UUID().uuidString).path, 1)
-        _ = englishTexts
-    }
-
     override func setUp() {
         super.setUp()
+        _ = englishTexts
         platform = Platform.current
         LoomPictureBackends.current = BlankInkBackend()
         Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels))

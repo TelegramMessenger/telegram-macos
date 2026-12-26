@@ -6,7 +6,6 @@ import Foundation
 import GroupCallScreenUI
 import InputDataUI
 import LockdownDialogs
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
@@ -98,10 +97,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.split.add(pane: chat.navigation, proportion: LoomSplitProportion(min: chat.split.bounds.width, max: .greatestFiniteMagnitude))
         chat.split.needsLayout = true
         chat.split.layoutSubtreeIfNeeded()
-        window.set(shortcut: "lock_passcode", with: chat.navigation, priority: .supreme) { [weak lock = context.sharedContext.lock] _ in
-            lock?.lock()
-            return .invoked
-        }
+        context.sharedContext.lock.installShortcut(in: context, for: chat.navigation)
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
             self?.close(key)
@@ -113,9 +109,29 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     }
 
     private func bind(_ chat: ChatWindow<Context>, _ key: Key) {
+        let inMainWindow = { [weak chat, account] (action: @escaping (any AppAccountContext) -> KeyHandlerResult) -> KeyHandlerResult in
+            guard let chat, !chat.context.sharedContext.lockState.isLocked else { return .rejected }
+            func open(_ main: any AppAccountContext) -> KeyHandlerResult {
+                guard !main.sharedContext.lockState.isLocked else { return .rejected }
+                Platform.current.application.activate(ignoringOtherApps: true)
+                main.window.makeKeyAndOrderFront(nil)
+                return action(main)
+            }
+            if let main = account(key.accountId) { return open(main) }
+            let shared = chat.context.sharedContext
+            chat.subscriptions.add((shared.mainWindowOpened.signal() |> filter { $0.account.id == key.accountId } |> take(1)).start(next: { _ = open($0) }))
+            shared.switchToAccount(id: key.accountId, action: nil)
+            return .invoked
+        }
+        chat.context.window.set(shortcut: "quick_search", with: chat.navigation) { event in
+            inMainWindow { $0.window.perform(shortcut: "quick_search", event: event) }
+        }
         let closed = LoomNavigationHost(LoomScreenHost.self, LoomScreenHost(), chat.context.window.native())
         chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? closed },
-                                                       mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() }, globalSearch: { _, _, _ in },
+                                                       mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() },
+                                                       globalSearch: { query, peer, cached in
+                                                           _ = inMainWindow { $0.bindings.globalSearch(query, peer, cached); return .invoked }
+                                                       },
                                                        entertainment: { [weak chat, weak context = chat.context] in
                                                            guard let context else { fatalError("Account context no longer exists") }
                                                            return chat?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
