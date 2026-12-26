@@ -21,7 +21,7 @@ final class CrashReportWiringTests: WiringTestCase {
 
     private let suite = "crash-reports-" + UUID().uuidString
     private var reportsDirectory: URL!
-    private var card: ChatListCrashReportCard?, shown: Disposable?, sent: [(files: [String], caption: String)] = []
+    private var card: ChatListCrashReportCard?, shown: Disposable?, sentReports: [(files: [String], caption: String)] = []
 
     override func setUpWithError() throws { reportsDirectory = try folder() }
 
@@ -44,7 +44,7 @@ final class CrashReportWiringTests: WiringTestCase {
     }
 
     private func show(_ programs: [CrashedProgram]) {
-        shown = crashReportCard(programs) { [unowned self] in sent.append(($0.map(\.url.lastPathComponent), $1)) }.start(next: { [unowned self] in card = $0 })
+        shown = crashReportCard(programs) { [unowned self] in sentReports.append(($0.map(\.url.lastPathComponent), $1)) }.start(next: { [unowned self] in card = $0 })
     }
 
     func testTheReportsOfTheFirstProgramAreSentTogetherAndTheNextProgramFollows() throws {
@@ -56,13 +56,13 @@ final class CrashReportWiringTests: WiringTestCase {
         XCTAssertEqual(card?.id, "Telegram2")
 
         card?.action()
-        XCTAssertEqual(sent.map(\.files), [["Telegram-2.ips", "Telegram-1.ips"]])
-        XCTAssertEqual(sent.map(\.caption), ["Telegram 2"])
+        XCTAssertEqual(sentReports.map(\.files), [["Telegram-2.ips", "Telegram-1.ips"]])
+        XCTAssertEqual(sentReports.map(\.caption), ["Telegram 2"])
         waitUntil("The next program is shown", timeout: 30) { card?.title == "Dictator stopped, 1" }
 
         card?.dismiss()
         waitUntil("The card is dismissed", timeout: 30) { card == nil }
-        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sentReports.count, 1)
         XCTAssertEqual(try program("Telegram").reports.scan().count + program("Dictator").reports.scan().count, 0)
     }
 
