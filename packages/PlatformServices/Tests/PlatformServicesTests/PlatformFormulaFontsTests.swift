@@ -288,6 +288,7 @@ final class PlatformFormulaFontsTests: XCTestCase {
         let font = OpenTypeFormulaFont(file([14], glyphs: 3, charset: [2, 0, 228, 0, 1]))
         XCTAssertEqual((0...2).map { font?.name(of: $0) }, [".notdef", "zcaron", "exclamsmall"])
         XCTAssertNil(OpenTypeFormulaFont(file([14], glyphs: 3, charset: [2, 0, 228, 0, 2])))
+        XCTAssertEqual(OpenTypeFormulaFont(file([14], glyphs: 3, charset: [2, 0, 1, 0, 0, 0, 1, 0, 0]))?.glyph(named: "space"), 1)
     }
 
     func testACharacterOutsideTheGlyphsIsRejected() {

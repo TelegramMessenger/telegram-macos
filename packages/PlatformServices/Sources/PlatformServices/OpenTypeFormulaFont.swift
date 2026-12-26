@@ -26,7 +26,6 @@ final class OpenTypeFormulaFonts: PlatformFormulaFonts {
 
 final class OpenTypeFormulaFont: PlatformFormulaFont {
     let unitsPerEm: Int
-    private let names: [String]
     private let glyphs: [String: UInt16]
     private let characters: [UInt32: UInt16]
     private let advances: [Int]
@@ -47,8 +46,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
         boxes = outlines.charstrings.compactMap { outlines.box($0, steps: &steps) }
         guard advances.count == count, boxes.count == count else { return nil }
         unitsPerEm = units
-        names = outlines.names
-        glyphs = Dictionary(names.enumerated().map { ($1, UInt16($0)) }, uniquingKeysWith: { first, _ in first })
+        glyphs = Dictionary(zip(outlines.names, 0..<UInt16(count)), uniquingKeysWith: { first, _ in first })
         self.characters = characters
         self.outlines = outlines
     }
@@ -81,7 +79,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
 
     func glyph(named name: String) -> UInt16 { glyphs[name] ?? 0 }
 
-    func name(of glyph: UInt16) -> String { Int(glyph) < names.count ? names[Int(glyph)] : "" }
+    func name(of glyph: UInt16) -> String { Int(glyph) < outlines.names.count ? outlines.names[Int(glyph)] : "" }
 
     func glyphIndex(for scalar: Unicode.Scalar) -> UInt16 { characters[scalar.value] ?? 0 }
 
