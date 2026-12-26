@@ -210,7 +210,7 @@
   "packages/TelegramLinks:tests": 1601,
   "packages/TelegramMedia:sources": 9743,
   "packages/TelegramMedia:tests": 4781,
-  "packages/TelegramMediaImages:sources": 3178,
+  "packages/TelegramMediaImages:sources": 3161,
   "packages/TelegramMediaImages:tests": 621,
   "packages/TelegramMediaResources:sources": 1924,
   "packages/TelegramMediaResources:tests": 828,
