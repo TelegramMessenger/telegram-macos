@@ -132,7 +132,7 @@ final class StoryListView {
 
     func overlaySurface() -> LoomView? {
         if let view = stageSurface?.view { return view }
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+        guard let environment = InputDataUIHooks.loomEnvironment(theme),
               let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame, media: { [weak self] element, _ in self?.reactionOverlays[element.style.image] }) else { return nil }
         screen.view.passesThroughUnpainted = true
         screen.view.layer?.masksToBounds = false

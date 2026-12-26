@@ -63,7 +63,7 @@ private func projectPeer(_ peer: EnginePeer, id: Value, includeInitials: Bool = 
     let username = projectOptional(peer.addressName, project), images = peer.profileImageRepresentations
     let avatars: Value = images.isEmpty ? .list([]) : projectRepresentations(images)
     if includeInitials {
-        let initials = LoomTelegramReadHooks.current.peerDisplayLetters(peer._asPeer()).joined()
+        let initials = LoomTelegramReadHooks.peerDisplayLetters(peer._asPeer()).joined()
         return messageAuthorShape.make([avatars, id, .string(initials), .string(kind), .string(title), username])
     }
     return TelegramReadRecords.peer(id: id, kind: kind, title: title, username: username, avatars: avatars)
@@ -204,7 +204,7 @@ func projectChatListEntry(_ data: ChatListEntry.MessageEntryData) -> Value? {
     let readCounters = data.readState.map { EnginePeerReadCounters(state: $0) }
     let isForum = (rawPeer as? TelegramChannel)?.flags.contains(.isForum) ?? false
     return TelegramReadRecords.chat(id: id, peerId: id, peer: peer,
-        title: data.forumTopicData?.info.data.get(MessageHistoryThreadData.self)?.info.title ?? LoomTelegramReadHooks.current.peerDisplayTitle(rawPeer),
+        title: data.forumTopicData?.info.data.get(MessageHistoryThreadData.self)?.info.title ?? LoomTelegramReadHooks.peerDisplayTitle(rawPeer),
         lastMessageTimestamp: data.messages.first.map { Int($0.timestamp) }, unreadCount: Int(readCounters?.count ?? 0),
         isUnread: readCounters?.isUnread ?? false, isMuted: data.isRemovedFromTotalUnreadCount, isPinned: data.index.pinningIndex != nil, isForum: isForum,
         unreadMentionCount: Int(data.messageCounters[.mention]?.count ?? 0), unreadReactionCount: Int(data.messageCounters[.reaction]?.count ?? 0),
@@ -603,6 +603,27 @@ private func project(_ value: any Media, messageId: MessageId?) -> Value {
     if let item = value as? TelegramMediaImage { return project(item, image: messageId.flatMap { project($0).asString }.map { "photo:" + $0 }) }
     if let item = value as? TelegramMediaFile { return project(item, image: imageKey.map { "file:" + $0 } ?? (item.isCustomEmoji ? "emoji:\(item.fileId.id)" : nil)) }
     return .null
+}
+private func messageImageChat(_ record: LoomRecord) -> PeerId? {
+    guard case let .string(name)? = record["image"] else { return nil }
+    if name.hasPrefix("photo:") { return TelegramReadMessageID(String(name.dropFirst(6))).map { peerID($0.peer) } }
+    return name.hasPrefix("file:") ? Int64(name.dropFirst(5).prefix { $0 != "_" }).map { PeerId($0) } : nil
+}
+func messageImageChats(_ value: Value) -> Set<PeerId> {
+    switch value {
+    case let .list(items): return items.reduce(into: []) { $0.formUnion(messageImageChats($1)) }
+    case let .record(record): return record.values.reduce(into: messageImageChat(record).map { [$0] } ?? []) { $0.formUnion(messageImageChats($1)) }
+    default: return []
+    }
+}
+func hidingMessageImages(_ value: Value, of chats: Set<PeerId>) -> Value {
+    switch value {
+    case let .list(items): return .list(items.map { hidingMessageImages($0, of: chats) })
+    case var .record(record):
+        if let chat = messageImageChat(record), chats.contains(chat) { record["image"] = .null }
+        return .record(LoomRecord(shape: record.shape, values: record.values.map { hidingMessageImages($0, of: chats) }))
+    default: return value
+    }
 }
 func project(_ value: StickerPackCollectionInfo) -> Value { project(StickerPackCollectionInfo.Accessor(value)) }
 func project(_ value: StickerPackCollectionInfo.Accessor) -> Value {

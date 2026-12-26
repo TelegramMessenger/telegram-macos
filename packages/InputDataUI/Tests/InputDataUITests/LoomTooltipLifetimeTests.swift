@@ -9,22 +9,20 @@ import XCTest
 final class LoomTooltipLifetimeTests: XCTestCase {
     private var window: Window!
     private var anchors: [LoomPlatformView] = []
-    private var previousHooks: InputDataUIHooks?
 
     override func setUp() {
         UITestBootstrap.install()
-        previousHooks = InputDataUIHooks.current
+        let previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
+        addTeardownBlock { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         let window = UITestBootstrap.window(400, 300, titled: true)
         self.window = window
-        InputDataUIHooks.install(.init(mainWindow: { window },
-                                       loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }))
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
         LoomTooltip.install()
         anchors = [100, 200].map { LoomPlatformView(frame: NSRect(x: $0, y: 100, width: 40, height: 20)) }
         anchors.forEach { window.contentView?.addSubview($0) }
     }
 
     override func tearDown() {
-        if let previousHooks { InputDataUIHooks.install(previousHooks) }
         window.close()
         (window, anchors) = (nil, [])
     }

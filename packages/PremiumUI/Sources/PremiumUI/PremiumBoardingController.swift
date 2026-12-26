@@ -207,7 +207,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
                   self?.openInfo(peerId, action)
               }) else { return false }
         openedChat = false
-        LinkHooks.shared.openLink(link)
+        LinkHooks.openLink(link)
         return openedChat
     }
 

@@ -1,4 +1,5 @@
 import Foundation; import ChatHistoryModel
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import Colors
@@ -96,7 +97,7 @@ public enum FeatureLoomScreens {
                 }
             },
             play: { call, file in _ = scope(call)?.player.playOrPause(profileFileId: file.fileId) },
-            searchArtist: { call, artist in if let player = scope(call)?.player { AudioPlayerUIHooks.shared.focusSearch(player.context, artist) } },
+            searchArtist: { call, artist in if let player = scope(call)?.player { (player.context.mainShell ?? context.mainShell)?.focusSearch(animated: true, text: artist) } },
             sendToSelf: { _ = Sender.enqueue(media: $0, context: context, peerId: context.peerId, replyId: nil, threadId: nil).start() },
             currentSavedReference: { call, id in
                 guard let song = scope(call)?.player.currentSong, let ref = AudioPlaylistScope.savedReference(song), String(ref.media.fileId.id) == id else { return nil }

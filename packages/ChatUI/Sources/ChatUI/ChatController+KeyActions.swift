@@ -68,7 +68,7 @@ extension ChatController {
             requestEmpty = .null
         }
         switch ChatModePolicy.output([
-            "kind": .string("escape"), "sidebar": .bool(ChatInputUIHooks.shared.isEntertainmentSidebarVisible(context.window)),
+            "kind": .string("escape"), "sidebar": .bool(context.bindings.panes?.showsEmoji == true),
             "transcribing": .bool(chatInteraction.voiceTranscription?.isActive == true),
             "themeEditing": .bool(state.interfaceState.themeEditing), "botMenu": .bool(state.botMenu?.revealed == true),
             "reporting": .bool(state.reportMode != nil), "selecting": .bool(state.isSelecting),

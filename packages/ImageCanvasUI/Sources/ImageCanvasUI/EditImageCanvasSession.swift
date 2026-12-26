@@ -893,7 +893,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func menuContext() -> LoomUIContext? {
-        InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(nightAccentPalette))?.context
+        InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(nightAccentPalette))?.context
     }
 
     private func presentMenu(_ handler: String, data: Value, event: PlatformInputEvent, anchor: PlatformHost) {

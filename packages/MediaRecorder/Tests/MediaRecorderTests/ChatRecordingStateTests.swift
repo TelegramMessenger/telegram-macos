@@ -33,9 +33,8 @@ final class ChatRecordingStateTests: XCTestCase {
         super.setUp()
         handed = []
         cleared = []
-        MediaRecorderHooks.install(MediaRecorderHooks(
-            setPendingRecording: { [unowned self] chat, _, _, _ in handed.append((chat as? Chat)?.name ?? "?") },
-            clearRecordingState: { [unowned self] chat in cleared.append((chat as? Chat)?.name ?? "?") }))
+        MediaRecorderHooks.setPendingRecording = { [unowned self] chat, _, _, _ in handed.append((chat as? Chat)?.name ?? "?") }
+        MediaRecorderHooks.clearRecordingState = { [unowned self] chat in cleared.append((chat as? Chat)?.name ?? "?") }
     }
 
     private func settle() {

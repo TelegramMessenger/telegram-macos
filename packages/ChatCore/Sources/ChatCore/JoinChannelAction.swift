@@ -20,7 +20,7 @@ public func joinChannel(context: any AccountContextProtocol, peerId: PeerId, ana
         case .joined:
             LoomAppUI.success(for: context.window, seconds: 1.5)
         case let .webView(webView):
-            ChatNavigationHooks.shared.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin)
+            ChatNavigationHooks.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin)
         }
     }, error: { error in
         if case .tooMuchJoined = error {

@@ -78,6 +78,8 @@ public struct LiteMode : Codable, Equatable {
     public func isLite(_ key: LiteModeKey, batteryLevel: Double) -> Bool {
         enabled || lowBatteryPercent != 100 && batteryLevel <= Double(lowBatteryPercent) || !isEnabled(key: key)
     }
+
+    public static var current: () -> (mode: LiteMode, battery: Double) = { (.standart, 100) }
 }
 
 public class BaseApplicationSettings: Codable, ValueEquatable {

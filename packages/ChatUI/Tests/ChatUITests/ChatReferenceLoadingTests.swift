@@ -3,9 +3,7 @@ import ChatHistoryModel
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 @testable import ChatUI
 
-final class ChatReferenceLoadingTests: XCTestCase {
-    override func setUp() { super.setUp(); UITestBootstrap.install() }
-
+final class ChatReferenceLoadingTests: ChatUITestCase {
     func testPendingMissingReferenceDoesNotPretendToBeDeleted() {
         XCTAssertEqual(ChatReferenceAvailability.resolve(hasContent: false, referencesPending: true), .loading)
         XCTAssertEqual(ChatReferenceAvailability.resolve(hasContent: false, referencesPending: false), .unavailable)

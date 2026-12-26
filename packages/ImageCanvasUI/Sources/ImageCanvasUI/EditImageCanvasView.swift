@@ -159,7 +159,7 @@ final class EditImageCanvasMedia: LoomImageSource {
         if name == "photo" {
             update(photo, false)
         } else if name.hasPrefix("theme:") {
-            update(TelegramThemeImage(rawValue: String(name.dropFirst(6))).flatMap { TelegramThemeHooks.shared.image($0).cgImage }, false)
+            update(TelegramThemeImage(rawValue: String(name.dropFirst(6))).flatMap { themeImage($0).cgImage }, false)
         } else if name.hasPrefix("asset."), let key = name.split(separator: ".").dropFirst().first, let id = Int64(key),
                   let entity = entities.first(where: { $0.id == id }),
                   let suffix = name.split(separator: ":").last, let zoom = Double(suffix), zoom.isFinite, zoom > 0 {

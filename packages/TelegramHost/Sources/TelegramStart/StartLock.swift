@@ -20,7 +20,7 @@ final class StartLock {
     private let quitting: NSObjectProtocol
 
     @discardableResult static func connect(_ window: PortableWindow, isDark: Bool?) -> LoomUIEnvironment {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let dark = isDark ?? (Platform.current.application.effectiveAppearance == .dark)
         telegramUpdateTheme(updateTheme(with: .defaultTheme.withUpdatedToDefault(dark: dark)), animated: false)
         let libraries = StartLibraries.registry { _, _ in nil }
@@ -29,7 +29,7 @@ final class StartLock {
         WindowChrome.install()
         NavigationBarStyle.makeContext = { StartLibraries.context(libraries) }
         LoomModals.makeContext = NavigationBarStyle.makeContext
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in environment }, globalLinkExecutor: { nil }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment }, globalLinkExecutor: { nil })
         window.root.backgroundColor = theme.colors.background.cgColor
         return environment
     }

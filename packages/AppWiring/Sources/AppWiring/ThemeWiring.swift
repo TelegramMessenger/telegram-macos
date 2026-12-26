@@ -67,22 +67,22 @@ public enum AppTheme {
         switch name {
         case "icon.chatSelectionUnselected": return presentation.chat_toggle_unselected
         case "icon.editAccountCamera": return LoomImageTransform.tinted(icons[.chatAttachCamera], color: .white, space: deviceColorSpace)
-        case "icon.widgetCarouselPrevious": return TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.text, flipHorizontal: true)
-        case "icon.quickSwitcherAddAccountActive": return TelegramLoomImages.flipped(TelegramThemeHooks.shared.image(.iconAccountAddAccount).precomposed(colors.underSelectedColor, flipVertical: true))
-        case "icon.affiliateLinkBadge": return TelegramThemeHooks.shared.image(.iconAffiliateLinkSmallBadge).cgImage(scale: System.backingScale)
-        case "icon.inviteLinkAccentGlyph": return TelegramThemeHooks.shared.image(.iconExportedInvitationLink).precomposed(colors.underSelectedColor.sRGB.lightness < 0.5 ? .black : .white)
+        case "icon.widgetCarouselPrevious": return themeImage(.iconGeneralNext).precomposed(colors.text, flipHorizontal: true)
+        case "icon.quickSwitcherAddAccountActive": return TelegramLoomImages.flipped(themeImage(.iconAccountAddAccount).precomposed(colors.underSelectedColor, flipVertical: true))
+        case "icon.affiliateLinkBadge": return themeImage(.iconAffiliateLinkSmallBadge).cgImage(scale: System.backingScale)
+        case "icon.inviteLinkAccentGlyph": return themeImage(.iconExportedInvitationLink).precomposed(colors.underSelectedColor.sRGB.lightness < 0.5 ? .black : .white)
         case "icon.passcodeTouchId": return LoomImage(icons[.passcodeTouchId], size: CGSize(width: 16, height: 16)).precomposed()
-        case "icon.starReactionCount": return TelegramThemeHooks.shared.image(.iconPeerPremium).precomposed(.white, zoom: 0.875)
+        case "icon.starReactionCount": return themeImage(.iconPeerPremium).precomposed(.white, zoom: 0.875)
         case "icon.videoPlayerScrubber": return generateShapeImage(CGSize(width: 8, height: 8), fill: .circle(.white))
         case "icon.affiliateBadge":
-            let image = TelegramThemeHooks.shared.image(.iconAffiliateBadge).precomposed()
+            let image = themeImage(.iconAffiliateBadge).precomposed()
             return generateShapeImage(CGSize(width: 35, height: 35), fill: .roundedRect(colors.background, radius: 17.5), icon: image, placement: .focused(image.systemSize))
-        case "icon.createPhoneCall": return TelegramLoomImages.flipped(TelegramThemeHooks.shared.image(.iconCreatePhoneCall).precomposed(colors.accent, flipVertical: true))
+        case "icon.createPhoneCall": return TelegramLoomImages.flipped(themeImage(.iconCreatePhoneCall).precomposed(colors.accent, flipVertical: true))
         case "icon.peerPremium": return generatePremium(false, color: colors.accent, small: true)
         case "icon.peerPremiumActive": return generatePremium(false, color: colors.listSelectionText, small: true)
         case "icon.newBadge": return generateTextIcon_NewBadge(bgColor: colors.accent, textColor: colors.underSelectedColor)
-        case "icon.roundVideoMute": return TelegramThemeHooks.shared.image(.iconVideoMessageMutedIcon).cgImage
-        case "icon.communityHidden": return TelegramThemeHooks.shared.image(.iconCommunityHidden).cgImage
+        case "icon.roundVideoMute": return themeImage(.iconVideoMessageMutedIcon).cgImage
+        case "icon.communityHidden": return themeImage(.iconCommunityHidden).cgImage
         default: return name.hasPrefix("resource:") ? AppScenes.picture(name) : nil
         }
     }
@@ -94,14 +94,14 @@ public enum AppTheme {
     }
 
     public static func preview(_ palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode) -> LoomPixelImage {
-        renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode) { TelegramThemeHooks.shared.image($0) }
+        renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode)
     }
 
     static func export(named name: String?) {
         let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper).withUpdatedName(name ?? theme.cloudTheme?.title ?? theme.colors.name)
         let file = NSTemporaryDirectory() + "tmac.palette"
         try? palette.toString.write(to: URL(fileURLWithPath: file), atomically: true, encoding: .utf8)
-        FeatureFilePanelsHooks.savePanel(file: file, ext: "palette", for: InputDataUIHooks.shared.mainWindow(), defaultName: "\(palette.name).palette") { path in
+        FeatureFilePanelsHooks.savePanel(file: file, ext: "palette", for: InputDataUIHooks.mainWindow(), defaultName: "\(palette.name).palette") { path in
             if name != nil, let path { Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         }
     }

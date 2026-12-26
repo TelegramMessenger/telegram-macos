@@ -46,9 +46,6 @@ final class MessageFieldTests: XCTestCase {
         Hosts.prepare()
         System.updateScaleFactor(2)
         System.liquidGlass = false
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) },
-            liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 

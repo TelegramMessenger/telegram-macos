@@ -45,7 +45,7 @@ package = Package(
             .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
             .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         ]),
-        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore", .product(name: "RepliesPeerIds", package: "TelegramUtils")]),
+        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", .product(name: "AccountTestSupport", package: "TelegramContext"), "SharedCore", .product(name: "RepliesPeerIds", package: "TelegramUtils")]),
         .target(name: "ChatModeTypes", dependencies: [
             "ChatPermissions", "MessageTypes", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
             "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics",

@@ -35,7 +35,7 @@ public func themeBackgroundImage(_ size: CGSize, scale: CGFloat = System.backing
     return drawing.image()
 }
 
-public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode, artwork: (TelegramThemeImage) -> LoomImage) -> LoomPixelImage {
+public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode) -> LoomPixelImage {
     let usesWallpaper: Bool
     switch wallpaper {
     case .builtin, .file, .color, .gradient:
@@ -51,7 +51,7 @@ public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, 
     }
     var images: [String: LoomPixelImage] = [:], icons: [String: Value] = [:]
     for (name, icon) in [("actions", TelegramThemeImage.iconChatActions), ("attach", .iconChatAttach), ("voice", .iconRecordVoice)] {
-        let image = artwork(icon).precomposed()
+        let image = themeImage(icon).precomposed()
         images[name] = image
         icons[name] = .record(["width": .double(image.backingSize.width), "height": .double(image.backingSize.height)])
     }

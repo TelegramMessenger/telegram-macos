@@ -4,27 +4,8 @@ import LoomCore
 import XCTest
 @testable import LoomPlugins
 
-final class PluginBotSessionTests: XCTestCase {
+final class PluginBotSessionTests: PluginBotTestCase {
     private typealias JSON = [String: Any]
-    private let bot: JSON = ["username": "terminal_farm_game", "origin": "https://app9248632448.tgcloud.ai", "key": "00112233445566778899aabbccddeeff"]
-
-    private let source = """
-    import bot
-    state context = [:]
-    state answer = nil
-    state failure = nil
-    on hello() {
-        failure = nil
-        try { answer = await bot.call("hello", ["x": 1]) } catch err { failure = err }
-    }
-    Text("Farm")
-    """
-
-    private func files(bot: JSON?, grants: [String] = ["bot.call"], source: String? = nil) throws -> [String: Data] {
-        try pluginFixtureFiles(id: "org.example.farm", name: "Farm", source: source ?? self.source, version: "2.7.0",
-                               permissions: pluginFixturePermissions(grants, reason: "Play with other players"), bot: bot)
-    }
-
     private func pump(until condition: () -> Bool) {
         let deadline = Date(timeIntervalSinceNow: 5)
         while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }

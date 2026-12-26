@@ -2,7 +2,7 @@ import Foundation; import LoomCore; import LoomUI
 import Postbox
 
 public struct ChatAssistantCard: Equatable {
-    public enum Kind {
+    public enum Kind: String {
         case status
         case loop
         case plan

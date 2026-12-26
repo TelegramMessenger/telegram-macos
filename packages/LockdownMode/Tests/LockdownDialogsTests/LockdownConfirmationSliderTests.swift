@@ -47,7 +47,7 @@ final class LockdownConfirmationSliderTests: XCTestCase {
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { LoomModals.closeAll(in: window); window.close() }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }))
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
         LockdownMode.isEnabled = true
         for confirmed in [false, true] {
             disableLockdownMode(for: window, title: "Title", information: "Information", action: "Turn Off")

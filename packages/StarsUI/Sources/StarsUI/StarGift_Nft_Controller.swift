@@ -74,7 +74,7 @@ public final class GiftSaleRequest: LoomScreenLibrary {
         sale["prices"] = gift.resellAmounts.map { prices in
             .list(prices.map { ["currency": $0.currency == .ton ? "ton" : "stars", "amount": .int(Int($0.amount.value))] })
         } ?? .null
-        screen.state.merge(["sale": .record(sale), "restrictsTrading": .bool(StarsHooks.shared.restrictGiftResaleToStars), "confirmsListing": .bool(confirmation != nil)]) { $1 }
+        screen.state.merge(["sale": .record(sale), "restrictsTrading": .bool(StarGift.UniqueGift.resaleOnlyForStars), "confirmsListing": .bool(confirmation != nil)]) { $1 }
     }
 }
 

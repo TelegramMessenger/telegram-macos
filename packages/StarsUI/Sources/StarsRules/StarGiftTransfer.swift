@@ -29,3 +29,7 @@ package func starGiftOriginalDetailsRemovalOutcome(_ removal: Signal<Never, Drop
     }
     |> deliverOnMainQueue)
 }
+
+package func starGiftBlockchainTransferIsOpen(exportDate: Int32, now: Int32) -> Bool {
+    return now >= exportDate
+}

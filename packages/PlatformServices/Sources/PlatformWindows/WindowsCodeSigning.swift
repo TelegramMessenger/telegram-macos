@@ -97,84 +97,11 @@ public final class WindowsCodeSigning: PlatformCodeSigning {
     }
 
     static func parseECDSADERSignature(_ signature: Data) -> (r: [UInt8], s: [UInt8])? {
-        let bytes = [UInt8](signature)
-        guard bytes.count >= 8, bytes.count <= 256, bytes[0] == 0x30 else { return nil }
-        var offset = 1
-        guard let sequenceLength = readDERLength(bytes, end: bytes.count, offset: &offset),
-              offset + sequenceLength == bytes.count else {
-            return nil
-        }
-        guard let r = readDERPositiveInteger(bytes, end: bytes.count, offset: &offset),
-              let s = readDERPositiveInteger(bytes, end: bytes.count, offset: &offset),
-              offset == bytes.count else {
-            return nil
-        }
-        return (r, s)
+        PlatformDERECDSASignature([UInt8](signature)).map { ($0.r, $0.s) }
     }
 
     static func ecdsaP1363(fromDER signature: Data, componentLength: Int) -> Data? {
-        guard componentLength > 0, componentLength <= 66,
-              let components = parseECDSADERSignature(signature),
-              components.r.count <= componentLength,
-              components.s.count <= componentLength else {
-            return nil
-        }
-        var output = [UInt8](repeating: 0, count: componentLength * 2)
-        let rOffset = componentLength - components.r.count
-        for index in components.r.indices {
-            output[rOffset + index] = components.r[index]
-        }
-        let sOffset = componentLength * 2 - components.s.count
-        for index in components.s.indices {
-            output[sOffset + index] = components.s[index]
-        }
-        return Data(output)
-    }
-
-    private static func readDERLength(_ bytes: [UInt8], end: Int, offset: inout Int) -> Int? {
-        guard offset < end else { return nil }
-        let first = bytes[offset]
-        offset += 1
-        if first < 0x80 {
-            return Int(first)
-        }
-        if first == 0x80 {
-            return nil
-        }
-        let octets = Int(first & 0x7f)
-        guard octets <= 2, offset + octets <= end else { return nil }
-        var value = 0
-        for index in 0 ..< octets {
-            value = (value << 8) | Int(bytes[offset + index])
-        }
-        offset += octets
-        if octets == 1, value < 0x80 { return nil }
-        if octets == 2, value < 0x100 { return nil }
-        return value
-    }
-
-    private static func readDERPositiveInteger(_ bytes: [UInt8], end: Int, offset: inout Int) -> [UInt8]? {
-        guard offset < end, bytes[offset] == 0x02 else { return nil }
-        offset += 1
-        guard let length = readDERLength(bytes, end: end, offset: &offset),
-              length > 0,
-              offset + length <= end else {
-            return nil
-        }
-        var start = offset
-        var count = length
-        offset += length
-        if bytes[start] & 0x80 != 0 {
-            return nil
-        }
-        if count > 1, bytes[start] == 0x00 {
-            guard bytes[start + 1] & 0x80 != 0 else { return nil }
-            start += 1
-            count -= 1
-        }
-        let slice = Array(bytes[start ..< (start + count)])
-        guard slice.contains(where: { $0 != 0 }) else { return nil }
-        return slice
+        PlatformDERECDSASignature([UInt8](signature))?.p1363(componentLength: componentLength)
     }
 }
 

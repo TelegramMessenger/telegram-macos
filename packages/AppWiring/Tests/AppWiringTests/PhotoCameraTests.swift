@@ -34,7 +34,7 @@ final class PhotoCameraTests: WiringTestCase {
             context.libraries = libraries
             return context
         }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in pages }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in pages })
     }
 
     private func open(cameras: [String]) {

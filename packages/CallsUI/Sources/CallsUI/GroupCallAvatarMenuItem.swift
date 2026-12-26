@@ -128,7 +128,7 @@ final class GroupCallAvatarMenuItem: ContextMenuItem {
         #else
         let document = try? source.bundledDocument()
         #endif
-        guard let document, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return LoomView(document: Document(nodes: []), frame: size.bounds) }
+        guard let document, let environment = InputDataUIHooks.loomEnvironment(theme) else { return LoomView(document: Document(nodes: []), frame: size.bounds) }
         let initialSize = NSSize(width: size.width + 2, height: size.height + 2)
         let gallery = ParticipantPhotoGallery(fallback: ParticipantPhotoLayer(size: initialSize, peer: peer, photo: nil, account: context.account))
         let loom = LoomView(document: document, context: environment.context, initialState: ["name": .string(peer.displayTitle)],

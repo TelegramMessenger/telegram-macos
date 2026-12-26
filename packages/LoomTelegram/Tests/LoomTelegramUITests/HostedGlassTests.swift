@@ -83,7 +83,7 @@ final class HostedGlassTests: XCTestCase {
         let noFac = try makeView("VStack { ZStack {}.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") }", factory: false)
         let nl = try XCTUnwrap(element(noFac, id: "g")?.renderObject as? LoomLayer)
         XCTAssertTrue(nl.surface?.hostedGlass == nil && nl.surface?.glass != nil)
-        XCTAssertEqual(Renderer.glassTint(.list([.double(0.25), .double(0.5), .double(0.75)]), theme: .light).components ?? [], [0.25, 0.5, 0.75, 1])
+        XCTAssertEqual(Renderer.glassTint(LoomGlassSpecPolicy(["tint": [0.25, 0.5, 0.75]], cornerRadius: 0, darkTheme: false, backgroundLightness: 1), theme: .light)?.components ?? [], [0.25, 0.5, 0.75, 1])
 
         made = []
         let chrome = try makeView("VStack { ZStack {}.frame(width: 36, height: 36).glass(radius: 999, appearance: \"chrome\").id(\"g\") }")

@@ -46,11 +46,6 @@ public enum TestImages {
         return index[key(name)].flatMap(load) ?? stub(name)
     }
 
-    public static func theme(_ value: Any) -> NSImage {
-        let name = key(String(describing: value))
-        return (index[name] ?? index[name + "color"]).flatMap(load) ?? stub(name)
-    }
-
     private static func stub(_ name: String) -> NSImage {
         let hash = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }
         let offset = CGFloat((hash & 0x7fffffff) % 12)

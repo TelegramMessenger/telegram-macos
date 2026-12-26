@@ -6,6 +6,7 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import TelegramContext
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
@@ -119,7 +120,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
     private var barController: LoomScreenController?
     private var albumsController: LoomScreenController?
     private let grid: StoryGridImages
-    private var source: StoryMediaData?
+    private var source: LoomAppDataAccountBackend.StoryMediaData?
 
     private var isMy: Bool { peerId == context.peerId || isArchived }
     private var maxPinLimit: Int32 { context.appConfiguration.getGeneralValue("stories_pinned_to_top_count_max", orElse: 3) }
@@ -174,7 +175,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
             input.loading = list.map { !$0.isCacheRead || ($0.items.isEmpty && $0.isLoading) } ?? true
             return input
         } |> distinctUntilChanged |> map { $0.record(grid.selection($0.theme)) }
-        let input = StoryMediaInput(peerId: peerId, archived: isArchived, panel: panel, bar: bar, albums: albums, grid: gridSignal, tiles: grid.tiles.update,
+        source = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyMedia(peerId: peerId, archived: isArchived, panel: panel, bar: bar, albums: albums, grid: gridSignal, tiles: grid.tiles.update,
             pending: pendingStory.get(), setPinned: { [weak self] in self?.applyPinStories($0, deselect: $1, done: $2) },
             archiveSelected: { [weak self] in self?.archiveSelectedStories(done: $0) },
             deleteToken: { [weak self] in
@@ -202,7 +203,6 @@ public final class StoryMediaSession: LoomBoundLibrary {
                 let selected = self.stateValue.with { $0.selectedCollection }
                 return selected == State.allStories ? self.listContext : self.collectionsContexts[selected]
             })
-        source = StoriesHooks.shared.storyMedia?(context, input)
         return source?.key
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import LottiePlayer
 import PlatformServices
 import TelegramCore
 import Postbox
@@ -32,6 +33,10 @@ public protocol EmojiPicker: AnyObject {
 
 public extension AppAction where Input == (mode: String, peerId: PeerId, selected: [Int64], pick: (StickerPackItem, CGRect?) -> Void), Output == (any EmojiPicker)? {
     static var featureEmojiPicker: Self { .init("feature.emojiPicker") }
+}
+
+public extension AppAction where Input == (peerId: PeerId, selected: [MessageReaction.Reaction], react: (StickerPackItem, CGRect?) -> Void, onClose: () -> Void, presentation: TelegramPresentationTheme, name: String, window: PlatformWindow?, source: StickerFrameSource), Output == Void {
+    static var featureShowReactionsWindow: Self { .init("feature.showReactionsWindow") }
 }
 
 public enum PremiumLimitKind: Equatable {
@@ -329,17 +334,9 @@ public enum FeatureNavigationAppActions {
 
 }
 
-public struct FeatureNavigationHooks {
-    public var hasFeatureModal: (FeatureModalKind, ModalPresentable?) -> Bool = { _, _ in false }
-    public var isEmptyChatController: (LoomScreenHost) -> Bool = { _ in false }
-    public var emptyChatTakesTyping: (LoomScreenHost) -> Bool = { _ in false }
-    public var requestUserLocation: () -> Signal<UserLocationRequestResult, NoError> = { .single(.disabled) }
-
-    public init() {}
-
-    public private(set) static var shared = FeatureNavigationHooks()
-
-    public static func install(_ hooks: FeatureNavigationHooks) {
-        shared = hooks
-    }
+public enum FeatureNavigationHooks {
+    public static var hasFeatureModal: (FeatureModalKind, ModalPresentable?) -> Bool = { _, _ in false }
+    public static var isEmptyChatController: (LoomScreenHost) -> Bool = { _ in false }
+    public static var emptyChatTakesTyping: (LoomScreenHost) -> Bool = { _ in false }
+    public static var requestUserLocation: () -> Signal<UserLocationRequestResult, NoError> = { .single(.disabled) }
 }

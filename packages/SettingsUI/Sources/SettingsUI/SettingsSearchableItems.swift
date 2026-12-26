@@ -132,9 +132,7 @@ private func settingsSearchOpen<Context: AccountContextProtocol>(_ route: LoomRe
             if let modal = LoomScreens.modal("wallpaper.picker", context: context) { LoomScreens.present(modal, for: context.window) }
         }
     case "faq":
-        return { context, _, _ in
-            _ = (cachedFaqInstantPage(context: context) |> deliverOnMainQueue).start(next: { SettingsHooks.shared.executeInAppLink($0) })
-        }
+        return { context, _, _ in _ = resolveFaq(context: context).start() }
     default:
         return nil
     }

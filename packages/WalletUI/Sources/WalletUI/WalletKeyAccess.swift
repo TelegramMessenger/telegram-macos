@@ -31,16 +31,8 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     private let previousPhraseDisposable = MetaDisposable()
 
     private weak var screen: LoomScreenController?
-    public var snapshot: (() -> WalletContext.State)?
-    public var backupInfo: ((Bool) -> WalletContext.WalletInfo?)?
-    public var enable: ((String, PasscodeSession) -> Signal<WalletContext.WalletInfo, WalletContext.WalletError>)?
-    public var prepare: ((Bool, PasscodeSession) -> Signal<WalletContext.PreparedBackupDisable, WalletContext.WalletError>)?
-    public var refresh: ((WalletContext.PreparedBackupDisable, PasscodeSession) -> Signal<WalletContext.PreparedBackupDisable, WalletContext.WalletError>)?
-    public var disable: ((WalletContext.PreparedBackupDisable, String?, PasscodeSession) -> Signal<WalletContext.WalletInfo, WalletContext.WalletError>)?
-    public var discard: ((WalletContext.PreparedBackupDisable) -> Void)?
-    public var previous: ((String) -> Signal<[String], WalletContext.WalletError>?)?
     private let progress = ValuePromise<String>("", ignoreRepeated: true)
-    public var progressId: Signal<String, NoError> { progress.get() }
+    var progressId: Signal<String, NoError> { progress.get() }
     private(set) lazy var questions = WalletQuestions { [weak self] arguments in
         self?.screen?.handle("question", arguments) ?? false
     }
@@ -54,11 +46,14 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     private var disableBackupWalletIdentity: (address: String, publicKey: String)?
     private var disableBackupGeneration: UInt64 = 0
     private var isOpeningPreviousWalletPhrase = false
+    private var phase: WalletContext.Phase
+    var previousWallets = Set<String>()
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let walletContext: WalletContext = arguments.native("wallet") else { return nil }
         self.context = context
         self.walletContext = walletContext
+        phase = walletContext.stateValue.phase
         self.settingsFlow = WalletFlowAuthorization(walletContext: walletContext, reason: walletConfirmAccessFlowReason)
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
         actionsDisposable.add(previousPhraseDisposable)
@@ -70,7 +65,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
 
     deinit {
         if let prepared = preparedBackupDisable {
-            discard?(prepared)
+            walletContext.discardPreparedBackupDisable(prepared)
         }
         preparedBackupDisable = nil
         settingsFlow.end()
@@ -78,9 +73,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         actionsDisposable.dispose()
     }
 
-    public func answer(_ id: Int, _ accepted: Bool, _ choice: Value) { questions.reply(id, accepted: accepted, choice: choice) }
-    public func refuse() { questions.refuse() }
-    public func attach(_ call: LoomCall) {
+    func attach(_ call: LoomCall) {
         if screen == nil { screen = call.walletScreen }
     }
 
@@ -102,22 +95,40 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         _ = screen?.handle("notice", [.string(notice)])
     }
 
-    public var backupIdentity: (String, String, Data?, Bool)? {
-        disableBackupWalletIdentity.map { ($0.address, $0.publicKey, preparedBackupDisable?.rotation?.newPublicKey, isDisablingBackup) }
+    func receive(_ state: WalletContext.State) {
+        if case let .wallet(old) = phase {
+            switch state.phase {
+            case let .wallet(info) where info.address == old.address && info.publicKey == old.publicKey: break
+            default: abandonBackupAccess()
+            }
+        }
+        phase = state.phase
+        guard let (address, key) = disableBackupWalletIdentity else { return }
+        switch state.phase {
+        case .restoring, .creating: break
+        case let .wallet(info) where info.address == address && info.publicKey == key:
+            if !info.backupEnabled && !isDisablingBackup { dismissBackupWordsFlow() }
+        case let .wallet(info) where info.address == address && preparedBackupDisable?.rotation?.newPublicKey.map({ String(format: "%02x", $0) }).joined() == info.publicKey: break
+        default:
+            dismissBackupWordsFlow()
+            notify("walletChanged")
+        }
     }
-    public func walletChanged(_ notifyChange: Bool) {
-        dismissBackupWordsFlow()
-        if notifyChange { notify("walletChanged") }
+
+    private func backupInfo(_ enabling: Bool) -> WalletContext.WalletInfo? {
+        let state = walletContext.stateValue
+        guard state.activeOperation == nil, let info = state.phase.walletInfo, enabling ? info.canEnableBackup : info.backupEnabled else { return nil }
+        return info
     }
 
     private func setPreparedBackupDisable(_ prepared: WalletContext.PreparedBackupDisable?) {
         if let previous = preparedBackupDisable, previous.id != prepared?.id {
-            discard?(previous)
+            walletContext.discardPreparedBackupDisable(previous)
         }
         preparedBackupDisable = prepared
     }
 
-    public func abandonBackupAccess() {
+    private func abandonBackupAccess() {
         backupAccessDisposable.set(nil)
         restoreAuthorization.end()
     }
@@ -145,10 +156,10 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     }
 
     private func disableBackupFailure(_ error: WalletContext.WalletError) -> Value {
-        let fiat = snapshot?().fiat
+        let fiat = walletContext.stateValue.fiat
         return .record(LoomRecord(walletErrorFields(error).merging([
-            "unitsPerGram": fiat?.selectedRate.flatMap { $0.unitsPerGram.isFinite ? .double($0.unitsPerGram) : nil } ?? .null,
-            "currencySymbol": .string(fiat?.selectedCurrency.symbol ?? ""),
+            "unitsPerGram": fiat.selectedRate.flatMap { $0.unitsPerGram.isFinite ? .double($0.unitsPerGram) : nil } ?? .null,
+            "currencySymbol": .string(fiat.selectedCurrency.symbol),
         ]) { $1 }))
     }
 
@@ -172,10 +183,9 @@ public final class WalletKeyAccess: LoomBoundLibrary {
             }
             self.isDisablingBackup = true
             let context = self.context
-            guard let disable = self.disable else { return }
-            let settingsFlow = self.settingsFlow
+            let settingsFlow = self.settingsFlow, wallet = self.walletContext
             self.backupDisposable.set(performWalletAuthorizedOperation(context: context, window: phraseWindow, progress: progress, operation: { password in
-                settingsFlow.authorize() |> mapToSignal { disable(prepared, password, $0) }
+                settingsFlow.authorize() |> mapToSignal { wallet.disableBackup(prepared, password: password, session: $0) }
             }, next: { [weak self] _ in
                 guard let self, self.disableBackupGeneration == generation, self.preparedBackupDisable?.id == prepared.id else {
                     return
@@ -213,9 +223,8 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }
         let generation = disableBackupGeneration
         isDisablingBackup = true
-        guard let refresh else { return }
         backupDisposable.set((walletSpinner(settingsFlow.authorize()
-        |> mapToSignal { refresh(prepared, $0) }, progress: progress, window: phraseWindow)
+        |> mapToSignal { [walletContext] in walletContext.refreshPreparedBackupDisable(prepared, session: $0) }, progress: progress, window: phraseWindow)
         |> deliverOnMainQueue).start(next: { [weak self] updated in
             guard let self, self.disableBackupGeneration == generation, self.preparedBackupDisable?.id == prepared.id else {
                 return
@@ -237,7 +246,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     }
 
     private func showReceive(_ targetWindow: PlatformWindow) {
-        guard case let .wallet(info) = snapshot?().phase else {
+        guard case let .wallet(info) = walletContext.stateValue.phase else {
             return
         }
         LoomScreens.present("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["wallet": walletContext], window: targetWindow)
@@ -245,7 +254,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
 
     private func continueWithPreparedBackupDisable(_ prepared: WalletContext.PreparedBackupDisable, _ targetWindow: PlatformWindow) {
         if let fee = prepared.networkFeeNanograms {
-            guard let balance = snapshot?().balance.currentValue else {
+            guard let balance = walletContext.stateValue.balance.currentValue else {
                 abandonWalletFlow()
                 presentDisableBackupError(.network)
                 return
@@ -286,12 +295,12 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }
         let generation = disableBackupGeneration
         isPreparingBackupDisable = true
-        guard let prepare, let discard else { return }
+        let wallet = walletContext
         backupDisposable.set((walletSpinner(settingsFlow.authorize()
-        |> mapToSignal { prepare(updateSecretPhrase, $0) }, progress: progress, window: targetWindow)
+        |> mapToSignal { wallet.prepareDisableBackup(updateSecretPhrase: updateSecretPhrase, session: $0) }, progress: progress, window: targetWindow)
         |> deliverOnMainQueue).start(next: { [weak self] prepared in
             guard let self, self.disableBackupGeneration == generation else {
-                discard(prepared)
+                wallet.discardPreparedBackupDisable(prepared)
                 return
             }
             self.isPreparingBackupDisable = false
@@ -332,7 +341,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         if restarting, preparedBackupDisable == nil || backupWordsClose == nil {
             return
         }
-        guard let info = backupInfo?(false) else {
+        guard let info = backupInfo(false) else {
             return
         }
         let targetWindow = restarting ? (backupWordsWindow?() ?? window) : window
@@ -351,7 +360,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
                 return
             }
             let updateSecretPhrase = choice.isTruthy
-            if updateSecretPhrase, self.snapshot?().balance.currentValue.map({ $0 < 500_000 }) == true {
+            if updateSecretPhrase, let balance = self.walletContext.stateValue.balance.currentValue, balance < 500_000 {
                 self.presentDisableBackupTopUp(restarting: restarting)
                 return
             }
@@ -360,7 +369,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     }
 
     private func openBackupPhraseInput(_ expectedAddress: String) {
-        guard case let .wallet(info) = snapshot?().phase, info.address == expectedAddress, info.canEnableBackup else {
+        guard case let .wallet(info) = walletContext.stateValue.phase, info.address == expectedAddress, info.canEnableBackup else {
             return
         }
         abandonWalletFlow()
@@ -369,7 +378,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     }
 
     private func enableBackup() {
-        guard let info = backupInfo?(true) else {
+        guard let info = backupInfo(true) else {
             return
         }
         guard info.canSign else {
@@ -377,9 +386,8 @@ public final class WalletKeyAccess: LoomBoundLibrary {
             return
         }
         let targetWindow = window
-        guard let enable else { return }
         backupDisposable.set((walletSpinner(settingsFlow.authorize()
-        |> mapToSignal { enable(info.address, $0) }, progress: pending.progress("enable_backup"), window: targetWindow)
+        |> mapToSignal { [walletContext] in walletContext.enableBackup(expectedAddress: info.address, session: $0) }, progress: pending.progress("enable_backup"), window: targetWindow)
         |> deliverOnMainQueue).start(next: { [weak self] _ in
             guard let self else {
                 return
@@ -405,15 +413,15 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }))
     }
 
-    public func backup(_ enabling: Bool) {
-        guard let info = backupInfo?(enabling) else { return }
+    func backup(_ enabling: Bool) {
+        guard let info = backupInfo(enabling) else { return }
         abandonWalletFlow()
         if enabling { return enableBackup() }
         if info.canSign { return presentDisableBackupAlert(restarting: false) }
         let targetWindow = window
         let walletContext = self.walletContext
         let resumeIfReady: () -> Void = { [weak self] in
-            guard let self, let current = self.backupInfo?(false), current.canSign,
+            guard let self, let current = self.backupInfo(false), current.canSign,
                   current.address == info.address, current.publicKey == info.publicKey else { return }
             self.presentDisableBackupAlert(restarting: false)
         }
@@ -434,19 +442,21 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }
     }
 
-    public func enterRecoveryPhrase() {
+    func enterRecoveryPhrase() {
+        guard walletContext.stateValue.activeOperation == nil else { return }
         abandonWalletFlow()
         let context = self.context
         LoomScreens.present("wallet.import", context: context, state: ["announcesImport": true], native: ["wallet": walletContext, "mode": WalletImportMode.enterRecoveryPhrase])
     }
 
-    public func showRecoveryPhrase(_ request: @escaping (String?) -> Signal<[String], WalletContext.WalletError>) {
+    func showRecoveryPhrase() {
+        guard walletContext.stateValue.phase.walletInfo?.canRevealPhrase == true else { return }
         abandonWalletFlow()
         let targetWindow = window
-        let context = self.context
+        let context = self.context, wallet = walletContext
         LoomScreens.present("wallet.recoveryWarning", context: context, state: ["mode": "recovery"], window: targetWindow, onResult: { [weak self] _ in
             guard let self else { return }
-            self.recoveryDisposable.set(performWalletAuthorizedOperation(context: context, window: targetWindow, progress: self.pending.progress("show_phrase"), operation: request, next: { words in
+            self.recoveryDisposable.set(performWalletAuthorizedOperation(context: context, window: targetWindow, progress: self.pending.progress("show_phrase"), operation: { wallet.recoveryPhrase(password: $0) }, next: { words in
                 LoomScreens.present("wallet.words", context: context, native: ["words": WalletSecretWords(words: words)], window: targetWindow)
             }, failed: { error in
                 showWalletErrorNotice("phraseFailed", error, context: context, for: targetWindow)
@@ -454,13 +464,13 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         })
     }
 
-    public func showPreviousWallet(_ id: String) {
-        guard !isOpeningPreviousWalletPhrase, let request = previous?(id) else { return }
+    func showPreviousWallet(_ id: String) {
+        guard !isOpeningPreviousWalletPhrase, previousWallets.contains(id), walletContext.stateValue.activeOperation == nil else { return }
         abandonWalletFlow()
         isOpeningPreviousWalletPhrase = true
         let targetWindow = window
         let context = self.context
-        previousPhraseDisposable.set((walletSpinner(request, progress: pending.progress(id), window: targetWindow)
+        previousPhraseDisposable.set((walletSpinner(walletContext.previousWalletRecoveryPhrase(id: id), progress: pending.progress(id), window: targetWindow)
         |> deliverOnMainQueue).start(next: { [weak self] words in
             self?.isOpeningPreviousWalletPhrase = false
             LoomScreens.present("wallet.words", context: context, native: ["words": WalletSecretWords(words: words)], window: targetWindow)
@@ -472,7 +482,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         }))
     }
 
-    public func deleteWallet() {
+    func deleteWallet() {
         abandonWalletFlow()
         let targetWindow = window
         let context = self.context

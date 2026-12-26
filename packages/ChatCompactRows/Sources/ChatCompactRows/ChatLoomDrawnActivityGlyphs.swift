@@ -3,7 +3,6 @@ import Foundation
 import PlatformServices
 import InlineStickerLayer
 import LoomUI
-import ChatDrawnRows
 import ChatModeTypes
 import InputDataUI
 import InputTextView

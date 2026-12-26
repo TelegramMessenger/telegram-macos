@@ -49,13 +49,13 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
         "icon.emptySearch": { theme.icons[.emptySearch] },
         "icon.searchField": {
             if searchFieldIcon == nil {
-                searchFieldIcon = TelegramThemeHooks.shared.image(.iconSearchField).precomposed(colors.grayIcon)
+                searchFieldIcon = themeImage(.iconSearchField).precomposed(colors.grayIcon)
             }
             return searchFieldIcon
         },
         "icon.searchClear": {
             if searchClearIcon == nil {
-                searchClearIcon = TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(colors.grayIcon)
+                searchClearIcon = themeImage(.iconSearchClear).precomposed(colors.grayIcon)
             }
             return searchClearIcon
         },

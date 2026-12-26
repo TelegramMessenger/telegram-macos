@@ -8,26 +8,6 @@ enum L {
         static var activityWidgetGoalPrefix: String { Localization.translate(key: "AIAssistant.ActivityWidget.GoalPrefix", hash: 0x8c23ca1eb9178bda) }
         static var activityWidgetStopped: String { Localization.translate(key: "AIAssistant.ActivityWidget.Stopped", hash: 0xf0d24b5d534a41da) }
         static var activityWidgetThinking: String { Localization.translate(key: "AIAssistant.ActivityWidget.Thinking", hash: 0xe02d61522160db95) }
-        static var builtInCardConfirmApproved: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmApproved", hash: 0x7c46a5b092f295d5) }
-        static var builtInCardConfirmApprovedDetail: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmApprovedDetail", hash: 0x2723a0eb017d36a9) }
-        static var builtInCardConfirmCancelled: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmCancelled", hash: 0x3627bfb882dbafc0) }
-        static var builtInCardConfirmCancelledDetail: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmCancelledDetail", hash: 0x5c87b4f838344f2d) }
-        static var builtInCardConfirmExpired: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmExpired", hash: 0x496b9b890a5d7152) }
-        static var builtInCardConfirmExpiredDetail: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmExpiredDetail", hash: 0x2350f3ed70469cc9) }
-        static var builtInCardConfirmWaiting: String { Localization.translate(key: "AIAssistant.BuiltInCard.ConfirmWaiting", hash: 0x009778287cfb6846) }
-        static var builtInCardLiveTranscript: String { Localization.translate(key: "AIAssistant.BuiltInCard.LiveTranscript", hash: 0xf56f007f2309a966) }
-        static func builtInCardLoop(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.Loop", hash: 0x422f852834316a96, [p1]) }
-        static func builtInCardLoopQuiet(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.LoopQuiet", hash: 0x1946fb9ca72345a1, [p1]) }
-        static var builtInCardLoopRunning: String { Localization.translate(key: "AIAssistant.BuiltInCard.LoopRunning", hash: 0x26e0ba4ae3d42779) }
-        static func builtInCardLoopRuns(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.LoopRuns", hash: 0xf0d4e34ece986c88, [p1]) }
-        static func builtInCardLoopStopped(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.LoopStopped_other", pluralHashes: .init(zeroHolder: 0xe5767dc1f2dabf6b, zero: 0x74bd7af9e01fe304, one: 0x516e033bef759c60, two: 0x57f24d23d7b5e939, few: 0x70613b7e949b934e, many: 0x9edd807f4c5be252, other: 0x85f1eeded920c686), [p1]) }
-        static var builtInCardLoopWaiting: String { Localization.translate(key: "AIAssistant.BuiltInCard.LoopWaiting", hash: 0xdef7aa87d61614b3) }
-        static var builtInCardTranscript: String { Localization.translate(key: "AIAssistant.BuiltInCard.Transcript", hash: 0x8953a35822d40808) }
-        static var builtInCardTranscriptEnded: String { Localization.translate(key: "AIAssistant.BuiltInCard.TranscriptEnded", hash: 0xaa24b83e34ab1715) }
-        static func builtInCardTranscriptLines(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.TranscriptLines_other", pluralHashes: .init(zeroHolder: 0x6ec16017d23e9454, zero: 0x46e994fe0ba3741b, one: 0xf4a36c4744a411b7, two: 0x8d0b9b086171be7e, few: 0x29e6aa1acb5a1ad7, many: 0x60b167ed234216d9, other: 0xb790c70c18b4d753), [p1]) }
-        static func builtInCardTranscriptSpeakers(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.TranscriptSpeakers_other", pluralHashes: .init(zeroHolder: 0xd08201fb190f3f92, zero: 0x904a101c13fdcf66, one: 0x3c494b0ec584c0c8, two: 0x8a16a1a6ff3b78dd, few: 0x752c61ef967fcf3c, many: 0xf9eae8388466389c, other: 0x12064dd0d193386b), [p1]) }
-        static func builtInCardTranscriptSpeaking(_ p1: String) -> String { Localization.translate(key: "AIAssistant.BuiltInCard.TranscriptSpeaking", hash: 0x5e614ba786378d74, [p1]) }
-        static var builtInCardTranscriptWaiting: String { Localization.translate(key: "AIAssistant.BuiltInCard.TranscriptWaiting", hash: 0x8b7b57e95787fbe7) }
         static var callListenerCallNotes: String { Localization.translate(key: "AIAssistant.CallListener.CallNotes", hash: 0xb038dabfbeea4a77) }
         static func callListenerCallWith(_ p1: String) -> String { Localization.translate(key: "AIAssistant.CallListener.CallWith", hash: 0xac3c47adbc6f4ead, [p1]) }
         static func callListenerCouldNotListen(_ p1: String, _ p2: String) -> String { Localization.translate(key: "AIAssistant.CallListener.CouldNotListen", hash: 0x36f8afe2ea7305ec, [p1, p2]) }
@@ -49,7 +29,6 @@ enum L {
         static func chatContentsAttachmentClosed(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.AttachmentClosed", hash: 0xd43478ef84268f7a, [p1]) }
         static var chatContentsAttachmentLimit: String { Localization.translate(key: "AIAssistant.ChatContents.AttachmentLimit", hash: 0x1d811191365406e7) }
         static var chatContentsBackgroundTask: String { Localization.translate(key: "AIAssistant.ChatContents.BackgroundTask", hash: 0xa13bddf76dc07fa3) }
-        static var chatContentsChecking: String { Localization.translate(key: "AIAssistant.ChatContents.Checking", hash: 0x8dd81e1d24d31af3) }
         static var chatContentsChecklist: String { Localization.translate(key: "AIAssistant.ChatContents.Checklist", hash: 0x063c265e895d1873) }
         static var chatContentsCompactCommand: String { Localization.translate(key: "AIAssistant.ChatContents.CompactCommand", hash: 0xa31813e7c9f51da9) }
         static var chatContentsCompacting: String { Localization.translate(key: "AIAssistant.ChatContents.Compacting", hash: 0x4babab3c246a3d60) }
@@ -65,16 +44,10 @@ enum L {
         static var chatContentsDeveloperIntroText: String { Localization.translate(key: "AIAssistant.ChatContents.DeveloperIntroText", hash: 0x8e1ab61d737a2b2a) }
         static var chatContentsDeveloperIntroTitle: String { Localization.translate(key: "AIAssistant.ChatContents.DeveloperIntroTitle", hash: 0xc270e1e590ec47a5) }
         static var chatContentsDictatorUnavailable: String { Localization.translate(key: "AIAssistant.ChatContents.DictatorUnavailable", hash: 0xa517d0717f326c65) }
-        static var chatContentsDoNotSend: String { Localization.translate(key: "AIAssistant.ChatContents.DoNotSend", hash: 0x3063523323e4f01f) }
-        static var chatContentsEdit: String { Localization.translate(key: "AIAssistant.ChatContents.Edit", hash: 0xa9ad1da6030dfee0) }
-        static var chatContentsEditBeforeSending: String { Localization.translate(key: "AIAssistant.ChatContents.EditBeforeSending", hash: 0x8753818bd9a874de) }
-        static var chatContentsExpired: String { Localization.translate(key: "AIAssistant.ChatContents.Expired", hash: 0x0664d9634370d989) }
         static func chatContentsFileLimit(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.ChatContents.FileLimit_other", pluralHashes: .init(zeroHolder: 0xb5701a24403f5b51, zero: 0xae96a507956fa3da, one: 0x58f2215c063bd551, two: 0x06448dc341067c89, few: 0x4efc9813e93f0fe4, many: 0x6a85d9814ef2816a, other: 0xdd9887f9f807defb), [p1]) }
         static var chatContentsFirstName: String { Localization.translate(key: "AIAssistant.ChatContents.FirstName", hash: 0xed25b1227b652fd3) }
-        static var chatContentsForward: String { Localization.translate(key: "AIAssistant.ChatContents.Forward", hash: 0xba5b1a8e35425682) }
         static var chatContentsHelp: String { Localization.translate(key: "AIAssistant.ChatContents.Help", hash: 0x0b6116a069d152e6) }
         static var chatContentsHelpCommand: String { Localization.translate(key: "AIAssistant.ChatContents.HelpCommand", hash: 0x67f0d4788b76a1ad) }
-        static var chatContentsInChat: String { Localization.translate(key: "AIAssistant.ChatContents.InChat", hash: 0x2e4147788f536591) }
         static var chatContentsLastName: String { Localization.translate(key: "AIAssistant.ChatContents.LastName", hash: 0xcad0968bea6460cc) }
         static var chatContentsLiveTranscript: String { Localization.translate(key: "AIAssistant.ChatContents.LiveTranscript", hash: 0x354933022478fc10) }
         static var chatContentsLocation: String { Localization.translate(key: "AIAssistant.ChatContents.Location", hash: 0x0a3d86ffa51e06be) }
@@ -83,10 +56,6 @@ enum L {
         static var chatContentsNewCommand: String { Localization.translate(key: "AIAssistant.ChatContents.NewCommand", hash: 0x96b676649d842bbf) }
         static var chatContentsNewConversation: String { Localization.translate(key: "AIAssistant.ChatContents.NewConversation", hash: 0xa79ee366fa94ff50) }
         static var chatContentsNotEnoughToCompact: String { Localization.translate(key: "AIAssistant.ChatContents.NotEnoughToCompact", hash: 0x1b3855671747d11b) }
-        static var chatContentsNotSent: String { Localization.translate(key: "AIAssistant.ChatContents.NotSent", hash: 0x1234cd3c1ee2122e) }
-        static var chatContentsOpenDictator: String { Localization.translate(key: "AIAssistant.ChatContents.OpenDictator", hash: 0xcdee3701269da475) }
-        static var chatContentsOpenInChat: String { Localization.translate(key: "AIAssistant.ChatContents.OpenInChat", hash: 0x1d697d0e54f67f91) }
-        static var chatContentsOpening: String { Localization.translate(key: "AIAssistant.ChatContents.Opening", hash: 0x1003703b4420e125) }
         static var chatContentsPausedPrefix: String { Localization.translate(key: "AIAssistant.ChatContents.PausedPrefix", hash: 0x94a2acc6e1955fb7) }
         static var chatContentsPlan: String { Localization.translate(key: "AIAssistant.ChatContents.Plan", hash: 0xc180c687c7d8d66c) }
         static var chatContentsPlanCommand: String { Localization.translate(key: "AIAssistant.ChatContents.PlanCommand", hash: 0xe4bd55a45ef974c5) }
@@ -98,22 +67,11 @@ enum L {
         static func chatContentsRemoveAgentInfo(_ p1: String, _ p2: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.RemoveAgentInfo", hash: 0x14c6fa3834988d07, [p1, p2]) }
         static func chatContentsRemoveAgentTitle(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.RemoveAgentTitle", hash: 0x949427d916798489, [p1]) }
         static var chatContentsRequestKept: String { Localization.translate(key: "AIAssistant.ChatContents.RequestKept", hash: 0x4c84c87f222c7c6e) }
-        static var chatContentsRetry: String { Localization.translate(key: "AIAssistant.ChatContents.Retry", hash: 0x48f22852736c6c29) }
         static var chatContentsRetryCommand: String { Localization.translate(key: "AIAssistant.ChatContents.RetryCommand", hash: 0x0bc980fb91bdc53e) }
-        static var chatContentsRetryNow: String { Localization.translate(key: "AIAssistant.ChatContents.RetryNow", hash: 0xbf4352e900832984) }
-        static var chatContentsRetrying: String { Localization.translate(key: "AIAssistant.ChatContents.Retrying", hash: 0x0908bba6d762831f) }
-        static var chatContentsRunPlan: String { Localization.translate(key: "AIAssistant.ChatContents.RunPlan", hash: 0x5f457a0ddc62eb70) }
         static var chatContentsRunPlanPrefix: String { Localization.translate(key: "AIAssistant.ChatContents.RunPlanPrefix", hash: 0x0e94065977576862) }
-        static var chatContentsScheduled: String { Localization.translate(key: "AIAssistant.ChatContents.Scheduled", hash: 0xbf3cac1fc6d8aaa8) }
         static func chatContentsSelectedMessages(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.ChatContents.SelectedMessages_other", pluralHashes: .init(zeroHolder: 0x5266afa4ed1881bf, zero: 0x929e004905697321, one: 0x3e3eca06fffafd4f, two: 0x8696d11a029153de, few: 0x632268f50c455caa, many: 0xe4a8311652140941, other: 0x27ee4269853bdeb6), [p1]) }
         static var chatContentsSelectedWindow: String { Localization.translate(key: "AIAssistant.ChatContents.SelectedWindow", hash: 0x3b32cf42539cd518) }
-        static var chatContentsSend: String { Localization.translate(key: "AIAssistant.ChatContents.Send", hash: 0x8e4edba1665765f6) }
-        static func chatContentsSendNowTo(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.SendNowTo", hash: 0xb51aaaed55ab4bc9, [p1]) }
-        static var chatContentsSending: String { Localization.translate(key: "AIAssistant.ChatContents.Sending", hash: 0x85ac1563afbef0a2) }
-        static var chatContentsSent: String { Localization.translate(key: "AIAssistant.ChatContents.Sent", hash: 0x211bab141add3033) }
-        static var chatContentsStop: String { Localization.translate(key: "AIAssistant.ChatContents.Stop", hash: 0xad5af985214f0238) }
         static func chatContentsStopAgent(_ p1: String) -> String { Localization.translate(key: "AIAssistant.ChatContents.StopAgent", hash: 0xedc1497f1aaa56dd, [p1]) }
-        static var chatContentsStopLoop: String { Localization.translate(key: "AIAssistant.ChatContents.StopLoop", hash: 0xa158543270317153) }
         static var chatContentsTemporaryChat: String { Localization.translate(key: "AIAssistant.ChatContents.TemporaryChat", hash: 0x1234ac26b635e8ff) }
         static var chatContentsTemporaryChatInfo: String { Localization.translate(key: "AIAssistant.ChatContents.TemporaryChatInfo", hash: 0xf69ad07ec3593591) }
         static var chatContentsTemporaryStatus: String { Localization.translate(key: "AIAssistant.ChatContents.TemporaryStatus", hash: 0xa5f97b5a3e4bd19f) }
@@ -159,11 +117,8 @@ enum L {
         static var chatsClearChat: String { Localization.translate(key: "AIAssistant.Chats.ClearChat", hash: 0xa45ffdfe6cbf71dc) }
         static var chatsClearChatConfirmation: String { Localization.translate(key: "AIAssistant.Chats.ClearChatConfirmation", hash: 0x8204ab3c7f85f14d) }
         static var chatsHistoryUnavailable: String { Localization.translate(key: "AIAssistant.Chats.HistoryUnavailable", hash: 0x44d6fc2f6ed12aaa) }
-        static var chatsNewChat: String { Localization.translate(key: "AIAssistant.Chats.NewChat", hash: 0x85695a9fed6da991) }
         static var chatsNewMessage: String { Localization.translate(key: "AIAssistant.Chats.NewMessage", hash: 0x5672094a9b9b60ad) }
-        static var chatsNewTemporaryChat: String { Localization.translate(key: "AIAssistant.Chats.NewTemporaryChat", hash: 0xe6f4407bbcbb29ac) }
         static var chatsRecentChats: String { Localization.translate(key: "AIAssistant.Chats.RecentChats", hash: 0x8b63e036cc490e6c) }
-        static var chatsRecoverSavedRequest: String { Localization.translate(key: "AIAssistant.Chats.RecoverSavedRequest", hash: 0xb049f8173a24298f) }
         static func chatsSwitchTo(_ p1: String) -> String { Localization.translate(key: "AIAssistant.Chats.SwitchTo", hash: 0x9eb958be30d74bb4, [p1]) }
         static var compactWidgetCompactingConversation: String { Localization.translate(key: "AIAssistant.CompactWidget.CompactingConversation", hash: 0xe0f5253f3a98a090) }
         static var compactWidgetCompactionFailed: String { Localization.translate(key: "AIAssistant.CompactWidget.CompactionFailed", hash: 0x1626f26d68c480cb) }
@@ -191,47 +146,17 @@ enum L {
         static func lockdownImageWithAltFrom(_ p1: String, _ p2: String) -> String { Localization.translate(key: "AIAssistant.Lockdown.ImageWithAltFrom", hash: 0x90028ae708b77b94, [p1, p2]) }
         static var lockdownOpenSettingsTitle: String { Localization.translate(key: "AIAssistant.Lockdown.OpenSettingsTitle", hash: 0x51296c5fe64fdd46) }
         static var lockdownWidgetNote: String { Localization.translate(key: "AIAssistant.Lockdown.WidgetNote", hash: 0xd0b088132ec0aac5) }
-        static var planWidgetApproved: String { Localization.translate(key: "AIAssistant.PlanWidget.Approved", hash: 0x35e88f903696c746) }
-        static var planWidgetNothingChangesUntilYouRunIt: String { Localization.translate(key: "AIAssistant.PlanWidget.NothingChangesUntilYouRunIt", hash: 0x08bf64da42a94766) }
-        static func planWidgetSteps(_ p1: Int) -> String { Localization.translate(key: "AIAssistant.PlanWidget.Steps_other", pluralHashes: .init(zeroHolder: 0xf602962aaf9fae28, zero: 0x3c5e983bff79baf3, one: 0x21ee9412ac84a836, two: 0x60b0aa2deeb58867, few: 0x46e46360d40096bd, many: 0x8b18238ef8edc6e1, other: 0x8fdaff0f5016bc66), [p1]) }
         static var settingsControllerDictatorNotInstalled: String { Localization.translate(key: "AIAssistant.SettingsController.DictatorNotInstalled", hash: 0xe1818a017392f7d5) }
-        static var setupStageOpenDictator: String { Localization.translate(key: "AIAssistant.SetupStage.OpenDictator", hash: 0x8d538508fd8d2c55) }
         static func shortcutsCannotRun(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "AIAssistant.Shortcuts.CannotRun", hash: 0x744bd67a04f1f8d4, [p1, p2, p3]) }
         static var shortcutsContinue: String { Localization.translate(key: "AIAssistant.Shortcuts.Continue", hash: 0xb7ab4a02306268a8) }
         static var shortcutsConversationRequired: String { Localization.translate(key: "AIAssistant.Shortcuts.ConversationRequired", hash: 0xf5d0a7bfc29ed71d) }
         static var shortcutsDelete: String { Localization.translate(key: "AIAssistant.Shortcuts.Delete", hash: 0x5438ce60dd0de090) }
         static func shortcutsDeleteShortcut(_ p1: String) -> String { Localization.translate(key: "AIAssistant.Shortcuts.DeleteShortcut", hash: 0xe1fd2cd6162d18dd, [p1]) }
         static var shortcutsDone: String { Localization.translate(key: "AIAssistant.Shortcuts.Done", hash: 0xbad276099b7412b6) }
-        static var shortcutsHideShortcuts: String { Localization.translate(key: "AIAssistant.Shortcuts.HideShortcuts", hash: 0xcef32090daaf410a) }
-        static var shortcutsNewShortcut: String { Localization.translate(key: "AIAssistant.Shortcuts.NewShortcut", hash: 0x3a9825c697db8714) }
         static func shortcutsReviewHeader(_ p1: String) -> String { Localization.translate(key: "AIAssistant.Shortcuts.ReviewHeader", hash: 0x6ed4a00e1a4c7e80, [p1]) }
         static func shortcutsReviewInformation(_ p1: String) -> String { Localization.translate(key: "AIAssistant.Shortcuts.ReviewInformation", hash: 0x75ebeda2e0658795, [p1]) }
-        static var shortcutsShortcutLibrary: String { Localization.translate(key: "AIAssistant.Shortcuts.ShortcutLibrary", hash: 0x093e0d2369d42ad8) }
         static func shortcutsShortcutNotFound(_ p1: String) -> String { Localization.translate(key: "AIAssistant.Shortcuts.ShortcutNotFound", hash: 0xa00748c154835ad1, [p1]) }
-        static var shortcutsShowShortcuts: String { Localization.translate(key: "AIAssistant.Shortcuts.ShowShortcuts", hash: 0xb16a0582e35dd7f4) }
         static func shortcutsStoppedAtStep(_ p1: String, _ p2: String, _ p3: Int, _ p4: String) -> String { Localization.translate(key: "AIAssistant.Shortcuts.StoppedAtStep_other", pluralHashes: .init(zeroHolder: 0x3cdaedfa5a2e353d, zero: 0xcac9c6d2ea85e350, one: 0x060c1218858af81a, two: 0x2c49ac39660a866a, few: 0x345ebe92fdb14ee5, many: 0x3cbfc92e4940a225, other: 0xbb4969a0ca98e069), [p1, p2, p3, p4]) }
-        static var statusWidgetAgentAway: String { Localization.translate(key: "AIAssistant.StatusWidget.AgentAway", hash: 0xc9305fc46ee51a5c) }
-        static var statusWidgetAgentBack: String { Localization.translate(key: "AIAssistant.StatusWidget.AgentBack", hash: 0x86d4ddf47c353fde) }
-        static var statusWidgetAnswered: String { Localization.translate(key: "AIAssistant.StatusWidget.Answered", hash: 0xe397ef54ba5ade83) }
-        static var statusWidgetAnsweredInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.AnsweredInfo", hash: 0x87a88318775b58dd) }
-        static var statusWidgetAnsweringInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.AnsweringInfo", hash: 0x3b15a020e27dfcd5) }
-        static var statusWidgetAnsweringNow: String { Localization.translate(key: "AIAssistant.StatusWidget.AnsweringNow", hash: 0x0ef0cf3a8d153e49) }
-        static var statusWidgetCheckingAgent: String { Localization.translate(key: "AIAssistant.StatusWidget.CheckingAgent", hash: 0x0bf11815a4c9d798) }
-        static var statusWidgetCheckingAgentInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.CheckingAgentInfo", hash: 0x1604c4e8c04655ff) }
-        static var statusWidgetConnecting: String { Localization.translate(key: "AIAssistant.StatusWidget.Connecting", hash: 0x8e5ddd5646ad49cc) }
-        static var statusWidgetDictatorNotRunning: String { Localization.translate(key: "AIAssistant.StatusWidget.DictatorNotRunning", hash: 0x6d337469a8eac76e) }
-        static var statusWidgetDictatorWasNotRunning: String { Localization.translate(key: "AIAssistant.StatusWidget.DictatorWasNotRunning", hash: 0x72518c0a2886a596) }
-        static var statusWidgetMessageNotSentInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.MessageNotSentInfo", hash: 0x2253e5cd7c696563) }
-        static var statusWidgetMessageSaved: String { Localization.translate(key: "AIAssistant.StatusWidget.MessageSaved", hash: 0x21d40daf705580d6) }
-        static var statusWidgetMessageSavedInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.MessageSavedInfo", hash: 0xb7fd3d3f7dd0bb7b) }
-        static var statusWidgetNotSent: String { Localization.translate(key: "AIAssistant.StatusWidget.NotSent", hash: 0x15d287bcfbed5e8e) }
-        static var statusWidgetOpenDictatorInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.OpenDictatorInfo", hash: 0x45101f808beb7c2f) }
-        static var statusWidgetOpeningDictator: String { Localization.translate(key: "AIAssistant.StatusWidget.OpeningDictator", hash: 0x5cacac4f4dc383bb) }
-        static var statusWidgetSendingAgain: String { Localization.translate(key: "AIAssistant.StatusWidget.SendingAgain", hash: 0xc19df669d661c537) }
-        static var statusWidgetTryingAgainInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.TryingAgainInfo", hash: 0x0bb1a5a13a2151f3) }
-        static var statusWidgetWaitingForModel: String { Localization.translate(key: "AIAssistant.StatusWidget.WaitingForModel", hash: 0xd9dc2ebd7bb6823b) }
-        static var statusWidgetWaitingToConnect: String { Localization.translate(key: "AIAssistant.StatusWidget.WaitingToConnect", hash: 0x9fa4a0e08ae3fc0b) }
-        static var statusWidgetWaitingToConnectInfo: String { Localization.translate(key: "AIAssistant.StatusWidget.WaitingToConnectInfo", hash: 0x601d097351c31570) }
     }
 
     enum aiConversation {
@@ -246,15 +171,6 @@ enum L {
         static func assistantDetachedFrom(_ p1: String) -> String { Localization.translate(key: "AIFloating.Assistant.DetachedFrom", hash: 0x41d83949db9b1915, [p1]) }
         static var assistantMacApp: String { Localization.translate(key: "AIFloating.Assistant.MacApp", hash: 0x4a5d4470798a916e) }
         static var assistantStopWorkingWithApp: String { Localization.translate(key: "AIFloating.Assistant.StopWorkingWithApp", hash: 0x0ce2418a1625be75) }
-    }
-
-    enum alert {
-        static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
-        static var ok: String { Localization.translate(key: "Alert.OK", hash: 0xf1b518821c25c9c1) }
-    }
-
-    enum chat {
-        static var transcriptionListening: String { Localization.translate(key: "Chat.Transcription.Listening", hash: 0xd1175754c188005f) }
     }
 
     enum lockdown {

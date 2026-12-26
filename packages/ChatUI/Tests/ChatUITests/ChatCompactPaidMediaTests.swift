@@ -15,7 +15,6 @@ extension ChatHistoryMediaModeTests {
 
     func testPaidMessageStarsShowAcrossRowKindsAlbumsAndRenderModes() throws {
         let context = try sharedCardAccount()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let group = makeChatTestGroup(id: groupId, title: "Group", participantCount: 3)
         let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")

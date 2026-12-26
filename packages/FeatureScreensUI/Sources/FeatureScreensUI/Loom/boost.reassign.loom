@@ -23,7 +23,7 @@ state peer = ""
 state mine = nil from boosts.mine()
 state target = nil from peers.peer(peer)
 state boostsPerGift = nil from account.config("boosts_per_sent_gift")
-state data = ["ready": false, "title": "", "avatar": "", "boostsPerGift": 0, "slots": []]
+state data = ["ready": false, "title": "", "avatar": "", "boostsPerGift": 0, "timeDifference": 0, "slots": []]
 state now = 0 from time.now(500, any(data.slots, slot => slot.peerId != nil && coolingDown(slot)))
 state selected = []
 state submitting = false
@@ -33,7 +33,7 @@ func assignedSlots() = filter(data.slots, "peerId")
 func rowID(slot) = "boost.\(slot.slot)"
 func chosenSlots() = filter(assignedSlots(), slot => contains(selected, rowID(slot)))
 func eligibleSelected() = filter(chosenSlots(), slot => !coolingDown(slot))
-func secondsRemaining(slot) = (slot.cooldownUntil ?? 0) - floor(now)
+func secondsRemaining(slot) = (slot.cooldownUntil ?? 0) - floor(now + data.timeDifference)
 func coolingDown(slot) = secondsRemaining(slot) > 0
 func status(slot, remaining) = remaining > 0
     ? l10n("BoostReassign.Status.AvailableIn", timer.clock(remaining))
@@ -51,7 +51,7 @@ func refreshSelection() {
 
 on change(slot) {
     if (slot == "mine" || slot == "target" || slot == "boostsPerGift") && mine != nil && target != nil {
-        data = ["ready": true, "title": target.title, "avatar": target.avatar + ":letters:15", "boostsPerGift": boostsPerGift ?? 3, "slots": filter(mine.slots, s => s.peerId != nil && s.peerId != peer)]
+        data = ["ready": true, "title": target.title, "avatar": target.avatar + ":letters:15", "boostsPerGift": boostsPerGift ?? 3, "timeDifference": mine.timeDifference ?? 0, "slots": filter(mine.slots, s => s.peerId != nil && s.peerId != peer)]
         refreshSelection()
     }
 }

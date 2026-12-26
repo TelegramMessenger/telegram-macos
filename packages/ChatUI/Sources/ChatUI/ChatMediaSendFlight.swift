@@ -47,7 +47,7 @@ public final class ChatMediaSendFlight: ChatSendFlight {
     }
 
     public func launch(_ source: ChatMediaSendFlightSource, mediaId: MediaId? = nil) {
-        guard !TelegramUtilsHooks.shared.isLite(.animations), self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true,
+        guard !isLite(.animations), self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true,
               let window = view.view.window, let host = view.view.hostWindow, view.history.documentOffset.y < 20 else {
             return
         }

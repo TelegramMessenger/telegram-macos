@@ -300,7 +300,7 @@ final class PollMediaBindings {
         let state = buildState(from: draft).forSending(isPremium: context.isPremium)
         guard let payload = state.agentPayload,
               let encoded = payload.encoded,
-              let signal = PollResultsHooks.shared.agentRewrite?(chatInteraction.interactionContext.peerId.toInt64(), chatInteraction.peerId, encoded) else {
+              let signal = PollResultsHooks.agentRewrite?(chatInteraction.interactionContext.peerId.toInt64(), chatInteraction.peerId, encoded) else {
             reply(.null)
             return
         }
@@ -312,7 +312,7 @@ final class PollMediaBindings {
         if let view = loomView, let card = view.element(id: "questionCard") {
             let rect = view.rect(of: card)
             if rect.width > 0, view.bounds.contains(rect) {
-                finish = PollResultsHooks.shared.agentGlow?(view, rect, 10)
+                finish = PollResultsHooks.agentGlow?(view, rect, 10)
             }
         }
         agentPending = (token, disposable, finish)

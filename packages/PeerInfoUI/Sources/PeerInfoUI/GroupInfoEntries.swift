@@ -142,7 +142,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         let context = self.context
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
-        let report = PeerInfoUIHooks.shared.selectReportReason(context) |> map { value -> (LoomScreenHost?, ReportReasonValue) in
+        let report = PeerInfoUIHooks.selectReportReason(context) |> map { value -> (LoomScreenHost?, ReportReasonValue) in
             if case .fake = value.reason { return (nil, value) }
             return (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["action": ChatInitialAction.selectToReport(reason: value) as Any]) as? LoomScreenController, value)
         } |> deliverOnMainQueue
@@ -349,7 +349,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
         "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)
-    ], environment: PeerInfoPresentationLocalization.shared)
+    ], environment: LoomStrings.shared)
     return ManagedInfoEntry.rows(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
                                  stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
 }

@@ -15,7 +15,6 @@ import TelegramMedia
 import TelegramTheme
 import XCTest
 @testable import ChatCompactRows
-@testable import ChatDrawnRows
 @testable import ChatUI
 
 private final class ModelTile: ChatModelPreviewView {
@@ -64,8 +63,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func showingModels<Row>(_ make: () throws -> Row) rethrows -> Row {
-        ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { name, _, size in name?.hasSuffix(".stl") == true && size == 4096 }))
-        defer { ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { _, _, _ in false })) }
+        ChatModelPreviewHooks.canPreview = { name, _, size in name?.hasSuffix(".stl") == true && size == 4096 }
+        defer { ChatModelPreviewHooks.canPreview = { _, _, _ in false } }
         return try make()
     }
 

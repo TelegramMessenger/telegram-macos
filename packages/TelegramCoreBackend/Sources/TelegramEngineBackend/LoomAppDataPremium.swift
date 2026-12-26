@@ -69,7 +69,7 @@ extension LoomAppDataAccountBackend {
             var headerFields: [String: Value] = ["status": .bool(status != nil)]
             headerFields["emojiId"] = peer?.emojiStatus.map { .string(String($0.fileId)) } ?? .null
             headerFields["giftId"] = giftId.map(Value.string) ?? .null
-            headerFields["name"] = peer.map { .string(LoomTelegramReadHooks.current.peerDisplayTitle($0)) } ?? .null
+            headerFields["name"] = peer.map { .string(LoomTelegramReadHooks.peerDisplayTitle($0)) } ?? .null
             headerFields["pack"] = custom?.0.map { .string($0.title) } ?? .null
             headerFields["packShortName"] = custom?.0.map { .string($0.shortName) } ?? .null
             headerFields["packEmoji"] = custom.map { .string(String($0.1)) } ?? .null

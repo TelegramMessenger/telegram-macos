@@ -81,7 +81,7 @@ final class GalleryThumbnails {
             return .record([
                 "id": .string(key),
                 "hasImage": .bool(imageKeys.contains(key)),
-                "protected": .bool(item.entry.isProtected),
+                "protected": .bool(item.entry.isProtected(cachedData: item.cachedPeerData)),
             ])
         }
         images.update(newImages)

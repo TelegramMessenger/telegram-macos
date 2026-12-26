@@ -41,7 +41,7 @@ private final class PendingConferenceInvitationContext {
                 let status: ConferenceInvitationStatus
                 if let message {
                     self.hadMessage = true
-                    let expired = message.timestamp + Int32(timeout) <= Int32(Date().timeIntervalSince1970)
+                    let expired = conferenceInvitationHasExpired(sentAt: message.timestamp, timeout: Int32(timeout), now: engine.account.network.getApproximateRemoteTimestamp())
                     status = expired ? .ended : ConferenceInvitationStatus(media: message.media)
                 } else {
                     guard self.hadMessage || Date.timeIntervalSinceReferenceDate > startTime + 1.0 else { return }

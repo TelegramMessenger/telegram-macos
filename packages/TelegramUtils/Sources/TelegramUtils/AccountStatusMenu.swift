@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramCore
 
 public extension PlatformStatusMenu {
-    init(_ shared: any SharedAccountContextProtocol, primary: AccountRecordId?, accounts: [AccountWithInfo], photos: [PeerId: LoomPixelImage] = [:], isLocked: Bool = false,
+    init(_ shared: any SharedAccountContextProtocol, primary: AccountRecordId?, accounts: [AccountWithInfo], photos: [PeerId: LoomPixelImage] = [:], isLocked: Bool = false, more: [PlatformStatusMenuRow] = [],
          isWindowShown: @escaping () -> Bool, showWindow: @escaping () -> Void) {
         if let items = shared.callStatusBarMenuItems?() {
             self.init(call: items.map { item in
@@ -18,7 +18,7 @@ public extension PlatformStatusMenu {
                 let id = info.account.id
                 let photo = photos[info.account.peerId].map { LoomImage($0, size: CGSize(width: 16, height: 16)) }
                 return (id.int64, PlatformStatusMenuRow(info.peer.displayTitle, image: photo?.identity, isChecked: id == primary) { [weak shared] in shared?.switchToAccount(id: id, action: nil) })
-            }, isLocked: isLocked, window: .window(show: L.statusBar.activate, hide: L.statusBar.hide, isShown: isWindowShown, activate: showWindow),
+            }, isLocked: isLocked, more: more, window: .window(show: L.statusBar.activate, hide: L.statusBar.hide, isShown: isWindowShown, activate: showWindow),
                       quit: PlatformStatusMenuRow(L.statusBar.quit) { Platform.current.application.terminate() })
         }
     }

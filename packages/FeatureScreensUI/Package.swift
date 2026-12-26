@@ -30,7 +30,7 @@ let deps = [
 ]
 let notificationDeps = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]
 let testDeps = [
-    "AppAnalytics", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "MediaRecorder", "PlatformServices",
+    "AppAnalytics", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputView", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "PlatformServices",
     "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme",
 ]
 let macPackages = portableOnly ? [] : ["LoomAppKit", "PlatformMac"]
@@ -57,6 +57,7 @@ let screens: [Target] = [
         name: "FeatureScreensUI",
         dependencies: [
             "AdminLogFacts", "AppRecovery", "NotificationsCore",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
@@ -71,9 +72,11 @@ let screens: [Target] = [
         name: "FeatureScreensUITests",
         dependencies: [
             "FeatureScreensUI",
+            .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
+            .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
         ] + macTests + sharedInTests,
         path: "Tests/FeatureScreensUITests",
         exclude: portableOnly ? ["CrashRecoveryUI/CrashMarkerTests.swift", "MediaRecorderUI/VideoRecorderPreviewTests.swift"] : [],

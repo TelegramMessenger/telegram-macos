@@ -131,7 +131,7 @@ final class StoryStreamOwnImages: LoomImageSource {
             update(TelegramVectorIcons.named("star_small")?.precomposed(color, scale: scale), false)
         } else if name == Self.crown {
             if crownImage == nil {
-                crownImage = TelegramThemeHooks.shared.image(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7))
+                crownImage = themeImage(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7))
             }
             update(crownImage, false)
         } else if name == Self.live {

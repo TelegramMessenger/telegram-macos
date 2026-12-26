@@ -1,3 +1,4 @@
+import ChatCore
 import InputDataUI; import ChatHistoryModel
 import AppAnalytics
 import ChatModeTypes
@@ -469,7 +470,10 @@ public final class ReplyForwardMessageObject: ShareObject {
         let context = self.context, subject = self.subject
         return context.engine.storedPeer(peerId) |> deliverOnMainQueue |> mapToSignal { peer in
             guard let peer else { return .single(false) }
-            if threadId == nil, ShareUIHooks.shared.tryApplyReplyInCurrentChat(context.bindings.rootNavigation(), peerId, subject) { return .single(true) }
+            if threadId == nil, let chat = chatSession(context.bindings.rootNavigation().controller)?.chatInteraction, chat.chatLocation == .peer(peerId) {
+                chat.update { $0.withoutSelectionState().updatedInterfaceState { $0.withUpdatedReplyMessageId(subject) } }
+                return .single(true)
+            }
             self.resetCurrent?()
             return shareOpenDestination(context: context, peer: peer, threadId: threadId, initialAction: .reply(subject, behavior: .automatic), origin: origin)
         }
@@ -554,7 +558,7 @@ public final class ForwardMessagesObject: ShareObject {
                     if peerId == context.peerId {
                         let commentPart: Signal<ShareDeliveryPart?, NoError> = enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: nonEmptyComment).map { shareEnqueuePart($0) |> map(Optional.some) } ?? .single(nil)
                         let forwardPart = shareEnqueuePart(Sender.forwardMessages(messageIds: resolvedIds, context: context, peerId: context.account.peerId, replyId: nil, threadId: threadId, silent: false, atDate: nil, sendAsPeerId: nil, sendPaidMessageStars: nil), expectedCount: resolvedIds.count)
-                        ShareUIHooks.shared.clearChatSelection(navigation)
+                        clearChatSelection(navigation)
                         return origin.preservingPresentation(combineLatest(commentPart, forwardPart) |> take(1) |> deliverOnMainQueue)
                         |> map { commentResult, forwardResult in
                             let delivery = ShareRecipientDelivery(peerId: peerId, comment: commentResult, content: forwardResult)
@@ -571,7 +575,11 @@ public final class ForwardMessagesObject: ShareObject {
                     }
                     guard !peer.isCommunity else { return .complete() }
                     let allowedComment = peer.canSendMessage() ? nonEmptyComment : nil
-                    if threadId == nil, ShareUIHooks.shared.tryApplyForwardInCurrentChat(navigation, peerId, resolvedIds, allowedComment, origin) {
+                    if threadId == nil, let chat = chatSession(navigation.controller), chat.chatLocation == .peer(peerId), chat.chatInteraction.mode == .history {
+                        chat.inheritAnalyticsContext(origin)
+                        chat.chatInteraction.update { current in
+                            current.withoutSelectionState().updatedInterfaceState { $0.withUpdatedForwardMessageIds(resolvedIds).withUpdatedInputState(allowedComment ?? current.effectiveInput) }
+                        }
                         observedResult?(.draftPrepared)
                         return .complete()
                     }
@@ -580,7 +588,7 @@ public final class ForwardMessagesObject: ShareObject {
                 }
             }
         }
-        ShareUIHooks.shared.clearChatSelection(context.bindings.rootNavigation())
+        clearChatSelection(context.bindings.rootNavigation())
         let date = self.scheduleDate, repeatPeriod = self.scheduleRepeatPeriod, withoutSound = self.withoutSound, threadIds = self.threadIds
         let signals = peerIds.map { peerId -> Signal<[MessageId?], NoError> in
             let resolvedThreadId = threadIds[peerId] ?? threadId

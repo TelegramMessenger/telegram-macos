@@ -86,7 +86,7 @@ func loomAppUpdates() -> Signal<LoomAppUpdate, NoError> {
 }
 func loomAppUpdateAction(_ action: LoomAppDataAction) {
     if action == .installUpdateWithNotes {
-        execute(inapp: inAppLink.external(link: itunesAppLink, false))
+        execute(inapp: .external(link: itunesAppLink, false))
         storeUpdateDismissed.putNext(false)
     }
 }

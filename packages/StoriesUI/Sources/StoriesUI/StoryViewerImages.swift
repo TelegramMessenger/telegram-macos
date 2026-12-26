@@ -11,6 +11,7 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import PlatformServices
@@ -30,15 +31,6 @@ extension StoryPreviewMedia {
     }
 }
 
-public struct StoryViewerInput {
-    public let peerId: PeerId
-    public let story: EngineStoryItem
-    public let isChannel: Bool
-    public let list: EngineStoryViewListContext
-    public let images: ([(String, EngineStoryViewListContext.Item)]) -> [String: (title: String, short: String, avatar: String, ring: String?, preview: String?, mark: String?, width: Int)]
-    public let visible: () -> [PeerId]
-}
-
 final class StoryViewerImages: LoomScreenLibrary {
     private let context: any AccountContextProtocol, presentation: TelegramPresentationTheme
     let analytics: AnalyticsContext
@@ -56,12 +48,14 @@ final class StoryViewerImages: LoomScreenLibrary {
         analytics = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         avatars = LoomPeerAvatars.make(account: context.account, fallback: thumbnails) { size in .avatar(size.width < 36 ? 10 : 12) }
-        source = StoriesHooks.shared.storyViewers?(context, StoryViewerInput(peerId: peerId, story: story, isChannel: isChannel, list: list,
-            images: { [weak self] in self?.update($0) ?? [:] }, visible: { [weak self] in self?.visible() ?? [] }))
+        let provider = context as? any LoomAppDataAccountProviding
+        source = provider?.loomAppData.storyViewers(peerId: peerId, story: story, isChannel: isChannel, premium: context.isPremium, timestamp: Int(context.timestamp), list: list,
+            images: { [weak self] in self?.update($0) ?? [:] }, visible: { [weak self] in self?.visible() ?? [] },
+            storyBlocks: { [weak provider] in provider?.storiesBlockedPeersContext }, name: { $0.compactDisplayTitle })
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation)
+        screen.environment = InputDataUIHooks.loomEnvironment(presentation)
         (screen.layers, screen.images) = (layer(for:), avatars)
         if let source { screen.state["source"] = .string(source.key) }
     }
@@ -104,7 +98,7 @@ final class StoryViewerImages: LoomScreenLibrary {
             let initial = StoryInitialIndex(peerId: storyId.peerId, id: storyId.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
                 view?.interactionView(id: "repost-" + id).map(ObjectIdentifier.init)
             })
-            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, readGlobally: true, emptyCallback: nil, analyticsContext: analytics, waiting: nil)
+            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, analyticsContext: analytics)
         case "openPremium":
             context.showPremium(.story_viewers, features: true, theme: presentation, analyticsContext: analytics)
         default: break

@@ -58,7 +58,7 @@ public final class MprisMediaControls: PlatformMediaControls {
     private let core: DesktopMediaControls<MprisPlayer>
 
     public init(bus: MprisBus, now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
-        let core = DesktopMediaControls<MprisPlayer>(now: now, plan: { state, shown in
+        core = DesktopMediaControls<MprisPlayer>(now: now, plan: { state, shown in
             let player = Self.player(state)
             let limit = player.metadata.length.map { Double($0) / Self.scale }
             let position = DesktopMediaPosition(state.position, at: state.at, advance: player.status == .playing && limit != nil ? player.rate : 0, limit: limit)
@@ -73,11 +73,9 @@ public final class MprisMediaControls: PlatformMediaControls {
                 return true
             }
         }, clear: { bus.withdraw() })
-        self.core = core
         core.keep(bus.observe { [weak core] event in
             switch event {
-            case .busAvailable: core?.setPresent(true)
-            case .busLost: core?.setPresent(false)
+            case .busAvailable, .busLost: core?.setPresent(event == .busAvailable)
             default: core?.dispatch { Self.command(event, $0, $1) }
             }
         })
@@ -109,7 +107,7 @@ public final class MprisMediaControls: PlatformMediaControls {
             let position = DesktopMediaState.ticks(state.position, perSecond: scale)
             return offset > length - position ? .nextTrack : .seek(Double(max(0, position + offset)) / scale)
         case let .setPosition(trackID, position):
-            guard player.canSeek, trackID == player.metadata.trackID, let length = player.metadata.length, (0 ... length).contains(position) else { return nil }
+            guard state.available.contains(.seek), state.item.duration > 0, trackID == "/org/telegram/desktop/track/\(state.track)", (0 ... DesktopMediaState.ticks(state.item.duration, perSecond: scale)).contains(position) else { return nil }
             return .seek(Double(position) / scale)
         case .busAvailable, .busLost: return nil
         }

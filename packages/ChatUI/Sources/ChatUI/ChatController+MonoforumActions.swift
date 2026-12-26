@@ -110,7 +110,7 @@ extension ChatController {
                 let id = ChatHeaderState.MonoforumData.threadId(item)
                 switch action.text {
                 case "edit":
-                    if let thread { ChatUIHooks.shared.editForumTopic(peer.id, thread, id, context) }
+                    if let thread { ChatUIHooks.editForumTopic(peer.id, thread, id, context) }
                 case "read":
                     if thread != nil {
                         _ = context.engine.messages.markForumThreadAsRead(peerId: peerId, threadId: id).start()

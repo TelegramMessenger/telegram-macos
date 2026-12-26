@@ -165,7 +165,7 @@ extension ChatController {
 
             }
             
-            let timeout = TimeInterval(peek) - Date().timeIntervalSince1970
+            let timeout = TimeInterval(peek) - context.serverNow
             if timeout > 0 {
                 let signal = Signal<NoValue, NoError>.complete() |> delay(timeout, queue: .mainQueue())
                 self?.run(.peek, signal.start(completed: showConfirm))

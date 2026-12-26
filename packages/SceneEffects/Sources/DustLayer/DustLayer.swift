@@ -10,7 +10,7 @@ public final class DustLayer {
     private static var running: [ObjectIdentifier: DustLayer] = [:]
 
     let host: LoomLayerHost
-    private let images = SceneSnapshots()
+    private let images = LoomSnapshotImages()
     private weak var content: PlatformHost?
     private var counter = 0
     public var layer: LoomLayerHostRootLayer { host.layer }
@@ -26,7 +26,7 @@ public final class DustLayer {
             guard let self else { return }
             switch name {
             case "gone":
-                if let key = arguments.first?.asString { self.images[key] = nil }
+                if let key = arguments.first?.asString { self.images.set(nil, for: key) }
             case "empty":
                 Self.running[ObjectIdentifier(self)] = nil
                 self.becameEmpty?()
@@ -38,15 +38,15 @@ public final class DustLayer {
 
     @discardableResult
     public func addItem(frame: CGRect, image: LoomPixelImage) -> Bool {
-        guard Self.isAvailable, !Platform.current.accessibility.reduceMotion, frame.width >= 1, frame.height >= 1, frame.width.isFinite, frame.height.isFinite else { return false }
+        guard Self.isAvailable, SceneOverlay.isAvailable, frame.width >= 1, frame.height >= 1, frame.width.isFinite, frame.height.isFinite else { return false }
         counter += 1
         let key = "dust.\(counter)"
-        images[key] = image
+        images.set(image, for: key)
         let y = content?.isFlipped != false ? frame.minY : host.size.height - frame.maxY
         let arguments: [Value] = [.string(key), .double(Double(frame.minX)), .double(Double(y)), .double(Double(frame.width)), .double(Double(frame.height)),
                                   .double(PlatformClock.now)]
         guard host.handle("add", arguments) else {
-            images[key] = nil
+            images.set(nil, for: key)
             return false
         }
         Self.running[ObjectIdentifier(self)] = self

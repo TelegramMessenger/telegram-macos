@@ -5,19 +5,14 @@ import LoomSignalBridge; import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import ChatModeTypes
-import ChatDrawnRows
+import ChatCompactRows
 import ChatHistoryModel
 import LoomUI
 import TelegramTheme
 import TelegramUtils
 @testable import ChatUI
 
-final class ChatAvatarMenuBindingTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatAvatarMenuBindingTests: ChatUITestCase {
     private let account = NSObject()
     private let interaction = NSObject()
 
@@ -168,9 +163,7 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         installChatDrawnRowsHooksIfNeeded()
         let context = try sharedCardAccount()
-        let hooks = TelegramUtilsHooks.shared
-        TelegramUtilsHooks.install(.init(isLite: { _ in true }))
-        defer { TelegramUtilsHooks.install(hooks) }
+        saveEffects()
         let chat = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(330)), title: "Mock group", participantCount: 3)
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 36, height: 36), resource: LocalFileMediaResource(fileId: 4100), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: true)
         let author = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(331)), firstName: "Mock author", photo: [photo], flags: [.isPremium])

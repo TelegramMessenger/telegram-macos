@@ -1127,7 +1127,7 @@ screens:
     sources: ["class:StoriesUI/StoryMediaController"]
   stories.live:
     status: static
-    sources: ["class:StoriesUI/StoryModalController"]
+    sources: ["class:StoriesUI/StoryViewerLoomLibrary"]
   stories.live.star_message:
     status: static
     sources: ["inputdata:StoriesUI/StoryStreamStarMessageController"]
@@ -1151,7 +1151,7 @@ screens:
     sources: ["class:StoriesUI/StoryStealthModeController"]
   stories.viewer:
     status: static
-    sources: ["class:StoriesUI/StoryModalController"]
+    sources: ["class:StoriesUI/StoryViewerLoomLibrary"]
   stories.viewers:
     status: static
     sources: ["inputdata:StoriesUI/StoryViewersModalController"]

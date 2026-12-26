@@ -203,7 +203,7 @@ public final class ChatReactionsLayout {
                     switch id.text {
                     case "filter": self?.action(tag, false)
                     case "rename":
-                        ChatNavigationHooks.shared.showEditTagLabelObserved(context, tag, label, analyticsContext: origin, entry: .reactionMenu)
+                        ChatNavigationHooks.showEditTagLabelObserved(context, tag, label, analyticsContext: origin, entry: .reactionMenu)
                     case "remove": self?.action(tag, true)
                     default: break
                     }
@@ -237,7 +237,7 @@ public final class ChatReactionsLayout {
                 let peerOrigin = origin.restricting(peerId: peer.id)
                 let presentation = peerOrigin.beginPresentation()
                 defer { presentation.end() }
-                return ChatCompactRowsHooks.shared.makeReactionPeerMenuItem({ [weak self] in
+                return ChatDrawnRowsHooks.makeReactionPeerMenuItem({ [weak self] in
                     let presentation = peerOrigin.beginPresentation()
                     defer { presentation.end() }
                     self?.openInfo(peer.id)
@@ -324,7 +324,7 @@ public final class ChatReactionsLayout {
                     if value == .stars {
                         sendStars()
                     } else {
-                        engine.react(message.id, reaction: value, values: ChatHistoryUIHooks.shared.messageNewReactions(message, value.toUpdate(source.file), context.peerId == message.id.peerId))
+                        engine.react(message.id, reaction: value, values: ChatHistoryUIHooks.messageNewReactions(message, value.toUpdate(source.file), context.peerId == message.id.peerId))
                     }
                 }
             }, openInfo: openInfo, runEffect: runEffect, starReact: starReact, analyticsContext: origin)

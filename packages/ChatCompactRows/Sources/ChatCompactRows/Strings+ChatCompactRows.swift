@@ -20,6 +20,7 @@ enum L {
         static var contactSendMessage: String { Localization.translate(key: "Chat.Contact.SendMessage", hash: 0x71646e3d2c620af9) }
         static var contextCopyWidgetCode: String { Localization.translate(key: "Chat.Context.CopyWidgetCode", hash: 0xf3456268bef8cefc) }
         static var contextInstallWidget: String { Localization.translate(key: "Chat.Context.InstallWidget", hash: 0xbc82c02b2c27f71f) }
+        static var mediaDragAgainToExport: String { Localization.translate(key: "Chat.Media.DragAgainToExport", hash: 0x4dd0e0585c4b02bd) }
         static var messageGiveawayLearnMore: String { Localization.translate(key: "Chat.Message.Giveaway.LearnMore", hash: 0xc1ab4a6aaae5be5d) }
         static func messageGuestChatForUser(_ p1: String) -> String { Localization.translate(key: "Chat.Message.GuestChatForUser", hash: 0x47c198f8bd836523, [p1]) }
         static var messageTodoTitleGroup: String { Localization.translate(key: "Chat.Message.Todo.Title.Group", hash: 0xe329d3c7cdafc218) }
@@ -29,11 +30,14 @@ enum L {
         static func rowItemSharesCount(_ p1: Int) -> String { Localization.translate(key: "Chat.RowItem.SharesCount_other", pluralHashes: .init(zeroHolder: 0x58f9e36dc20680ef, zero: 0xef4df1f7da1ae2db, one: 0xa83834906b427d90, two: 0x58068f4471060315, few: 0x16a5086976c3d780, many: 0xfc93a90e0734fb7d, other: 0xf919370ff52bd0e6), [p1]) }
         static func rowItemViewsCount(_ p1: Int) -> String { Localization.translate(key: "Chat.RowItem.ViewsCount_other", pluralHashes: .init(zeroHolder: 0x974522ddf031be55, zero: 0xa741b01aed9b327d, one: 0x786ade5d62a501bf, two: 0x1908cc24d876af5a, few: 0x32ef93ea8c79f1ce, many: 0x528e16ada050c3a2, other: 0x4f62024389804438), [p1]) }
         static var sendReactionRestricted: String { Localization.translate(key: "Chat.SendReactionRestricted", hash: 0x648e771b47f76083) }
+        static var sensitiveContent: String { Localization.translate(key: "Chat.SensitiveContent", hash: 0xc57f895fe65595d8) }
         static var serviceGiftView: String { Localization.translate(key: "Chat.Service.Gift.View", hash: 0x392ae5f189c7617e) }
         static var starsGiftButtonUnpack: String { Localization.translate(key: "Chat.StarsGift.Button.Unpack", hash: 0x8c4f5612a0918a0c) }
         static var tooltipHiddenForwardName: String { Localization.translate(key: "Chat.Tooltip.HiddenForwardName", hash: 0xb19ef4a47466b5a0) }
+        static var videoProccessingTooltip: String { Localization.translate(key: "Chat.VideoProccessing.Tooltip", hash: 0x692b69d6f67f4fe6) }
         static var viewContact: String { Localization.translate(key: "Chat.ViewContact", hash: 0x2635fdb26b513b55) }
         static var voiceTransribeError: String { Localization.translate(key: "Chat.Voice.Transribe.Error", hash: 0x8e9676d5a2f58301) }
+        static func webpageMediaCount1(_ p1: Int, _ p2: Int) -> String { Localization.translate(key: "Chat.Webpage.MediaCount1", hash: 0x9376edfb9abe5dc5, [p1, p2]) }
         static var widgetInstall: String { Localization.translate(key: "Chat.Widget.Install", hash: 0x4a4025dbdd6542e8) }
     }
 
@@ -90,6 +94,7 @@ enum L {
 
     enum voiceOver {
         static var chatContact: String { Localization.translate(key: "VoiceOver.Chat.Contact", hash: 0x38c6554f6bdf96a0) }
+        static var commonSelect: String { Localization.translate(key: "VoiceOver.Common.Select", hash: 0xcbf0d0cb93fe14de) }
         static var messageContextOpenMessageMenu: String { Localization.translate(key: "VoiceOver.MessageContextOpenMessageMenu", hash: 0xc62bd8c0e57dba35) }
         static var messageContextReply: String { Localization.translate(key: "VoiceOver.MessageContextReply", hash: 0xf5ade79e63ec4084) }
     }

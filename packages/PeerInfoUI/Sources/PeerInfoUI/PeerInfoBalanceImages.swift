@@ -7,9 +7,9 @@ struct PeerInfoBalancePart: Equatable {
 
         var icon: LoomImage {
             switch self {
-            case .stars: return TelegramThemeHooks.shared.image(.iconStarCurrency)
-            case .ton: return TelegramThemeHooks.shared.image(.iconTonCurrency)
-            case .filledTon: return TelegramThemeHooks.shared.image(.iconTonBalanceFilled)
+            case .stars: return themeImage(.iconStarCurrency)
+            case .ton: return themeImage(.iconTonCurrency)
+            case .filledTon: return themeImage(.iconTonBalanceFilled)
             }
         }
     }

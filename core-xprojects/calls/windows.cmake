@@ -1,6 +1,6 @@
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 add_compile_definitions(_CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
-add_compile_options(/clang:-ffile-prefix-map=${CALLS_OUTPUT}=. /utf-8 "$<$<COMPILE_LANGUAGE:CXX>:/EHsc>")
+add_compile_options(/clang:-ffile-prefix-map=${repository_loc}=. /clang:-ffile-prefix-map=${CALLS_OUTPUT}=. /utf-8 "$<$<COMPILE_LANGUAGE:CXX>:/EHsc>")
 
 list(FILTER webrtc_cpp_sources EXCLUDE REGEX "/ifaddrs[-_a-z]*\\.cc$")
 file(GLOB platform_sources
@@ -29,5 +29,5 @@ set(platform_libraries
 )
 set(engine_link_options /Brepro /OPT:REF)
 set(parts_options -w /Zc:__cplusplus)
-set(parts_libraries bcrypt user32 ws2_32)
+set(parts_libraries bcrypt user32 winmm ws2_32)
 set(parts_link_options /Brepro /OPT:REF)

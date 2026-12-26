@@ -3,8 +3,9 @@ import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramLinks
 
-private func extractAnchor(string: String) -> (String, String?) {
+func extractAnchor(string: String) -> (String, String?) {
     guard let range = string.range(of: "#"), range.upperBound < string.endIndex else { return (string, nil) }
     let url = string[..<range.lowerBound]
     return (url.isEmpty ? string : String(url), String(string[range.upperBound...]))
@@ -12,14 +13,13 @@ private func extractAnchor(string: String) -> (String, String?) {
 
 private let refreshTimeout: Int32 = 60 * 60 * 12
 
-func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<SettingsSearchInAppLinkValue, NoError> {
-    let faqUrl = localizedFaqUrl()
-    let (cachedUrl, anchor) = extractAnchor(string: faqUrl)
+func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<TelegramMediaWebpage?, NoError> {
+    let faqUrl = localizedFaqUrl(), cachedUrl = extractAnchor(string: faqUrl).0
     return cachedInstantPage(postbox: context.account.postbox, url: cachedUrl)
-        |> mapToSignal { cachedInstantPage -> Signal<SettingsSearchInAppLinkValue, NoError> in
-            let updated = SettingsHooks.shared.resolveInstantViewUrl(context.account, faqUrl)
-                |> afterNext { result in
-                    guard case let .instantView(_, webPage, _) = result.settingsSearchInAppLink, case let .Loaded(content) = webPage.content, let instantPage = content.instantPage else { return }
+        |> mapToSignal { cachedInstantPage -> Signal<TelegramMediaWebpage?, NoError> in
+            let updated = instantViewPage(account: context.account, url: faqUrl)
+                |> afterNext { webPage in
+                    guard let webPage, case let .Loaded(content) = webPage.content, let instantPage = content.instantPage else { return }
                     let complete: Signal<TelegramMediaWebpage, NoError> = instantPage.isComplete ? .single(webPage) : actualizedWebpage(account: context.account, webpage: webPage)
                     let _ = (complete |> mapToSignal { webPage -> Signal<Void, NoError> in
                         guard case let .Loaded(content) = webPage.content, content.instantPage?.isComplete == true else { return .complete() }
@@ -28,15 +28,15 @@ func cachedFaqInstantPage(context: any AccountContextProtocol) -> Signal<Setting
                 }
             let now = Int32(Date.timeIntervalSinceReferenceDate)
             guard let cachedInstantPage, case let .Loaded(content) = cachedInstantPage.webPage.content, content.instantPage?.isComplete == true else { return updated }
-            let current: Signal<SettingsSearchInAppLinkValue, NoError> = .single(SettingsHooks.shared.instantViewInAppLink(faqUrl, cachedInstantPage.webPage, anchor))
+            let current: Signal<TelegramMediaWebpage?, NoError> = .single(cachedInstantPage.webPage)
             return now > cachedInstantPage.timestamp + refreshTimeout ? current |> then(updated) : current
     }
 }
 
 func faqSearchableItems<Context: AccountContextProtocol>(context: Context) -> Signal<[SettingsSearchableItem<Context>], NoError> {
     return cachedFaqInstantPage(context: context)
-        |> map { resolvedUrl -> [SettingsSearchableItem<Context>] in
-            guard case let .instantView(_, webPage, _) = resolvedUrl.settingsSearchInAppLink, case let .Loaded(content) = webPage.content, let instantPage = content.instantPage else { return [] }
+        |> map { webPage -> [SettingsSearchableItem<Context>] in
+            guard let webPage, case let .Loaded(content) = webPage.content, let instantPage = content.instantPage else { return [] }
             var questions: [Value] = []
             var links: [(url: String, anchor: String?)] = []
             var processingQuestions = false

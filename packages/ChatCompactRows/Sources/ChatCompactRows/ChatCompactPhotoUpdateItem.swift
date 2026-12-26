@@ -1,5 +1,4 @@
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatMessageContent
 import Postbox

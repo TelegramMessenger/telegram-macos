@@ -50,7 +50,7 @@ final class SharedAccountContext: SharedAccountContextBase {
     private lazy var menuBarItem = PlatformStatusItemMenu { [weak self] in self?.statusBarMenu() }
 
     func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {
-        let icon = image.map { LoomImage($0, size: $0.backingSize) } ?? TelegramThemeHooks.shared.image(.statusIcon)
+        let icon = image.map { LoomImage($0, size: $0.backingSize) } ?? themeImage(.statusIcon)
         menuBarItem.item?.setImage(icon.identity, isTemplate: isTemplate || image == nil)
     }
 

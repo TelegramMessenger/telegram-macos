@@ -172,7 +172,7 @@ final class ChatInputNewsChannelActions {
             case let .webView(webView):
                 if forNews { pending(self, false) }
                 guard origin.isCurrent() else { return }
-                ChatNavigationHooks.shared.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin.analyticsContext)
+                ChatNavigationHooks.openJoinChatBotWebViewObserved(context, webView.botPeer.id, webView.url, webView.queryId, peerId, analyticsContext: origin.analyticsContext)
             }
         }, error: { [weak self] error in
             guard let self, origin.isCurrent() else { return }

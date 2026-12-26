@@ -241,7 +241,7 @@ public enum LoomMenuDocument {
         }
         if followsTheme {
             let binding = LoomChromeTheme { theme in
-                guard let base = InputDataUIHooks.current?.loomEnvironment(theme)?.refreshTheme() ?? LoomAppMenuHooks.context?(theme) else { return }
+                guard let base = InputDataUIHooks.loomEnvironment(theme)?.refreshTheme() ?? LoomAppMenuHooks.context?(theme) else { return }
                 context = styled(LoomSkinHost.typography(base))
                 context.theme.colors["menuBackground"] = Self.style().fill
                 skin = skinState(dark: theme.colors.isDark)

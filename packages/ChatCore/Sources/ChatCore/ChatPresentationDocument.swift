@@ -1,8 +1,6 @@
 import Foundation
 import InputDataUI
-import Localization
 import LoomCore
-import PlatformServices
 
 public struct ChatPresentationDocument {
     private let document: Document?
@@ -14,7 +12,7 @@ public struct ChatPresentationDocument {
 
     init(id: String, document: Document?, memoizePureResults: Int = 0) {
         self.document = document
-        evaluator = LoomDocumentEvaluator(id: id, document: document, environment: { Language() },
+        evaluator = LoomDocumentEvaluator(id: id, document: document, environment: { LoomStrings.shared },
                                           libraries: document?.functions.isEmpty == false ? .standard : nil, trust: .app,
                                           memoizePureResults: memoizePureResults)
     }
@@ -29,18 +27,5 @@ public struct ChatPresentationDocument {
 
     public func format(_ input: Value) -> Value? {
         value("format", [input], slot: "output")
-    }
-
-    private final class Language: LoomEnvironment {
-        var loomLocale: Locale { SystemLanguage.formats }
-
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ args: [Value]) -> String? {
-            translate(key: key, args.map { argument -> CVarArg in
-                if case let .int(number) = argument { return number }
-                return argument.text
-            })
-        }
     }
 }

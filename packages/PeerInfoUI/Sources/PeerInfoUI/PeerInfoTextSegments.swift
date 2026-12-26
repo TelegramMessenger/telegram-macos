@@ -1,4 +1,4 @@
-import ChatModeTypes
+import ChatCore; import ChatModeTypes
 import InlineStickerLayer
 import Foundation; import InputTextView
 import PlatformServices; import FoundationUtils
@@ -92,7 +92,7 @@ struct PeerInfoRowText {
     }
 
     func selection(_ range: NSRange) -> ChatTextCopy? {
-        if let message { return message.copy(range, trims: false, linkURL: { LinkHooks.shared.copiedLinkURL($0) }) }
+        if let message { return message.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied }) }
         let text = ChatTextComposer()
         for segment in segments {
             let start = text.length
@@ -105,7 +105,7 @@ struct PeerInfoRowText {
                 text.add(link: link, for: NSRange(location: start, length: text.length - start), color: nil)
             }
         }
-        return text.spans(color: .clear).copy(range, trims: false, linkURL: { LinkHooks.shared.copiedLinkURL($0) })
+        return text.spans(color: .clear).copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })
     }
 
     static func segments(_ caption: LoomCaptionSpans) -> [PeerInfoTextSegment] {

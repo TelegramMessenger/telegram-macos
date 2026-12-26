@@ -947,3 +947,29 @@ test "Personal channel composes lossless status keys from peerId across reuse an
     ])
     expect(!element("status:r0").exists)
 }
+
+test "One accessory is chosen for a row, in a fixed order" {
+    expect(profileAccessory(["role": [:]]) == "next")
+    expect(profileAccessory(["role": ["plain": true]]) == "" && profileAccessory(["role": ["tone": "destructive"]]) == "")
+    expect(profileAccessory(["role": ["loading": true, "on": true]]) == "loading" && profileAccessory(["role": ["loading": false]]) == "next")
+    expect(profileAccessory(["role": ["on": false, "selected": true]]) == "switch" && profileAccessory(["role": ["selected": false]]) == "check")
+    expect(profileAccessory(["role": ["context": "", "detail": "x"]]) == "context" && profileAccessory(["role": ["badge": "2", "detail": "x"]]) == "badge")
+    expect(profileAccessory(["role": ["detail": ""]]) == "detail" && profileAccessory(["role": ["amount": "7"]]) == "balance")
+    expect(profileAccessory(["role": [:], "balance": []]) == "balance" && profileAccessory(["role": ["count": 0, "tone": "accent"]]) == "count")
+    expect(profileAccessory(["role": ["swatches": [], "loading": true]]) == "swatches")
+}
+
+test "A profile row shows what its role says" {
+    expect(actionFacts(["name": "ready", "context": "kept"], [:]).context == "kept")
+    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11, "quietInk": "gray"], ["arrow": ["image": "next"]]).next.image == "next")
+    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11, "quietInk": "gray"], [:]).context == "On")
+    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11], [:]).rightEdge == 366)
+    expect(actionFacts(["role": [:], "position": "first", "topInset": 12, "leftInset": 14], [:]).titleTopInset == 12)
+    expect(actionFacts(["role": [:], "position": "legacy", "topInset": 12, "leftInset": 14], [:]).titleTopInset == nil)
+    expect(actionFacts(["role": [:], "leftInset": 14], [:]).leadingInset == nil && actionFacts(["role": [:], "leftInset": 14, "hasCard": false], [:]).leadingInset == 14)
+    expect(actionFacts(["role": ["connection": "c", "title": "Agent", "vendor": "V"], "hasCard": true], [:]).agentName == "Agent")
+    expect(actionFacts(["role": ["connection": "c", "title": "Agent", "vendor": "V"]], [:]).vendor == nil && actionFacts(["role": ["title": "Agent"], "hasCard": true], [:]).agentName == nil)
+    expect(actionFacts(["role": ["selected": true], "check": ["width": 12]], [:]).check.on && actionFacts(["role": ["selected": true], "check": ["width": 12]], [:]).check.width == 12)
+    expect(actionFacts(["role": ["on": false]], [:]).permissionSwitch.on == false && actionFacts(["role": ["loading": true], "spinnerInk": "gray"], [:]).loading.color == "gray")
+    expect(actionFacts(["role": ["count": 5]], [:]).contextCount == 5 && actionFacts(["role": ["context": "x"]], [:]).context == nil && actionFacts(["role": ["context": "x"]], [:]).contextOnly)
+}

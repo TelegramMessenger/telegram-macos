@@ -321,7 +321,7 @@ public class MGalleryItem {
                 AppActions.perform(.galleryCaptionLink, context, (message, $0, $1, close)) ?? nil
             }
             let interactions = TextViewInteractions(processURL: { link in
-                GalleryHooks.shared.executeLink(link, { if $0 { viewer?.close() } })
+                GalleryHooks.executeLink(link, { if $0 { viewer?.close() } })
             })
             self.caption = GalleryMessageCaption(source.sections, context: context, interactions: interactions)
             self.photoCaption = nil

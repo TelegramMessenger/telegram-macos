@@ -1,6 +1,6 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows; import ChatModeTypes
+import ChatCompactRows; import ChatModeTypes
 import LoomCompiler
 import LoomUI
 import Postbox

@@ -19,7 +19,7 @@ private func savedExtension(_ file: TelegramMediaFile, stored: String = "") -> S
 }
 
 public func saveAs(_ file: TelegramMediaFile, account: Account) {
-    let window = InputDataUIHooks.shared.mainWindow()
+    let window = InputDataUIHooks.mainWindow()
     confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
             _ = (account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> deliverOnMainQueue).start(next: { data in
@@ -201,7 +201,7 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
 }
 
 public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
-    let window = InputDataUIHooks.shared.mainWindow()
+    let window = InputDataUIHooks.mainWindow()
     confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
             _ = (copyToDownloads(file, postbox: account.postbox) |> take(1) |> deliverOnMainQueue).startStandalone(next: { path in

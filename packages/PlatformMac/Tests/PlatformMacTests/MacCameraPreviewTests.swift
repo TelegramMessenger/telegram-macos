@@ -4,15 +4,18 @@ import XCTest
 @testable import PlatformMac
 
 final class MacCameraPreviewTests: XCTestCase {
-    func testPreviewLayerStaysAliveWhileStopRunningIsQueued() {
-        let queueBlocked = DispatchSemaphore(value: 0)
-        let releaseQueue = DispatchSemaphore(value: 0)
-
+    private func blockQueue() -> DispatchSemaphore {
+        let queueBlocked = DispatchSemaphore(value: 0), releaseQueue = DispatchSemaphore(value: 0)
         MacCameraPreview.queue.async {
             queueBlocked.signal()
             releaseQueue.wait()
         }
         XCTAssertEqual(queueBlocked.wait(timeout: .now() + 5), .success)
+        return releaseQueue
+    }
+
+    func testPreviewLayerStaysAliveWhileStopRunningIsQueued() {
+        let releaseQueue = blockQueue()
 
         weak var weakLayer: AVCaptureVideoPreviewLayer?
         autoreleasepool {
@@ -121,14 +124,7 @@ final class MacCameraPreviewTests: XCTestCase {
     }
 
     func testDeinitStopsRunningPreviewAndKeepsLayerAliveUntilStopped() {
-        let queueBlocked = DispatchSemaphore(value: 0)
-        let releaseQueue = DispatchSemaphore(value: 0)
-
-        MacCameraPreview.queue.async {
-            queueBlocked.signal()
-            releaseQueue.wait()
-        }
-        XCTAssertEqual(queueBlocked.wait(timeout: .now() + 5), .success)
+        let releaseQueue = blockQueue()
 
         weak var weakLayer: AVCaptureVideoPreviewLayer?
         autoreleasepool {

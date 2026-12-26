@@ -4,17 +4,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-struct MapSnapshotMediaResourceId {
-    let latitude: Double
-    let longitude: Double
-    let width: Int32
-    let height: Int32
-    let zoom: Int32
-    var uniqueId: String {
-        return "map-\(latitude)-\(longitude)-\(width)x\(height)-\(zoom)"
-    }
-}
-
 public struct MapSnapshotServerPoint: Equatable {
     public let accessHash: Int64
     public let accuracyRadius: Int32?
@@ -44,10 +33,8 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
         self.init(latitude: map.latitude, longitude: map.longitude, width: width, height: height, zoom: zoom, serverPoint: MapPictureHooks.current?.serverPoint(map))
     }
     
-    public var size: Int64? {
-        return nil
-    }
-    
+    public var size: Int64? { nil }
+
     public required init(decoder: PostboxDecoder) {
         self.latitude = decoder.decodeDoubleForKey("lt", orElse: 0.0)
         self.longitude = decoder.decodeDoubleForKey("ln", orElse: 0.0)
@@ -72,15 +59,12 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(MapSnapshotMediaResourceId(latitude: self.latitude, longitude: self.longitude, width: self.width, height: self.height, zoom: self.zoom).uniqueId)
+        return .init("map-\(latitude)-\(longitude)-\(width)x\(height)-\(zoom)")
     }
     
     public func isEqual(to: MediaResource) -> Bool {
-        if let to = to as? MapSnapshotMediaResource {
-            return self.latitude == to.latitude && self.longitude == to.longitude && self.width == to.width && self.height == to.height && self.zoom == to.zoom && self.serverPoint == to.serverPoint
-        } else {
-            return false
-        }
+        guard let to = to as? MapSnapshotMediaResource else { return false }
+        return id == to.id && serverPoint == to.serverPoint
     }
 }
 
@@ -95,11 +79,7 @@ public final class MapSnapshotMediaResourceRepresentation: CachedMediaResourceRe
     }
     
     public func isEqual(to: CachedMediaResourceRepresentation) -> Bool {
-        if let _ = to as? MapSnapshotMediaResourceRepresentation {
-            return true
-        } else {
-            return false
-        }
+        to is MapSnapshotMediaResourceRepresentation
     }
 }
 

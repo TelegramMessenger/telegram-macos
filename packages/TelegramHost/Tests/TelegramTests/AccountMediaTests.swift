@@ -3,7 +3,7 @@ import AppAnalytics
 @testable import AppWiring
 import AvatarEditorUI
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 @testable import ChatListUI
 import ChatModeTypes
 import ChatUI
@@ -525,7 +525,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAvatarsOnTheScreenTakeTheColorsOfANewTheme() throws {
-        StartTheme.install { .standart }
+        StartTheme.install()
         defer { setDefaultTheme() }
         let avatars = TelegramPeerAvatars(account: Self.account), rows = ChatListLoomRows.RowImages(account: Self.account, fallback: avatars)
         let friend = try XCTUnwrap(Self.outcome(Self.account.postbox.loadedPeerWithId(Self.friend)).value)
@@ -603,7 +603,7 @@ final class AccountMediaTests: XCTestCase {
         defer { makeLottieRenderer = usual }
         box.storeResourceData(sticker.id, data: try Data(contentsOf: Self.sticker), synchronous: true)
         LottieRemoteHooks.install()
-        MediaRenderHooks.install(AppHooks.media { nil })
+        AppHooks.installMedia { nil }
         XCTAssertEqual(picture(CachedAnimatedStickerRepresentation(thumb: false, size: CGSize(width: 32, height: 32)), of: sticker), CGSize(width: 64, height: 64))
     }
 
@@ -706,7 +706,7 @@ final class AccountMediaTests: XCTestCase {
     func testSaveAsAndShowInFinderCopyAFile() throws {
         let window = PortableWindow(size: CGSize(width: 800, height: 600)), place = ChosenPlace(Self.folder.appendingPathComponent("saved.sh")), downloads = Self.folder.appendingPathComponent("Downloads")
         let program = Self.file("setup.sh", LocalFileMediaResource(fileId: 21), "text/x-sh"), text = Data("echo hello".utf8), usual = Platform.current
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }))
+        InputDataUIHooks.install(mainWindow: { window })
         Platform.install(Platform.headless(filePanels: place))
         defer { Platform.install(usual) }
         box.storeResourceData(program.resource.id, data: text, synchronous: true)
@@ -735,7 +735,7 @@ final class AccountMediaTests: XCTestCase {
             _ = page.view
             return (context, page)
         }
-        StartTheme.install { .standart }
+        StartTheme.install()
         StartStore.install()
         let first = try open("stars.marketplace")
         XCTAssertEqual(first.page.loomView?.runtime.value(of: "recents"), .list([]))
@@ -810,7 +810,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func showAccount() -> StartContext {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
     }
@@ -820,9 +820,9 @@ final class AccountMediaTests: XCTestCase {
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
         let resource = LocalFileArchiveMediaResource(randomId: 17, path: folder.path)
-        StartTheme.install { .standart }
+        StartTheme.install()
         let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
         let preview = try XCTUnwrap(ChatLoomAttachmentPreview.forSender(context: context, kind: .file))
         preview.update(media: Self.file("Shown.zip", resource, "application/zip"), size: CGSize(width: 280, height: 40), parameters: nil)
@@ -900,7 +900,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let libraries = StartLibraries.registry { _, _ in nil }, post = "message:7:0:5", story = "story:7:9"
         AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         libraries.implementSource("stats.post") { _, _, update in
@@ -915,13 +915,12 @@ final class AccountMediaTests: XCTestCase {
         let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
-        var posts: [MessageId?] = [], stories: [StoryId] = [], hooks = ChatUIHooks()
-        hooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
-        ChatUIHooks.install(hooks)
+        var posts: [MessageId?] = [], stories: [StoryId] = []
+        ChatUIHooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
         AppActions.register(.chatPush) { posts.append($1.0.focus?.messageId) }
         defer {
             AppActions.unregister(.chatPush)
-            ChatUIHooks.install(.placeholder)
+            ChatUIHooks.showSingleStory = { _, _, _, _, _ in }
         }
         let page = try XCTUnwrap(LoomScreens.controller("statistics.message", environment: environment, account: context, state: ["postId": "message:1:0:1"]) as? LoomScreenController)
         _ = page.view
@@ -941,7 +940,7 @@ final class AccountMediaTests: XCTestCase {
 
     private func profilePhotoContext() -> (StartContext, PortableWindow) {
         AppHooks.install { nil }
-        StartTheme.install { .standart }
+        StartTheme.install()
         let window = PortableWindow(size: CGSize(width: 800, height: 600))
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         return (StartContext(Self.account, shared: Self.shared, window: window, environment: environment), window)
@@ -1014,11 +1013,10 @@ final class AccountMediaTests: XCTestCase {
         defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
         LoomPictureBackends.current = BlankInkBackend()
         LoomScreenConfiguration.missingLibrary = { _ in }
-        StartTheme.install { .standart }
+        StartTheme.install()
         AppHooks.install { nil }
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
         let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         installLinks(AppLinks(window: { window }))
         installChatListActions()
         installLinks(AppLinks(window: { window }))
@@ -1086,7 +1084,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func pluginContext() -> (context: StartContext, pages: LoomNavigationHost) {
-        StartTheme.install { .standart }
+        StartTheme.install()
         StartStore.install()
         let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(), window)
         let context = StartContext(Self.account, shared: Self.shared, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
@@ -1231,6 +1229,10 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(hasPhoto(), false)
         setFlags(message.flags, of: message)
         XCTAssertEqual(hasPhoto(), true)
+        for flags: CachedUserFlags in [.copyProtectionEnabled, .myCopyProtectionEnabled, []] {
+            _ = Self.outcome(Self.account.postbox.transaction { $0.updatePeerCachedData(peerIds: [Self.friend]) { _, _ in CachedUserData().withUpdatedFlags(flags) } })
+            XCTAssertEqual(hasPhoto(), flags.isEmpty)
+        }
     }
 
     func testPluginsOfTheLastAccountEndWithIt() throws {
@@ -1309,7 +1311,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func started() -> StartContext {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let window = PortableWindow(size: CGSize(width: 800, height: 600)), libraries = StartLibraries(Self.shared, window: window), navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         let context = StartContext(Self.account, shared: Self.shared, window: window, environment: LoomUIEnvironment { libraries.context() })
         context.bindings = AccountContextBindings(rootNavigation: { navigation })

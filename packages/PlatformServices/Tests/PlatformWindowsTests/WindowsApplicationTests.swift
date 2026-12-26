@@ -226,16 +226,8 @@ final class WindowsApplicationTests: XCTestCase {
         WindowsApplication(host: host, center: NotificationCenter()).run()
     }
 
-    private final class TrackedWindow: PlatformTrackedWindow {
-        let frame = CGRect(), windowNumber = 1, backingScaleFactor: CGFloat = 1
-        let canBecomeKey = true, isKeyWindow = true, isVisible = true, isExposed = true, ignoresMouseEvents = false
-        let visibleScreenFrame: CGRect? = nil, contentHost: PlatformHost? = nil, pointerLocation = CGPoint()
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
+    private final class TrackedWindow: HeadlessWindow, PlatformTrackedWindow {
+        let isVisible = true, ignoresMouseEvents = false
     }
 
     func testNestedModalWindowReturnsTheFocusToTheOuterOne() {

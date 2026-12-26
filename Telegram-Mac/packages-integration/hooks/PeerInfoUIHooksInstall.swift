@@ -165,7 +165,6 @@ private final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetR
 }
 
 func installPeerInfoUIHooks() {
-    AppHooks.installProfile(AccountContext.self) { hooks in
-        hooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
-    }
+    AppHooks.installProfile()
+    PeerInfoUIHooks.makeBotProfileWidgetRow = PeerInfoBotProfileWidgetRowItem.init
 }

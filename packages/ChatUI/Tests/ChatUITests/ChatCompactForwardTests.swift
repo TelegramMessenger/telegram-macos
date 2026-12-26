@@ -20,8 +20,6 @@ final class ChatCompactForwardPhotoTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(.init(callbackLink: { text, _ in text },
-                                openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
     }
 
     func testForwardHeaderPhotoSlotAttachmentAndCardChrome() throws {
@@ -99,7 +97,6 @@ extension ChatHistoryMediaModeTests {
     func testForwardedStickersMusicAndRoundVideosRenderAndAdmit() throws {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
-            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
             let me = user(context.peerId, name: "Me")
             let alice = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Alice")
             let bot = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), firstName: "Stickers", username: "Stickers", botInfo: .init(flags: [], inlinePlaceholder: nil), flags: [.isVerified])

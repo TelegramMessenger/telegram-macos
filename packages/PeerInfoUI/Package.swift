@@ -26,6 +26,8 @@ let deps: [(String, String)] = [
     ("InputTextView", "../InputTextView"),
     ("LockdownMode", "../LockdownMode"),
     ("ChatCore", "../ChatCore"),
+    ("ChatInputPanel", "../ChatInputPanel"),
+    ("ChatMessageContent", "../ChatMessageContent"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
@@ -33,7 +35,7 @@ let deps: [(String, String)] = [
 ]
 
 let engineDependencies: [Package.Dependency] = [
-    .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+    .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
 ] + deps.map { .package(name: $0.0, path: $0.1) }
 let macDependencies: [Package.Dependency] = [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
 let shared: [Target.Dependency] = deps.map { .product(name: $0.0, package: $0.0) }
@@ -52,7 +54,7 @@ let screens: [Target] = [
         name: "PeerInfoUI",
         dependencies: [
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
-            "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "LockdownDialogs", package: "LockdownMode"),
+            "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
             .product(name: "LoomCore", package: "Loom"),

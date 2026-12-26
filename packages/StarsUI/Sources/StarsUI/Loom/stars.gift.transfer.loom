@@ -23,6 +23,7 @@ state calendar = nil from contacts.birthdays()
 state destinationTitle = nil
 state destinationIcon = nil
 state exportDate = nil
+state timeOffset = 0
 state destination = nil
 
 on appear() {
@@ -35,8 +36,8 @@ state query = ""
 state search = ["query": "", "complete": false, "peers": []] from peers.searchPublic(usernames.searched(query))
 state confirming = false
 
-func unlockDays() = ceil((destination.unlockAt - now) / 86400)
-func unlockPending() = destination != nil && (now == 0 || now < destination.unlockAt)
+func unlockDays() = ceil((destination.unlockAt - (now + timeOffset)) / 86400)
+func unlockPending() = destination != nil && (now == 0 || now + timeOffset < destination.unlockAt)
 
 func eligible(p) = !p.isSelf && !p.deleted && (p.kind == "user" || p.kind == "channel")
 func initial(title) {

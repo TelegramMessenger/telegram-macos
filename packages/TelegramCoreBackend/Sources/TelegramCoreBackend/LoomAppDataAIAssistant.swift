@@ -305,7 +305,7 @@ extension LoomAppDataAccountBackend {
         case .aiPickChat(let inputEvent):
             let ev = inputEvent, engine = self.engine
             hooks.aiUI?.pickChat(call) { pid in
-                _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: pid)) |> deliverOnMainQueue).start(next: { p in call.send(ev, [.record(["id": .int(Int(pid.toInt64())), "title": .string(p.map { LoomTelegramReadHooks.current.peerDisplayTitle($0._asPeer()) } ?? "")])]) })
+                _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: pid)) |> deliverOnMainQueue).start(next: { p in call.send(ev, [.record(["id": .int(Int(pid.toInt64())), "title": .string(p.map { LoomTelegramReadHooks.peerDisplayTitle($0._asPeer()) } ?? "")])]) })
             }
         case .aiSaveRoutine(let inputEvent, let inputRoutine, let inputTitle, let inputInstructions, let inputEveryMinutes, let inputNextRun, let inputChats):
             guard let r = LoomAppDataAIAssistant.routineFrom(inputRoutine) else { return true }; let ev = inputEvent

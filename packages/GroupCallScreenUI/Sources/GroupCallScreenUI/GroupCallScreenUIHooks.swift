@@ -5,7 +5,6 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramCallsCore
-import LottiePlayer
 import TelegramContext
 import TelegramTheme
 import InputDataUI
@@ -15,10 +14,6 @@ import TelegramUtils
 
 public extension AppAction where Input == Void, Output == Bool {
     static var groupCallIsExternalChatOpen: Self { .init("groupCall.isExternalChatOpen") }
-}
-
-public extension AppAction where Input == (PeerId, (StickerPackItem, CGRect?) -> Void, (() -> Void)?, TelegramPresentationTheme, String, PlatformWindow?, StickerFrameSource), Output == Void {
-    static var groupCallShowReactionsWindow: Self { .init("groupCall.showReactionsWindow") }
 }
 
 public protocol GroupCallRichInput: AnyObject {
@@ -35,27 +30,16 @@ public protocol GroupCallDesktopCapturerPicker: AnyObject {
     func updateDefaultMuted(_ muted: Bool)
 }
 
-public struct GroupCallScreenUIHooks {
-    public var callRoom: ((any AccountContextProtocol) -> GroupCallRoom.Register?)?
-    public var settingsSession: ((any AccountContextProtocol, GroupCallSettingsInput) -> (key: String, close: () -> Void)?)?
-    public var forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void = { _ in }
-    public var getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext? = { _ in nil }
-    public var updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void = { _, _ in }
-    public var showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
-    public var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { _ in .single(nil) }
-    public var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { _ in nil }
-    public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
-    public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
-    public var isCallActionBlockedByPasscodeLock: (PlatformWindow) -> Bool = { _ in true }
-    public var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (DesktopCaptureSelection, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
-    public var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
-
-    public init() {}
-
-    public private(set) static var shared = GroupCallScreenUIHooks()
-
-    public static func install(_ hooks: GroupCallScreenUIHooks) {
-        assert(Thread.isMainThread, "GroupCallScreenUIHooks.install must be called on the main thread")
-        shared = hooks
-    }
+public enum GroupCallScreenUIHooks {
+    public static var forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void = { _ in }
+    public static var getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext? = { _ in nil }
+    public static var updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void = { _, _ in }
+    public static var showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
+    public static var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { _ in .single(nil) }
+    public static var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { _ in nil }
+    public static var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
+    public static var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
+    public static var isCallActionBlockedByPasscodeLock: (PlatformWindow) -> Bool = { _ in true }
+    public static var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (DesktopCaptureSelection, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
+    public static var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 }

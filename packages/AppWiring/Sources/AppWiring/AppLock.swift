@@ -137,7 +137,7 @@ public final class AppLock {
             LoomModals.closeAll(in: context.window)
             let unlocked = ValuePromise(false)
             let session = PasscodeLock(shared.accountManager, useTouchId: useTouchId, logoutImpl: { [weak self] in self?.logOutAndErase() ?? .single(false) })
-            guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+            guard let environment = InputDataUIHooks.loomEnvironment(theme),
                   let screen = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session], onResult: { if $0 == .bool(true) { unlocked.set(true) } }) else {
                 Logger.shared.log("PasscodeLock", "the lock screen could not be loaded")
                 return .single(false)

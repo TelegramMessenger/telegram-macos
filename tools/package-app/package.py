@@ -297,8 +297,12 @@ def licence_text(tree, source):
 def copy_data(tree, pattern, output):
     for source in named_files(tree, pattern):
         folder = output / source.parent.name if source.parent.suffix == ".lproj" else output
+        if folder != output and folder.is_symlink():
+            folder.unlink()
         folder.mkdir(exist_ok=True)
-        if source.is_dir():
+        if source.parent.name == "en.lproj" and source.name == "Localizable.strings":
+            run("plutil", "-convert", "binary1", "-o", folder / source.name, source)
+        elif source.is_dir():
             shutil.copytree(source, folder / source.name)
         else:
             shutil.copy2(source, folder / source.name)

@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import LoomCore
 import Postbox
 import TelegramCore

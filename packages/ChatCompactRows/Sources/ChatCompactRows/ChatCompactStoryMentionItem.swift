@@ -1,7 +1,6 @@
 import InlineStickerLayer
 import LoomUI
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import Postbox
 import TelegramContext

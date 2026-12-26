@@ -77,7 +77,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     public static func install() {
         LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
         LoomPeerAvatars.savedLookNameProvider = savedLookName
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: { $0.displayTitle }, peerDisplayLetters: TelegramUtils.peerDisplayLetters))
+        (LoomTelegramReadHooks.peerDisplayTitle, LoomTelegramReadHooks.peerDisplayLetters) = ({ $0.displayTitle }, TelegramUtils.peerDisplayLetters)
     }
 
     private static func owns(_ name: String) -> Bool { name.hasPrefix(PeerAvatarName.prefix) || name.hasPrefix(lookPrefix) }
@@ -102,9 +102,9 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         case "saved": icon = theme.icons[.searchSaved]; box = NSMakeSize(size.width - 15, size.height - 15)
         case "replies": icon = theme.icons[.chat_replies_avatar]; box = NSMakeSize(size.width - 17, size.height - 17)
         case "nonContacts": icon = theme.icons[.chat_filter_non_contacts_avatar]; box = NSMakeSize(24, 24)
-        case "giveawayStars": icon = TelegramThemeHooks.shared.image(.iconGiveawayStars).precomposed(); box = NSMakeSize(37, 37); colors = (.clear, .clear)
+        case "giveawayStars": icon = themeImage(.iconGiveawayStars).precomposed(); box = NSMakeSize(37, 37); colors = (.clear, .clear)
         case "fragment", "market":
-            icon = TelegramThemeHooks.shared.image(look == "fragment" ? .iconStarTransactionRowFragment : .iconMarket).precomposed()
+            icon = themeImage(look == "fragment" ? .iconStarTransactionRowFragment : .iconMarket).precomposed()
             box = size; colors = (theme.colors.listBackground, theme.colors.listBackground)
         default: return nil
         }

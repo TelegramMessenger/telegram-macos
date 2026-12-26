@@ -419,9 +419,9 @@ final class PeerMediaListSource {
         guard let message = rows[key] else { return }
         if !interaction.presentation.isSelecting {
             if SharedMediaRow.links(message).contains(where: { $0.url == url }) {
-                ChatHistoryLink.execute(inapp: presentation.chatLink(url, interface: interaction))
+                presentation.chatLink(url, interface: interaction).open()
             } else if let link = presentation.previewLink(url, message: message, interface: interaction) {
-                ChatHistoryLink.execute(inapp: link)
+                link.open()
             }
         }
     }

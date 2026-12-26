@@ -40,9 +40,9 @@ extension ChatController {
                                 strongSelf.show(botAnswer: text, isAlert: true)
                             case let .url(url):
                                 if isGame {
-                                    ChatNavigationHooks.shared.openBrowserTab(context, .game(url: url, peerId: strongSelf.chatInteraction.peerId, messageId: messageId), nil)
+                                    ChatNavigationHooks.openBrowserTab(context, .game(url: url, peerId: strongSelf.chatInteraction.peerId, messageId: messageId), nil)
                                 } else {
-                                    LinkHooks.shared.openExternalLink(url, !(strongSelf.chatInteraction.peer?.isVerified ?? false))
+                                    LinkHooks.openExternalLink(url, !(strongSelf.chatInteraction.peer?.isVerified ?? false))
                                 }
                             }
                         }
@@ -177,7 +177,7 @@ extension ChatController {
                 }
             } else {
                 
-                let currentTime = Int32(Date().timeIntervalSince1970)
+                let currentTime = context.timestamp
                 if !context.isPremium, message.audioTranscription == nil {
                     if let cooldownUntilTime = context.audioTranscriptionTrial.cooldownUntilTime, cooldownUntilTime > currentTime {
                         let trialCount = context.appConfiguration.getGeneralValue("transcribe_audio_trial_weekly_number", orElse: 0)

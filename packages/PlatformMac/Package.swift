@@ -95,6 +95,7 @@ let package = Package(
             name: "PlatformGiftMacTests",
             dependencies: [
                 "PlatformGiftMac",
+                .product(name: "GiftBackgroundTestSupport", package: "UniqueGiftRenderer"),
                 .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
             ]),
         .target(

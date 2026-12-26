@@ -1,6 +1,8 @@
 import LoomSignalBridge
 import PlatformServices
 import Foundation
+import ChatCore
+import ChatInputPanel
 import StoryViewerPolicy
 import ColorPalette
 import Postbox
@@ -51,7 +53,7 @@ final class StoryInputBar {
 
     init?(kind: StoryInputKind, frame frameRect: NSRect) {
         self.kind = kind
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else { return nil }
+        guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return nil }
         let source = LoomChainedImageSource(
             .matching { [weak self] name in self?.seenAvatars?.handles(name) == true },
             fallback: nil,
@@ -181,7 +183,7 @@ final class StoryInputBar {
         let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: data, handler: "viewers", custom: { fields in
             guard let index = fields["index"]?.asInt, peers.indices.contains(index), let title = fields["title"]?.asString else { return [] }
             let peer = peers[index]
-            return [StoriesHooks.shared.makeSeenPeerMenuItem(title, peer, arguments.context, {
+            return [StoriesHooks.makeSeenPeerMenuItem(title, peer, arguments.context, {
                 arguments.actions?.openPeerInfo(peer.id, nil)
             })]
         }, pick: { _ in })
@@ -312,8 +314,8 @@ final class StoryInputBar {
         composer?.resetInputView()
     }
 
-    func updateInputContext(chatSession: any StoryChatSession, animated: Bool) {
-        composer?.updateInputContext(chatSession: chatSession, animated: animated)
+    func updateInputContext(_ helper: InputContextHelper, result: ChatPresentationInputQueryResult?, animated: Bool) {
+        composer?.updateInputContext(helper, result: result, animated: animated)
     }
 
     func like(_ like: StoryReactionAction, resetIfNeeded: Bool) {

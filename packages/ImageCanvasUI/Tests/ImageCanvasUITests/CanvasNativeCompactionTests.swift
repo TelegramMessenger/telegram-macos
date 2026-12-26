@@ -1,5 +1,4 @@
 import FoundationUtils
-@testable import struct InputDataUI.InputDataUIHooks
 import enum InputDataUI.LoomScreenSource
 import LoomCore
 import LoomTelegram
@@ -7,17 +6,6 @@ import LoomUI
 import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
-
-func installCanvasHooks(_ image: LoomPixelImage) {
-    if !(presentation is TelegramPresentationTheme) {
-        let icon = LoomImage(image, size: image.pixelSize)
-        TelegramThemeHooks.install(.init(image: { _ in icon },
-            liteMode: { .standart }))
-    }
-    if InputDataUIHooks.current == nil {
-        InputDataUIHooks.install(.init(mainWindow: { fatalError("Unexpected main window access") }))
-    }
-}
 
 final class CanvasNativeCompactionTests: XCTestCase {
     func testCanvasMouseSequenceCommitsAStrokeAndAStationaryFill() throws {
@@ -52,7 +40,6 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let bubble = EditImageCanvasEntity(id: 1, content: .bubble(.init(drawType: .stroke, color: .white, lineWidth: 0.1,
             size: CGSize(width: 25, height: 20), tailPosition: tail)), position: CGPoint(x: 35, y: 28), referenceSize: CGSize(width: 80, height: 60))
         let other = EditImageCanvasEntity(id: 2, content: bubble.content, position: CGPoint(x: 69, y: 50), referenceSize: bubble.referenceSize)
-        installCanvasHooks(image)
         let size = CGSize(width: 720, height: 600)
         let screen = canvasFixture(image, [bubble, other])
         let session = screen
@@ -308,7 +295,6 @@ final class CanvasNativeCompactionTests: XCTestCase {
 
     private func hostedEditor() throws -> (session: EditImageCanvasSession, view: LoomView) {
         let image = try canvasBitmap(80, 60)
-        installCanvasHooks(image)
         let size = CGSize(width: 720, height: 600)
         let screen = canvasFixture(image, [])
         let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()

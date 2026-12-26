@@ -208,7 +208,7 @@ extension ChatListLoomRows {
         }
 
         override func playbackChanged() {
-            sticker.isPlayable = isPlayable && sticker.superview != nil && (!loops || !TelegramUtilsHooks.shared.isLite(.emoji))
+            sticker.isPlayable = isPlayable && sticker.superview != nil && (!loops || !isLite(.emoji))
         }
 
         override func hostChanged() {

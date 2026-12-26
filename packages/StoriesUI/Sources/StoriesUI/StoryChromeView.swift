@@ -35,7 +35,7 @@ final class StoryChromeView {
         let hub = StoryChromeHub()
         let libraries = LoomLibraries([])
         let captionText = LoomHostText(limit: 2)
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance),
+        guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance),
               let screen = LoomEmbeddedScreen(
                 .bundled(id: "stories.viewer.chrome", bundle: .module),
                 environment: environment,

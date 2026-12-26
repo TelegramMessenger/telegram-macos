@@ -1,5 +1,4 @@
 import ChatCompactRows
-import ChatDrawnRows
 import InlineStickerLayer
 import LocalAnimations
 import Foundation; import PlatformServices
@@ -55,7 +54,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 resources.set(.complete())
             }
         }, dissolve: { origin, id, excluded in
-            guard !TelegramUtilsHooks.shared.isLite(.animations), let view = origin as? LoomView, let window = view.hostWindow,
+            guard !isLite(.animations), let view = origin as? LoomView, let window = view.hostWindow,
                   let media = view.element(withId: id) else { return }
             let rect = view.rect(of: media).intersection(view.bounds)
             guard !rect.isEmpty else { return }

@@ -44,11 +44,9 @@ package extension CallTapChecks {
 
     func openedVoice(_ source: FakeCallSoundSource, count: Int = 1) throws -> Voice {
         includesMicrophone.change { $0 = true }
-        var tries = 0
-        while tries < 5_000 {
+        for _ in 0 ..< 5_000 {
             let streams = hear(source)
             if microphone.voices.value.count >= count, streams.count == 2 { break }
-            tries += 1
             Thread.sleep(forTimeInterval: 0.001)
         }
         XCTAssertEqual(microphone.voices.value.count, count)
@@ -136,10 +134,7 @@ package extension CallSoundChecks {
         record(voice, source: source, queued: true)
         let count = heard.value.count
         queue.suspend()
-        source.play([Float](repeating: 0.5, count: 960))
-        XCTAssertTrue(source.chunks.wait { $0.isEmpty })
-        source.play([])
-        XCTAssertTrue(source.chunks.wait { $0.isEmpty })
+        XCTAssertTrue(source.pass(0.5))
         includesMicrophone.change { $0 = false }
         queue.resume()
         XCTAssertTrue(heard.wait { $0.count > count })
@@ -150,23 +145,23 @@ package extension CallSoundChecks {
     func checkRetry() throws {
         includesMicrophone.change { $0 = true }
         let (tap, source) = try started()
-        var chunks = 0
-        while microphone.attempts.value < 2, chunks < 5_000 {
+        for _ in 0 ..< 5_000 {
+            if microphone.attempts.value >= 2 { break }
             XCTAssertEqual(hear(source).map(\.isRemote), [true])
-            chunks += 1
         }
         XCTAssertEqual(microphone.attempts.value, 2)
-        XCTAssertGreaterThanOrEqual(chunks, 50)
+        XCTAssertGreaterThanOrEqual(heard.value.count, 50)
         tap.stop()
     }
 
-    func checkRecovery() throws {
+    func checkRecovery(_ beforeLoss: (Voice, FakeCallSoundSource) -> Void = { _, _ in }) throws {
         let (tap, source) = try started()
         let voice = try openedVoice(source)
         record(voice, source: source, queued: false)
+        beforeLoss(voice, source)
+        let count = heard.value.count
         voice.lose()
         XCTAssertTrue(voice.closings.wait { $0 == 1 })
-        let count = heard.value.count
         XCTAssertFalse(try openedVoice(source, count: 2) === voice)
         XCTAssertGreaterThanOrEqual(heard.value.count - count, 50)
         XCTAssertEqual(voices(Array(heard.value.dropFirst(count))).filter { $0 != 0 }, [])

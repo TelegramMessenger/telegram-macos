@@ -1,5 +1,4 @@
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -60,7 +59,7 @@ public final class ChatCompactActivityItem: HostedRowItem {
     }
 
     public static var reducesMotion: Bool {
-        Platform.current.accessibility.reduceMotion || TelegramUtilsHooks.shared.isLite(.animations)
+        Platform.current.accessibility.reduceMotion || isLite(.animations)
     }
 
     public static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> ChatCompactActivityItem? {

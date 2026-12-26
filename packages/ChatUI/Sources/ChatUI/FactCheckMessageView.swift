@@ -38,7 +38,7 @@ class FactCheckMessageLayout {
             fatalError()
         case let .Loaded(text, entities, country):
             textParagraph = Self.spans(text, entities: entities, message: message, context: context, presentation: presentation, chatInteraction: chatInteraction).paragraph
-            textInteractions = LinkHooks.shared.globalLinkExecutor()
+            textInteractions = LinkHooks.globalLinkExecutor()
             self.country = country
             clarificationString = revealed
                 ? LoomCoreTextBackend.Label(L.factCheck.infoSecond(country), font: .normal(.small), color: presentation.activity.main.cgColor) : nil

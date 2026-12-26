@@ -1,3 +1,4 @@
+import SwiftSignalKit
 import Foundation
 import TelegramCore
 import NetworkPrimitives
@@ -269,4 +270,13 @@ public func autologinLink(_ link: String, token: String, domains: [String], isTe
     components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "autologin_token", value: token)] + (isTestServer ? [URLQueryItem(name: "_test", value: "1")] : [])
     guard let result = components.url, result.scheme == "https" else { return nil }
     return result.absoluteString
+}
+
+public func instantViewPage(account: Account, url: String) -> Signal<TelegramMediaWebpage?, NoError> {
+    webpagePreview(account: account, urls: [url]) |> mapToSignal { result in
+        guard case let .result(result) = result else { return .complete() }
+        guard let page = result?.webpage else { return .single(nil) }
+        guard case let .Loaded(content) = page.content else { return .complete() }
+        return .single(content.instantPage == nil ? nil : page)
+    }
 }

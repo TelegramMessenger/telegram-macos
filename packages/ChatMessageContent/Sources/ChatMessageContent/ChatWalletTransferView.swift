@@ -234,7 +234,7 @@ public final class ChatWalletTransferSurface {
             "cardWidth": .double(Metrics.cardSize.width), "cardHeight": .double(Metrics.cardSize.height),
             "captionSpacing": .double(Metrics.captionSpacing)
         ]))
-        let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(item.context)
+        let walletContext = ChatHistoryUIHooks.walletHooks.walletContext(item.context)
         let stableId = item.message?.stableId
         let isSameMessage = stableId != nil && self.messageStableId == stableId && self.walletContext === walletContext
         if !isSameMessage {

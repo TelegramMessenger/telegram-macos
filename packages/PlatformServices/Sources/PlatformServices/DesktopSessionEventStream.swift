@@ -82,10 +82,9 @@ public final class DesktopSessionEventStream<Signal>: DesktopSessionSource {
     private let deliver: (@escaping () -> Void) -> Void
     private let translate: (Signal) -> DesktopSessionChange
     private let receiving = NSRecursiveLock()
-    private let lock = NSLock()
+    private let observers = PlatformObserverRegistry<Observer>()
+    private var lock: NSLock { observers.lock }
     private var state = DesktopSessionState()
-    private var observers: [UInt64: Observer] = [:]
-    private var lastID: UInt64 = 0
     private var observation: PlatformObservation?
 
     public init(bus: AnyObject,
@@ -108,24 +107,14 @@ public final class DesktopSessionEventStream<Signal>: DesktopSessionSource {
     public var activeInputSession: UInt64? { lock.withLock { state.activeInputSession } }
 
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            lastID += 1
-            observers[lastID] = Observer(event: event, handler: handler)
-            return lastID
-        }
-        return PlatformBlockObservation { [weak self] in self?.remove(id) }
-    }
-
-    private func remove(_ id: UInt64) {
-        let removed = lock.withLock { observers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
+        observers.register(Observer(event: event, handler: handler))
     }
 
     private func receive(_ signal: Signal, handled: @escaping () -> Void) {
         receiving.lock()
         defer { receiving.unlock() }
         let ids: [UInt64] = lock.withLock {
-            state.receive(translate(signal)).flatMap { event in observers.filter { $0.value.event == event }.keys.sorted() }
+            state.receive(translate(signal)).flatMap { event in observers.entries.filter { $0.value.event == event }.keys.sorted() }
         }
         guard !ids.isEmpty else { return handled() }
         deliver { [weak self] in
@@ -135,6 +124,6 @@ public final class DesktopSessionEventStream<Signal>: DesktopSessionSource {
     }
 
     private func notify(_ id: UInt64) {
-        lock.withLock { observers[id]?.handler }?()
+        lock.withLock { observers.entries[id]?.handler }?()
     }
 }

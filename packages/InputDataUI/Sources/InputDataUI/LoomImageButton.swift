@@ -28,7 +28,7 @@ public final class LoomClosureImageSource: LoomImageSource {
 
 public enum LoomImageButton {
     public static func makeContext(for presentation: PresentationTheme?) -> LoomUIContext {
-        if let telegram = presentation as? TelegramPresentationTheme, let base = InputDataUIHooks.shared.loomEnvironment(telegram)?.context {
+        if let telegram = presentation as? TelegramPresentationTheme, let base = InputDataUIHooks.loomEnvironment(telegram)?.context {
             return base
         }
         return LoomUIContext(theme: presentation?.colors.isDark == true ? .dark : .light, localize: { $0 })

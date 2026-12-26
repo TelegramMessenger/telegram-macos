@@ -215,6 +215,13 @@ public func withThumbnail(_ thumbnail: Signal<(Data?, String?), NoError>) -> (Si
     }
 }
 
+public func pictureData<Source, Failure>(_ fullSize: Signal<MediaResourceData, NoError>, first: Signal<MediaResourceData, NoError>? = nil, of resource: MediaResource, as representation: CachedMediaResourceRepresentation?, fetching fetch: Signal<Source, Failure>?, thumbnail: Signal<(Data?, String?), NoError>) -> Signal<ImageRenderData, NoError> {
+    (first ?? fullSize) |> take(1) |> mapToSignal { data -> Signal<ImageRenderData, NoError> in
+        if data.complete { return .single(data.fullSizeImage(of: resource, as: representation)) }
+        return fullSize |> whileFetching(fetch) |> map { $0.fullSizeImage(of: resource, as: representation) } |> withThumbnail(thumbnail)
+    }
+}
+
 public func freeMediaFileResourceInteractiveFetched(postbox: Postbox, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<FetchResourceSourceType, FetchResourceError> {
     fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileReference.media), reference: fileReference.resourceReference(resource), range: range)
 }

@@ -56,7 +56,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         audioLevel: { [weak session] in session?.audioLevel ?? .single(0) },
         openSettings: { [weak session] window in
             let presentation = darkAppearance
-            if let environment = InputDataUIHooks.shared.loomEnvironment(presentation) {
+            if let environment = InputDataUIHooks.loomEnvironment(presentation) {
                 LoomScreens.present("calls.settings", environment: environment, account: sharedContext, for: window, state: ["modal": true], native: ["presentation": presentation, "captions": CallCaptionsControl(session: session)])
             }
         },
@@ -69,7 +69,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         }
     )
 
-    arguments.loomEnvironment = (ownContext() as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.shared.loomEnvironment(theme)
+    arguments.loomEnvironment = (ownContext() as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.loomEnvironment(theme)
 
     let screen = sharedContext.peerCall.flatMap { $0.onCompletion != nil ? $0 : nil } ?? PeerCallScreen(external: arguments, isConference: session.isIncomingConference)
     screen.update(arguments: arguments)
@@ -145,7 +145,7 @@ public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallR
 public extension PCallSession {
     var captions: CallCaptionsSession {
         if let existing = captionsAttachment as? CallCaptionsSession { return existing }
-        let session = CallCaptionsSession(account: account, peerId: peerId, presentation: .latestBySpeaker) { [weak self] in self?.setCaptionAudioHandler($0) }
+        let session = CallCaptionsSession(account: account, peerId: peerId) { [weak self] in self?.setCaptionAudioHandler($0) }
         captionsAttachment = session
         onStopLiveCaptions = { [weak session] in session?.setEnabled(false) }
         return session

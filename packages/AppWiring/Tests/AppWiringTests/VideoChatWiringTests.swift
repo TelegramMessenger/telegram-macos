@@ -1,6 +1,7 @@
-import AppWiring
+@testable import AppWiring
 import CallsUI
 import ChatCore
+import ChatUI
 import Foundation
 import GroupCallScreenUI
 import Postbox
@@ -13,19 +14,19 @@ import XCTest
 final class VideoChatWiringTests: WiringTestCase {
     private let call = CachedChannelData.ActiveCall(id: 5, accessHash: 6, title: "Old", scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false)
     private let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), title: "Group", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-    private var hooks = GroupCallScreenUIHooks(), questions: [PeerId?] = []
+    private var questions: [PeerId?] = []
 
     override func setUp() {
         super.setUp()
-        hooks = GroupCallScreenUIHooks()
-        hooks.makeNewVoiceChatConfirmation = { [unowned self] in
+        AppHooks.installChat()
+        GroupCallScreenUIHooks.makeNewVoiceChatConfirmation = { [unowned self] in
             questions.append($1)
             return .complete()
         }
     }
 
     override func tearDown() {
-        GroupCallScreenUIHooks.install(groupCallHooks())
+        connectGroupCalls()
         super.tearDown()
     }
 
@@ -46,9 +47,8 @@ final class VideoChatWiringTests: WiringTestCase {
     func testAChatFollowsTheVideoChatOfItsGroup() throws {
         let running = ValuePromise(0), context = try openGroup()
         var asked: [Int] = []
-        hooks.groupCallContext = { _ in running.get() |> map { asked.append($0); return nil } }
-        GroupCallScreenUIHooks.install(hooks)
-        let bar = AppHooks.chat.getGroupCallPanelData(context, group.id).start()
+        GroupCallScreenUIHooks.groupCallContext = { _ in running.get() |> map { asked.append($0); return nil } }
+        let bar = ChatUIHooks.getGroupCallPanelData(context, group.id).start()
         defer { bar.dispose() }
         waitUntil("The chat looks for the running call") { asked == [0] }
         running.set(1)
@@ -57,15 +57,14 @@ final class VideoChatWiringTests: WiringTestCase {
 
     func testAJoinDuringAnotherCallAsksFirst() throws {
         let context = try openGroup()
-        hooks.currentCall = { _ in CallSessionInternalId() }
-        GroupCallScreenUIHooks.install(hooks)
-        let join = AppHooks.chat.requestOrJoinGroupCall(context, group.id, context.peerId, call, nil, nil, nil).start()
+        GroupCallScreenUIHooks.currentCall = { _ in CallSessionInternalId() }
+        let join = ChatUIHooks.requestOrJoinGroupCall(context, group.id, context.peerId, call, nil, nil, nil).start()
         defer { join.dispose() }
         waitUntil("The question for the video chat") { questions == [group.id] }
 
         let info = GroupCallInfo(id: 5, accessHash: 6, participantCount: 1, streamDcId: nil, title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, recordingStartTimestamp: nil, sortAscending: false,
                                  defaultParticipantsAreMuted: nil, messagesAreEnabled: nil, isVideoEnabled: false, unmutedVideoLimit: 0, isStream: false, isCreator: false, defaultSendAs: nil)
-        let conference = AppHooks.navigation.requestConferenceCall(context, info, .id(id: 5, accessHash: 6)).start()
+        let conference = ChatNavigationHooks.requestConferenceCall(context, info, .id(id: 5, accessHash: 6)).start()
         defer { conference.dispose() }
         waitUntil("The question for the conference") { questions == [group.id, nil] }
     }
@@ -73,10 +72,9 @@ final class VideoChatWiringTests: WiringTestCase {
     func testANewVideoChatAsksWhoJoins() throws {
         let context = try openGroup()
         var asked: [PeerId] = []
-        hooks.makeNewVoiceChatConfirmation = { _, _ in .single(true) }
-        hooks.selectGroupCallJoiner = { _, peer, _, scheduled in if scheduled { asked.append(peer) } }
-        GroupCallScreenUIHooks.install(hooks)
-        AppHooks.chat.createVoiceChat(context, group.id, true)
+        GroupCallScreenUIHooks.makeNewVoiceChatConfirmation = { _, _ in .single(true) }
+        GroupCallScreenUIHooks.selectGroupCallJoiner = { _, peer, _, scheduled in if scheduled { asked.append(peer) } }
+        ChatUIHooks.createVoiceChat(context, group.id, true)
         waitUntil("The choice of the name to join with") { asked == [group.id] }
     }
 
@@ -94,8 +92,7 @@ final class VideoChatWiringTests: WiringTestCase {
         XCTAssertEqual(panel?.isJoined, false)
         XCTAssertTrue(AppActions.isRegistered(.callsCorePresentUpgradedConferenceCall))
 
-        hooks.currentCall = { _ in CallSessionInternalId() }
-        GroupCallScreenUIHooks.install(hooks)
+        GroupCallScreenUIHooks.currentCall = { _ in CallSessionInternalId() }
         context.hooks.joinConference(info, .link(slug: "team"))
         waitUntil("The question for the call of the link") { questions == [nil] }
     }

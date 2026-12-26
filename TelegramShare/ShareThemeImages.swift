@@ -3,10 +3,6 @@ import LoomCore
 import LoomUI
 import TelegramIconsTheme
 
-func shareThemeHookImage(_ image: TelegramThemeImage) -> LoomImage {
-    shareNamedImage(image.rawValue) ?? shareThemeFallbackImage(image.rawValue)
-}
-
 private let containingAppBundle: Bundle? = {
     let appex = Bundle.main.bundleURL
     guard appex.pathExtension == "appex" else {
@@ -39,10 +35,5 @@ private func shareVectorTableImage(_ name: String) -> LoomImage? {
 }
 
 func shareNamedImage(_ name: String) -> LoomImage? {
-    shareVectorTableImage(name) ?? LoomImage(named: name)
-}
-
-private func shareThemeFallbackImage(_ name: String) -> LoomImage {
-    if let bundle = containingAppBundle, let image = LoomImage(named: name, in: bundle), image.cgImage != nil { return image }
-    return LoomImage(CGContext.bitmap(size: CGSize(width: 1, height: 1), scale: 1, clear: true).makeImage()!)
+    shareVectorTableImage(name) ?? LoomImage(named: name) ?? containingAppBundle.flatMap { LoomImage(named: name, in: $0) }
 }

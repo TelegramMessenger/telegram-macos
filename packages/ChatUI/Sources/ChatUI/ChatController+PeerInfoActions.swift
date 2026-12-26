@@ -68,7 +68,7 @@ extension ChatController {
                     if mode.isSavedMessagesThread && (mediaOnly || LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") != 1) {
                         pushPeerMedia(from: source, context: context, peerId: peerId, thread: threadInfo, inherited: origin)
                     } else {
-                        ChatUIHooks.shared.pushPeerInfoObserved(source, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
+                        ChatUIHooks.pushPeerInfoObserved(source, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
                     }
                 }
             }
@@ -116,7 +116,7 @@ extension ChatController {
         }
 
         chatInteraction.openSetPeerAvatar = {
-            ChatNavigationHooks.shared.setPeerPhoto(context, peerId)
+            ChatNavigationHooks.setPeerPhoto(context, peerId)
         }
 
         chatInteraction.switchInlinePeer = { [weak self] switchId, initialAction in
@@ -133,9 +133,9 @@ extension ChatController {
 
         chatInteraction.toggleSidebar = { [weak self] in
             guard let self, self.canShowEntertainmentSidebar else { return }
-            FastSettings.toggleSidebarShown(!ChatInputUIHooks.shared.isEntertainmentSidebarVisible(self.context.window))
+            FastSettings.toggleSidebarShown(self.context.bindings.panes?.showsEmoji != true)
             self.chatInteraction.update({ $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
-            ChatInputUIHooks.shared.updateEntertainmentSidebar(true)
+            self.context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: true)
         }
 
         chatInteraction.focusInputField = { [weak self] in

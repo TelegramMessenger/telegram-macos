@@ -30,24 +30,6 @@ final class LoomPasskeyButtonTests: XCTestCase {
     }
 
     #if os(Windows)
-    private final class AnchorWindow: PlatformWindow {
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 7
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation: CGPoint = .zero
-        let frame: CGRect = .zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { true }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
     private final class FakeWindowsHost: WindowsPasskeyHost {
         var isSupported = true
         var signsIn = true
@@ -74,7 +56,7 @@ final class LoomPasskeyButtonTests: XCTestCase {
     private let key = SimulatedSecurityKey()
     private let dialog = ScriptedDialog()
     #elseif os(Windows)
-    private let anchor = AnchorWindow()
+    private let anchor = HeadlessWindow(number: 7)
     private let windowsHost = FakeWindowsHost()
     private var accountDatacenterId: Int32 = 2
     #endif

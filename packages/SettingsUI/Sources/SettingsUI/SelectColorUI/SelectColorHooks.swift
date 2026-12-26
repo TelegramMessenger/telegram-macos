@@ -15,26 +15,11 @@ public protocol SelectColorGiftCards: AnyObject {
     func uniqueRecord(_ unique: StarGift.UniqueGift, showNumber: Bool, key: String) -> Value
 }
 
-public struct SelectColorHooks {
+public enum SelectColorHooks {
     public typealias ChatPreviewItem = (CGFloat, any AccountContextProtocol, Message, TelegramPresentationTheme, _ gradient: @escaping () -> CGRect) -> HostedRowItem
     public typealias BuyGiftHeader = (StarGift.UniqueGift, EnginePeer, any AccountContextProtocol, Bool, CurrencyAmount.Currency) -> ModalAlertData.LoomRegion
 
-    let makeChatPreviewItem: ChatPreviewItem
-    let makeGiftCards: (any AccountContextProtocol, LoomImageSource?) -> any SelectColorGiftCards
-    let restrictGiftResaleToStars: () -> Bool
-    let makeBuyGiftHeader: BuyGiftHeader
-
-    public init(
-        makeChatPreviewItem: @escaping ChatPreviewItem,
-        makeGiftCards: @escaping (any AccountContextProtocol, LoomImageSource?) -> any SelectColorGiftCards,
-        restrictGiftResaleToStars: @escaping () -> Bool,
-        makeBuyGiftHeader: @escaping BuyGiftHeader
-    ) {
-        self.makeChatPreviewItem = makeChatPreviewItem
-        self.makeGiftCards = makeGiftCards
-        self.restrictGiftResaleToStars = restrictGiftResaleToStars
-        self.makeBuyGiftHeader = makeBuyGiftHeader
-    }
-
-    public static var shared: SelectColorHooks!
+    public static var makeChatPreviewItem: ChatPreviewItem!
+    public static var makeGiftCards: ((any AccountContextProtocol, LoomImageSource?) -> any SelectColorGiftCards)!
+    public static var makeBuyGiftHeader: BuyGiftHeader!
 }

@@ -47,7 +47,7 @@ final class PeerNameRuleTests: XCTestCase {
             XCTAssertEqual(PeerDisplayRule.named(person), record, kind)
             XCTAssertEqual(PeerDisplayRule.named(person, phone: false), api, kind)
         }
-        XCTAssertEqual(LoomTelegramReadHooks.current.peerDisplayTitle(user(nil, nil, phone: "1555")), PeerDisplayRule.title(user(nil, nil)))
+        XCTAssertEqual(LoomTelegramReadHooks.peerDisplayTitle(user(nil, nil, phone: "1555")), PeerDisplayRule.title(user(nil, nil)))
         XCTAssertEqual(PeerDisplayRule.title(user("", nil)), " ")
     }
 

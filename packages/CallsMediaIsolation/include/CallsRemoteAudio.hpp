@@ -3,7 +3,7 @@
 #include "api/audio_codecs/audio_decoder_factory.h"
 #include "api/audio/audio_mixer.h"
 #include "api/scoped_refptr.h"
-#include <array>
+#include "CallsSystem.hpp"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -38,7 +38,7 @@ struct Result {
     bool pending = false;
     bool attributed = false;
     bool stalled = false;
-    std::optional<std::array<unsigned char, 32>> failedPayload;
+    std::optional<Digest> failedPayload;
     int duration = -1;
     int redundantDuration = -1;
     bool fec = false;
@@ -61,22 +61,18 @@ struct DecoderOptions {
     bool dred = false;
     std::shared_ptr<const std::vector<uint8_t>> dnnWeights;
 };
-void quarantine(const std::array<unsigned char, 32> &value);
+void quarantine(const Digest &value);
 bool enabled();
 webrtc::scoped_refptr<webrtc::AudioMixer> makeMixer();
-std::unique_ptr<Transport> makeXpcTransport(int channels, const DecoderOptions &options = {});
+std::unique_ptr<Transport> makeTransport(int channels, const DecoderOptions &options = {});
 std::unique_ptr<webrtc::AudioDecoder> makeProxy(int channels, TransportFactory factory = {}, DecoderOptions options = {});
 webrtc::scoped_refptr<webrtc::AudioDecoderFactory> wrapFactory(webrtc::scoped_refptr<webrtc::AudioDecoderFactory> factory, bool enable, std::shared_ptr<const std::vector<uint8_t>> dnnWeights = nullptr);
 #if CALLS_REMOTE_AUDIO_LAB
 void setLabFault(int fault);
 void setLabEndpoint(xpc_endpoint_t endpoint);
-uint64_t labHelperPid();
-uint64_t labTimeouts();
-int labStartedFault();
 bool labRealtimeWorkers();
 uint64_t labLatePending();
 void resetLabRealtimeWorkers();
-bool labPlayoutRealtime();
 uint64_t labDredRebuilt();
 uint64_t labDredDecoded();
 uint64_t labDredStale();

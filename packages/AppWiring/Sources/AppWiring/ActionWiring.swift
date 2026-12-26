@@ -1,6 +1,6 @@
 import CallsUI
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import ChatExportUI
 import ChatHistoryModel
 import ChatListUI
@@ -54,58 +54,46 @@ import UniqueGiftBackground
 import WebAppUI
 
 public enum AppHooks {
-    public static var chat: ChatUIHooks {
-        var hooks = ChatUIHooks()
-        hooks.bind { ($0 as? any AppAccountContext)?.loomAppData }
-        hooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
+    public static func installChat() {
+        ChatUIHooks.install()
+        ChatUIHooks.bind { ($0 as? any AppAccountContext)?.loomAppData }
+        ChatUIHooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
             let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
                 native: ["urls": urls, "interaction": chatInteraction, "caption": caption as Any, "analyticsContext": origin])
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
             LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
         }
-        hooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
-        hooks.closeEntertainmentPopover = { context in (context.bindings.entertainment() as? LoomScreenHost)?.closePopover() }
-        hooks.updateEntertainment = { context, chatInteraction in
-            let panel = EntertainmentPanel.binding(context.bindings.entertainment())
-            panel?.update(with: chatInteraction)
-            panel?.prepareForPresentation()
-        }
-        hooks.addForumMembers = { selectForumMembers(context: $0, peerId: $1) }
-        hooks.makeForumSidebarRows = { makeTopicRows($0, select: $1) }
-        hooks.editForumTopic = { peerId, data, threadId, context in ForumUI.editTopic(peerId, data: data, threadId: threadId, context: context) }
-        hooks.createForumTopic = { peerId, context in ForumUI.createTopic(peerId, context: context) }
-        hooks.createGroupDirectly = { context, selectedPeers in createGroupDirectly(with: context, selectedPeers: selectedPeers) }
-        hooks.openSpamBot = { context, callback in
-            execute(inapp: inAppLink.followResolvedName(link: "@spambot", username: "spambot", postId: nil, forceProfile: false, context: context as! any AppAccountContext, action: nil, callback: callback))
-        }
-        hooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
+        ChatUIHooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
+        ChatUIHooks.showSingleStory = { context, id, initial, missing, origin in (context as? any AppAccountContext)?.showStory(id, from: initial, analyticsContext: origin, waiting: ambientInlineWait(context.window), missing: missing) }
+        ChatUIHooks.addForumMembers = { selectForumMembers(context: $0, peerId: $1) }
+        ChatUIHooks.makeForumSidebarRows = { makeTopicRows($0, select: $1) }
+        ChatUIHooks.editForumTopic = { peerId, data, threadId, context in ForumUI.editTopic(peerId, data: data, threadId: threadId, context: context) }
+        ChatUIHooks.createForumTopic = { peerId, context in ForumUI.createTopic(peerId, context: context) }
+        ChatUIHooks.createGroupDirectly = { context, selectedPeers in createGroupDirectly(with: context, selectedPeers: selectedPeers) }
+        ChatUIHooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
             requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map { _ in }
         }
-        hooks.createVoiceChat = { createVoiceChat(context: $0, peerId: $1, canBeScheduled: $2) }
-        hooks.getGroupCallPanelData = { getGroupCallPanelData(context: $0, peerId: $1) }
-        hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible).show(in: navigation) }
-        return hooks
-    }
-
-    public static var navigation: ChatNavigationHooks {
-        var hooks = ChatNavigationHooks()
-        connectPages(&hooks)
-        hooks.startPhoneCall = { context, peerId, isVideo in
+        ChatUIHooks.createVoiceChat = { createVoiceChat(context: $0, peerId: $1, canBeScheduled: $2) }
+        ChatUIHooks.getGroupCallPanelData = { getGroupCallPanelData(context: $0, peerId: $1) }
+        ChatUIHooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible).show(in: navigation) }
+        connectChatPages()
+        ChatNavigationHooks.openVoiceChat = openVoiceChat
+        ChatNavigationHooks.startPhoneCall = { context, peerId, isVideo in
             (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
         }
-        hooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
-        hooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
-        hooks.openJoinChatBotWebView = { openJoinChatBotWebView(context: $0, botId: $1, url: $2, queryId: $3, joinedPeerId: $4, analyticsContext: $5) }
-        return hooks
+        ChatNavigationHooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
+        ChatNavigationHooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
+        ChatNavigationHooks.openJoinChatBotWebView = { openJoinChatBotWebView(context: $0, botId: $1, url: $2, queryId: $3, joinedPeerId: $4, analyticsContext: $5) }
     }
 
-    public static func media(_ account: @escaping () -> (any AppAccountContext)?) -> MediaRenderHooks {
-        MediaRenderHooks(interactiveSymbolData: { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() },
-                         presentStickerPreview: { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }, makeLottieRendererFromData: { data, fitzModifier, maximumOutputSize in
+    public static func installMedia(_ account: @escaping () -> (any AppAccountContext)?) {
+        MediaRenderHooks.interactiveSymbolData = { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() }
+        MediaRenderHooks.presentStickerPreview = { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }
+        MediaRenderHooks.makeLottieRendererFromData = { data, fitzModifier, maximumOutputSize in
             LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize).map { renderer in
                 MediaLottieRenderer(endFrame: { renderer.endFrame() }, renderFrameIfPossible: { renderer.renderFrameIfPossible(with: $0, pixels: &$1, width: $2, height: $3, bytesPerRow: $4) })
             }
-        })
+        }
     }
 
     public static func installTexts() {
@@ -115,17 +103,15 @@ public enum AppHooks {
 
     public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
-        PeerMediaUIHooks.install(peerMediaHooks())
-        PeerPickerHooks.install(peerPickerHooks())
-        ShareUIHooks.install(shareHooks())
+        connectPeerMedia()
+        connectPeerPicker()
+        connectSharing()
         installPages()
         installModelPreviews()
         installMenus(account: account)
-        AudioPlayerUIHooks.install(audioPlayer(account))
-        StarsHooks.install(.init())
-        MediaRenderHooks.install(media(account))
-        ChatHistoryUIHooks.install(history)
-        PeerModerationHooks.install(moderation)
+        installMedia(account)
+        connectHistory()
+        connectModeration()
         AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in

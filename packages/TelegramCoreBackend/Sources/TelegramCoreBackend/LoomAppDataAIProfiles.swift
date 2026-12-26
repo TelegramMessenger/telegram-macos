@@ -176,7 +176,7 @@ private final class LoomAIAgentProfileState {
         let missing = ids.subtracting(titles.keys); guard !missing.isEmpty else { return }
         actionsDisposable.add((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
             guard let self else { return }
-            for (pid, peer) in peers { if let peer { self.titles[pid.toInt64()] = LoomTelegramReadHooks.current.peerDisplayTitle(peer._asPeer()) } }
+            for (pid, peer) in peers { if let peer { self.titles[pid.toInt64()] = LoomTelegramReadHooks.peerDisplayTitle(peer._asPeer()) } }
             self.send()
         }))
     }

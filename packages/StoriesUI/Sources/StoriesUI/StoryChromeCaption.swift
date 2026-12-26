@@ -85,7 +85,7 @@ extension StoryChromeView {
         let content = LoomCaptionContent(value.captionSpans())
         state.value = value
         state.show(content, revealed: revealed, animated: animated)
-        state.interactions = LinkHooks.shared.globalLinkExecutor()
+        state.interactions = LinkHooks.globalLinkExecutor()
         captionArguments = arguments
         layoutCaption()
     }
@@ -218,7 +218,7 @@ extension StoryChromeView {
     }
 
     private static func copy(_ text: String, of value: ChatTextSpans?, range: NSRange?) {
-        if let range, let copy = value?.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL) { copyToClipboard(copy.state) }
+        if let range, let copy = value?.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied }) { copyToClipboard(copy.state) }
         else { Platform.current.pasteboard.copy(text) }
     }
 

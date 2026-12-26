@@ -46,7 +46,7 @@ public enum ChatCompactReactions {
                 context.reactions.sendStarsReaction(current.id, count: 1)
             }
         }, openInfo: { peerId in
-            ChatHistoryUIHooks.shared.pushReactionPeerInfoObserved(context, peerId, message.id, analyticsContext: origin)
+            ChatHistoryUIHooks.pushReactionPeerInfoObserved(context, peerId, message.id, analyticsContext: origin)
         }, runEffect: { [weak chatInteraction] value, isLarge in
             chatInteraction?.runReactionEffect(value, message.id, isLarge)
         }, tagAction: { [weak chatInteraction] reaction in

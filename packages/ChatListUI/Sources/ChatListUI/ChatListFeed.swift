@@ -102,10 +102,10 @@ struct ChatListFeed {
                 updates = .single(nil)
             }
             return combineLatest(archiveState, updates, chatListViewForLocation(chatListLocation: mode.location, location: data.request, filter: filtersHiddenChats ? visibility.apply(to: baseFilter) : baseFilter, account: context.account))
-            |> map { archiveState, updates, view in
+            |> mapToSignal { archiveState, updates, view in
                 var view = view
                 if filtersHiddenChats { view.list = visibility.apply(to: view.list, archive: archiveState) }
-                return (view, data, updates)
+                return context.engine.protectingPreviews(of: view.list) |> map { view.list = $0; return (view, data, updates) }
             }
         }
     }

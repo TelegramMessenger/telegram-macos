@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import LocalAnimations
 import LoomCore
 import Postbox
@@ -147,7 +146,7 @@ public struct ChatCompactGiveawayCard {
         case .results:
             prizesInfo = ChatTextSpans(boldMarked: prizeText, color: text, font: .normal(.text), bold: .medium(.text),
                                        linkColor: chat.bubble(isIncoming, isBubbled).link) { [weak interaction] contents in
-                LinkHooks.shared.callbackLink(contents, { _ in
+                inAppLink.callback(contents, { _ in
                     if let interaction { ChatHistoryRowActions.openReplyMessage(message, interaction: interaction) }
                 })
             }
@@ -172,7 +171,7 @@ public struct ChatCompactGiveawayCard {
         let width = min(blockWidth, maxWidth)
         let links: TextViewInteractions
         if case .results = source.kind {
-            links = LinkHooks.shared.globalLinkExecutor()
+            links = LinkHooks.globalLinkExecutor()
         } else {
             links = TextViewInteractions()
         }

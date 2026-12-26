@@ -31,7 +31,7 @@ public final class GiftBidRequest: LoomScreenLibrary {
             }
         }
         artwork.register("auctionBidInputStar") { _, _, _, update in
-            update(TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(), true); return nil
+            update(themeImage(.iconStarCurrency).precomposed(), true); return nil
         }
         images = LoomPeerAvatars.make(account: account, fallback: artwork, placeholderFont: { _ in .avatar(13) })
     }

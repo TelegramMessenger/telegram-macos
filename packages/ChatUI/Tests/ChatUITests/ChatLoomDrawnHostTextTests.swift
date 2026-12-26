@@ -12,7 +12,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import FoundationUtils; import Colors
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -162,10 +162,8 @@ extension ChatHistoryMediaModeTests {
     }
 }
 
-final class ChatLoomDrawnHostTextTests: XCTestCase {
+final class ChatLoomDrawnHostTextTests: ChatUITestCase {
     let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 15), .foregroundColor: PlatformColor.black.textValue]
-    override func setUp() { super.setUp(); UITestBootstrap.install() }
-
     func measured(_ string: NSAttributedString, width: CGFloat = 260, revealed: Bool = false, bigEmoji: Bool = false) -> TelegramTextLayout {
         TelegramTextLayout(string, width: width, isBigEmoji: bigEmoji).selectable(spoilerColor: revealed ? nil : PlatformColor(0xff0000))
     }

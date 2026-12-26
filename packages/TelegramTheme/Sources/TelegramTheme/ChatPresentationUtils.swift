@@ -241,17 +241,16 @@ public final class TelegramChatColors {
 
     public func serviceIcon(_ icon: ChatServiceIcon, theme: TelegramPresentationTheme) -> LoomPixelImage {
         return cachedImage(.service(icon)) {
-            let hooks = TelegramThemeHooks.shared
             let image: LoomImage
             switch icon {
-            case .gotoMessage: image = hooks.image(.iconGotoBubbleMessage)
-            case .share, .replySwipe: image = hooks.image(.iconChannelShare)
-            case .actionUrl: image = hooks.image(.iconInlineBotUrl)
-            case .actionShare: image = hooks.image(.iconInlineBotShare)
-            case .actionProfile: image = hooks.image(.iconInlineBotProfile)
-            case .actionCopy: image = hooks.image(.iconInlineBotCopy)
+            case .gotoMessage: image = themeImage(.iconGotoBubbleMessage)
+            case .share, .replySwipe: image = themeImage(.iconChannelShare)
+            case .actionUrl: image = themeImage(.iconInlineBotUrl)
+            case .actionShare: image = themeImage(.iconInlineBotShare)
+            case .actionProfile: image = themeImage(.iconInlineBotProfile)
+            case .actionCopy: image = themeImage(.iconInlineBotCopy)
             case .actionWebUrl: image = TelegramVectorIcons.named("Icon_InlineBotWeb")!
-            case .invoice: image = hooks.image(.iconChatInvoice)
+            case .invoice: image = themeImage(.iconChatInvoice)
             }
             return image.precomposed(theme.chatServiceItemTextColor.cgColor, flipHorizontal: icon == .replySwipe)
         }

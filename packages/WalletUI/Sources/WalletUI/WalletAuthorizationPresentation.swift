@@ -61,7 +61,7 @@ final class WalletPendingControl {
 @discardableResult
 func presentWalletAuthorization(_ prompt: WalletUIAuthorizationPrompt, window: PlatformWindow, completion: @escaping (Bool) -> Void) -> () -> Void {
     let completion = WalletUICompletion(completion)
-    guard WalletAuthorizationPresentation.active == nil, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else {
+    guard WalletAuthorizationPresentation.active == nil, let environment = InputDataUIHooks.loomEnvironment(theme) else {
         completion.finish(false)
         return {}
     }

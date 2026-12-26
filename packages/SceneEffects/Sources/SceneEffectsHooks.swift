@@ -7,26 +7,12 @@ import SwiftSignalKit
 import TelegramContext
 import LottiePlayer
 
-public struct SceneEffectsHooks {
-    public let customReactionFallbackData: () -> Data?
-    public let loadCustomReactionFileAndAnimation: (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError>
-    public let inlineStickerContent: (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent
+public enum SceneEffectsHooks {
+    public static var customReactionFallbackData: () -> Data? = { nil }
+    public static var loadCustomReactionFileAndAnimation: (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = { _, _, _ in .single((nil, nil)) }
+    public static var inlineStickerContent: (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent = { _, _, _ in .init() }
 
-    public init(
-        customReactionFallbackData: @escaping () -> Data? = { nil },
-        loadCustomReactionFileAndAnimation: @escaping (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = { _, _, _ in .single((nil, nil)) },
-        inlineStickerContent: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent = { _, _, _ in .init() }
-    ) {
-        self.customReactionFallbackData = customReactionFallbackData
-        self.loadCustomReactionFileAndAnimation = loadCustomReactionFileAndAnimation
-        self.inlineStickerContent = inlineStickerContent
-    }
-
-    public private(set) static var shared = placeholder
-
-    public static func install(_ hooks: SceneEffectsHooks) {
-        assert(Thread.isMainThread, "SceneEffectsHooks.install must be called on the main thread")
-        shared = hooks
+    public static func install() {
         LoomNativeSlots.register("scene.reaction.effect") { (input: (CGRect, any AccountContextProtocol, Int64, () -> Void)) in
             let (frame, context, id, finish) = input
             guard let effect = CustomReactionEffect(frame: frame, context: context, fileId: id) else { return nil }
@@ -34,6 +20,4 @@ public struct SceneEffectsHooks {
             return LoomViewSlot(effect.view, owner: effect)
         }
     }
-
-    public static let placeholder = SceneEffectsHooks()
 }

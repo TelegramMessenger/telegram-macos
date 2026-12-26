@@ -39,7 +39,7 @@ public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
 
     public func hosted(in view: LoomView?) {
         hostView = view
-        if view != nil { media?.isPlayable = !TelegramUtilsHooks.shared.isLite(.emoji) }
+        if view != nil { media?.isPlayable = !isLite(.emoji) }
     }
 
     public func setRenderFrame(_ frame: CGRect) {
@@ -53,7 +53,7 @@ public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
                                            emoji: .init(fileId: fileId, file: attachment.file, emoji: ""),
                                            size: renderSize, playPolicy: playPolicy, textColor: textColor)
         media.superview = hostView
-        media.isPlayable = hostView != nil && !TelegramUtilsHooks.shared.isLite(.emoji)
+        media.isPlayable = hostView != nil && !isLite(.emoji)
         if let previousFrame { media.frame = previousFrame }
         attachmentLayer.addSublayer(media)
         self.media = media
@@ -282,7 +282,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         if context.isPremium {
             return nil
         }
-        return TelegramThemeHooks.shared.image(.iconPremiumLock)
+        return themeImage(.iconPremiumLock)
     }
 
     public func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
@@ -381,7 +381,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
                 return nil
             }.max { $0.0 < $1.0 }?.1
 
-            guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+            guard let environment = InputDataUIHooks.loomEnvironment(theme),
                   let modal = LoomScreens.controller(
                       "input.urlformatter",
                       environment: environment,

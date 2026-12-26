@@ -9,7 +9,7 @@ import TelegramUtils
 import TelegramTheme
 
 func loomAppTheme() -> LoomTheme {
-    InputDataUIHooks.current?.loomEnvironment(theme)?.context.theme ?? .light
+    InputDataUIHooks.loomEnvironment(theme)?.context.theme ?? .light
 }
 
 func bundledStatusDocument(_ name: String) -> Document? {
@@ -224,7 +224,7 @@ public final class PremiumStatusLayer {
             return nil
         }
         let current = cached ?? PremiumStatusLayer()
-        current.set(peer, account: account, inlinePacksContext: inlinePacksContext, left: left, color: color, isSelected: isSelected, isBig: isBig, animated: animated, playTwice: playTwice, isLite: TelegramUtilsHooks.shared.isLite(.emoji), autoupdate: autoupdate)
+        current.set(peer, account: account, inlinePacksContext: inlinePacksContext, left: left, color: color, isSelected: isSelected, isBig: isBig, animated: animated, playTwice: playTwice, isLite: isLite(.emoji), autoupdate: autoupdate)
         return current
     }
 }

@@ -170,14 +170,7 @@ extension LoomAppDataAccountBackend {
             return LoomAppDataUpdate(["query": .string(query), "peers": .list(rows)], native: visible)
         }
     }
-    public func storyMedia(peerId: PeerId, archived: Bool, panel: AppValueSignal, bar: AppValueSignal, albums: AppValueSignal,
-        grid: Signal<(LoomRecord, [StoryListContextState.Item], PeerReference?, Set<Int32>), NoError>, tiles: @escaping StoryImages,
-        pending: AppValueSignal, setPinned: @escaping ([Int32], [Int32], @escaping () -> Void) -> Void,
-        archiveSelected: @escaping (@escaping () -> Void) -> Void, deleteToken: @escaping () -> String?,
-        deleteSelection: @escaping ([Int32], String) -> Void, mutationToken: @escaping () -> String?,
-        deleteAlbum: @escaping (Int64, String) -> Void, reorderAlbums: @escaping (Int64, Int64) -> Void,
-        storyAction: @escaping (String, String, @escaping () -> Void) -> Void, list: @escaping () -> StoryListContext?
-    ) -> (key: String, close: () -> Void, peer: Signal<EnginePeer?, NoError>, pin: ([Int32]) -> Signal<Never, UpdatePinnedToTopStoriesError>,
+    public typealias StoryMediaData = (key: String, close: () -> Void, peer: Signal<EnginePeer?, NoError>, pin: ([Int32]) -> Signal<Never, UpdatePinnedToTopStoriesError>,
         archive: ([Int32: EngineStoryItem], Bool) -> Signal<Never, UpdateStoriesArePinnedError>, delete: ([Int32]) -> Signal<Never, DeleteStoriesError>,
         addFolder: (PeerStoryListContext, String, [EngineStoryItem], @escaping (Int64?) -> Void) -> Disposable,
         renameFolder: (PeerStoryListContext, Int64, String, @escaping (Bool) -> Void) -> Disposable,
@@ -185,7 +178,15 @@ extension LoomAppDataAccountBackend {
         updateFolder: (PeerStoryListContext, Int64, [EngineStoryItem], [Int32], @escaping (Bool) -> Void) -> Disposable,
         reorder: (PeerStoryListContext, [Int64], @escaping (Bool) -> Void) -> Disposable,
         previews: () -> Signal<(peer: PeerReference, [(folder: StoryListContext.State.Folder, item: EngineStoryItem?)]), NoError>,
-        folder: (Int64) -> PeerStoryListContext) {
+        folder: (Int64) -> PeerStoryListContext)
+    public func storyMedia(peerId: PeerId, archived: Bool, panel: AppValueSignal, bar: AppValueSignal, albums: AppValueSignal,
+        grid: Signal<(LoomRecord, [StoryListContextState.Item], PeerReference?, Set<Int32>), NoError>, tiles: @escaping StoryImages,
+        pending: AppValueSignal, setPinned: @escaping ([Int32], [Int32], @escaping () -> Void) -> Void,
+        archiveSelected: @escaping (@escaping () -> Void) -> Void, deleteToken: @escaping () -> String?,
+        deleteSelection: @escaping ([Int32], String) -> Void, mutationToken: @escaping () -> String?,
+        deleteAlbum: @escaping (Int64, String) -> Void, reorderAlbums: @escaping (Int64, Int64) -> Void,
+        storyAction: @escaping (String, String, @escaping () -> Void) -> Void, list: @escaping () -> StoryListContext?
+    ) -> StoryMediaData {
         let engine = self.engine, key = UUID().uuidString
         let records = grid |> map { metadata, items, peer, pinned -> Value in
             var data = metadata
@@ -223,12 +224,13 @@ extension LoomAppDataAccountBackend {
             return engine.messages.refreshStories(peerId: id.peerId, ids: [id.id]) |> map { _ -> StoryId? in } |> then(engine.storedStoryId(id))
         }
     }
-    public func storyViewer(state: @escaping (@escaping (Value) -> Void) -> () -> Void, dispatch: @escaping (String, String) -> Void) -> (
+    public typealias StoryPlayback = (
         key: String, close: () -> Void, viewers: (PeerId, EngineStoryItem) -> EngineStoryViewListContext,
         message: (MessageId) -> Signal<Bool, GetMessagesError>, peer: (PeerId) -> Signal<(EnginePeer, String), NoError>,
         link: (PeerId, Int32) -> Signal<String?, NoError>, delete: (PeerId, Int32) -> Signal<Never, DeleteStoriesError>,
         pin: (PeerId, EngineStoryItem) -> Signal<Never, UpdateStoriesArePinnedError>, react: (PeerId, EngineStoryItem, MessageReaction.Reaction?) -> Void,
-        stealth: () -> Void, archive: (PeerId, Bool) -> Void, opened: (MessageId) -> Void) {
+        stealth: () -> Void, archive: (PeerId, Bool) -> Void, opened: (MessageId) -> Void)
+    public func storyViewer(state: @escaping (@escaping (Value) -> Void) -> () -> Void, dispatch: @escaping (String, String) -> Void) -> StoryPlayback {
         let session = LiveSession(state: state, dispatch: dispatch)
         let (key, close) = register(\.openStories, session), engine = engine
         return (key, close, { peerId, story in

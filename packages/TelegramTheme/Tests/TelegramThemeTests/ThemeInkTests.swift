@@ -19,9 +19,6 @@ final class ThemeInkTests: XCTestCase {
         scaleBefore = System.backingScale
         System.updateScaleFactor(1)
         clearMessageBubbleImageCache()
-        let white = LoomPixelImage(width: 14, height: 9, bytesPerRow: 56, pixels: [UInt8](repeating: 255, count: 504))!
-        let artwork = LoomImage(white, size: CGSize(width: 14, height: 9))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
     }
 
     override func tearDown() {
@@ -174,7 +171,7 @@ final class ThemeInkTests: XCTestCase {
     }
 
     private func preview(_ palette: ColorPalette, _ wallpaper: Wallpaper, _ color: UInt32) -> LoomPixelImage {
-        renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: .color(color: PlatformColor(color).cgColor), artwork: TelegramThemeHooks.shared.image)
+        renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: .color(color: PlatformColor(color).cgColor))
     }
 
     func testAPreviewShowsTheWallpaperOnlyWhenThereIsOne() {

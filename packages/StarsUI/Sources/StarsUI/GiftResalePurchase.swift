@@ -24,7 +24,7 @@ enum GiftResalePurchase {
             starsFormSignal = payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: false, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
         }
         let tonFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
-        if StarsHooks.shared.restrictGiftResaleToStars {
+        if StarGift.UniqueGift.resaleOnlyForStars {
             tonFormSignal = .single(nil)
         } else {
             tonFormSignal = payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)

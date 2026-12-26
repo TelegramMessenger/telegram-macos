@@ -17,7 +17,6 @@ extension ChatHistoryMediaModeTests {
     func testVoiceAndRoundVideoTranscriptionMovesFollowingRowsAndPreservesOffscreenAnchor() throws {
         applyMacEnglishStrings()
         let account = try sharedCardAccount()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let cases: [(ChatItemRenderType, Bool, Bool)] = [(.list, false, false), (.bubble, false, true), (.list, true, false), (.bubble, true, false)]
         for (render, round, forwarded) in cases {
             let context = TranscriptionTestContext(account: account.account, accountManager: account.accountManager)

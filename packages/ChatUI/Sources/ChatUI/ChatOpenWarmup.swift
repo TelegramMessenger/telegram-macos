@@ -86,7 +86,7 @@ public enum ChatOpenWarmup {
         for keys in icons {
             steps.append { keys.forEach { _ = theme.icons[$0] } }
         }
-        return steps + [{ _ = TelegramThemeHooks.shared.image(.iconMonoforumToggle) }]
+        return steps + [{ _ = themeImage(.iconMonoforumToggle) }]
     }
 
     private static func prefetchImages(_ source: LoomScreenSource, environment: LoomUIEnvironment?) {

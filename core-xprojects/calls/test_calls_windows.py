@@ -146,9 +146,10 @@ class CallsWindowsTests(unittest.TestCase):
         with patch.object(calls_windows, "run") as run:
             run.return_value.stdout = EXPORTS
             calls_windows.check_library(self.folder, "call_engine", {})
-            library.write_bytes(str(self.folder / "opus/celt.c").encode())
-            with self.assertRaisesRegex(SystemExit, "call_engine.dll has paths of this machine"):
-                calls_windows.check_library(self.folder, "call_engine", {})
+            for folder in (self.folder, calls.REPO):
+                library.write_bytes(str(folder / "opus/celt.c").encode())
+                with self.assertRaisesRegex(SystemExit, "call_engine.dll has paths of this machine"):
+                    calls_windows.check_library(self.folder, "call_engine", {})
             for exported, problem in ((EXPORTS.replace("call_engine_group", "SSL_new"), "exports SSL_new"), ("", "exports nothing")):
                 run.return_value.stdout = exported
                 with self.assertRaisesRegex(SystemExit, problem):
@@ -324,7 +325,7 @@ class CallsWindowsTests(unittest.TestCase):
         with patch.object(calls_windows, "run", side_effect=run), patch.object(calls_windows, "check_library"), patch.object(calls_windows, "check_arm64_image", side_effect=image):
             calls_windows.build_calls(self.folder, self.known() | {"arch": "arm64"}, {"PATH": "C:/bin"})
         self.assertIn("-DCALLS_ARCH=arm64", events[0])
-        self.assertEqual(events[2:-1], [("image", name) for name in ("call_engine.dll", "call_parts.dll", "probe.exe", "engine_probe.exe", "group_probe.exe")])
+        self.assertEqual(events[2:-1], [("image", name) for name in ("call_engine.dll", "call_parts.dll", "call_media.dll", "probe.exe", "engine_probe.exe", "group_probe.exe")])
         self.assertEqual(events[-1][-1], "check")
         with patch.object(calls_windows, "run") as run, patch.object(calls_windows, "check_library"), patch.object(calls_windows, "check_arm64_image", side_effect=SystemExit("wrong architecture")):
             with self.assertRaisesRegex(SystemExit, "wrong architecture"):

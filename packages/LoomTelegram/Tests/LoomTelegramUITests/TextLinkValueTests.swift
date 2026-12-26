@@ -32,14 +32,8 @@ final class TextLinkValueTests: XCTestCase {
         return (view, window, box)
     }
 
-    private func text(_ view: LoomView) -> Element {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, $0.kind == .text { found = $0 } }
-        return found!
-    }
-
     private func rightClick(_ view: LoomView, _ window: NSWindow, on needle: String) {
-        let e = text(view)
+        let e = firstText(view)
         let box = e.textLayout as! TextBox
         let index = box.string.range(of: needle).location + 1
         let line = (0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) }!
@@ -51,7 +45,7 @@ final class TextLinkValueTests: XCTestCase {
     }
 
     private func copyAll(_ view: LoomView) {
-        let e = text(view)
+        let e = firstText(view)
         view.setTextSelection(e, NSRange(location: 0, length: (e.textLayout as! TextBox).string.length))
         view.copy(nil)
     }
@@ -117,7 +111,7 @@ final class TextLinkValueTests: XCTestCase {
 
     func testOutsideALinkTheMenuHasNoLinkValue() throws {
         let (view, window, box) = try makeView(spans, linkValue: { _ in Native(url: "x") })
-        let e = text(view)
+        let e = firstText(view)
         view.setTextSelection(e, NSRange(location: 0, length: 5))
         rightClick(view, window, on: "Write")
         let menu = try XCTUnwrap(box.menus.first)

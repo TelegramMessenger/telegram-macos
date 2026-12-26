@@ -1,5 +1,5 @@
 import Foundation; import LoomCore; import PlatformServices
-import TelegramMedia
+import ChatCore; import TelegramMedia
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -82,10 +82,8 @@ private enum AppActionHandlers {
 
 func installAppActions() {
     AppHooks.install(account: { appDelegate?.currentApplicationContext?.context }, appUpdateState: loomAppUpdateState)
-    var navigation = AppHooks.featureNavigation
-    navigation.isEmptyChatController = isEmptyChatPane
-    navigation.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }
-    FeatureNavigationHooks.install(navigation)
+    FeatureNavigationHooks.isEmptyChatController = isEmptyChatPane
+    FeatureNavigationHooks.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }
     sweepExportStaging()
     installWalletAppActions()
     installPeerInfoAppActions()
@@ -156,9 +154,9 @@ private func installPeerInfoAppActions() {
 
 private func installWalletAppActions() {
     if #available(macOS 10.15, *) {
-        WalletUIHooks.install(.init(submit: LoomAppDataAccountBackend.submitTransfer,
+        WalletUIHooks.install(.init(
             walletContext: { ($0 as? AccountContext)?.walletContext },
-            restrictsTrading: { StarsHooks.shared.restrictGiftResaleToStars },
+            restrictsTrading: { StarGift.UniqueGift.resaleOnlyForStars },
             giftReviewHeader: { TransferUniqueGiftHeader.region(gift: $0, context: $1, transferType: .onchainConfirmation(""), close: $2) },
             onrampNavigation: { context, url in
                 guard let context = context as? AccountContext else { return nil }

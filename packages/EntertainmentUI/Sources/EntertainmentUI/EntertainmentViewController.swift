@@ -62,7 +62,7 @@ public enum EntertainmentViewControllerMode: String {
     case intro
 }
 
-public final class EntertainmentPanel: LoomScreenLibrary {
+public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel {
     private let context: any AccountContextProtocol
     private var window: HandlerWindow? { panelScreen?.window }
     private let pageReady = MetaDisposable()
@@ -458,7 +458,7 @@ public final class EntertainmentPanel: LoomScreenLibrary {
 
     private var shellSettings: EntertainmentPanel.ShellSettings {
         .init(floating: willAppearFloating == nil, liquidGlass: System.liquidGlassAvailable && System.liquidGlass,
-              blurEnabled: System.blurEnabled, liteBlur: TelegramUtilsHooks.shared.isLite(.blur))
+              blurEnabled: System.blurEnabled, liteBlur: isLite(.blur))
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {

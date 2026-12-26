@@ -7,6 +7,7 @@ import MediaPlayerCore
 import RangeSet
 
 public protocol SharedAudioPlayer: AnyObject {
+    var inlineAudioController: Signal<APController?, NoError> { get }
     func getAudioPlayer() -> APController?
     func show(_ controller: APController, attachVisible: ((APController) -> Void)?)
     func endInlinePlayer(animated: Bool)

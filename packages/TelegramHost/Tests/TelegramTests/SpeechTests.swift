@@ -82,7 +82,7 @@ extension AccountMediaTests {
         let recording = try recording()
         guard RecordedOpusReader(path: recording.path) != nil else { throw XCTSkip("nothing reads Opus here") }
         let context = showAccount(), panel = PanelWithoutViews()
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { context.window }))
+        InputDataUIHooks.install(mainWindow: { context.window })
         let chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context)
         let transcription = ChatVoiceTranscription(chatInteraction: chat, panelHost: panel)
         var closings = 0

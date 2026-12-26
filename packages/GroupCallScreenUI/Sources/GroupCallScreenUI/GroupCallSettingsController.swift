@@ -1,3 +1,4 @@
+import TelegramEngineBackend
 import OnDeviceSpeech
 import FoundationUtils
 import HotKey
@@ -52,8 +53,26 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: PlatformWindow) {
         let presentation = darkAppearance, avatars = LoomPeerAvatars.make(account: call.accountContext.account)
         let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
-              let session = GroupCallScreenUIHooks.shared.settingsSession?(call.accountContext, input) else { return }
+        guard let environment = InputDataUIHooks.loomEnvironment(presentation),
+              let provider = call.accountContext as? any LoomAppDataAccountProviding else { return }
+        let manager = call.sharedContext.accountManager
+        let session = provider.loomAppData.activeCall(peerId: call.peerId, creator: call.peer?.groupAccess.isCreator == true, settings: input.settings, captions: input.captionState, edit: { [weak input] edit in
+            guard let input else { return }
+            switch edit {
+            case let .title(title, force): call.updateTitle(title, force: force)
+            case let .identity(id): call.reconnect(as: id)
+            case let .comments(enabled): call.updateMessagesEnabled(isEnabled: enabled)
+            case let .record(on, title, orientation): call.setShouldBeRecording(on, title: on ? title : nil, videoOrientation: on ? orientation : nil)
+            case let .mute(muted): call.updateDefaultParticipantsAreMuted(isMuted: muted)
+            case let .input(value):
+                let mode: VoiceChatInputMode = value == "always" ? .always : value == "pushToTalk" ? .pushToTalk : .none
+                _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedMode(mode) }.start()
+            case let .noise(enabled):
+                _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedNoiseSuppression(enabled) }.start()
+            case let .captions(enabled): input.captions?.setEnabled(enabled, remember: true)
+            case .resetLink: call.resetListenerLink()
+            }
+        }, end: { call.sharedContext.endGroupCall(terminate: true) })
         input.release = session.close
         guard let modal = LoomScreens.modal("calls.groupsettings", environment: environment, account: call.accountContext, native: ["source": session.key, "input": input, "images": avatars, "presentation": presentation]) else { return }
         LoomScreens.present(modal, for: window)

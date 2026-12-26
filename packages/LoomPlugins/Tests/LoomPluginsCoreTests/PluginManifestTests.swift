@@ -6,25 +6,8 @@ import LoomPluginsTestSupport
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
 
-final class PluginManifestTests: PluginArchiveTestCase {
+final class PluginManifestTests: PluginExampleTestCase {
     private typealias JSON = [String: Any]
-    private let source = "state context = [:]\non invoke(input) {}\nText(context.point)"
-
-    private func entry(_ point: LoomPluginPoint, id: String? = nil, trigger: String? = nil) -> JSON {
-        var result: JSON = ["id": id ?? point.rawValue.lowercased(), "point": point.rawValue, "document": "main", "title": "Example"]
-        if let trigger { result["trigger"] = trigger }
-        if point == .timer { result["interval"] = 60 }
-        if point == .overlay { result["target"] = "chat" }
-        return result
-    }
-
-    private func files(id: String = "org.example.tests", version: String = "1.0.0", source: String? = nil,
-                       grants: [String] = [], entries: [JSON]? = nil,
-                       change: (inout JSON) -> Void = { _ in }) throws -> [String: Data] {
-        try pluginFixtureFiles(id: id, name: "Example", source: source ?? self.source, version: version,
-                               permissions: pluginFixturePermissions(grants), entries: entries ?? [entry(.settings)], change: change)
-    }
-
     func testBackgroundPointsKeepTheirEventPermissions() {
         let points: [(LoomPluginPoint, TelegramEventKind, String)] = [
             (.newMessage, .newMessage, "messages.read"),

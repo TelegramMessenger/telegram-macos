@@ -88,7 +88,7 @@ public final class AuthStepsHost {
         guard let host = call.origin as? any LoomDocumentHost,
               let window = (host as? PlatformHost)?.hostWindow ?? presentationAnchor,
               let size = host.runtime.pointSize(of: "proxyModalSize"),
-              let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
+              let environment = InputDataUIHooks.loomEnvironment(theme) else { return }
         weak var proxyScreen: LoomScreenController?
         let push: (LoomScreenHost) -> Void = { controller in
             if let page = controller as? LoomScreenController { proxyScreen?.pushPage(page, event: "") }

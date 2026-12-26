@@ -28,7 +28,7 @@ extension ChatController {
                 guard let self else { return }
                 self.entertainmentUpdateScheduled = false
                 guard self.context.bindings.rootNavigation().controller === self.page else { return }
-                ChatInputUIHooks.shared.updateEntertainmentSidebar(false)
+                self.context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: false)
             }
         }
 
@@ -97,7 +97,7 @@ extension ChatController {
             if restored {
                 inheritedSidebarOpen = false
             }
-            if let page = self.page { ChatUIHooks.shared.updateForumSidebarPane?(context, page, forumSidebarController, genericView.forumSidebarOpen) }
+            if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
         }
 
         if chrome?["header"]?.isTruthy == true {

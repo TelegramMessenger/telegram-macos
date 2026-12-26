@@ -62,12 +62,14 @@ public final class WindowsMicrophone: PlatformMicrophone {
 
     deinit { stop() }
 
-    public func stop() {
-        let stopped = lock.withLock {
-            defer { handler = nil }
-            return handler
-        }
-        if let stopped { withExtendedLifetime(stopped) { source.close() } }
+    public func stop() { finish(lost: false) }
+
+    private func finish(lost: Bool) {
+        var stopped: ((PlatformMicrophoneEvent) -> Void)?
+        lock.withLock { swap(&handler, &stopped) }
+        guard let stopped else { return }
+        if lost { stopped(.lost) }
+        withExtendedLifetime(stopped) { source.close() }
     }
 
     private func schedule() {
@@ -86,9 +88,7 @@ public final class WindowsMicrophone: PlatformMicrophone {
             case .nothing: return
             case let .sound(bytes): handler(.sound(bytes))
             case .routeChanged: handler(.routeChanged)
-            case .ended:
-                stop()
-                handler(.lost)
+            case .ended: return finish(lost: true)
             }
         }
     }

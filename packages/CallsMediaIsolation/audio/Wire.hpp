@@ -1,13 +1,12 @@
 #pragma once
 
 #include "CallsRemoteAudio.hpp"
+#include "Signal.hpp"
 #include <atomic>
 #include <new>
 #include <xpc/xpc.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
-#include <mach/semaphore.h>
-#include <mach/sync_policy.h>
 
 namespace calls::audio {
 
@@ -33,35 +32,22 @@ struct alignas(64) SharedPcm {
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 static_assert(std::atomic<int16_t>::is_always_lock_free);
 
-class Signal {
+class SharedSignal final : public Signal {
 public:
-    ~Signal() {
-        if (value_) {
-            if (owned_) semaphore_destroy(mach_task_self(), value_);
-            else mach_port_deallocate(mach_task_self(), value_);
-        }
-    }
-    bool create() {
-        owned_ = true;
-        return semaphore_create(mach_task_self(), &value_, SYNC_POLICY_FIFO, 0) == KERN_SUCCESS;
+    ~SharedSignal() {
+        if (!isAttached_) return;
+        if (value_) mach_port_deallocate(mach_task_self(), value_);
+        value_ = MACH_PORT_NULL;
     }
     bool attach(xpc_object_t request, const char *key) {
+        isAttached_ = true;
         value_ = xpc_dictionary_copy_mach_send(request, key);
         return value_ != MACH_PORT_NULL;
     }
     void share(xpc_object_t request, const char *key) { xpc_dictionary_set_mach_send(request, key, value_); }
-    void signal() { semaphore_signal(value_); }
-    kern_return_t wait(uint64_t nanos) {
-        mach_timespec_t duration{unsigned(nanos / NSEC_PER_SEC), int(nanos % NSEC_PER_SEC)};
-        return semaphore_timedwait(value_, duration);
-    }
-    kern_return_t waitSignaling(Signal &signal, uint64_t nanos) {
-        mach_timespec_t duration{unsigned(nanos / NSEC_PER_SEC), int(nanos % NSEC_PER_SEC)};
-        return semaphore_timedwait_signal(value_, signal.value_, duration);
-    }
+    bool waitSignaling(SharedSignal &signal, uint64_t nanos) { return semaphore_timedwait_signal(value_, signal.value_, duration(nanos)) == KERN_SUCCESS; }
 private:
-    semaphore_t value_ = MACH_PORT_NULL;
-    bool owned_ = false;
+    bool isAttached_ = false;
 };
 
 class Mapping {

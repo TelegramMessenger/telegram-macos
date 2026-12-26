@@ -876,7 +876,7 @@ final class LoomAppDataTests: XCTestCase {
         }
         XCTAssertEqual(runtime.value(of: "rtf"), .bool(false))
         XCTAssertEqual(Set(appBackend.started), ["app.theme", "app.locale", "app.info"])
-        XCTAssertEqual(Set(LoomAppDataRead.allCases.filter { $0.scope == .app }), [.setting, .proxySettings, .proxyServers, .proxyPreview, .skinCatalog, .theme, .locale, .info, .features, .callDevices, .callInputLevel, .captureDefaults, .shortcuts, .speech, .update, .playbackState, .passlocked, .videoRecorderStatus, .videoRecorderDuration, .videoRecorderPreviewCommands, .lockdown])
+        XCTAssertEqual(Set(LoomAppDataRead.allCases.filter { $0.scope == .app }), [.setting, .proxySettings, .systemProxy, .proxyServers, .proxyPreview, .skinCatalog, .theme, .locale, .info, .features, .callDevices, .callInputLevel, .captureDefaults, .shortcuts, .speech, .update, .playbackState, .passlocked, .videoRecorderStatus, .videoRecorderDuration, .videoRecorderPreviewCommands, .lockdown])
         XCTAssertTrue(appBackend.scopes.contains(.account))
 
         _ = runtime.handle("act")

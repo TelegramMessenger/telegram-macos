@@ -3,7 +3,6 @@ import CoreAudio
 import LoomAppKit
 #else
 import LoomNavigation
-import XCTest
 #endif
 import Foundation
 import InstantPageRendering
@@ -16,6 +15,8 @@ import ThemeSettings
 import TelegramTheme
 import ThemeTestSupport
 import ChatUI
+import XCTest
+import InAppSettings
 @testable import InputDataUI
 @testable import LockdownMode
 
@@ -133,16 +134,11 @@ enum UITestBootstrap {
         System.liquidGlass = false
         LoomController.onReady = { $0.ready.set(.single(true)) }
         LoomController.onKeyWindowChange = { $0.isKeyWindow.set(.single($1)) }
-        ChatUIHooks.install(.placeholder)
-        if InputDataUIHooks.current == nil {
-            InputDataUIHooks.install(.init(mainWindow: { inputWindow }))
-        }
+        ChatUIHooks.install()
+        InputDataUIHooks.install(mainWindow: { inputWindow })
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
             TestImages.install(name)
         }
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { TestImages.icon($0) },
-            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()
@@ -171,5 +167,14 @@ enum UITestBootstrap {
 
     static func install() {
         _ = installed
+    }
+}
+
+extension XCTestCase {
+    func saveEffects() {
+        var mode = LiteMode.standart
+        mode.enabled = true
+        LiteMode.current = { (mode, 100) }
+        addTeardownBlock { LiteMode.current = { (.standart, 100) } }
     }
 }

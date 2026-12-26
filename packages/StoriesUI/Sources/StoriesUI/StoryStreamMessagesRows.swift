@@ -4,6 +4,7 @@ import Colors
 import TelegramCore
 import Postbox
 import TelegramContext
+import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 import Strings
@@ -14,7 +15,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-private let storyStreamCrownSize: CGSize = TelegramThemeHooks.shared.image(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7)).backingSize
+private let storyStreamCrownSize: CGSize = themeImage(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7)).backingSize
 private let storyStreamLiveBadgeSize: CGSize = generateLiveStreamBadge(fontSize: 7).backingSize
 
 final class StoryStreamRow {
@@ -71,7 +72,7 @@ final class StoryStreamRowFactory {
         let paidStars = message.paidStars
         let isAdmin = Self.isAdmin(message)
 
-        let (text, entities) = StoriesHooks.shared.fixUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), message.entities)
+        let (text, entities) = fixingUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), entities: message.entities)
         let value = ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: 13,
                                                 textColor: darkAppearance.colors.text, linkColor: darkAppearance.colors.accent, isDark: true)
         let content = LoomCaptionContent(value.captionSpans(playOnce: true))

@@ -92,7 +92,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
         }
         let payload = PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)
         guard options.count == tasks.count, let encoded = payload.encoded,
-              let signal = PollResultsHooks.shared.agentRewrite?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, encoded) else {
+              let signal = PollResultsHooks.agentRewrite?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, encoded) else {
             reply(.null)
             return
         }
@@ -102,7 +102,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
         let removeGlow: (() -> Void)?
         if let view = screen.loomView, let card = view.element(id: "titleCard"),
            case let rect = view.rect(of: card), rect.width > 0, view.visibleRect.contains(rect) {
-            removeGlow = PollResultsHooks.shared.agentGlow?(view, rect, 10)
+            removeGlow = PollResultsHooks.agentGlow?(view, rect, 10)
         } else {
             removeGlow = nil
         }

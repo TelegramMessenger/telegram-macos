@@ -1,6 +1,5 @@
 import InputDataUI
 import ChatCore
-import ChatDrawnRows
 import ColorPalette
 import Postbox
 import SwiftSignalKit
@@ -130,7 +129,7 @@ public struct ChatCompactCallCard {
     public func call(context: any AccountContextProtocol, progress: LoomSpinnerBinding? = nil) -> Disposable? {
         switch kind {
         case let .phone(isVideo):
-            return ChatNavigationHooks.shared.startPhoneCall(context, message.id.peerId, isVideo)
+            return ChatNavigationHooks.startPhoneCall(context, message.id.peerId, isVideo)
         case .conference(ended: true):
             return nil
         case .conference(ended: false):
@@ -142,7 +141,7 @@ public struct ChatCompactCallCard {
                                                     title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, recordingStartTimestamp: nil,
                                                     sortAscending: false, defaultParticipantsAreMuted: nil, messagesAreEnabled: nil, isVideoEnabled: false,
                                                     unmutedVideoLimit: 0, isStream: false, isCreator: false, defaultSendAs: context.peerId)
-                    join.set(ChatNavigationHooks.shared.requestConferenceCall(context, initialInfo, .message(id: messageId)).start())
+                    join.set(ChatNavigationHooks.requestConferenceCall(context, initialInfo, .message(id: messageId)).start())
                 }, error: { error in
                     let text: String
                     switch error {

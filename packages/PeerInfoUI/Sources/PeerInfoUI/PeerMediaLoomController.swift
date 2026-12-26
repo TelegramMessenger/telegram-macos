@@ -1,3 +1,4 @@
+import TelegramEngineBackend
 import SwiftSignalKit
 import AppAnalytics
 import ChatHistoryModel
@@ -9,7 +10,7 @@ import TelegramContext
 import TelegramLinks
 
 public func savedMediaDirectory<Context: AccountContextProtocol>(context: Context) -> (counts: Signal<[Int32: Int32], NoError>, open: (Int32) -> Void)? {
-    guard let sources = PeerInfoUIHooks.shared.profileMedia?(context, context.peerId, false, false) else { return nil }
+    guard let sources = (context as? any LoomAppDataAccountProviding)?.loomAppData.profileMediaSources(peer: context.peerId, bot: false, archive: false) else { return nil }
     return (taggedMediaCounts(sources, context.peerId, nil, true), { id in
         LoomScreens.open("peerinfo.media", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "directoryId": .int(Int(id))], presentation: .push)
     })

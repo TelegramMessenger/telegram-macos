@@ -12,14 +12,10 @@ import Colors
 import XCTest
 @testable import TelegramCore
 @testable import ChatUI
+@testable import ChatCompactRows
 
-final class ChatCompactMarkupSupportTests: XCTestCase {
+final class ChatCompactMarkupSupportTests: ChatUITestCase {
     private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_857_803_525))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     func testStyledCustomEmojiMarkupAndSuggestedPostCommandExclusion() throws {
         func makeEntry(_ button: ReplyMarkupButton) -> (Message, ChatHistoryEntry) {
@@ -84,7 +80,7 @@ extension ChatHistoryMediaModeTests {
             for render: ChatItemRenderType in [.bubble, .list] {
                 let item = try XCTUnwrap(prepareRows([makeEntry(imgMsg, render)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
                 let layout = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0))
-                let media = try XCTUnwrap(ChatDrawnRowsHooks.shared.richDocumentMediaConfig(item)(img, CGSize(width: 460, height: 160), 0, false))
+                let media = try XCTUnwrap(ChatLoomDrawnRichText.mediaConfig(item, img, CGSize(width: 460, height: 160), 0))
                 XCTAssertTrue(media.parent.id == imgMsg.id && media.parent.media.first?.id == imgId && layout.extras.anchors.contains { $0.id == "richtext:media:0" })
             }
 
@@ -171,7 +167,6 @@ extension ChatHistoryMediaModeTests {
     func testMusicAndRoundVideosShowTheirInlineKeyboard() throws {
         installChatDrawnRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
-            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
             context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
             let music = localTestFile(1, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "A long enough track title", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
             let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])

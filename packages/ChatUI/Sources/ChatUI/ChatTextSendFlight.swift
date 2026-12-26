@@ -27,7 +27,7 @@ final class ChatTextSendFlight {
     }
 
     private func allowsLaunch(from view: ChatControllerView) -> Bool {
-        !Platform.current.accessibility.reduceMotion && !TelegramUtilsHooks.shared.isLite(.animations)
+        !Platform.current.accessibility.reduceMotion && !isLite(.animations)
             && view.history.documentOffset.y < 20
     }
 

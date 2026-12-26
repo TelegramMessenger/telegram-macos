@@ -1,21 +1,17 @@
-import LoomUI
+import ChatCore; import LoomUI
 import PlatformServices
 import Foundation
-import Colors
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
-import InAppSettings
 import ChatUI
 import CallsUI
-import ChatCore
 import StoriesUI
 import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import ThemeSettings
 import InputView
-import TelegramMedia
 import WebAppUI
 import AppAnalytics
 import LockdownMode
@@ -28,16 +24,12 @@ import ChatModeTypes
 import TelegramTheme
 import TelegramLinks
 import LockdownDialogs
-import AuthUI
 import ChatHistoryModel
 import ChatListUI
-import EntertainmentUI
 import PremiumUI
 import StarsUI
 import TelegramContext
 import TelegramUtils
-
-public typealias LinkPeerCallback = (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
 
 private func resolveUsernameOrPhoneSignal(username: String, referrer: String?, context: any AppAccountContext) -> Signal<EnginePeer?, NoError> {
     if username.unicodeScalars.allSatisfy(CharacterSet.decimalDigits.contains) {
@@ -71,7 +63,7 @@ public extension TelegramEngine.Messages {
 }
 
 private extension LinkResolver {
-    func contact(_ lookup: Signal<EnginePeer?, NoError>, freeToken: String?, callback: @escaping LinkPeerCallback) {
+    func contact(_ lookup: Signal<EnginePeer?, NoError>, freeToken: String?, callback: @escaping LinkPeerOpener) {
         _ = pending(lookup).start(next: { peer in
             guard let peer else { LoomAppUI.info(L.alert.userDoesntExists, for: window); return }
             guard let freeToken else { callback(peer.id, true, nil, nil); return }
@@ -79,7 +71,7 @@ private extension LinkResolver {
         })
     }
 
-    private func openNoPaidMessagesPeer(_ peer: EnginePeer, token: String, callback: @escaping LinkPeerCallback) {
+    private func openNoPaidMessagesPeer(_ peer: EnginePeer, token: String, callback: @escaping LinkPeerOpener) {
         guard case let .user(user) = peer, user.botInfo == nil, peer.id != context.peerId else {
             let raw = peer._asPeer()
             callback(peer.id, raw.isChannel || raw.isSupergroup || raw.isBot, nil, nil)
@@ -192,12 +184,8 @@ private func confirmExternalLink(window: PlatformWindow, information: String, or
     }
 }
 
-func executeTrackedFeedMessageLink(_ value: Any, report: @escaping (EngineFeedAction) -> Void) {
-    guard let link = value as? inAppLink else { return }
-    switch link {
-    case .passportUnavailable, .instantView: return execute(inapp: link)
-    default: break
-    }
+func executeTrackedFeedMessageLink(_ link: inAppLink, report: @escaping (EngineFeedAction) -> Void) {
+    if case .passportUnavailable = link { return execute(inapp: link) }
     guard link.target.kind != nil else { return execute(inapp: link) }
     let kind: EngineFeedLinkKind = if case .external = link { .external } else { .inApp }
     execute(inapp: link, afterComplete: EngineFeedAction.openLink(kind).reportOnSuccess(report))
@@ -210,8 +198,8 @@ public func showPassportUnavailable(for window: PlatformWindow, cancellationURL:
 }
 
 extension AppAccountContext {
-    func showStory(_ id: StoryId, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)?, missing: @escaping () -> Void) {
-        StoryModalController.ShowSingleStory(context: self, storyId: id, initialId: nil, emptyCallback: missing, analyticsContext: analyticsContext, waiting: waiting)
+    func showStory(_ id: StoryId, from initial: StoryInitialIndex? = nil, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)?, missing: (() -> Void)?) {
+        StoryViewerLoomLibrary.showSingleStory(context: self, storyId: id, initialId: initial, emptyCallback: missing, analyticsContext: analyticsContext, waiting: waiting)
     }
 }
 
@@ -233,9 +221,9 @@ public func execute(inapp: inAppLink, window: PlatformWindow? = nil, isExternal:
     }
     if LockdownMode.effectiveRule(for: .links) != .allow {
         switch inapp {
-        case .external, .nothing, .botCommand, .hashtag, .code, .tonsite:
+        case .external, .nothing, .botCommand, .hashtag, .code, .route(.tonsite, _, _):
             break
-        case let .urlAuth(link, _): return resolve(.external(link: link, true))
+        case let .route(.urlAuth(link), _, _): return resolve(.external(link: link, true))
         default:
             let link = inapp.link
             if isAddressedTelegramLink(link) {
@@ -329,8 +317,8 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
     let presentation = analyticsContext?.beginPresentation()
     defer { presentation?.end() }
 
-    func resolver(_ context: any AppAccountContext) -> LinkResolver {
-        LinkResolver(context: context, window: window ?? context.window, progress: progress, analyticsContext: analyticsContext)
+    func resolver(_ context: any AccountContextProtocol) -> LinkResolver {
+        LinkResolver(context: context as! any AppAccountContext, window: window ?? context.window, progress: progress, analyticsContext: analyticsContext)
     }
 
     if let linkKind = target.kind {
@@ -338,77 +326,107 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
     }
 
     switch inapp {
-    case let .action(_, context, perform): perform(resolver(context))
     case let .external(link, needConfirm):
         executeExternalLink(link, needConfirm: needConfirm, window: window, isExternal: isExternal, analyticsContext: analyticsContext, afterComplete: afterComplete)
         return
     case let .peerInfo(_, peerId, action, openChat, postId, callback):
-        let messageId = postId.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: MessageId.Id($0)) }
-        callback(peerId, openChat, messageId, action)
-    case let .comments(_, username, context, threadId, commentId):
-        resolver(context).comments(username: username, threadId: threadId, commentId: commentId)
-    case let .topic(_, username, context, threadId, commentId):
-        resolver(context).topic(username: username, threadId: threadId, commentId: commentId)
+        callback(peerId, openChat, postId.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, action)
     case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
+        let resolver = resolver(context), context = resolver.context
         let referrer = affiliateReferrer(in: link, startPrefixes: context.appConfiguration.affiliateStartPrefixes)
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-        resolver(context).follow(username: username, referrer: referrer, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
-    case let .botInvite(_, username, context, callback):
-        return resolver(context).botInvite(username: username, isExternal: isExternal, callback: callback, afterComplete: afterComplete)
-    case let .inviteBotToGroup(_, username, context, action, rights, isChannel, callback):
-        resolver(context).inviteBotToGroup(username: username, action: action, rights: rights, isChannel: isChannel, callback: callback)
+        resolver.follow(username: username, referrer: referrer, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
     case let .botCommand(value, interaction), let .hashtag(value, interaction), let .callback(value, interaction), let .code(value, interaction): interaction(value)
-    case let .joinchat(_, hash, context, interaction):
-        resolver(context).invite(hash: hash, origin: InAppLinkOrigin(analyticsContext), interaction: interaction)
-    case let .shareUrl(_, context, url, text):
-        if !url.hasPrefix("@") {
-            LoomScreens.present("share.modal", context: context, state: ["link": .string(url), "linkText": .string(text ?? "")], window: window ?? context.window)
-        }
-    case let .wallpaper(_, context, preview): resolver(context).wallpaper(preview)
-    case let .stickerPack(_, reference, context, peerId):
-        context.showStickerPacks([reference], peerId: peerId, in: window)
     case let .socks(_, settings, _, applyProxy): applyProxy(settings)
-    case .nothing, .instantView:
-        break
+    case .nothing: break
     case let .passportUnavailable(_, context, cancellationURL):
         showPassportUnavailable(for: window ?? context?.window ?? AppLinks.shared.window(), cancellationURL: isExternal ? cancellationURL : nil)
         afterComplete(false)
         return
-    case let .theme(_, context, name): resolver(context).previewTheme(name)
-    case let .story(_, username, storyId, messageId, context):
-        resolver(context).story(username, storyId: storyId, messageId: messageId)
-    case let .unsupportedScheme(link, context, path):
-        if path == "plugin" || path == "plugins" {
-            afterComplete(AppLinks.shared.plugin(link, context))
-            return
-        }
-        _ = resolver(context).pending(context.engine.resolve.getDeepLinkInfo(path: path)).start(next: { info in
-            if let info { updateAppAsYouWish(text: info.message, updateApp: info.updateApp) }
-        })
-    case let .settings(_, context, section):
-        return resolver(context).settings(section, afterComplete: afterComplete)
-    case let .urlAuth(link, context): resolver(context).authorize(url: link, isOAuth: false)
-    case let .folder(_, slug, context):
-        LoomSpinnerBinding.during(progress) { loadAndShowSharedFolder(context: context, environment: context, slug: slug) }
     case let .loginCode(_, code): AppLinks.shared.loginCode(code)
-    case let .boost(_, username, context): resolver(context).boost(username)
-    case let .gift(_, slug, context): resolver(context).gift(slug)
-    case let .tonsite(link, context):
-        BrowserStateContext.get(context).open(tab: .tonsite(url: link), analyticsContext: analyticsContext, scope: .baseline)
-    case let .nft(_, slug, context): resolver(context).nft(slug)
-    case let .oauth(_, token, context):
-        guard isExternal else { afterComplete(false); return }
-        resolver(context).authorize(url: "tg://oauth?token=\(token)", isOAuth: true)
+    case let .route(route, context, open):
+        return resolver(context).open(route, isExternal: isExternal, callback: open, afterComplete: afterComplete)
     }
     afterComplete(true)
 }
 
 extension LinkResolver {
     func present(_ controller: LoomPresentable?) { LoomScreens.present(controller, for: window) }
+
+    fileprivate func open(_ route: ParsedInAppLink, isExternal: Bool, callback: @escaping LinkPeerOpener, afterComplete: @escaping (Bool) -> Void) {
+        switch route {
+        case let .tonsite(link):
+            BrowserStateContext.get(context).open(tab: .tonsite(url: link), analyticsContext: analyticsContext, scope: .baseline)
+        case let .contactToken(_, token, freeToken): contact(context.engine.peers.importContactToken(token: token), freeToken: freeToken, callback: callback)
+        case let .noPaidMessagesToken(_, username, token):
+            contact(resolveUsernameOrPhoneSignal(username: username, referrer: nil, context: context), freeToken: token, callback: callback)
+        case let .comments(_, username, threadId, commentId): comments(username: username, threadId: threadId, commentId: commentId)
+        case let .topic(_, username, threadId, commentId): topic(username: username, threadId: threadId, commentId: commentId)
+        case let .botInvite(_, username): return botInvite(username: username, isExternal: isExternal, callback: callback, afterComplete: afterComplete)
+        case let .inviteBotToGroup(_, username, action, rights, isChannel):
+            inviteBotToGroup(username: username, action: action, rights: rights, isChannel: isChannel, callback: callback)
+        case let .joinchat(_, hash): invite(hash: hash, origin: InAppLinkOrigin(analyticsContext), interaction: callback)
+        case let .peer(_, peerId, messageId, openChat): openKnownPeer(peerId, messageId: messageId, openChat: openChat, callback: callback)
+        case let .shareUrl(_, url, text):
+            if !url.hasPrefix("@") {
+                LoomScreens.present("share.modal", context: context, state: ["link": .string(url), "linkText": .string(text ?? "")], window: window)
+            }
+        case let .stickerPack(_, .stickers(name), peerId): context.showStickerPacks([.stickers(.name(name))], peerId: peerId, in: window)
+        case let .stickerPack(_, .emoji(name), peerId): context.showStickerPacks([.emoji(.name(name))], peerId: peerId, in: window)
+        case let .confirmPhone(_, phone, hash): confirmPhone(phone, hash: hash)
+        case let .unsupportedScheme(link, path):
+            if path == "plugin" || path == "plugins" { return afterComplete(AppLinks.shared.plugin(link, context)) }
+            _ = pending(context.engine.resolve.getDeepLinkInfo(path: path)).start(next: { info in
+                if let info { updateAppAsYouWish(text: info.message, updateApp: info.updateApp) }
+            })
+        case let .applyLocalization(_, value): applyLocalization(value)
+        case let .wallpaper(_, preview): wallpaper(preview)
+        case let .theme(_, name): previewTheme(name)
+        case let .tonTransfer(link, _): wallet { $0.transfer(link, self) }
+        case let .sendGrams(_, data): wallet { $0.send(data, self) }
+        case let .settings(_, section): return settings(section, afterComplete: afterComplete)
+        case let .invoice(_, slug): invoice(slug: slug, origin: InAppLinkOrigin(analyticsContext))
+        case let .premiumOffer(_, ref): premiumOffer(ref)
+        case .restorePurchase: _ = findPremiumBoarding(in: window)?.screen.handle("restore")
+        case .dictator: AppActions.perform(.settingsDictatorOpen, context)
+        case let .urlAuth(link): authorize(url: link, isOAuth: false)
+        case let .oauth(_, token):
+            guard isExternal else { return afterComplete(false) }
+            authorize(url: "tg://oauth?token=\(token)", isOAuth: true)
+        case let .folder(_, slug):
+            LoomSpinnerBinding.during(progress) { loadAndShowSharedFolder(context: context, environment: context, slug: slug) }
+        case let .story(_, username, storyId, messageId): story(username, storyId: storyId, messageId: messageId)
+        case let .boost(_, username): boost(username)
+        case let .gift(_, slug): gift(slug)
+        case let .nft(_, slug): nft(slug)
+        case let .businessLink(_, slug): businessLink(slug)
+        case let .starsTopup(_, amount, purpose): starsTopup(amount, purpose: purpose)
+        case let .starsInfo(_, isTon): context.showStars(currency: isTon ? .ton : .stars, in: window)
+        case let .giftMarket(_, parameters): present(LoomScreens.modal("stars.marketplace", context: context, native: ["marketLink": parameters]))
+        case .multigift: chooseGiftRecipients()
+        case let .joinCall(_, slug): joinCall(slug)
+        case let .auction(_, slug): auction(slug: slug)
+        case let .createBot(_, managerUsername, botUsername, title): createBot(managerUsername, botUsername: botUsername, title: title)
+        case let .addStyle(_, slug): addStyle(slug)
+        case .external, .nothing, .botCommand, .hashtag, .loginCode, .requestSecureId, .followResolvedName, .socks: break
+        }
+        afterComplete(true)
+    }
+
+    private func openKnownPeer(_ peerId: PeerId, messageId: Int32?, openChat: Bool, callback: @escaping LinkPeerOpener) {
+        let known = context.account.postbox.transaction { $0.getPeer(peerId) != nil }
+        _ = (known |> deliverOnMainQueue).start(next: { known in
+            if known {
+                callback(peerId, openChat, messageId.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, nil)
+            } else {
+                LoomAppUI.toast(peerId.namespace == Namespaces.Peer.CloudUser ? L.alert.userDoesntExists : L.group.unavailable, for: context.window)
+            }
+        })
+    }
 }
 
 private extension LinkResolver {
-    func follow(username: String, referrer: String?, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
+    func follow(username: String, referrer: String?, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
         let lookup: Signal<Peer?, NoError>
         if isPrivate {
@@ -444,7 +462,7 @@ private extension LinkResolver {
         })
     }
 
-    func openPeer(_ peer: Peer, messageId: MessageId?, action: ChatInitialAction?, forceProfile: Bool, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
+    func openPeer(_ peer: Peer, messageId: MessageId?, action: ChatInitialAction?, forceProfile: Bool, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let origin = inheritedOrigin.restricting(context: context, peerId: peer.id)
         origin.perform {
             guard peerIsChannelForum(peer) else {
@@ -583,7 +601,7 @@ private extension LinkResolver {
 }
 
 private extension LinkResolver {
-    func invite(hash: String, origin inheritedOrigin: InAppLinkOrigin, interaction: @escaping LinkPeerCallback) {
+    func invite(hash: String, origin inheritedOrigin: InAppLinkOrigin, interaction: @escaping LinkPeerOpener) {
         let origin = InAppLinkOrigin(inheritedOrigin.context ?? Analytics.shared.unresolvedContext()).restricting(context: context, peerId: context.peerId)
         let openPeer: (Peer, ChatInitialAction?) -> Void = { peer, action in
             let destination = origin.restricting(context: context, peerId: peer.id)
@@ -888,225 +906,48 @@ private func updateAppAsYouWish(text: String, updateApp: Bool) {
     }
 }
 
-public enum inAppLink {
-    case action(String, any AppAccountContext, (LinkResolver) -> Void)
-    case external(link:String, Bool)
-    case tonsite(link: String, context: any AppAccountContext)
-    case peerInfo(link: String, peerId:PeerId, action:ChatInitialAction?, openChat:Bool, postId:Int32?, callback: LinkPeerCallback)
-    case followResolvedName(link: String, username:String, postId:Int32?, forceProfile: Bool, context: any AppAccountContext, action:ChatInitialAction?, callback: LinkPeerCallback)
-    case comments(link: String, username:String, context: any AppAccountContext, threadId: Int32, commentId: Int32?)
-    case topic(link: String, username:String, context: any AppAccountContext, threadId: Int32, commentId: Int32?)
-    case botInvite(link: String, username: String, context: any AppAccountContext, callback: LinkPeerCallback)
-    case inviteBotToGroup(link: String, username:String, context: any AppAccountContext, action:ChatInitialAction?, rights: String?, isChannel: Bool, callback: LinkPeerCallback)
-    case botCommand(String, (String)->Void)
-    case callback(String, (String)->Void)
-    case code(String, (String)->Void)
-    case hashtag(String, (String)->Void)
-    case shareUrl(link: String, any AppAccountContext, String, String?)
-    case joinchat(link: String, String, context: any AppAccountContext, callback: LinkPeerCallback)
-    case stickerPack(link: String, StickerPackPreviewSource, context: any AppAccountContext, peerId:PeerId?)
-    case nothing
-    case socks(link: String, ProxyServerSettings, context: any AppAccountContext, applyProxy:(ProxyServerSettings)->Void)
-    case passportUnavailable(link: String, context: (any AppAccountContext)?, cancellationURL: String?)
-    case unsupportedScheme(link: String, context: any AppAccountContext, path: String)
-    case wallpaper(link: String, context: any AppAccountContext, preview: ParsedWallpaperLink)
-    case theme(link: String, context: any AppAccountContext, name: String)
-    case instantView(link: String, webpage: TelegramMediaWebpage, anchor: String?)
-    case settings(link: String, context: any AppAccountContext, section: InAppSettingsSection)
-    case urlAuth(link: String, context: any AppAccountContext)
-    case loginCode(link: String, code: String)
-    case folder(link: String, slug: String, context: any AppAccountContext)
-    case story(link: String, username: String, storyId: Int32, messageId: MessageId?, context: any AppAccountContext)
-    case boost(link: String, username: String, context: any AppAccountContext)
-    case gift(link: String, slug: String, context: any AppAccountContext)
-    case nft(link: String, slug: String, context: any AppAccountContext)
-    case oauth(link: String, token: String, context: any AppAccountContext)
-
-    public var link: String { target.url }
-
-    fileprivate var target: LinkTarget {
+private extension inAppLink {
+    var target: LinkTarget {
         switch self {
-        case let .external(url, _):
-            return LinkTarget(url.hasPrefix("mailto:") ? url.replacingOccurrences(of: "mailto:", with: "") : url, kind: .external)
-        case let .peerInfo(url, peer, _, _, _, _):
-            return LinkTarget(url, peer: peer, kind: .peer)
-        case let .followResolvedName(url, _, post, _, context, action, _):
+        case .external: return LinkTarget(link, kind: .external)
+        case let .peerInfo(_, peer, _, _, _, _): return LinkTarget(link, peer: peer, kind: .peer)
+        case let .followResolvedName(_, _, post, _, context, action, _):
             switch action {
-            case .makeWebview, .openWebview: return LinkTarget(url, context, kind: .miniApp)
-            default: return LinkTarget(url, context, kind: post == nil ? .peer : .message)
+            case .makeWebview, .openWebview: return LinkTarget(link, context, kind: .miniApp)
+            default: return LinkTarget(link, context, kind: post == nil ? .peer : .message)
             }
-        case let .inviteBotToGroup(url, _, context, _, _, _, _): return LinkTarget(url, context, kind: .peer)
-        case let .stickerPack(url, _, context, peer): return LinkTarget(url, context, peer: peer, kind: .stickers)
-        case let .story(url, _, _, message, context): return LinkTarget(url, context, peer: message?.peerId)
-        case let .comments(url, _, context, _, _), let .topic(url, _, context, _, _): return LinkTarget(url, context, kind: .message)
-        case let .joinchat(url, _, context, _), let .botInvite(url, _, context, _): return LinkTarget(url, context, kind: .invite)
-        case let .theme(url, context, _): return LinkTarget(url, context, kind: .theme)
-        case let .socks(url, _, context, _): return LinkTarget(url, context, kind: .proxy)
-        case let .urlAuth(url, context), let .oauth(url, _, context): return LinkTarget(url, context, kind: nil)
-        case let .botCommand(url, _), let .callback(url, _), let .code(url, _), let .hashtag(url, _): return LinkTarget(url, kind: nil)
-        case let .instantView(url, _, _), let .loginCode(url, _): return LinkTarget(url)
-        case .nothing: return LinkTarget("")
-        case let .passportUnavailable(url, context, _): return LinkTarget(url, context)
-        case let .action(url, context, _), let .tonsite(url, context), let .shareUrl(url, context, _, _),
-             let .unsupportedScheme(url, context, _), let .wallpaper(url, context, _), let .settings(url, context, _),
-             let .folder(url, _, context), let .boost(url, _, context), let .gift(url, _, context), let .nft(url, _, context):
-            return LinkTarget(url, context)
+        case let .socks(_, _, context, _): return LinkTarget(link, context, kind: .proxy)
+        case .botCommand, .callback, .code, .hashtag: return LinkTarget(link, kind: nil)
+        case .loginCode, .nothing: return LinkTarget(link)
+        case let .passportUnavailable(_, context, _): return LinkTarget(link, context)
+        case let .route(route, context, _):
+            switch route {
+            case .inviteBotToGroup: return LinkTarget(link, context, kind: .peer)
+            case let .peer(_, peer, _, _): return LinkTarget(link, peer: peer, kind: .peer)
+            case let .stickerPack(_, _, peer): return LinkTarget(link, context, peer: peer, kind: .stickers)
+            case let .story(_, _, _, message): return LinkTarget(link, context, peer: message?.peerId)
+            case .comments, .topic: return LinkTarget(link, context, kind: .message)
+            case .joinchat, .botInvite: return LinkTarget(link, context, kind: .invite)
+            case .theme: return LinkTarget(link, context, kind: .theme)
+            case .urlAuth, .oauth: return LinkTarget(link, context, kind: nil)
+            default: return LinkTarget(link, context)
+            }
         }
     }
 }
 
 private struct LinkTarget {
-    let url: String
-    let context: (any AppAccountContext)?
+    let context: (any AccountContextProtocol)?
     let peer: PeerId?
     let kind: AnalyticsEvents.LinkOpenLinkKind?
 
-    init(_ url: String, _ context: (any AppAccountContext)? = nil, peer: PeerId? = nil, kind: AnalyticsEvents.LinkOpenLinkKind? = .other) {
-        self.url = url
-        self.context = context
-        self.peer = peer
-        self.kind = url.isEmpty ? nil : kind
+    init(_ url: String, _ context: (any AccountContextProtocol)? = nil, peer: PeerId? = nil, kind: AnalyticsEvents.LinkOpenLinkKind? = .other) {
+        (self.context, self.peer, self.kind) = (context, peer, url.isEmpty ? nil : kind)
     }
 
     func analytics(inherited: AnalyticsContext?) -> AnalyticsContext {
         let origin = inherited ?? Analytics.shared.unresolvedContext()
         guard let context else { return peer.map { origin.restricting(peerId: $0) } ?? origin }
         return Analytics.shared.captureContext(engine: context.engine, peerId: peer ?? context.peerId, inherited: origin)
-    }
-}
-
-public func inApp(for url:NSString, context: (any AppAccountContext)? = nil, peerId:PeerId? = nil, messageId: MessageId? = nil, openInfo: LinkPeerCallback? = nil, hashtag:((String)->Void)? = nil, command:((String)->Void)? = nil, applyProxy:((ProxyServerSettings) -> Void)? = nil, confirm: Bool = false) -> inAppLink {
-    if let route = passportUnavailableRoute(url as String) {
-        return .passportUnavailable(link: route.link, context: context, cancellationURL: route.cancellationURL)
-    }
-
-    let source = normalizedTelegramLinkQuery(url as String)
-    if let context, let wallet = AppLinks.shared.wallet, wallet.connects(source, context) {
-        return .callback(source) { wallet.connect($0, context) }
-    }
-
-    let options = InAppLinkParsingOptions(
-        peerId: peerId,
-        messageId: messageId,
-        urlAuthDomains: context.map { linkAuthenticationDomains(in: $0.appConfiguration) } ?? [],
-        hasContext: context != nil,
-        hasOpenInfo: openInfo != nil,
-        hasHashtag: hashtag != nil,
-        hasCommand: command != nil,
-        hasApplyProxy: applyProxy != nil,
-        confirm: confirm
-    )
-    let parsed = parseInAppLink(url, options: options)
-    switch parsed {
-    case let .external(link, confirm): return .external(link: link, confirm)
-    case .nothing: return .nothing
-    case let .botCommand(value): return command.map { .botCommand(value, $0) } ?? .nothing
-    case let .hashtag(value): return hashtag.map { .hashtag(value, $0) } ?? .nothing
-    case let .loginCode(link, code): return .loginCode(link: link, code: code)
-    case let .requestSecureId(link, value): return .passportUnavailable(link: link, context: context, cancellationURL: value.cancellationURL)
-    default: break
-    }
-
-    guard let context else { return .nothing }
-    switch parsed {
-    case let .tonsite(link): return .tonsite(link: link, context: context)
-    case let .followResolvedName(link, username, postId, forceProfile, action): return openInfo.map { .followResolvedName(link: link, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action.map(chatInitialAction), callback: $0) } ?? .nothing
-    case let .contactToken(link, token, freeToken):
-        guard let openInfo else { return .nothing }
-        return .action(link, context) { $0.contact($0.context.engine.peers.importContactToken(token: token), freeToken: freeToken, callback: openInfo) }
-    case let .noPaidMessagesToken(link, username, token):
-        guard let openInfo else { return .nothing }
-        return .action(link, context) { $0.contact(resolveUsernameOrPhoneSignal(username: username, referrer: nil, context: $0.context), freeToken: token, callback: openInfo) }
-    case let .comments(link, username, threadId, commentId): return .comments(link: link, username: username, context: context, threadId: threadId, commentId: commentId)
-    case let .topic(link, username, threadId, commentId): return .topic(link: link, username: username, context: context, threadId: threadId, commentId: commentId)
-    case let .botInvite(link, username): return openInfo.map { .botInvite(link: link, username: username, context: context, callback: $0) } ?? .nothing
-    case let .inviteBotToGroup(link, username, action, rights, isChannel): return openInfo.map { .inviteBotToGroup(link: link, username: username, context: context, action: action.map(chatInitialAction), rights: rights, isChannel: isChannel, callback: $0) } ?? .nothing
-    case let .shareUrl(link, url, text): return .shareUrl(link: link, context, url, text)
-    case let .joinchat(link, invite): return openInfo.map { .joinchat(link: link, invite, context: context, callback: $0) } ?? .nothing
-    case let .stickerPack(link, source, peerId): return .stickerPack(link: link, stickerPackSource(source), context: context, peerId: peerId)
-    case let .confirmPhone(link, phone, hash): return .action(link, context) { $0.confirmPhone(phone, hash: hash) }
-    case let .socks(link, settings): return applyProxy.map { .socks(link: link, settings, context: context, applyProxy: $0) } ?? .nothing
-    case let .unsupportedScheme(link, path): return .unsupportedScheme(link: link, context: context, path: path)
-    case let .applyLocalization(link, value): return .action(link, context) { $0.applyLocalization(value) }
-    case let .wallpaper(link, preview): return .wallpaper(link: link, context: context, preview: preview)
-    case let .theme(link, name): return .theme(link: link, context: context, name: name)
-    case let .tonTransfer(link, _):
-        if let wallet = AppLinks.shared.wallet, !wallet.transfers(link) { return .nothing }
-        return .action(link, context) { resolver in resolver.wallet { $0.transfer(link, resolver) } }
-    case let .sendGrams(link, data): return .action(link, context) { resolver in resolver.wallet { $0.send(data, resolver) } }
-    case let .settings(link, section): return .settings(link: link, context: context, section: section)
-    case let .invoice(link, slug): return .action(link, context) { $0.invoice(slug: slug, origin: InAppLinkOrigin($0.analyticsContext)) }
-    case let .premiumOffer(link, ref): return .action(link, context) { $0.premiumOffer(ref) }
-    case let .restorePurchase(link): return .action(link, context) { _ = findPremiumBoarding(in: $0.window)?.screen.handle("restore") }
-    case let .dictator(link): return .action(link, context) { AppActions.perform(.settingsDictatorOpen, $0.context) }
-    case let .urlAuth(link): return .urlAuth(link: link, context: context)
-    case let .folder(link, slug): return .folder(link: link, slug: slug, context: context)
-    case let .story(link, username, storyId, messageId): return .story(link: link, username: username, storyId: storyId, messageId: messageId, context: context)
-    case let .boost(link, username): return .boost(link: link, username: username, context: context)
-    case let .gift(link, slug): return .gift(link: link, slug: slug, context: context)
-    case let .businessLink(link, slug): return .action(link, context) { $0.businessLink(slug) }
-    case let .starsTopup(link, amount, purpose): return .action(link, context) { $0.starsTopup(amount, purpose: purpose) }
-    case let .giftMarket(link, parameters): return .action(link, context) { $0.present(LoomScreens.modal("stars.marketplace", context: $0.context, native: ["marketLink": parameters])) }
-    case let .multigift(link): return .action(link, context) { $0.chooseGiftRecipients() }
-    case let .nft(link, slug): return .nft(link: link, slug: slug, context: context)
-    case let .joinCall(link, slug): return .action(link, context) { $0.joinCall(slug) }
-    case let .starsInfo(link, isTon):
-        return .action(link, context) {
-            $0.context.showStars(currency: isTon ? .ton : .stars, in: $0.window)
-        }
-    case let .auction(link, slug): return .action(link, context) { $0.auction(slug: slug) }
-    case let .oauth(link, token): return .oauth(link: link, token: token, context: context)
-    case let .createBot(link, managerUsername, botUsername, title):
-        return .action(link, context) { $0.createBot(managerUsername, botUsername: botUsername, title: title) }
-    case let .addStyle(link, slug): return .action(link, context) { $0.addStyle(slug) }
-    case let .peer(link, peerId, messageId, openChat): return openInfo.map { .peerInfo(link: link, peerId: peerId, action: nil, openChat: openChat, postId: messageId, callback: openingKnownPeer(context: context, $0)) } ?? .nothing
-    case .external, .nothing, .botCommand, .hashtag, .loginCode, .requestSecureId: return .nothing
-    }
-}
-
-private func openingKnownPeer(context: any AppAccountContext, _ open: @escaping LinkPeerCallback) -> LinkPeerCallback {
-    return { peerId, openChat, messageId, action in
-        let known: Signal<Bool, NoError> = context.account.postbox.transaction { transaction -> Bool in
-            return transaction.getPeer(peerId) != nil
-        }
-        _ = (known |> deliverOnMainQueue).start(next: { known in
-            if known {
-                open(peerId, openChat, messageId, action)
-            } else {
-                LoomAppUI.toast(peerId.namespace == Namespaces.Peer.CloudUser ? L.alert.userDoesntExists : L.group.unavailable, for: context.window)
-            }
-        })
-    }
-}
-
-private func stickerPackSource(_ source: ParsedStickerPack) -> StickerPackPreviewSource {
-    switch source {
-    case let .stickers(name): return .stickers(.name(name))
-    case let .emoji(name): return .emoji(.name(name))
-    }
-}
-
-private func chatInitialAction(_ action: ParsedChatLinkAction) -> ChatInitialAction {
-    switch action {
-    case let .start(parameter, behavior): return .start(parameter: parameter, behavior: behavior)
-    case let .inputText(text, behavior): return .inputText(text: ChatTextInputState(inputText: text), behavior: behavior)
-    case let .source(messageId, timecode): return .source(messageId, timecode)
-    case let .joinVoiceChat(hash): return .joinVoiceChat(hash)
-    case let .attachBot(bot, payload, choose): return .attachBot(bot, payload, choose)
-    case let .makeWebview(appname, command): return .makeWebview(appname: appname, command: command)
-    case let .album(album, mode): return .album(album: album, mode: mode == .stories ? .stories : .gifts)
-    case let .openMedia(timecode): return .openMedia(timecode)
-    case let .pollOption(data): return .pollOption(data)
-    case .direct: return .direct
-    }
-}
-
-public func resolveInstantViewUrl(account: Account, url: String) -> Signal<inAppLink, NoError> {
-    webpagePreview(account: account, urls: [url]) |> filter { $0 != .progress } |> mapToSignal { result in
-        guard let webpage = result.result else { return .single(.external(link: url, false)) }
-        guard case let .Loaded(content) = webpage.content else { return .complete() }
-        guard content.instantPage != nil else { return .single(.external(link: url, false)) }
-        let anchor = url.range(of: "#").flatMap { $0.upperBound == url.endIndex ? nil : String(url[$0.upperBound...]) }
-        return .single(.instantView(link: url, webpage: webpage, anchor: anchor))
     }
 }

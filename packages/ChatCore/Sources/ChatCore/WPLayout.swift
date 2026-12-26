@@ -128,27 +128,27 @@ open class WPLayout: Equatable {
                                           parsing: adAttribute == nil ? parsing : nil, dotInMention: wname == "instagram")
         let length = (spans.string as NSString).length
         if length > 0 {
-            let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+            let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
             interactions.resolveLink = { value in
-                guard let link = value as? ChatHistoryInAppLinkValue else { return nil }
-                if case let .external(url, _) = link.chatHistoryInAppLink,
+                guard let link = value as? inAppLink else { return nil }
+                if case let .external(url, _) = link,
                    let expanded = WPLayout.socialLink(url, site: wname, opening: false) {
                     return expanded
                 }
                 return link.link
             }
             interactions.processURL = { value in
-                if var link = value as? ChatHistoryInAppLinkValue {
-                    if case let .external(url, _) = link.chatHistoryInAppLink {
+                if var link = value as? inAppLink {
+                    if case let .external(url, _) = link {
                         if let expanded = WPLayout.socialLink(url, site: wname, opening: true) {
-                            link = ChatHistoryLink.external(link: expanded, false)
+                            link = .external(link: expanded, false)
                         } else if wname != "instagram" && wname != "twitter" {
-                            link = ChatHistoryLink.inApp(for: url.nsstring, context: context, openInfo: chatInteraction.openInfo, confirm: false)
+                            link = inApp(for: url.nsstring, context: context, openInfo: chatInteraction.openInfo, confirm: false)
                         }
                     }
                     if let adAttribute {
                         chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
-                        ChatHistoryLink.execute(inapp: link)
+                        link.open()
                     } else {
                         chatInteraction.processMessageLink(link, messageId: parent.id)
                     }
@@ -189,7 +189,7 @@ open class WPLayout: Equatable {
         }
         guard let parsing else { return spans }
         let detected = detectedTextLinks(in: spans.string, mentions: parsing.contains(.Mention), hashtags: parsing.contains(.Hashtag), commands: parsing.contains(.BotCommand), dotInMention: dotInMention).compactMap { link -> (range: NSRange, value: Any)? in
-            link.range.location == NSNotFound ? nil : (link.range, ChatHistoryLink.external(link: link.text, false))
+            link.range.location == NSNotFound ? nil : (link.range, inAppLink.external(link: link.text, false))
         }
         return spans.overlaying(links: detected, color: presentation.link) ?? spans
     }
@@ -248,9 +248,9 @@ open class WPLayout: Equatable {
         return content.type == "telegram_album"
     }
     
-    public var wallpaper: ChatHistoryInAppLinkValue? {
+    public var wallpaper: inAppLink? {
         if content.type == "telegram_background" {
-            return ChatHistoryLink.inApp(for: content.url as NSString, context: context)
+            return inApp(for: content.url as NSString, context: context)
         }
         return nil
     }
@@ -258,9 +258,9 @@ open class WPLayout: Equatable {
         return content.file?.mimeType == "application/x-tgwallpattern"
     }
     
-    public var themeLink: ChatHistoryInAppLinkValue? {
+    public var themeLink: inAppLink? {
         if content.type == "telegram_theme" {
-            return ChatHistoryLink.inApp(for: content.url as NSString, context: context)
+            return inApp(for: content.url as NSString, context: context)
         }
         return nil
     }
@@ -322,7 +322,7 @@ open class WPLayout: Equatable {
                 facts["upcomingAuction"] = .bool(true)
             }
         }
-        switch ChatHistoryLink.inApp(for: content.url.nsstring, context: context, messageId: parent.id, openInfo: openInfo).chatHistoryInAppLink {
+        switch inApp(for: content.url.nsstring, context: context, messageId: parent.id, openInfo: openInfo) {
         case let .followResolvedName(_, _, postId, _, _, action, _):
             facts["link"] = .string("followResolvedName")
             facts["post"] = .bool((postId ?? 0) > 0)
@@ -334,12 +334,12 @@ open class WPLayout: Equatable {
             case .source?, nil: facts["linkAction"] = .string("source")
             default: facts["linkAction"] = .string("other")
             }
-        case .folder: facts["link"] = .string("folder")
-        case .story: facts["link"] = .string("story")
-        case .boost: facts["link"] = .string("boost")
-        case .comments: facts["link"] = .string("comments")
-        case .botInvite: facts["link"] = .string("botInvite")
-        case .joinchat: facts["link"] = .string("joinchat")
+        case .route(.folder, _, _): facts["link"] = .string("folder")
+        case .route(.story, _, _): facts["link"] = .string("story")
+        case .route(.boost, _, _): facts["link"] = .string("boost")
+        case .route(.comments, _, _): facts["link"] = .string("comments")
+        case .route(.botInvite, _, _): facts["link"] = .string("botInvite")
+        case .route(.joinchat, _, _): facts["link"] = .string("joinchat")
         default: break
         }
         return textsDocument.record("texts", facts)
@@ -360,8 +360,7 @@ open class WPLayout: Equatable {
     }
 
     public static func openAd(_ adAttribute: AdMessageAttribute, context: any AccountContextProtocol, chatInteraction: ChatInteraction) {
-        let link: ChatHistoryInAppLinkValue = ChatHistoryLink.inApp(for: adAttribute.url.nsstring, context: context, openInfo: chatInteraction.openInfo)
-        ChatHistoryLink.execute(inapp: link)
+        inApp(for: adAttribute.url.nsstring, context: context, openInfo: chatInteraction.openInfo).open()
         chatInteraction.markAdAction(adAttribute.opaqueId, adAttribute.hasContentMedia)
     }
     
@@ -386,13 +385,13 @@ open class WPLayout: Equatable {
         }
         if self.hasInstantPage {
             self.chatInteraction.reportFeedEvent?(self.parent.id, .openInstantView)
-            ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil), nil)
+            ChatNavigationHooks.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil), nil)
         } else if let proxyConfig = self.proxyConfig {
             showProxy(proxyConfig, context: context)
         } else if let adAttribute = parent.adAttribute {
             Self.openAd(adAttribute, context: context, chatInteraction: chatInteraction)
         } else {
-            let link = ChatHistoryLink.inApp(for: self.content.url.nsstring, context: context, messageId: parent.id, openInfo: chatInteraction.openInfo)
+            let link = inApp(for: self.content.url.nsstring, context: context, messageId: parent.id, openInfo: chatInteraction.openInfo)
             let region = morphRegion.map { source in
                 { source().map { InteractionContentAnchor.Region(view: $0.view, rect: $0.rect) } }
             }

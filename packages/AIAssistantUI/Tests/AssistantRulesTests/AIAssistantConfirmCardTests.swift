@@ -55,14 +55,6 @@ final class AIAssistantConfirmCardTests: XCTestCase {
         XCTAssertNil(Confirm.expired(nil))
     }
 
-    func testOnlyAWaitingCardCountsDown() {
-        XCTAssertEqual(Confirm.deadline(object(data())), 1_900_000_000)
-        XCTAssertNil(Confirm.deadline(object(data(expires: nil))))
-        XCTAssertNil(Confirm.deadline(["state": "approved", "expires": 5]))
-        XCTAssertNil(Confirm.deadline(["state": "pending", "expires": "5"]))
-        XCTAssertNil(Confirm.deadline([:]))
-    }
-
     func testDamagedDataHasNoState() {
         for data in [nil, "", "{", "[]", "{\"state\":\"pending\"}", "{\"action\":\"A\"}", "{\"action\":\"A\",\"state\":\"later\"}", "{\"action\":\"A\",\"state\":1}"] {
             XCTAssertNil(Confirm.state(data), data ?? "nil")

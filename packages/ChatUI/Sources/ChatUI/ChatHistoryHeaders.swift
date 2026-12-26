@@ -1,4 +1,4 @@
-import ChatDrawnRows
+import ChatCompactRows
 import Foundation
 import FoundationUtils
 import HostedRows
@@ -31,7 +31,7 @@ final class ChatHistoryHeaders {
         let rows = items.indices.reversed().compactMap { index in (items[index] as? ChatLoomHistorySeparatorItem).map { (row: items.count - 1 - index, item: $0) } }
         guard let first = rows.last?.item else { return pins.send("historyHeaders", [.null, .list([])]) }
         let presentation = items.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.presentation ?? ($0 as? ChatHistoryDateSeparator)?.presentation }.first ?? first.presentation
-        let lite = TelegramUtilsHooks.shared.isLite
+        let lite = isLite
         ink = lite(.blur) ? presentation.chatServiceItemTextColor : presentation.colors.text
         let page: Value = .record([
             "fontSize": .double(presentation.fontSize), "ink": color(ink),

@@ -13,15 +13,13 @@ import TelegramTheme
 import TelegramCoreBackend
 
 func installStarsUIHooks() {
-    var hooks = StarsHooks()
-    hooks.onchainGiftTransferAddress = { address in
+    StarsHooks.onchainGiftTransferAddress = { address in
         guard #available(macOS 10.15, *) else { return nil }
         return WalletContext.transferAddress(from: address)
     }
     #if APP_STORE
-    hooks.restrictGiftResaleToStars = true
+    StarGift.UniqueGift.resaleOnlyForStars = true
     #endif
-    installStarsHooks(hooks)
 }
 
 @available(macOS 10.15, *)

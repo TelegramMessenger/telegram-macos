@@ -30,25 +30,24 @@ import TelegramUtils
 import WebAppUI
 
 extension AppHooks {
-    static func connectPages(_ hooks: inout ChatNavigationHooks) {
+    static func connectChatPages() {
         var loadingPhotos = Set<MediaId>()
-        hooks.openPhotoEditor = { context, image in
+        ChatNavigationHooks.openPhotoEditor = { context, image in
             guard loadingPhotos.insert(image.imageId).inserted else { return }
             openSuggestedPhotoEditor(context: context, image: image) { loadingPhotos.remove(image.imageId) }
         }
         var loadingReports = Set<Data>()
-        hooks.reportSponsoredAd = { context, opaqueId, removeAd in
+        ChatNavigationHooks.reportSponsoredAd = { context, opaqueId, removeAd in
             guard loadingReports.insert(opaqueId).inserted else { return }
             reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
         }
-        hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: $1, analyticsContext: $2) }
-        hooks.setPeerPhoto = setPeerPhotoFromPanel
-        hooks.editImage = editImage
+        ChatNavigationHooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: $1, analyticsContext: $2) }
+        ChatNavigationHooks.setPeerPhoto = setPeerPhotoFromPanel
+        ChatNavigationHooks.editImage = editImage
     }
 
-    static var moderation: PeerModerationHooks {
-        var hooks = PeerModerationHooks()
-        hooks.makeTagPreviewItem = { width, context, peer, tag, rankType, previewMessage, presentation, getGradientOffsetRect in
+    static func connectModeration() {
+        PeerModerationHooks.makeTagPreviewItem = { width, context, peer, tag, rankType, previewMessage, presentation, getGradientOffsetRect in
             let groupPeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
             let groupPeer = TelegramGroup(id: groupPeerId, title: "", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
 
@@ -71,7 +70,6 @@ extension AppHooks {
 
             return ChatMessagePreview.makeRow(CGSize(width: width + 40, height: 0), entry: entry, interaction: chatInteraction, presentation: presentation)
         }
-        return hooks
     }
 }
 

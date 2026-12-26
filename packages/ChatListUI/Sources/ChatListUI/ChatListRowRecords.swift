@@ -142,7 +142,7 @@ enum ChatListLoomRows {
         if let cached = communityDropdownCache.with({ $0 }), cached.key == key {
             return cached.image
         }
-        let image = TelegramThemeHooks.shared.image(.iconCommunityAvatarDropdown).precomposed(scale: scale)
+        let image = themeImage(.iconCommunityAvatarDropdown).precomposed(scale: scale)
         _ = communityDropdownCache.swap((key, image))
         return image
     }

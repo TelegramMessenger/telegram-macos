@@ -4,6 +4,9 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import ColorPalette
+import ChatCore
+import ChatInputPanel
+import ChatModeTypes
 import InputView
 import LottiePlayer
 import TelegramMediaResources
@@ -32,7 +35,7 @@ final class StoryInputComposer {
     let contextContainer = LoomHostView()
     let contextRelative = LoomHostView()
     private(set) lazy var contextHolder = LoomHostedControl(contextContainer, motion: true)
-    private let richTextImportDisposable: any StoryDocumentPasteCoordinator = StoriesHooks.shared.makeStoryDocumentPasteCoordinator()
+    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private let rtfAttachmentsDisposable = MetaDisposable()
     private let effectDisposable = MetaDisposable()
     private var effectView: LottiePlayerView?
@@ -44,7 +47,7 @@ final class StoryInputComposer {
         }
     }
     private var inputStateDidUpdate: ((StoryInputState) -> Void)?
-    private var sendAsHost: StorySendAs?
+    private var sendAsModel: ChatInputSendAsModel?
     private(set) var sendAsHolder: LoomHostedControl?
 
     init(bar: StoryInputBar, isLive: Bool) {
@@ -113,11 +116,11 @@ final class StoryInputComposer {
         bar.applyStoryInput(arguments, groupId: groupId, textView: field.textView)
     }
 
-    func updateInputContext(chatSession: any StoryChatSession, animated: Bool) {
+    func updateInputContext(_ helper: InputContextHelper, result: ChatPresentationInputQueryResult?, animated: Bool) {
         guard !isLive else {
             return
         }
-        chatSession.updateInputContext(in: contextContainer, relativeView: contextRelative, animated: animated)
+        helper.context(with: result, for: contextContainer, relativeView: contextRelative, animated: animated)
     }
 
     private func enterPressed(_ event: PlatformInputEvent) -> Bool {
@@ -136,19 +139,19 @@ final class StoryInputComposer {
             return false
         }
         let chatSession = arguments.chatSession
-        let result = chatSession.processPasteboard(pasteboard, window: window)
+        let result = InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatSession, window: window)
         if result {
             if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")) {
                 let decoder = AdaptedPostboxDecoder()
                 if let decoded = try? decoder.decode(ChatTextInputState.self, from: data) {
-                    let state = decoded.unique(isPremium: chatSession.interactionContext.isPremium)
+                    let state = decoded.unique(isPremium: chatSession.context.isPremium)
                     chatSession.appendText(state.textInputState())
                     return true
                 }
             }
-            if let imported = StoriesHooks.shared.pasteboardRichText(pasteboard) {
+            if let imported = InputPasteboardParser.richText(pasteboard) {
                 let live = isLive
-                richTextImportDisposable.paste(imported, chatSession: chatSession) { [weak self, weak chatSession] paste, insert in
+                richTextImportDisposable.paste(imported, interaction: chatSession) { [weak self, weak chatSession] paste, insert in
                     guard let self, let chatSession else { return }
                     let attachments = paste.attachments
                     if live {
@@ -159,7 +162,7 @@ final class StoryInputComposer {
                     if !attachments.isEmpty {
                         self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { ($0.data, $0.filename) }) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
                             if !urls.isEmpty, attachmentAction.takeIfCurrent() {
-                                chatSession?.showPreviewSender(urls, asMedia: true, caption: paste.state, analyticsContext: nil, journey: nil)
+                                chatSession?.showPreviewSender(urls, true, paste.state)
                             }
                         }))
                     } else {
@@ -181,14 +184,14 @@ final class StoryInputComposer {
             let (limit, maxEmoji) = arguments.interaction.presentation.inputLimits
             let emojies = state.string.emojis
             if state.string.length <= limit && emojies.count <= maxEmoji {
-                arguments.chatSession.updateEffectiveInputState(state.textInputState())
+                arguments.chatSession.update { $0.withUpdatedEffectiveInputState(state.textInputState()) }
             } else {
                 field.textView.set(arguments.interaction.presentation.input)
                 arguments.actions?.notice(emojies.count > maxEmoji ? "liveEmojiLimit" : "liveInputLimit")
                 field.textView.scrollView.shake(beep: true)
             }
         } else {
-            arguments.chatSession.updateEffectiveInputState(state.textInputState())
+            arguments.chatSession.update { $0.withUpdatedEffectiveInputState(state.textInputState()) }
         }
         updateInputState(animated: true)
     }
@@ -205,10 +208,10 @@ final class StoryInputComposer {
         guard let arguments, let size = bar.window?.contentHost?.frame.size else { return }
         let state = arguments.interaction.presentation
         let messages = state.mediaCall?.messages
-        let sendAs = sendAsHost?.view.frame.size
+        let sendAs = sendAsHolder?.view.frame.size
         let storySize = StoryLayoutView.size
         let stageX = Double(bar.stageX), pageWidth = Double(bar.view.superview?.frame.width ?? size.width)
-        let price: Value = arguments.chatSession.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
+        let price: Value = arguments.chatSession.presentation.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         let starPrice: Value = state.messageStarPrice.map { .int(Int($0)) } ?? .null
         let hasUnread = state.lastHideMessageId.map { last in messages?.messages.contains { $0.id.id > last } == true } ?? false
         let sendAsSize: Value = sendAs.map { .record(["on": true, "w": .double($0.width), "h": .double($0.height)]) } ?? .null
@@ -287,14 +290,16 @@ final class StoryInputComposer {
     private func updateSendAs(_ state: StoryInteraction.State, arguments: StoryArguments, animated: Bool) {
         if var sendAs = state.mediaCall?.state?.sendAs, !sendAs.isEmpty, let myPeer = arguments.context.myPeer {
             sendAs.append(.init(peer: .init(myPeer), subscribers: nil, isPremiumRequired: false))
-            if sendAsHost == nil {
-                sendAsHost = StoriesHooks.shared.makeStorySendAsView(arguments.chatSession)
-                sendAsHolder = sendAsHost.map { LoomHostedControl($0.view, motion: true) }
+            if sendAsModel == nil, let model = ChatInputSendAsModel(chatInteraction: arguments.chatSession, standaloneSize: CGSize(width: 40, height: 40)) {
+                model.setVisible(true, animated: false)
+                model.menuPresentation = darkAppearance
+                sendAsModel = model
+                sendAsHolder = LoomHostedControl(model.screen.view, motion: true)
             }
             let currentPeerId = state.mediaCall?.state?.defaultSendAs ?? arguments.context.peerId
-            sendAsHost?.update(sendAs, currentPeerId, arguments.chatSession, animated, 28)
-        } else if sendAsHost != nil {
-            sendAsHost = nil
+            sendAsModel?.update(sendAs, currentPeerId: currentPeerId, chatInteraction: arguments.chatSession, animated: animated, photoSize: 28)
+        } else if sendAsModel != nil {
+            sendAsModel = nil
             sendAsHolder = nil
         }
     }
@@ -322,9 +327,9 @@ final class StoryInputComposer {
         case "attach":
             bar.show(name, anchor: "reply.attach")
         case "attachMedia":
-            arguments.actions?.attachPhotoOrVideo(nil)
+            arguments.chatSession.attachPhotoOrVideo(nil)
         case "attachFile":
-            arguments.actions?.attachFile()
+            arguments.chatSession.attachFile(true)
         case "copyLink":
             arguments.actions?.copyLink(story)
         case "resetPrice":
@@ -362,7 +367,7 @@ final class StoryInputComposer {
         }
         let size: NSSize = NSMakeSize(rect.width + 10, rect.height + 10)
         let file = storiesBundleStickerFile("premium_reaction_effect_5")
-        if TelegramUtilsHooks.shared.isLite(.emoji_effects) {
+        if isLite(.emoji_effects) {
             return
         }
         let fileSignal: Signal<MediaResourceData, NoError>

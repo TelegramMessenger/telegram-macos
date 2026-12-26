@@ -92,7 +92,7 @@ extension ChatHistoryRowActions {
                 guard let current = messages.first else { return }
                 let isRemoving = value.reaction != .stars && current.effectiveReactions(isTags: isTags)?.contains(where: { $0.value == value.reaction && $0.isSelected }) == true
                 guard isTags || isRemoving || reactionPermission() else { return }
-                let updated = ChatHistoryUIHooks.shared.messageNewReactions(current, value, isTags)
+                let updated = ChatHistoryUIHooks.messageNewReactions(current, value, isTags)
                 context.reactions.react(messageId, reaction: value.reaction, values: updated, fromRect: fromRect, storeAsRecentlyUsed: true, isLarge: isLarge)
             })
         }
@@ -326,7 +326,7 @@ extension ChatHistoryRowActions {
                 let value: UpdateMessageReaction = parsedFile.stickerText.map { .builtin($0) } ?? .custom(fileId: parsedFile.fileId.id, file: parsedFile)
                 submit(.init(gesture: .expanded, value: value, sourceRect: fromRect, isLarge: isLarge, sticker: parsedFile))
             }
-            let window = ChatHistoryUIHooks.shared.makeReactionsWindow(context, message.id.peerId, selectedItems, .reactions(orderedTagItems), { react($0, $1, false) }, allowLarge ? { react($0, $1, true) } : nil)
+            let window = ChatHistoryUIHooks.makeReactionsWindow(context, message.id.peerId, selectedItems, .reactions(orderedTagItems), { react($0, $1, false) }, allowLarge ? { react($0, $1, true) } : nil)
             preparedWindow = window
             return window
         }

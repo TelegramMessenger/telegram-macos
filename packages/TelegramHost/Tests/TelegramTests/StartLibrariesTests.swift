@@ -45,7 +45,7 @@ final class StartLibrariesTests: XCTestCase {
     }
 
     func testTheScreensWriteDatesInTheRegionOfTheSystem() throws {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let document = try LoomCompiler.compile("state date = \"\"\non written(time) { date = formatDate(time, \"dateTimeSeconds\") }\nRect()", trust: .app)
         let runtime = LoomRuntime(document: document, environment: StartLibraries.context(libraries).makeEnvironment(), trust: .app), time = 1_766_574_000
         XCTAssertTrue(runtime.handle("written", [.int(time)]))
@@ -54,7 +54,7 @@ final class StartLibrariesTests: XCTestCase {
 
     func testAnEmojiReachesTheFieldNextToItsSmiley() throws {
         _ = PortableWindow(size: CGSize(width: 300, height: 40))
-        StartTheme.install { .standart }
+        StartTheme.install()
         let document = try LoomCompiler.compile("state title = \"ab\"\nTextField(\"Name\", text: $title).rich([\"transforms\": false]).id(\"title\")", trust: .app)
         let view = LoomView(document: document, context: StartLibraries.context(libraries), frame: CGRect(x: 0, y: 0, width: 300, height: 40), trust: .app)
         view.updateNow()
@@ -73,7 +73,7 @@ final class StartLibrariesTests: XCTestCase {
     }
 
     func testAWindowWritesOnTheAccentAsAPageDoes() throws {
-        StartTheme.install { .standart }
+        StartTheme.install()
         defer { setDefaultTheme() }
         let yellow = PaletteAccentColor(PlatformColor(rgb: 0xffcc00))
         for palette in [dayClassicPalette, dayClassicPalette.withAccentColor(yellow), monochromePalette, monochromeDarkPalette] {
@@ -99,7 +99,7 @@ final class StartLibrariesTests: XCTestCase {
     }
 
     func testAWindowGetsTheThemeItAsksFor() {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let app = LoomUIEnvironment { [libraries] in
             var context = LoomUIContext(theme: .light, localize: { $0 + "!" })
             context.libraries = libraries
@@ -118,7 +118,7 @@ final class StartLibrariesTests: XCTestCase {
     }
 
     func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let environment = LoomUIEnvironment { [libraries] in
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libraries

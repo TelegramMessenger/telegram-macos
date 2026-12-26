@@ -6,7 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 private final class MessageWrite<E> {

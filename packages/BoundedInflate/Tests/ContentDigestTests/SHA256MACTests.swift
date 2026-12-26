@@ -31,4 +31,23 @@ final class SHA256MACTests: XCTestCase {
             XCTAssertEqual(SHA256Digest.hexadecimal(key), item.key)
         }
     }
+
+    func testFinalizeAndWipeMatchesAuthenticateAndResetsState() {
+        let key = [UInt8](repeating: 0xaa, count: 131)
+        let message = [UInt8]("Test Using Larger Than Block-Size Key - Hash Key First".utf8)
+        let emptyDoubleHash = SHA256Digest.hash(SHA256Digest.hash([]))
+
+        var mac = SHA256MAC(key: key)
+        mac.update(Array(message.prefix(12)))
+        mac.update(Array(message.dropFirst(12)))
+        let tag = mac.finalizeAndWipe()
+        XCTAssertEqual(tag.count, SHA256MAC.byteCount)
+        XCTAssertEqual(SHA256Digest.hexadecimal(tag), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+        XCTAssertEqual(mac.finalize(), emptyDoubleHash)
+
+        var wiped = SHA256MAC(key: key)
+        wiped.update(message)
+        wiped.wipe()
+        XCTAssertEqual(wiped.finalize(), emptyDoubleHash)
+    }
 }

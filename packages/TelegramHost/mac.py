@@ -35,7 +35,7 @@ def bundle(root, output, resources, configuration, services):
     run("vtool", "-set-build-version", "macos", DEPLOYMENT, sdk, "-replace", "-output", contents / "MacOS/Telegram", output / "Telegram")
     for library in [root / "packages/Loom/Devkit/gpui/target/release/libloom_gpui.dylib", *output.glob("libswiftCompatibility*.dylib")]:
         shutil.copy2(library, libraries)
-    for folder in [*output.glob("*.bundle"), root / "Telegram-Mac/en.lproj"]:
+    for folder in [*output.glob("*.bundle"), output / "en.lproj"]:
         shutil.copytree(folder, inside / folder.name)
     shutil.copytree(output / "Assets.xcassets", inside / "Assets.xcassets")
     (contents / "MacOS/Assets.xcassets").symlink_to("../Resources/Assets.xcassets")

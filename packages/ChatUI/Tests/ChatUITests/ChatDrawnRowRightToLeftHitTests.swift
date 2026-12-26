@@ -6,7 +6,7 @@ import LoomCore
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
 import FoundationUtils; import Colors
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatDrawnRowRightToLeftHitTests: XCTestCase {

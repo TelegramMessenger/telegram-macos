@@ -310,7 +310,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         } else if let row = rows[target.row] as? TextAndLabelItem {
             row.openLink(target.value)
         } else if rows[target.row] is PeerInfoSectionTextItem {
-            LinkHooks.shared.openLink(target.value)
+            LinkHooks.openLink(target.value)
         }
     }
 
@@ -319,7 +319,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         let model = rows[index]
         if kind.hasPrefix("code:"), let block = Int(kind.dropFirst("code:".count)) {
             guard let window = control?.hostWindow else { return }
-            (model as? PeerInfoSectionTextItem)?.copyCode(block, interactions: LinkHooks.shared.globalLinkExecutor(), in: window)
+            (model as? PeerInfoSectionTextItem)?.copyCode(block, interactions: LinkHooks.globalLinkExecutor(), in: window)
             (model as? TextAndLabelItem)?.copyCode(block, in: window)
             return
         }
@@ -337,10 +337,8 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         if kind == "row" {
             if let location = rows[index] as? PeerInfoLocationRowItem {
                 location.action()
-            } else if rows[index].enabled {
-                rows[index].action()
-            } else {
-                (rows[index] as? PeerInfoActionRowItem)?.disabledAction?()
+            } else if model.enabled || model is PeerInfoActionRowItem {
+                model.action()
             }
             return
         }

@@ -135,7 +135,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
         for captionEntry in captionEntries {
             guard case let .MessageEntry(message, _, _, _, _, _, _) = captionEntry,
                   let index = files.firstIndex(where: { $0.0.id == message.id }) else { continue }
-            let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+            let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
             let raw = ChatCompactCaption.text(message, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: bubbled)
             let decorations = ChatCompactCaption.decorations(raw, presentation: presentation, incoming: isIncoming, bubbled: bubbled, interactions: interactions,
                                                              searchQuery: captionEntry.additionalData.highlightFoundText?.query)

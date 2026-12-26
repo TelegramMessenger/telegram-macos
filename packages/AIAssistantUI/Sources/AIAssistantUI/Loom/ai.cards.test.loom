@@ -1,0 +1,126 @@
+test "a status card keeps its texts and has a mark for its stage" {
+    expect(statusTexts("offline").title == "Dictator isn't running")
+    expect(statusTexts("offline").kicker == "Not sent")
+    expect(statusTexts("queued").text == "Your message is saved and will be answered here automatically, usually within a minute.")
+    expect(statusTexts("superseded").text == "This message wasn't sent.")
+    expect(statusTexts("queued").waiting == "Waiting for the model")
+    expect(statusCard(["state": "offline", "title": "T"]).badge == "!")
+    expect(statusCard(["state": "opening", "title": "T"]).badge == "!")
+    expect(statusCard(["state": "retrying", "title": "T"]).badge == "!")
+    expect(statusCard(["state": "queued", "title": "T"]).badge == "…")
+    expect(statusCard(["state": "checking", "title": "T"]).badge == "…")
+    expect(statusCard(["state": "replaying", "title": "T"]).badge == "…")
+    expect(statusCard(["state": "answered", "title": "T"]).badge == "✓")
+    expect(statusCard(["state": "superseded", "title": "T"]).badge == "✓")
+    expect(statusCard(["state": "offline", "title": "T", "kicker": "K", "text": "B"]) == ["badge": "!", "title": "T", "subtitle": "K", "body": "B"])
+    expect(statusCard(["state": "offline"]) == nil)
+    expect(statusCard(["state": "unknown", "title": "T"]) == nil)
+    expect(statusCard(["title": "T"]) == nil)
+}
+
+test "a loop tells what it does and when it runs again" {
+    expect(loopCard(["id": 3, "title": "Check mail", "pace": "every 5 min", "runs": 2, "quiet": 1, "reason": "New mail", "next": 1900000000]) == ["badge": "↻", "title": "Check mail", "subtitle": "Loop #3 · every 5 min",
+        "body": "Waiting for the next run · Ran 2× · 1× nothing new\nNew mail", "countdown": 1900000000])
+    expect(loopCard(["id": 3, "running": true, "next": 1900000000]).title == "Loop #3")
+    expect(loopCard(["id": 3, "running": true, "next": 1900000000]).subtitle == "")
+    expect(loopCard(["id": 3, "running": true, "next": 1900000000]).body == "Running now… · Ran 0×")
+    expect(loopCard(["id": 3, "running": true, "next": 1900000000]).countdown == nil)
+    expect(loopCard(["id": 3, "title": "Check mail", "ended": true, "runs": 1, "reason": "New mail", "next": 5]).badge == "✓")
+    expect(loopCard(["id": 3, "title": "Check mail", "ended": true, "runs": 1, "reason": "New mail", "next": 5]).body == "Stopped after 1 run")
+    expect(loopCard(["id": 3, "title": "Check mail", "ended": true, "runs": 1, "reason": "New mail", "next": 5]).countdown == nil)
+    expect(loopCard(["id": 3, "ended": true, "runs": 4]).body == "Stopped after 4 runs")
+    expect(loopCard(["id": 3, "runs": -2]).body == "Waiting for the next run · Ran 0×")
+    expect(loopCard(["title": "Check mail"]) == nil)
+    expect(loopCard(["id": "3"]) == nil)
+}
+
+test "a plan counts its steps" {
+    expect(planCard(["title": "Move", "state": "ready", "steps": ["Pack"], "note": "Soon"]) == ["badge": "≡", "title": "Move",
+        "subtitle": "1 step · nothing changes until you run it", "body": "Soon", "steps": ["Pack"]])
+    expect(planCard(["title": "Move", "state": "approved", "steps": ["Pack", "Go"], "note": ""]).subtitle == "2 steps · approved")
+}
+
+test "a question waits with its answers and closes without them" {
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "expires": 1900000000]).badge == "!")
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "expires": 1900000000]).subtitle == "Waiting for you")
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "expires": 1900000000]).body == "hi")
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "expires": 1900000000]).buttons == [["title": "Cancel", "request": "confirm:no"], ["title": "Send", "request": "confirm:yes"]])
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "expires": 1900000000]).countdown == 1900000000)
+    expect(confirmCard(["state": "pending", "title": "Send?"]).buttons[1].title == "OK")
+    expect(confirmCard(["state": "pending", "title": "Send?"]).countdown == nil)
+    expect(confirmCard(["state": "pending", "title": "Send?", "expires": "5"]).countdown == nil)
+    expect((confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"])).buttons[0].request == "confirm:no")
+    expect((confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"])).buttons[1].request == "confirm:yes")
+    expect((confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"])).buttons[2].request == "confirm:always")
+    expect((confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"])).buttons[3].request == "confirm:dictator")
+    expect(count((confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"])).buttons) == 4)
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"]).buttons[2].title == "Always")
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"]).buttons[3].title == "Open Dictator")
+    expect(confirmCard(["state": "pending", "title": "Send?", "text": "hi", "action": "Send", "always": "Always", "once": "Once", "reset": "Reset"]).body == "hi\n\nOnce\n\nReset")
+    expect(confirmCard(["state": "approved", "title": "Send?", "text": "hi", "always": "Always", "expires": 5]) == ["badge": "✓", "title": "Send?", "subtitle": "Approved", "body": "hi", "footer": "You approved this. The agent is carrying it out."])
+    expect(confirmCard(["state": "declined", "title": "Send?"]).footer == "Nothing was done.")
+    expect(confirmCard(["state": "declined", "title": "Send?"]).subtitle == "Cancelled")
+    expect(confirmCard(["state": "expired", "title": "Send?"]).subtitle == "Timed out")
+    expect(confirmCard(["state": "expired", "title": "Send?"]).badge == "×")
+    expect(confirmCard(["state": "pending"]) == nil)
+    expect(confirmCard(["state": "other", "title": "Send?"]) == nil)
+    expect(confirmCard(["title": "Send?"]) == nil)
+}
+
+test "a draft tells where it goes and what became of it" {
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"]).title == "To Mom")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"]).badge == "✉")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"]).subtitle == "Waiting for you")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"]).body == "Reset")
+    expect((draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"])).buttons[0].request == "confirm:no")
+    expect((draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"])).buttons[1].request == "confirm:yes")
+    expect((draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"])).buttons[2].request == "confirm:always")
+    expect((draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"])).buttons[3].request == "confirm:dictator")
+    expect(count((draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"])).buttons) == 4)
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": false, "always": "Always", "reset": "Reset"]).buttons[1].title == "Send")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": true, "once": "Once"]).subtitle == "Sending")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": true, "once": "Once"]).body == "Once")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "pending", "sending": true, "once": "Once"]).buttons == [])
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "sent", "sending": false, "once": "Once"]).subtitle == "Sent")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "declined", "sending": false, "once": "Once"]).subtitle == "Not Sent")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "expired", "sending": false, "once": "Once"]).subtitle == "Expired")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "opened", "sending": false, "once": "Once"]).subtitle == "In Chat")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "sent", "scheduled": true, "sending": false, "once": "Once", "reset": "Reset"]).subtitle == "Scheduled")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "sent", "scheduled": true, "sending": false, "once": "Once", "reset": "Reset"]).body == "")
+    expect(draftCard(["chat": "Mom", "action": "Send", "state": "sent", "scheduled": true, "sending": false, "once": "Once", "reset": "Reset"]).buttons == [])
+}
+
+test "a transcript runs while people speak and stops at its end" {
+    expect(transcriptCard(["state": "live", "title": "Standup", "speakers": 2, "lines": 1, "speaking": "Ann", "error": "No sound", "started": 100]) == ["badge": "●", "title": "Live transcript · Standup", "subtitle": "2 speakers · 1 message", "body": "Ann is speaking\nNo sound",
+        "buttons": [["title": "Stop the live transcript", "request": "live:stop"]], "elapsed": [100, nil]])
+    expect(transcriptCard(["state": "live"]).title == "Live transcript")
+    expect(transcriptCard(["state": "live"]).subtitle == "Listening…")
+    expect(transcriptCard(["state": "live"]).body == "Waiting for someone to speak")
+    expect(transcriptCard(["state": "live"]).elapsed == nil)
+    expect(transcriptCard(["state": "ended", "title": "Standup", "started": 100, "ended": 160, "speaking": "Ann"]).badge == "✓")
+    expect(transcriptCard(["state": "ended", "title": "Standup", "started": 100, "ended": 160, "speaking": "Ann"]).title == "Transcript · Standup")
+    expect(transcriptCard(["state": "ended", "title": "Standup", "started": 100, "ended": 160, "speaking": "Ann"]).subtitle == "(nothing was said) · Ended")
+    expect(transcriptCard(["state": "ended", "title": "Standup", "started": 100, "ended": 160, "speaking": "Ann"]).body == "")
+    expect(transcriptCard(["state": "ended", "title": "Standup", "started": 100, "ended": 160, "speaking": "Ann"]).buttons == [])
+    expect(transcriptCard(["state": "ended", "title": "Standup", "started": 100, "ended": 160, "speaking": "Ann"]).elapsed == [100, 160])
+    expect(transcriptCard(["state": "ended", "started": 100]).elapsed == [100, 100])
+    expect(transcriptCard(["title": "Standup"]) == nil)
+}
+
+test "a card that can be acted on offers its buttons" {
+    expect(cardButtons("status", "offline") == [["title": "Retry", "ready": true, "request": "retry"], ["title": "Open Dictator", "ready": true, "request": "open"]])
+    expect(cardButtons("status", "opening") == [["title": "Retry", "ready": true, "request": "retry"], ["title": "Opening", "ready": false, "request": "open"]])
+    expect(cardButtons("status", "retrying") == [["title": "Retrying", "ready": false, "request": nil], ["title": "Open Dictator", "ready": true, "request": "open"]])
+    expect(cardButtons("status", "queued") == [["title": "Retry Now", "ready": true, "request": "replay"], ["title": "Open Dictator", "ready": true, "request": "open"]])
+    expect(cardButtons("status", "checking") == [["title": "Checking", "ready": false, "request": nil], ["title": "Open Dictator", "ready": true, "request": "open"]])
+    expect(cardButtons("status", "replaying") == [["title": "Stop", "ready": true, "request": "stopReplay"], ["title": "Open Dictator", "ready": true, "request": "open"]])
+    expect(cardButtons("loop", "going") == [["title": "Stop Loop", "ready": true, "request": "stopLoop"]])
+    expect(cardButtons("plan", "ready") == [["title": "Run Plan", "ready": true, "request": "run"], ["title": "Edit", "ready": true, "request": "edit"]])
+}
+
+test "a settled card has no buttons" {
+    expect(cardButtons("status", "answered") == [])
+    expect(cardButtons("status", "superseded") == [])
+    expect(cardButtons("loop", "ended") == [])
+    expect(cardButtons("plan", "approved") == [])
+}

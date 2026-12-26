@@ -197,7 +197,6 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
 
     private func reaction(template: Bool = false, dark: Bool = false, mirrored: Bool = false, rotation: CGFloat = 0) throws -> EditImageCanvasEntity {
         let image = try cameraPhoto(40, 40)
-        installCanvasHooks(image)
         var reaction = EditImageCanvasReaction(reaction: .builtin("x"), image: image, isTemplate: template)
         reaction.isDark = dark
         return EditImageCanvasEntity(content: .reaction(reaction), position: CGPoint(x: 120, y: 120), scale: 2, rotation: rotation, mirrored: mirrored, referenceSize: CGSize(width: 240, height: 240))

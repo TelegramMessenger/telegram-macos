@@ -6,20 +6,7 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-final class InputSuffixTests: XCTestCase {
-    private func view(_ source: String) throws -> LoomView {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
-        view.updateNow()
-        return view
-    }
-
-    private func fields(_ view: LoomView) -> [Element] {
-        var out: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .textField { out.append($0) } }
-        return out
-    }
-
+final class InputSuffixTests: InputRowTestCase {
     func testInputRowSuffixFollowsTheTextAndKeepsTheBindingBare() throws {
         let v = try view("""
         state username = "my"

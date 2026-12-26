@@ -1,8 +1,8 @@
 # Calls on Linux and Windows
 
-`calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. From them it links `libcall_engine.so`, the one library the app needs. At the end it runs three programs: [probe.cpp](probe.cpp) is linked with every object of the two libraries and creates and destroys an instance of each call version, [engine_probe.cpp](engine_probe.cpp) connects two calls through `libcall_engine.so` and quits at 300 moments of a call, and [group_probe.cpp](group_probe.cpp) runs the group call tests of the Mac: members of group and conference calls talk through a small media server in the same process.
+`calls.py` builds WebRTC (`submodules/tg_owt`) and tgcalls (`submodules/tgcalls`) for Linux x64 and arm64 as static libraries, without the Objective-C wrapper and Apple frameworks. From them it links `libcall_engine.so`, the one library the app needs, and `libcall_media.so`, which only the helpers `CallAudioService` and `CallVideoService` load to decode what the other side of a call sends. At the end it runs three programs: [probe.cpp](probe.cpp) is linked with every object of the two libraries and creates and destroys an instance of each call version, [engine_probe.cpp](engine_probe.cpp) connects two calls through `libcall_engine.so` and quits at 300 moments of a call, and [group_probe.cpp](group_probe.cpp) runs the group call tests of the Mac: members of group and conference calls talk through a small media server in the same process.
 
-`calls_windows.py` does the same on Windows x64 and ARM64 and makes `call_engine.dll` with its import library, see [Windows](#windows).
+`calls_windows.py` does the same on Windows x64 and ARM64 and makes `call_engine.dll` and `call_media.dll` with their import libraries, see [Windows](#windows).
 
 ## Build
 
@@ -52,7 +52,7 @@ apt-get install -y --no-install-recommends qemu-user-static $(for name in libstd
 
 | Path below `<folder>/<arch>` | What it is |
 |---|---|
-| `lib` | `libcall_engine.so`, which holds everything below it and exports only the functions of [call_engine.h](../../packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h), `libcall_parts.so`, the FFmpeg reader of broadcast parts ([call_parts.h](../../packages/CallsMediaIsolation/Sources/CCallParts/include/call_parts.h)), which nothing loads, because the helper `CallPartsService` is linked with FFmpeg itself, and `libtgcalls.a`, `libtg_owt.a` and the libraries they need |
+| `lib` | `libcall_engine.so`, which holds everything below it and exports only the functions of [call_engine.h](../../packages/TelegramCallsCore/Sources/CCallEngine/include/call_engine.h), `libcall_media.so`, the decoders for sound and pictures in the helpers `CallAudioService` and `CallVideoService` ([call_media.h](../../packages/CallsMediaIsolation/Sources/CCallMedia/include/call_media.h)), `libcall_parts.so`, the FFmpeg reader of broadcast parts ([call_parts.h](../../packages/CallsMediaIsolation/Sources/CCallParts/include/call_parts.h)), which nothing loads, because the helper `CallPartsService` is linked with FFmpeg itself, and `libtgcalls.a`, `libtg_owt.a` and the libraries they need |
 | `SHA256SUMS` | The checksums of `lib` |
 | `sources`, `include` | The headers the libraries were built with: `sources` has the submodules with `calls.patch` applied |
 | `build` | Work files and a log for every library. `include` links to the headers in it |
@@ -65,13 +65,13 @@ TELEGRAM_ENGINE=<engine folder> CLIENT_CALLS_LIBRARY=<folder>/<arch>/lib swift t
 
 The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program needs: the definitions and include folders of `tg_owt` and the order of the libraries.
 
-The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, everything in `core-xprojects`, `packages/TelegramCallsCore/Sources/CCallEngine`, `packages/CallsMediaIsolation/Sources/CCallParts` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
+The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, everything in `core-xprojects`, `packages/TelegramCallsCore/Sources/CCallEngine`, `packages/CallsMediaIsolation` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
 
 ## Built once
 
 Run the scripts as often as you like: a library is only built again when something it is made from changed. Each finished folder has a file `stamp` with a digest of the sources (also of changes that aren't committed), the scripts, the patches, the options and the architecture. [`stamp.py`](../stamp.py) compares it in under a second.
 
-- After a change the folder is removed and built again. When only `packages/TelegramCallsCore/Sources/CCallEngine` or `packages/CallsMediaIsolation/Sources/CCallParts` changed, just those are compiled and linked.
+- After a change the folder is removed and built again. When only `packages/TelegramCallsCore/Sources/CCallEngine` or the C++ of `packages/CallsMediaIsolation` changed, just that is compiled and linked.
 - A build that stops leaves no `stamp` and starts anew the next time.
 - A folder without a `stamp`, from before there were stamps, stays and the script says so. Remove it to build it again.
 - Compilers and system packages aren't part of the digest, nor is `--msvc-version`. Remove the folder after changing them.
@@ -111,7 +111,7 @@ On a standard Windows 11 ARM64 runner with Swift 6.4.4 and MSVC 14.44.35207, `--
 
 Keep `<folder>` short, such as `C:\calls`: the paths of some sources are long.
 
-`lib` has `call_engine.dll` and `call_parts.dll` with their import libraries, and the static libraries. Nothing loads `call_parts.dll`: `CallPartsService` is linked with FFmpeg itself. `include` has copies of the headers, because links need a privilege on Windows. The script reads the export tables of both and stops when one has a name without its prefix or a path of this machine. Then it runs the same three programs as on Linux. Windows has no `fork`, so `engine_probe.exe` starts itself again for each of the 300 moments.
+`lib` has `call_engine.dll`, `call_media.dll` and `call_parts.dll` with their import libraries, and the static libraries. Nothing loads `call_parts.dll`: `CallPartsService` is linked with FFmpeg itself. `include` has copies of the headers, because links need a privilege on Windows. The script reads the export tables of all three and stops when one has a name without its prefix or a path of this machine. Then it runs the same three programs as on Linux. Windows has no `fork`, so `engine_probe.exe` starts itself again for each of the 300 moments.
 
 What differs from Linux:
 
@@ -121,7 +121,7 @@ What differs from Linux:
 - OpenSSL is built with `nmake`, which has no parallel jobs. The script starts several for separate objects.
 - The perl of Git has no `Locale::Maketext::Simple`, `ExtUtils::MakeMaker` and `Pod::Usage`. `windows/perl` has the few functions of them that OpenSSL's configure script calls. `windows/pkg-config` answers FFmpeg's question about Opus, and `windows/zlib.h` declares the functions of the zlib in the Swift SDK, which comes without a header.
 - Sound goes through WASAPI, cameras through DirectShow and screens through DXGI and GDI. WebRTC's capture through Windows.Graphics.Capture is left out: it needs a newer SDK than 10.0.22621.
-- ARM64 uses the native ARM64 Visual Studio environment, Swift SDK zlib, ARM64 OpenSSL/libvpx/FFmpeg targets and Opus NEON without its ARM32 runtime detection. Only an explicit ARM64 build checks that the C and C++ compilers both target native ARM64 before selecting the NEON sources. The script checks the PE architecture of both DLLs and each probe before running the native probes.
+- ARM64 uses the native ARM64 Visual Studio environment, Swift SDK zlib, ARM64 OpenSSL/libvpx/FFmpeg targets and Opus NEON without its ARM32 runtime detection. Only an explicit ARM64 build checks that the C and C++ compilers both target native ARM64 before selecting the NEON sources. The script checks the PE architecture of the three DLLs and each probe before running the native probes.
 - Two builds work the same but don't give the same bytes.
 
 With 11 jobs on a laptop that was also doing other work, OpenSSL, the codecs, mozjpeg and tde2e took 13 minutes and everything 28.
@@ -189,6 +189,8 @@ Everything is compiled by clang 18 in release mode against libstdc++, which the 
 - `payload_type_picker.cc`, `rtp_config.cc`, `ssl_stream_adapter.h` and the two files of `echo_detector` use what only libc++ allows. WebRTC is built with libc++ upstream.
 - `pipewire_session.cc` calls `spa_pod_type_size`, which the PipeWire 1.0 of Ubuntu 24.04 doesn't have.
 - `crypto_openssl11.cpp` calls `FIPS_mode`, which OpenSSL 3 doesn't have. The build for macOS makes the same change.
+
+In six files of tgcalls it switches on what the Mac has: the sound decoders of every kind of call and all picture decoders go through `packages/CallsMediaIsolation`, so that what the other side sends is decoded in a helper process. `probe` and `group_probe` decode in their own process, the latter with `call_engine_decode_here()`. Before that, `group_probe` checks that both group engines hand every sound decoder over: nobody answers, and no voice is heard. `engine_probe` quits in the middle of such calls, as the app does.
 
 ## Sound, cameras and screens
 

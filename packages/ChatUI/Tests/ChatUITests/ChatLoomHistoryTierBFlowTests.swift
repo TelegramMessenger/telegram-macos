@@ -4,7 +4,7 @@ import ChatHistoryModel
 import Postbox
 import TelegramCore
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import ColorPalette
 import LoomCore
 import LoomUI

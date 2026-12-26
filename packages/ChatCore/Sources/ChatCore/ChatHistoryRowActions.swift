@@ -121,7 +121,7 @@ extension ChatHistoryRowActions {
     public static func share(_ message: Message, interaction: ChatInteraction) {
         let context = interaction.interactionContext
         let origin = interaction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
-        origin.withChatPresentation { ChatHistoryUIHooks.shared.showShareMessagesObserved(context, message, analyticsContext: origin) }
+        origin.withChatPresentation { ChatHistoryUIHooks.showShareMessagesObserved(context, message, analyticsContext: origin) }
     }
 
     public static func authorIsChannel(message: Message, account: Account) -> Bool {
@@ -232,7 +232,7 @@ extension ChatHistoryRowActions {
                 context.freezeAlert()
             } else {
                 chatAnalyticsReact(reaction, message: message, isTags: context.peerId == message.id.peerId, via: .click)
-                context.reactions.react(messageId, reaction: reaction, values: ChatHistoryUIHooks.shared.messageNewReactions(message, reaction.toUpdate(), context.peerId == message.id.peerId))
+                context.reactions.react(messageId, reaction: reaction, values: ChatHistoryUIHooks.messageNewReactions(message, reaction.toUpdate(), context.peerId == message.id.peerId))
             }
         }
         return false
@@ -250,7 +250,7 @@ extension ChatHistoryRowActions {
         if let contents = chatInteraction.mode.customChatContents {
             found = contents.messageActionChips(message)
         } else {
-            found = ChatAgentHooks.shared.messageShortcuts?(context, message)
+            found = ChatAgentHooks.messageShortcuts?(context, message)
         }
         guard let found, !found.isEmpty else { return .single(nil) }
         let chips = found.map { chip in
@@ -287,12 +287,12 @@ extension ChatHistoryRowActions {
                 let deliveredOrigin = targetOrigin.restricting(peerId: rendered.peer.id).restricting(peerId: rendered.participant.peerId)
                 let presentation = deliveredOrigin.beginPresentation()
                 defer { presentation.end() }
-                ChatHistoryUIHooks.shared.showChannelParticipantObserved(context, peerId, rendered, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic)
+                showChannelParticipant(context, peerId, rendered, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic)
             })
         } else {
             let authorName = message?.author?.compactDisplayTitle ?? ""
             let groupName = chatInteraction.peer?.compactDisplayTitle ?? ""
-            ChatNavigationHooks.shared.showUserTagInfoObserved(context, tag, authorName, groupName, adminBadgeRankType, analyticsContext: origin)
+            ChatNavigationHooks.showUserTagInfoObserved(context, tag, authorName, groupName, adminBadgeRankType, analyticsContext: origin)
         }
     }
 }

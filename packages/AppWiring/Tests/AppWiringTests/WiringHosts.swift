@@ -162,12 +162,10 @@ class WiringTestCase: XCTestCase {
         platform = Platform.current
         LoomPictureBackends.current = BlankInkBackend()
         Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels))
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
         navigation.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 520, height: 640))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, liteMode: { .standart }))
         show(dayClassicPalette)
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment })
         LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in notices += 1 }
         LoomToast.presentProvider = { [unowned self] request, _ in
             toasts.append(request.text)

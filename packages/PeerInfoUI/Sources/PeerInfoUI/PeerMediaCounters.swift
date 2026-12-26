@@ -1,3 +1,4 @@
+import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -6,7 +7,7 @@ import ChatHistoryModel
 import PeerInfoRules
 import TelegramLinks
 
-func peerMediaCounters(sources: PeerInfoMediaSources, context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, splitMedia: Bool) -> Signal<[Int32: Int32], NoError> {
+func peerMediaCounters(sources: LoomAppDataAccountBackend.ProfileMediaSources, context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, splitMedia: Bool) -> Signal<[Int32: Int32], NoError> {
     let plan = owner.queryPlan()
     func total(_ list: StoryListContext?) -> Signal<Int32, NoError> {
         guard let list else { return .single(0) }
@@ -36,7 +37,7 @@ func peerMediaCounters(sources: PeerInfoMediaSources, context: any AccountContex
     }
 }
 
-func taggedMediaCounts(_ sources: PeerInfoMediaSources, _ peer: PeerId, _ thread: Int64?, _ split: Bool) -> Signal<[Int32: Int32], NoError> {
+func taggedMediaCounts(_ sources: LoomAppDataAccountBackend.ProfileMediaSources, _ peer: PeerId, _ thread: Int64?, _ split: Bool) -> Signal<[Int32: Int32], NoError> {
     let tags: [MessageTags] = [.photo, .video, .gif, .file, .webPage, .voiceOrInstantVideo, .music] + (split ? [.polls] : [])
     return sources.summaries(peer, thread, tags) |> map { counts in
         peerMediaTaggedCounts(photos: counts[.photo] ?? 0, videos: counts[.video] ?? 0, split: split) { (mode: PeerMediaCollectionMode) in counts[mode.tagsValue] }

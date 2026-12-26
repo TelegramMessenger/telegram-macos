@@ -216,12 +216,12 @@ public func generateDarkPatternMask(_ image: LoomPixelImage, intensity: CGFloat)
 }
 
 public func generateChatGroupToggleSelected(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
-    let icon = TelegramThemeHooks.shared.image(.iconCheck).precomposed(foregroundColor.cgColor)
+    let icon = themeImage(.iconCheck).precomposed(foregroundColor.cgColor)
     let size = CGSize(width: icon.backingSize.width + 2, height: icon.backingSize.height + 2)
     return generateShapeImage(size, fill: .roundedRect(backgroundColor, radius: size.width / 2), icon: icon)
 }
 
 public func generateChatGroupToggleUnselected(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
-    let icon = TelegramThemeHooks.shared.image(.iconSelectionUncheck).precomposed(foregroundColor.cgColor)
+    let icon = themeImage(.iconSelectionUncheck).precomposed(foregroundColor.cgColor)
     return generateShapeImage(icon.backingSize, fill: .roundedRect(backgroundColor, radius: icon.backingSize.width / 2), icon: icon)
 }

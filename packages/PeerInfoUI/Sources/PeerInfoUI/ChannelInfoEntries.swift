@@ -121,7 +121,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         if let modal = pullNavigation()?.modal {
             modal.close()
             let root = context.bindings.rootNavigation()
-            if !PeerInfoUIHooks.shared.isChatControllerForPeer(root.controller, peerId, true), let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { LoomScreens.open(chat, in: root) }
+            if !isChat(root.controller, with: peerId), let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { LoomScreens.open(chat, in: root) }
         } else { open_chat(peerId) }
     }
 
@@ -184,7 +184,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "stats": .bool(cached?.flags.contains(.canViewStats) == true),
         "tonAllowed": .bool(canSeeTon), "starsAllowed": .bool(canSeeStars), "hasRevenue": .bool(stars != nil || ton != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)
-    ], environment: PeerInfoPresentationLocalization.shared)
+    ], environment: LoomStrings.shared)
     return ManagedInfoEntry.rows(plan, view: view, peer: channel, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions, stories: stories,
                                  ton: ton?.fullyFormatted, stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
 }

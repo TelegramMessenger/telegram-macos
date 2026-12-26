@@ -334,13 +334,13 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func updatePanelButtonImage() {
-        panelImage = hasPluginSidePanel ? TelegramThemeHooks.shared.image(.iconMonoforumToggle).precomposed((currentChatTheme ?? theme).colors.text.cgColor) : nil
+        panelImage = hasPluginSidePanel ? themeImage(.iconMonoforumToggle).precomposed((currentChatTheme ?? theme).colors.text.cgColor) : nil
         puzzleImage = hasPluginSidePanel ? Hosts.current.symbol("puzzlepiece.fill", color: .white, size: 6, weight: .bold) : nil
     }
 
     private func updateForumSidebarButtonImage() {
         func image(_ name: String) -> LoomPixelImage? {
-            (TelegramVectorIcons.named(name) ?? TelegramThemeHooks.shared.image(.iconMonoforumToggle)).precomposed((currentChatTheme ?? theme).colors.text.cgColor, flipHorizontal: true)
+            (TelegramVectorIcons.named(name) ?? themeImage(.iconMonoforumToggle)).precomposed((currentChatTheme ?? theme).colors.text.cgColor, flipHorizontal: true)
         }
         forumImage = image("Icon_MonoforumToggle")
         forumOpenImage = image("Icon_MonoforumToggleFilled")

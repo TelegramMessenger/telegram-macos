@@ -1,16 +1,30 @@
+import TelegramMedia
 import LoomCore
 import TelegramCore
 import TelegramContext
 import Postbox
 import SwiftSignalKit
 
-public struct ProfileMusicTrack: Equatable {
-    public let file: TelegramMediaFile
-    public let playing: Bool
+struct ProfileMusicTrack: Equatable {
+    let file: TelegramMediaFile, playing: Bool
+}
 
-    public init(file: TelegramMediaFile, playing: Bool) {
-        self.file = file
-        self.playing = playing
+func profileMusicPlayer(_ controller: APController?, peerId: PeerId, _ context: any AccountContextProtocol) -> APProfileSavedController? {
+    guard let controller = controller as? APProfileSavedController, controller.peer.id == peerId, controller.account.id == context.account.id else { return nil }
+    return controller
+}
+
+func profileMusicPlayers(_ context: any AccountContextProtocol, _ peerId: PeerId) -> Signal<APProfileSavedController?, NoError> {
+    (APController.shared(context)?.inlineAudioController ?? .single(nil)) |> deliverOnMainQueue |> map { [weak context] controller in context.flatMap { profileMusicPlayer(controller, peerId: peerId, $0) } }
+}
+
+private func profileMusicTrack(_ context: any AccountContextProtocol, _ peerId: PeerId) -> Signal<ProfileMusicTrack?, NoError> {
+    profileMusicPlayers(context, peerId) |> mapToSignal { controller -> Signal<ProfileMusicTrack?, NoError> in
+        guard let controller else { return .single(nil) }
+        return controller.playbackPlayer |> deliverOnMainQueue |> mapToSignal { [weak controller] player -> Signal<ProfileMusicTrack?, NoError> in
+            guard let player, case let .savedMusic(reference, _)? = controller?.currentSong?.entry else { return .single(nil) }
+            return player.status |> map { ProfileMusicTrack(file: reference.media, playing: $0.status == .playing && $0.generationTimestamp > 0) }
+        }
     }
 }
 
@@ -30,7 +44,7 @@ final class PeerInfoProfileMusic {
         playbackPeerId = peerId
         playbackContext = context
         track = nil
-        playbackDisposable.set((PeerInfoUIHooks.shared.profileMusicTrack(context, peerId)
+        playbackDisposable.set((profileMusicTrack(context, peerId)
             |> deliverOnMainQueue
             |> distinctUntilChanged).start(next: { [weak self] track in
                 guard let self else { return }

@@ -213,9 +213,9 @@ public enum StorageUsageLoomImages {
             images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
             images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
         }
-        images["icon.storageUsage.privateChats"] = { TelegramLoomImages.flipped(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredPrivate).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.groups"] = { TelegramLoomImages.flipped(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredGroup).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.channels"] = { TelegramLoomImages.flipped(generateSettingsIcon(TelegramThemeHooks.shared.image(.iconColoredChannel).precomposed(flipVertical: true))) }
+        images["icon.storageUsage.privateChats"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredPrivate).precomposed(flipVertical: true))) }
+        images["icon.storageUsage.groups"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredGroup).precomposed(flipVertical: true))) }
+        images["icon.storageUsage.channels"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredChannel).precomposed(flipVertical: true))) }
         images["icon.storageUsage.stories"] = { StorageUsageResources.storiesIcon }
         return images.mapValues { make in var image: LoomPixelImage?; return { if image == nil { image = make() }; return image } }
     }

@@ -12,20 +12,6 @@ public protocol WallpaperChatPreview: AnyObject {
     func makeControl() -> LoomNativeControl?
 }
 
-public struct WallpaperHooks {
-    public let makeChatPreview: (any AccountContextProtocol) -> (any WallpaperChatPreview)?
-    public let animatedEmojies: (any AccountContextProtocol, Set<String>) -> Signal<[String: StickerPackItem], NoError>
-    public init(makeChatPreview: @escaping (any AccountContextProtocol) -> (any WallpaperChatPreview)?,
-                animatedEmojies: @escaping (any AccountContextProtocol, Set<String>) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }) {
-        (self.makeChatPreview, self.animatedEmojies) = (makeChatPreview, animatedEmojies)
-    }
-
-    public private(set) static var shared = placeholder
-
-    public static func install(_ hooks: WallpaperHooks) {
-        assert(Thread.isMainThread, "WallpaperHooks.install must be called on the main thread")
-        shared = hooks
-    }
-
-    public static let placeholder = WallpaperHooks(makeChatPreview: { _ in nil })
+public enum WallpaperHooks {
+    public static var makeChatPreview: (any AccountContextProtocol) -> (any WallpaperChatPreview)? = { _ in nil }
 }

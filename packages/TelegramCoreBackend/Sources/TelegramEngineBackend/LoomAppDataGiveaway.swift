@@ -88,8 +88,9 @@ extension LoomAppDataAccountBackend {
         let signal = combineLatest(engine.data.get(EngineItem.Peer.Peer(id: session.peerId)), engine.data.get(EngineItem.Configuration.App())) |> deliverOnMainQueue
         let d = signal.start(next: { [weak self] peer, config in
             guard let self else { return }
-            let rawPeer = peer?._asPeer(), now = Int(Date().timeIntervalSince1970)
+            let rawPeer = peer?._asPeer(), now = self.hooks.serverNow
             let duration = Int((config.data?["giveaway_period_max"] as? Double) ?? Double(7 * 24 * 60 * 60))
+            let dates = LoomServerClock.giveawayDates(now: now, longestPeriod: duration)
             let peerLimit = Int((config.data?["giveaway_add_peers_max"] as? Double) ?? 10)
             let boostsPerGift = Int((config.data?["boosts_per_sent_gift"] as? Double) ?? 4)
             let prepaidValue: Value = session.prepaid.map { prepaid in
@@ -110,7 +111,7 @@ extension LoomAppDataAccountBackend {
             let record: Value = .record([
                 "ready": true, "peer": rawPeer.map(self.giveawayPeerRecord) ?? .null, "group": .bool(session.isGroup),
                 "peerLimit": .int(peerLimit), "boostsPerGift": .int(boostsPerGift),
-                "date": .int(now + min(duration, 3 * 24 * 60 * 60)), "maximumDate": .int(now + duration),
+                "date": .int(dates.initial), "maximumDate": .int(dates.longest),
                 "prepaid": prepaidValue, "appStore": .bool(appStore),
             ])
             emit(LoomAppDataUpdate(record, native: rawPeer.map { [$0] }))

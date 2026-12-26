@@ -493,7 +493,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         followTranslation()
         followPeerStatus()
 
-        if #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) {
+        if #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.walletHooks.walletContext(context) {
             follow(\.history.walletFiatRate, awaited: false, walletContext.chatFiatRateState |> map { $0.map { WalletFiatRateProjection(unitsPerGram: $0.unitsPerGram, currencySymbol: $0.currencySymbol) } })
         }
 
@@ -850,7 +850,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.history.historyDidAppear()
         imageDecodeDemand.setVisible(true, in: window)
         isAnalyticsVisible = true
-        if !agentOpenReported, mode.customChatContents == nil, let peer = chatInteraction.peer, let observe = ChatAgentHooks.shared.observeInAccount {
+        if !agentOpenReported, mode.customChatContents == nil, let peer = chatInteraction.peer, let observe = ChatAgentHooks.observeInAccount {
             agentOpenReported = true
             observe(context.peerId.toInt64(), peer.id, peer.displayTitle, .chatOpened)
         }
@@ -863,10 +863,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         let context = self.context
 
-        ChatUIHooks.shared.updateEntertainment(self.context, self.chatInteraction)
+        context.entertainmentPanel?.update(with: chatInteraction)
+        context.entertainmentPanel?.prepareForPresentation()
         chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
-        ChatInputUIHooks.shared.updateEntertainmentSidebar(false)
-        if let page = self.page { ChatUIHooks.shared.updateForumSidebarPane?(context, page, forumSidebarController, genericView.forumSidebarOpen) }
+        context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: false)
+        if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
 
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
         |> deliverOnMainQueue).start(next: { [weak self] code in
@@ -877,9 +878,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             if let moreInfo = failure?["more"]?.asString {
                 LoomAppUI.ask(text, title: title, third: moreInfo, for: context.window) { [weak self] answer in
                     guard let self, answer.third else { return }
-                    ChatUIHooks.shared.openSpamBot(context, { [weak self] peerId, openChat, postid, initialAction in
-                        self?.chatInteraction.openInfo(peerId, openChat, postid, initialAction)
-                    })
+                    inAppLink.followResolvedName(link: "@spambot", username: "spambot", postId: nil, forceProfile: false, context: context, action: nil, callback: self.chatInteraction.openInfo).open()
                 }
             } else {
                 LoomAppUI.info(text, title: title, for: context.window)
@@ -945,7 +944,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         self.genericView.history.notifyScrollHandlers()
         if let controller = APController.current(context), let navigation = navigationController, navigation.hasHeader(.audio) {
-            ChatUIHooks.shared.restoreInlineAudioPlayer(navigation, controller, context, audioAttach)
+            ChatUIHooks.restoreInlineAudioPlayer(navigation, controller, context, audioAttach)
             attachVisibleAudioListeners(controller)
         }
 

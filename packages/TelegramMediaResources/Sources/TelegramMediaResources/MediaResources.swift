@@ -66,78 +66,49 @@ final class VideoLibraryMediaResource: TelegramMediaResource {
 
 }
 
-public final class LocalFileGifMediaResource: TelegramMediaResource {
-    public func isEqual(to: MediaResource) -> Bool {
-        return to.id == self.id
-    }
-    
-    public var size: Int64? {
-        return nil
-    }
-    
-    public let randomId: Int64
-    public let path: String
-    
+public class LocalPathMediaResource: TelegramMediaResource {
+    public let randomId: Int64, path: String
+
+    class var prefix: String { "local" }
+
+    public var id: MediaResourceId { .init("\(type(of: self).prefix)-\(randomId)") }
+    public var size: Int64? { nil }
+    public var headerSize: Int32 { 0 }
+
     public init(randomId: Int64, path: String) {
         self.randomId = randomId
         self.path = path
     }
-    
+
     public required init(decoder: PostboxDecoder) {
-        self.randomId = decoder.decodeInt64ForKey("i", orElse: 0)
-        self.path = decoder.decodeStringForKey("p", orElse: "")
+        randomId = decoder.decodeInt64ForKey("i", orElse: 0)
+        path = decoder.decodeStringForKey("p", orElse: "")
     }
-    
+
     public func encode(_ encoder: PostboxEncoder) {
-        encoder.encodeInt64(self.randomId, forKey: "i")
-        encoder.encodeString(self.path, forKey: "p")
+        encoder.encodeInt64(randomId, forKey: "i")
+        encoder.encodeString(path, forKey: "p")
     }
-    
-    public var id: MediaResourceId {
-        return .init("lgif-\(randomId)")
-    }
-    
+
+    public func isEqual(to: MediaResource) -> Bool { to.id == id }
 }
 
-public final class LocalFileVideoMediaResource: TelegramMediaResource {
-    
-    public func isEqual(to: MediaResource) -> Bool {
-        if let to = to as? LocalFileVideoMediaResource {
-            return self.randomId == to.randomId && self.path == to.path
-        } else {
-            return false
-        }
-    }
-    public var headerSize: Int32 {
-        return streamingVideoHeaderSize(path: path)
-    }
+public final class LocalFileGifMediaResource: LocalPathMediaResource {
+    override class var prefix: String { "lgif" }
+}
 
-    public var size: Int64? {
-        return nil
-    }
+public final class LocalFileArchiveMediaResource: LocalPathMediaResource {
+    override class var prefix: String { "larchive" }
+    public override var headerSize: Int32 { 32 * 1024 }
+}
 
-    public let randomId: Int64
-    public let path: String
-    
-    public init(randomId: Int64, path: String) {
-        self.randomId = randomId
-        self.path = path
+public final class LocalFileVideoMediaResource: LocalPathMediaResource {
+    override class var prefix: String { "lmov" }
+    public override var headerSize: Int32 { streamingVideoHeaderSize(path: path) }
+
+    public override func isEqual(to: MediaResource) -> Bool {
+        (to as? LocalFileVideoMediaResource).map { randomId == $0.randomId && path == $0.path } ?? false
     }
-    
-    public required init(decoder: PostboxDecoder) {
-        self.randomId = decoder.decodeInt64ForKey("i", orElse: 0)
-        self.path = decoder.decodeStringForKey("p", orElse: "")
-    }
-    
-    public func encode(_ encoder: PostboxEncoder) {
-        encoder.encodeInt64(self.randomId, forKey: "i")
-        encoder.encodeString(self.path, forKey: "p")
-    }
-    
-    public var id: MediaResourceId {
-        return .init("lmov-\(randomId)")
-    }
-    
 }
 
 public final class LottieSoundMediaResource: TelegramMediaResource {
@@ -166,45 +137,6 @@ public final class LottieSoundMediaResource: TelegramMediaResource {
     }
     
 }
-
-
-
-public final class LocalFileArchiveMediaResource: TelegramMediaResource {
-    public func isEqual(to: MediaResource) -> Bool {
-        return to.id == self.id
-    }
-    public let randomId: Int64
-    public let path: String
-    
-    public var headerSize: Int32 {
-        return 32 * 1024
-    }
-    
-    public var size: Int64? {
-        return nil
-    }
-    
-    public init(randomId: Int64, path: String) {
-        self.randomId = randomId
-        self.path = path
-    }
-    
-    public required init(decoder: PostboxDecoder) {
-        self.randomId = decoder.decodeInt64ForKey("i", orElse: 0)
-        self.path = decoder.decodeStringForKey("p", orElse: "")
-    }
-    
-    public func encode(_ encoder: PostboxEncoder) {
-        encoder.encodeInt64(self.randomId, forKey: "i")
-        encoder.encodeString(self.path, forKey: "p")
-    }
-    
-    public var id: MediaResourceId {
-        return .init("larchive-\(randomId)")
-    }
-
-}
-
 
 public class ExternalMusicAlbumArtResource: TelegramMediaResource {
     public func isEqual(to: MediaResource) -> Bool {

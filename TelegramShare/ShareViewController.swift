@@ -53,7 +53,7 @@ class ShareViewController: NSViewController {
 
         setEnglishCatalogCopyDirectory(ApiEnvironment.containerURL)
         MediaBox.encryptsNewMediaByDefault = true
-        installTelegramThemeHooks(); Window.installLoomBridge()
+        TelegramThemeHooks.platformImage = PlatformImage.init; LoomImageNames.named = shareNamedImage; Window.installLoomBridge()
         ImageDecodeClient.shared.prewarm()
         if LottieRenderPool.shared == nil {
             LottieRenderPool.install(log: { text in

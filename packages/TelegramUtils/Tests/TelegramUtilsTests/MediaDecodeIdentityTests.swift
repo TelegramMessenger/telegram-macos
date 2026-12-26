@@ -65,6 +65,25 @@ final class MediaDecodeIdentityTests: XCTestCase {
         XCTAssertEqual(seen.count, resources.count * representations.count * 2)
     }
 
+    func testAPictureShowsItsThumbnailUntilTheFullSizeIsThere() throws {
+        let path = NSTemporaryDirectory() + UUID().uuidString, resource = LocalFileMediaResource(fileId: 1), fullSize = ValuePromise<MediaResourceData>(ignoreRepeated: false)
+        try data.write(to: URL(fileURLWithPath: path))
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let waiting = MediaResourceData(path: path, offset: 0, size: 0, complete: false), done = MediaResourceData(path: path, offset: 0, size: 1024, complete: true)
+        var shown: [[Data?]] = [], fetches = 0
+        func show() -> Disposable {
+            pictureData(fullSize.get(), of: resource, as: nil, fetching: Signal<Void, NoError> { _ in fetches += 1; return EmptyDisposable }, thumbnail: .single((Data([1]), nil)))
+                .start(next: { shown.append([$0.thumbnailData, $0.fullSizeData]) })
+        }
+        fullSize.set(waiting)
+        let first = show()
+        fullSize.set(done)
+        let second = show()
+        XCTAssertEqual(shown, [[Data([1]), nil], [Data([1]), data], [nil, data]])
+        XCTAssertEqual(fetches, 1)
+        first.dispose(); second.dispose()
+    }
+
     func testRenderDataKeepsIdentitiesOnlyForDataItCarries() {
         let complete = ImageRenderData(data, data, true, thumbnailIdentity: "t", fullSizeIdentity: "f")
         XCTAssertEqual(complete.thumbnailIdentity, "t")

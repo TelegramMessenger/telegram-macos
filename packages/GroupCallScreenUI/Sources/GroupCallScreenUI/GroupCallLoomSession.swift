@@ -1,3 +1,4 @@
+import TelegramEngineBackend
 import ChatModeTypes; import PlatformServices
 import AppAnalytics
 import FeatureNavigation
@@ -133,8 +134,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     func makeScreen() -> LoomScreenController? {
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance),
-              let register = GroupCallScreenUIHooks.shared.callRoom?(data.call.accountContext) else { return nil }
+        guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance),
+              let register = (data.call.accountContext as? any LoomAppDataAccountProviding)?.loomAppData.callRoom else { return nil }
         return LoomScreens.controller("calls.groupcall", environment: environment, account: data.call.accountContext, state: ["session": .string(open(register))], native: ["call": self]) as? LoomScreenController
     }
 
@@ -337,7 +338,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private func setupCaptions() {
         let call = data.call
         guard CallCaptionsService.isAvailable, !call.isStream else { return }
-        let captions = CallCaptionsSession(account: call.account, peerId: call.peerId, presentation: .latestBySpeaker) { [weak call] in call?.setIncomingAudioHandler($0) }
+        let captions = CallCaptionsSession(account: call.account, peerId: call.peerId) { [weak call] in call?.setIncomingAudioHandler($0) }
         captions.setSpeakers([:])
         self.captions = captions
         actions.add((captions.isAvailable |> filter { $0 } |> take(1)).start(next: { [weak captions] _ in
@@ -350,7 +351,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     func shareLink(_ link: String, peerIds: Set<PeerId>) {
-        guard !isStopped, let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+        guard !isStopped, let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
         LoomScreens.present("share.modal", context: data.call.accountContext, state: ["link": .string(link)], native: ["presentation": darkAppearance, "defaultSelectedIds": peerIds], window: window)
     }
 
@@ -461,7 +462,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         for (command, reason) in formatShortcuts {
             window.set(shortcut: command, with: self, priority: .modal) { [weak self, weak window] _ in
                 guard let self, let window, self.isComposerOpen, let view = self.originView,
-                      let input = GroupCallScreenUIHooks.shared.findRichInput(view, "message-input"),
+                      let input = GroupCallScreenUIHooks.findRichInput(view, "message-input"),
                       window.focusTarget === input.focusTarget else { return .rejected }
                 input.applyTransform(reason)
                 return .invoked
@@ -564,7 +565,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
         if let sharing, sharing.mode == mode { sharing.orderFrontPicker(); return }
         sharing?.orderOutPicker()
-        let picker = GroupCallScreenUIHooks.shared.presentDesktopCapturerWindow(mode, { [weak self] source, wantsToSpeak in
+        let picker = GroupCallScreenUIHooks.presentDesktopCapturerWindow(mode, { [weak self] source, wantsToSpeak in
             guard let self, let isMuted = self.facts?.isMuted else { return }
             for step in GroupCallSharingStep.steps(wantsToSpeak: wantsToSpeak, isMuted: isMuted) {
                 switch step {
@@ -580,23 +581,23 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     override func inviteMembers() {
-        guard let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+        guard let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
         actions.add(GroupCallAddmembers(data, window: window).start(next: { [weak self, weak window] peerIds, isVideo in
             if window != nil { self?.invite(peerIds, isVideo: isVideo) }
         }))
     }
 
     func shareInviteLinks() {
-        guard let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+        guard let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
         let context = data.call.accountContext
         _ = data.call.sharedLink.startStandalone(next: { [weak window] _, state in
-            guard let window, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+            guard let window, !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
             let presentation = darkAppearance
-            guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
+            guard let environment = InputDataUIHooks.loomEnvironment(presentation),
                   let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: state, native: ["presentation": presentation]) as? LoomScreenModal else { return }
             controller.screen.onPublish = { [weak controller] value in
                 let window = controller?.window ?? context.window
-                guard value.asString != nil, !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+                guard value.asString != nil, !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
                 LoomScreens.present("share.modal", context: context, state: ["link": value], native: ["presentation": presentation], window: window)
             }
             controller.screen.analyticsScreen = AnalyticsScreen(rawValue: "group_call.share_link")
@@ -617,7 +618,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     func openPeerInfo(_ peerId: PeerId) {
-        guard let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
+        guard let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
         let accountContext = data.call.accountContext
         guard !accountContext.isExternal || (AppActions.perform(.groupCallIsExternalChatOpen, accountContext) ?? false) else { return }
         accountContext.openProfile(peerId)
@@ -626,7 +627,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     func openMessageEmoji() {
         guard let view = originView,
-              let input = GroupCallScreenUIHooks.shared.findRichInput(view, "message-input") else { return }
+              let input = GroupCallScreenUIHooks.findRichInput(view, "message-input") else { return }
         if messageEmojiPicker == nil {
             guard let controller = LoomScreens.controller("entertainment.emojies", context: data.call.accountContext, state: ["input": true],
                 native: ["presentation": darkAppearance]) as? LoomScreenController else { return }
@@ -648,15 +649,15 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     func openMessageLink(messageID: Int, token: String) {
         guard let message = messageTexts[messageID], let location = Int(token),
               let link = data.call.accountContext.link(in: message.text, message.entities, at: location),
-              let window = resolvedWindow(), !GroupCallScreenUIHooks.shared.isCallActionBlockedByPasscodeLock(window) else { return }
-        LinkHooks.shared.openLink(link)
+              let window = resolvedWindow(), !GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock(window) else { return }
+        LinkHooks.openLink(link)
     }
 
     func openReactionPicker() {
         guard isComposerOpen, let source = reactionRevealSource, let window = resolvedWindow() else { return }
         let context = data.call.accountContext
         let close: () -> Void = { [weak self] in self?.handle("reactionPickerClosed") }
-        AppActions.perform(.groupCallShowReactionsWindow, context, (context.peerId, { [weak self] sticker, fromRect in
+        AppActions.perform(.featureShowReactionsWindow, context, (context.peerId, [], { [weak self] sticker, fromRect in
             let parsed = sticker.file._parse()
             let item: UpdateMessageReaction = parsed.stickerText.map { .builtin($0) } ?? .custom(fileId: parsed.fileId.id, file: parsed)
             self?.handle("reactionPickedFromStrip")

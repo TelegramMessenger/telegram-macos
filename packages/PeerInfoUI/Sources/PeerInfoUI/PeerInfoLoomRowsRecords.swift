@@ -58,7 +58,7 @@ extension PeerInfoLoomRowsItem {
             }
             guard let row = item as? TextAndLabelItem else {
                 links.append([])
-                values.append(actionRecord(item, index: index, ink: ink))
+                values.append(actionRecord(item, index: index))
                 continue
             }
             var linkValues: [Any] = []
@@ -108,7 +108,9 @@ extension PeerInfoLoomRowsItem {
             values.append(.record(record))
         }
         profileText?.keepInfoLabels(infoLabels)
+        let arrow = theme.icons[.generalNext].backingSize
         return .record([
+            "arrow": .record(["image": "next", "width": .double(arrow.width), "height": .double(arrow.height)]),
             "hoursIndex": hoursIndex.map(Value.int) ?? .null,
             "plainList": .bool(theme.colors.listBackground == theme.colors.background),
             "rows": .list(values), "key": pageKey.map(Value.string) ?? .null,
@@ -248,94 +250,34 @@ extension PeerInfoLoomRowsItem {
         return keyPrefix + "r\(legacyActionIds.isEmpty ? index : legacyActionIds[index])"
     }
 
-    private func actionRecord(_ row: PeerInfoRowItem, index: Int, ink: PeerInfoCardAppearance?) -> Value {
-        var next: Value = .null
-        var details: LoomRecord = [
-            "id": .string(rowId(at: index)), "index": .int(index), "kind": "action",
-            "enabled": .bool(row.enabled), "height": .double(row.height), "position": row.viewType.documentPosition,
-            "isActionRow": .bool(row is PeerInfoActionRowItem)
-        ]
-        if let row = row as? PeerInfoActionRowItem {
-            let insets = row.viewType.innerInset
-            details["rightEdge"] = .double(row.blockWidth - insets.right)
-            details["titleInset"] = .double(insets.left)
-            details["name"] = .string(row.name)
-            details["contactMode"] = row.profileRole["contactMode"]
-            details["iconWidth"] = row.leadingIconSize.map { .double($0.width) }
-            if case .context = row.type { details["contextOnly"] = .bool(true) }
-            details["nameSize"] = .double(LoomFont.normal(.title).pointSize)
-            details["nameColor"] = .string(Self.hex(row.nameColor))
-            details["outerInset"] = .double(row.inset.left)
-            if case .modern = row.viewType {
-                details["titleTopInset"] = .double(insets.top)
-                details["titleBottomInset"] = .double(insets.bottom)
-            }
-            switch row.type {
-            case .next, .nextContext, .nextCount, .balance:
-                let color = row.customTheme?.grayTextColor ?? theme.colors.grayText
-                let arrowSize = theme.icons[.generalNext].backingSize
-                next = .record([
-                    "image": .string("next"),
-                    "width": .double(Double(arrowSize.width)), "height": .double(Double(arrowSize.height)),
-                ])
-                if case let .nextContext(value) = row.type, !value.isEmpty { details["context"] = .string(value) }
-                else if case let .nextCount(count) = row.type { details["contextCount"] = count.map { .int(Int($0)) } ?? .null }
-                if details["context"] != nil || details["contextCount"] != nil {
-                    details["contextColor"] = .string(Self.hex(color))
-                    let background = row.customTheme?.backgroundColor ?? theme.colors.background
-                    if background.alphaComponent > 0 { details["contextFill"] = .string(Self.hex(background)) }
-                }
-                if case let .balance(parts) = row.type, !legacyActionIds.isEmpty {
-                    details["balanceColor"] = .string(Self.hex(theme.colors.grayText))
-                    details["balance"] = .list(parts.map { part in
-                        let size = part.currency.icon.size
-                        return .record([
-                            "image": .string(part.imageName), "text": .string(part.text),
-                            "width": .double(floorToScreenPixels(size.width * 0.75)),
-                            "height": .double(floorToScreenPixels(size.height * 0.75)),
-                            "spacing": .int(part.currency == .filledTon ? 2 : 1),
-                        ])
-                    })
-                }
-                if let fingerprint = identicons[index] {
-                    details["identicon"] = .record([
-                        "sha1": .list(fingerprint.sha1.data().map { .int(Int($0)) }),
-                        "sha256": .list(fingerprint.sha256.data().map { .int(Int($0)) }),
-                        "side": .double(24),
-                    ])
-                }
-            case let .selectable(on):
-                let checkSize = TelegramThemeHooks.shared.image(.iconCheck).size
-                details["check"] = .record([
-                    "on": .bool(on),
-                    "width": .double(Double(checkSize.width)), "height": .double(Double(checkSize.height)),
-                ])
-            case .loading:
-                details["loading"] = .record([
-                    "color": .string(Self.hex(row.customTheme?.secondaryColor ?? theme.colors.grayIcon)),
-                ])
-            case let .switchable(on):
-                details["permissionSwitch"] = .record(["on": .bool(on)])
-            default:
-                break
-            }
-            if !legacyActionIds.isEmpty {
-                details["leadingInset"] = .double(insets.left)
-                if let iconSize = row.leadingIconSize {
-                    details["leadingIcon"] = .record([
-                        "image": .string(row.provider.map { PeerInfoLoomRowsImages.agentIconName($0, width: iconSize.width) } ?? PeerInfoLoomRowsImages.actionName(legacyActionIds[index]) + (ink == nil ? PeerInfoLoomRowsImages.rasterMarker : "")),
-                        "width": .double(Double(iconSize.width)), "height": .double(Double(iconSize.height)),
-                    ])
-                }
-                if let provider = row.provider {
-                    details["agentName"] = provider["title"]
-                    details["vendor"] = provider["vendor"]
-                }
-                details["hasCard"] = .bool(row.cardLayout != nil)
-            }
+    private func actionRecord(_ item: PeerInfoRowItem, index: Int) -> Value {
+        guard let row = item as? PeerInfoActionRowItem else {
+            return .record(["id": .string(rowId(at: index)), "index": .int(index), "kind": "action", "enabled": .bool(item.enabled), "height": .double(item.height), "position": item.viewType.documentPosition])
         }
-        details["next"] = next
-        return .record(details)
+        var record = row.record(id: rowId(at: index), index: index)
+        let icon = row.leadingIconSize
+        record["contactMode"] = row.profileRole["contactMode"]
+        record["iconWidth"] = icon.map { .double($0.width) }
+        if row.role["loading"] != nil { record["spinnerInk"] = .string(Self.hex(row.customTheme?.secondaryColor ?? theme.colors.grayIcon)) }
+        if row.role["selected"] != nil {
+            let check = themeImage(.iconCheck).size
+            record["check"] = .record(["width": .double(check.width), "height": .double(check.height)])
+        }
+        if let key = identicons[index] {
+            record["identicon"] = .record(["sha1": .list(key.sha1.data().map { .int(Int($0)) }), "sha256": .list(key.sha256.data().map { .int(Int($0)) }), "side": .double(24)])
+        }
+        guard !legacyActionIds.isEmpty else { return .record(record) }
+        record["hasCard"] = .bool(row.cardLayout != nil)
+        record["leadingIcon"] = icon.map { size in
+            .record(["image": .string(row.isAgent ? PeerInfoLoomRowsImages.agentIconName(row.role, width: size.width) : PeerInfoLoomRowsImages.actionName(legacyActionIds[index]) + (appearance == nil ? PeerInfoLoomRowsImages.rasterMarker : "")),
+                     "width": .double(size.width), "height": .double(size.height)])
+        }
+        record["balance"] = row.balance.map { .list($0.map { part in
+            let size = part.currency.icon.size
+            return .record(["image": .string(part.imageName), "text": .string(part.text), "spacing": .int(part.currency == .filledTon ? 2 : 1),
+                            "width": .double(floorToScreenPixels(size.width * 0.75)), "height": .double(floorToScreenPixels(size.height * 0.75))])
+        }) }
+        return .record(record)
     }
 
     static func codeBlocks(_ segments: [PeerInfoTextSegment]) -> [(range: NSRange, language: String)] {

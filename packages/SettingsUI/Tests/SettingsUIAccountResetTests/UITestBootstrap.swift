@@ -26,13 +26,7 @@ enum UITestBootstrap {
         NSApp.setActivationPolicy(.accessory)
         System.liquidGlass = false
         for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] { TestImages.install(name) }
-        let image: (TelegramThemeImage) -> LoomImage = { LoomImage(TestImages.theme($0)) }
-        #else
-        let image: (TelegramThemeImage) -> LoomImage = { _ in LoomImage(LoomPixelImage(width: 16, height: 16, bytesPerRow: 64, pixels: [UInt8](repeating: 255, count: 1024))!, size: CGSize(width: 16, height: 16)) }
         #endif
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: image,
-            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

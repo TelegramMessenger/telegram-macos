@@ -64,7 +64,7 @@ extension ChatServiceContent {
             let range = composer.string.nsstring.range(of: snippet)
             if range.location != NSNotFound {
                 let pinnedId = reply?.id
-                composer.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
+                composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                     if let pinnedId {
                         chatInteraction?.focusMessageId(nil, .init(messageId: pinnedId, string: nil), .CenterEmpty)
                     }
@@ -118,13 +118,13 @@ extension ChatServiceContent {
                 ])
                 guard let text = plan?["text"]?.asString else { return }
                 composer.appendMarkdown(text, values: values, body: (font, grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
-                    LinkHooks.shared.callbackLink("", { _ in })
+                    inAppLink.callback("", { _ in })
                 }
                 linkAuthorName()
                 if plan?["linkEmoji"]?.isTruthy == true {
                     let range = composer.string.nsstring.range(of: emoji)
                     if range.location != NSNotFound {
-                        composer.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
+                        composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                             chatInteraction?.setupChatThemes()
                         }), for: range, color: linkColor)
                     }

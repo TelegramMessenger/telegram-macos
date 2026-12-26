@@ -8,6 +8,7 @@ import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
+import TelegramEngineBackend
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
@@ -35,7 +36,7 @@ final class StorySearch: LoomBoundLibrary {
         case .mediaArea: break
         }
         let tiles = StoryTileImages(account: context.account, thumbnails: thumbnails, avatars: avatars)
-        guard let search = StoriesHooks.shared.storySearch?(context, source, arguments.native("list"), tiles.update) else { return nil }
+        guard let search = (context as? any LoomAppDataAccountProviding)?.loomAppData.storySearch(source: source, existing: arguments.native("list"), tiles: tiles.update) else { return nil }
         (self.context, self.presentation, analytics, self.tiles, self.avatars) = (context, presentation, origin, tiles, avatars)
         (self.search, lifetime) = (search, StorySourceLifetime(close: search.close))
     }
@@ -43,7 +44,7 @@ final class StorySearch: LoomBoundLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.storySearch])
         libraries.bindAction("storySearch.open") { [weak self] (id: String, _: LoomCall) in self?.open(id) }
-        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation) ?? screen.environment
+        screen.environment = InputDataUIHooks.loomEnvironment(presentation) ?? screen.environment
         (screen.title, screen.libraries, screen.images) = (title, libraries, avatars)
         screen.media = { [coordinate, presentation] element, _ in
             guard element.style.image == "stories-search:map", let coordinate else { return nil }
@@ -86,7 +87,7 @@ private func storyVenue(_ coordinate: PlatformCoordinate, screen: LoomScreenCont
     }
 
     let requests = DisposableSet()
-    requests.add((FeatureNavigationHooks.shared.requestUserLocation() |> deliverOnMainQueue).start(next: { result in
+    requests.add((FeatureNavigationHooks.requestUserLocation() |> deliverOnMainQueue).start(next: { result in
         if case let .success(location) = result {
             if let userCoordinate = PlatformCoordinate(latitude: location.latitude, longitude: location.longitude) {
                 meters = coordinate.distance(to: userCoordinate)
@@ -94,7 +95,7 @@ private func storyVenue(_ coordinate: PlatformCoordinate, screen: LoomScreenCont
             publish()
         }
     }))
-    requests.add(((StoriesHooks.shared.reverseGeocodeCityStreet?(coordinate.latitude, coordinate.longitude) ?? .single((nil, nil))) |> deliverOnMainQueue).start(next: { mark in
+    requests.add(((StoriesHooks.reverseGeocodeCityStreet?(coordinate.latitude, coordinate.longitude) ?? .single((nil, nil))) |> deliverOnMainQueue).start(next: { mark in
         city = mark.city
         street = mark.street
         publish()

@@ -26,7 +26,7 @@ final class CommunityPageTests: AccountPageTestCase {
     private static var context: StartContext?, libraries: StartLibraries?, pages: LoomNavigationHost?, account: Disposable?, logger: Logger?, problem = "the account is not open"
 
     override class func setUp() {
-        StartTheme.install { .standart }
+        StartTheme.install()
         LoomPictureBackends.current = LoomPictureBackends.current ?? BlankInkBackend()
         TelegramPeerAvatars.install()
         installChatListActions()
@@ -36,8 +36,7 @@ final class CommunityPageTests: AccountPageTestCase {
             let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true), accounts = shared.openAccounts!
             logger = .shared
             let libraries = StartLibraries(shared, window: window), environment = LoomUIEnvironment { libraries.context() }, subscriptions = DisposableSet()
-            InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
-            TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { shared.isLite($0) }))
+            InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
             subscriptions.add(accounts.signIns.start(next: { request in
                 if let account = request?.account { OfflineAccountSeed.run(folder.path, account: account, accounts: accounts, accountManager: shared.accountManager, folder: folder.path) }
             }))

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import InputDataUI
 import Localization
 import LoomCompiler
@@ -10,10 +11,8 @@ import XCTest
 final class LoomScreenLanguageTests: XCTestCase {
     func testAnOpenPageFollowsTheStoredLanguage() throws {
         UITestBootstrap.install()
-        initializeAccountManagement()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("screen-language-" + UUID().uuidString)
-        let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
+        let accounts = OfflineAccount.manager(at: folder.path)
         let language = AppLanguage(in: folder), following = language.follow(accounts)
         defer {
             following.dispose()
@@ -41,6 +40,30 @@ final class LoomScreenLanguageTests: XCTestCase {
             _ = accounts.transaction { $0.updateSharedData(SharedDataKeys.localizationSettings) { _ in PreferencesEntry(settings) } }.start()
             shows(texts)
         }
+    }
+
+    func testAnOpenPageFollowsTheTimeZone() throws {
+        UITestBootstrap.install()
+        let previous = NSTimeZone.default
+        defer {
+            NSTimeZone.default = previous
+            NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/Phoenix"))
+        let source = LoomScreenSource.binary(try LoomCompiler.compile("Text(formatDatePattern(1600000000, \"HH:mm\"))").encoded())
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.timeZone = NSTimeZone.default
+            return context
+        }
+        let screen = try LoomScreenController(source, environment: environment)
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
+        let embedded = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 300, height: 400)))
+        let pages = [try XCTUnwrap(screen.loomView), embedded.view]
+        XCTAssertEqual(pages.map(\.runtime.root.style.text), ["05:26", "05:26"])
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        XCTAssertEqual(pages.map(\.runtime.root.style.text), ["21:26", "21:26"])
     }
 
     private static func settings(_ code: String, _ texts: [String]) -> LocalizationSettings {

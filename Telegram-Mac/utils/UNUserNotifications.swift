@@ -29,8 +29,8 @@ final class UNUserNotifications {
             appDelegate?.playSound(path)
             return nil
         }
-        host.rewrite = { peerId, text in ChatAgentHooks.shared.transform?(peerId, .send, text) }
-        host.sent = { peerId, text in ChatAgentHooks.shared.observe?(peerId, "", .messageSent(text: text)) }
+        host.rewrite = { peerId, text in ChatAgentHooks.transform?(peerId, .send, text) }
+        host.sent = { peerId, text in ChatAgentHooks.observe?(peerId, "", .messageSent(text: text)) }
         notifications = AppNotifications(host)
     }
     

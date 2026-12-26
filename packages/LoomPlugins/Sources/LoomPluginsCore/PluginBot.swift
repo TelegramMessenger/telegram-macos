@@ -84,7 +84,7 @@ public enum LoomPluginBot {
 
     public static func signature(key: String, name: String, timestamp: Int, payload: String) -> String {
         let message = Array((name + "\n" + String(timestamp) + "\n" + payload).utf8)
-        return hex(hmacSHA256(key: Array(key.utf8), message: message))
+        return SHA256Digest.hexadecimal(SHA256MAC(key: Array(key.utf8)).authenticate(message))
     }
 
     public static func body(_ request: LoomPluginBotRequest, timestamp: Int) -> Data? {
@@ -151,24 +151,6 @@ public enum LoomPluginBot {
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return nil }
         return String(data: data, encoding: .utf8)
-    }
-
-    static func hex(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef")
-        var result = ""
-        result.reserveCapacity(bytes.count * 2)
-        for byte in bytes {
-            result.append(digits[Int(byte >> 4)])
-            result.append(digits[Int(byte & 0x0f)])
-        }
-        return result
-    }
-
-    static func hmacSHA256(key: [UInt8], message: [UInt8]) -> [UInt8] {
-        var block = key.count > 64 ? SHA256Digest.hash(key) : key
-        block += [UInt8](repeating: 0, count: 64 - block.count)
-        let inner = SHA256Digest.hash(block.map { $0 ^ 0x36 } + message)
-        return SHA256Digest.hash(block.map { $0 ^ 0x5c } + inner)
     }
 }
 

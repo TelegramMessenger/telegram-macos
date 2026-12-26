@@ -144,7 +144,7 @@ enum ChatInputAttachMenu {
                 }
             case "money":
                 guard #available(macOS 10.15, *), let user = peer as? TelegramUser else { return nil }
-                action = { ChatInputPanelHooks.shared.showWalletSendMoney(chatInteraction, user, true, morphRegion) }
+                action = { ChatInputPanelHooks.showWalletSendMoney(chatInteraction, user, true, morphRegion) }
             case "bot":
                 guard let index = row["index"]?.asInt, bots.indices.contains(index) else { return nil }
                 let bot = bots[index]
@@ -176,7 +176,7 @@ enum ChatInputAttachMenu {
             case "location": action = guarded(.location) { chatInteraction.attachLocation(morphRegion) }
             case "article":
                 guard #available(macOS 12, *) else { return nil }
-                action = { ChatInputPanelHooks.shared.showRichTextEditor(chatInteraction, .empty, morphRegion) }
+                action = { ChatInputPanelHooks.showRichTextEditor(chatInteraction, .empty, morphRegion) }
             default: return nil
             }
             return ContextMenuItem(title, handler: action, itemImage: icon.rawValue)

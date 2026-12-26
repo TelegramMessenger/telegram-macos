@@ -1,4 +1,4 @@
-import Foundation
+import ChatCore; import Foundation
 import ChatPermissions
 import PlatformServices
 import HostedRows
@@ -9,7 +9,7 @@ import Postbox
 import SwiftSignalKit
 import LoomCore
 import InputTextView
-import ChatDrawnRows
+import ChatCompactRows
 import InputView
 import TelegramTheme
 import TelegramUtils
@@ -160,7 +160,7 @@ final class SelectManager: ChatDrawnSelectManager {
             let valid = range.location >= 0 && range.location <= textLength && range.length >= 0 && range.length <= textLength - range.location
             let fragment = valid ? ChatTextCopy.trimmed(source.substring(with: range)) : nil
             fragments.append(fragment)
-            copies.append(copying && valid ? container.value.copy(range, trims: true, linkURL: LinkHooks.shared.copiedLinkURL) : nil)
+            copies.append(copying && valid ? container.value.copy(range, trims: true, linkURL: { ($0 as? inAppLink)?.copied }) : nil)
             let text = (fragment ?? "") as NSString
             return .record(LoomRecord([
                 "input": .int(offset), "id": .int(row), "position": .int(positions[stableId] ?? Int.max), "index": .int(container.index),

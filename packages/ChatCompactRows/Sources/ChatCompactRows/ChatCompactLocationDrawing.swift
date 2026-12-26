@@ -1,5 +1,4 @@
 import Foundation
-import ChatDrawnRows
 
 extension ChatLoomVisualBubble {
     public static func makeLocation(_ item: ChatCompactLocationItem, key: Int, store: ChatLoomVisualStore) -> Self? {

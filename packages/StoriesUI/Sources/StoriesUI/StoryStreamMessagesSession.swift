@@ -136,7 +136,7 @@ final class StoryStreamPreview: LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         let presentation = darkAppearance, tiers = StoryLiveStreamStarConfig.tiers + [(Int64.min, StoryLiveStreamStarConfig.fallback)]
-        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation) ?? screen.environment
+        screen.environment = InputDataUIHooks.loomEnvironment(presentation) ?? screen.environment
         (screen.images, screen.hostTextRegistry, screen.presentation) = (images.source, registry, presentation)
         screen.buttonTheme = { .init(text: presentation.colors.text, background: presentation.colors.background, listBackground: presentation.colors.background) }
         screen.state["preview"] = record(stars: Int64(screen.state["amount"]?.asInt ?? 10))

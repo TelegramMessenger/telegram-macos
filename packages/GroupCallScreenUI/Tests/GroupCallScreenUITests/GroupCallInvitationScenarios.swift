@@ -21,15 +21,7 @@ enum GroupCallInvitationScenarios {
     static let installTheme: Void = {
 #if canImport(AppKit)
         _ = NSApplication.shared
-        let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
-        let image = LoomImage(NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4)))
-#else
-        let image = LoomImage(size: CGSize(width: 4, height: 4))
 #endif
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in image },
-            liteMode: { .standart }
-        ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 

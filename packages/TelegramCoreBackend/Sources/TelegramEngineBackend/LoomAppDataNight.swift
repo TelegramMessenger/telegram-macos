@@ -8,6 +8,14 @@ import SwiftSignalKit
 import TelegramCore
 import ThemeSettings
 
+private func reverseGeocode(latitude: Double, longitude: Double) -> Signal<PlatformPlace?, NoError> {
+    Signal { subscriber in
+        guard let coordinate = PlatformCoordinate(latitude: latitude, longitude: longitude) else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
+        let request = Platform.current.geocoder.place(at: coordinate) { subscriber.putNext($0); subscriber.putCompletion() }
+        return ActionDisposable { request.cancel() }
+    }
+}
+
 final class LoomAppDataNight {
     private let manager: AccountManager<TelegramAccountManagerTypes>
     private let modeChanged: (_ system: Bool) -> Void

@@ -424,6 +424,7 @@ private struct RasterPaint {
 
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
+    @inline(never)
     private func blendMaskedRange(into words: inout MutableSpan<UInt32>, rowStart: Int, active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, maskSpan: Span<Float>, rampSpan: Span<SIMD4<Float>>) {
         forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
                             shape: shape, mask: { maskSpan[$0] }, ramp: { rampSpan[$0] }) { x, sample, coverage in
@@ -536,6 +537,7 @@ private struct RasterPaint {
         }
     }
 
+    @inline(never)
     private func blendMaskedRangeLine(into line: inout [UInt32], active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, mask: [Float]) {
         forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
                             shape: shape, mask: { mask[$0] }, ramp: { ramp[$0] }) { x, sample, coverage in

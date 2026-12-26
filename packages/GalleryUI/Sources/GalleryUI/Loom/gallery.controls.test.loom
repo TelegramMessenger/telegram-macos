@@ -35,6 +35,17 @@ test "More menu matches native protected rows" {
     ]])
 }
 
+test "a protected chat offers neither Save GIF nor Send Here" {
+    handle("prepareMoreMenu", args: [["protected": true, "savedGif": false, "showMessage": true, "sendHere": true]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "message", "title": "Show Message", "icon": "menu_show_message"]
+    ]])
+    handle("prepareMoreMenu", args: [["protected": true, "savedGif": true]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "changeGif", "title": "Remove GIF", "icon": "menu_remove_gif"]
+    ]])
+}
+
 test "More menu matches native album rows" {
     handle("prepareMoreMenu", args: [["protected": false, "delete": ["count": 2, "thisIsPhoto": true, "allPhotos": false, "allFiles": false]]])
     expectCall("ui.menu", args: ["controlsMenuPick", [

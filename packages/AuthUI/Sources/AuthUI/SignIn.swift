@@ -38,7 +38,7 @@ public final class SignIn {
             countries: host.countryValues)
         let opened = accounts.states |> map { (primary: $0.primary, accounts: $0.accounts.map { ($0.0, $0.1) }) }
         let backend = LoomAppDataAuthBackend(account: request.account, accountManager: manager, activeAccounts: opened, otherAccounts: request.otherAccounts, switchToAccount: switchToAccount, hooks: hooks)
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme), let screen = host.makeScreen(environment: environment, backend: backend) else { return nil }
+        guard let environment = InputDataUIHooks.loomEnvironment(theme), let screen = host.makeScreen(environment: environment, backend: backend) else { return nil }
         (account, self.screen, self.backend) = (request.account, screen, backend)
         updates = managedAppConfigurationUpdates(accountManager: manager, network: account.network).start()
         modal = LoomNavigationHost(type(of: screen), screen, window)

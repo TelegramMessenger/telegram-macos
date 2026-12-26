@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import Postbox
 import TelegramCore
 import TelegramTheme
@@ -59,7 +58,7 @@ extension ChatLoomDrawnWebpage {
             WPLayout.openAd(ad, context: context, chatInteraction: interaction)
             return true
         case "webpage:whatThis":
-            ChatHistoryUIHooks.shared.showFragmentAdsInfo(context, message, interaction, morph.map { .region($0) } ?? .automatic)
+            ChatHistoryUIHooks.showFragmentAdsInfo(context, message, interaction, morph.map { .region($0) } ?? .automatic)
             return true
         case "webpage:adHide":
             WPLayout.hideAd(ad, context: context, chatInteraction: interaction)

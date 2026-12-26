@@ -1,6 +1,6 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import InputDataUI
 import LoomCore
 import LoomUI

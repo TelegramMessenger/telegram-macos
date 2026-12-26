@@ -5,11 +5,24 @@
 #include "api/audio_codecs/opus/audio_decoder_opus.h"
 #include <algorithm>
 #include <deque>
+#include <mutex>
 #include <span>
-#include <stdlib.h>
 #include "modules/audio_coding/codecs/opus/audio_decoder_opus.h"
 
 namespace calls::audio {
+
+inline std::shared_ptr<const std::vector<uint8_t>> sharedDnnWeights(const uint8_t *bytes, size_t size) {
+    static std::mutex mutex;
+    static std::weak_ptr<const std::vector<uint8_t>> cached;
+    if (!bytes || !size || size > maximumDnnWeightsBytes) return nullptr;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (auto current = cached.lock()) {
+        if (current->size() == size && std::equal(current->begin(), current->end(), bytes)) return current;
+    }
+    auto value = std::make_shared<const std::vector<uint8_t>>(bytes, bytes + size);
+    cached = value;
+    return value;
+}
 
 class OpusTrials final : public webrtc::FieldTrialsView {
 public:
@@ -27,7 +40,7 @@ private:
 class DecoderSession {
 public:
     static constexpr size_t maximumDredParses = 16;
-    explicit DecoderSession(int channels, bool generatePlc = false, std::shared_ptr<const std::vector<uint8_t>> dnnWeights = nullptr) : trials_(std::make_unique<OpusTrials>(generatePlc, dnnWeights != nullptr)), nextDredId_(arc4random()) {
+    explicit DecoderSession(int channels, bool generatePlc = false, std::shared_ptr<const std::vector<uint8_t>> dnnWeights = nullptr) : trials_(std::make_unique<OpusTrials>(generatePlc, dnnWeights != nullptr)), nextDredId_(uint32_t(uptime())) {
         if (channels != 1 && channels != 2) return;
         decoder_ = std::make_unique<webrtc::AudioDecoderOpusImpl>(*trials_, size_t(channels), 48000, std::move(dnnWeights));
     }

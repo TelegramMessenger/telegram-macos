@@ -16,7 +16,6 @@ final class ThemeDissolveCoverTests: XCTestCase {
             return
         }
         let view = try XCTUnwrap(contentView.layer?.sublayers?.last)
-        _ = snapshot
         XCTAssertEqual(view.frame, contentView.bounds)
         XCTAssertEqual(view.autoresizingMask, [.layerWidthSizable, .layerHeightSizable])
         XCTAssertTrue(contentView.subviews.isEmpty)
@@ -54,6 +53,16 @@ final class ThemeDissolveCoverTests: XCTestCase {
         cover = nil
         XCTAssertNil(contentView.layer?.sublayers?.last)
     }
+
+    #if !canImport(AppKit)
+    func testAWindowThatTheProcessorDrawsShowsTheNextPageAtOnce() throws {
+        let (window, _) = try dissolveWindow(), input = LoomPortableInput.shared
+        for isFlat in [false, true, false] {
+            input.reducesTransparency = isFlat
+            XCTAssertEqual(ThemeDissolve.cover(in: window, snapshot: try image(window)) == nil, isFlat)
+        }
+    }
+    #endif
 
     private func waitUntilRemoved(_ view: StageLayer) {
         let deadline = Date(timeIntervalSinceNow: 3)

@@ -65,7 +65,7 @@ let package = Package(
     targets: [
         .target(name: "CallParts", dependencies: [services]),
     ] + (isMac ? [
-        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/Playout.mm", "audio/Mixer.mm", "audio/Proxy.mm", "audio/XpcTransport.mm", "remote/Proxy.mm", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
+        .target(name: "CallsRemoteVideoClient", path: ".", sources: ["audio/MailboxTransport.cpp", "audio/Mixer.cpp", "audio/Playout.cpp", "audio/Proxy.cpp", "audio/XpcTransport.mm", "remote/Proxy.cpp", "remote/XpcTransport.mm", "src/CallsMediaTransport.mm"], publicHeadersPath: "include", cxxSettings: settings, linkerSettings: [.linkedFramework("IOSurface"), .linkedFramework("Foundation")]),
     ] : noTargets) + (isPortable ? noTargets : [
         .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I", projects + "ffmpeg/build/ffmpeg/include"])], linkerSettings: [
             .unsafeFlags(libraries), .linkedLibrary("avformat"), .linkedLibrary("avcodec"), .linkedLibrary("swresample"), .linkedLibrary("avutil"), .linkedLibrary("opus"), .linkedLibrary("dav1d"), .linkedLibrary("vpx"),
@@ -80,9 +80,18 @@ let package = Package(
 )
 
 #if !os(macOS)
+let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
+if let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"], !calls.isEmpty {
+    package.products += [.library(name: "CallMediaServer", targets: ["CallMediaServer"]), .executable(name: "CallAudioService", targets: ["CallAudioService"]), .executable(name: "CallVideoService", targets: ["CallVideoService"])]
+    package.targets += [
+        .target(name: "CCallMedia", exclude: ["call_media.cpp"], linkerSettings: [.linkedLibrary("call_media"), .unsafeFlags(["-L" + calls]), .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", calls], .when(platforms: [.linux]))]),
+        .target(name: "CallMediaServer", dependencies: ["CallParts", "CCallMedia", process, services]),
+        .executableTarget(name: "CallAudioService", dependencies: ["CallMediaServer", "CallParts"]),
+        .executableTarget(name: "CallVideoService", dependencies: ["CallMediaServer", "CallParts"]),
+    ]
+}
 if let ffmpeg = [processor].map({ projects + "ffmpeg/build/" + $0 }).first(where: { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }) {
-    let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
-    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
     package.products += [.executable(name: "CallPartsService", targets: ["CallPartsService"])]
     package.targets += [
         .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"])] + ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264"].map { .linkedLibrary($0) }

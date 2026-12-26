@@ -111,7 +111,6 @@ struct ChatResizeTestConversation {
 extension ChatHistoryMediaModeTests {
     func resizeConversation(id: Int64, title: String, forwardName: String? = nil) throws -> ChatResizeTestConversation {
         let context = try sharedCardAccount()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id))
         let group = makeChatTestGroup(id: groupId, title: title, participantCount: 6)
         let friend = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id + 1)), name: "Alice")

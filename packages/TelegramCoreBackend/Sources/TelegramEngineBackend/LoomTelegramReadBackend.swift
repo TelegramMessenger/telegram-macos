@@ -1,3 +1,4 @@
+import ChatPermissions
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -45,7 +46,9 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     func observe<E>(_ signal: Signal<Value, E>, once: Bool = false, emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        let values = once ? signal |> take(1) : signal
+        let engine = self.engine, values = (once ? signal |> take(1) : signal) |> mapToQueue { value -> Signal<Value, E> in
+            engine.copyProtectedChats(messageImageChats(value)) |> map { $0.isEmpty ? value : hidingMessageImages(value, of: $0) } |> castError(E.self)
+        }
         return values.start(next: emit, error: { _ in complete() }, completed: complete).dispose
     }
     public func lastMessages(_ peer: PeerId, count: Int) -> Signal<[MessageHistoryEntry], NoError> {

@@ -3,15 +3,10 @@ import InlineStickerLayer
 import InputTextView
 import LoomCore; import LoomUI
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 
-final class ChatLoomTextAdmissionTests: XCTestCase {
+final class ChatLoomTextAdmissionTests: ChatUITestCase {
     private let imageSize = CGSize(width: 8, height: 8)
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func text(_ string: String) -> TelegramTextLayout {
         TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)

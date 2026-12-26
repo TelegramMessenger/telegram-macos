@@ -5,15 +5,10 @@ import InlineStickerLayer
 import InputView
 import LoomCore; import LoomUI
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatLoomDrawnServiceTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatLoomDrawnServiceTests: ChatUITestCase {
     private func text(_ string: String, decorate: (NSMutableAttributedString) -> Void = { _ in }) -> TelegramTextLayout {
         let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: .white, font: .systemFont(ofSize: 13)))
         decorate(text)

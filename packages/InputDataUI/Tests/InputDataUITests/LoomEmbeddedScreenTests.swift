@@ -327,14 +327,14 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         final class Sentinel {}
         final class Probe { weak var sentinel: Sentinel? }
         let probe = Probe()
-        InputDataUIHooks.install(InputDataUIHooks(
+        InputDataUIHooks.install(
             mainWindow: { fatalError("Unexpected window access") },
             loomEnvironment: { [probe] _ in
                 let sentinel = Sentinel()
                 probe.sentinel = sentinel
                 return LoomUIEnvironment { LoomUIContext(theme: .dark, localize: { _ = sentinel; return $0 }) }
             }
-        ))
+        )
         let source = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         let second = try embed(source)
@@ -662,13 +662,13 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     }
     func testOverrideContextTracksLanguageByWeakIdentity() throws {
         var buildCount = 0
-        InputDataUIHooks.install(InputDataUIHooks(
+        InputDataUIHooks.install(
             mainWindow: { fatalError("Unexpected window access") },
             loomEnvironment: { _ in
                 buildCount += 1
                 return LoomUIEnvironment { LoomUIContext(theme: .dark, localize: { $0 }) }
             }
-        ))
+        )
         let source = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         let firstLang = appAppearance.language

@@ -80,7 +80,7 @@ public enum LoomTooltip {
     }
 
     fileprivate static func context(_ theme: TelegramPresentationTheme) -> LoomUIContext? {
-        (InputDataUIHooks.shared.loomEnvironment(theme)?.refreshTheme()).map { LoomSkinHost.style?(screenId, $0, .bundled) ?? $0 }
+        (InputDataUIHooks.loomEnvironment(theme)?.refreshTheme()).map { LoomSkinHost.style?(screenId, $0, .bundled) ?? $0 }
     }
 
     private static func makeView() -> LoomView? {

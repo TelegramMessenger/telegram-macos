@@ -40,22 +40,8 @@ public class WPMediaLayout: WPLayout {
         }
         
         
-        let parsed = ChatHistoryLink.inApp(for: content.url.nsstring, context: context, openInfo: { _, _, _, _ in
-            
-        })
-        
-        switch parsed.chatHistoryInAppLink {
-        case let .followResolvedName(_, _, _, _, _, action, _):
-            switch action {
-            case let .openMedia(timemark):
-                if let timemark = timemark {
-                    self.parameters?.set_timeCodeInitializer(Double(timemark))
-                }
-            default:
-                break
-            }
-        default:
-            break
+        if case let .followResolvedName(_, _, _, _, _, .openMedia(timemark?), _) = inApp(for: content.url.nsstring, context: context, openInfo: { _, _, _, _ in }) {
+            self.parameters?.set_timeCodeInitializer(Double(timemark))
         }
         
         super.init(with: content, context: context, chatInteraction: chatInteraction, parent:parent, fontSize: fontSize, presentation: presentation, approximateSynchronousValue: approximateSynchronousValue, mayCopyText: mayCopyText, entities: entities, adAttribute: adAttribute, uniqueGift: uniqueGift)

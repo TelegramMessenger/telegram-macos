@@ -13,5 +13,5 @@ extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
 
 func installModelPreviews() {
     ModelPreviewLoomScreens.register()
-    ChatModelPreviewHooks.install(ChatModelPreviewHooks(canPreview: { ModelPreviewStore.shared.canPreview(fileName: $0, mimeType: $1, fileSize: $2) }))
+    ChatModelPreviewHooks.canPreview = { ModelPreviewStore.shared.canPreview(fileName: $0, mimeType: $1, fileSize: $2) }
 }

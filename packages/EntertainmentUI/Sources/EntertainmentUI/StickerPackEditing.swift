@@ -22,17 +22,9 @@ private let stickerPackDefaultEmoji = "🫥"
 private enum StickerCreationPresentation {
     private static let document = try? LoomScreenSource.bundled(id: "stickers.create.destination", bundle: .module).bundledDocument()
 
-    private final class Language: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ arguments: [Value]) -> String? {
-            translate(key: key, arguments.map(\.text))
-        }
-    }
-
     static func resolve(_ handler: String, _ arguments: [Value]) -> Value? {
         guard let document else { return nil }
-        let runtime = LoomRuntime(document: document, environment: Language(), trust: .app)
+        let runtime = LoomRuntime(document: document, environment: LoomStrings.shared, trust: .app)
         guard runtime.handle(handler, arguments) else { return nil }
         return runtime.value(of: "output")
     }

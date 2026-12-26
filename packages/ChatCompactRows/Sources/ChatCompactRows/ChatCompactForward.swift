@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import Localization
 import ChatModeTypes
@@ -155,7 +154,7 @@ public enum ChatCompactForward {
 
     public static func showPsa(_ type: String, for view: LoomView, frame: CGRect) {
         LoomTooltip.show(at: .init(view: view, rect: frame), text: localizedPsa("psa.text", type: type), markdown: true, openLink: { target in
-            if let url = target as? String { LinkHooks.shared.openExternalLink(url, false) }
+            if let url = target as? String { LinkHooks.openExternalLink(url, false) }
         })
     }
 
@@ -210,14 +209,14 @@ public enum ChatCompactForward {
             let context = interaction.interactionContext
             let address = source.addressName ?? "c/\(source.id.id._internalGetInt64Value())"
             let post = forward.sourceMessageId.map { String($0.id) } ?? ""
-            link = ChatHistoryLink.inApp(for: (context.meUrlPrefix + "\(address)/\(post)").nsstring,
+            link = inApp(for: (context.meUrlPrefix + "\(address)/\(post)").nsstring,
                                          context: context, peerId: nil, openInfo: interaction.openInfo)
         } else {
             title = forward.authorTitle
             if let channel = forward.author as? TelegramChannel, channel.username == nil, channel.participationStatus != .member {
                 link = nil
             } else if let author = forward.author {
-                link = ChatHistoryLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: author.isChannel,
+                link = inAppLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: author.isChannel,
                                                 postId: forward.sourceMessageId?.id, callback: interaction.openInfo)
             } else {
                 link = nil
@@ -290,7 +289,7 @@ public enum ChatCompactForward {
         let name = author.compactDisplayTitle
         let string = L.chat.bubblesForwardedStory(name).replacingOccurrences(of: "[\(name)]()", with: name)
         let range = string.nsstring.range(of: name, options: .backwards)
-        let link = ChatHistoryLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
+        let link = inAppLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
         let text = ChatTextSpans(string, color: color, font: accent ? .medium(ChatBubbleFonts.current.forward) : .normal(ChatBubbleFonts.current.forward),
                                  styles: range.location == NSNotFound ? [] : [(range, nil, .medium(ChatBubbleFonts.current.forward), link)])
         return Source(text: text, isList: isList, hasLink: range.location != NSNotFound)
@@ -302,7 +301,7 @@ public enum ChatCompactForward {
         if !source.hasLink, !source.isList, let text = ChatHostSelectableText(source.text, width: width), text.host.lines.count <= 2 {
             return .init(text: text, source: source, photoOffset: nil, leadingInset: leadingInset)
         }
-        let interactions = source.hasLink ? LinkHooks.shared.globalLinkExecutor() : TextViewInteractions()
+        let interactions = source.hasLink ? LinkHooks.globalLinkExecutor() : TextViewInteractions()
         guard let text = ChatHostSelectableText(source.text, width: width, lines: source.isList ? 1 : 2, mode: .textView, interactions: interactions) else { return nil }
         let offset = source.photo.map { photo in photoOffset(text.host, range: photo.range) ?? .zero }
         return .init(text: text, source: source, photoOffset: offset, leadingInset: leadingInset)

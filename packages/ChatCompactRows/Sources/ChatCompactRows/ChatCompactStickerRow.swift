@@ -1,7 +1,6 @@
 import LoomUI
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer
 import InputTextView
@@ -153,18 +152,18 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
         if data.showsAuthor, let peer {
             let color = ChatCompactChrome.authorColor(peer, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false)
             var name = LoomCoreTextBackend.Label.Span(peer.displayTitle, font: .medium(.text), color: color.cgColor)
-            name.linkValue = ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
+            name.linkValue = inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
             var spans = [name]
             if data.message.hasInlineAttribute, data.message.forwardInfo?.psaType == nil, let bot = data.message.inlinePeer, let address = bot.username {
                 var via = LoomCoreTextBackend.Label.Span("@" + address, font: .medium(.text), color: presentation.chat.bubble(incoming, false).link.cgColor)
-                via.linkValue = LinkHooks.shared.callbackLink("@" + address, { [weak interaction] parameter in
+                via.linkValue = inAppLink.callback("@" + address, { [weak interaction] parameter in
                     interaction?.updateInput(with: parameter + " ")
                 })
                 spans += [.init(" ", font: .normal(.text)), .init("\(L.chat.messageVia) ", font: .medium(.text), color: presentation.colors.grayText.cgColor), via]
             }
             let title = LoomCoreTextBackend.Label(spans: spans, color: nil)
             authorTitle = title
-            self.author = TelegramTextLayout(title, width: authorWidth, lineLimit: 1).selectable(interactions: LinkHooks.shared.globalLinkExecutor(), mayItems: false)
+            self.author = TelegramTextLayout(title, width: authorWidth, lineLimit: 1).selectable(interactions: LinkHooks.globalLinkExecutor(), mayItems: false)
         } else {
             self.author = nil
         }
@@ -268,7 +267,7 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public var menuText: ChatDrawnSelectableText? { nil }
 
     public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (menuText, nil), chatInteraction)
+        ChatDrawnRowsHooks.chatMenuItems(parent, entry, (menuText, nil), chatInteraction)
     }
     public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
     public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }

@@ -107,7 +107,7 @@ extension ChatController {
             if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
                 facts["forumTab"] = .bool(true)
                 actions["newTopic"] = {
-                    ChatUIHooks.shared.createForumTopic(peer.id, context)
+                    ChatUIHooks.createForumTopic(peer.id, context)
                 }
             }
             if case let .peer(peerId) = chatLocation {
@@ -183,11 +183,11 @@ extension ChatController {
                                     "inviteMembers": .bool(isForum && channel.hasPermission(.inviteMembers))])
         actions["muteAll"] = { _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: nil, muteInterval: PeerMuteRules.Change.toggle(isMuted: isMuted).muteInterval).start() }
         actions["readAll"] = { _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: false).start() }
-        actions["addMembers"] = { [weak self] in self?.run(.addMembers, ChatUIHooks.shared.addForumMembers?(context, peerId)) }
+        actions["addMembers"] = { [weak self] in self?.run(.addMembers, ChatUIHooks.addForumMembers?(context, peerId)) }
         actions["createForumTopic"] = { [weak self] in
             guard let self, !context.isFrozen, context.bindings.rootNavigation().controller === self.page,
                   (self.chatInteraction.presentation.mainPeer as? TelegramChannel)?.hasPermission(.createTopics) == true else { return }
-            if self.genericView.forumSidebarOpen { self.forumSidebarController?.handle("createTopic") } else { ChatUIHooks.shared.createForumTopic(peerId, context) }
+            if self.genericView.forumSidebarOpen { self.forumSidebarController?.handle("createTopic") } else { ChatUIHooks.createForumTopic(peerId, context) }
         }
     }
 
@@ -259,7 +259,7 @@ extension ChatController {
         if bubbles.hasStories {
             guard uiState.header.stories != nil else { return }
             let peerId = chatInteraction.peerId
-            ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
+            ChatUIHooks.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
                 return self?.chatInteraction.peerId == peerId ? self?.genericView.bubblesView.storyTransitionSlot : nil
             }, setProgress: { [weak self] signal in
                 guard let self else { return }
@@ -274,7 +274,7 @@ extension ChatController {
     func updateBubblesBackButton() {
         guard isLoaded() else { return }
         let header = genericView.bubblesView, nav = navigationController, stacked = usesChatStackBack
-        let empty = nav?.previousController.map(FeatureNavigationHooks.shared.isEmptyChatController) ?? false
+        let empty = nav?.previousController.map(FeatureNavigationHooks.isEmptyChatController) ?? false
         let action = ChatModePolicy.output([
             "kind": .string("headerBack"), "stackBack": .bool(stacked), "depth": .int(nav?.stack.count ?? 0),
             "single": .bool(context.layout == .single), "empty": .bool(empty), "preview": .bool(mode == .preview)
@@ -321,7 +321,7 @@ extension ChatController {
                 }
             }
             navigationController?.modal?.close()
-            ChatUIHooks.shared.pushPeerInfoObserved(nil, context, peerId, threadInfo, nil, nil, nil, analyticsContext: origin)
+            ChatUIHooks.pushPeerInfoObserved(nil, context, peerId, threadInfo, nil, nil, nil, analyticsContext: origin)
         } else if chatInteraction.presentation.isTopicMode {
             chatInteraction.openInfoObserved(chatInteraction.peerId, false, nil, nil, analyticsContext: origin)
         } else if chatInteraction.mode.isSavedMessagesThread, let threadId = chatInteraction.chatLocation.threadId {
@@ -343,30 +343,18 @@ extension ChatController {
     }
 
     func createGroup() {
-        ChatUIHooks.shared.createGroupDirectly(context, [self.chatLocation.peerId])
+        ChatUIHooks.createGroupDirectly(context, [self.chatLocation.peerId])
     }
 
     func groupCallJoiner(_ activeCall: CachedChannelData.ActiveCall, peerId: PeerId, info: GroupCallInfo?, joinHash: String?) -> (PeerId, Date?, Bool) -> Void {
         let context = self.context
         return { joinAs, _, _ in
-            _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start()
+            _ = ChatUIHooks.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start()
         }
     }
 
     func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
-        let context = self.context
-        let peerId = self.chatLocation.peerId
-        if let activeCall = current {
-            let join = groupCallJoiner(activeCall, peerId: peerId, info: nil, joinHash: nil)
-            
-            if let callJoinPeerId = callJoinPeerId {
-                join(callJoinPeerId, nil, false)
-            } else {
-                ChatNavigationHooks.shared.selectGroupCallJoiner(context, peerId, join)
-            }
-        } else {
-            ChatUIHooks.shared.createVoiceChat(context, peerId, true)
-        }
+        ChatNavigationHooks.openVoiceChat(context, chatLocation.peerId, current, callJoinPeerId)
     }
 
 }

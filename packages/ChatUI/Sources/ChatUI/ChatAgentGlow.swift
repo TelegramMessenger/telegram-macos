@@ -30,7 +30,7 @@ public final class ChatAgentGlow {
     }
 
     static var isReduced: Bool {
-        return TelegramUtilsHooks.shared.isLite(.animations) || Platform.current.accessibility.reduceMotion
+        return isLite(.animations) || Platform.current.accessibility.reduceMotion
     }
 
     public func finish() {

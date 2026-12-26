@@ -77,3 +77,55 @@ public final class UnsignedCode: PlatformCodeSigning {
     }
     #endif
 }
+
+package struct PlatformDERECDSASignature: Equatable {
+    package let r: [UInt8]
+    package let s: [UInt8]
+
+    package init?(_ bytes: [UInt8], maximumComponentBytes: Int? = nil) {
+        guard (8 ... 256).contains(bytes.count), bytes[0] == 0x30 else { return nil }
+        var offset = 1
+        guard let bodyLength = Self.readLength(bytes, offset: &offset), offset + bodyLength == bytes.count,
+              let r = Self.readPositiveInteger(bytes, offset: &offset),
+              let s = Self.readPositiveInteger(bytes, offset: &offset),
+              offset == bytes.count,
+              maximumComponentBytes.map({ r.count <= $0 && s.count <= $0 }) ?? true else {
+            return nil
+        }
+        (self.r, self.s) = (r, s)
+    }
+
+    package func p1363(componentLength: Int) -> Data? {
+        guard (1 ... 66).contains(componentLength), r.count <= componentLength, s.count <= componentLength else { return nil }
+        var output = [UInt8](repeating: 0, count: componentLength * 2)
+        output.replaceSubrange(componentLength - r.count ..< componentLength, with: r)
+        output.replaceSubrange(componentLength * 2 - s.count ..< componentLength * 2, with: s)
+        return Data(output)
+    }
+
+    private static func readLength(_ bytes: [UInt8], offset: inout Int) -> Int? {
+        guard offset < bytes.count else { return nil }
+        let first = bytes[offset]
+        offset += 1
+        if first < 0x80 { return Int(first) }
+        let octets = Int(first & 0x7f)
+        guard (1 ... 2).contains(octets), offset + octets <= bytes.count else { return nil }
+        let value = bytes[offset ..< offset + octets].reduce(0) { ($0 << 8) | Int($1) }
+        offset += octets
+        return value >= (octets == 1 ? 0x80 : 0x100) ? value : nil
+    }
+
+    private static func readPositiveInteger(_ bytes: [UInt8], offset: inout Int) -> [UInt8]? {
+        guard offset < bytes.count, bytes[offset] == 0x02 else { return nil }
+        offset += 1
+        guard let length = readLength(bytes, offset: &offset), length > 0, offset + length <= bytes.count else { return nil }
+        var slice = bytes[offset ..< offset + length]
+        offset += length
+        guard let first = slice.first, first & 0x80 == 0 else { return nil }
+        if first == 0 {
+            slice = slice.dropFirst()
+            guard let next = slice.first, next & 0x80 != 0 else { return nil }
+        }
+        return Array(slice)
+    }
+}

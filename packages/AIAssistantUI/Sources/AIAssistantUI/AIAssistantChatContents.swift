@@ -137,14 +137,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }
     }
 
-    private static func menuItem(_ title: String, icon: String, destructive: Bool = false, handler: @escaping () -> Void) -> ContextMenuItem {
-        ContextMenuItem(title, handler: handler, destructive: destructive, itemImage: icon)
-    }
-
-    private static func sideButton(_ symbol: String, _ state: ChatCustomSideAction.State = .ready, _ label: String, _ invoke: @escaping () -> Void = {}) -> ChatCustomSideAction.Button {
-        ChatCustomSideAction.Button(symbol: symbol, state: state, label: label, invoke: invoke)
-    }
-
     private func performForward(messageId: MessageId, to peerId: PeerId, willStart: () -> Void, onError: @escaping (String) -> Void, onComplete: @escaping () -> Void) -> Bool {
         guard let object = forwardObject([messageId]) else { return false }
         willStart()
@@ -556,9 +548,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         var runningTasks: Set<Int> = []
         var activeGoalRecords: Set<Int32> = []
         var answering = false
-        var confirmations = Set<Int32>()
-        var sendingDrafts = Set<Int32>()
-        var sendTarget: Peer?
         var group: Int?
         var isChat = false
         var activityGroups: [Int32: [Int32]] = [:]
@@ -567,7 +556,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private let shared = Atomic<Shared>(value: Shared(kind: .aiAssistant(title: AIAssistantChatContents.title, status: "")))
 
     private func share() {
-        let next = Shared(kind: liveKind, records: history.records, streaming: streaming, toolDetails: toolDetails, runningTasks: runningTasks, activeGoalRecords: activeGoalRecords, answering: isAnswering, confirmations: Set(confirmations.keys), sendingDrafts: sendingDrafts, sendTarget: canSendToCompanion ? companionPeer : nil, group: group, isChat: chatPeer != nil, activityGroups: activityGroups)
+        let next = Shared(kind: liveKind, records: history.records, streaming: streaming, toolDetails: toolDetails, runningTasks: runningTasks, activeGoalRecords: activeGoalRecords, answering: isAnswering, group: group, isChat: chatPeer != nil, activityGroups: activityGroups)
         _ = shared.swap(next)
     }
 
@@ -716,108 +705,38 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         publish()
     }
 
-    public func sideAction(_ message: Message) -> ChatCustomSideAction? {
+    public func cardButtons(_ message: Message) -> [ChatCustomCardButton] {
         let id = recordId(message.id)
-        guard let record = readRecord(withId: id), !record.outgoing else { return nil }
-        if let card = AIAssistantStatusWidget.card(record) { return statusActions(id, card: card) }
-        if let card = AIAssistantLoopWidget.card(record) {
-            guard !card.ended else { return nil }
-            return ChatCustomSideAction(buttons: [Self.sideButton("stop.fill", .ready, L.aiAssistant.chatContentsStopLoop) { [weak self] in self?.stopLoop(card.id) }])
-        }
-        if let card = AIAssistantPlanWidget.card(record, ready: { [weak self] in self?.bumpAndPublish(id) }) {
-            return planActions(id, card: card)
-        }
-        let forward = Self.sideButton("arrowshape.turn.up.right.fill", .ready, L.aiAssistant.chatContentsForward) { [weak self] in self?.forwardRecord(id) }
-        let messageId = message.id
-        if let draft = record.draft {
-            let confirming = read({ confirmations[id] != nil }, shared: { $0.confirmations.contains(id) })
-            let direct = !confirming && draft.direct == true && draft.peer != nil
-            let pending = (confirming || direct) && draft.state == .pending
-            let sending = direct && read({ sendingDrafts.contains(id) }, shared: { $0.sendingDrafts.contains(id) })
-            let send: ChatCustomSideAction.Button
-            switch draft.state {
-            case .pending where sending:
-                send = Self.sideButton("paperplane.fill", .working, L.aiAssistant.chatContentsSending)
-            case .pending where direct:
-                send = Self.sideButton("paperplane.fill", .ready, L.aiAssistant.chatContentsSend) { [weak self] in self?.sendDraft(id, messageId: messageId) }
-            case .pending where pending && draft.peer != nil:
-                send = Self.sideButton("paperplane.fill", .ready, L.aiAssistant.chatContentsSend) { [weak self] in self?.openDraft(id) }
-            case .pending where pending:
-                send = Self.sideButton("paperplane.fill", .ready, L.aiAssistant.chatContentsSend) { [weak self] in self?.resolveConfirmation(id, approved: true, state: .approved) }
-            case .sent where draft.scheduled == true:
-                send = Self.sideButton("calendar", .done, L.aiAssistant.chatContentsScheduled)
-            case .sent:
-                send = Self.sideButton("checkmark", .done, L.aiAssistant.chatContentsSent)
-            case .opened:
-                send = Self.sideButton("square.and.pencil", .done, L.aiAssistant.chatContentsInChat) { [weak self] in self?.openDraft(id) }
-            case .declined:
-                send = Self.sideButton("xmark", .unavailable, L.aiAssistant.chatContentsNotSent)
-            case .pending, .expired:
-                send = Self.sideButton("clock", .unavailable, L.aiAssistant.chatContentsExpired)
-            }
-            let always = record.always?.offer?.label
-            return ChatCustomSideAction(buttons: [send, forward], menu: { [weak self] in
-                guard pending, !sending else { return [] }
-                var items = [Self.menuItem(L.aiAssistant.chatContentsSendNowTo(draft.chat), icon: "menu_forward") {
-                    if direct { self?.sendDraft(id, messageId: messageId) } else { self?.resolveConfirmation(id, approved: true, state: .approved) }
-                }]
-                if let always {
-                    items.append(Self.menuItem(always, icon: "menu_forward") {
-                        if direct {
-                            self?.chooseAlways(id)
-                            self?.sendDraft(id, messageId: messageId)
-                        } else {
-                            self?.answerApproval(id, approved: true, always: true)
-                        }
-                    })
-                }
-                if direct {
-                    items.append(Self.menuItem(L.aiAssistant.chatContentsOpenInChat, icon: "menu_edit") { self?.openDraft(id) })
-                }
-                items.append(Self.menuItem(L.aiAssistant.chatContentsDoNotSend, icon: "menu_delete", destructive: true) {
-                    if direct { self?.declineDraft(id) } else { self?.resolveConfirmation(id, approved: false, state: .declined) }
-                })
-                return items
-            })
-        }
-        guard record.attachment != nil else { return nil }
-        guard let target = read({ canSendToCompanion ? companionPeer : nil }, shared: { $0.sendTarget }) else {
-            return ChatCustomSideAction(buttons: [forward])
-        }
-        let sending = read({ sendingDrafts.contains(id) }, shared: { $0.sendingDrafts.contains(id) })
-        let send: ChatCustomSideAction.Button
-        if record.sentTo != nil {
-            send = Self.sideButton("checkmark", .done, L.aiAssistant.chatContentsSent)
-        } else if sending {
-            send = Self.sideButton("paperplane.fill", .working, L.aiAssistant.chatContentsSending)
+        guard let record = readRecord(withId: id), !record.outgoing else { return [] }
+        let card: (kind: String, state: String)
+        if let status = AIAssistantStatusWidget.card(record) {
+            card = ("status", status.state.rawValue)
+        } else if let loop = AIAssistantLoopWidget.card(record) {
+            card = ("loop", loop.ended ? "ended" : "going")
+        } else if let plan = AIAssistantPlanWidget.card(record, ready: { [weak self] in self?.bumpAndPublish(id) }) {
+            card = ("plan", plan.state.rawValue)
         } else {
-            send = Self.sideButton("paperplane.fill", .ready, L.aiAssistant.chatContentsSend) { [weak self] in self?.sendAttachment(id, messageId: messageId, to: target) }
+            return []
         }
-        return ChatCustomSideAction(buttons: [send, forward], menu: { [weak self] in
-            guard record.sentTo == nil, !sending else { return [] }
-            return [
-                Self.menuItem(L.aiAssistant.chatContentsSendNowTo(target.displayTitle), icon: "menu_forward") { self?.sendAttachment(id, messageId: messageId, to: target) },
-                Self.menuItem(L.aiAssistant.chatContentsEditBeforeSending, icon: "menu_edit") { self?.compose(id, in: target.id) }
-            ]
-        })
+        let buttons = AIAssistantBuiltInCard.rule("buttons", .string(card.kind), .string(card.state))?.asList ?? []
+        return buttons.compactMap { button -> ChatCustomCardButton? in
+            guard case let .record(button) = button else { return nil }
+            let request = button["request"]?.asString
+            return (button["title"]?.asString ?? "", button["ready"] == .bool(true), { [weak self] in self?.pressCardButton(request, id: id) })
+        }
     }
 
-    private func sendAttachment(_ id: Int32, messageId: MessageId, to target: Peer) {
-        guard !sendingDrafts.contains(id), let record = record(withId: id), record.attachment != nil, record.sentTo == nil else { return }
-        let title = target.displayTitle
-        _ = performForward(messageId: messageId, to: target.id, willStart: {
-            sendingDrafts.insert(id)
-            bumpAndPublish(id)
-        }, onError: { [weak self] error in
-            guard let self else { return }
-            self.sendingDrafts.remove(id)
-            self.bumpAndPublish(id)
-            self.showForwardFailure(error, title: title)
-        }, onComplete: { [weak self] in
-            guard let self else { return }
-            self.sendingDrafts.remove(id)
-            self.updateAndPublish(id) { $0.sentTo = title }
-        })
+    private func pressCardButton(_ request: String?, id: Int32) {
+        switch request {
+        case "open": openHarness(fromStatus: id)
+        case "retry": retryStatus(id)
+        case "replay": replayStatus(id)
+        case "stopReplay": stopReplay(id)
+        case "stopLoop": record(withId: id).flatMap(AIAssistantLoopWidget.card).map { stopLoop($0.id) }
+        case "run": runPlan(id)
+        case "edit": editPlan(id)
+        default: break
+        }
     }
 
     public func isThinking(_ message: Message) -> Bool {
@@ -966,7 +885,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         schedulePublish()
     }
 
-    public static var composeInChat: ((any AccountContextProtocol, PeerId, URL?, String) -> Void)?
     public static var pickChat: ((any AccountContextProtocol, PlatformWindow, @escaping (PeerId) -> Void) -> Void)?
 
     private func recordFile(_ record: AIAssistantRecord) -> URL? {
@@ -979,30 +897,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
         return nil
-    }
-
-    private func compose(_ id: Int32, in peerId: PeerId) {
-        guard let context = chats?.context, let record = record(withId: id), let composeInChat = AIAssistantChatContents.composeInChat else { return }
-        if record.widget?.isWeb == true {
-            refuseWebWidget()
-            return
-        }
-        let text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let file = recordFile(record)
-        guard file != nil || !text.isEmpty else { return }
-        AIFloatingAssistant.closeAll()
-        composeInChat(context, peerId, file, text)
-    }
-
-    private func openDraft(_ id: Int32) {
-        guard let record = record(withId: id), let draft = record.draft, let peer = draft.peer else { return }
-        if let pending = confirmations.removeValue(forKey: id) {
-            updateAndPublish(id) { $0.draft?.state = .opened }
-            pending.completion(.declined)
-        } else if draft.direct == true, draft.state == .pending, !sendingDrafts.contains(id) {
-            updateAndPublish(id) { $0.draft?.state = .opened }
-        }
-        compose(id, in: PeerId(peer))
     }
 
     private func sendStoredDraft(_ id: Int32) {
@@ -1056,15 +950,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         history.update(id: id) { $0.draft?.state = .declined }
         settleDeferredDraft(id, approved: false, failure: nil)
         bumpAndPublish(id)
-    }
-
-    private func forwardRecord(_ id: Int32) {
-        if record(withId: id)?.widget?.isWeb == true {
-            refuseWebWidget()
-            return
-        }
-        guard let context = chats?.context, let pickChat = AIAssistantChatContents.pickChat else { return }
-        pickChat(context, keyWindow(or: context.window)) { [weak self] peerId in self?.compose(id, in: peerId) }
     }
 
     public func showsAuthor(_ message: Message) -> Bool {
@@ -1288,14 +1173,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func planCard(_ id: Int32) -> AIAssistantPlanWidget.Card? {
         record(withId: id).flatMap { AIAssistantPlanWidget.card($0) }
-    }
-
-    private func planActions(_ id: Int32, card: AIAssistantPlanWidget.Card) -> ChatCustomSideAction? {
-        guard card.state == .ready else { return nil }
-        return ChatCustomSideAction(buttons: [
-            Self.sideButton("play.fill", .ready, L.aiAssistant.chatContentsRunPlan) { [weak self] in self?.runPlan(id) },
-            Self.sideButton("pencil", .ready, L.aiAssistant.chatContentsEdit) { [weak self] in self?.editPlan(id) }
-        ])
     }
 
     private func runPlan(_ id: Int32) {
@@ -2477,9 +2354,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard Thread.isMainThread, let group, let record = record(withId: recordId(message.id)), streaming[record.id] != nil, let agent = record.agent else { return [] }
         let chat = chatKey
         let service = self.service
-        return [Self.menuItem(L.aiAssistant.chatContentsStopAgent(agentName(agent)), icon: "menu_stop_poll", destructive: true) { [weak self] in
+        return [ContextMenuItem(L.aiAssistant.chatContentsStopAgent(agentName(agent)), handler: { [weak self] in
             self?.disposables.add(service.perform { $0.cancelGroup(chatKey: chat, group: group, agent: agent) }.start())
-        }]
+        }, destructive: true, itemImage: "menu_stop_poll")]
     }
 
     private func beginRequest(finished: ((String?) -> Void)?) -> Int? {
@@ -4573,28 +4450,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             history.append(outgoing: false, text: "", widget: AIAssistantStatusWidget.widget(.offline, after: asked))
         }
         publish()
-    }
-
-    private func statusActions(_ id: Int32, card: AIAssistantStatusWidget.Card) -> ChatCustomSideAction? {
-        let open = Self.sideButton("macwindow", card.state == .opening ? .working : .ready, card.state == .opening ? L.aiAssistant.chatContentsOpening : L.aiAssistant.chatContentsOpenDictator) { [weak self] in
-            self?.openHarness(fromStatus: id)
-        }
-        let retry: ChatCustomSideAction.Button
-        switch card.state {
-        case .offline, .opening:
-            retry = Self.sideButton("arrow.clockwise", .ready, L.aiAssistant.chatContentsRetry) { [weak self] in self?.retryStatus(id) }
-        case .retrying:
-            retry = Self.sideButton("arrow.clockwise", .working, L.aiAssistant.chatContentsRetrying)
-        case .queued:
-            retry = Self.sideButton("arrow.clockwise", .ready, L.aiAssistant.chatContentsRetryNow) { [weak self] in self?.replayStatus(id) }
-        case .checking:
-            retry = Self.sideButton("arrow.clockwise", .working, L.aiAssistant.chatContentsChecking)
-        case .replaying:
-            retry = Self.sideButton("stop.fill", .ready, L.aiAssistant.chatContentsStop) { [weak self] in self?.stopReplay(id) }
-        case .answered, .superseded:
-            return nil
-        }
-        return ChatCustomSideAction(buttons: [retry, open])
     }
 
     private func retryStatus(_ id: Int32) {

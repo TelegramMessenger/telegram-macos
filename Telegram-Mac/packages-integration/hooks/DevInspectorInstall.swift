@@ -1,5 +1,5 @@
 #if DEBUG
-import AppWiring
+import ChatCore; import AppWiring
 import Cocoa
 import LoomAppKit; import Colors; import TelegramTheme
 import ApiCredentials

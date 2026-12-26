@@ -17,6 +17,12 @@ final class PDFFontTests: XCTestCase {
 
     func testCompactFontIsDrawn() throws { try check("/Subtype/Type1" + simple, file: "3", text: "(AA)", subset: Self.compact) }
 
+    func testCompactFontClipsTheLastCharStringToTheFile() throws {
+        var program = try XCTUnwrap(Data(base64Encoded: Self.compact))
+        program[57] = 255
+        try check("/Subtype/Type1" + simple, file: "3", text: "(AA)", subset: program.base64EncodedString())
+    }
+
     func testCompactFontWithKeysIsDrawn() throws { try check("/Subtype/CIDFontType0", file: "3", text: "<00050005>", subset: Self.keyed) }
 
     func testTrueTypeFontIsDrawn() throws { try check("/Subtype/TrueType" + simple, file: "2", text: "(AA)", subset: Self.trueType) }

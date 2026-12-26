@@ -16,7 +16,7 @@ final class InstantViewPage: BrowserPage {
     private var window: HandlerWindow? { screen.window }
 
     init?(webPage: TelegramMediaWebpage, context: any AccountContextProtocol, url: String, anchor: String?, browser: BrowserLinkManager) {
-        guard let session = BrowserHooks.shared.makeInstantViewSession(context, webPage, url, anchor),
+        guard let session = BrowserHooks.makeInstantViewSession(context, webPage, url, anchor),
               let screen = LoomScreens.controller("instantPage.instantView", context: context, state: ["windowed": false], native: ["media": session.media],
                   onResult: { [weak browser] _ in browser?.close(confirm: false) }) as? LoomScreenController else { return nil }
         self.session = session

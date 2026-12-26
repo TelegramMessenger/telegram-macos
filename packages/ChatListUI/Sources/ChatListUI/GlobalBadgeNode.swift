@@ -53,7 +53,7 @@ public func forceUpdateStatusBarIconByDockTile(sharedContext: any SharedAccountC
 }
 
 func statusBarIcon(_ unreadCount: Int, light: Bool, scale: CGFloat) -> LoomPixelImage? {
-    let icon = TelegramThemeHooks.shared.image(.statusIcon)
+    let icon = themeImage(.statusIcon)
     let images = LoomSnapshotImages()
     images.set(icon.precomposed(.white, scale: scale), for: "icon")
     return LoomArtwork.image("chatlist.status-icon", bundle: .module,

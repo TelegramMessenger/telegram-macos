@@ -9,75 +9,42 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
     static let prefix = "gcLottie:"
     private static let stickers = Atomic<[String: Data]>(value: [:])
 
-    let nativeContent: LoomHostLayer = SimpleLayer()
+    private let player = LottieLayerPlayer(frame: .zero)
+    private var source = ""
+    var nativeContent: LoomHostLayer { player.layer }
     var onPlaybackEvent: ((Value) -> Void)?
-    private var context: AnimationPlayerContext?
-    private var current: LottieAnimation?
-    private var request: (source: String, scale: Int)?
-    private var generation = 0
-
-    init() {
-        layer.contentsGravity = .resize
-#if canImport(AppKit) && !LOOM_PORTABLE
-        layer.actions = ["contents": NSNull(), "contentsScale": NSNull()]
-#endif
-    }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let (source, scale) = (element.style.image, scale.animationScale)
-        guard request?.source != source else {
-            if request?.scale != scale, let current {
-                request = (source, scale)
-                start(current.withUpdatedBackingScale(scale))
-            }
-            return
-        }
-        guard let parsed = GroupCallLottieRequest.parse(source, prefix: Self.prefix),
+        player.resize(size)
+        guard source != element.style.image else { return player.updateBackingScale(scale.animationScale) }
+        guard let parsed = GroupCallLottieRequest.parse(element.style.image, prefix: Self.prefix),
               let tintRef = ColorRef(string: parsed.tintName) else { return }
-        let tint = theme.color(tintRef, default: "text")
-        let isFresh = current == nil
-        request = (source, scale)
-        play(parsed, tint: tint, isFresh: isFresh, scale: scale)
+        source = element.style.image
+        play(parsed, tint: theme.color(tintRef, default: "text"), scale: scale.animationScale)
     }
 
-    private func play(_ parsed: GroupCallLottieRequest, tint: LoomColor, isFresh: Bool, scale: Int) {
+    private func play(_ parsed: GroupCallLottieRequest, tint: LoomColor, scale: Int) {
         let policy: LottiePlayPolicy
         switch parsed.mode {
         case "first": policy = .framesCount(1)
         case "last": policy = .toEnd(from: .max)
-        case "follow": policy = .toEnd(from: isFresh ? .max : 1)
+        case "follow": policy = .toEnd(from: player.animation == nil ? .max : 1)
         case "wave": policy = .toStart(from: 1)
-        case "resume": policy = .toStart(from: context?.currentFrame ?? 1)
-        case "stop":
-            generation &+= 1
-            context = nil
-            return
+        case "resume": policy = .toStart(from: player.currentFrame ?? 1)
+        case "stop": return player.stop()
         case "fresh":
-            (context, current, layer.contents) = (nil, nil, nil)
+            player.frameLayer?.contents = nil
+            player.set(nil)
             policy = .toEnd(from: 1)
         default: policy = .toEnd(from: 1)
         }
         guard let data = Self.data(parsed.sticker) else { return }
         let side = CGFloat(parsed.side)
         let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(parsed.bundleCacheKey), size: CGSize(width: side, height: side), backingScale: scale), cachePurpose: .none, playPolicy: policy, colors: [LottieColor(keyPath: "", cgColor: tint)], runOnQueue: .mainQueue())
-        guard current != animation else { return }
-        start(animation)
-    }
-
-    private func start(_ animation: LottieAnimation) {
-        generation &+= 1
-        let playing = generation
-        current = animation
-        animation.onFinish = { [weak self] in
-            guard let self, self.generation == playing else { return }
-            self.onPlaybackEvent?(LoomMediaPlaybackEvent.ended(frame: 0))
-        }
-        context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
-            let image = frame.image
-            DispatchQueue.main.async { [weak self] in
-                if let self, self.generation == playing { self.layer.contents = image }
-            }
-        }, release: {}, updateState: { _ in })
+        guard player.animation != animation else { return }
+        animation.onFinish = { [weak self] in self?.onPlaybackEvent?(LoomMediaPlaybackEvent.ended(frame: 0)) }
+        player.animation?.onFinish = nil
+        player.set(animation, saveContext: true)
     }
 
     private static func data(_ name: String) -> Data? {

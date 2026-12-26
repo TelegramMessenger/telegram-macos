@@ -37,7 +37,7 @@ extension ChatController {
             let peerId = self.chatInteraction.presentation.peer?.associatedPeerId ?? self.chatLocation.peerId
             if isMuted == nil || isMuted == true {
                 _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: self.chatLocation.threadId).start()
-            } else if let environment = InputDataUIHooks.shared.loomEnvironment(theme) {
+            } else if let environment = InputDataUIHooks.loomEnvironment(theme) {
                 LoomScreens.present("chat.notifications.mute", environment: environment, account: context, for: context.window, native: ["presentation": theme], onResult: { [weak self] result in
                     guard let seconds = result.asInt else { return }
                     _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: self?.chatLocation.threadId, muteInterval: PeerMuteRules.Change(seconds: seconds).muteInterval).start()
@@ -85,14 +85,14 @@ extension ChatController {
                 case "joinAs":
                     if let joinPeer { join(joinPeer, nil, false) }
                 case "pickIdentity":
-                    ChatNavigationHooks.shared.selectGroupCallJoiner(context, peerId, join)
+                    ChatNavigationHooks.selectGroupCallJoiner(context, peerId, join)
                 default:
                     break
                 }
             } else if plan?["action"] == .string("start"), let spec = plan?["spec"] {
                 LoomAsk.present(for: context.window, spec: spec, appName: appName, images: nil) { answer in
                     guard case let .record(result) = answer, result["ok"] == .bool(true) else { return }
-                    ChatUIHooks.shared.createVoiceChat(context, peerId, false)
+                    ChatUIHooks.createVoiceChat(context, peerId, false)
                 }
             }
         }
@@ -105,7 +105,7 @@ extension ChatController {
             _ = withLoomSpinner(context.engine.payments.getBankCardInfo(cardNumber: card), progress: LoomSpinnerBinding.current, window: context.window).start(next: { info in
                 if let info = info {
                     LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(info.title)]), "values": .list(info.urls.map { .record(["title": .string($0.title)]) })]) {
-                        if let i = $0.asInt, info.urls.indices.contains(i) { LinkHooks.shared.openExternalLink(info.urls[i].url, false) }
+                        if let i = $0.asInt, info.urls.indices.contains(i) { LinkHooks.openExternalLink(info.urls[i].url, false) }
                     }
                 }
             })

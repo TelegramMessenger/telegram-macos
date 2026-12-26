@@ -62,5 +62,7 @@ class LinkedSources:
                 where, names = self.provider(here, other)
                 wanted += [(where, name) for name in names]
         manifests = {here / "Package.swift" for here, _ in seen}
-        folders = {here / next(target["path"] for target in self.package(here)["targets"] if target["name"] == name) for here, name in seen}
-        return sorted(manifests), sorted(folders)
+        targets = [(here, next(target for target in self.package(here)["targets"] if target["name"] == name)) for here, name in seen]
+        folders = {here / target["path"] for here, target in targets}
+        resources = {here / resource["path"] for here, target in targets for resource in target.get("resources", [])}
+        return sorted(manifests), sorted(folders), resources

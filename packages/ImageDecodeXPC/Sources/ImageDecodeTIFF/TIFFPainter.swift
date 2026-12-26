@@ -84,9 +84,9 @@ struct TIFFPainter {
             fill(values, place, count, &row, start) { lab.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
         case let .profile(profile):
             if blend == .associated {
-                associated(values, place, count, &row, start) { r, g, b, _ in channels == 1 ? SIMD3(repeating: profile.gray(r)) : profile.color(r, g, b) }
+                associated(values, place, count, &row, start) { r, g, b, _ in channels == 1 ? profile.grayColor(r) : profile.color(r, g, b) }
             } else {
-                fill(values, place, count, &row, start) { channels == 1 ? SIMD3(repeating: profile.gray(Int(values[$0]))) : profile.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
+                fill(values, place, count, &row, start) { channels == 1 ? profile.grayColor(Int(values[$0])) : profile.color(Int(values[$0]), Int(values[$0 + 1]), Int(values[$0 + 2])) }
             }
         }
     }

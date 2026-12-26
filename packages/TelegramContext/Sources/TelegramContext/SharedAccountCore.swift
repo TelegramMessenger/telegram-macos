@@ -38,6 +38,7 @@ open class SharedAccountCore {
     deinit { settingsDisposable.dispose() }
 
     public func observeSettings() {
+        LiteMode.current = { [weak self] in (self?.baseSettings.liteMode ?? .standart, self?.batteryLevel ?? 100) }
         settingsDisposable.set((baseApplicationSettings |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self else { return }
             _ = settings.swap(value)

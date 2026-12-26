@@ -17,10 +17,6 @@ public protocol ChatVoiceTranscriptionInteraction: ChatInteraction {
     func prepareAudioFileTranscriptionClip(_ clip: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError>
 }
 
-public protocol InputContextInteraction: ChatInteraction {
-    func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId)
-}
-
 public protocol ChatInputRichDraftPreview: AnyObject {
     var screen: LoomEmbeddedScreen { get }
     var maxContentHeight: CGFloat { get set }
@@ -78,13 +74,10 @@ public enum ChatInputRichTextEditorLink {
     }
 }
 
-public struct ChatInputPanelHooks {
-    public var showWalletSendMoney: (ChatInteraction, TelegramUser, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }
-    public var showRichTextEditor: (ChatInteraction, ChatInputRichTextEditorSeed, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
-    public var makeRichDraftPreview: () -> (any ChatInputRichDraftPreview)? = { nil }
-
-    public init() {}
-    public static var shared = ChatInputPanelHooks()
+public enum ChatInputPanelHooks {
+    public static var showWalletSendMoney: (ChatInteraction, TelegramUser, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }
+    public static var showRichTextEditor: (ChatInteraction, ChatInputRichTextEditorSeed, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
+    public static var makeRichDraftPreview: () -> (any ChatInputRichDraftPreview)? = { nil }
 }
 
 extension ChatInteraction {

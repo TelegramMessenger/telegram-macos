@@ -1,10 +1,11 @@
+import InputDataUI
 import LoomCore
 import Postbox
 import TelegramTheme
 
 enum PeerInfoModerationPolicy {
     static func resolve(_ action: String, _ input: LoomRecord) -> Value {
-        PeerInfoStructure.resolve(action, .record(input), document: "peer.info.moderation", environment: PeerInfoPresentationLocalization.shared)
+        PeerInfoStructure.resolve(action, .record(input), document: "peer.info.moderation", environment: LoomStrings.shared)
     }
 
     static func record(_ action: String, _ input: LoomRecord) -> LoomRecord {
