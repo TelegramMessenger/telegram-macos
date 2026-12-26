@@ -9,3 +9,7 @@ version = "0.1.0"
 [[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-svg"
+version = "0.1.0"
