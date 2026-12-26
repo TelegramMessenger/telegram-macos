@@ -184,11 +184,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 135 | [@quatr3ll](https://github.com/quatr3ll) | 109 | Contributor | 12 | 0 | – |
 | 136 | [@abvgzxn](https://github.com/abvgzxn) | 108 | Contributor | 4 | 1 | – |
 | 137 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 138 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
-| 139 | [@Dezijer](https://github.com/Dezijer) | 101 | Contributor | 9 | 0 | – |
-| 140 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 141 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 142 | [@Aerennel](https://github.com/Aerennel) | 95 | Contributor | 8 | 0 | – |
+| 138 | [@Aerennel](https://github.com/Aerennel) | 105 | Contributor | 9 | 0 | – |
+| 139 | [@Reitar0](https://github.com/Reitar0) | 103 | Contributor | 10 | 1 | – |
+| 140 | [@Dezijer](https://github.com/Dezijer) | 101 | Contributor | 9 | 0 | – |
+| 141 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 142 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 143 | [@goufon](https://github.com/goufon) | 94 | Contributor | 4 | 1 | 3 |
 | 144 | [@brzvsk](https://github.com/brzvsk) | 88 | Contributor | 3 | 0 | – |
 | 145 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
