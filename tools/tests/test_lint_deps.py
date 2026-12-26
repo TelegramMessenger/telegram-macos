@@ -946,6 +946,78 @@ let important = "import Fake"
         cut = lint_deps.removal_span(text, (start, start + 2))
         self.assertEqual(text[:cut[0]] + text[cut[1]:], "[\n    .a,\n]")
 
+    def test_fix_unused_keeps_linux_and_windows_dependencies(self):
+        repo = Repo(self)
+        repo.package("LinuxLib", simple("LinuxLib"), {"Sources/LinuxLib/LinuxLib.swift": "public struct LinuxValue {}\n"})
+        repo.package("WinLib", simple("WinLib"), {"Sources/WinLib/WinLib.swift": "public struct WinValue {}\n"})
+        repo.package("DeadLib", simple("DeadLib"), {"Sources/DeadLib/DeadLib.swift": "public struct DeadValue {}\n"})
+        repo.package("Feature", simple("Feature", ["LinuxLib", "WinLib", "DeadLib"]), {
+            "Sources/Feature/Feature.swift": (
+                "#if os(Linux)\nimport LinuxLib\npublic typealias L = LinuxLib.LinuxValue\n"
+                "#elseif os(Windows)\nimport WinLib\npublic typealias W = WinLib.WinValue\n"
+                "#endif\n"
+            ),
+        })
+        before = repo.analyze()
+        self.assertEqual(found(before, "unused"), {("Feature", "LinuxLib"), ("Feature", "WinLib"), ("Feature", "DeadLib")})
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("still used on Linux", out)
+        self.assertIn("still used on Windows", out)
+        with open(os.path.join(repo.root, "packages/Feature/Package.swift"), encoding="utf-8") as fh:
+            manifest = fh.read()
+        self.assertIn("LinuxLib", manifest)
+        self.assertIn("WinLib", manifest)
+        self.assertNotIn("DeadLib", manifest)
+        code2, out2 = repo.run("--fix-unused")
+        self.assertEqual(code2, 0)
+        self.assertNotIn("--- a/packages/Feature/Package.swift", out2)
+
+    def test_fix_unused_keeps_shared_package_used_by_platform_target(self):
+        repo = Repo(self)
+        repo.package("SharedDep", simple("SharedDep"), {"Sources/SharedDep/SharedDep.swift": "public struct SharedValue {}\n"})
+        manifest = '''// swift-tools-version: 5.10
+import PackageDescription
+
+let package = Package(
+    name: "Multi",
+    dependencies: [
+        .package(path: "../SharedDep"),
+    ],
+    targets: [
+        .target(name: "Core", dependencies: [.product(name: "SharedDep", package: "SharedDep")]),
+        .target(name: "LinuxAdapter", dependencies: [.product(name: "SharedDep", package: "SharedDep", condition: .when(platforms: [.linux]))]),
+    ]
+)
+'''
+        repo.package("Multi", manifest, {
+            "Sources/Core/Core.swift": "public let core = 1\n",
+            "Sources/LinuxAdapter/LinuxAdapter.swift": "#if os(Linux)\nimport SharedDep\npublic typealias S = SharedDep.SharedValue\n#endif\n",
+        })
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("still used on Linux", out)
+        with open(os.path.join(repo.root, "packages/Multi/Package.swift"), encoding="utf-8") as fh:
+            after = fh.read()
+        self.assertIn('.package(path: "../SharedDep")', after)
+        self.assertIn('.when(platforms: [.linux])', after)
+
+    def test_fix_unused_keeps_exported_dependency_on_linux(self):
+        repo = Repo(self)
+        repo.package("Base", simple("Base"), {"Sources/Base/Base.swift": "public struct BaseValue {}\n"})
+        repo.package("Reexport", simple("Reexport", ["Base"]), {
+            "Sources/Reexport/Reexport.swift": "#if os(Linux)\n@_exported import Base\n#endif\n",
+        })
+        repo.package("Consumer", simple("Consumer", ["Reexport"]), {
+            "Sources/Consumer/Consumer.swift": "#if os(Linux)\nimport Base\npublic typealias B = Base.BaseValue\n#endif\n",
+        })
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("still used on Linux", out)
+        with open(os.path.join(repo.root, "packages/Consumer/Package.swift"), encoding="utf-8") as fh:
+            consumer_manifest = fh.read()
+        self.assertIn("Reexport", consumer_manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
