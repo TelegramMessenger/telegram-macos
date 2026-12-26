@@ -63,6 +63,7 @@ private extension WKWebViewConfiguration {
         case .ephemeral: configuration.websiteDataStore = .nonPersistent()
         case let .profile(id): if #available(macOS 14.0, *) { configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: id) }
         }
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         if setup.isLockedDown { configuration.enableLockdown(ephemeral: false) }
         if setup.isInspectable { configuration.preferences.setValue(true, forKey: "developerExtrasEnabled") }
         for script in setup.scripts {
