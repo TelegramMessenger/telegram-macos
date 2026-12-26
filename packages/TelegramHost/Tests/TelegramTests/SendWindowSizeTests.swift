@@ -41,7 +41,7 @@ extension AccountMediaTests {
             let chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), name = "\(count) \(isAlbum) \(isLarge) \(steps)"
             var sent: [[Media]] = []
             chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent.append(media) }
-            let screen = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])).screen
+            let modal = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])), screen = modal.screen
             defer { LoomDocumentModal.presented.forEach { $0.close() } }
             func field(_ name: String, of value: Value?) -> Value? {
                 guard case let .record(fields)? = value else { return nil }
@@ -59,7 +59,7 @@ extension AccountMediaTests {
                 case "pick": screen.handle("optionPicked", [.string("largePhotos")])
                 case "move": screen.handle("albumMove", [keys[0], keys[1]])
                 case "edit": screen.handle("edit", [keys[0]])
-                case "close": LoomDocumentModal.presented.forEach { $0.close() }
+                case "close": modal.close()
                 default: screen.handle("send", [.bool(false), .string(""), .null, .string("sendControl")])
                 }
                 if step == "move" { _ = rowsWhenReady() }
