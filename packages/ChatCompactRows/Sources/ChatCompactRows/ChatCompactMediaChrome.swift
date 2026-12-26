@@ -78,11 +78,15 @@ extension ChatCompactChrome {
 
 extension ChatCompactMediaChromeRow where Self: HostedRowItem {
     public var menuAndReplyActions: [PlatformAccessibilityAction]? {
+        menuAndReplyActions(checkPrivateReply: true)
+    }
+
+    func menuAndReplyActions(checkPrivateReply: Bool) -> [PlatformAccessibilityAction]? {
         guard chatInteraction.presentation.selectionState == nil else { return nil }
         var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
             self?.view?.accessibilityPerformShowMenu() ?? false
         }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
+        if chatInteraction.presentation.canReplyInRestrictedMode, !checkPrivateReply || ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
             actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })

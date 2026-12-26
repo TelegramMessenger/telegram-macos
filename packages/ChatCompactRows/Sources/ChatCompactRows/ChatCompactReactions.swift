@@ -12,6 +12,15 @@ public protocol ChatReactionsRow: AnyObject {
 }
 
 public enum ChatCompactReactions {
+    public static func layout(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+                              isIncoming: Bool, isList: Bool, isOutOfBounds: Bool = false) -> ChatReactionsLayout? {
+        layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: isList,
+               isOutOfBounds: isOutOfBounds) { [weak interaction] in
+            guard let interaction else { return false }
+            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(message)
+        }
+    }
+
     public static func layout(_ message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction, presentation: TelegramPresentationTheme,
                        isIncoming: Bool, isList: Bool, isOutOfBounds: Bool = false, canApply: @escaping () -> Bool) -> ChatReactionsLayout? {
         let context = chatInteraction.interactionContext

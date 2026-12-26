@@ -1,4 +1,5 @@
 import Foundation
+import HostedRows
 import ChatHistoryModel
 import Postbox
 import TelegramCore
@@ -10,6 +11,29 @@ import XCTest
 extension ChatHistoryMediaModeTests {
     private func resizeEntry(_ message: Message, _ render: ChatItemRenderType) -> ChatHistoryEntry {
         .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+    }
+
+    func testCompactRowsAreReleasedWithTheirHistoryList() throws {
+        let fixture = try resizeConversation(id: 62, title: "Row lifetime", forwardName: "Author")
+        let music = localTestFile(60, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 215, title: "Track", performer: "Artist", waveform: nil), .FileName(fileName: "track.mp3")])
+        let file = localTestFile(61, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
+        let contact = TelegramMediaContact(firstName: "Amy", lastName: "Lee", phoneNumber: "+12025550142", peerId: fixture.friend.id, vCardData: nil)
+        let group = MessageGroupInfo(stableId: 100)
+        let tracks = [Int32(6), 7].map { resizeEntry(fixture.message($0, incoming: true, text: "Track", media: [music], groupInfo: group), .bubble) }
+        var probes: [() -> HostedRowItem?] = []
+        try autoreleasepool {
+            let (list, view, width, _) = try ChatLoomHistoryListSparseTests.makeAttachedList()
+            let media: [[Media]] = [[], [localTestPhoto(1)], [contact], [music], [file]]
+            let entries = media.enumerated().map { index, media in
+                resizeEntry(fixture.message(Int32(index + 1), incoming: true, text: media.first is TelegramMediaContact ? "" : "Caption", media: media), .bubble)
+            }
+            let rows = prepareRows(entries + [.groupedPhotos(tracks, groupInfo: group)], interaction: fixture.interaction, width: 400)
+            XCTAssertEqual(Set(rows.map { ObjectIdentifier(type(of: $0)) }), Set([ChatCompactTextItem.self, ChatCompactMediaItem.self, ChatCompactCardItem.self,
+                ChatCompactMediaAudioItem.self, ChatCompactAttachmentItem.self, ChatCompactGroupedAudioItem.self].map(ObjectIdentifier.init)))
+            probes = rows.map { row in { [weak row] in row } }
+            withExtendedLifetime(view) { list.set(newestFirst: rows, animated: false, drawnWidth: width) }
+        }
+        for probe in probes { XCTAssertNil(probe()) }
     }
 
     func testCompactTextItemResizeMatchesFreshMeasurementAndPreservesSelectionReuse() throws {

@@ -19,7 +19,7 @@ import InputTextView
 import LocalAnimations
 import Foundation; import FoundationUtils; import Colors
 
-final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, ChatServiceCardRow, ChatReactionsRow {
+final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, ChatHistoryServiceRow, ChatServiceCardRow, ChatReactionsRow {
     private static let preparationQueue = DispatchQueue(label: "chat.history.service.text", qos: .userInitiated)
 
     private struct PreparedText {
@@ -403,29 +403,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         serviceLayout(width: rowWidth, textSize: prepared.layout.size).frame("text")
     }
 
-    private func reply() -> Bool {
-        guard let message, isSelectable, chatInteraction.presentation.canReplyInRestrictedMode else { return false }
-        chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
-        return true
-    }
-
-    private func edit() -> Bool {
-        guard let message, isSelectable, chatInteraction.presentation.state == .normal || chatInteraction.presentation.state == .editing,
-              canEditMessage(message, chatInteraction: chatInteraction, context: context) else { return false }
-        chatInteraction.beginEditingMessage(message)
-        return true
-    }
-
-    private func forward() -> Bool {
-        guard let message, !chatInteraction.presentation.isSelecting, canForwardMessage(message, chatInteraction: chatInteraction) else { return false }
-        chatInteraction.forwardMessagesObserved([message], analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId), entry: .rowAction)
-        return true
-    }
-
-    private func react() -> Bool {
-        guard let message else { return false }
-        return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
-    }
+    func allowsForward(_ message: Message) -> Bool { !chatInteraction.presentation.isSelecting }
 
     override var menuAdditionView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
@@ -443,11 +421,6 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
     }
 
     var historyRowActions: ChatHistoryRowActions {
-        ChatHistoryRowActions(stableId: stableId, timeDifference: context.timeDifference, isSelectable: isSelectable, sending: false, isFailed: false,
-                              resendFailed: { _ in }, reply: { [weak self] in self?.reply() ?? false }, edit: { [weak self] in self?.edit() ?? false },
-                              forward: { [weak self] in self?.forward() ?? false }, react: { [weak self] in self?.react() ?? false },
-                              menuItems: { [weak self] _, point in self?.menuItems(in: point) ?? .single([]) },
-                              menuAdditionView: { [weak self] in self?.menuAdditionView ?? .single(nil) },
-                              menuSideView: { [weak self] in self?.menuSideView ?? .single(nil) }, menuPresentation: menuPresentation)
+        compactActions(sending: false, isFailed: false, resend: { _ in })
     }
 }
