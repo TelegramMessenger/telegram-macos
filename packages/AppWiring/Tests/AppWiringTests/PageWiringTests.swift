@@ -10,6 +10,7 @@ import GroupCallScreenUI
 import InlineStickerLayer
 @testable import InlineStickers
 import InputDataUI
+import InstantPageRendering
 import LocalAnimations
 import Localization
 import LockdownDialogs
@@ -74,6 +75,20 @@ final class PageWiringTests: WiringTestCase {
         }
         XCTAssertEqual(window.root.subviews.count, views + 1)
         XCTAssertEqual(window.root.background, nightAccentPalette.background.cgColor)
+    }
+
+    func testMiniAppsAndArticlesOpenInEveryApp() throws {
+        AppActions.unregister(.featureOpenMainMiniApp)
+        AppActions.unregister(.featureHasOpenMiniApps)
+        InstantPageInlineHooks.install(InstantPageInlineHooks(makeSurface: { _ in nil }))
+        AppHooks.install { nil }
+        XCTAssertTrue(AppActions.isRegistered(.featureOpenInstantView) && AppActions.isRegistered(.featureOpenAttachMenuBot) && AppActions.isRegistered(.featureBringMiniAppsToFront))
+        let context = try account()
+        XCTAssertNotNil(InstantPageInlineHooks.shared.makeSurface(context))
+        var open: [Bool] = []
+        let watch = try XCTUnwrap(AppActions.perform(.featureHasOpenMiniApps, context)).start(next: { open.append($0) })
+        waitUntil("no open mini app") { open == [false] }
+        watch.dispose()
     }
 
     func testARowOfAMenuShowsItsIcon() {
