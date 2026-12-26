@@ -122,6 +122,31 @@ public final class WindowsPasteboard: PlatformPasteboard {
     public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
         guard string.utf8.count <= WindowsClipboardCodec.maxTextBytes else { return false }
         switch type {
+        case .string, .html, .url, .fileURL: return commitText(string, forType: type)
+        case .concealed: return commit(format: .concealedMarker, data: Data(string.utf8), marksConcealed: true)
+        default: return setData(Data(string.utf8), forType: type)
+        }
+    }
+
+    @discardableResult
+    public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
+        guard let format = WindowsClipboardFormat(pasteboardType: type) else { return false }
+        guard let data else {
+            return commit(format: format, data: nil, marksConcealed: type == .concealed)
+        }
+        guard data.count <= WindowsClipboardCodec.maxPayloadBytes else { return false }
+        switch type {
+        case .string, .html, .url, .fileURL:
+            guard type == .fileURL || data.count <= WindowsClipboardCodec.maxTextBytes,
+                  let text = String(data: data, encoding: .utf8) else { return false }
+            return commitText(text, forType: type)
+        default:
+            return commit(format: format, data: data, marksConcealed: type == .concealed)
+        }
+    }
+
+    private func commitText(_ string: String, forType type: PlatformPasteboardType) -> Bool {
+        switch type {
         case .string:
             return commit(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText(string), marksConcealed: false)
         case .html:
@@ -134,44 +159,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
             guard let url = URL(string: string),
                   let encoded = WindowsClipboardCodec.encodeDropFiles([url]) else { return false }
             return commit(format: .dropFiles, data: encoded, marksConcealed: false)
-        case .concealed:
-            return commit(format: .concealedMarker, data: Data(string.utf8), marksConcealed: true)
-        default:
-            return setData(Data(string.utf8), forType: type)
-        }
-    }
-
-    @discardableResult
-    public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
-        guard let format = WindowsClipboardFormat(pasteboardType: type) else { return false }
-        guard let data else {
-            return commit(format: format, data: nil, marksConcealed: type == .concealed)
-        }
-        guard data.count <= WindowsClipboardCodec.maxPayloadBytes else { return false }
-        switch type {
-        case .string:
-            guard data.count <= WindowsClipboardCodec.maxTextBytes,
-                  let text = String(data: data, encoding: .utf8) else { return false }
-            return commit(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText(text), marksConcealed: false)
-        case .html:
-            guard data.count <= WindowsClipboardCodec.maxTextBytes,
-                  let html = String(data: data, encoding: .utf8) else { return false }
-            return commit(format: .html, data: WindowsClipboardCodec.encodeHTML(html), marksConcealed: false)
-        case .url:
-            guard data.count <= WindowsClipboardCodec.maxTextBytes,
-                  let raw = String(data: data, encoding: .utf8),
-                  let url = WindowsClipboardCodec.validClipboardURL(raw),
-                  let encoded = WindowsClipboardCodec.encodeURL(url) else { return false }
-            return commit(format: .url, data: encoded, marksConcealed: false)
-        case .fileURL:
-            guard let raw = String(data: data, encoding: .utf8),
-                  let url = URL(string: raw),
-                  let encoded = WindowsClipboardCodec.encodeDropFiles([url]) else { return false }
-            return commit(format: .dropFiles, data: encoded, marksConcealed: false)
-        case .concealed:
-            return commit(format: .concealedMarker, data: data, marksConcealed: true)
-        default:
-            return commit(format: format, data: data, marksConcealed: false)
+        default: return false
         }
     }
 

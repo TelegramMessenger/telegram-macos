@@ -7,6 +7,17 @@ final class WindowsPasteboardTests: XCTestCase {
     private let transport = FakeClipboardTransport()
     private lazy var pasteboard = WindowsPasteboard(transport: transport)
 
+    func testStringsAndUTF8DataProduceTheSameEntries() {
+        for (type, text) in [(PlatformPasteboardType.string, "Привет\r\n👋"), (.html, "<b>hi</b>"), (.url, "https://telegram.org"), (.fileURL, "file:///C:/Test.txt"), (.concealed, "secret"), (.rtf, "rtf")] {
+            let a = FakeClipboardTransport(), b = FakeClipboardTransport()
+            XCTAssertTrue(WindowsPasteboard(transport: a).setString(text, forType: type))
+            XCTAssertTrue(WindowsPasteboard(transport: b).setData(Data(text.utf8), forType: type))
+            XCTAssertEqual(a.availableFormats(), b.availableFormats())
+            XCTAssertEqual(a.availableFormats().map { a.read($0) }, b.availableFormats().map { b.read($0) })
+        }
+        for type in [PlatformPasteboardType.string, .html, .url, .fileURL] { XCTAssertFalse(pasteboard.setData(Data([0xff]), forType: type)) }
+    }
+
     func testPictureStaysWithItsCopyAndSurvivesDelayedRendering() throws {
         let reader: PlatformPasteboardReading = pasteboard
         let images = [.png, WindowsClipboardFormat.jpeg].map { WindowsClipboardEntry(format: $0, data: Data([1])) }
