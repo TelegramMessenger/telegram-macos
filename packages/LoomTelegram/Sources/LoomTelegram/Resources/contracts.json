@@ -5627,6 +5627,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "total: 5, unseen: 2, close: false, live: false, forum: false, loading: false, active: false, size: 50"
     },
+    "ChatListTrayIcon": {
+      "family": "chatList", "version": 1, "protected": false,
+      "summary": "The tray logo with a white count on red, drawn against both light and dark taskbars.",
+      "parameters": ["image", "label", "fontSize", "badgeWidth"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"icon\", label: \"12\", fontSize: 12, badgeWidth: 19"
+    },
     "ChatListStatusIcon": {
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The menu bar status item picture: the app icon in a fixed ink with the unread badge in its corner, the badge's label knocked out of a red capsule and a gap cut around it; the caller lays out the icon frame and the badge (label, text and capsule frames, the even-odd cut path).",

@@ -222,6 +222,8 @@ final class StartApp {
         (main, restricted) = (nil, nil)
         if let session {
             session.cleanup()
+            Platform.current.application.dockBadgeLabel = nil
+            shared.updateStatusBarImage(nil, isTemplate: true)
             LoomPopovers.closeAll(in: window)
             for modal in LoomModals.controllers(in: window) where modal !== signIn?.modal && !shared.lock.isLockScreen(modal) { modal.modal?.close() }
             LoomMenuPresenter.closeAll()

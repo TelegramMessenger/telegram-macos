@@ -4,6 +4,9 @@ import PlatformServices
 import XCTest
 
 final class WindowsApplicationTests: XCTestCase {
+    private lazy var host = Host()
+    private lazy var center = NotificationCenter()
+    private lazy var app = WindowsApplication(host: host, center: center)
     private final class Window: PlatformNamedWindow {
         let name = "chat"
         let watch: WindowsWindowWatch
@@ -114,8 +117,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testFocusAndHideOrderSurvivesReentrantUpdates() {
-        let host = Host(), center = NotificationCenter()
-        let app = WindowsApplication(host: host, center: center)
         let log = Log(app, center)
         host.loop = { _, app in
             app.update(active: true, hidden: false)
@@ -358,8 +359,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testEndOfEventLoopPostsWillTerminateOnce() {
-        let host = Host(), center = NotificationCenter()
-        let app = WindowsApplication(host: host, center: center)
         let log = Log(app, center)
         app.terminate()
         app.sessionWillEnd()
@@ -378,7 +377,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testRefusedActivationFlashesTaskbar() {
-        let host = Host(), app = WindowsApplication(host: host)
         app.activate(ignoringOtherApps: true)
         app.activateCooperatively()
         XCTAssertEqual(host.flashes, [])
@@ -391,7 +389,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testUserAttentionFlashesUntilForegroundOnlyWhenCritical() {
-        let host = Host(), app = WindowsApplication(host: host, center: NotificationCenter())
         let first = app.requestUserAttention(.informational)
         let second = app.requestUserAttention(.critical)
         XCTAssertTrue(first != 0 && second != 0 && first != second)
@@ -406,7 +403,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testWindowQueriesAndActionsUseCurrentHost() {
-        let host = Host(), app = WindowsApplication(host: host)
         let window = Window()
         host.windows = [window]
         var changes: [PlatformWindowEvent] = []
@@ -431,7 +427,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testPackagedBadgeUsesNumericXMLAndPreservesHostLabel() {
-        let host = Host(), app = WindowsApplication(host: host)
         var notifications: [WindowsBadgeNotification] = []
         host.taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { notification, done in
             notifications.append(notification)
@@ -449,7 +444,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testOverlayPreservesExactAccessibleCountAndClears() {
-        let host = Host(), app = WindowsApplication(host: host)
         var overlays: [WindowsTaskbarOverlay?] = []
         host.taskbarBadge = WindowsTaskbarBadge(describeUnread: { "Unread: \($0)" }) { overlay, done in
             overlays.append(overlay)
@@ -509,7 +503,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testDesktopRequestsReachHost() {
-        let host = Host(), app = WindowsApplication(host: host)
         let status = StatusItem()
         app.hide()
         app.setActivationPolicy(.accessory)
@@ -542,7 +535,6 @@ final class WindowsApplicationTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restart-\(UUID().uuidString)")
         XCTAssertTrue(FileManager.default.createFile(atPath: root.path, contents: Data()))
         defer { try? FileManager.default.removeItem(at: root) }
-        let app = WindowsApplication(host: Host())
         app.program = root.path
         var waiting = true
         var launches = 0
@@ -562,7 +554,6 @@ final class WindowsApplicationTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restart-\(UUID().uuidString)")
         XCTAssertTrue(FileManager.default.createFile(atPath: root.path, contents: Data()))
         defer { try? FileManager.default.removeItem(at: root) }
-        let app = WindowsApplication(host: Host())
         app.program = root.path
         var launches = 0
         app.start = { _, _ in
@@ -577,7 +568,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testRelaunchRejectsMissingAndDirectoryPathsWithoutStarting() throws {
-        let app = WindowsApplication(host: Host())
         var launches = 0
         app.start = { _, _ in
             launches += 1

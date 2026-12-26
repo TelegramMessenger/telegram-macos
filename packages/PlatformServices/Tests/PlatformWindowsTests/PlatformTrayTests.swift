@@ -7,12 +7,13 @@ final class PlatformTrayTests: XCTestCase {
     private final class Item: PlatformStatusItem {
         var onActivate: (() -> Void)?
         var onMenuAction: ((String) -> Void)?
-        var icons: [PlatformStatusIcon?] = []
+        var icons: [PlatformStatusIcon?] = [] { didSet { changed?.fulfill() } }
         var tooltips: [String?] = []
         var menus: [[PlatformStatusMenuItem]] = []
         var titles: [[String]] { menus.map { $0.map(\.title) } }
         var removals = 0
 
+        var changed: XCTestExpectation?
         func setIcon(_ icon: PlatformStatusIcon?) { icons.append(icon) }
         func setTooltip(_ tooltip: String?) { tooltips.append(tooltip) }
         func setMenu(_ menu: [PlatformStatusMenuItem]) { menus.append(menu) }
@@ -23,6 +24,7 @@ final class PlatformTrayTests: XCTestCase {
     private lazy var application = WindowsApplication(host: host, center: center)
     private let icon = PlatformStatusIcon(name: "app", isTemplate: false)
 
+    private lazy var tray = makeTray()
     private func makeTray() -> PlatformTray {
         host.status = item
         return PlatformTray(title: "App", icon: icon, application: application, center: center) { [application] in
@@ -38,8 +40,7 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testTheIconIsShownOnceWhileTheSettingIsOn() {
-        let tray = makeTray()
-        run(tray) { [item, icon] in
+        run(tray) { [tray, item, icon] in
             tray.refresh()
             tray.show(false)
             XCTAssertEqual([item.icons.count, item.tooltips.count, item.menus.count, item.removals], [0, 0, 0, 0])
@@ -56,8 +57,8 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testANewIconIsSetUpAgain() {
-        let tray = makeTray(), second = Item()
-        run(tray) { [host, icon] in
+        let second = Item()
+        run(tray) { [tray, host, icon] in
             tray.show(true)
             tray.show(false)
             host.status = second
@@ -72,7 +73,6 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testTheIconComesAndGoesWithTheProgram() {
-        let tray = makeTray()
         tray.show(true)
         XCTAssertEqual(item.icons, [])
         run(tray) { [item, icon] in
@@ -86,7 +86,6 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testAProgramThatStartsWithTheSettingOffShowsNoIcon() {
-        let tray = makeTray()
         tray.show(true)
         tray.show(false)
         run(tray) { [item] in XCTAssertEqual(item.icons, []) }
@@ -94,8 +93,7 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testQuitRemovesTheIcon() {
-        let tray = makeTray()
-        run(tray) { [host, item] in
+        run(tray) { [tray, host, item] in
             tray.show(true)
             item.onMenuAction?("quit")
             XCTAssertEqual(host.quits, 1)
@@ -104,9 +102,42 @@ final class PlatformTrayTests: XCTestCase {
         XCTAssertEqual(item.removals, 1)
     }
 
+    func testTheNewestBadgeOrSharingChangesThePictureOnce() {
+        let folder = FileManager.default.temporaryDirectory, gate = DispatchSemaphore(value: 0)
+        run(tray) { [tray, application, item, icon] in
+            var drawn = 0
+            func shown(_ badges: ClosedRange<UInt8>, sharing: Bool, timeout: TimeInterval = 3) -> Data? {
+                let ready = XCTestExpectation(description: "picture")
+                item.changed = ready
+                for badge in badges {
+                    application.dockBadgeLabel = "\(badge)"
+                    tray.update(in: folder, sharing: sharing) {
+                        if drawn == 0 { gate.wait() }
+                        drawn += 1
+                        return Data([badge])
+                    }
+                }
+                gate.signal()
+                guard XCTWaiter.wait(for: [ready], timeout: timeout) == .completed else { return nil }
+                return try? Data(contentsOf: URL(fileURLWithPath: item.icons.last??.name ?? ""))
+            }
+            tray.show(true)
+            XCTAssertEqual(shown(1...12, sharing: false), Data([12]))
+            XCTAssertLessThanOrEqual(drawn, 2)
+            XCTAssertNil(shown(12...12, sharing: false, timeout: 0.3))
+            XCTAssertEqual(shown(13...13, sharing: true), Data([13]))
+            XCTAssertNil(shown(14...14, sharing: true, timeout: 0.3))
+            application.dockBadgeLabel = nil
+            tray.update(in: folder, sharing: false) { nil }
+            XCTAssertEqual(item.icons.count, 4)
+            XCTAssertEqual(item.icons.last!, icon)
+            let gone = NSPredicate { _, _ in !item.icons.contains { FileManager.default.fileExists(atPath: $0?.name ?? "") } }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: gone, object: nil)], timeout: 3), .completed)
+        }
+    }
+
     func testTheTooltipShowsTheTextOfTheBadge() {
-        let tray = makeTray()
-        run(tray) { [application, item] in
+        run(tray) { [tray, application, item] in
             application.dockBadgeLabel = "5"
             tray.show(true)
             for badge in ["12", "", nil] {
@@ -123,8 +154,7 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testTheMenuFollowsTheWindow() {
-        let tray = makeTray()
-        run(tray) { [application, host, item] in
+        run(tray) { [tray, application, host, item] in
             tray.show(true)
             item.onMenuAction?("window")
             XCTAssertEqual(host.hides, 1)
@@ -144,8 +174,7 @@ final class PlatformTrayTests: XCTestCase {
     }
 
     func testAClickOnTheIconBringsTheWindowToTheFront() {
-        let tray = makeTray()
-        run(tray) { [application, host, item] in
+        run(tray) { [tray, application, host, item] in
             tray.show(true)
             item.onActivate?()
             application.update(active: false, hidden: true)
@@ -174,7 +203,7 @@ final class PlatformTrayTests: XCTestCase {
             built += 1
             return nil
         }
-        run(tray) { [application] in
+        run(tray) { [tray, application] in
             tray.show(true)
             tray.refresh()
             application.occlusionChanged()

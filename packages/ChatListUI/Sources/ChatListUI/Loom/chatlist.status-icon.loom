@@ -3,6 +3,7 @@ import text
 meta background = "clear"
 meta acceptsFocus = false
 
+state desktop = false
 state unread = 0
 state light = false
 state scale = 2
@@ -35,6 +36,13 @@ func statusBadge(n, gap) {
             "cut": "M0 0H\(canvasWidth)V\(canvasHeight)H0Z" + capsulePath(x - gap, y - gap, w + gap, h + gap)]
 }
 
-ChatListStatusIcon(image: "icon", ink: light ? "#000000" : "#FFFFFF", width: canvasWidth, height: canvasHeight,
-                   icon: [(canvasWidth - icon[0]) / 2, canvasHeight - 2 - icon[1], icon[0], icon[1]],
-                   badge: unread > 0 ? statusBadge(unread, 1 / scale) : nil)
+if desktop {
+    let label = unread > 999 ? "999+" : badgeLabel(unread)
+    let fontSize = count(label) > 3 ? 8 : count(label) > 2 ? 10 : 12
+    let badgeWidth = count(label) > 2 ? 24 : count(label) == 2 ? 19 : 14
+    ChatListTrayIcon(image: "icon", label: unread > 0 ? label : "", fontSize: fontSize, badgeWidth: badgeWidth)
+} else {
+    ChatListStatusIcon(image: "icon", ink: light ? "#000000" : "#FFFFFF", width: canvasWidth, height: canvasHeight,
+                       icon: [(canvasWidth - icon[0]) / 2, canvasHeight - 2 - icon[1], icon[0], icon[1]],
+                       badge: unread > 0 ? statusBadge(unread, 1 / scale) : nil)
+}

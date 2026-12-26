@@ -1,5 +1,6 @@
 import AppWiring
 import Foundation
+import TelegramHelpers
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -24,7 +25,14 @@ final class StartTray {
 
     func show(_ shown: Bool) { tray.show(shown) }
     func refresh() { tray.refresh() }
-    func refreshTooltip() { tray.refreshTooltip() }
+    private var sharing = false
+    func update(_ image: AnyObject?, isTemplate: Bool) {
+        if !isTemplate { sharing = image != nil }
+        guard sharing != isTemplate else { return tray.refreshTooltip() }
+        tray.update(in: URL(fileURLWithPath: temporaryMediaFolder), sharing: sharing) {
+            image.flatMap { Platform.current.pngData($0) }
+        }
+    }
 
     func menu() -> PlatformStatusMenu? {
         let application = Platform.current.application
