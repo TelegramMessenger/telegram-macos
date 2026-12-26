@@ -236,10 +236,10 @@ public protocol PlatformTextEditing: AnyObject {
     func unmarkText()
     func insertText(_ text: String, replacementRange: NSRange)
     func replaceText(in range: NSRange, with text: NSAttributedString)
+    func replaceQuietly(in range: NSRange, with text: NSAttributedString)
 
     var isApplyingHistory: Bool { get }
     var allowsHistoryChanges: (() -> Bool)? { get set }
-    func registerUndo(named name: String?, _ action: @escaping () -> Void)
     func clearHistory()
 }
 

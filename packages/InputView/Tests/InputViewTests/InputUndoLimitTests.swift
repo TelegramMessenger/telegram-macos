@@ -11,7 +11,7 @@ class InputUndoLimitTests: XCTestCase {
         let container = input.containerView
         let original = Set(container.subviews.map(ObjectIdentifier.init))
         let draft = NSAttributedString(string: "hello")
-        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: ""), be: draft, wasRange: NSMakeRange(0, 0), beRange: NSMakeRange(draft.length, 0)))
+        input.replaceContent(draft, selectedRange: NSMakeRange(draft.length, 0))
         input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
         XCTAssertEqual(Set(container.subviews.map(ObjectIdentifier.init)), original)
 
@@ -34,6 +34,22 @@ class InputUndoLimitTests: XCTestCase {
         XCTAssertEqual(input.attributedText.string, "hello")
         XCTAssertEqual(input.selectedRange, NSMakeRange(draft.length, 0))
         XCTAssertEqual(Set(container.subviews.map(ObjectIdentifier.init)), original)
+    }
+
+    func testABulletAndADashThatAppearWhileTypingAreStepsOfTheirOwn() {
+        prepareEditors()
+        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40)), steps = ["", "ok--", "ok—", "ok—\n- ", "ok—\n• ", "ok—\n• x"]
+        for typed in ["o", "k", "-", "-", "\n", "-", " ", "x"] { input.textView.insertText(typed, replacementRange: input.selectedRange) }
+        XCTAssertEqual(input.textView.string, steps.last)
+        for step in steps.dropLast().reversed() {
+            input.textView.undo()
+            XCTAssertEqual(input.textView.string, step)
+        }
+        for step in steps.dropFirst() {
+            input.textView.redo()
+            XCTAssertEqual(input.textView.string, step)
+            XCTAssertEqual(input.selectedRange, NSMakeRange(step.utf16.count, 0))
+        }
     }
 
     func testTheCaretOfAnEmptyFieldStandsAtTheStartOfThePlaceholderWhereTheFirstLetterAppears() throws {

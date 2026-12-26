@@ -256,18 +256,6 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         return item
     }
 
-    public func registerUndo(named name: String?, _ action: @escaping () -> Void) {
-        guard let history = editor.undoManager else { return }
-        let grouped = !isApplyingHistory
-        if grouped {
-            editor.breakUndoCoalescing()
-            history.beginUndoGrouping()
-        }
-        history.registerUndo(withTarget: self) { _ in action() }
-        if let name, !history.isUndoing { history.setActionName(name) }
-        if grouped { history.endUndoGrouping() }
-    }
-
     public func clearHistory() { editor.undoManager?.removeAllActions() }
     public var isApplyingHistory: Bool { editor.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false }
 

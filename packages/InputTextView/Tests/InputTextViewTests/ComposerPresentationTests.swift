@@ -43,30 +43,40 @@ final class ComposerPresentationTests: XCTestCase {
         XCTAssertEqual(moved.inputTextState, draft.textInputState())
     }
 
-    func testUndoAndRedoPublishFormattingBeforeTheNextEdit() throws {
-        let editor = InputEditingSession(size: NSMakeSize(300, 80))
-        let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
-        editor.set(draft)
-        editor.view.removeAllUndoActions()
-        let undo = editor.inputView.history
-        var updates = [Updated_ChatTextInputState]()
+    func testEveryStepIsTakenBackAndRepeatedWithItsSelectionAndPublishedOnce() throws {
+        let editor = InputEditingSession(size: NSMakeSize(300, 80)), window = EditorWindow(size: CGSize(width: 320, height: 120))
+        editor.interactions.processEnter = { _ in false }
+        window.add(try XCTUnwrap(editor.makeLoomSurface()))
+        let objects = ChatTextInputState(inputText: "😀 link name", selectionRange: 12 ..< 12, attributes: [
+            .animated(0 ..< 2, "7", 7, nil, nil), .url(3 ..< 7, "https://example.org"), .uid(8 ..< 12, 7)
+        ])
+        func format(_ reason: InputViewTransformReason) -> () throws -> Void { { editor.inputApplyTransform(reason) } }
+        let steps: [(selection: Range<Int>?, edit: () throws -> Void)] = [
+            (nil, { editor.typeText("• abcd") }), (4 ..< 6, format(.attribute(.bold))), (6 ..< 6, { editor.insertText(objects.textInputState()) }),
+            (nil, { editor.typeText(" more") }), (nil, { try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? LoomView)) }),
+            (nil, { editor.typeText("next") }), (2 ..< 4, format(.attribute(.spoiler))), (4 ..< 8, format(.attribute(.quote))),
+            (0 ..< 3, format(.attribute(.code))), (4 ..< 9, format(.clear)), (1 ..< 2, { editor.typeText("") })
+        ]
+        var states = [Updated_ChatTextInputState](), updates = [Updated_ChatTextInputState]()
+        for step in steps {
+            if let selection = step.selection { editor.select(NSRange(selection)) }
+            states.append(editor.inputTextState)
+            try step.edit()
+            XCTAssertNotEqual(editor.inputTextState, states.last)
+        }
+        states.append(editor.inputTextState)
         editor.interactions.inputDidUpdate = { updates.append($0) }
-        editor.inputApplyTransform(.clear)
-        let plain = editor.inputTextState
-        XCTAssertTrue(plain.attributes.isEmpty)
-
-        undo.undo()
-
-        XCTAssertEqual(editor.inputTextState, draft.textInputState())
-        XCTAssertEqual(editor.interactions.presentation, editor.inputTextState)
-        XCTAssertEqual(updates, [plain, draft.textInputState()])
-
-        undo.redo()
-
-        XCTAssertEqual(editor.inputTextState, plain)
-        XCTAssertEqual(editor.interactions.presentation, plain)
-        XCTAssertEqual(updates, [plain, draft.textInputState(), plain])
-        XCTAssertEqual(editor.selectedRange, NSRange(draft.selectionRange))
+        for (states, move) in [(states.dropLast().reversed(), editor.inputView.history.undo), (Array(states.dropFirst()), editor.inputView.history.redo)] {
+            updates = []
+            for state in states {
+                move()
+                XCTAssertEqual(editor.inputTextState, state)
+                XCTAssertEqual(editor.interactions.presentation, state)
+            }
+            XCTAssertEqual(updates, states)
+        }
+        editor.set(ChatTextInputState())
+        XCTAssertFalse(editor.inputView.history.canUndo)
     }
 
     func testGroupedUndoPublishesOnlyTheRestoredDraftAndSelection() throws {
@@ -206,6 +216,9 @@ final class ComposerPresentationTests: XCTestCase {
         XCTAssertEqual(editor.inputView.string, "next")
         XCTAssertEqual(chatTextAttributes(from: editor.inputView.attributedString()), [.bold(0 ..< 4)])
         XCTAssertEqual(updates, ["typed", "replacement", "next"])
+        editor.inputView.history.undo()
+        editor.inputView.history.undo()
+        XCTAssertEqual(editor.inputView.string, "replacement")
     }
 
     func testAttachingToAnExistingDraftRestoresContentAndCaretWithoutEditing() {

@@ -198,7 +198,6 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     func redraw() { textLayout.invalidate() }
 
     var isApplyingHistory: Bool { editor.isApplyingHistory }
-    func registerUndo(named name: String?, _ action: @escaping () -> Void) { editor.registerUndo(action) }
     func clearHistory() { editor.clearHistory() }
 
     var isSelectable = true
