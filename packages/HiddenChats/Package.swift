@@ -40,7 +40,7 @@ package = Package(
         .target(
             name: "HiddenChats",
             dependencies: [
-                platformServices, .product(name: "SharedCore", package: "SharedCore", condition: nil),
+                "HiddenSpace", platformServices, .product(name: "SharedCore", package: "SharedCore", condition: nil),
             ],
             path: "Sources/HiddenChats"),
         .testTarget(
