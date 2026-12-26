@@ -200,11 +200,8 @@ final class GalleryVideoPlayback {
         if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
         guard let loomView else { return false }
         let local = loomView.convert(point, from: container)
-        if let undo = loomView.element(id: "undoVideoCaptions"), loomView.rect(of: undo).contains(local) {
-            return true
-        }
-        if let ad = loomView.element(id: "adCard"), loomView.rect(of: ad).contains(local) {
-            return true
+        for id in ["undoVideoCaptions", "adCard"] {
+            if let element = loomView.element(id: id), loomView.rect(of: element).contains(local) { return true }
         }
         if !controlsHidden, let panel = loomView.element(id: "controlsPanel") {
             let rect = loomView.rect(of: panel)

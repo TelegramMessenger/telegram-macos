@@ -7,13 +7,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
 
-func galleryBufferingStatus(postbox: Postbox, reference: FileMediaReference) -> Signal<(RangeSet<Int64>, Int64)?, NoError> {
-    let size = reference.media.resource.size ?? 0
-    return postbox.mediaBox.resourceRangesStatus(reference.media.resource)
-        |> map { ranges -> (RangeSet<Int64>, Int64)? in (ranges, size) }
-        |> deliverOnMainQueue
-}
-
 public protocol GalleryMediaBackend: AnyObject {
     var status: Signal<MediaPlayerStatus, NoError> { get }
     func play()
@@ -85,7 +78,12 @@ final class NativeMediaPlayer: UniversalVideoContentView {
     }
 
     var status: Signal<MediaPlayerStatus, NoError> { backend.status }
-    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> { galleryBufferingStatus(postbox: postbox, reference: reference) }
+    var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
+        let size = reference.media.resource.size ?? 0
+        return postbox.mediaBox.resourceRangesStatus(reference.media.resource)
+            |> map { ranges -> (RangeSet<Int64>, Int64)? in (ranges, size) }
+            |> deliverOnMainQueue
+    }
     func play() { backend.play() }
     func pause() { backend.pause() }
     func togglePlayPause() { backend.togglePlayPause() }
