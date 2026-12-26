@@ -178,7 +178,7 @@ sys.exit(int(status))
                                shlex.quote(str(driver)) + ' "$@"\n')
             wrapper.chmod(0o755)
 
-    def measure_cli(self, target, *args, status=0, expected=0):
+    def measure_cli(self, target, *args, status=0):
         folder_arg = "--dd" if sys.platform == "darwin" else "--engine"
         process = subprocess.run(
             [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root),
@@ -186,7 +186,7 @@ sys.exit(int(status))
             env=dict(os.environ, MEASURE_TEST_TARGET=target, MEASURE_TEST_STATUS=str(status)),
             capture_output=True, text=True,
         )
-        self.assertEqual(process.returncode, expected, process.stdout + process.stderr)
+        self.assertEqual(process.returncode, 1 if status else 0, process.stdout + process.stderr)
         return process
 
     def rows(self):
@@ -239,7 +239,7 @@ sys.exit(int(status))
                             ["FirstEdited", "FirstRestored", "SecondEdited", "SecondRestored"])
 
     def test_unsuccessful_build_log_is_retained_after_retry(self):
-        self.measure_cli("Failed", "noop", status=5, expected=1)
+        self.measure_cli("Failed", "noop", status=5)
         self.measure_cli("Retry", "noop")
         self.assert_history(["noop edit 1"] * 2, ["Failed", "Retry"], [5, 0])
 
@@ -250,7 +250,7 @@ sys.exit(int(status))
         for status in ("5,0", "0,5"):
             with self.subTest(status=status):
                 process = self.measure_cli("Pair", "body", "--site", "Probe.swift", "func probe() {",
-                                           "--runs", "3", status=status, expected=1)
+                                           "--runs", "3", status=status)
                 self.assertEqual(probe.read_bytes(), original)
                 self.assertNotIn("median", process.stdout)
                 self.assertIn("failed", process.stderr)
@@ -259,8 +259,11 @@ sys.exit(int(status))
 
     def test_runs_must_be_positive(self):
         for count in ("0", "-1"):
-            process = self.measure_cli("Empty", "noop", "--runs", count, expected=2)
-            self.assertIn("--runs", process.stderr)
+            process = subprocess.run([sys.executable, "-B", str(self.script), "noop", "--runs", count,
+                                      "--out", str(self.out), "--dd", ".", "--engine", "."],
+                                     capture_output=True, text=True)
+            self.assertEqual(process.returncode, 2)
+            self.assertIn("--runs must be positive", process.stderr)
         self.assertEqual(list(self.out.iterdir()), [])
 
     def test_successful_repetitions_still_print_the_median(self):

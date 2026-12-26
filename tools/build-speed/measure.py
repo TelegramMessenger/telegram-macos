@@ -194,7 +194,7 @@ def main():
     parser.add_argument("--dd", help="on the Mac, the DerivedData folder, the same for every measurement")
     parser.add_argument("--xcode-package", metavar="NAME", help="on the Mac, build scheme NAME in packages/NAME instead of the app")
     parser.add_argument("--engine", default=os.environ.get("TELEGRAM_ENGINE"), help="on Linux and Windows, the staged engine that packages/TelegramHost/build.py needs (default: TELEGRAM_ENGINE)")
-    parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and range only if every build succeeds")
+    parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and the range")
     parser.add_argument("--out", default=".", help="folder for logs and results.jsonl")
     parser.add_argument("--site", nargs=2, metavar=("FILE", "ANCHOR"), help="edit this repo-relative file after the first occurrence of ANCHOR instead of the module's probe site")
     parser.add_argument("--label", default="")
