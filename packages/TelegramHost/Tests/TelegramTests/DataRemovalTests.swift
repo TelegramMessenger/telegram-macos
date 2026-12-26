@@ -45,6 +45,15 @@ final class DataRemovalTests: XCTestCase {
         XCTAssertEqual(keyring.kept.count, 2)
     }
 
+    func testTheLoginsOfPagesGoAndTheKeysOfOtherFoldersStay() throws {
+        for file in ["org.telegram.desktop/Web/shared/Cookies", "org.telegram.loom.desktop/Web/Cookies", "org.telegram.loom.desktop/Secrets/key", "another/Web/Cookies", "org.telegram.desktop/secrets-from-org.telegram.loom.desktop"] {
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent(file).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appendingPathComponent(file))
+        }
+        for _ in 0 ... 1 { try DataRemoval.removeProgramFolders(in: folder) }
+        XCTAssertEqual(try contents().filter { $0.hasPrefix("org") || $0.hasPrefix("another/Web/") }.map { $0.replacingOccurrences(of: "\\", with: "/") }.sorted(), ["another/Web/Cookies", "org.telegram.loom.desktop", "org.telegram.loom.desktop/Secrets", "org.telegram.loom.desktop/Secrets/key"])
+    }
+
     func testTheAccountsGoAlsoWhenTheKeyringDoesNotAnswer() throws {
         keyring.failure = .unavailable
         try remove()
