@@ -47,15 +47,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 17097 | Legend | 214 | 126 | 4641 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15183 | Legend | 765 | 121 | 3329 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8429 | Legend | 121 | 71 | 2163 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 17107 | Legend | 214 | 126 | 4651 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15258 | Legend | 765 | 121 | 3404 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8519 | Legend | 121 | 71 | 2253 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 7145 | Legend | 173 | 45 | 1875 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 7193 | Legend | 173 | 45 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
-| 8 | [@markovvii](https://github.com/markovvii) | 4082 | Legend | 72 | 38 | 372 |
-| 9 | [@amrual](https://github.com/amrual) | 4055 | Legend | 54 | 14 | 2140 |
+| 8 | [@amrual](https://github.com/amrual) | 4093 | Legend | 54 | 14 | 2178 |
+| 9 | [@markovvii](https://github.com/markovvii) | 4082 | Legend | 72 | 38 | 372 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 12 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
@@ -66,7 +66,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2406 | Legend | 121 | 6 | 214 |
 | 18 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 19 | [@fizicore](https://github.com/fizicore) | 2173 | Legend | 43 | 23 | 51 |
-| 20 | [@shttrkk](https://github.com/shttrkk) | 2143 | Legend | 59 | 20 | 79 |
+| 20 | [@shttrkk](https://github.com/shttrkk) | 2158 | Legend | 60 | 20 | 79 |
 | 21 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
 | 23 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
@@ -95,14 +95,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@ludislav](https://github.com/ludislav) | 877 | Legend | 27 | 6 | 30 |
 | 47 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 855 | Legend | 23 | 3 | 185 |
-| 49 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
-| 50 | [@TheStalin1](https://github.com/TheStalin1) | 843 | Legend | 75 | 3 | 48 |
-| 51 | [@Zebatuq](https://github.com/Zebatuq) | 828 | Legend | 28 | 1 | 20 |
+| 49 | [@TheStalin1](https://github.com/TheStalin1) | 853 | Legend | 75 | 3 | 58 |
+| 50 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
+| 51 | [@Zebatuq](https://github.com/Zebatuq) | 838 | Legend | 28 | 1 | 30 |
 | 52 | [@lickovan2](https://github.com/lickovan2) | 824 | Legend | 19 | 9 | – |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 823 | Legend | 26 | 6 | – |
 | 54 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
 | 55 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 56 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 783 | Legend | 17 | 3 | 184 |
+| 56 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 793 | Legend | 17 | 3 | 194 |
 | 57 | [@gulldan](https://github.com/gulldan) | 764 | Legend | 9 | 7 | 188 |
 | 58 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 59 | [@larrymandes](https://github.com/larrymandes) | 739 | Legend | 37 | 2 | 29 |
