@@ -82,7 +82,7 @@ test "collectible preset order, duplicate names, rarity labels and RTL text" {
     expect(selectedSymbol == 1)
     handle("toggleModelFilter")
     expect(section == 0 && modelFilter == "craftable")
-    expect(element("filterInfo").text == "This collection features 1 craftable models.\nView primary models ›")
+    expect(element("filterInfo").text == "This collection features 1 craftable model.\nView primary models ›")
     expect(element("attr.0.0").text == "Café rare" && !element("attr.0.1").exists)
     tap("attr.0.0")
     expect(selectedModel == 0 && selectedBackdrop == 1 && selectedSymbol == 1)
@@ -140,6 +140,25 @@ test "switching the model filter pauses the preview" {
     expect(mode == "random")
     handle("toggleModelFilter")
     expect(mode == "custom" && modelFilter == "craftable" && !element("randomizeTip").exists)
+}
+
+test "a translated page has the text of a filtered list and the text of a whole list" {
+    scenario("translated")
+    set(data: ["ready": true, "isLoading": false, "attributes": [
+        ["kind": "model", "name": "Sun", "crafted": true, "rarity": "rare"],
+        ["kind": "model", "name": "Moon", "crafted": false, "rarity": "epic"],
+        ["kind": "model", "name": "Star", "crafted": false, "rarity": "epic"],
+        ["kind": "model", "name": "Rain", "crafted": false, "rarity": "epic"],
+        ["kind": "model", "name": "Snow", "crafted": false, "rarity": "epic"],
+        ["kind": "model", "name": "Wind", "crafted": false, "rarity": "epic"]
+    ]])
+    handle("change", args: ["data"])
+    expect(element("filterInfo").text == "В этой коллекции 5 моделей (базовые).\nДругие модели (можно изготовить) ›")
+    handle("toggleModelFilter")
+    expect(element("filterInfo").text == "В этой коллекции 1 модель (можно изготовить).\nДругие модели (базовые) ›")
+    set(data: ["ready": true, "isLoading": false, "attributes": [["kind": "model", "name": "Moon", "crafted": false, "rarity": "epic"]]])
+    handle("change", args: ["data"])
+    expect(element("filterInfo").text == "В этой коллекции 1 уникальная модель.")
 }
 
 test "a collection with only crafted models shows every tile without an empty filter" {

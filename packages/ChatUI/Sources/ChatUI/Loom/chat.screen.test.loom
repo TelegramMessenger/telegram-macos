@@ -392,6 +392,11 @@ test "VoiceOver reads only the security cover while it shows" {
     expect(covered() && memberRole(["id": "input", "kind": "input", "silent": false]) == "none" && memberRole(["id": "cover", "kind": "fill", "silent": false]) == "")
 }
 
+test "the button to new votes in polls has its own translated name" {
+    scenario("nav-translated")
+    expect(navLabel("pollVotes") == "Голоса в опросах")
+}
+
 test "floating buttons show their badges, take taps and reset when the counters clear" {
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(!element("nav.scroller").exists)

@@ -23,9 +23,6 @@ KEYWORDS = frozenset("""
 """.split())
 LEGACY_PLURAL_NAMES = frozenset({
     "ChannelMessagesActions.GiveBoosts_other",
-    "Star.Auction.Preview.TopBidders_other",
-    "StarGift.ModelBuilder.CollectionFeatures_other",
-    "VoiceOver.Chat.PollVotes_other",
 })
 LEGACY_POSITION_LAYOUTS = {
     "Chat.Service.Group.TopicCreated": ("%2$@",),
@@ -210,6 +207,9 @@ class Catalog:
         self.placeholder_issues = []
         for raw in raw_entries.values():
             try:
+                plural = f"{raw.key}_other"
+                if plural in raw_entries and plural not in LEGACY_PLURAL_NAMES:
+                    raise CatalogError(f"{raw.key!r} is also the name of the plural {plural!r}: a language pack has one entry for both, so this text needs another name")
                 entry, issues = make_entry(raw)
                 if entry.legacy in self.legacy:
                     previous = self.legacy[entry.legacy]
