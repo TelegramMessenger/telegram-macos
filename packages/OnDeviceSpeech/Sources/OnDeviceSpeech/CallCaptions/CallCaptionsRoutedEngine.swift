@@ -5,17 +5,10 @@ import OnDeviceSpeech
 protocol CallCaptionsAudioEngine: AnyObject {
     var queue: DispatchQueue { get }
     var tickInterval: TimeInterval { get }
+    func installStarting(client: LiveCaptionsClient, route: SpeechRoute)
     func receive(speaker: UInt32, sampleRate: Int, samples: Data)
     func tick()
     func close()
-}
-
-extension CallCaptionsEngine: CallCaptionsAudioEngine {
-    var tickInterval: TimeInterval { 0.5 }
-
-    func receive(speaker: UInt32, sampleRate: Int, samples: Data) {
-        queue.async { self.push(speaker: speaker, sampleRate: sampleRate, int16: samples) }
-    }
 }
 
 private final class CallCaptionsAudioInbox {

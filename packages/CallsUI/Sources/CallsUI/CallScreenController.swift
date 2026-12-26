@@ -145,7 +145,7 @@ public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallR
 public extension PCallSession {
     var captions: CallCaptionsSession {
         if let existing = captionsAttachment as? CallCaptionsSession { return existing }
-        let session = CallCaptionsSession(account: account, peerId: peerId, presentation: .latestBySpeaker) { [weak self] in self?.setCaptionAudioHandler($0) }
+        let session = CallCaptionsSession(account: account, peerId: peerId) { [weak self] in self?.setCaptionAudioHandler($0) }
         captionsAttachment = session
         onStopLiveCaptions = { [weak session] in session?.setEnabled(false) }
         return session

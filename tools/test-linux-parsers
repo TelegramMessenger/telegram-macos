@@ -40,7 +40,7 @@ SUITES = [
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderProcessTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "platform": "linux"},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
-    {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
+    {"package": "LiveCaptions", "suite": "CaptionResamplerTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeTIFFTests", "submodules": []},

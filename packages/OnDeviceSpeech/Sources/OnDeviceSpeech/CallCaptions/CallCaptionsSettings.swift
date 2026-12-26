@@ -14,18 +14,7 @@ enum CallCaptionsSettings {
         }
     }
 
-    static var language: String? {
-        get {
-            return UserDefaults.settings.string(forKey: languageKey)
-        }
-        set {
-            if let newValue {
-                UserDefaults.settings.set(newValue, forKey: languageKey)
-            } else {
-                UserDefaults.settings.removeObject(forKey: languageKey)
-            }
-        }
-    }
+    static var language: String? { UserDefaults.settings.string(forKey: languageKey) }
 
     static func normalizedLanguage(_ code: String) -> String {
         let lowered = code.lowercased()

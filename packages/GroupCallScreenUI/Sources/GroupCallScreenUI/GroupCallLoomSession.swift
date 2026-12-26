@@ -353,7 +353,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private func setupCaptions() {
         let call = data.call
         guard CallCaptionsService.isAvailable, !call.isStream else { return }
-        let captions = CallCaptionsSession(account: call.account, peerId: call.peerId, presentation: .latestBySpeaker) { [weak call] in call?.setIncomingAudioHandler($0) }
+        let captions = CallCaptionsSession(account: call.account, peerId: call.peerId) { [weak call] in call?.setIncomingAudioHandler($0) }
         captions.setSpeakers([:])
         self.captions = captions
         actions.add((captions.isAvailable |> filter { $0 } |> take(1)).start(next: { [weak captions] _ in

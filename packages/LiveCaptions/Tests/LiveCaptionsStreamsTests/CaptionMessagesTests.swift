@@ -11,6 +11,11 @@ final class CaptionMessagesTests: XCTestCase {
         return data
     }
 
+    func testWordsAreSeparatedUnlessTheyJoin() {
+        let words = [("Hello", false), ("there", false), (".", true)].map { CaptionWord(text: $0.0, start: 0, end: 0, join: $0.1) }
+        XCTAssertEqual(CaptionText.join(words), "Hello there.")
+    }
+
     func testRequestsKeepTheirValuesAndRejectEveryTruncation() throws {
         let requests: [CaptionRequest] = [
             .beginLoad(recognizerBytes: LiveCaptionsXPCInterface.maximumModelBytes, voiceDetectorBytes: 1, threads: 8),
