@@ -119,8 +119,9 @@ def linux_problems(tools, libraries):
 
 def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     needed = {"packages/Loom": "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox": "third-party/widget-sandbox/Package.swift"}
-    if system == "Linux":
+    if system in ("Linux", "Windows"):
         needed["submodules/tlottie"] = "submodules/tlottie/Cargo.toml"
+        needed["submodules/tinyasr"] = "submodules/tinyasr/Cargo.toml"
     if calls_needed:
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
