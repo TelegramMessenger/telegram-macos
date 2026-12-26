@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Localization
 import Postbox
 import SwiftSignalKit
@@ -33,9 +34,7 @@ final class AppLanguageTests: XCTestCase {
     }
 
     private func accounts() -> AccountManager<TelegramAccountManagerTypes> {
-        initializeAccountManagement()
-        return AccountManager(basePath: folder.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                              accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
+        return OfflineAccount.manager(at: folder.path)
     }
 
     private func store(_ settings: LocalizationSettings, in accounts: AccountManager<TelegramAccountManagerTypes>) {

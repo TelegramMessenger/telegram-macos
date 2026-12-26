@@ -42,8 +42,7 @@ final class SpotlightContextTests: XCTestCase {
 
     override func setUpWithError() throws {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
-        manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                              accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        manager = OfflineAccount.manager(at: root, folder: "accounts-metadata")
         HiddenChatsStorage.accountManager = manager
     }
 

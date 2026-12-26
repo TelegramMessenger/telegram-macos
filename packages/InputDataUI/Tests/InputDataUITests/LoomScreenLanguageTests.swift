@@ -1,3 +1,4 @@
+import AccountTestSupport
 import InputDataUI
 import Localization
 import LoomCompiler
@@ -10,10 +11,8 @@ import XCTest
 final class LoomScreenLanguageTests: XCTestCase {
     func testAnOpenPageFollowsTheStoredLanguage() throws {
         UITestBootstrap.install()
-        initializeAccountManagement()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("screen-language-" + UUID().uuidString)
-        let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
+        let accounts = OfflineAccount.manager(at: folder.path)
         let language = AppLanguage(in: folder), following = language.follow(accounts)
         defer {
             following.dispose()

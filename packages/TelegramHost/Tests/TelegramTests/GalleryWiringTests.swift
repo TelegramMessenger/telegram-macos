@@ -65,7 +65,7 @@ final class GalleryWiringTests: XCTestCase {
         }
         logger = .shared
         let manager = shared.accountManager
-        shared.openAccounts(with: hostWithoutServer(manager))
+        shared.openAccounts(with: .offline(at: folder.path, manager: manager))
         subscriptions.add(shared.openAccounts.signIns.start(next: { request in
             guard let account = request?.account else { return }
             _ = (account.postbox.transaction { transaction in
@@ -89,15 +89,6 @@ final class GalleryWiringTests: XCTestCase {
         if let usual { Platform.install(usual) }
         temporaryMediaFolder = NSTemporaryDirectory()
         try? FileManager.default.removeItem(at: folder)
-    }
-
-    private static func hostWithoutServer(_ manager: AccountManager<TelegramAccountManagerTypes>) -> OpenAccounts.Host {
-        let network = OfflineAccount.network()
-        let open = { (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: OfflineAccount.encryption, supplementary: true, isSupportUser: false, rootPath: folder.path,
-                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-        }
-        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
     }
 
     override func setUp() {

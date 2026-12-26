@@ -31,6 +31,18 @@ extension XCTestCase {
     }
 }
 
+extension OpenAccounts.Host {
+    static func offline(at root: String, manager: OfflineAccount.Manager, server: OfflineServer = OfflineServer(),
+                        encryption: ValueBoxEncryptionParameters = OfflineAccount.encryption, supplementary: Bool = true) -> OpenAccounts.Host {
+        let network = OfflineAccount.network(server)
+        let open = { (entry: AccountEntry) in
+            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: supplementary,
+                          isSupportUser: false, rootPath: root, beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+        }
+        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
+    }
+}
+
 class OfflineAccountsTestCase: XCTestCase {
     static var loggers: [Logger] = []
 
@@ -38,12 +50,7 @@ class OfflineAccountsTestCase: XCTestCase {
     var shared: StartShared!
 
     func offlineHost() -> OpenAccounts.Host {
-        let network = OfflineAccount.network()
-        let open = { [manager = shared.accountManager, root = folder.path] (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: OfflineAccount.encryption, supplementary: true, isSupportUser: false, rootPath: root,
-                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-        }
-        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
+        .offline(at: folder.path, manager: shared.accountManager)
     }
 
     fileprivate func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }

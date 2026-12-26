@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
 import LoomUI; import FoundationUtils; import Colors
@@ -129,10 +130,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     private func backend(systemProxy: SystemProxyFollower? = nil) -> LoomAppDataAppBackend {
-        initializeAccountManagement()
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false,
-                                                                  useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let manager = OfflineAccount.manager(at: root.path)
         let opened = expectation(description: "Account manager opened")
         let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
         wait(for: [opened], timeout: 10)

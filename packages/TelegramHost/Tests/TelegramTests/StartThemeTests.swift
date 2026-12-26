@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppWiring
 import ColorPalette
 import Foundation
@@ -44,9 +45,7 @@ final class StartThemeTests: XCTestCase {
         StartTheme.install { .standart }
         let window = PortableWindow(size: CGSize(width: 40, height: 30)), usual = TelegramThemeHooks.prepareChange
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("theme-" + UUID().uuidString)
-        initializeAccountManagement()
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
         var changes: [Change] = []
         TelegramThemeHooks.prepareChange = { changed, animated, dark, bubbled in
             XCTAssertTrue(changed === window)

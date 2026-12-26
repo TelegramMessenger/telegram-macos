@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -10,13 +11,8 @@ final class CacheStorageFolderTests: XCTestCase {
     private var manager: AccountManager<TelegramAccountManagerTypes>!
 
     override func setUp() {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
         TempBox.initializeShared(basePath: folder.path, processType: "tests", launchSpecificId: 1)
-        initializeAccountManagement()
-        manager = AccountManager(basePath: folder.path + "/accounts", isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-                                 accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        manager = OfflineAccount.manager(at: folder.path, isTemporary: true, useCaches: false)
         save(gigabytes: .max)
     }
 
