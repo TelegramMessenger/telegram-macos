@@ -3,6 +3,7 @@ import io
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -209,8 +210,9 @@ class BuildTests(unittest.TestCase):
 
     def test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built(self):
         self.helpers()
-        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
-        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Remove .*core-xprojects/films/build, which nothing says what it was built from, and run build.py once without it"):
+        folder = self.root / "core-xprojects/films/build"
+        (folder / "x64/stamp").unlink()
+        with self.assertRaisesRegex(SystemExit, f"older: PhotoService[.] Remove {re.escape(str(folder))}, which nothing says what it was built from, and run build.py once without it"):
             self.check()
         self.write("core-xprojects/films/build/x64/unfinished", "")
         with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Run build.py once without it"):
