@@ -21,6 +21,7 @@ let core: [Target] = [
     ]),
     .target(name: "LoomPluginsTestSupport", dependencies: [
         "LoomPluginsCore",
+        .product(name: "LoomAudioPayload", package: "Loom"),
         .product(name: "LoomAssetCore", package: "Loom")
     ], path: "Tests/LoomPluginsTestSupport"),
     .testTarget(name: "LoomPluginsCoreTests", dependencies: [
@@ -34,7 +35,6 @@ let core: [Target] = [
         .product(name: "LoomAssetWire", package: "Loom"),
         .product(name: "LoomCompiler", package: "Loom"),
         .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-        .product(name: "LoomAudioPayload", package: "Loom"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "LoomUI", package: "Loom")
