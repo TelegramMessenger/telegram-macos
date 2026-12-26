@@ -58,8 +58,8 @@ final class LocalMenuIconLayer: LoomHostedArtwork, LoomHostedPlaybackLayer {
         let color = PlatformColor(theme.color(element.style.foreground, default: "text"))
         if shown?.color != color || shown?.scale != scale {
             shown = (color, scale)
-            icon.load(color, scale: Int(scale))
+            icon.load(color, scale: scale.animationScale)
         }
-        icon.update(hot: element.style.image.hasSuffix(":hot"), color: color, scale: Int(scale))
+        icon.update(hot: element.style.image.hasSuffix(":hot"), color: color, scale: scale.animationScale)
     }
 }

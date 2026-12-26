@@ -34,7 +34,7 @@ final class WalletLottieLayer: LoomLayerProvider {
             policy = element.style.image == "walletStakingOk:still" ? .framesCount(1) : .onceEnd
         }
         let tint = theme.color(element.style.tint, default: "accent")
-        let backing = max(1, Int(scale))
+        let backing = scale.animationScale
         if let current, current == (size, backing, policy, tint) { return }
         current = (size, backing, policy, tint)
         let key = LottieAnimationEntryKey(key: .bundle(gram ? "GramDiamondLight" : lock ? "WalletCommentLock" : "WalletStakingOk"), size: size, backingScale: backing)

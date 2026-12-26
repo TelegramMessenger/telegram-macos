@@ -186,7 +186,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         func mount(in panel: LoomView?) { preview.sticker.superview = panel }
 
         override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-            player?.updateBackingScale(Int(scale))
+            player?.updateBackingScale(scale.animationScale)
         }
 
         deinit {

@@ -128,9 +128,9 @@ private final class LoomMenuLottieMedia: LoomMediaContent {
         slot.view.layer?.addSublayer(icon.layer)
     }
 
-    override func load(_ size: CGSize) { icon.load(color, scale: Int(System.backingScale)) }
+    override func load(_ size: CGSize) { icon.load(color, scale: System.backingScale.animationScale) }
 
-    func update(hot: Bool) { icon.update(hot: hot, color: color, scale: Int(System.backingScale)) }
+    func update(hot: Bool) { icon.update(hot: hot, color: color, scale: System.backingScale.animationScale) }
 }
 
 private class LoomMediaContent {

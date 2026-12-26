@@ -1156,7 +1156,7 @@ final class ChatListLoomBody {
             let palette = theme.colors
             let shown = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
             let color = isVisibleArchive ? shown : palette.grayForeground
-            let backingScale = max(1, Int(scale.rounded()))
+            let backingScale = scale.animationScale
             guard color != self.color || backingScale != self.backingScale || play else { return }
             self.color = color
             self.backingScale = backingScale

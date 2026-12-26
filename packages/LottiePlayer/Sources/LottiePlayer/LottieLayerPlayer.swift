@@ -147,6 +147,6 @@ public final class LottieLoomLayer: LoomLayerProvider {
     private func play() {
         guard playable, shown.size.width > 0, shown.size.height > 0, shown.scale > 0 else { return player.set(nil) }
         player.layer.bounds.size = shown.size
-        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: shown.size, backingScale: Int(shown.scale), fitzModifier: nil), playPolicy: policy, colors: shown.colors), reset: true, saveContext: true)
+        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: shown.size, backingScale: shown.scale.animationScale, fitzModifier: nil), playPolicy: policy, colors: shown.colors), reset: true, saveContext: true)
     }
 }
