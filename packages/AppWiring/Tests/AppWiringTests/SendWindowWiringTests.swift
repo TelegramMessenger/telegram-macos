@@ -6,8 +6,10 @@ import Foundation
 import ImageCanvasUI
 import InputDataUI
 import LoomUI
+import Postbox
 import PreviewSenderUI
 import TelegramContext
+import TelegramCore
 import TelegramTheme
 import XCTest
 
@@ -31,6 +33,34 @@ final class SendWindowWiringTests: WiringTestCase {
         XCTAssertEqual(chat.presentation.effectiveInput.inputText, "")
         composer.close()
         XCTAssertEqual(chat.presentation.effectiveInput.inputText, "caption")
+    }
+
+    func testAGifFromThePanelKeepsItsBytesBesideAnotherFile() throws {
+        let context = try start(), box = context.account.postbox.mediaBox, film = Data((0 ..< 5_000).map { UInt8(truncatingIfNeeded: $0) })
+        let note = try folder().appendingPathComponent("note.txt"), files = FileManager.default
+        try Data([1]).write(to: note)
+        box.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        AppData.install(libraries, backend: AppData.backend { nil })
+        for isProtected in [true, false] {
+            box.encryptWrites = isProtected
+            let id = Int64.random(in: 1 ... .max), resource = LocalFileMediaResource(fileId: id)
+            box.storeResourceData(resource.id, data: film, synchronous: true)
+            XCTAssertEqual(MediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
+            let gif = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [],
+                                        videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 5_000, attributes: [.Animated], alternativeRepresentations: [])
+            let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+            let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: context, native: ["interaction": chat, "appFile": gif]))
+            modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
+            modal.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 400, height: 500))
+            let view = try XCTUnwrap(modal.screen.loomView)
+            waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
+            view.handle("dropped", [.list([.string(note.path)])])
+            let copies = { try files.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("tg_preview_\(id)_") } }
+            waitUntil("the GIF is copied") { (try? copies().count) == 1 }
+            XCTAssertEqual(try copies().map { files.contents(atPath: NSTemporaryDirectory() + $0) }, [film])
+            (modal.screen.host() as AttachmentComposer?)?.close()
+            XCTAssertEqual(try copies(), [])
+        }
     }
 
     func testThePhotoEditorIsConnectedAndHasItsStickers() throws {
