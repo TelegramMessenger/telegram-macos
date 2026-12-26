@@ -125,9 +125,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 76 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
 | 77 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 78 | [@Kapuletti27](https://github.com/Kapuletti27) | 513 | Core | 17 | 2 | – |
-| 79 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
-| 80 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 81 | [@ivan-magda](https://github.com/ivan-magda) | 461 | Core | 12 | 2 | – |
+| 79 | [@ivan-magda](https://github.com/ivan-magda) | 499 | Core | 13 | 2 | – |
+| 80 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
+| 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 82 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
 | 83 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 84 | [@tazhate](https://github.com/tazhate) | 444 | Core | 73 | 0 | 12 |
