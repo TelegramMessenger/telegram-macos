@@ -78,7 +78,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 30 | [@Zebatuq](https://github.com/Zebatuq) | 1710 | Legend | 49 | 5 | 30 |
 | 31 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
-| 32 | [@le-sanzhar](https://github.com/le-sanzhar) | 1595 | Legend | 25 | 13 | 319 |
+| 32 | [@le-sanzhar](https://github.com/le-sanzhar) | 1633 | Legend | 26 | 13 | 319 |
 | 33 | [@TinyFrontier](https://github.com/TinyFrontier) | 1572 | Legend | 25 | 15 | – |
 | 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 35 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
@@ -140,8 +140,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 91 | [@expl9dE](https://github.com/expl9dE) | 374 | Core | 26 | 0 | 3 |
 | 92 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 93 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
-| 94 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
-| 95 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 336 | Core | 17 | 1 | – |
+| 94 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 361 | Core | 18 | 1 | – |
+| 95 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
 | 96 | [@sashcheka](https://github.com/sashcheka) | 311 | Core | 18 | 0 | 3 |
 | 97 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 98 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
@@ -190,8 +190,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 141 | [@Dezijer](https://github.com/Dezijer) | 101 | Contributor | 9 | 0 | – |
 | 142 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 143 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 144 | [@goufon](https://github.com/goufon) | 94 | Contributor | 4 | 1 | 3 |
-| 145 | [@Danechka17](https://github.com/Danechka17) | 89 | Contributor | 9 | 0 | 3 |
+| 144 | [@Danechka17](https://github.com/Danechka17) | 99 | Contributor | 10 | 0 | 3 |
+| 145 | [@goufon](https://github.com/goufon) | 94 | Contributor | 4 | 1 | 3 |
 | 146 | [@brzvsk](https://github.com/brzvsk) | 88 | Contributor | 3 | 0 | – |
 | 147 | [@denis1011101](https://github.com/denis1011101) | 85 | Contributor | 3 | 1 | – |
 | 148 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 85 | Contributor | 9 | 0 | – |
