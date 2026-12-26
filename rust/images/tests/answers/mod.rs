@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use telegram_images::bitstream::holds_one_picture;
 use telegram_images::icns;
 use telegram_images::pdf_scan::{self, Filter, PdfStreamScan};
 
@@ -80,6 +81,7 @@ pub fn answer(line: &str) -> String {
     match parts[0] {
         "icns" => icns_line(&decode(parts[2]), parts[1].parse().unwrap()),
         "scan" => scan_line(&decode(parts[1])),
+        "bit" => u8::from(holds_one_picture(parts[1] == "a", &decode(parts[2]), &decode(parts[3]))).to_string(),
         other => panic!("mode {other}"),
     }
 }
