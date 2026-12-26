@@ -7,14 +7,14 @@ import XCTest
 
 final class CallProxyTests: XCTestCase {
     private final class System: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
-        private let answer: SystemProxyResolution, lock = NSLock()
-        private var asked = 0
-        var questions: Int { lock.withLock { asked } }
-
-        init(_ answer: SystemProxyResolution) { self.answer = answer }
+        private let answer: SystemProxyResolution?
+        init(_ answer: SystemProxyResolution?) { self.answer = answer }
 
         func currentSettings() -> SystemProxySettings { SystemProxySettings() }
-        func resolve(for url: URL) -> SystemProxyResolution { lock.withLock { asked += 1 }; return answer }
+        func resolve(for url: URL) -> SystemProxyResolution {
+            XCTAssertNotNil(answer, "the system was asked for nothing")
+            return answer ?? .unavailable
+        }
         func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
             queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false)) }
             return PlatformBlockObservation {}
@@ -52,12 +52,11 @@ final class CallProxyTests: XCTestCase {
     }
 
     func testTheSystemIsNotAskedWhereItsProxyIsNotForTheCall() throws {
-        let system = System(.socks5(endpoint))
+        let system = System(nil)
         XCTAssertEqual(try proxy(saved, system), saved)
         XCTAssertNil(try proxy(secret, system))
         XCTAssertNil(try proxy(nil, enabled: false, calls: false, system))
         XCTAssertNil(try proxy(saved, calls: false, system))
         XCTAssertNil(try proxy(nil, enabled: false, system, isOn: false))
-        XCTAssertEqual(system.questions, 0)
     }
 }
