@@ -44,6 +44,36 @@ final class ChatListTextTests: XCTestCase {
         return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
+    func testMessageAttributesKeepTheFirstMatchOfEachType() {
+        let first = TextEntitiesMessageAttribute(entities: [.init(range: 0..<1, type: .Bold)])
+        let content = ConsumableContentMessageAttribute(consumed: false)
+        let value = message("a").withUpdatedAttributes([
+            content, first, TextEntitiesMessageAttribute(entities: []), ConsumableContentMessageAttribute(consumed: true)
+        ])
+
+        XCTAssertTrue(value.textEntities === first)
+        XCTAssertTrue(value.consumableContent === content)
+        XCTAssertNil(value.replyMarkup)
+        XCTAssertNil(value.withUpdatedAttributes([]).textEntities)
+    }
+
+    func testPresenceChecksAndScheduledFlagFallback() {
+        let plain = message()
+        XCTAssertFalse(plain.wasScheduled)
+        XCTAssertFalse(plain.hasInlineAttribute)
+        XCTAssertFalse(plain.isMediaSpoilered)
+        XCTAssertTrue(plain.withUpdatedFlags([.WasScheduled]).wasScheduled)
+
+        let marked = plain.withUpdatedAttributes([
+            InlineBotMessageAttribute(peerId: peerId, title: nil),
+            MediaSpoilerMessageAttribute(),
+            OutgoingScheduleInfoMessageAttribute(scheduleTime: 100, repeatPeriod: nil)
+        ])
+        XCTAssertTrue(marked.wasScheduled)
+        XCTAssertTrue(marked.hasInlineAttribute)
+        XCTAssertTrue(marked.isMediaSpoilered)
+    }
+
     func testAPollOrChecklistPreviewShowsTheEmojiOfTheQuotedLine() {
         func emoji(_ location: Int, _ id: Int64) -> [MessageTextEntity] { [.init(range: location..<location + 2, type: .CustomEmoji(stickerPack: nil, fileId: id))] }
         let option = Data([1])

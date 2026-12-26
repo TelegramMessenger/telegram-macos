@@ -12,23 +12,15 @@ public extension Message {
             && text.unicodeScalars.lazy.filter { $0 != " " && $0 != "\n" }.isOnlyEmoji
     }
 
-    var replyMarkup:ReplyMarkupMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyMarkupMessageAttribute {
-                return attr
-            }
+    private func firstAttribute<T: MessageAttribute>() -> T? {
+        for case let attribute as T in attributes {
+            return attribute
         }
         return nil
     }
-    
-    var effectAttribute: EffectMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? EffectMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
+
+    var replyMarkup: ReplyMarkupMessageAttribute? { firstAttribute() }
+    var effectAttribute: EffectMessageAttribute? { firstAttribute() }
     
     var isExpiredStory: Bool {
         if let media = media.first as? TelegramMediaStory, let data = associatedStories[media.storyId] {
@@ -44,12 +36,7 @@ public extension Message {
     }
     
     var isMediaSpoilered: Bool {
-        for attr in attributes {
-            if attr is MediaSpoilerMessageAttribute {
-                return true
-            }
-        }
-        return false
+        attributes.contains { $0 is MediaSpoilerMessageAttribute }
     }
     
     var hasExtendedMedia: Bool {
@@ -59,7 +46,7 @@ public extension Message {
         return false
     }
     
-    var consumableContent: ConsumableContentMessageAttribute? { attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first }
+    var consumableContent: ConsumableContentMessageAttribute? { firstAttribute() }
 
     var entities:[MessageTextEntity] {
         return self.textEntities?.entities ?? []
@@ -117,23 +104,8 @@ public extension Message {
         return nil
     }
     
-    var textEntities: TextEntitiesMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? TextEntitiesMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var autoclearTimeout: AutoclearTimeoutMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? AutoclearTimeoutMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
+    var textEntities: TextEntitiesMessageAttribute? { firstAttribute() }
+    var autoclearTimeout: AutoclearTimeoutMessageAttribute? { firstAttribute() }
     
     var isAnonymousMessage: Bool {
         if let author = self.author as? TelegramChannel, sourceReference == nil, self.id.peerId == author.id {
@@ -143,14 +115,7 @@ public extension Message {
         }
     }
     
-    var threadAttr: ReplyThreadMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyThreadMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
+    var threadAttr: ReplyThreadMessageAttribute? { firstAttribute() }
     
     var extendedMedia: Media? {
         if let media = self.media.first as? TelegramMediaInvoice {
@@ -199,12 +164,7 @@ public extension Message {
     }
     
     var wasScheduled: Bool {
-        for attr in attributes {
-            if attr is OutgoingScheduleInfoMessageAttribute {
-                return true
-            }
-        }
-        return self.flags.contains(.WasScheduled)
+        attributes.contains { $0 is OutgoingScheduleInfoMessageAttribute } || flags.contains(.WasScheduled)
     }
     
     var isHasInlineKeyboard: Bool {
@@ -248,59 +208,12 @@ public extension Message {
         return _peer
     }
     
-    var replyAttribute: ReplyMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var suggestPostAttribute: SuggestedPostMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? SuggestedPostMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    var publishedSuggestedPostMessageAttribute: PublishedSuggestedPostMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? PublishedSuggestedPostMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    
-    var quoteAttribute: QuotedReplyMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? QuotedReplyMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var boostAttribute: BoostCountMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? BoostCountMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var storyAttribute: ReplyStoryAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyStoryAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
+    var replyAttribute: ReplyMessageAttribute? { firstAttribute() }
+    var suggestPostAttribute: SuggestedPostMessageAttribute? { firstAttribute() }
+    var publishedSuggestedPostMessageAttribute: PublishedSuggestedPostMessageAttribute? { firstAttribute() }
+    var quoteAttribute: QuotedReplyMessageAttribute? { firstAttribute() }
+    var boostAttribute: BoostCountMessageAttribute? { firstAttribute() }
+    var storyAttribute: ReplyStoryAttribute? { firstAttribute() }
     
     var editedAttribute: EditedMessageAttribute? {
         for attr in attributes {
@@ -313,12 +226,7 @@ public extension Message {
     
     
     var hasInlineAttribute: Bool {
-        for attribute in attributes {
-            if let _ = attribute as? InlineBotMessageAttribute {
-                return true
-            }
-        }
-        return false
+        attributes.contains { $0 is InlineBotMessageAttribute }
     }
     
     var inlinePeer:Peer? {
