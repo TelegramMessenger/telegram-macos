@@ -236,25 +236,31 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
-    lines, counts, functions, absent = [], Counter(), defaultdict(set), defaultdict(set)
+    lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
+    separate = False
     for name, header in pages.items():
         rows = {theme: row(results[name], header, sources.get(name, ""), code) for theme, results in runs.items()}
         same = len({repr(value) for value in rows.values()}) == 1
-        for theme, (opened, shown, missing, given, actions, errors) in list(rows.items())[:1 if same else None]:
-            lines.append(f"| `{name}`{'' if same else ' (' + theme + ')'} | {cell(opened)} | {cell(shown)} | {names(missing)} | {names(given)} | {names(actions)} | {cell('; '.join(errors))} |")
-        opened, shown, missing, *_ = next(iter(rows.values()))
-        counts[opened.split(":")[0]] += 1
-        counts["empty"] += shown.startswith("**empty**")
-        counts["part"] += shown == "empty without its caller"
-        counts["missing"] += bool(missing)
-        for function in missing:
-            functions[function].add(name)
-        if "is not in the program" in opened:
-            absent[opened.split("`")[1]].add(name)
+        separate |= not same
+        for index, (theme, (opened, shown, missing, given, actions, errors)) in enumerate(rows.items()):
+            if not same or index == 0:
+                lines.append(f"| `{name}`{'' if same else ' (' + theme + ')'} | {cell(opened)} | {cell(shown)} | {names(missing)} | {names(given)} | {names(actions)} | {cell('; '.join(errors))} |")
+            count = counts[theme]
+            count[opened.split(":")[0]] += 1
+            count["empty"] += shown.startswith("**empty**")
+            count["part"] += shown == "empty without its caller"
+            count["missing"] += bool(missing)
+            for function in missing:
+                functions[function].add(name)
+            if opened.startswith("no: `") and opened.endswith("` is not in the program"):
+                absent[opened.split("`")[1]].add(name)
     outside, empty, idle, actions = code.unset()
     where = {"mac": "only in the Mac app: `{}`", "package": "`{}`, which this program doesn't link", "nowhere": "nowhere"}
-    head = [f"{len(pages)} pages, by {' and '.join(runs)}: {counts['yes']} opened, {counts['no']} not opened, {counts['crashes']} crashed, {counts['hangs']} hung. "
-            f"Of the opened ones {counts['missing']} call functions that are not available, {counts['empty']} are empty although they ask for data, and {counts['part']} are parts that show nothing without their caller.", ""]
+    summaries = counts.items() if separate else [(" and ".join(runs), next(iter(counts.values())))]
+    head = []
+    for theme, count in summaries:
+        head += [f"{len(pages)} pages, by {theme}: {count['yes']} opened, {count['no']} not opened, {count['crashes']} crashed, {count['hangs']} hung. "
+                 f"Of the opened ones {count['missing']} call functions that are not available, {count['empty']} are empty although they ask for data, and {count['part']} are parts that show nothing without their caller.", ""]
     head += ["| Library that is not in the program | Its pages |", "|---|---|"]
     head += [f"| `{library}` | {some(used)} |" for library, used in sorted(absent.items(), key=lambda item: (-len(item[1]), item[0]))]
     head += ["", "| Function that is not available | Where it is | Pages |", "|---|---|---|"]
