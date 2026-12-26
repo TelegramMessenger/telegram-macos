@@ -25,20 +25,10 @@ class MTDisplayGenerator {
         while i < elements.count {
             let element = elements[i]
 
-            // Check if this is part of a group (base + scripts)
             if let groupId = element.groupId {
-                // Collect all elements in this group
-                var groupElements: [MTBreakableElement] = []
-                var j = i
-                while j < elements.count && elements[j].groupId == groupId {
-                    groupElements.append(elements[j])
-                    j += 1
-                }
-
-                // Render the group
-                let groupAdvance = renderGroup(groupElements, at: CGPoint(x: xOffset, y: 0), displays: &displays)
-                xOffset += groupAdvance
-                i = j
+                let group = elements[i...].prefix { $0.groupId == groupId }
+                xOffset += renderGroup(group, at: xOffset, displays: &displays)
+                i = group.endIndex
             } else {
                 // Regular element (not part of a group)
 
@@ -67,195 +57,90 @@ class MTDisplayGenerator {
         return displays
     }
 
-    /// Render a group of elements (base + scripts) and return the horizontal advance
-    private func renderGroup(_ groupElements: [MTBreakableElement], at position: CGPoint, displays: inout [MTDisplay]) -> CGFloat {
+    private func renderGroup(_ group: ArraySlice<MTBreakableElement>, at x: CGFloat, displays: inout [MTDisplay]) -> CGFloat {
+        let start = displays.count
         var baseWidth: CGFloat = 0
-        var superscriptWidth: CGFloat = 0
-        var subscriptWidth: CGFloat = 0
-        var baseXOffset: CGFloat = 0
+        var glyph: MTGlyphDisplay?
+        var upper: MTDisplay?
+        var lower: MTDisplay?
 
-        // Check if this group has any scripts
-        let hasScripts = groupElements.contains { element in
-            if case .script = element.content {
-                return true
-            }
-            return false
-        }
-
-        // Track the start index of base displays for dimension adjustment
-        let baseDisplayStartIndex = displays.count
-
-        // First pass: render base elements and collect script widths
-        for element in groupElements {
+        for element in group {
             switch element.content {
-            case .script:
-                // Skip scripts in first pass
-                break
+            case .script(let script, true):
+                upper = script
+            case .script(let script, false):
+                lower = script
             default:
-                // Render base element
-                let basePosition = CGPoint(x: position.x + baseXOffset, y: position.y)
-
-                if let display = display(for: element, at: basePosition) {
-                    displays.append(display)
+                if let base = display(for: element, at: CGPoint(x: x + baseWidth, y: 0)) {
+                    displays.append(base)
+                    glyph = glyph ?? (base as? MTGlyphDisplay)
                 }
-
                 baseWidth += element.width
-                baseXOffset += element.width
             }
         }
 
-        // Second pass: collect script information for joint positioning
-        var superscriptDisplay: MTDisplay? = nil
-        var subscriptDisplay: MTDisplay? = nil
-        var hasBothScripts = false
+        let spacing = font.mathTable?.spaceAfterScript ?? 0
+        guard upper != nil || lower != nil else { return baseWidth + spacing }
 
-        for element in groupElements {
-            if case .script(let scriptDisplay, let isSuper) = element.content {
-                if isSuper {
-                    superscriptDisplay = scriptDisplay
-                } else {
-                    subscriptDisplay = scriptDisplay
-                }
-            }
-        }
-
-        hasBothScripts = superscriptDisplay != nil && subscriptDisplay != nil
-
-        // Third pass: render scripts with proper positioning
-        var superScriptShiftUp: CGFloat = 0
-        var subscriptShiftDown: CGFloat = 0
-
-        // Check if base is a glyph (not CTLineDisplay) for special positioning
-        // For glyphs (like large operators), position scripts relative to glyph edges
-        var isGlyphBase = false
-        for disp in displays[baseDisplayStartIndex..<displays.count] {
-            if disp is MTGlyphDisplay {
-                isGlyphBase = true
-                // Get script font metrics for display-based positioning
+        var shiftUp: CGFloat = 0
+        var shiftDown: CGFloat = 0
+        var correction: CGFloat = 0
+        if let table = font.mathTable {
+            shiftUp = table.superscriptShiftUp
+            shiftDown = table.subscriptShiftDown
+            if let glyph {
                 let scriptFont = MTTypesetter.scriptStyleAndFont(for: style, font: font).font
-                if let scriptFontMetrics = scriptFont.mathTable {
-                    // Position scripts relative to the glyph's edges (matches MTTypesetter line 571-572)
-                    superScriptShiftUp = disp.ascent - scriptFontMetrics.superscriptBaselineDropMax
-                    subscriptShiftDown = disp.descent + scriptFontMetrics.subscriptBaselineDropMin
+                if let metrics = scriptFont.mathTable {
+                    shiftUp = max(shiftUp, glyph.ascent - metrics.superscriptBaselineDropMax)
+                    shiftDown = max(shiftDown, glyph.descent + metrics.subscriptBaselineDropMin)
                 }
-                break
+                if upper != nil {
+                    correction = table.getItalicCorrection(glyph.glyph)
+                }
             }
-        }
-
-        for element in groupElements {
-            if case .script(let scriptDisplay, let isSuper) = element.content {
-                guard let mathTable = font.mathTable else { continue }
-
-                if !isGlyphBase {
-                    // Standard positioning for text (CTLineDisplay)
-                    if isSuper {
-                        superScriptShiftUp = mathTable.superscriptShiftUp
-                        superScriptShiftUp = max(superScriptShiftUp, scriptDisplay.descent + mathTable.superscriptBottomMin)
-                    } else {
-                        subscriptShiftDown = mathTable.subscriptShiftDown
-                        subscriptShiftDown = max(subscriptShiftDown, scriptDisplay.ascent - mathTable.subscriptTopMax)
-                    }
-                } else {
-                    // For glyphs, apply the minimum constraints (matches MTTypesetter line 594-595, 581-582)
-                    if isSuper {
-                        superScriptShiftUp = max(superScriptShiftUp, mathTable.superscriptShiftUp)
-                        superScriptShiftUp = max(superScriptShiftUp, scriptDisplay.descent + mathTable.superscriptBottomMin)
-                    } else {
-                        subscriptShiftDown = max(subscriptShiftDown, mathTable.subscriptShiftDown)
-                        subscriptShiftDown = max(subscriptShiftDown, scriptDisplay.ascent - mathTable.subscriptTopMax)
-                    }
-                }
-
-                if isSuper {
-                    superscriptWidth = element.width
-                } else {
-                    subscriptWidth = element.width
+            if let upper {
+                shiftUp = max(shiftUp, upper.descent + table.superscriptBottomMin)
+            }
+            if let lower {
+                shiftDown = max(shiftDown, lower.ascent - table.subscriptTopMax)
+            }
+            if let upper, let lower {
+                let gap = (shiftUp - upper.descent) + (shiftDown - lower.ascent)
+                if gap < table.subSuperscriptGapMin {
+                    shiftDown += table.subSuperscriptGapMin - gap
+                    let lift = max(0, table.superscriptBottomMaxWithSubscript - (shiftUp - upper.descent))
+                    shiftUp += lift
+                    shiftDown -= lift
                 }
             }
         }
 
-        // If both scripts present, apply joint positioning adjustments
-        if hasBothScripts, let superDisp = superscriptDisplay, let subDisp = subscriptDisplay,
-           let mathTable = font.mathTable {
-            let subSuperScriptGap = (superScriptShiftUp - superDisp.descent) + (subscriptShiftDown - subDisp.ascent)
-            if subSuperScriptGap < mathTable.subSuperscriptGapMin {
-                // Set the gap to at least the minimum
-                subscriptShiftDown += mathTable.subSuperscriptGapMin - subSuperScriptGap
-                let superscriptBottomDelta = mathTable.superscriptBottomMaxWithSubscript - (superScriptShiftUp - superDisp.descent)
-                if superscriptBottomDelta > 0 {
-                    // Superscript is lower than the max allowed by the font with a subscript
-                    superScriptShiftUp += superscriptBottomDelta
-                    subscriptShiftDown -= superscriptBottomDelta
-                }
-            }
+        func appendScript(_ script: MTDisplay, at position: CGPoint) {
+            script.position = CGPoint()
+            let wrapper = MTMathListDisplay(withDisplays: [script], range: script.range)
+            wrapper.position = position
+            displays.append(wrapper)
         }
 
-        // Calculate italic correction (delta) for superscript positioning
-        // Superscripts are positioned at baseWidth + delta, subscripts at baseWidth
-        var delta: CGFloat = 0
-        if superscriptDisplay != nil {
-            // Get italic correction from the base display if it's a glyph
-            for disp in displays[baseDisplayStartIndex..<displays.count] {
-                if let glyphDisplay = disp as? MTGlyphDisplay,
-                   let mathTable = font.mathTable {
-                    delta = mathTable.getItalicCorrection(glyphDisplay.glyph)
-                    break
-                }
-            }
+        if let upper {
+            appendScript(upper, at: CGPoint(x: x + baseWidth + correction, y: shiftUp))
+        }
+        if let lower {
+            appendScript(lower, at: CGPoint(x: x + baseWidth, y: -shiftDown))
         }
 
-        // Fourth pass: create wrapped script displays with final positions
-        for element in groupElements {
-            if case .script(let scriptDisplay, let isSuper) = element.content {
-                let scriptShift = isSuper ? superScriptShiftUp : -subscriptShiftDown
-                let deltaOffset = isSuper ? delta : 0
-                let scriptPosition = CGPoint(x: position.x + baseWidth + deltaOffset, y: position.y + scriptShift)
-
-                let mutableScript = scriptDisplay
-                mutableScript.position = CGPoint()
-
-                let wrappedScript = MTMathListDisplay(
-                    withDisplays: [mutableScript],
-                    range: scriptDisplay.range
-                )
-                wrappedScript.position = scriptPosition
-
-                displays.append(wrappedScript)
-            }
+        let width = baseWidth + max((upper?.width ?? 0) + correction, lower?.width ?? 0)
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        for display in displays[start...] {
+            ascent = max(ascent, display.position.y + display.ascent)
+            descent = max(descent, display.descent - display.position.y)
         }
-
-        // Calculate horizontal advance: base width + max(script widths) + spacing
-        // Superscript width includes delta, subscript doesn't
-        let scriptWidth = max(superscriptWidth + delta, subscriptWidth)
-        let spaceAfterScript = font.mathTable?.spaceAfterScript ?? 0
-        let totalWidth = baseWidth + scriptWidth + spaceAfterScript
-
-        // If this group has scripts, adjust the base display's dimensions to include scripts
-        // This matches the legacy typesetter behavior where display.ascent == line.ascent
-        if hasScripts && displays.count > baseDisplayStartIndex {
-            // Calculate the full extent of the group including scripts
-            var maxAscent: CGFloat = 0
-            var maxDescent: CGFloat = 0
-
-            for i in baseDisplayStartIndex..<displays.count {
-                let disp = displays[i]
-                let topY = disp.position.y + disp.ascent
-                let bottomY = disp.position.y - disp.descent
-
-                maxAscent = max(maxAscent, topY - position.y)
-                maxDescent = max(maxDescent, position.y - bottomY)
-            }
-
-            // Update the first base display's dimensions to reflect the full extent
-            // Width should be base + script, without the spaceAfterScript (that's for cursor advancement)
-            let baseDisplay = displays[baseDisplayStartIndex]
-            baseDisplay.ascent = maxAscent
-            baseDisplay.descent = maxDescent
-            baseDisplay.width = baseWidth + scriptWidth
-            displays[baseDisplayStartIndex] = baseDisplay
-        }
-
-        return totalWidth
+        let base = displays[start]
+        base.ascent = ascent
+        base.descent = descent
+        base.width = width
+        return width + spacing
     }
 
     private func display(for element: MTBreakableElement, at position: CGPoint) -> MTDisplay? {
