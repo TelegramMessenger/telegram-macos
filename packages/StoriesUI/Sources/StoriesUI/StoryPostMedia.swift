@@ -210,7 +210,7 @@ public final class StoryPostMedia: LoomScreenLibrary {
                     let source = index == 0 ? caption : submission.captions[index].textInputState()
                     let text = source.inputText
                     let existingEntities = source.messageTextEntities()
-                    let mentions = generateTextEntities(text, enabledTypes: [.mention]).filter { mention in
+                    let mentions = mentionEntities(in: text).filter { mention in
                         StoryCaptionMention.isWholeUsername(in: text, range: mention.range)
                             && !existingEntities.contains { $0.range.overlaps(mention.range) }
                     }
