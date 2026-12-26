@@ -384,6 +384,9 @@ def main():
     pages = registry(program.parent)
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
     if options.only:
+        unknown = sorted(set(options.only) - pages.keys())
+        if unknown:
+            parser.error(f"unknown page: {', '.join(unknown)}")
         pages = {name: page for name, page in pages.items() if name in options.only}
     if not pages:
         sys.exit("There are no pages beside the program")

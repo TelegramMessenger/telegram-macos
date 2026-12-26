@@ -344,6 +344,58 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
 
 
+class PageSelectionTests(unittest.TestCase):
+    def survey(self, ids, click):
+        registry = {name: {"id": name} for name in ("chat.screen", "settings.appearance")}
+        visited = []
+        output, errors = io.StringIO(), io.StringIO()
+
+        def start(program, requests):
+            lines = []
+            for page in requests:
+                name = page["id"]
+                visited.append(name)
+                lines += ["page-opens " + name,
+                          'page-shown {"answer":"no controls","controls":[]}' if "click" in page else shown(name),
+                          "page-closed " + name]
+            return program.follow(None, Pipe(*lines, "page-end"), requests)
+
+        arguments = ["pages.py", "--program", "Telegram", "--jobs", "1"]
+        if click:
+            arguments += ["--click"]
+        if ids:
+            arguments += ["--only", *ids]
+        with patch.object(sys, "argv", arguments), patch.object(pages, "registry", return_value=registry), \
+                patch.object(pages, "documents", return_value={}), patch.object(pages, "Code", Code), \
+                patch.object(pages.Program, "start", start), patch.object(output, "reconfigure", create=True), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            try:
+                pages.main()
+                status = 0
+            except SystemExit as stopped:
+                status = stopped.code
+        return status, set(visited), errors.getvalue()
+
+    def test_only_keeps_all_valid_requests(self):
+        for click in (False, True):
+            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"]):
+                with self.subTest(click=click, ids=ids):
+                    status, visited, errors = self.survey(ids, click)
+                    self.assertEqual(status, 0)
+                    self.assertEqual(visited, set(ids or ("chat.screen", "settings.appearance")))
+                    self.assertEqual(errors, "")
+
+    def test_only_refuses_every_unknown_request_before_launching_pages(self):
+        for click in (False, True):
+            for ids in (["chat.screen", "removed.page"], ["removed.page"], ["typo.page", "removed.page"]):
+                with self.subTest(click=click, ids=ids):
+                    status, visited, errors = self.survey(ids, click)
+                    self.assertEqual(status, 2)
+                    self.assertEqual(visited, set())
+                    unknown = sorted(set(ids) - {"chat.screen", "settings.appearance"})
+                    self.assertIn("unknown page: " + ", ".join(unknown), errors)
+
+
 class ProgramLookupTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="page survey ")
