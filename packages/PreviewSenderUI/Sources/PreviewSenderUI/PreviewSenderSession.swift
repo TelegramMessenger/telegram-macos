@@ -570,9 +570,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     }
 
     func attachLoomView(_ view: LoomView) {
-        if loomView !== view {
-            loomView = view
-        }
+        loomView = view
         if let window = view.handlerWindow {
             installWindowHandlers(on: window)
         }
@@ -1363,13 +1361,12 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     private func runEditor(_ url: URL, paint: Bool) {
         guard !pendingActions.isClosed, !sent else { return }
         guard !renderWait.isRendering else { return Platform.current.sounds.beep() }
-        pendingActions.invalidate()
         let editedData = stateValue.with { $0.editedData }
         if MIMEType(url.path).hasPrefix("video/"), editedData[url] == nil {
-            runVideoEditor(url)
-            return
+            return runVideoEditor(url)
         }
         guard let edit = attachmentEdits.begin(for: url, urls: _urls) else { return }
+        pendingActions.invalidate()
         editorDisposable.set(nil)
         let chatAction = chat.captureDeferredSendAction()
         let existingData = editedData[url]
@@ -1385,6 +1382,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                 edit.discard()
                 return
             }
+            self.pendingActions.invalidate()
             let presentation = self.analyticsContext.beginPresentation()
             defer { presentation.end() }
 
@@ -1467,6 +1465,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func runVideoEditor(_ url: URL) {
         guard !pendingActions.isClosed, !sent, let edit = attachmentEdits.begin(for: url, urls: _urls) else { return }
+        pendingActions.invalidate()
         editorDisposable.set(nil)
         let chatAction = chat.captureDeferredSendAction()
         let presentation = analyticsContext.beginPresentation()

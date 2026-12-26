@@ -54,7 +54,7 @@ extension AccountMediaTests {
                 return session("rows")?.asList ?? []
             }
             let keys = rowsWhenReady().compactMap { field("key", of: $0) }, started = Date()
-            for step in steps + ["send", "send"] {
+            for step in steps + (expected.isEmpty ? [] : ["send", "send"]) {
                 switch step {
                 case "pick": screen.handle("optionPicked", [.string("largePhotos")])
                 case "move": screen.handle("albumMove", [keys[0], keys[1]])
@@ -63,8 +63,8 @@ extension AccountMediaTests {
                 default: screen.handle("send", [.bool(false), .string(""), .null, .string("sendControl")])
                 }
                 if step == "move" { _ = rowsWhenReady() }
-                if step == "edit" || step == "close" { break }
             }
+            if steps.last == "edit" { XCTAssertTrue(AccountPageTestCase.wait { LoomDocumentModal.presented.count > 1 }, name) }
             _ = Self.wait(expected.isEmpty ? 3 : 60) { !sent.isEmpty }
             _ = Self.wait(0.5) { sent.count > 1 }
             XCTAssertEqual(try sent.map { try $0.map { media in
