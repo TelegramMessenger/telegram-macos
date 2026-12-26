@@ -32,6 +32,7 @@ let package = Package(
         .target(name: "PlatformWindowsAudioNative", linkerSettings: ["winmm", "ole32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "PlatformWindowsBlockCipherNative", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsCodeSigningNative", linkerSettings: ["bcrypt", "crypt32", "version", "wintrust"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
+        .target(name: "PlatformWindowsPathsNative"),
         .target(name: "PlatformWindowsTextNative", linkerSettings: ["ole32", "runtimeobject"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "PlatformWindows", dependencies: [
             "PlatformServices",
@@ -39,6 +40,7 @@ let package = Package(
             .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsBlockCipherNative", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsCodeSigningNative", condition: .when(platforms: [.windows])),
+            .target(name: "PlatformWindowsPathsNative", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsTextNative", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),

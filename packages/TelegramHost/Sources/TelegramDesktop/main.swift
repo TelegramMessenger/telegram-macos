@@ -16,6 +16,7 @@ import WindowsServices
 
 #if os(Windows)
 WindowsOutput.prepare()
+WindowsLongPaths.allow()
 #endif
 
 func report(_ message: String) { try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8)) }
