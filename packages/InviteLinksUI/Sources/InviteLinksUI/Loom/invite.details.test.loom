@@ -7,6 +7,11 @@ test "join date follows the Telegram language" {
     expect(status(["date": 1709955600, "viaFolder": false]) == formatDate(1709955600, "dateTime"))
 }
 
+test "the monthly income is written as the region writes a number" {
+    expect(monthlyRevenue(1, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(6.5))
+    expect(monthlyRevenue(200, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(1300))
+}
+
 test "peerTitle matches Swift Peer.displayTitle fixtures 1" {
     expect(peerTitle(["user": ["anonymous": false, "firstName": nil, "lastName": nil, "phone": nil]]) == "Deleted Account")
     expect(peerTitle(["user": ["anonymous": false, "firstName": nil, "lastName": nil, "phone": ""]]) == "Deleted Account")

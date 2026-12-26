@@ -2297,18 +2297,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 room.ban(id, member)
                 call.reply()
             } else { complete(call, engine.peers.removePeerMember(peerId: id, memberId: member)) }
-        case .reportSponsored(let inputId, let inputOption):
-            guard let id = Data(base64Encoded: inputId) else { return call.fail("invalid") }
-            let option = inputOption.flatMap { Data(base64Encoded: $0) }
-            guard (inputOption.map(Value.string) ?? .null) == .null || option != nil else { return call.fail("invalid") }
-            complete(call, engine.messages.reportAdMessage(opaqueId: id, option: option), value: { result in
-                switch result {
-                case .reported: return "reported"
-                case .adsHidden: return "hidden"
-                case let .options(title, options):
-                    return ["title": .string(title), "options": .list(options.map { ["text": .string($0.text), "id": .string($0.option.base64EncodedString())] })]
-                }
-            }, error: { if case .premiumRequired = $0 { return "premium" }; return "failed" })
         case .saveSharedMedia(let inputSession, let inputId, let inputQuality):
             guard let save = sharedMediaSources[inputSession]?.save else { return call.reply("") }
             save(inputId, inputQuality) { call.reply(.string($0)) }

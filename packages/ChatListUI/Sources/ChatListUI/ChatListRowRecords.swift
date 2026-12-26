@@ -545,12 +545,12 @@ enum ChatListLoomRows {
 
     static let chatRecordShape = LoomShape.of(sorted: [
         "activity", "archived", "assistant", "avatar", "badge", "badgeMuted", "call", "canDrop", "canMove",
-        "canPreview", "chatType", "closed", "closedTopic", "community", "compact", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "gram",
+        "canPreview", "chatType", "closed", "closedTopic", "community", "compact", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "forwarded", "gram",
         "hidden", "id", "inset", "kind", "mediaPreviews", "mention", "miniApp",
         "miniAppButton", "miniAppTextWidth", "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
         "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "stack", "star", "statusReserve",
         "story", "storyReply", "swipe", "tagLayout", "tags", "text", "timer", "title", "titleColor",
-        "topic", "topicForward", "topicIcon", "topicSender", "topicYMD", "topics", "typing",
+        "topic", "topicIcon", "topicSender", "topicYMD", "topics", "typing",
     ])
 
     private static let archiveRecordShape = LoomShape.of(sorted: [
@@ -723,26 +723,14 @@ enum ChatListLoomRows {
             title = .string(thread.data.info.title)
             avatar = ""
             topicIcon = ":\(thread.data.info.icon ?? 0):\(thread.data.info.iconColor):\(thread.id == 1 ? 1 : 0):" + thread.data.info.title
-        } else if savedMessages, peer.id == context.peerId {
-            title = .null
-            myNotes = .bool(true)
-            avatar = ChatListLoomRows.myNotesAvatar
-        } else if peer.id.isAnonymousSavedMessages {
-            title = .string(peer.displayTitle)
-            avatar = ChatListLoomRows.hiddenAuthorAvatar
         } else if peer.id == context.peerId {
             title = .null
-            myNotes = .bool(false)
-            avatar = ChatListLoomRows.savedAvatar
-        } else if peer.id == repliesPeerId {
-            title = .string(peer.displayTitle)
-            avatar = ChatListLoomRows.repliesAvatar
-        } else if peer.isMonoForum, let main = renderedPeer.chatOrMonoforumMainPeer?._asPeer() {
-            title = .string(main.displayTitle)
-            avatar = LoomPeerAvatars.name(peer.id)
+            myNotes = .bool(savedMessages)
+            avatar = savedMessages ? ChatListLoomRows.myNotesAvatar : ChatListLoomRows.savedAvatar
         } else {
-            title = .string(peer.displayTitle)
-            avatar = LoomPeerAvatars.name(peer.id)
+            let main = peer.isMonoForum ? renderedPeer.chatOrMonoforumMainPeer?._asPeer() : nil
+            title = .string((main ?? peer).displayTitle)
+            avatar = peer.id.isAnonymousSavedMessages ? ChatListLoomRows.hiddenAuthorAvatar : peer.id == repliesPeerId ? ChatListLoomRows.repliesAvatar : LoomPeerAvatars.name(peer.id)
         }
         let timer: Value = item.autoremoveTimeout.map { .record(["seconds": .int(Int($0))]) } ?? .string("")
 
@@ -776,19 +764,17 @@ enum ChatListLoomRows {
         let topics = topicsOverride != false && message != nil && !item.topForumTopicItems.isEmpty && !hideContent && context.layout != .minimisize && folderTags.isEmpty
         let opensForum = isForum && !isTopic && !peer.displayForumAsTabs(splitState: context.layout)
         let storyReply = messages.contains(where: { $0.storyAttribute != nil })
-        let mediaPreviews: [Value]
-        if draft == nil, !isSecret, item.topForumTopicItems.isEmpty {
-            mediaPreviews = chatListPreviewMedia(messages, context: context, size: previewMediaSize, limit: previewMediaLimit).enumerated().map { index, preview in
-                let video = preview.media as? TelegramMediaFile
-                return .record([
-                    "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media, context: context)),
-                    "videoLayout": video?.videoMessageLayout.map { .list([.int(Int($0.shape.rawValue)), .double(Double($0.aspect))]) } ?? .null,
-                    "play": .bool(video.map { !$0.isAnimated && !$0.isInstantVideo } ?? false),
-                    "protected": .bool(preview.message.containsSecretMedia || preview.message.isCopyProtected() || preview.message.paidContent != nil),
-                    "spoiler": .bool(context.coversMedia(of: preview.message)),
-                ])
-            }
-        } else { mediaPreviews = [] }
+        let previews = draft == nil && !isSecret && item.topForumTopicItems.isEmpty ? chatListPreviewMedia(messages, context: context, size: previewMediaSize, limit: previewMediaLimit) : []
+        let mediaPreviews = previews.enumerated().map { index, preview in
+            let video = preview.media as? TelegramMediaFile
+            return Value.record([
+                "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media, context: context)),
+                "videoLayout": video?.videoMessageLayout.map { .list([.int(Int($0.shape.rawValue)), .double(Double($0.aspect))]) } ?? .null,
+                "play": .bool(video.map { !$0.isAnimated && !$0.isInstantVideo } ?? false),
+                "protected": .bool(preview.message.containsSecretMedia || preview.message.isCopyProtected() || preview.message.paidContent != nil),
+                "spoiler": .bool(context.coversMedia(of: preview.message)),
+            ])
+        }
         let chatType = ChatListLoomRows.chatType(peer)
         var topicSender: Value = .null
         var senderName = ""
@@ -797,7 +783,7 @@ enum ChatListLoomRows {
         var topic = ""
         if !topics, let message, draft == nil, let sender = ChatListMessageSender.author(of: message) {
             let author = sender.peer
-            let mine = author.id == context.account.peerId
+            let mine = author.id == context.peerId
             var name = mine ? L.chatList.you : author.displayTitle
             if chatType == "group", let data = item.forumTopicData, isForum {
                 topic = data.title
@@ -892,8 +878,7 @@ enum ChatListLoomRows {
             tags = tagRecords(folderTags, availableWidth: tagWidthBudget, context: context)
         }
 
-        let visibleActivities = item.topForumTopicItems.isEmpty ? activities : []
-        let activity = activityRecord(visibleActivities, peerId: renderedPeer.peerId, cache: activityCache())
+        let activity = activityRecord(item.topForumTopicItems.isEmpty ? activities : [], peerId: renderedPeer.peerId, cache: activityCache())
 
         var fields = LoomRecord(shape: chatRecordShape, values: [
             activity.record,
@@ -917,6 +902,7 @@ enum ChatListLoomRows {
             .bool(opensForum),
             .bool(isForum && !isTopic && selectedForum == peer.id),
             .bool(selectedForum != nil),
+            .bool(draft == nil && message.map { $0.forwardInfo != nil && !$0.isImported && !$0.id.peerId.isRepliesOrSavedMessages(accountPeerId: context.peerId) } == true),
             .bool(hasGram),
             .bool(hideContent),
             .string(key),
@@ -958,7 +944,7 @@ enum ChatListLoomRows {
             title,
             .string(isSecret ? "accent" : "text"),
             .string(topic),
-            .bool(isTopic && draft == nil && message?.forwardInfo != nil), .string(topicIcon), topicSender, topicYMD,
+            .string(topicIcon), topicSender, topicYMD,
             .bool(topics),
             .string(activity.key),
         ])

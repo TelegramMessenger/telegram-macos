@@ -27,7 +27,7 @@ export func headerPanels(s) {
     let bar = s.skin ? (s.tokens.chatListBarHeight ?? 0) : 0
     let menuHeight = sidebar ? bar : 0
     let topicSearch = s.tokens.forumRailWidth != nil && forum && !s.mini && s.search
-    let oneRow = topicSearch || bar > 0 && expanded && ((s.mode == "plain" && !s.contacts && (!s.swipe || s.tokens.forumRailWidth != nil) && !s.apps) || (archiveMenu && s.search))
+    let oneRow = topicSearch || bar > 0 && expanded && ((s.mode == "plain" && !s.contacts && (!s.swipe || s.tokens.forumRailWidth != nil)) || (archiveMenu && s.search))
     let railWidth = s.tokens.forumRailWidth
     let rail = railWidth != nil && s.short && !s.mini && !forum && !s.search
     let topicBar = railWidth != nil && forum && !s.mini && !s.search
@@ -72,7 +72,7 @@ export func headerFrames(p, w, buttons, sidebar, header, stories, scale) {
     let drawer = p.skin == "skin"
     let leading = p.oneRow ? (drawer ? field.lead : field.inset) : p.titled ? 10 : start + (drawer ? 38 : 0)
     let lead = 10
-    let appsInTitle = p.titled || buttons <= 0
+    let appsInTitle = !p.oneRow && (p.titled || buttons <= 0)
     let actionWidth = p.titleActionWidth ?? 38
     let appsX = p.titled ? lead + (drawer ? actionWidth : 0) : 10
     let trailing = p.oneRow ? field.inset : p.inlineCompose || (p.apps && !appsInTitle) ? 54 : 10
@@ -84,7 +84,7 @@ export func headerFrames(p, w, buttons, sidebar, header, stories, scale) {
         "skin": p.oneRow ? [floor(field.lead / 2) - 15, floor((p.navigation - 30) / 2) + stories, 30, 30] : p.titled ? [lead, center, 30, 30] : [start, y, 30, 30], "skinInTitle": p.titled,
         "width": width, "search": [leading, y, max(0, w - leading - trailing), p.oneRow ? field.height : 30],
         "back": [backX, p.topicBar ? center : p.mini ? 30 : p.inlineBack ? y : max(10, center), 30, 30],
-        "apps": appsInTitle ? [appsX, center, 30, 30] : [w - 44, y, 30, 30],
+        "apps": appsInTitle ? [appsX, center, 30, 30] : p.oneRow ? [w - trailing - (p.proxy ? 64 : 34), y + floor((field.height - 30) / 2), 30, 30] : [w - 44, y, 30, 30],
         "appsInTitle": appsInTitle, "compose": [width - 44, p.inlineCompose ? y : center, 30, 30],
         "proxy": p.oneRow ? [w - trailing - 34, y + floor((field.height - 30) / 2), 30, 30] : [width - 74, center, 30, 30], "forum": [0, 0, w, p.topicBar ? p.navigation : 50],
         "forumInset": max(max(48, header + 10), p.inlineBack ? 0 : backX + 38),

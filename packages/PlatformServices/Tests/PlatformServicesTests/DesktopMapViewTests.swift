@@ -21,7 +21,7 @@ final class DesktopMapViewTests: XCTestCase {
         func reply(_ tile: DesktopMapTile, _ bytes: [UInt8]?) { waiting.removeValue(forKey: tile)?(bytes) }
     }
 
-    private final class Host: StandInHost {
+    private final class Host: HeadlessHost {
         override var frame: CGRect { didSet { layoutChanged?() } }
         init(_ size: CGSize, isFlipped: Bool) { super.init(frame: CGRect(origin: .zero, size: size), isFlipped: isFlipped) }
     }

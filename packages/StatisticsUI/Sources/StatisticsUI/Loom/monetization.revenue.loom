@@ -147,12 +147,12 @@ component OverviewRow(ton, stars, label) {
         HStack(spacing: 0, alignment: .top) {
             Media("lottie:ton_logo").frame(width: 20, height: 20).offset(y: -3).accessibility(role: "none")
             Spacer().frame(width: 2)
-            TintedRichLabel(spans: amountSpans(balanceText(ton, true), 16, "medium", "text") + [["text": " ≈", "color": "secondary"]] + decimalSpans(balanceUsd(ton, true), 14, "regular", "secondary"), font: 14)
+            TintedRichLabel(spans: amountSpans(balanceText(ton, true), 16, "medium", "text") + [["text": " ≈", "color": "secondary"]] + amountSpans(balanceUsd(ton, true), 14, "regular", "secondary"), font: 14)
             if stars != nil {
                 Spacer().frame(width: 20)
                 HStack(spacing: 3) {
                     Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
-                    TintedRichLabel(spans: [["text": balanceText(stars, false)], ["text": " =", "color": "secondary", "weight": "regular"]] + decimalSpans(balanceUsd(stars, false), 14, "regular", "secondary"), font: 14, weight: "medium")
+                    TintedRichLabel(spans: [["text": balanceText(stars, false)], ["text": " =", "color": "secondary", "weight": "regular"]] + amountSpans(balanceUsd(stars, false), 14, "regular", "secondary"), font: 14, weight: "medium")
                 }.pixelCenter()
             }
         }
@@ -182,7 +182,7 @@ component BalanceSection(title, balance, logo, isTon, footer) {
                     Media(logo).frame(width: 34, height: 34).accessibility(role: "none")
                     TintedRichLabel(spans: amountSpans(balanceText(balance, isTon), 30, "medium", "text"), font: 30, weight: "medium").lineLimit(1)
                 }.pixelCenter()
-                TintedRichLabel(spans: decimalSpans("≈" + balanceUsd(balance, isTon), 14, "regular", "secondary"), font: 14)
+                TintedRichLabel(spans: amountSpans("≈" + balanceUsd(balance, isTon), 14, "regular", "secondary"), font: 14)
             }.fillWidth().pixelCenter()
             content
         }.padding(leading: 14, trailing: 14, top: 12, bottom: 14).fillWidth()

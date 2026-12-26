@@ -9,7 +9,6 @@ meta host = "ChatUI.DiceStakeImages"
 requires account
 
 import account
-import format
 import time
 import ui
 import amounts from "telegram:amounts"
@@ -40,18 +39,7 @@ func parseStake(input) {
     let nanotons = amounts.typedNanotons(input)
     return nanotons > 0 ? nanotons : nil
 }
-func charAt(s, i) = i < count(s) ? substring(s, i, i + 1) : ""
-func significant(c) = c != "" && c != "0" && c != "."
-func trimCents(s) {
-    let point = indexOf(s, ".")
-    let end = point < 0 ? count(s) : significant(charAt(s, point + 2)) ? point + 3 : significant(charAt(s, point + 1)) ? point + 2 : point
-    return end >= count(s) ? s : substring(s, 0, end)
-}
-func usdLabel(input) {
-    let usd = (parseStake(input) ?? 0) / 1000000000.0 * (usdRate ?? 3)
-    let value = abs(usd) < 0.01 ? "0" : format.double(usd)
-    return value == nil ? nil : trimCents(value)
-}
+func usdLabel(input) = "~$" + amounts.dollars((parseStake(input) ?? 0) / 1000000000.0 * (usdRate ?? 3))
 func nextSticker(seed, current) {
     let face = 1 + random(seed, faces - 1)
     let other = faces > 2 ? 1 + random(seed + 1, faces - 2) : nil
@@ -184,8 +172,7 @@ FillScreen(bottom: 0) {
                 TonGlyph().accessibility(role: "none")
                 AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: "[0-9.,]", id: "stake").fillWidth()
                     .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
-                let usd = usdLabel(stake)
-                Label(text: usd == nil ? nil : "~" + usd, role: .callout, tone: .secondary).lineLimit(1).id("usd")
+                Label(text: usdLabel(stake), role: .callout, tone: .secondary).lineLimit(1).id("usd")
             }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()
         }
         Spacer().frame(height: 10)

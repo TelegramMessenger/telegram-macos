@@ -87,17 +87,7 @@ func headerInfo() = data.source == "account"
 func showHeaderBalance() = data.source != "account" && data.source != "gift" && data.balance != nil
 
 func groupedBalance() = amounts.stars(data.balance ?? 0, 0)
-func trimDecimalsEnd(fraction) = reduce(range(count(fraction)), -1, (last, i) => substring(fraction, i, i + 1) != "0" ? i : last)
-func trimDecimals(text, digits) {
-    let dot = indexOf(text, ".")
-    let fraction = dot < 0 ? "" : substring(text, dot + 1, min(count(text), dot + 1 + digits))
-    let last = trimDecimalsEnd(fraction)
-    return dot < 0 ? text : last < 0 ? substring(text, 0, dot) : substring(text, 0, dot + 1) + substring(fraction, 0, last + 1)
-}
-func usdText(nanotons, rate) {
-    let usd = nanotons / 1000000000 * rate
-    return abs(usd) < 0.01 ? "0" : trimDecimals(format.double(usd) ?? "0", 2)
-}
+func usdText(nanotons, rate) = amounts.dollars(nanotons / 1000000000 * rate)
 func txAmountText(tx) = tx.currency == "ton" ? amounts.ton(tx.amount, 2) : amounts.stars(tx.amount, tx.nanos ?? 0)
 func tonBalanceText() = amounts.ton(data.balance ?? 0, 2)
 func tonBalanceUsd() = usdText(data.balance ?? 0, tonUsdRate ?? 3)
@@ -116,7 +106,7 @@ func giftSpans(t) = giftSpansAt(t, indexOf(t, "🤡", 0))
 
 func overviewSpans(ton, usd) {
     let dot = indexOf(ton, amounts.decimalSeparator())
-    let usdDot = indexOf(usd, ".")
+    let usdDot = indexOf(usd, amounts.decimalSeparator())
     return [["text": dot < 0 ? ton : substring(ton, 0, dot), "size": 15, "weight": "medium", "color": "text"]]
         + (dot < 0 ? [] : [["text": substring(ton, dot), "size": 10, "weight": "medium", "color": "text"]])
         + [["text": " ≈$" + (usdDot < 0 ? usd : substring(usd, 0, usdDot)), "size": 13, "weight": "regular", "color": "secondary"]]

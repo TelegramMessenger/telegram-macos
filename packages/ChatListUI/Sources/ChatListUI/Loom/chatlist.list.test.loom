@@ -285,6 +285,20 @@ test "compact skin rows show the button of a mini app in place of the pin" {
     expectCall("app.activateRow", args: ["bot", "open"], count: 0)
 }
 
+test "compact skin rows show the forward arrow and the small pictures before the text" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
+        ["id": "both", "kind": "chat", "typing": "", "badge": "", "title": "Anna", "text": [["text": "A photo"]], "forwarded": true, "mediaPreviews": [["image": "a"], ["image": "b"]]],
+        ["id": "photo", "kind": "chat", "typing": "", "badge": "", "title": "Boris", "text": [["text": "A photo"]], "mediaPreviews": [["image": "c"]]],
+        ["id": "text", "kind": "chat", "typing": "", "badge": "", "title": "Clara", "text": [["text": "See you"]], "forwarded": true],
+        ["id": "group", "kind": "chat", "typing": "", "badge": "", "chatType": "group", "senderName": "Bob", "title": "Lab", "text": [["text": "A photo"]], "forwarded": true, "mediaPreviews": [["image": "d"]]]
+    ]])
+    expect(element("forwarded-both").frame.width == 16 && element("media-both").frame.x == element("forwarded-both").frame.x + 18 && element("media-both").frame.width == 34)
+    expect(!element("forwarded-photo").exists && element("media-photo").frame.x == element("forwarded-both").frame.x)
+    expect(element("forwarded-text").frame.x == element("forwarded-both").frame.x && !element("media-text").exists)
+    expect(element("forwarded-group").frame.x > element("forwarded-both").frame.x && element("media-group").frame.x == element("forwarded-group").frame.x + 18)
+}
+
 test "story rings use raw counters and keep forum and close-friends suffixes" {
     expect(storyRing(["story": ["total": 5, "unseen": 2, "closeFriends": true, "forum": true, "live": true]]) == "chatlist-ring:5:2:1fl")
     expect(storyRing(["story": ["total": 1, "unseen": 0]]) == "chatlist-ring:1:0:0")

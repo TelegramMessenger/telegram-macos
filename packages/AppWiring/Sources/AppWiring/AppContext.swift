@@ -8,6 +8,7 @@ import FeatureScreensUI
 import Foundation
 import InAppSettings
 import FoundationUtils
+import GalleryUI
 import HiddenChats
 import HTMLBubbles
 import InlineStickers
@@ -147,6 +148,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     override open func cleanup() {
+        if viewer?.accountId == account.id { closeGalleryViewer(false) }
         cleanupApp()
         super.cleanup()
     }
