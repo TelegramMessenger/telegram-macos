@@ -71,9 +71,6 @@ public extension LoomAppDataAccountHooks {
             holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
         recommendation = PeerRecommendation.record
-        copyPollText = { text, entities in
-            if !copyPollTextWithEmoji(text, entities: entities) { Platform.current.pasteboard.copy(text) }
-        }
         sessionEnvironment = { combineLatest(appearanceSignal, renamedDeviceModel.get()) |> map { a, n in LoomSessionEnvironment(renamed: n, custom: ApiEnvironment.customDeviceModel, limit: ApiEnvironment.deviceModelMaxLength, monochrome: a.presentation.colors.parent.isMonochrome, language: a.language.languageCode) } }
         renameDevice = { [weak context] name, call in
             ApiEnvironment.customDeviceModel = name

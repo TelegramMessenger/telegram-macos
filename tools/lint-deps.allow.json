@@ -44,6 +44,7 @@
   "TelegramStart -> AppUpdates": "Installs the updates of the app's own folder, as the app target does on the Mac",
   "TelegramStart -> AppWiring": "Links the wiring it shares with the Mac app (#1244)",
   "CallsUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
+  "DataUsageUI -> TelegramEngineBackend": "Answers the Data and Storage pages as the page of the account backend, with its rule for hidden chats",
   "ChatUI -> TelegramEngineBackend": "Reads its account data itself instead of through a copy of the same closures in every app",
   "ChatCore -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "ChatListUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
