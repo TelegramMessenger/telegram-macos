@@ -31,22 +31,6 @@ class MTDisplay {
     
 }
 
-class MTDisplayDS : MTDisplay {
-    
-    var shiftDown: CGFloat = 0
-
-    override var ascent:CGFloat {
-        set { super.ascent = newValue }
-        get { super.ascent - self.shiftDown }
-    }
-
-    override var descent:CGFloat {
-        set { super.descent = newValue }
-        get { super.descent + self.shiftDown }
-    }
-    
-}
-
 class MTCTLineDisplay : MTDisplay {
     
     let text: String
@@ -229,45 +213,41 @@ class MTRadicalDisplay : MTDisplay {
 // MARK: - MTGlyphDisplay
 
 /// Rendering a glyph as a display
-class MTGlyphDisplay : MTDisplayDS {
-
-    let glyph:UInt16
+final class MTGlyphDisplay: MTDisplay {
+    private static let singleOffset = [CGPoint()]
+    private let glyphs: [UInt16]
+    private let offsets: [CGPoint]
     private let fontSize: CGFloat
-    /// Horizontal scale factor for stretching glyphs (1.0 = no scaling)
-    var scaleX: CGFloat = 1.0
+    var glyph: UInt16 { glyphs[0] }
+    var scaleX: CGFloat = 1
+    var shiftDown: CGFloat = 0
 
-    init(withGlpyh glyph:UInt16, range:NSRange, font:MTFont) {
-        self.fontSize = font.fontSize
-        self.glyph = glyph
-        super.init()
+    override var ascent: CGFloat {
+        set { super.ascent = newValue }
+        get { super.ascent - shiftDown }
+    }
+
+    override var descent: CGFloat {
+        set { super.descent = newValue }
+        get { super.descent + shiftDown }
+    }
+
+    convenience init(glyph: UInt16, range: NSRange, font: MTFont) {
+        self.init(glyphs: [glyph], offsets: Self.singleOffset, font: font)
         self.range = range
     }
 
-    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
-        let point = origin.offset(by: position, y: -shiftDown)
-        marks.append(.glyphs([glyph], offsets: [CGPoint()], size: fontSize, stretch: scaleX, at: point))
-    }
-}
-
-// MARK: - MTGlyphConstructionDisplay
-
-class MTGlyphConstructionDisplay:MTDisplayDS {
-    let glyphs:[UInt16]
-    let offsets:[CGFloat]
-    private let fontSize: CGFloat
-    
-    init(withGlyphs glyphs:[UInt16], offsets:[CGFloat], font:MTFont) {
-        assert(glyphs.count == offsets.count, "Glyphs and offsets need to match")
+    init(glyphs: [UInt16], offsets: [CGPoint], font: MTFont) {
+        precondition(!glyphs.isEmpty && glyphs.count == offsets.count)
         self.glyphs = glyphs
         self.offsets = offsets
         self.fontSize = font.fontSize
     }
-    
+
     override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
         let point = origin.offset(by: position, y: -shiftDown)
-        marks.append(.glyphs(glyphs, offsets: offsets.map { CGPoint(x: 0, y: $0) }, size: fontSize, stretch: 1, at: point))
+        marks.append(.glyphs(glyphs, offsets: offsets, size: fontSize, stretch: scaleX, at: point))
     }
-    
 }
 
 // MARK: - MTLargeOpLimitsDisplay

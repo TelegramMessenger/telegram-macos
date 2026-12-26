@@ -23,6 +23,10 @@ struct GlyphPart {
 
     /// If this part is an extender. If set, the part can be skipped or repeated.
     let isExtender: Bool
+
+    func distance(to next: GlyphPart) -> CGFloat {
+        fullAdvance - min(endConnectorLength, next.startConnectorLength)
+    }
 }
 
 final class MTMathTableData: Decodable {
