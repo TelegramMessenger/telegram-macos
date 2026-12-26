@@ -13,6 +13,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-formulas"
 version = "0.1.0"
+dependencies = [
+ "path-raster",
+]
 
 [[package]]
 name = "telegram-gift-background"
