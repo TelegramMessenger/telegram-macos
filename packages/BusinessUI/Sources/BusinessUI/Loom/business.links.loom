@@ -1,6 +1,7 @@
 title "Business.Links.Title"
 meta analytics = "settings.business.links"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 
 import account
 import business
@@ -136,5 +137,5 @@ SettingsPage(sections: [
     slot row(r) {
         Row(id: "add") { RowIcon("theme:Icon_Business_Links_Add:accent"); RowTitle(text: l10n("Business.Links.Create"), color: "accent"); Spacer(); if creating { RowSpinner() } }.busy(creating)
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

@@ -36,7 +36,7 @@ Screen {
         if publisher != "" {
             Label(text: publisher, role: .callout, tone: .secondary).textAlign(.center).lineLimit(1).fillWidth().id("publisher")
         }
-    }.padding(h: pageInset, top: 8).fillWidth()
+    }.padding(h: infoInset, top: 8).fillWidth()
     SectionGap()
     Card(trailing: 0) {
         for id in slice(stages(), 0, 3) key id {
@@ -44,5 +44,5 @@ Screen {
             StageRow(id: id)
         }
     }.animation(.smooth)
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

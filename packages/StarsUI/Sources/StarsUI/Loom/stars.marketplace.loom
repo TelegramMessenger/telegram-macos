@@ -796,19 +796,19 @@ func marketRows() {
 component UnlistedMarket() {
     ScrollView {
         List(spacing: 0) {
-            SectionGap().frame(height: headerHeight() + 6)
+            Spacer().frame(height: headerHeight() + 6)
             if count(offers) > 0 {
                 CraftSection(title: l10n("Gift.Store.Unlisted.Offerable"))
                 for row in chunk(offers, 3) key row[0].id {
                     MarketRow(row: row, owned: false)
-                    SectionGap().frame(height: 10)
+                    Spacer().frame(height: 10)
                 }
             }
             if count(unavailable) > 0 {
                 CraftSection(title: l10n("Gift.Store.Unlisted.NotOfferable"))
                 for row in chunk(unavailable, 3) key row[0].id {
                     MarketRow(row: row, owned: false)
-                    SectionGap().frame(height: 10)
+                    Spacer().frame(height: 10)
                 }
             }
             if fetchingUnlisted {
@@ -826,7 +826,7 @@ component UnlistedMarket() {
 component MarketList() {
     ScrollView {
         List(spacing: 0) {
-            if !craft { SectionGap().frame(height: headerHeight() + 6) }
+            if !craft { Spacer().frame(height: headerHeight() + 6) }
             for row in marketRows() key row[0].id {
                 let item = row[0]
                 let owned = item.owned || item.card != nil
@@ -839,7 +839,7 @@ component MarketList() {
                     }.padding(top: 6, bottom: emptyOwned ? 0 : 6).fillWidth()
                 } else if !item.empty {
                     MarketRow(row: row, owned: owned)
-                    SectionGap().frame(height: 10)
+                    Spacer().frame(height: 10)
                 } else if showsRecents() {
                     Spacer().frame(height: 1)
                 } else if loading {
@@ -865,7 +865,7 @@ component MarketList() {
                 RichLabel(spans: caption, role: .list).textAlign(.center).padding(h: max(44, (width - 260) / 2), v: 16).fillWidth()
                     .accessibility(trim(replace(join(map(caption, "text"), ""), "❯", "")), role: "button").id("viewUnlisted").onTap { emit("viewUnlisted") }
             }
-            if marketSel != "" { SectionGap().frame(height: craftBuyBarHeight - 10) }
+            if marketSel != "" { Spacer().frame(height: craftBuyBarHeight - 10) }
         }
     }.fillHeight().id("marketListings").disabled(awaitingListings)
 }

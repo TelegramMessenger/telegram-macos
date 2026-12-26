@@ -156,10 +156,10 @@ component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail 
     let spoken = showValue != "" ? showValue : "\(round(value * 100))%"
     ZStack(alignment: .topLeading) {
         if count(markers) > 1 && pill {
-            HStack(spacing: 0) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.pixelCenter().padding(h: pageInset).frame(height: top).fillWidth().accessibility(role: "none")
+            HStack(spacing: 0) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.pixelCenter().padding(h: infoInset).frame(height: top).fillWidth().accessibility(role: "none")
         }
         if count(markers) > 1 && !pill {
-            HStack(spacing: 0, alignment: .bottom) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.padding(h: pageInset).frame(height: top - 5).fillWidth().accessibility(role: "none")
+            HStack(spacing: 0, alignment: .bottom) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.padding(h: infoInset).frame(height: top - 5).fillWidth().accessibility(role: "none")
         }
         if showValue != "" && !pill {
             VStack(spacing: 0) { Text(showValue).font(.row).color(.text).lineLimit(1) }.justify(.end).padding(trailing: -1).frame(height: top - 5).fillWidth().accessibility(role: "none")
@@ -435,7 +435,7 @@ component InfoBox(title, text, inset = infoInset, id = nil) {
     VStack(spacing: 10, alignment: .center) {
         Text(title).font(.title2).color(.text).textAlign(.center).padding(bottom: 1)
         Text(text).font(.body).color(.text).markdown().onLink { emit("link", url) }.textAlign(.center).padding(bottom: 1)
-    }.padding(h: pageInset, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous").margin(h: inset).pixelCenter("round").id(id)
+    }.padding(h: infoInset, v: 10).fillWidth().background(.background).cornerRadius(10, curve: "continuous").margin(h: inset).pixelCenter("round").id(id)
 }
 component InfoButton(title, radius = 20, inset = infoInset, id = "button") {
     TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: radius, height: 40, scale: 1.03).pixelCenter("round").fillWidth().margin(h: inset).id(id).onTap { emit("button", id) }
@@ -1029,7 +1029,7 @@ component CodeBlock(code, language = "", color = "accent", fill = "", size = 13,
     }.padding(top: 3)
 }
 component InputError(text) {
-    Text(text).font(.body).color(.red).padding(leading: headerInset, top: 2, bottom: 2, trailing: pageInset).transition(.fade)
+    Text(text).font(.body).color(.red).padding(leading: headerInset, top: 2, bottom: 2, trailing: infoInset).transition(.fade)
 }
 component ErrorLabel(text, shown = true) {
     HStack(spacing: 0) { if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
@@ -1701,7 +1701,7 @@ component ModalButtons(accept, cancel = "", layout = "single", cancelStyle = "gl
             HStack(spacing: 10) {
                 if cancelStyle == "filled" { ModalWideButton(title: cancel, color: "text", height: 40, background: "text@0.1", highlight: "text@0.16", action: "cancel") } else if glass { ModalWideButton(title: cancel, color: "text", height: 40, action: "cancel").glass(radius: 999, appearance: "chrome", interactive: true) } else { ModalWideButton(title: cancel, color: "text", height: 40, action: "cancel") }
                 if glass { ModalWideButton(title: accept, color: acceptInk(destructive), height: 40, enabled: enabled, action: "done", loading: loading).glass(radius: 999, tint: destructive ? .red : .accent, interactive: true).shadow(color: "black", radius: shadow ? 8 : 0, x: 0, y: -3, opacity: shadow ? 0.28 : 0, path: false).opacity(hidden ? 0 : 1) } else { ModalWideButton(title: accept, color: acceptInk(destructive), height: 40, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, shadow: shadow).opacity(hidden ? 0 : 1) }
-            }.padding(h: pageInset).frame(height: height).fillWidth()
+            }.padding(h: infoInset).frame(height: height).fillWidth()
         }.frame(height: height).fillWidth()
     } else if cancel != "" {
         ZStack(alignment: .topLeading) {
@@ -1956,7 +1956,7 @@ component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase
             Rect().fill(.clear).border(line, 1).cornerRadius(20, curve: "continuous").fillWidth().fillHeight()
         }.font(size: 13).cornerRadius(20, curve: "path").clip().fillWidth()
             .accessibility(label, value: spoken ?? t.spoken, role: "groupWithChildren")
-    }.padding(h: pageInset).id(id)
+    }.padding(h: infoInset).id(id)
 }
 component TrimTimeline(t, id = "timeline", label = l10n("VoiceOver.Media.TrimmedRange")) {
     let p = t.playhead
@@ -2049,11 +2049,11 @@ component ListCard(trailing = 1) {
     }.padding(h: pageInset)
 }
 component ListSectionHeader(text, selectable = false, tight = false, table = false) {
-    Text(text).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 0 : 4, bottom: tight || table ? 5 : 7, trailing: pageInset)
+    Text(text).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 0 : 4, bottom: tight || table ? 5 : 7, trailing: infoInset)
 }
 component ListSectionCaption(text) { Label(text: text, role: .footnote) }
 component Footer(text, selectable = false, bold = true, tight = false) {
-    Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: pageInset)
+    Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: infoInset)
 }
 component RowSeparator(inset = 0) { Divider().padding(leading: rowInset + inset, trailing: rowInset) }
 component RowIcon(name, tile = "") {
@@ -2068,7 +2068,7 @@ component ListRowTitleDesc(title, desc, enabled = true, detailRole = "primary") 
     VStack(spacing: 3, alignment: .leading) {
         Text(title).font(.row).color(enabled ? "text" : "secondary").padding(bottom: 1)
         Text(desc).font(.body).color(listTitleInks[detailRole] ?? "text").padding(bottom: 1)
-    }.justify(.spaceBetween).padding(top: 5, bottom: 3).fillHeight().accessibility(title, help: desc)
+    }.justify(.center).padding(top: 5, bottom: 4).fillHeight().accessibility(title, help: desc)
 }
 component ListRowFrame(id, height = listRowHeight, enabled = true) {
     HStack(spacing: 0) { content }.padding(h: rowInset).frame(minHeight: height).fillWidth().pressColor(.highlight).mask("row").disabled(!enabled).onTap { if enabled { emit("open", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
@@ -3326,7 +3326,7 @@ component EventLogFilterPill(title, loading = false) {
 }
 component ReportDetailsBlock(kind, text = "", counter = "", over = false) {
     if kind == "caption" {
-        Text(text).font(.body).color(.text).textAlign(.center).padding(h: pageInset, top: 10, bottom: 2).fillWidth()
+        Text(text).font(.body).color(.text).textAlign(.center).padding(h: infoInset, top: 10, bottom: 2).fillWidth()
     } else {
         Card {
             ZStack(alignment: .bottomTrailing) {
@@ -3381,7 +3381,7 @@ component ValuePickerRowFrame(title) {
     HStack(spacing: 0) {
         Label(title, role: .row).lineLimit(1)
         Spacer()
-    }.pixelCenter("round").padding(h: pageInset).frame(height: 40).fillWidth().border(.separator, bottom: 1).accessibility(role: "row")
+    }.pixelCenter("round").padding(h: infoInset).frame(height: 40).fillWidth().border(.separator, bottom: 1).accessibility(role: "row")
 }
 component AgentSetupDoneMark(text, shown) {
     HStack(spacing: 5, alignment: .center) {

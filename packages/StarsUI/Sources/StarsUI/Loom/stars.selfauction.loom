@@ -105,7 +105,7 @@ component ProfilePreview() {
             ZStack(alignment: .top) {
                 let label = l10n("StarGift.SelfAuction.LearnMore")
                 let icon = preview.backdrop != "" ? "theme:Icon_GeneralNext:white:0.8" : "theme:Icon_GeneralNext:link"
-                TintedRichLabel(spans: guideSpans(label, icon, nil), font: 13, ink: preview.backdrop != "" ? "white@0.8" : "link").textAlign(.center).padding(h: pageInset)
+                TintedRichLabel(spans: guideSpans(label, icon, nil), font: 13, ink: preview.backdrop != "" ? "white@0.8" : "link").textAlign(.center).padding(h: infoInset)
                     .accessibility(label, role: "button").id("gift-guide")
                     .onTap { ui.modal("stars.giftsabout", [:], "", ["source": "gift-guide"]) }
             }.frame(height: 20).margin(top: 5, bottom: 15)
@@ -123,7 +123,7 @@ component GiftPreviews() {
                 GiftCard(g: displayGift(preview.limited, false, false), width: 125, height: 125)
                 Spacer()
                 GiftCard(g: preview.upgraded, width: 125, height: 125)
-            }.padding(h: pageInset)
+            }.padding(h: infoInset)
             VStack(spacing: 10, alignment: .center) {
                 Picture(name: "theme:Icon_AuctionPreview_Arrow:grayIcon").accessibility("", role: "none")
                 TintedLabel(text: l10n("StarGift.SelfAuction.FreeUpgrade"), font: 11, ink: "listGray").textAlign(.center)
@@ -154,7 +154,7 @@ FillScreen(bottom: 0) {
             ProfilePreview()
             SectionGap()
             GiftPreviews()
-            SectionGap().frame(height: 10)
+            Spacer().frame(height: 10)
             if auction.dropSize != nil {
                 if auction.giftsLeft != nil {
                     SectionGap()

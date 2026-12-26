@@ -42,13 +42,9 @@ public enum LoomPluginOverlayTarget: Hashable, CustomStringConvertible {
 public enum LoomPluginOverlayProfile {
     static let particleSymbols = LoomSandboxEffects.particleSymbols
 
-    static let particleStrings: Set<String> = ["color", "image", "shape", "mode", "renderMode"]
+    static let particleStrings = LoomSandboxEffects.particleStrings
 
-    static let particleNumbers: Set<String> = [
-        "birthRate", "lifetime", "lifetimeRange", "velocity", "velocityRange", "direction", "emissionRange", "spin", "spinRange",
-        "scale", "scaleRange", "scaleSpeed", "alphaSpeed", "alphaRange", "xAcceleration", "yAcceleration", "colorRange",
-        "size", "x", "y", "width", "height"
-    ]
+    static let particleNumbers = LoomSandboxEffects.particleNumbers.subtracting(["duration"])
 
     static let maximums: [String: Double] = [
         "birthRate": LoomPluginLimits.overlayParticleBirthRate,
@@ -119,13 +115,7 @@ public enum LoomPluginOverlayProfile {
             throw LoomPluginError.budget("Overlays use at most \(LoomPluginLimits.overlayScenes) Scene3D")
         }
         guard !emitters.isEmpty else { return }
-        var repeated = Set<Int>()
-        var pending = document.nodes.filter { $0.kind == .forEach || $0.kind == .list || $0.kind == .hlist }.flatMap(\.children)
-        while let index = pending.popLast() {
-            guard document.nodes.indices.contains(Int(index)), repeated.insert(Int(index)).inserted else { continue }
-            pending.append(contentsOf: document.nodes[Int(index)].children)
-        }
-        guard repeated.isDisjoint(with: emitters) else {
+        guard LoomSandboxEffects.repeated(document).isDisjoint(with: emitters) else {
             throw LoomPluginError.budget("Overlay particle emitters can't repeat inside for loops or lists; use cells for several kinds of particles")
         }
     }

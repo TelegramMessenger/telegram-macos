@@ -39,7 +39,7 @@ on primary() {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     if (preview.kind == "user" || preview.kind == "bot") && proposed != nil {
         VStack(spacing: 0) {
             HStack(spacing: 0) {

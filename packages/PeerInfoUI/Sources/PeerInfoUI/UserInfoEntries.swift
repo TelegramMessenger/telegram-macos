@@ -993,10 +993,6 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         return AnyHashable(placement.id)
     }
 
-    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> HostedRowItem {
-        return item(initialSize: initialSize, arguments: arguments, contactEditTheme: nil)
-    }
-
     private static func peerLinkSpan<C: AccountContextProtocol>(_ title: String, peerId: PeerId, arguments: PeerInfoArguments<C>) -> LoomCoreTextBackend.Label.Span {
         let link = inAppLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: { peerId, _, _, _ in arguments.peerInfo(peerId) })
         var span = LoomCoreTextBackend.Label.Span(title, font: .normal(.text), color: (link == nil ? theme.colors.accent : presentation.colors.link).cgColor)
@@ -1004,7 +1000,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         return span
     }
 
-    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>, contactEditTheme: PeerInfoRowTheme?) -> HostedRowItem {
+    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> HostedRowItem {
         let sid = stableId.hashValue, role = placement.role
         let copyTitle = role["copy"]?.asString ?? ""
         let arguments = arguments as! UserInfoArguments<Context>
@@ -1014,21 +1010,17 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
                 arguments.updateContactPhoto(image, event: event, type: .set)
             }, giftsContext: arguments.getStarGiftsContext?(), savedMusic: savedMusic, profileSavedMusic: arguments.getSavedMusicContext?(), isAgent: isAgent, mutedByDefault: mutedByDefault)
         case let .personalChannel(item):
-            return PersonalChannelRowItem(initialSize, stableId: stableId.hashValue, context: arguments.context, item: item, viewType: viewType, action: {
-                arguments.openPersonalChannel(item)
-            })
-        case let .personalChannel(item):
             return PersonalChannelRowItem(initialSize, stableId: sid, context: arguments.context, item: item, viewType: viewType, action: { arguments.openPersonalChannel(item) })
         case .input:
-            return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: sid, field: editField, arguments: arguments, editTheme: contactEditTheme)
-        case .action: return actionItem(initialSize, arguments, palette: contactEditTheme)
+            return PeerInfoLoomEditEntry.fieldItem(initialSize, stableId: sid, field: editField, arguments: arguments)
+        case .action: return actionItem(initialSize, arguments)
         case .footer:
             let link: ((String) -> Void)? = switch placement.key {
             case "botInfo": { _ in arguments.openBotfather() }
             case "notesInfo": { _ in }
             default: nil
             }
-            return footerItem(initialSize, color: contactEditTheme?.grayTextColor ?? theme.colors.listGrayText, link: link)
+            return footerItem(initialSize, link: link)
         case .caption:
             if let text = role["markdown"]?.asString {
                 return PeerInfoSectionTextItem.make(initialSize, stableId: sid, text: .markdown(text, linkHandler: { LinkHooks.openExternalLink($0, false) }), viewType: viewType)
@@ -1042,7 +1034,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case let .agent(_, row):
             let id = row["id"]?.asString ?? "", connection = row["connection"]?.asString
             if id == "info" { return PeerInfoSectionTextItem.make(initialSize, stableId: sid, text: .plain(row["title"]?.asString ?? ""), viewType: .textBottomItem) }
-            return actionItem(initialSize, arguments, role: row, palette: .init(cardLayout: PeerInfoCardAppearance.cardLayout), menuItems: connection.map { connection in
+            return actionItem(initialSize, arguments, role: row, menuItems: connection.map { connection in
                 { [ContextMenuItem(L.modal.delete, handler: { arguments.removeAgentConnection(connection) }, destructive: true, itemImage: MenuAnimation.menu_delete.rawValue)] }
             }, action: { arguments.performAgent(id, connection: connection) })
         case let .about(text, launchApp, agentSetup):
@@ -1139,7 +1131,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case let .botRemoveFromCommunity(communityId): return actionItem(initialSize, arguments, action: { arguments.removeBotFromCommunity(communityId) })
         case .encryptionKey: return actionItem(initialSize, arguments)
         case let .resetPhoto(image, user):
-            return actionItem(initialSize, arguments, avatarPeer: user.withUpdatedPhoto(image.representations), palette: contactEditTheme, action: arguments.resetPhoto)
+            return actionItem(initialSize, arguments, avatarPeer: user.withUpdatedPhoto(image.representations), action: arguments.resetPhoto)
         case let .block(peer, isBlocked, isBot): return actionItem(initialSize, arguments, action: { arguments.updateBlocked(peer: peer.peer, !isBlocked, isBot) })
         case let .media(media): return mediaItem(initialSize, arguments, media)
         case .section:

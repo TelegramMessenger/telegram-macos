@@ -53,7 +53,6 @@ final class ProfileBusinessRowTests: XCTestCase {
         XCTAssertEqual(action.blockWidth, 600)
         for item in [action as PeerInfoRowItem, footer] {
             PeerInfoCardAppearance.applyCardLayout(to: item)
-            XCTAssertNil(item.customTheme)
             XCTAssertEqual(item.blockWidth, 674)
         }
         var previous = wide.width

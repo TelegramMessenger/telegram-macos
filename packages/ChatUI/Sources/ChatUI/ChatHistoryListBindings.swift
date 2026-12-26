@@ -75,7 +75,7 @@ final class ChatLoomHistoryList: ChatLoomDrawnCardList {
             guard let self else { return }
             _ = self.bindDrawnRows(to: view, owner: owner)
             self.attachedImagesIdentity = nil
-            self.chainAttachedImages()
+            if let drawnTheme = self.drawnTheme { self.updateAttachedReference(drawnTheme.presentation) }
             view.configureTable(from: view.runtime.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         }
         root.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)

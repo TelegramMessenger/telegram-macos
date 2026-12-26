@@ -185,6 +185,10 @@ on alertThen(kind) {
     ui.publish(["alertClosed", answer.ok])
 }
 
+on photosChosen(limit, count) {
+    if count > limit { ui.toast(l10n("Chat.Webpage.MediaCount1", limit, count), l10n("SelectStory.LimitReached")) }
+}
+
 func closeCreator() {
     ui.publish(["cleanup"])
     ui.done()

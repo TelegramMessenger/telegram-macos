@@ -21,7 +21,7 @@ private final class ChosenFiles: OpenPanelPhotoPicker, PlatformPanel {
     }
 }
 
-final class PlatformImageTypesTests: XCTestCase {
+final class PlatformImageTypesTests: FolderTestCase {
     private let application = Platform.headless().application
 
     func testImageFormatRestrictionRetriesAndStaysAppliedPerInstance() {
@@ -84,9 +84,7 @@ final class PlatformImageTypesTests: XCTestCase {
     }
 
     func testPhotoCopySelectsARepresentationAndUsesItsFileExtension() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = root
         let pair = ["public.jpeg", "com.apple.quicktime-movie"], live = ["com.apple.live-photo"]
         for (types, name, selected, suffix) in [(pair, "a.qt", pair[1], "qt"), (live + pair, "a.JPG", pair[0], "JPG"),
                                                  (live + [pair[1]], "a", pair[1], "mov"), (["public.image"], "a", "public.image", "jpg"),
@@ -112,9 +110,7 @@ final class PlatformImageTypesTests: XCTestCase {
     }
 
     func testPickedFilmsArriveAndUnknownFilesFail() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = root
         let files = ["film.3gp", "film.wmv", "photo.JPE", "notes.txt", "film.mpg4"].map { folder.appendingPathComponent($0) }
         for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
         var photos: [PlatformPhoto] = []

@@ -162,7 +162,7 @@ FillScreen(bottom: 0) {
                     BetaBadge().offset(y: -1)
                 }.pixelCenter("round").id("title")
                 Spacer().frame(height: 10)
-                Label(text: l10n("DiceRoll.EmojiStakeDescription"), role: .primary, tone: .muted).textAlign(.center).padding(h: pageInset).fillWidth().id("info")
+                Label(text: l10n("DiceRoll.EmojiStakeDescription"), role: .primary, tone: .muted).textAlign(.center).padding(h: infoInset).fillWidth().id("info")
                 Spacer().frame(height: 10)
             }.fillWidth()
             HStack(spacing: 0) {
@@ -173,12 +173,12 @@ FillScreen(bottom: 0) {
                 }
             }.padding(top: 10, leading: 10, trailing: 12).fillWidth()
         }.fillWidth()
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         VStack(spacing: 0, alignment: .leading) { Header(text: l10n("DiceRoll.ResultsAndReturns")) }.fillWidth()
-        VStack(spacing: 0) { Results(parameters: loaded() ? game.parameters : nil) }.padding(h: pageInset).fillWidth()
+        VStack(spacing: 0) { Results(parameters: loaded() ? game.parameters : nil) }.padding(h: infoInset).fillWidth()
         RichLabel(spans: streakSpans(l10n("DiceRoll.StreakResetInfo", "🤡")), role: .primary, tone: .muted)
             .padding(leading: headerInset, top: 4, bottom: 6, trailing: 34).fillWidth().id("streak")
-        SectionGap().frame(height: 20)
+        Spacer().frame(height: 20)
         Card(trailing: 0) {
             HStack(spacing: 10) {
                 TonGlyph().accessibility(role: "none")
@@ -188,8 +188,8 @@ FillScreen(bottom: 0) {
                 Label(text: usd == nil ? nil : "~" + usd, role: .callout, tone: .secondary).lineLimit(1).id("usd")
             }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()
         }
-        SectionGap().frame(height: 10)
-        VStack(spacing: 0) { DiceStakePresets(labels: presetLabels()) }.padding(h: pageInset).fillWidth()
-        SectionGap()
+        Spacer().frame(height: 10)
+        VStack(spacing: 0) { DiceStakePresets(labels: presetLabels()) }.padding(h: infoInset).fillWidth()
+        Spacer().frame(height: sectionGap)
     }.fillWidth()
 }

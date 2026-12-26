@@ -55,6 +55,19 @@ test "Automatic language is checked and named plainly without suggestions" {
     ]], count: 1)
 }
 
+test "A recognizer without automatic punctuation offers only the language" {
+    handle("menu", args: [["recorded": true, "manual": true, "selected": "fr", "punctuation": nil, "automatic": [], "preferred": [], "options": [["rank": 0, "id": "fr", "code": "fr", "title": "French", "flag": nil]]]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Language: French", "items": [
+            ["title": "The language you speak while dictating. Automatic uses this chat's language and your system languages.", "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic", "id": "auto", "checked": false],
+            ["separator": true],
+            ["title": "French", "id": "lang:fr", "checked": true],
+        ]],
+    ]], count: 1)
+}
+
 test "The voice button shows the menu and reports the pick" {
     handle("menu", args: [["recorded": false, "live": true, "active": true, "recording": false, "shortcut": "record"]])
     expectCall("ui.menu", args: ["picked", [["title": keyLabel("⌘R: Record Message"), "items": [

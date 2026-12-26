@@ -70,7 +70,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var cardColor: ((CGFloat) -> LoomColor)?
     private let cardMenu = MetaDisposable()
     private let rowWorks = PeerInfoWorks()
-    fileprivate var editRecords: [Int: (width: CGFloat, coloured: Bool, record: Value)] = [:]
+    fileprivate var editRecords: [Int: (width: CGFloat, look: Value, record: Value)] = [:]
+    private var editLook = Value.null
     fileprivate var editSeedKeys: Set<Int> = []
     fileprivate var editNeedsMeasure: Set<Int> = []
     fileprivate var editValidated: [Int: ObjectIdentifier] = [:]
@@ -999,7 +1000,7 @@ extension PeerInfoLoomPage {
         if let item = item as? PeerInfoLoomEditItem {
             cardRecords[key] = nil
             if let old = previous as? PeerInfoLoomEditItem {
-                if old.session != item.session || old.environment !== item.environment || (old.editTheme == nil) != (item.editTheme == nil) {
+                if old.session != item.session || old.environment !== item.environment {
                     editSeedKeys.insert(key); editValidated[key] = nil
                 }
             } else {
@@ -1284,7 +1285,7 @@ extension PeerInfoLoomPage {
 
     private func updateEdit(in screen: LoomScreenController) {
         let cards = orderedEditCards
-        let coloured = editAppearance != nil
+        let look = editLook
         let currentTheme = ObjectIdentifier(theme)
         let themeChanged = editThemeKey != nil && editThemeKey != currentTheme
         if !cards.isEmpty { editThemeKey = currentTheme }
@@ -1292,14 +1293,14 @@ extension PeerInfoLoomPage {
         for card in cards {
             let width = PeerInfoCardAppearance.cardWidth(for: card.item.width)
             let cached = editRecords[card.key]
-            if staleCards.contains(card.key) || cached == nil || cached?.width != width || cached?.coloured != coloured || themeChanged {
+            if staleCards.contains(card.key) || cached == nil || cached?.width != width || cached?.look != look || themeChanged {
                 cardAvatars?.update(card.item.avatarPeers)
                 var value = card.item.record(peerText: rowText(for: card.key), seedFromDraft: editSeedKeys.remove(card.key) != nil)
                 if case var .record(fields) = value {
-                    fields["key"] = .string(card.ns); fields["width"] = .double(Double(width)); fields["coloured"] = .bool(coloured)
+                    fields["key"] = .string(card.ns); fields["width"] = .double(Double(width)); fields["coloured"] = .bool(editAppearance != nil); fields["look"] = look
                     value = .record(fields)
                 }
-                editRecords[card.key] = (width, coloured, value)
+                editRecords[card.key] = (width, look, value)
                 staleCards.remove(card.key)
                 editNeedsMeasure.insert(card.key)
             }
@@ -1461,8 +1462,10 @@ extension PeerInfoLoomPage {
         }
     }
 
-    func peerInfoUpdateEditCards(appearance: PeerInfoCardAppearance?, fill: @escaping (CGFloat) -> LoomColor) {
-        let changed = (editAppearance == nil) != (appearance == nil)
+    func peerInfoUpdateEditCards(contact: Bool, appearance: PeerInfoCardAppearance?, fill: @escaping (CGFloat) -> LoomColor) {
+        let look: Value = contact ? .record(appearance?.record ?? ["icon": ""]) : .null
+        let changed = editLook != look
+        editLook = look
         editAppearance = appearance
         editFill = appearance == nil ? nil : fill
         if changed, !orderedEditCards.isEmpty { publish() } else { applyEditGradients() }

@@ -33,7 +33,7 @@ public final class WindowsWorkspace: DesktopWorkspace {
         self.thumbnails = thumbnails
         self.processShell = processShell
         self.downloadMark = downloadMark
-        super.init(base: base, browserScheme: WindowsBrowser.scheme, sessionEvents: events, deliver: deliver)
+        super.init(base: base, browserScheme: "windows-browser", sessionEvents: events, deliver: deliver)
     }
 
     public override func openLocalFile(_ url: URL) -> Bool { WindowsFilePath.windowsPath(from: url).map(shell.openFile) ?? false }
@@ -50,10 +50,10 @@ public final class WindowsWorkspace: DesktopWorkspace {
     }
 
     public override func openWithBrowser(_ urls: [URL], application: URL) {
-        guard let bus = shell as? WindowsBrowserShell, let browser = WindowsBrowser(application: application, shell: bus) else { return }
+        guard let bus = shell as? WindowsBrowserShell, let browser = currentBrowser(application, lookup: bus.browserID) else { return }
         for url in urls {
-            if let file = WindowsBrowser.fileURI(url) { bus.openBrowserItem(file, progID: browser.progID) }
-            else if WindowsBrowser.webScheme(url) != nil, let link = Self.validExternalURI(from: url) { bus.openBrowserItem(link, progID: browser.progID) }
+            if let file = Self.fileURI(url) { bus.openBrowserItem(file, progID: browser) }
+            else if Self.webScheme(url) != nil, let link = Self.validExternalURI(from: url) { bus.openBrowserItem(link, progID: browser) }
         }
     }
 
@@ -126,8 +126,8 @@ public final class WindowsWorkspace: DesktopWorkspace {
 
     public override func urlForApplication(toOpen url: URL) -> URL? {
         if let bus = shell as? WindowsBrowserShell, Self.validExternalURI(from: url) != nil,
-           let scheme = WindowsBrowser.webScheme(url), let browser = WindowsBrowser(webScheme: scheme, shell: bus) {
-            return browser.application
+           let scheme = Self.webScheme(url), let browser = browserApplication(scheme, lookup: bus.browserID) {
+            return browser
         }
         return super.urlForApplication(toOpen: url)
     }

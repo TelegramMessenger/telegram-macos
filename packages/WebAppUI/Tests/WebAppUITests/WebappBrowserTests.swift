@@ -167,6 +167,20 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(shown, "one.ton two.ton*")
     }
 
+    func testCloseTabKeyWorksOnlyInTheBrowserAndDigitsStayForItsWindow() throws {
+        let input = DesktopInput(host: HeadlessInputHost())
+        Platform.install(Platform.headless(windows: windows, webViews: webViews, input: input))
+        state = BrowserStateContext(context: context)
+        try show("one")
+        _ = try open("two")
+        let key = DesktopInputEvent(typeMask: DesktopInputEvent.mask(for: .keyDown), kind: .keyDown, hostWindow: window, characters: "w", modifiers: .meta, location: .zero)
+        XCTAssertNotNil(input.dispatchLocal(key))
+        XCTAssertNotNil(input.dispatchLocal(key.copy(hostWindow: browser.window, characters: "1", keyPress: 18)))
+        XCTAssertEqual(shown, "one.ton two.ton*")
+        XCTAssertNil(input.dispatchLocal(key.copy(hostWindow: browser.window)))
+        XCTAssertEqual(shown, "one.ton*")
+    }
+
     func testClosingTheLastTabClosesTheBrowser() throws {
         try show("one")
         XCTAssertTrue(state.browser === browser)
@@ -206,7 +220,17 @@ final class WebappBrowserTests: WebPageTestCase {
         try show("one")
         XCTAssertEqual(tabs.map(\.loadingState), [.error(.generic)])
         XCTAssertEqual(record("tabs").flatMap(\.asList)?.count, 1)
+        XCTAssertEqual(record("blocksPages"), false)
         XCTAssertEqual(webViews.views.count, 0)
+    }
+
+    func testATabTheEngineCannotOpenUnderLockdownSaysSo() throws {
+        webViews.opensLockedDownPages = false
+        lockdown([.advancedWebFeatures: .never])
+        try show("one")
+        XCTAssertEqual(record("blocksPages"), true)
+        try page("one").send(.failed(.other, isCommitted: false))
+        wait { if case let .record(tab)? = record("tabs").flatMap(\.asList)?.first { return tab["pageError"] == true } else { return false } }
     }
 
     func testAMiniAppTabWaitsForItsRequest() throws {

@@ -189,7 +189,7 @@ Screen {
                 .onTap { emit("currencyPicked", "TON") }
         }.justify(.center).pixelCenter("round").fillWidth()
     }
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     Header(text: l10n("StarGift.Offer.StarsToOffer"))
     GiftOfferAmountFrame {
         let value = amount(amountText, currency) ?? 0

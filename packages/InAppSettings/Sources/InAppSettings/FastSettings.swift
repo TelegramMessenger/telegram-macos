@@ -187,13 +187,7 @@ public class FastSettings {
     }
 
     
-    public static var photoDimension: CGFloat {
-        if let largePhotos = UserDefaults.settings.object(forKey: kPhotoSize) as? Bool {
-            return largePhotos ? 2560 : 1280
-        } else {
-            return 1280
-        }
-    }
+    public static var photoDimension: CGFloat { sendLargePhotos ? 2560 : 1280 }
     
     public static var sendLargePhotos: Bool {
         return UserDefaults.settings.bool(forKey: kPhotoSize)

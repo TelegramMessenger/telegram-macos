@@ -1,12 +1,12 @@
 import Foundation
 #if os(macOS)
 import IsolatedXPC
+import LoomUI
 #else
 import IsolatedProcess
 #endif
 import LoomCompilerCore
 import LoomTelegram
-import LoomUI
 import PlatformServices
 
 public enum LoomCompileService {

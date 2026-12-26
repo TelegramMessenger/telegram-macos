@@ -67,7 +67,6 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
 
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { DesktopCaptureInput($0, capturesVideo: true) } }
     public var microphones: [PlatformCaptureInput] { endpoints(.capture).map { DesktopCaptureInput($0, capturesVideo: false) } }
-    public var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
     public var defaultMicrophone: PlatformCaptureInput? { selection(.capture).chosen.map { DesktopCaptureInput($0, capturesVideo: false) } }
     public var audioOutputs: [PlatformAudioOutput] {
         endpoints(.render).map { PlatformAudioOutput(id: Self.number($0.id), uniqueID: $0.id, localizedName: $0.name) }

@@ -136,28 +136,9 @@ func giftCard(g, catalog, listing, center) {
 func displayGift(g, catalog, owned) = g.asset == nil ? g : giftCard(g, catalog, false, owned ? 66 : (g.preview ? 62 : nil))
 func listingGift(g) = g.asset == nil ? g : giftCard(g, false, true, nil)
 func giftInk(value, filter) = shades.hexColor(shades.filtered(shades.rgbComponents(value), filter))
-func giftHSB(rgb) {
-    let high = max(rgb[0], max(rgb[1], rgb[2]))
-    let delta = high - min(rgb[0], min(rgb[1], rgb[2]))
-    let sector = delta == 0 ? 0
-        : high == rgb[0] ? (rgb[1] - rgb[2]) / delta
-        : high == rgb[1] ? 2 + (rgb[2] - rgb[0]) / delta
-        : 4 + (rgb[0] - rgb[1]) / delta
-    return [(delta > 0 && sector <= 0 ? sector + 6 : sector) / 6, high == 0 ? 0 : delta / high, high]
-}
-func giftRGBFromHSB(hsb) {
-    let scaled = hsb[0] * 6
-    let index = floor(scaled) >= 6 ? 0 : floor(scaled)
-    let fraction = scaled - floor(scaled)
-    let v = hsb[2]
-    let p = v * (1 - hsb[1])
-    let q = v * (1 - hsb[1] * fraction)
-    let t = v * (1 - hsb[1] * (1 - fraction))
-    return index == 0 ? [v, t, p] : index == 1 ? [q, v, p] : index == 2 ? [p, v, t] : index == 3 ? [p, q, v] : index == 4 ? [t, p, v] : [v, p, q]
-}
 func giftScaledHSB(rgb, hue, saturation, brightness) {
-    let hsb = giftHSB(rgb)
-    return shades.hexColor(giftRGBFromHSB([max(0, min(1, hsb[0] * hue)), max(0, min(1, hsb[1] * saturation)), max(0, min(1, hsb[2] * brightness))]))
+    let hsb = shades.hsbRedLast(rgb)
+    return shades.hexColor(shades.rgbFromHSB(max(0, min(1, hsb[0] * hue)), max(0, min(1, hsb[1] * saturation)), max(0, min(1, hsb[2] * brightness))))
 }
 func giftCollectibleRibbonRGB(rgb, filter) {
     let filtered = shades.filtered(slice(rgb, 0, 3), filter)

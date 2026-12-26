@@ -243,5 +243,5 @@ FillPage(bottom: 0, sections: [
             }
         }
     }
-    SectionGap().frame(height: picker.active ? 18 : 10)
+    Spacer().frame(height: picker.active ? 18 : 10)
 }

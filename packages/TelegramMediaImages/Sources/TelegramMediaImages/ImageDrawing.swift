@@ -63,7 +63,7 @@ public func prepareTextAttachments(_ attachments: [(data: Data, name: String)]) 
                     url = URL(fileURLWithPath: pathExtension.isEmpty ? "\(stem)\(index)" : "\(stem)\(index).\(pathExtension)")
                     index += 1
                 }
-                if (try? data.write(to: url)) != nil { urls.append(url) }
+                if (try? PlatformFiles.store(data, to: url)) != nil { urls.append(url) }
             }
             subscriber.putNext(urls)
             subscriber.putCompletion()

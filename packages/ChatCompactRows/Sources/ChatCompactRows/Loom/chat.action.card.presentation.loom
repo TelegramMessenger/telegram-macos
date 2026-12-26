@@ -1,6 +1,9 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import amounts from "telegram:amounts"
+import timer from "telegram:timer"
+
 state layout = nil
 
 func buttonTitle(f) {
@@ -13,12 +16,75 @@ func buttonTitle(f) {
 
 func caption(value) = [["text": value, "size": 13, "weight": "regular"]]
 
-on labels(f) {
+func giftName(f) = "\(f.title) #\(f.number)"
+
+func grams(nanotons) {
+    let amount = amounts.ton(nanotons, 9)
+    return amount == "1" ? l10n("TonAmountFormat.Gram", amount) : l10n("TonAmountFormat.Grams", amount)
+}
+
+func price(f, value) = f.ton ? amounts.ton(value, 9) + " TON" : amounts.starsLabel(value)
+
+func dollars(f, value) = (f.ton || f.onchain ? value / 1000000000.0 : value) * f.rate
+
+func onchainText(f) = f.buyer
+    ? l10n("Chat.ServiceItem.YourOffer", grams(f.value), giftName(f))
+    : l10n("Chat.ServiceItem.Offered") + "**" + grams(f.value) + "**" + l10n("Chat.ServiceItem.OfferedAmount", f.rate > 0 ? " (~$" + fixed(dollars(f, f.value), 2) + ")" : "") + "**" + giftName(f) + "**."
+
+func offerText(f) = f.onchain ? onchainText(f)
+    : f.incoming ? l10n("Chat.Service.Offer.ReceivedOffer", f.peer, price(f, f.value), giftName(f))
+    : l10n("Chat.Service.Offer.SentOffer", price(f, f.value), f.peer, giftName(f))
+
+func pending(f) = !f.accepted && !f.declined && f.expires > f.now
+
+func offerStatus(f) = f.onchain ? f.status
+    : f.accepted ? l10n("Chat.Service.Offer.Accepted")
+    : f.declined ? l10n("Chat.Service.Offer.Rejected")
+    : pending(f) ? l10n("Chat.Service.Offer.ExpiresIn", timer.timerText(f.expires - f.now))
+    : l10n("Chat.Service.Offer.Expired")
+
+func button(region, title) = ["region": region, "title": caption(title)]
+
+func onchainButtons(f) = f.withdraws ? [button("withdraw", l10n("Chat.ServiceItem.Withdraw"))]
+    : !f.answers ? []
+    : [button("decline", l10n("Chat.Service.Offer.Reject"))] + (f.starsOnly ? [] : [button("review", l10n("Chat.ServiceItem.Review"))])
+
+func offerButtons(f) = f.onchain ? onchainButtons(f)
+    : !f.incoming || !pending(f) ? []
+    : [button("reject", l10n("Chat.Service.Offer.Reject"))] + (f.ton && f.starsOnly ? [] : [button("accept", l10n("Chat.Service.Offer.Accept"))])
+
+func offerLabels(f) {
+    let buttons = offerButtons(f)
+    return ["marked": offerText(f) + "\n\n" + offerStatus(f), "width": 220, "buttons": buttons, "buttonWidth": count(buttons) > 1 ? 95 : 200,
+            "ink": f.blur ? "white" : "underSelectedColor", "picture": 80, "height": 110 + (count(buttons) > 0 ? 40 : 0),
+            "ticks": f.onchain ? f.ticks : pending(f)]
+}
+
+func cardLabels(f) {
     let picture = f.kind == "suggestPhoto" || f.kind == "wallpaper" ? 100 : 80
     let footer = f.kind == "community" ? 34 : 30
-    layout = ["info": f.text != nil ? caption(f.text) : nil, "width": f.kind == "suggestPhoto" ? 160 : 180,
-              "button": caption(buttonTitle(f)), "ink": f.blur ? "white" : "underSelectedColor",
-              "picture": picture, "height": 10 + picture + 10 + (f.text != nil ? 10 : 0) + footer + 10]
+    let title = caption(buttonTitle(f))
+    return ["info": f.text != nil ? caption(f.text) : nil, "width": f.kind == "suggestPhoto" ? 160 : 180,
+            "button": title, "buttons": [["region": "open", "title": title]], "buttonWidth": 100000, "ink": f.blur ? "white" : "underSelectedColor",
+            "picture": picture, "height": 10 + picture + 10 + (f.text != nil ? 10 : 0) + footer + 10]
+}
+
+on labels(f) {
+    layout = f.kind == "offer" ? offerLabels(f) : cardLabels(f)
+}
+
+func proceeds(f) = price(f, floor(f.value * f.commission / 1000))
+
+func undervalued(f) {
+    let offered = dollars(f, f.value)
+    let higher = f.worth == nil || offered <= 0 ? 0 : floor(f.worth / 100.0 / offered * 100) - 100
+    return higher > 20 ? "\n\n" + l10n("ChatService.GiftOffer.ValueHigher", "\(higher)%") : ""
+}
+
+on question(f, accepts) {
+    layout = accepts
+        ? ["text": l10n("Chat.Service.Offer.ConfirmSale", giftName(f), f.peer, price(f, f.value), proceeds(f)) + undervalued(f), "ok": l10n("Chat.Service.Offer.ConfirmSaleOk")]
+        : ["text": l10n("Chat.Service.Offer.RejectConfirm"), "ok": l10n("Chat.Service.Offer.Reject")]
 }
 
 func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
@@ -39,10 +105,24 @@ func actionCardFooter(f, picture, textY) {
     return ["picture": picture, "text": text, "button": button, "label": label, "radius": button.h / 2]
 }
 
+func offerButton(f, s, i, y) {
+    let total = count(f.buttons)
+    let width = total == 1 ? ceil(s.w) + 20 : floor((f.width - 20 - 10 * (total - 1)) / total)
+    let button = box(total == 1 ? floor((f.width - width) / 2) : 10 + i * (width + 10), y, width, f.buttonHeight)
+    return ["button": button, "label": box(button.x + floor((width - s.w) / 2), y + floor((button.h - s.h) / 2), s.w, s.h), "radius": button.h / 2]
+}
+
+func offerPlace(f, picture, textY) {
+    let text = centered(f.info, f.width, textY)
+    return ["picture": picture, "text": text, "buttons": map(f.buttons, (s, i) => offerButton(f, s, i, text.y + text.h + 10))]
+}
+
 on place(f) {
     let picture = centered(["w": f.side, "h": f.side], f.width, 10)
     let textY = picture.y + picture.h + 10
-    if f.kind == "wallpaper" && f.upload != nil {
+    if f.kind == "offer" {
+        layout = usable(f.info) && count(filter(f.buttons, s => !usable(s))) == 0 ? offerPlace(f, picture, textY) : nil
+    } else if f.kind == "wallpaper" && f.upload != nil {
         layout = usable(f.upload) ? [
             "picture": picture, "text": centered(f.upload, f.width, textY),
             "progress": box(picture.x + picture.w / 2 - 20, picture.y + picture.h / 2 - 20, 40, 40)

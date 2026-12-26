@@ -3,6 +3,7 @@ import io
 import json
 import os
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -576,10 +577,10 @@ class TelegramPackageTests(unittest.TestCase):
                                 self.fail(f"Unexpected command: {command}")
 
                         environment = {} if target is None else {"CARGO_TARGET_DIR": target}
-                        with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--jobs", "1", "--unchecked"]), \
+                        with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
-                                patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
-                                patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={}), \
+                                patch.object(build, "inputs", return_value=None), patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
+                                patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={"SOURCE": "DEBUG"}), \
                                 patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
                                 patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
                                 self.assertRaises(ReachedSwift):
@@ -998,6 +999,25 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual((entry.exists(), own.exists()), (bool(owner), bool(owner)))
                     self.assertEqual(links.read_text(), listed if owner else left)
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_removing_the_app_takes_its_send_files_entry_and_keeps_another_apps(self):
+        share = "org.telegram.ShareFiles.desktop"
+        for owner in (None, "/opt/Telegram"):
+            with self.subTest(owner=owner):
+                entry = self.installed()
+                own = self.put(f"data/applications/{share}", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\n")
+                if owner:
+                    entry.write_text(f"[Desktop Entry]\nTryExec={owner}/Telegram\n")
+                self.assertEqual(self.script("uninstall").stderr, "")
+                self.assertEqual(own.exists(), bool(owner))
+                own.unlink(missing_ok=True)
+
+    def test_the_list_of_entries_to_remove_holds_every_entry_the_app_writes(self):
+        sources = "".join(path.read_text() for path in (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux").glob("*.swift"))
+        written = set(re.findall(r'"(org\.telegram\.[A-Za-z]+\.desktop)"', sources))
+        written.add(re.search(r'"(org\.telegram\.LinkHandler)\.\\\(scheme\)\.desktop"', sources).group(1) + ".tg.desktop")
+        self.assertEqual(written, set(package.OWN_ENTRIES))
+
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
 
@@ -1011,6 +1031,25 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertFalse(self.output.exists() or entry.exists())
                 self.assertEqual(self.started(), arguments)
                 (self.root / "started").unlink(missing_ok=True)
+
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "needs Linux permissions for a non-root user")
+    def test_incomplete_uninstall_can_be_retried(self):
+        entry = self.installed()
+        locked = self.output / "en.lproj"
+        locked.chmod(0o555)
+        try:
+            result = self.script("uninstall")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("run uninstall again", result.stderr)
+            self.assertTrue((locked / "Localizable.strings").exists())
+            for name in ("uninstall", "add-to-menu", package.FILES):
+                self.assertTrue((self.output / name).is_file(), name)
+            self.assertFalse(entry.exists())
+        finally:
+            locked.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_nothing_is_removed_after_a_mistake_or_when_the_accounts_stay(self):
@@ -1264,6 +1303,26 @@ class CleanPathTests(unittest.TestCase):
                 package.smoke(Path(scratch, "Telegram-test"), "App.exe", [])
         self.assertEqual(run.call_args.kwargs["env"]["PATH"].split(os.pathsep), [str(Path(scratch, "System32")), scratch])
 
+    def test_linux_smoke_isolates_desktop_files_but_keeps_the_session(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Linux"), patch.object(package, "without_network", return_value=[]), patch("subprocess.run") as run:
+            root = Path(scratch)
+            inherited = {"HOME": str(root / "home"), "XDG_RUNTIME_DIR": str(root / "runtime"), "DISPLAY": ":9", "WAYLAND_DISPLAY": "wayland-9",
+                         "XAUTHORITY": str(root / "xauth"), "DBUS_SESSION_BUS_ADDRESS": f"unix:path={root / 'bus'}"}
+            paths = {"XDG_DATA_HOME": str(root / "data"), "XDG_CONFIG_HOME": str(root / "config")}
+            (root / "Telegram-test").mkdir()
+            run.return_value.returncode = 1
+            with patch.dict(os.environ, inherited | paths), self.assertRaises(SystemExit):
+                package.smoke(root / "Telegram-test", "Telegram", [])
+            environment = run.call_args.kwargs["env"]
+            for key, value in inherited.items():
+                self.assertEqual(environment[key], value)
+            self.assertNotEqual(environment["XDG_DATA_HOME"], environment["XDG_CONFIG_HOME"])
+            for key, value in paths.items():
+                isolated = Path(environment[key])
+                self.assertNotEqual(environment[key], value)
+                self.assertTrue(isolated.is_absolute() and isolated.is_relative_to(run.call_args.kwargs["cwd"]))
+                self.assertFalse(isolated.exists())
+
     def test_the_app_starts_without_a_network_where_unshare_can(self):
         for allowed, prefix in ((True, ["unshare", "-rn"]), (False, [])):
             with self.subTest(allowed=allowed), tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Linux"), patch("shutil.which", return_value="unshare"), patch("subprocess.run") as run:
@@ -1298,6 +1357,41 @@ class SmokeTests(unittest.TestCase):
     def test_drawn_window_passes(self):
         rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
         self.assertIn("64 colours in 8x8", self.smoke('[ "$3" = --sample ] && cp "$(dirname "$0")/ready.png" "$7"', rows))
+
+    @unittest.skipUnless(sys.platform == "linux", "starts the Linux package wrapper")
+    def test_smoke_of_an_archive_does_not_move_the_installed_menu_entry(self):
+        root = self.folder.parent
+        assets = root / "assets"
+        assets.mkdir()
+        (assets / "telegram.desktop").write_text("[Desktop Entry]\nType=Application\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
+        (assets / "logo.png").touch()
+        package.add_menu_entry(assets, {"entry": "telegram.desktop", "icon": "logo.png"}, self.folder)
+        launcher = self.folder / "Telegram"
+        launcher.write_text(package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin"))
+        launcher.chmod(0o755)
+        program = self.folder / "Telegram.bin"
+        program.write_text('#!/bin/sh\n[ "$3" = --sample ] || exit 3\nmkdir -p "$XDG_CONFIG_HOME"\n: > "$XDG_CONFIG_HOME/telegram-smoke-marker"\ncp "$(dirname "$0")/ready.png" "$7"\n')
+        program.chmod(0o755)
+        rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
+        (self.folder / "ready.png").write_bytes(png(8, 8, 6, rows))
+        archive = Path(shutil.make_archive(str(root / "package"), "gztar", root, self.folder.name))
+        old, moved = root / "installed", root / "moved"
+        shutil.copytree(self.folder, old)
+        home, data, config = root / "home", root / "data", root / "config"
+        for path in (home, data, config):
+            path.mkdir()
+        with patch.dict(os.environ, {"HOME": str(home), "XDG_DATA_HOME": str(data), "XDG_CONFIG_HOME": str(config)}):
+            subprocess.run([str(old / "add-to-menu")], check=True, capture_output=True)
+            entry = data / "applications/telegram.desktop"
+            before = entry.read_bytes()
+            self.assertIn(f"TryExec={old}/Telegram".encode(), before)
+            package.smoke(archive, "Telegram", ["--sample", "--wait", "10"])
+            self.assertEqual(entry.read_bytes(), before)
+            old.rename(moved)
+            package.smoke(archive, "Telegram", ["--sample", "--wait", "10"])
+            self.assertEqual(entry.read_bytes(), before)
+            self.assertTrue((moved / "Telegram").is_file())
+            self.assertFalse((config / "telegram-smoke-marker").exists())
 
     def test_blank_and_failed_starts_are_reported(self):
         for script, rows, message in (('cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank"), ('echo no font >&2; cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank\nno font"), ("echo no display >&2; exit 3", None, "no display"), ("exit 0", None, "no screenshot")):

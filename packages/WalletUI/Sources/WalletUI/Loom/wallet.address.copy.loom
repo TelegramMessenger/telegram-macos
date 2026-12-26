@@ -5,5 +5,5 @@ component CopyWalletAddress(address) {
     VStack(spacing: 0) {
         AddressPill(spans: spans).pressScale(1.03).pressOpacity(1)
             .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")
-    }.padding(h: pageInset).fillWidth()
+    }.padding(h: infoInset).fillWidth()
 }

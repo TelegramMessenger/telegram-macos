@@ -82,7 +82,10 @@ public final class CallCamera {
         }
     }
 
-    public func switchDevice(_ device: String) { call_engine_switch_camera(id, Self.engineName(device)) }
+    public func switchDevice(_ device: String) {
+        hasFailed = false
+        call_engine_switch_camera(id, Self.engineName(device))
+    }
     public func video(_ show: @escaping (CallPicture) -> Void) -> CallVideo? { CallVideo(source: id, show: show) }
 
     private static func engineName(_ device: String) -> String {

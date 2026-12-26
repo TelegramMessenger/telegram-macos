@@ -190,10 +190,10 @@ Surface(role: .page) {
                 Footer(text: l10n("Star.Sell.Ton.Description")).id("tonDesc")
             }
             if floorPrice != nil {
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
                 Footer(text: l10n("Star.Nft.Sell.Floor", amounts.starsLabel(floorPrice))).id("floorPrice")
             }
-            SectionGap()
+            Spacer().frame(height: sectionGap)
         }.fillWidth()
     }.fillHeight()
 }

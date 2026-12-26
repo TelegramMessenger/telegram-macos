@@ -47,7 +47,8 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
 
     private let faviconDisposable = MetaDisposable()
     var login: (key: String, cancel: () -> Void, close: () -> Void)?
-    private var pendingLogin: (token: String, url: String, origin: String?)?
+    private var pendingLogin: (token: String, url: String)?
+    private var loginOrigin: String?
     private var fullScreenObserver: NSObjectProtocol?
     private var enteredFullScreen = false
     private var didLoad = false
@@ -101,10 +102,8 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
             switch command {
             case "load": load()
             case "fullscreen": enterFullscreen()
-            case "popup":
-                if args.count == 2, let url = args[1].asString { openPopup(url) }
-            case "reply":
-                if args.count == 3, let event = args[1].asString { reply(event, url: args[2].asString) }
+            case "popup": if args.count == 2, let url = args[1].asString { openPopup(url) }
+            case "reply": if args.count == 3, let event = args[1].asString { reply(event, url: args[2].asString) }
             default: navigate(command, target: args.count > 1 ? args[1] : .null)
             }
         }
@@ -119,10 +118,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         return screen?.currentState["menu"] ?? .list([])
     }
 
-    func menuPick(_ id: Value) {
-        send("menuPicked", [id])
-    }
-
+    func menuPick(_ id: Value) { send("menuPicked", [id]) }
     func backButtonPressed() { send("back") }
     func reloadPage() { send("reload") }
     func add(_ tab: BrowserTabData.Data) -> Bool { false }
@@ -137,9 +133,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func windowChanged(_ window: PageWindow?) {
-        if let previous = escapeWindow, previous !== window {
-            previous.removeAllHandlers(for: self)
-        }
+        if let previous = escapeWindow, previous !== window { previous.removeAllHandlers(for: self) }
         escapeWindow = window
         window?.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
             self?.send("escape")
@@ -160,9 +154,9 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         case let .decide(request, reply): decide(request, reply)
         case .committed: pageChanged()
         case .finished: pageLoaded()
-        case let .failed(error, isCommitted): if !isCommitted { currentState.error = [.hostNotFound, .fileNotFound, .interrupted].contains(error) ? .generic : nil }
+        case let .failed(error, isCommitted): if !isCommitted { currentState.error = webView.host == nil || [.hostNotFound, .fileNotFound, .interrupted].contains(error) ? .generic : nil }
         case let .message(message):
-            if message.isMainFrame, message.fields["eventName"] == "oauth_request" { receiveLogin(message.fields["url"]) }
+            if message.isMainFrame, message.fields["eventName"] == "oauth_request" { receiveLogin(message.fields["url"], from: message.origin) }
         case let .title(title): currentState.title = title
         case let .address(url): currentState.url = url.absoluteString
         case let .canGoBack(isPossible): currentState.isBackButton = isPossible
@@ -181,9 +175,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         case "stop": webView.stopLoading()
         case "backHistory", "forwardHistory":
             let items = command == "backHistory" ? backList : forwardList
-            if let index = target.asInt, items.indices.contains(index) {
-                webView.go(to: items[index])
-            }
+            if let index = target.asInt, items.indices.contains(index) { webView.go(to: items[index]) }
         case "address":
             guard let address = target.asString, let url = URL(string: explicitUrl(address)) else { return }
             confirmLockdownCategory(for: window ?? context.hostWindow, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
@@ -222,6 +214,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         documentID = UUID()
         oauthRequestID = nil
         pendingLogin = nil
+        loginOrigin = nil
         login?.cancel()
         faviconDisposable.set(nil)
         currentState.error = nil
@@ -250,33 +243,21 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         }
     }
 
-    private var oauthOrigin: String? {
-        guard let url = webView.url ?? URL(string: currentState.url ?? self.url),
-              let scheme = url.scheme, let host = url.host else { return nil }
-        return url.port.map { "\(scheme)://\(host):\($0)" } ?? "\(scheme)://\(host)"
-    }
-
-    private func receiveLogin(_ url: String?) {
-        guard let url, url.utf8.count <= 65536 else {
-            send("oauthRequest", [""])
-            return
-        }
+    private func receiveLogin(_ url: String?, from sender: PlatformWebOrigin?) {
+        guard let sender, let origin = sender.scheme == "tonsite" ? "tonsite://\(sender.host)" + (sender.port.map { ":\($0)" } ?? "") : webAppOrigin(sender) else { return }
+        loginOrigin = origin
+        guard let url, url.utf8.count <= 65536 else { return send("oauthRequest", [""]) }
         let token = UUID().uuidString
-        pendingLogin = (token, url, oauthOrigin)
+        pendingLogin = (token, url)
         send("oauthRequest", [.string(token)])
     }
 
     func consumeLogin(_ token: String) -> (url: String, origin: String?, reply: (MessageActionUrlAuthResult) -> Void)? {
-        guard let request = pendingLogin, request.token == token, request.origin == oauthOrigin else { return nil }
+        guard let request = pendingLogin, request.token == token, let origin = loginOrigin else { return nil }
         pendingLogin = nil
-        let url = request.url
-        let origin = request.origin
-        let document = documentID
-        let requestID = UUID()
+        let url = request.url, document = documentID, requestID = UUID()
         oauthRequestID = requestID
-        let isCurrent: (WebsiteSession) -> Bool = {
-            $0.documentID == document && $0.oauthOrigin == origin && $0.oauthRequestID == requestID
-        }
+        let isCurrent: (WebsiteSession) -> Bool = { $0.documentID == document && $0.oauthRequestID == requestID }
         return (url, origin, { [weak self] result in
             guard let self, isCurrent(self) else { return }
             switch result {
@@ -284,17 +265,9 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
             case .default: self.sendOAuthResult(false, url: nil)
             case let .request(domain, bot, clientData, flags, matchCodes, userIdHint):
                 self.context.confirmLogin(.init(domain: domain, bot: EnginePeer(bot), clientData: clientData, flags: flags, subject: .url(url: url, inAppOrigin: origin), matchCodes: matchCodes, userIdHint: userIdHint)) { [weak self] result in
-                    guard let self else { return }
-                    guard self.oauthOrigin == origin else {
-                        self.send("oauthResult", [.bool(false), .null])
-                        return
-                    }
-                    guard isCurrent(self) else { return }
-                    if case let .accepted(url) = result {
-                        self.sendOAuthResult(true, url: url)
-                    } else {
-                        self.sendOAuthResult(false, url: nil)
-                    }
+                    guard let self, isCurrent(self) else { return }
+                    guard case let .accepted(url) = result else { return self.sendOAuthResult(false, url: nil) }
+                    self.sendOAuthResult(true, url: url)
                 }
             }
         })
@@ -306,10 +279,11 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
 
     func reply(_ event: String, url: String?) {
+        guard let loginOrigin else { return }
         let data = url.flatMap { try? JSONSerialization.data(withJSONObject: ["result_url": $0]) }
             .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
         let name = WebAppBridgeSecurity.javaScriptString(event)
-        let script = "window.TelegramGameProxy && window.TelegramGameProxy.receiveEvent && window.TelegramGameProxy.receiveEvent(\(name), \(data))"
+        let script = "window.location.origin === \(WebAppBridgeSecurity.javaScriptString(loginOrigin)) && window.TelegramGameProxy && window.TelegramGameProxy.receiveEvent && window.TelegramGameProxy.receiveEvent(\(name), \(data))"
         webView.run(script, completion: nil)
     }
 

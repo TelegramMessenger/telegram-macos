@@ -12,9 +12,9 @@ public enum LoomSandboxEffects {
         "music.note", "music.quarternote.3", "gift.fill", "balloon.fill", "seal.fill", "suit.heart.fill", "diamond.fill"
     ]
 
-    static let particleStrings: Set<String> = ["color", "image", "shape", "mode", "renderMode"]
+    public static let particleStrings: Set<String> = ["color", "image", "shape", "mode", "renderMode"]
 
-    static let particleNumbers: Set<String> = [
+    public static let particleNumbers: Set<String> = [
         "birthRate", "lifetime", "lifetimeRange", "velocity", "velocityRange", "direction", "emissionRange", "spin", "spinRange",
         "scale", "scaleRange", "scaleSpeed", "alphaSpeed", "alphaRange", "xAcceleration", "yAcceleration", "colorRange",
         "size", "x", "y", "width", "height", "duration"
@@ -79,7 +79,7 @@ public enum LoomSandboxEffects {
         return nil
     }
 
-    static func repeated(_ document: Document) -> Set<Int> {
+    public static func repeated(_ document: Document) -> Set<Int> {
         var repeated = Set<Int>()
         var pending = document.nodes.filter { $0.kind == .forEach || $0.kind == .list || $0.kind == .hlist }.flatMap(\.children)
         while let index = pending.popLast() {

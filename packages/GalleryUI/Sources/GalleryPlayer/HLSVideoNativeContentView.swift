@@ -96,7 +96,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
             enableSound: true,
             baseRate: baseRate,
             volume: volume,
-            playerNode: self.view
+            playerSurface: self.view.surface
         )
 
         self.view.hasSentFramesToDisplay = { [weak self] in

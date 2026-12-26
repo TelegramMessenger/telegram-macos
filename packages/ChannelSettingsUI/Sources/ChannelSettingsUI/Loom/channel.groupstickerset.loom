@@ -92,7 +92,7 @@ on done() {
 }
 
 FillScreen(bottom: 0) {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     groupPack.PackSection {
         let currentPack = shownPack()
         Card(trailing: 0) {
@@ -123,12 +123,12 @@ FillScreen(bottom: 0) {
         }
         Label(text: mentionLinks(l10n("GroupStickers.CreateDescription")), role: .secondary)
             .markdown("links").onLink { emit("link", url) }
-            .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+            .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
     }
     SectionGap()
     groupPack.PackSection {
         Label(text: l10n("GroupStickers.ChooseHeader"), role: .secondary).id("installedHeader")
-            .padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
+            .padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset)
         let total = count(installed)
         let selection = selectedId()
         List(spacing: 0) {
@@ -141,5 +141,5 @@ FillScreen(bottom: 0) {
             }
         }.frame(height: total * 50).padding(h: pageInset).fillWidth()
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

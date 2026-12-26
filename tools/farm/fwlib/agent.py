@@ -13,11 +13,13 @@ from . import slots
 from .host import CLAUDE, CONFIG, FARM, HANDOVER, HOME, MAIN, QUEUE, STATE, Failure, run, say
 
 MODEL = ["--model", "claude-opus-5-6", "--effort", "high"]
+CODEX = ["-m", "gpt-6.3-astra", "-c", "model_reasoning_effort=high", "-c", "service_tier=priority", "--dangerously-bypass-approvals-and-sandbox", "--json"]
+ULTRAFAST = ["gpt-6.2-astra" if a == "gpt-6.3-astra" else a.replace("=priority", "=ultrafast") for a in CODEX]
 CACHES = ("Library/Caches/org.swift.swiftpm", "Library/org.swift.swiftpm", "Library/Caches/com.apple.dt.Xcode", "Library/Caches/com.apple.dt.xcodebuild",
           "Library/Caches/com.apple.python", "Library/Caches/com.apple.DeveloperTools", "Library/Caches/TelegramBuild", "Library/Caches/claude-cli-nodejs",
           "Library/Caches/com.apple.dt.xctest.tool", "Library/Developer/Xcode", "Library/Developer/CoreSimulator", "Library/Logs/CoreSimulator",
           "Library/Developer/XCTestDevices", "Library/Logs/DiagnosticReports", ".cargo/registry", ".cargo/git", ".claude", ".cache/claude", ".local/state/claude",
-          ".local/share/claude")
+          ".local/share/claude", ".codex")
 FILES = (".cargo/.package-cache", ".cargo/.package-cache-mutate", ".cargo/.global-cache", ".cargo/.global-cache-journal")
 PREFERENCES = ("com.apple.dt.Xcode", "com.apple.dt.xcodebuild", "com.apple.dt.xctest.tool")
 
@@ -40,7 +42,7 @@ def profile(slot, lane):
     rows = ["(version 1)", "(allow default)", '(allow process-exec (with no-sandbox) (literal "/bin/ps"))', '(deny file-write* (with message "fw: write only in your slot, see tools/farm"))',
             "(allow file-write*"] + [f"  (subpath {quoted(f)})" for f in folders] + [f'  (regex #"^{n}")' for n in names] + [")"]
     rows += [f"(deny file-write* (subpath {quoted(HOME / '.claude' / name)}))" for name in ("skills", "plugins")]
-    rows += [f"(deny file-write* (literal {quoted(HOME / '.claude/settings.json')}))"]
+    rows += [f"(deny file-write* (literal {quoted(HOME / name)}))" for name in (".claude/settings.json", ".codex/config.toml")]
     return "\n".join(rows) + "\n"
 
 
@@ -94,15 +96,23 @@ You can't write anywhere else, and everything but the handover and the report is
 
 def run_agent(arguments, option):
     session, base = option(arguments, "--resume"), option(arguments, "--base", "beta")
+    ultrafast = "--ultrafast" in arguments
+    codex = ultrafast or "--codex" in arguments
+    arguments = [a for a in arguments if a not in ("--codex", "--ultrafast")]
     if len(arguments) != 2:
-        raise Failure("usage: fw run <lane> <prompt file> [--resume <session>] [--base <commit>]")
+        raise Failure("usage: fw run <lane> <prompt file> [--codex | --ultrafast] [--resume <session>] [--base <commit>]")
     lane, prompt = arguments[0], Path(arguments[1]).expanduser().resolve()
     if not prompt.is_file():
         raise Failure(f"no prompt file {prompt}")
-    secret = token()
+    secret = None if codex else token()
     slot = slots.start(lane, base, os.getpid())
-    share_notes(slot, session)
+    if not codex:
+        share_notes(slot, session)
     text = prompt.read_text() + AGAIN.format(number=slot.number, tree=slot.tree, handover=HANDOVER / lane) if session else INTRO.format(prompt=prompt, tree=slot.tree, out=slot.out, handover=HANDOVER / lane, report=report(lane))
+    if codex:
+        local = HOME / "codex-local/bin/codex"
+        command = [str(local) if local.exists() else "codex", "exec", *(["resume"] if session else []), *(ULTRAFAST if ultrafast else CODEX), *([session] if session else []), text]
+        raise SystemExit(hold(slot, lane, command, environment(slot), append=bool(session)))
     command = ["claude", "-p", *(["--resume", session] if session else []), *MODEL, "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose", text]
     code = hold(slot, lane, command, dict(environment(slot), CLAUDE_CODE_OAUTH_TOKEN=secret), append=bool(session))
     raise SystemExit(code)
@@ -146,13 +156,15 @@ def answer(file):
     text = ""
     with open(file, errors="replace") as lines:
         for line in lines:
-            if '"type":"result"' in line.replace(" ", "")[:400] or '"result"' in line:
+            if '"result"' in line or '"agent_message"' in line:
                 try:
                     row = json.loads(line)
                 except ValueError:
                     continue
                 if row.get("type") == "result":
                     text = row.get("result") or text
+                elif row.get("type") == "item.completed" and row["item"].get("type") == "agent_message":
+                    text = row["item"].get("text") or text
     return text
 
 

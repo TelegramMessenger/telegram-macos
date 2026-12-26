@@ -12,10 +12,10 @@ public final class CrashReportStore {
     private static let rescanDelays: [Double] = [0, 15, 45, 120, 300]
     static let maxReports = 5
     public static var systemReports: URL {
-        #if os(Windows)
-        (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory).appendingPathComponent("Telegram Crash Reports", isDirectory: true)
-        #else
+        #if os(macOS)
         URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports")
+        #else
+        (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory).appendingPathComponent("Telegram Crash Reports", isDirectory: true)
         #endif
     }
 
@@ -49,10 +49,21 @@ public final class CrashReportStore {
         let path = executablePath.replacingOccurrences(of: "\\", with: "/"), home = homeDirectory.replacingOccurrences(of: "\\", with: "/")
         let isAtHome = path.lowercased().hasPrefix(home.lowercased() + "/")
         #else
-        let path = executablePath, home = homeDirectory
+        #if os(Linux)
+        let linked = URL(fileURLWithPath: homeDirectory).resolvingSymlinksInPath().path
+        let home = executablePath.hasPrefix(linked + "/") ? linked : homeDirectory
+        #else
+        let home = homeDirectory
+        #endif
+        let path = executablePath
         let isAtHome = path.hasPrefix(home + "/")
         #endif
-        return isAtHome && !home.isEmpty ? "/Users/USER" + path.dropFirst(home.count) : executablePath
+        #if os(Linux)
+        let elsewhere = URL(fileURLWithPath: executablePath).lastPathComponent
+        #else
+        let elsewhere = executablePath
+        #endif
+        return isAtHome && !home.isEmpty ? "/Users/USER" + path.dropFirst(home.count) : elsewhere
     }
 
     public var reports: Signal<[CrashReport], NoError> {

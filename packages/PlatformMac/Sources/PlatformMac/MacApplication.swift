@@ -47,7 +47,7 @@ private final class PaymentWebMessages: NSObject, WKScriptMessageHandler {
 
 final class PaymentWebControl: NSObject, PlatformPaymentPage, WKNavigationDelegate {
     private let webView: WKWebView
-    private let decide: (PlatformPaymentNavigation, @escaping (Bool) -> Void) -> Void
+    private let decide: (PlatformWebNavigation, @escaping (Bool) -> Void) -> Void
     var host: PlatformHost { webView }
 
     init(_ setup: PlatformPaymentPageSetup) {
@@ -79,7 +79,7 @@ final class PaymentWebControl: NSObject, PlatformPaymentPage, WKNavigationDelega
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decide(PlatformPaymentNavigation(url: action.request.url, isLinkActivation: action.navigationType == .linkActivated)) { decisionHandler($0 ? .allow : .cancel) }
+        decide(PlatformWebNavigation(url: action.request.url, isLink: action.navigationType == .linkActivated, window: webView.window)) { decisionHandler($0 ? .allow : .cancel) }
     }
 }
 

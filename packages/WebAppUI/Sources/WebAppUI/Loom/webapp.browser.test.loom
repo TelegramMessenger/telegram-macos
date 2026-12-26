@@ -87,6 +87,15 @@ test "a failed page keeps its selected tab interactive" {
     expectCall("ui.publish", args: [["tabMenu", "failed", "tabMenu"]], count: 1)
 }
 
+test "a page that did not open says whether lockdown keeps it closed" {
+    set(data: ["tabs": [["id": "t1", "selected": true, "origin": ["kind": "tonsite"], "pageError": true]]])
+    expect(contains(element("error").text, "Something went wrong"))
+    set(data: ["blocksPages": true, "tabs": [["id": "t1", "selected": true, "origin": ["kind": "tonsite"], "pageError": true]]])
+    expect(element("error").text == "Links are blocked by your Lockdown Mode settings.")
+    set(data: ["blocksPages": true, "tabs": [["id": "t1", "selected": true, "origin": ["kind": "bot"], "loadingState": "error"]]])
+    expect(element("error").text == "Mini apps and games are blocked by your Lockdown Mode settings.")
+}
+
 test "the page address is the host, path, query and fragment without a trailing slash, as urlWithoutScheme built it" {
     expect(pageAddress(["host": "core.telegram.org", "path": "/api/", "query": "", "fragment": ""]) == "core.telegram.org/api")
     expect(pageAddress(["host": "core.telegram.org", "path": "/", "query": "", "fragment": ""]) == "core.telegram.org")

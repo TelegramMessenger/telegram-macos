@@ -45,4 +45,4 @@ VStack(spacing: 0, alignment: .leading) {
             TableRow(row: row, column: columnWidth(table, width), titleColor: table.titleColor, last: i == count(table.rows) - 1, width: width)
         }
     }
-}.padding(h: pageInset).fillWidth().id("table")
+}.padding(h: infoInset).fillWidth().id("table")

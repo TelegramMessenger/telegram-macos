@@ -127,7 +127,7 @@ enum PeerInfoProfileTextRow {
 
         return TextAndLabelItem(size, stableId: stableId,
                                 label: plan["label"]?.asString ?? "", copyMenuText: plan["copyTitle"]?.asString ?? "",
-                                labelColor: theme.colors.text, text: plan["text"]?.asString ?? "", context: arguments.context,
+                                text: plan["text"]?.asString ?? "", context: arguments.context,
                                 viewType: viewType, profileStyle: true, profileShowsCopyButton: plan["copyButton"] == .bool(true), detectLinks: true,
                                 isTextSelectable: plan["selectable"] == .bool(true),
                                 callback: { share?(link) }, selectFullWord: plan["selectWhole"] == .bool(true), _copyToClipboard: { arguments.copy(link) },

@@ -20,12 +20,13 @@ final class PaymentWebSession: LoomScreenLibrary {
     init(_ url: String, analytics: AnalyticsContext, verification: Bool = false, meUrlHost: String? = nil) { (self.url, self.analytics, self.verification, self.meUrlHost) = (url, analytics, verification, meUrlHost) }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state["blocked"] = .bool(LockdownMode.effectiveRule(for: .webPayments) == .never)
+        screen.state["blocked"] = .bool(LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webPayments) == .never)
         screen.media = { [weak self] element, changed in
             guard let self, element.style.image == "paymentWeb:page" else { return nil }
             page?.finish()
             page = PaymentWebPage(session: self, verification: verification, changed: changed)
-            return page.flatMap { $0.web?.host as? LoomHost }.map { LoomHostedControl($0) }
+            guard let host = page?.web?.host as? LoomHost else { changed("failed"); return nil }
+            return LoomHostedControl(host)
         }
     }
 
@@ -48,7 +49,6 @@ final class PaymentWebPage {
     var readEvent: (Data) -> Any? = { (try? LoomAssetClient.shared.value($0, operation: .widgetCallback))?.foundationObject }
     private var changed: ((Value) -> Void)?
     private(set) var web: PlatformPaymentPage?
-    private var window: PlatformWindow? { web?.host.hostWindow }
     private var analyticsContext: AnalyticsContext? { web.flatMap { LoomScreenController.owner(of: $0.host) }?.analyticsContext }
     private(set) var isFinished = false
 
@@ -121,61 +121,31 @@ final class PaymentWebPage {
     }
 
     private func submit(_ event: [String: Any]?) {
-        guard !isFinished, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never,
+        guard !isFinished, !verification, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never,
               let event, let title = event["title"] as? String, let credentials = event["credentials"],
               JSONSerialization.isValidJSONObject(credentials),
               let credentialsData = try? JSONSerialization.data(withJSONObject: credentials, options: []),
               let credentialsString = String(data: credentialsData, encoding: .utf8) else {
             return
         }
-        if !verification {
-            let done = changed
-            finish()
-            session.token = BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false)
-            done?("done")
-        }
+        let done = changed
+        finish()
+        session.token = BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false)
+        done?("done")
     }
 
-    private func decide(_ navigation: PlatformPaymentNavigation, _ decision: @escaping (Bool) -> Void) {
+    private func decide(_ navigation: PlatformWebNavigation, _ decision: @escaping (Bool) -> Void) {
         let presentation = (analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
         defer { presentation.end() }
-        guard !isFinished, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never else {
+        guard !isFinished else { return decision(false) }
+        confirmPageNavigation(of: .webPayments, to: navigation) { [weak self] isAllowed in
+            guard isAllowed, let self, !isFinished else { return decision(false) }
+            guard verification, let host = navigation.url?.host, host == session.meUrlHost || isTelegramWebHost(host) else { return decision(true) }
+            let done = changed
+            finish()
             decision(false)
-            return
-        }
-        let proceed: () -> Void = { [weak self] in
-            guard let self, !self.isFinished else {
-                decision(false)
-                return
-            }
-            if self.verification, let host = navigation.url?.host {
-                if host == self.session.meUrlHost || isTelegramWebHost(host) {
-                    let done = self.changed
-                    self.finish()
-                    decision(false)
-                    self.session.verified = true
-                    done?("done")
-                } else {
-                    decision(true)
-                }
-            } else {
-                decision(true)
-            }
-        }
-        if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigation.isLinkActivation, let url = navigation.url {
-            guard let window = self.window else {
-                decision(false)
-                return
-            }
-            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
-                if confirmed, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never {
-                    proceed()
-                } else {
-                    decision(false)
-                }
-            }
-        } else {
-            proceed()
+            session.verified = true
+            done?("done")
         }
     }
 }

@@ -28,7 +28,7 @@ on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != i
 on resetConfirmed() { network.resetUsage() }
 
 SettingsScreen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     if data.ready {
         let usage = map(data.items, x => categoryUsage(x))
         let total = sum(usage, x => x.count)
@@ -43,11 +43,11 @@ SettingsScreen {
                 Icon(name: "icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
             }.frame(height: 100).fillWidth().accessibility(l10n("StorageUsage.Cleared"))
         }
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         VStack(spacing: 0, alignment: .center) {
             Label(text: total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage"), role: .heading).padding(leading: 1, top: 3, bottom: 3)
             Label(text: data.since == 0 ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", formatDatePattern(data.since, "E, d MMM yyyy HH:mm")), role: .footnote).padding(leading: 1)
-        }.padding(h: pageInset).fillWidth()
+        }.padding(h: infoInset).fillWidth()
         SectionGap()
         Card {
             for r, i in list key r.key {

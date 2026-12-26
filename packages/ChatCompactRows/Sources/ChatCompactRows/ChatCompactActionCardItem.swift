@@ -23,6 +23,17 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
         case wallpaper(ChatServicePayloads.WallpaperData, telegram: TelegramWallpaper, forBoth: Bool)
         case setTheme(ChatServicePayloads.SetThemeData)
         case community(ChatServicePayloads.CommunityChangedData, peer: Peer)
+        case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
+    }
+
+    private struct Details {
+        let kind: ChatLoomDrawnCard.Kind
+        let plan: LoomRecord
+        let text: ChatHostSelectableText?
+        let buttons: [(region: String, label: ChatHostSelectableText)]
+
+        var height: CGFloat { plan.dimension("height") + (text?.layoutSize.height ?? 0) }
+        var ticks: Bool { plan["ticks"]?.isTruthy == true }
     }
 
     public static let cardWidthValue: CGFloat = 200
@@ -32,17 +43,19 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
     public static let cancelRegion = "cancel"
 
     public let content: Content
-    public let buttonText: ChatHostSelectableText
-    private let cardDetails: (kind: ChatLoomDrawnCard.Kind, picture: CGFloat, text: ChatHostSelectableText?, height: CGFloat)
-    public private(set) var stickerFile: TelegramMediaFile?
+    private var details: Details
+    private var deadline: SwiftSignalKit.Timer?
+    public var stickerFile: TelegramMediaFile? { gift?.file }
     public private(set) var uploadProgress: Float?
     private var uploadText: ChatHostSelectableText?
     private let uploadDisposable = MetaDisposable()
 
     public static func isActionCard(_ action: TelegramMediaActionType) -> Bool {
         switch action {
-        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some):
+        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some), .starGiftPurchaseOffer(.unique, _, _, _, _):
             return true
+        case let .starGiftOnchainOffer(offer):
+            return offer.gift.unique != nil
         case let .setChatTheme(chatTheme):
             if case let .gift(gift, _) = chatTheme { return gift.unique != nil }
             return false
@@ -69,6 +82,8 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             content = .setTheme(data)
         } else if let data = service.communityChangedData, let peer = message.peers[data.communityId] {
             content = .community(data, peer: peer)
+        } else if let data = offer(media.action, message: message, context: interaction.interactionContext) {
+            content = data
         } else {
             return nil
         }
@@ -79,11 +94,25 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
 
     private init?(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
                  content: Content, pillText: ChatTextSpans?, channelCommentButton: Bool?) {
+        guard let details = Self.details(content, context: interaction.interactionContext, presentation: presentation) else { return nil }
         self.content = content
-        if case let .setTheme(data) = content { self.stickerFile = data.gift.file }
-        let blur = !interaction.interactionContext.isLite(.blur) && presentation.shouldBlurService
+        self.details = details
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation, message: message, pillText: pillText, channelCommentButton: channelCommentButton)
+        if case .wallpaper = content, message.id.namespace == Namespaces.Message.Local {
+            uploadDisposable.set((interaction.interactionContext.account.pendingPeerMediaUploadManager.uploadProgress(messageId: message.id)
+                                  |> deliverOnMainQueue).start(next: { [weak self] progress in
+                self?.setUploadProgress(progress)
+            }))
+        }
+        if details.ticks {
+            deadline = SwiftSignalKit.Timer(timeout: 1, repeat: true, completion: { [weak self] in self?.updateOffer() }, queue: .mainQueue())
+            deadline?.start()
+        }
+    }
+
+    private static func details(_ content: Content, context: any AccountContextProtocol, presentation: TelegramPresentationTheme) -> Details? {
         let kind: ChatLoomDrawnCard.Kind
-        var facts: [String: Value] = ["blur": .bool(blur)]
+        var facts: [String: Value] = [:]
         switch content {
         case let .suggestPhoto(data):
             kind = .suggestPhoto
@@ -99,24 +128,80 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             facts["incoming"] = .bool(data.isIncoming)
             facts["forBoth"] = .bool(forBoth)
             facts["installed"] = .bool(data.installed?.isBasicallyEqual(to: telegram) == true)
+        case let .offer(_, offer):
+            kind = .offer
+            facts = offer(context.timestamp)
         }
         facts["kind"] = .string(kind.rawValue)
-        guard case let .record(plan)? = Self.stackPresentation.value("labels", [.record(facts)], slot: "layout"),
-              let ink = ChatHistoryStatus.ink(plan["ink"], presentation),
-              let button = ChatTextSpans(plan: plan["button"], color: ink),
-              let label = ChatHostSelectableText(button, width: .greatestFiniteMagnitude, lines: 1, alignment: .center, mode: .textView) else { return nil }
-        self.buttonText = label
-        let info = ChatTextSpans(plan: plan["info"], color: presentation.chatServiceItemTextColor).flatMap {
-            ChatHostSelectableText($0, width: plan.dimension("width"), alignment: .center, mode: .textView)
+        facts["blur"] = .bool(!context.isLite(.blur) && presentation.shouldBlurService)
+        guard case let .record(plan)? = stackPresentation.value("labels", [.record(facts)], slot: "layout"),
+              let ink = ChatHistoryStatus.ink(plan["ink"], presentation) else { return nil }
+        let buttons = (plan["buttons"]?.asList ?? []).compactMap { button -> (region: String, label: ChatHostSelectableText)? in
+            guard case let .record(button) = button, let region = button["region"]?.asString, let title = ChatTextSpans(plan: button["title"], color: ink),
+                  let label = ChatHostSelectableText(title, width: plan.dimension("buttonWidth"), lines: 1, alignment: .center, mode: .textView) else { return nil }
+            return (region, label)
         }
-        self.cardDetails = (kind, plan.dimension("picture"), info, plan.dimension("height") + (info?.layoutSize.height ?? 0))
-        super.init(size, entry: entry, interaction: interaction, presentation: presentation, message: message, pillText: pillText, channelCommentButton: channelCommentButton)
-        if case .wallpaper = content, message.id.namespace == Namespaces.Message.Local {
-            uploadDisposable.set((interaction.interactionContext.account.pendingPeerMediaUploadManager.uploadProgress(messageId: message.id)
-                                  |> deliverOnMainQueue).start(next: { [weak self] progress in
-                self?.setUploadProgress(progress)
-            }))
+        let color = presentation.chatServiceItemTextColor
+        let text = plan["marked"]?.asString.map { ChatTextSpans(boldMarked: $0, color: color, font: .normal(.text), bold: .medium(.text)) } ?? ChatTextSpans(plan: plan["info"], color: color)
+        return Details(kind: kind, plan: plan, text: text.flatMap { ChatHostSelectableText($0, width: plan.dimension("width"), alignment: .center, mode: .textView) }, buttons: buttons)
+    }
+
+    private static func offer(_ action: TelegramMediaActionType, message: Message, context: any AccountContextProtocol) -> Content? {
+        let configuration = context.appConfiguration
+        switch action {
+        case let .starGiftPurchaseOffer(.unique(gift), amount, expireDate, isAccepted, isDeclined):
+            let isTon = amount.currency == .ton
+            var facts: [String: Value] = [
+                "title": .string(gift.title), "number": .int(Int(gift.number)), "peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? ""),
+                "ton": .bool(isTon), "value": .int(Int(amount.amount.value)), "incoming": .bool(message.effectivelyIncoming(context.peerId)),
+                "accepted": .bool(isAccepted), "declined": .bool(isDeclined), "expires": .int(Int(expireDate)), "starsOnly": .bool(StarGift.UniqueGift.resaleOnlyForStars),
+                "rate": .double(configuration.getGeneralValueDouble(isTon ? "ton_usd_rate" : "star_usd_rate", orElse: isTon ? 3 : 0.013)),
+                "commission": .int(Int(configuration.getGeneralValue(isTon ? "ton_stargift_resale_commission_permille" : "stars_stargift_resale_commission_permille", orElse: 800)))
+            ]
+            facts["worth"] = gift.valueUsdAmount.map { .int(Int($0)) }
+            return .offer(gift) { [facts] in facts.merging(["now": .int(Int($0))]) { $1 } }
+        case let .starGiftOnchainOffer(offer):
+            guard let gift = offer.displayedGift.unique, let card = StarGiftOnchainOfferCard(message: message), card.originalMessageId == nil else { return nil }
+            let answers = AppActions.isRegistered(.starsResolveOnchainGiftOffer)
+            return .offer(gift) { now in
+                ["onchain": .bool(true), "title": .string(gift.title), "number": .int(Int(gift.number)), "value": .int(Int(offer.amount)), "buyer": .bool(offer.flags.contains(.buyer)),
+                 "rate": .double(configuration.getGeneralValueDouble("ton_usd_rate", orElse: 0)), "status": .string(starGiftOnchainOfferDetails(offer, timestamp: now)),
+                 "starsOnly": .bool(StarGift.UniqueGift.resaleOnlyForStars),
+                 "answers": .bool(answers && card.allows(.accept, at: now)), "withdraws": .bool(answers && card.allows(.cancel, at: now)), "ticks": .bool(offer.expiresAt > now)]
+            }
+        default:
+            return nil
         }
+    }
+
+    private func updateOffer() {
+        guard let next = Self.details(content, context: context, presentation: presentation) else { return }
+        if !next.ticks {
+            deadline = nil
+        }
+        let previous = details
+        guard next.text?.value.string != previous.text?.value.string || next.buttons.count != previous.buttons.count else { return }
+        details = next
+        if next.height != previous.height { noteHeightOfRow(animated: false) }
+        ChatLoomDrawnRichTextRefresh.invalidate(self)
+    }
+
+    private func answerOffer(_ region: String) -> Bool {
+        guard case let .offer(_, facts) = content, let message, buttonTitles[region] != nil else { return false }
+        let context = self.context
+        if let decision = ["review": StarGiftOnchainOfferDecision.accept, "decline": .decline, "withdraw": .cancel][region] {
+            AppActions.perform(.starsResolveOnchainGiftOffer, context, (message.id, decision))
+            return true
+        }
+        let accepts = region == "accept"
+        guard case let .record(question)? = Self.stackPresentation.value("question", [.record(LoomRecord(facts(context.timestamp))), .bool(accepts)], slot: "layout"),
+              let text = question["text"]?.asString, let ok = question["ok"]?.asString else { return false }
+        LoomAppUI.ask(text, ok: ok, for: context.window) { answer in
+            guard answer.ok else { return }
+            _ = pendingToast(context.engine.payments.resolveStarGiftOffer(messageId: message.id, accept: accepts), for: context.window, cancellable: false)
+                .startStandalone(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
+        }
+        return true
     }
 
     deinit {
@@ -145,7 +230,19 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             guard let message else { return false }
             context.account.pendingPeerMediaUploadManager.cancel(peerId: message.id.peerId)
             return true
-        default: return false
+        default: return answerOffer(region)
+        }
+    }
+
+    public var buttonTitles: [String: String] {
+        Dictionary(details.buttons.map { ($0.region, $0.label.value.string) }) { $1 }
+    }
+
+    private var gift: StarGift.UniqueGift? {
+        switch content {
+        case let .setTheme(data): return data.gift
+        case let .offer(gift, _): return gift
+        default: return nil
         }
     }
 
@@ -154,12 +251,18 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
         return false
     }
 
-    public override var cardWidth: CGFloat { Self.cardWidthValue }
+    public override var cardWidth: CGFloat { details.kind == .offer ? 240 : Self.cardWidthValue }
 
-    public override var cardHeight: CGFloat { cardDetails.height }
+    public override var cardHeight: CGFloat { details.height }
 
     public override var accessibilityLabel: String? {
-        [pill?.label.value.string, cardDetails.text?.value.string, buttonText.value.string].compactMap { $0 }.joined(separator: ", ")
+        ([pill?.label.value.string, details.text?.value.string].compactMap { $0 } + details.buttons.map(\.label.value.string)).joined(separator: ", ")
+    }
+
+    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
+        details.buttons.map { button in
+            PlatformAccessibilityAction(button.label.value.string) { [weak self] in self?.perform(button.region) ?? false }
+        }
     }
 
     public func open() -> Bool {
@@ -173,11 +276,12 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             } else {
                 interaction.openGallery(message)
             }
-        case let .setTheme(data):
-            if data.gift.flags.contains(.isBurned) {
+        case .setTheme, .offer:
+            guard let gift else { return false }
+            if gift.flags.contains(.isBurned) {
                 LoomAppUI.toast(L.chatService.giftUsedForCrafting, for: context.window)
             } else {
-                showCollectibleGift(data.gift, context: context)
+                showCollectibleGift(gift, context: context)
             }
         case let .wallpaper(data, telegram, forBoth):
             if data.isIncoming {
@@ -207,13 +311,12 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
 
     public override func drawnCard(width: CGFloat) -> ChatLoomDrawnCard? {
         guard width.isFinite, width > 0, let message else { return nil }
-        let details = cardDetails
         var card = ChatLoomDrawnCard(kind: details.kind, families: .serviceCards)
         guard let frame = openCard(&card, kind: details.kind, width: width, radius: 20) else { return nil }
         let facts: Value = .record([
-            "kind": .string(details.kind.rawValue), "width": .double(frame.width), "side": .double(details.picture),
+            "kind": .string(details.kind.rawValue), "width": .double(frame.width), "side": .double(details.plan.dimension("picture")),
             "info": Self.metrics(details.text), "upload": Self.metrics(uploadText),
-            "button": Self.metrics(buttonText), "buttonHeight": .double(Self.buttonHeight)
+            "button": Self.metrics(details.buttons.first?.label), "buttons": .list(details.buttons.map { Self.metrics($0.label) }), "buttonHeight": .double(Self.buttonHeight)
         ])
         guard case let .record(layout)? = Self.stackPresentation.value("place", [facts], slot: "layout"),
               let picture = ChatHistoryStatus.rect(layout["picture"]) else { return nil }
@@ -237,8 +340,8 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             if image.videoRepresentations.last != nil {
                 card.add(.media("\(ChatLoomDrawnCard.suggestedPhotoVideoPrefix)\(image.imageId.id)", picture))
             }
-        case let .setTheme(data):
-            if let name = ChatLoomDrawnWebpageMedia.giftName(data.gift, style: .item(giftCenterY: picture.height / 2, cornerRadius: 20), context: context) {
+        case .setTheme, .offer:
+            if let gift, let name = ChatLoomDrawnWebpageMedia.giftName(gift, style: .item(giftCenterY: picture.height / 2, cornerRadius: 20), context: context) {
                 card.add(.imageSource(name, picture))
             }
             if let file = stickerFile {
@@ -274,12 +377,15 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             guard let textFrame = ChatHistoryStatus.rect(layout["text"]) else { return nil }
             card.add(.text(info, textFrame.origin))
         }
-        guard let button = ChatHistoryStatus.rect(layout["button"]), let label = ChatHistoryStatus.rect(layout["label"]),
-              let radius = layout["radius"]?.asFiniteDouble else { return nil }
-        let color = shouldBlurService ? presentation.chatServiceItemColor.withAlphaComponent(0.5) : presentation.colors.accent
-        card.add(.fill(button, color, radius: radius))
-        card.add(.text(buttonText, label.origin))
         card.tapRegion(Self.openRegion, frame: openFrame)
+        let color = shouldBlurService ? presentation.chatServiceItemColor.withAlphaComponent(0.5) : presentation.colors.accent
+        for (button, place) in zip(details.buttons, layout["buttons"]?.asList ?? [.record(layout)]) {
+            guard case let .record(place) = place, let frame = ChatHistoryStatus.rect(place["button"]), let label = ChatHistoryStatus.rect(place["label"]),
+                  let radius = place["radius"]?.asFiniteDouble else { return nil }
+            card.add(.fill(frame, color, radius: radius))
+            card.add(.text(button.label, label.origin))
+            if button.region != Self.openRegion { card.tapRegion(button.region, frame: frame) }
+        }
         return card
     }
 }

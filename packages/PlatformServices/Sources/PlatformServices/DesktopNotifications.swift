@@ -18,7 +18,7 @@ open class DesktopNotifications: PlatformNotifications {
     package static func writePicture(_ image: PlatformImage, to file: URL, createDirectory: Bool = false) -> Bool {
         guard let png = PlatformPNG.notification(image) else { return false }
         if createDirectory, (try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)) == nil { return false }
-        return (try? png.write(to: file, options: .atomic)) != nil
+        return (try? PlatformFiles.store(png, to: file)) != nil
     }
 
     private final class Work: @unchecked Sendable {
@@ -74,7 +74,12 @@ open class DesktopNotifications: PlatformNotifications {
     public final func setSupported(_ value: Bool) { lock.withLock { supported = value } }
     public final func replyAction(for categoryIdentifier: String?) -> PlatformNotificationReplyAction? { categoryIdentifier.flatMap { replies[$0] } }
     public final func dispatch(_ body: @escaping () -> Void) { deliver(body) }
-    public final func deliverDelivered(_ notification: PlatformDeliveredNotification) { deliver { [weak self] in self?.delegate?.platformNotificationDelivered(notification) } }
+    public final func deliverDelivered(_ notification: PlatformDeliveredNotification, completion: ((Error?) -> Void)? = nil) {
+        deliver { [weak self] in
+            self?.delegate?.platformNotificationDelivered(notification)
+            completion?(nil)
+        }
+    }
     public final func deliverResponse(_ notification: PlatformDeliveredNotification, _ response: PlatformNotificationResponse) { deliver { [weak self] in self?.delegate?.platformNotification(notification, didReceive: response) } }
 
     public final func playSound(of request: PlatformNotificationRequest, defaultSound: String? = nil) {

@@ -498,16 +498,12 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     @discardableResult public func initSaver() -> Bool {
-        self.initFromSaver = true
-        self.saver = .find(for: self)
-        if let saver = saver {
-            self.setFrame(saver.rect, display: true)
-            if saver.isFullScreen {
-                toggleFullScreen(self)
-            }
-            return true
-        }
-        return false
+        let saver = WindowSaver.find(name: name, frame: .null, isFullScreen: isFullScreen)
+        (self.saver, initFromSaver) = (saver, !saver.rect.isNull)
+        guard initFromSaver else { saver.rect = frame; return false }
+        setFrame(saver.rect, display: true)
+        if saver.isFullScreen { toggleFullScreen(self) }
+        return true
     }
 
     private func invokeFullScreen(_ sender: Any?) {

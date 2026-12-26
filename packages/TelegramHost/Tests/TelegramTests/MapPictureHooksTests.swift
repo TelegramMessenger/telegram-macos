@@ -30,8 +30,7 @@ final class MapPictureHooksTests: XCTestCase {
         XCTAssertEqual(StartMapPictures.serverPoint(with), MapSnapshotServerPoint(accessHash: serverHash, accuracyRadius: 25))
         XCTAssertNil(StartMapPictures.serverPoint(TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: nil, venue: nil)))
         XCTAssertNil(StartMapPictures.serverPoint(TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: 0.5, venue: nil, accessHash: serverHash)), "a radius that is not whole is not the one the hash was made for")
-        let hooks = StartMapPictures.hooks()
-        XCTAssertEqual(hooks.serverPoint(with), MapSnapshotServerPoint(accessHash: serverHash, accuracyRadius: 25))
+        XCTAssertEqual(StartMapPictures.server.point(with), MapSnapshotServerPoint(accessHash: serverHash, accuracyRadius: 25))
     }
 
     func testTheRequestCarriesThePointTheHashAndTheSizeOfThePicture() throws {

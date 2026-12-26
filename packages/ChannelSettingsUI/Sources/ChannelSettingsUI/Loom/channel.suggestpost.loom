@@ -145,5 +145,5 @@ SettingsPage(ready: loaded(), sections: [
             }
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

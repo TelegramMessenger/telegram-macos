@@ -259,9 +259,5 @@ final class WindowsNotificationCenterTests: XCTestCase {
         center.post(request) { [self] error in results.append("\(identifier) \(error.map { "\($0)" } ?? "ok")") }
     }
 
-    private func delivered() -> [String] {
-        var names: [String] = []
-        center.delivered { names = $0.map(label) }
-        return names
-    }
+    private func delivered() -> [String] { labels(center.delivered) }
 }

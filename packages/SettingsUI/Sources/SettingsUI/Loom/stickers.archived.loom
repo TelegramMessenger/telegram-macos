@@ -68,7 +68,7 @@ if data == nil {
                     }
                 }
             }
-            SectionGap()
+            Spacer().frame(height: sectionGap)
         }
     }
 }

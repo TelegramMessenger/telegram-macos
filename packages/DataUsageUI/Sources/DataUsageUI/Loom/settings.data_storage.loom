@@ -1,4 +1,5 @@
 title "Telegram.DataAndStorageViewController"
+meta host = "DataUsageUI.DataStoragePage"
 meta ready = "loaded"
 meta readyWithoutTimeout = true
 meta analytics = "settings.data_storage"

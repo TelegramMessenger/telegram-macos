@@ -118,7 +118,7 @@ SettingsScreen {
                 Spacer()
                 PushButton(title: l10n("Plugins.Uninstall")).onTap { emit("remove", selected.id) }.id("uninstall")
             }
-        }.padding(h: pageInset, top: 20, bottom: 0).fillWidth()
+        }.padding(h: infoInset, top: 20, bottom: 0).fillWidth()
     }
     SectionGap()
     if !available {

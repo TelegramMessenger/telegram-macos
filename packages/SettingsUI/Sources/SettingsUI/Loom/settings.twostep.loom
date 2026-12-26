@@ -217,7 +217,7 @@ if mode == "access" && config.set == nil {
     FillScreen(bottom: 0) { LoadingState().padding(bottom: 14) }
 } else {
     SettingsScreen {
-        SectionGap()
+        Spacer().frame(height: sectionGap)
         if mode == "manage" {
             Card {
                 PlainRow(id: "change", title: l10n("TwoStepAuth.ChangePassword"))

@@ -38,18 +38,31 @@ def write(path, data):
         f.write(data)
 
 
+def save_edit(path, original, edited):
+    write(path, edited)
+    return path, original, edited
+
+
+def restore(path, original, edited):
+    try:
+        current = read(path)
+    except FileNotFoundError:
+        raise SystemExit(f"{path} disappeared during the build. Skipping undo.") from None
+    if current != edited:
+        raise SystemExit(f"{path} changed during the build. Skipping undo. Check for a leftover probe.")
+    write(path, original)
+
+
 def apply_edit(scenario, module, site):
     if scenario == "noop":
         return None
     if scenario == "loom":
         original = read(LOOM_PROBE)
-        write(LOOM_PROBE, original + b"\n")
-        return (LOOM_PROBE, original)
+        return save_edit(LOOM_PROBE, original, original + b"\n")
     if scenario == "strings":
         original = read(STRINGS)
         text = original.decode("utf-16") + '\n"BuildSpeed.Probe" = "Probe";\n'
-        write(STRINGS, text.encode("utf-16"))
-        return (STRINGS, original)
+        return save_edit(STRINGS, original, text.encode("utf-16"))
     path, anchor = site or PROBE_SITES[module]
     original = read(path)
     text = original.decode("utf-8")
@@ -62,8 +75,7 @@ def apply_edit(scenario, module, site):
     elif scenario in ("public", "internal"):
         access = "public " if scenario == "public" else ""
         text += f"{newline}{access}let buildSpeedProbe{module} = 0{newline}"
-    write(path, text.encode("utf-8"))
-    return (path, original)
+    return save_edit(path, original, text.encode("utf-8"))
 
 
 def command_for(folder, extra, package=None):
@@ -80,14 +92,13 @@ def command_for(folder, extra, package=None):
     ] + extra + ["build"]
 
 
-def build(folder, log, extra, package):
+def build(folder, output, extra, package):
     command = command_for(folder, extra, package)
     directory = os.path.join(REPO, "packages", package) if package else REPO
     if MAC and os.path.exists(BUILDLOCK):
         command = [BUILDLOCK] + command
     start = time.time()
-    with open(log, "w") as f:
-        status = subprocess.call(command, cwd=directory, stdout=f, stderr=subprocess.STDOUT)
+    status = subprocess.call(command, cwd=directory, stdout=output, stderr=subprocess.STDOUT)
     return status, time.time() - start
 
 
@@ -143,10 +154,24 @@ def count_xcode(text):
     }
 
 
-def run(label, folder, out, extra, package):
-    slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-")
-    log = os.path.join(out, "log-%s.txt" % slug)
-    status, wall = build(folder, log, extra, package)
+def run(label, folder, out, extra, package, saved=None):
+    try:
+        slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-")
+        stem = os.path.join(out, "log-%s" % slug)
+        log = stem + ".txt"
+        number = 1
+        while True:
+            try:
+                output = open(log, "x")
+                break
+            except FileExistsError:
+                number += 1
+                log = f"{stem}-{number}.txt"
+        with output:
+            status, wall = build(folder, output, extra, package)
+    finally:
+        if saved:
+            restore(*saved)
     result = count(log)
     result.update({"label": label, "status": status, "wall_seconds": round(wall, 1), "log": log})
     with open(os.path.join(out, "results.jsonl"), "a") as f:
@@ -187,11 +212,7 @@ def main():
     results = {}
     for number in range(args.runs):
         saved = apply_edit(args.scenario, args.module, args.site)
-        try:
-            results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
-        finally:
-            if saved:
-                write(saved[0], saved[1])
+        results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved))
         if saved:
             results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
     for name, runs in results.items():

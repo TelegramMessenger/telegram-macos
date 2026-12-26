@@ -278,7 +278,7 @@ component AudienceRow(id, icon, title, note, image, chosen, waiting = false) {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     if ready {
         if hasPreview() {
             if previewAuthor != nil {

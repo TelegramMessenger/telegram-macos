@@ -47,7 +47,7 @@ component AcquiredTable(item, leftWidth) {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     let leftWidth = labelColumnWidth()
     List(spacing: 0) {
         for item, i in shownItems() key item.id {
@@ -55,5 +55,5 @@ Screen {
             AcquiredTable(item: item, leftWidth: leftWidth)
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

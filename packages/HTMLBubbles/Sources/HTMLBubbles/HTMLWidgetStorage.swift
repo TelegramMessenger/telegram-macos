@@ -16,7 +16,6 @@ private extension HTMLWidgetKey {
 public final class HTMLWidgetStorage {
     public static let shared = HTMLWidgetStorage()
 
-    private let pruneLock = NSLock()
     private var values = HTMLWidgetValues()
     private var pruning = HTMLWidgetPruning()
     private let queue: DispatchQueue
@@ -90,7 +89,7 @@ public final class HTMLWidgetStorage {
     public func pruneDeletedMessages(postbox: Postbox, basePath: String) -> Disposable {
         let disposables = DisposableSet()
         let prune = { [weak self, weak disposables] in
-            guard let self = self, let disposables = disposables, self.startPrune(basePath: basePath) else {
+            guard let self = self, let disposables = disposables, self.pruning.start(basePath: basePath, now: CFAbsoluteTimeGetCurrent()) else {
                 return
             }
             disposables.add(self.deletedMessages(postbox: postbox, basePath: basePath).start(next: { [weak self] messages in
@@ -101,19 +100,9 @@ public final class HTMLWidgetStorage {
             }))
         }
         prune()
-        let observer = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: .main) { _ in
-            prune()
-        }
-        disposables.add(ActionDisposable {
-            NotificationCenter.default.removeObserver(observer)
-        })
+        let observation = NotificationCenter.default.observe([Platform.current.application.notification(.didBecomeActive)], prune)
+        disposables.add(ActionDisposable { observation.cancel() })
         return disposables
-    }
-
-    private func startPrune(basePath: String) -> Bool {
-        pruneLock.lock()
-        defer { pruneLock.unlock() }
-        return pruning.start(basePath: basePath, now: CFAbsoluteTimeGetCurrent())
     }
 
     private func deletedMessages(postbox: Postbox, basePath: String) -> Signal<[HTMLWidgetMessage], NoError> {

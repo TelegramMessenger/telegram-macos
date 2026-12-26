@@ -110,10 +110,12 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         try tap(runtime, "phoneNumber")
         XCTAssertEqual(calls, [])
         try tap(runtime, "next")
-        XCTAssertEqual(calls, ["submit:+1"])
+        XCTAssertEqual(calls, [])
         try type(runtime, "phoneNumber", "5550100")
+        XCTAssertFalse(try XCTUnwrap(find(runtime, "next")).style.disabled)
         try tap(runtime, "phoneNumber")
-        XCTAssertEqual(calls, ["submit:+1", "submit:+1555 010 0"])
+        try tap(runtime, "next")
+        XCTAssertEqual(calls, ["submit:+1555 010 0", "submit:+1555 010 0"])
         try tap(runtime, "phoneCode")
         XCTAssertEqual(focus, ["phoneNumber|all"])
         XCTAssertTrue(runtime.handle("fieldKey", [.string("tab"), .string("phoneCode"), .bool(false), .list([])]))
@@ -212,12 +214,9 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
 
     func testLockedStepLocksTheFieldsAndIgnoresNext() throws {
         let runtime = try makeRuntime(state(locked: true))
-        XCTAssertTrue(try XCTUnwrap(find(runtime, "next")).style.disabled)
-        XCTAssertTrue(try XCTUnwrap(find(runtime, "phoneCode")).style.disabled)
-        XCTAssertTrue(try XCTUnwrap(find(runtime, "phoneNumber")).style.disabled)
+        for id in ["next", "phoneCode", "phoneNumber"] { XCTAssertTrue(try XCTUnwrap(find(runtime, id)).style.disabled, id) }
         try tap(runtime, "next")
         XCTAssertEqual(calls, [])
-        XCTAssertFalse(try XCTUnwrap(find(try makeRuntime(state()), "next")).style.disabled)
     }
 
     func testQrReplacesNextUntilSomethingIsTyped() throws {

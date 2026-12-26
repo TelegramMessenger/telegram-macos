@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 #if !os(Windows)
 @available(macOS 10.15.4, *)
@@ -44,14 +45,6 @@ public func writeHLSNativePart(initialization: Data, segment: Data, to url: URL)
     #if os(Linux) || os(Android)
     try writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: true)
     #else
-    if segment.count >= 1024 * 1024, initialization.isEmpty {
-        try segment.write(to: url, options: .atomic)
-        return
-    }
-    var combined = Data()
-    combined.reserveCapacity(initialization.count + segment.count)
-    combined.append(initialization)
-    combined.append(segment)
-    try combined.write(to: url, options: .atomic)
+    try PlatformFiles.store(initialization.isEmpty ? segment : initialization + segment, to: url)
     #endif
 }

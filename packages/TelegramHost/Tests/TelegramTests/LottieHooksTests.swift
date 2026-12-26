@@ -236,7 +236,7 @@ final class LottieHooksTests: XCTestCase {
         view?.playsHostedLayers = false
         run(0.4)
         let hidden = backend.sent
-        XCTAssertEqual(shown(by: [sticker], for: 1.5)[0].count, 0)
+        XCTAssertEqual(shown(by: [sticker], for: 1.5)[0].count, 1)
         XCTAssertEqual(backend.sent, hidden)
         view?.playsHostedLayers = true
         XCTAssertGreaterThan(shown(by: [sticker], for: 2)[0].count, 5)

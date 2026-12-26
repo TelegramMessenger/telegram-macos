@@ -6,9 +6,9 @@
       "ready": true,
       "revision": 1,
       "items": [
-        {"id": "sep:0:0", "kind": "separator", "title": "Contacts"},
-        {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alex Morgan", "avatar": "peer:1", "presence": "online", "presenceAccent": true, "enabled": true},
-        {"id": "peer:2", "kind": "peer", "peerId": "2", "title": "Taylor Lee", "avatar": "peer:2", "presence": "last seen recently", "presenceAccent": false, "enabled": true}
+        {"id": "sep:0:0", "kind": "separator", "section": "contacts"},
+        {"id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alex Morgan", "avatar": "peer:1", "presence": {"status": "present", "timestamp": 1}, "enabled": true},
+        {"id": "peer:2", "kind": "peer", "peerId": "2", "title": "Taylor Lee", "avatar": "peer:2", "presence": {"status": "recently", "lastActivity": -90}, "enabled": true}
       ]
     }
   },

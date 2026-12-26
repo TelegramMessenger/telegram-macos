@@ -119,7 +119,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     }
 
     var personalChannelEmoji: (items: [InlineStickerItem], color: PlatformColor) {
-        (personalChannelRow?.previewEmoji ?? [], Self.personalChannelPreviewColor(appearance))
+        (personalChannelRow?.previewEmoji ?? [], appearance?.label ?? theme.colors.grayText)
     }
 
     var personalChannelRow: PersonalChannelRowItem? {

@@ -72,18 +72,18 @@ Surface(role: .card) {
                         revenue: revenue,
                         spoken: "\(revenue) \(l10n("VoiceOver.Common.Stars"))"
                     )
-                }.padding(h: pageInset).fillWidth().id("stats")
+                }.padding(h: infoInset).fillWidth().id("stats")
             }
-            SectionGap().frame(height: 10)
+            Spacer().frame(height: 10)
             VStack(spacing: 0) {
                 ActionButton(title: l10n("AffiliateProgram.ActionJoin"), loading: joining, variant: .cta)
                     .onTap { emit("join") }
                     .id("join")
-            }.padding(h: pageInset, v: 10).fillWidth()
+            }.padding(h: infoInset, v: 10).fillWidth()
             Label(text: l10n("AffiliateProgram.JoinTerms"), role: .footnote).markdown()
                 .textAlign(.center)
                 .onLink { navigate.link(url) }
-                .padding(h: pageInset, top: 3, bottom: 4)
+                .padding(h: infoInset, top: 3, bottom: 4)
                 .fillWidth()
                 .id("terms")
             Spacer().frame(height: 20)

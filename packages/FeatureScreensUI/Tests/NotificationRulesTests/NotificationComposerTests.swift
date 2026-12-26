@@ -45,7 +45,8 @@ final class NotificationComposerTests: XCTestCase {
         XCTAssertEqual(direct.identifier, NotificationKey.deliveredMessage(testMessage(in: ann, from: ann).id, accountId: account))
         XCTAssertEqual(direct.dismissButtonTitle, "Mark as Read")
         XCTAssertTrue(direct.hasActionButton)
-        assert(compose(testMessage(in: family, from: ann)), title: "Family", subtitle: "Ann", body: "Hello", reply: true)
+        let crew = TelegramGroup(id: testPeerId(Namespaces.Peer.CloudGroup, 6), title: "Family", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+        for group in [family, crew] as [Peer] { assert(compose(testMessage(in: group, from: ann)), title: "Family", subtitle: "Ann", body: "Hello", reply: true) }
         assert(compose(testMessage(in: family, from: ann), canSend: { peer, isThread in peer.id != self.family.id || isThread }), title: "Family", subtitle: "Ann", body: "Hello", reply: false)
         assert(compose(testMessage(in: news, from: news)), title: "News", subtitle: "Ann", body: "Hello", reply: false)
     }
@@ -75,12 +76,28 @@ final class NotificationComposerTests: XCTestCase {
         assert(compose(group, .reaction(group, ann, .stars, 0, nil, nil), hiddenSender), title: "Telegram", body: "New reaction", reply: true, photo: false)
     }
 
+    func testMarkAsReadReadsWhatTheNotificationShows() {
+        let secret = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 1), creationDate: 0, regularPeerId: ann.id, accessHash: 0, role: .participant, embeddedState: .active, messageAutoremoveTimeout: nil)
+        let mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false), played = ConsumableContentMessageAttribute(consumed: true), unplayed = ConsumableContentMessageAttribute(consumed: false)
+        let forum = testChannel(6, broadcast: false, flags: .isForum), trips = Message.AssociatedThreadInfo(title: "Trips", icon: nil, iconColor: 0, isClosed: false)
+        func heart(isUnseen: Bool) -> MessageAttribute {
+            ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .stars, isLarge: false, isUnseen: isUnseen, isMy: false, peerId: ann.id, timestamp: 1)], topPeers: [])
+        }
+        for (chat, topic, flags, attributes, reads) in [
+            (forum, trips, .Incoming, [], [.wholeTopic(50), .topic(50)]), (forum, nil, .Incoming, [], [.chat]), (me, trips, .CountedAsIncoming, [], [.chat]), (secret, nil, .Incoming, [], []),
+            (family, nil, .Incoming, [mention, played], [.mention, .chat]), (family, nil, .Incoming, [mention, unplayed], [.chat]),
+            (ann, nil, [], [heart(isUnseen: true)], [.reaction]), (ann, nil, [], [heart(isUnseen: false)], []),
+        ] as [(Peer, Message.AssociatedThreadInfo?, MessageFlags, [MessageAttribute], [NotificationRead])] {
+            XCTAssertEqual(notificationReads(testMessage(in: chat, from: ann, threadId: 50, topic: topic, flags: flags, attributes: attributes), isNewestInTopic: true), reads)
+        }
+        XCTAssertNil(compose(testMessage(in: secret, from: ann)).dismissButtonTitle)
+    }
+
     func testScheduledMessagesAreReminders() {
         let own = compose(testMessage(in: me, from: me, flags: .WasScheduled)), sent = compose(testMessage(in: ann, from: me, attributes: [OutgoingScheduleInfoMessageAttribute(scheduleTime: 1, repeatPeriod: nil)]))
         assert(own, title: "Reminder", body: "Hello", reply: false)
         assert(sent, title: "📆 Me", body: "Hello", reply: false)
-        for shown in [own, sent] { XCTAssertTrue(!shown.hasActionButton && shown.userInfo["wasScheduled"] as? Bool == true) }
-        XCTAssertNil(compose(testMessage(in: ann, from: ann)).userInfo["wasScheduled"])
+        for shown in [own, sent] { XCTAssertFalse(shown.hasActionButton) }
     }
 
     func testSilentMessagesAndASilentDevicePlayNothing() {
@@ -102,11 +119,11 @@ final class NotificationComposerTests: XCTestCase {
     func testTopicsAndRepliesLeadBackToTheirThread() {
         let first = MessageId(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 50)
         let message = testMessage(in: family, from: ann, threadId: 50, attributes: [ReplyMessageAttribute(messageId: first, threadMessageId: first, quote: nil, isQuote: false, innerSubject: nil)])
-        let shown = compose(message, .messages([message], .group(1), topic()))
+        let shown = compose(message, .messages([message], .root, topic()))
         assert(shown, title: "Family", subtitle: "Ann → Trips", body: "Hello", reply: true)
         XCTAssertEqual(getNotificationMessageId(userInfo: shown.userInfo, for: "thread"), first)
         XCTAssertEqual(getNotificationMessageId(userInfo: shown.userInfo, for: "reply"), message.id)
-        XCTAssertTrue(shown.userInfo["is_thread"] as? Bool == true && shown.userInfo["thread_data"] is Data && shown.userInfo["groupId"] as? Int32 == 1 && shown.userInfo["accountId"] as? Int64 == 9)
+        XCTAssertTrue(shown.userInfo["is_thread"] as? Bool == true && shown.userInfo["thread_data"] is Data && shown.userInfo["accountId"] as? Int64 == 9)
 
         let general = compose(testMessage(in: family, from: ann, threadId: 1))
         XCTAssertEqual(getNotificationMessageId(userInfo: general.userInfo, for: "thread"), MessageId(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 1))

@@ -50,7 +50,7 @@ InfoSheet(card: true, bottom: 0, blocks: [
                 Point(id: "private", title: l10n("SpeechToTextInfo.Private.Title"), text: l10n("SpeechToTextInfo.Private.Text")) { TranscriptionGlyph(kind: .privateModel) }
                 Point(id: "models", title: l10n("SpeechToTextInfo.Models.Title"), text: l10n("SpeechToTextInfo.Models.Text")) { TranscriptionGlyph(kind: .languageModel) }
                 Point(id: "compact", title: l10n("SpeechToTextInfo.Compact.Title"), text: l10n("SpeechToTextInfo.Compact.Text")) { TranscriptionGlyph(kind: .compactModel) }
-            }.padding(h: pageInset).fillWidth()
+            }.padding(h: infoInset).fillWidth()
         }
     }
 }

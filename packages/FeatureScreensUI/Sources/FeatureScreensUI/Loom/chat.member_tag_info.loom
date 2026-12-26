@@ -54,7 +54,7 @@ InfoSheet(close: "icon.glassClose", blocks: [
                 ["text": l10n(isOwner() ? "UserTag.Info.ThisRedTag" : isAdmin() ? "UserTag.Info.ThisGreenTag" : "UserTag.Info.TheTag")],
                 ["text": " " + tag, "size": 12, "weight": strong ? "medium" : "regular", "color": strong ? "white" : badgeColor(), "background": color(circleColor(), opacity: strong ? 0.55 : 0), "badge": true],
                 ["text": l10n(isOwner() ? "UserTag.Info.OwnerTagDesc" : isAdmin() ? "UserTag.Info.AdminTagDesc" : "UserTag.Info.CustomTagDesc", authorName, groupName)]
-            ], role: .secondary).textAlign(.center).padding(h: pageInset, top: 2, bottom: 1).fillWidth().id("description")
+            ], role: .secondary).textAlign(.center).padding(h: infoInset, top: 2, bottom: 1).fillWidth().id("description")
         } else {
             let memberTag = l10n("UserTag.Info.MemberTag")
             let exampleTag = l10n(isOwner() ? "UserTag.Info.OwnerTag" : "UserTag.Info.AdminTag")

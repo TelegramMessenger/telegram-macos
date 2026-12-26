@@ -11,7 +11,7 @@ state packs = nil from stickers.featured()
 
 SettingsScreen {
     if packs != nil {
-        SectionGap()
+        Spacer().frame(height: sectionGap)
         if count(packs) > 0 {
             StickerPackListCard(items: packs) {
                 slot row(pack) {
@@ -22,6 +22,6 @@ SettingsScreen {
                 }
             }
         }
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

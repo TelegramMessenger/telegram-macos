@@ -20,10 +20,10 @@ final class CommunityInfoRowItem: PeerInfoButtonRowItem {
     private let disposable = MetaDisposable()
     var onUpdate: (() -> Void)?
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), peerId: PeerId, communityId: PeerId, viewType: PeerInfoViewType, customTheme: PeerInfoRowTheme? = nil) {
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), peerId: PeerId, communityId: PeerId, viewType: PeerInfoViewType) {
         self.communityId = communityId
 
-        super.init(initialSize, stableId: stableId, viewType: viewType, action: { AppActions.perform(.featureShowCommunityView, context, communityId) }, customTheme: customTheme)
+        super.init(initialSize, stableId: stableId, viewType: viewType, action: { AppActions.perform(.featureShowCommunityView, context, communityId) })
 
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
 

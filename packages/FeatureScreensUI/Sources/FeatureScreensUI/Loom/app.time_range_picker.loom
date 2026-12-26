@@ -43,6 +43,6 @@ FormPage(sections: [["id": "times"]]) {
         HStack(spacing: 40) {
             TimeColumn(label: fromLabel, time: from, id: "from")
             TimeColumn(label: toLabel, time: to, id: "to")
-        }.padding(h: pageInset).fillWidth()
+        }.padding(h: infoInset).fillWidth()
     }
 }

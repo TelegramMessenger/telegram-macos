@@ -256,7 +256,7 @@ component WithdrawalForm() {
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
         Spacer()
         TintedRichLabel(spans: withStar(l10n("Star.Purchase.Balance", "🤡" + withdrawalBalance)), font: "row")
-    }.padding(h: pageInset).frame(height: 50).fillWidth().pixelCenter()
+    }.padding(h: infoInset).frame(height: 50).fillWidth().pixelCenter()
     Label(text: l10n("Fragment.Star.Withdraw"), role: .title).textAlign(.center).fillWidth().frame(height: 50).margin(top: -50)
     Header(text: l10n("Fragment.Star.WithdrawPlaceholder"))
     VStack(spacing: 20) {
@@ -268,7 +268,7 @@ component WithdrawalForm() {
         if validAmount() {
             Surface(role: .accent, shape: .capsule) { TintedRichLabel(spans: withStar(l10n("Fragment.Star.WithdrawInput", "🤡" + amount)), font: 14, ink: "accentText", weight: "medium")
                 .frame(height: 40).fillWidth().pixelCenter() }.fillWidth()
-                .pressScale(1.03).pressOpacity(1).onTap { emit("primary") }.id("withdraw-confirm")
+                .pressScale(1.03).pressOpacity(1).onTap { emit("primary") }.margin(h: infoInset - pageInset).id("withdraw-confirm")
         } else {
             Surface(shape: .tile) { HStack(spacing: 10) {
                 TintedRichLabel(spans: withStar("🤡"), font: "row")
@@ -287,7 +287,7 @@ Screen {
             VStack(spacing: 0, alignment: .leading) {
                 SectionGap()
                 Label(text: l10n(revenue.isBot ? "Monetization.Header.Bot" : "Monetization.Header", "%"), role: .footnote)
-                    .markdown().padding(leading: headerInset, trailing: pageInset, v: 12)
+                    .markdown().padding(leading: headerInset, trailing: infoInset, v: 12)
                     .onLink { ui.open("monetization.promo", ["isBot": revenue.isBot == true], "modal") }.id("promo")
                 if revenue != nil {
                     if !revenue.loaded {

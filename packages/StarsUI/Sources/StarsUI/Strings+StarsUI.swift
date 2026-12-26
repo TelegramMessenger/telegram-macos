@@ -2,13 +2,6 @@ import Foundation
 import Localization
 
 enum L {
-    enum birthday {
-        static var addYourBirthday: String { Localization.translate(key: "Birthday.AddYourBirthday", hash: 0xf318b871684e3e11) }
-        static var separatorToday: String { Localization.translate(key: "Birthday.Separator.Today", hash: 0xcd46374e753bc944) }
-        static var separatorTomorrow: String { Localization.translate(key: "Birthday.Separator.Tomorrow", hash: 0xa07675f956fc6850) }
-        static var separatorYesterday: String { Localization.translate(key: "Birthday.Separator.Yesterday", hash: 0x90fe657551c452e7) }
-    }
-
     enum chatTheme {
         static func uniqueGiftReplaceConfirm(_ p1: String) -> String { Localization.translate(key: "ChatTheme.UniqueGift.Replace.Confirm", hash: 0xb29f1f06951b8ae3, [p1]) }
     }
@@ -28,21 +21,8 @@ enum L {
         static var uniqueSymbol: String { Localization.translate(key: "Gift.Unique.Symbol", hash: 0xda0d82a80ae5dad2) }
     }
 
-    enum gifting {
-        static var title: String { Localization.translate(key: "Gifting.Title", hash: 0x5e52c40a7aff4cb6) }
-    }
-
     enum giftingController {
         static var giftLocked: String { Localization.translate(key: "GiftingController.GiftLocked", hash: 0xcd3c5a9eb2c9cfc5) }
-    }
-
-    enum inApp {
-        static var linksOpenLink: String { Localization.translate(key: "InApp.Links.OpenLink", hash: 0x78e2a747e716508c) }
-        static var linksOpenLinkTitle: String { Localization.translate(key: "InApp.Links.OpenLinkTitle", hash: 0xeb10e8cc5797b9c2) }
-    }
-
-    enum lockdown {
-        static var blockedLinks: String { Localization.translate(key: "Lockdown.Blocked.Links", hash: 0xeb51c22cd5b85241) }
     }
 
     enum login {
@@ -62,8 +42,6 @@ enum L {
 
     enum premium {
         static var giftContactSelectionBuySelf: String { Localization.translate(key: "Premium.Gift.ContactSelection.BuySelf", hash: 0x600d78560e56c305) }
-        static var giftContactSelectionThisIsYou: String { Localization.translate(key: "Premium.Gift.ContactSelection.ThisIsYou", hash: 0x99c3f2cc16d38aaf) }
-        static var giftTitle: String { Localization.translate(key: "Premium.Gift.Title", hash: 0x8547bdc056edb93f) }
     }
 
     enum selectPeers {
@@ -103,10 +81,6 @@ enum L {
         static var removeDescriptionInfo: String { Localization.translate(key: "StarGift.RemoveDescriptionInfo", hash: 0xc2652a1f74220909) }
         static var removeDescriptionTitle: String { Localization.translate(key: "StarGift.RemoveDescriptionTitle", hash: 0xe7e4fa033e231f29) }
         static var valueRowLabel: String { Localization.translate(key: "StarGift.Value.Row.Label", hash: 0xc84f1a573cf67e67) }
-    }
-
-    enum stars {
-        static var giftTitle: String { Localization.translate(key: "Stars.Gift.Title", hash: 0x7a5727ae1eb7bfce) }
     }
 
     enum unscoped {

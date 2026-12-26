@@ -548,7 +548,7 @@ component UsernameLinkIcon(active) {
     }.pixelCenter().frame(width: 35, height: 35).background(active ? "accent" : "surfaceDarker").cornerRadius(17.5)
 }
 component UsernameStatusLink(text, tone) {
-    Text(text).font(.caption).color(tone).markdown().onLink { emit("link", url) }.padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+    Text(text).font(.caption).color(tone).markdown().onLink { emit("link", url) }.padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
 }
 component AccountHeaderVideo(source, side) {
     Media(source).frame(width: side, height: side).cornerRadius(side / 2).clip()

@@ -611,12 +611,6 @@ final class DesktopNotificationCenterTests: XCTestCase {
 
     private func delivered() -> [String] { labels(center.delivered) }
     private func pending() -> [String] { labels(center.pending) }
-
-    private func labels(_ read: (@escaping ([PlatformDeliveredNotification]) -> Void) -> Void) -> [String] {
-        var names: [String] = []
-        read { names = $0.map(label) }
-        return names
-    }
 }
 
 private final class PlayedSounds: StandInSounds {

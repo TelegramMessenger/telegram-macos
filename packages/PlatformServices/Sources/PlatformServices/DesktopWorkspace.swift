@@ -27,6 +27,23 @@ open class DesktopWorkspace: PlatformWorkspace {
         return string
     }
 
+    package static func webScheme(_ url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
+        return scheme
+    }
+
+    package func browserApplication(_ scheme: String, lookup: (String) -> String?) -> URL? {
+        guard let browserScheme, scheme == "http" || scheme == "https", let id = lookup(scheme) else { return nil }
+        return URL(string: "\(browserScheme)://\(scheme)/\(id)")
+    }
+
+    package func currentBrowser(_ application: URL, lookup: (String) -> String?) -> String? {
+        guard let scheme = application.host, let current = browserApplication(scheme, lookup: lookup),
+              current == application else { return nil }
+        return current.lastPathComponent
+    }
+
     package static func isLocalFileURL(_ url: URL, requiresLeadingSlash: Bool = true) -> Bool {
         guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
               url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else { return false }

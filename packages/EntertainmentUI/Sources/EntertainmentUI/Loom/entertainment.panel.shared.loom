@@ -33,7 +33,7 @@ component PickerPanelScreen(restriction, bottomInset, searching, offset, menuPan
     ZStack(alignment: .topLeading) {
         if restriction != "" {
             Surface(role: "card") {
-                Label(restriction, role: "secondary").textAlign(.center).padding(h: pageInset)
+                Label(restriction, role: "secondary").textAlign(.center).padding(h: infoInset)
             }.fillWidth().fillHeight().pressOpacity(1).onTap { }.id("restriction")
         } else {
             PickerPacksDock(tabbed: bottomInset > 0) {

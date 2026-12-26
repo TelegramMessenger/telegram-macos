@@ -8,6 +8,7 @@ meta height = 350
 meta ready = "details"
 meta titleState = "heading"
 meta analytics = "peer_info.invite_links.link"
+meta host = "InviteLinksUI.InvitePage"
 
 import amounts from "telegram:amounts"
 import app
@@ -125,7 +126,7 @@ component Importers(title, people, section) {
 
 Screen {
     if details != nil {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         Card(trailing: 0) {
             VStack(spacing: 0) {
                 Surface(role: .surface, shape: .button) {

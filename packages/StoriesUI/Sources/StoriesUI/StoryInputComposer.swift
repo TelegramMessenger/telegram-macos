@@ -327,9 +327,11 @@ final class StoryInputComposer {
         case "attach":
             bar.show(name, anchor: "reply.attach")
         case "attachMedia":
-            arguments.chatSession.attachPhotoOrVideo(nil)
+            arguments.chatSession.attachFiles(.photosAndVideos)
         case "attachFile":
-            arguments.chatSession.attachFile(true)
+            arguments.chatSession.attachFiles(.files)
+        case "attachFolder":
+            arguments.chatSession.attachFiles(.folders)
         case "copyLink":
             arguments.actions?.copyLink(story)
         case "resetPrice":

@@ -51,8 +51,8 @@ extension LoomAppDataAccountBackend {
             |> deliverOnMainQueue
             |> mapToSignal { [weak self] permanent -> Signal<[Peer], NoError> in
                 guard let self, let permanent else { return .single([]) }
-                return self.inviteLinkStore(id, adminId: nil).importers(for: permanent).joined.state
-                    |> map { $0.importers.prefix(3).compactMap { $0.peer.peer } }
+                let importers = self.engine.peers.peerInvitationImporters(peerId: id, subject: .invite(invite: permanent, requested: false))
+                return importers.state |> map { [importers] state in withExtendedLifetime(importers) { state.importers.prefix(3).compactMap(\.peer.peer) } }
             }
         let meta = engine.data.subscribe(
             TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId),

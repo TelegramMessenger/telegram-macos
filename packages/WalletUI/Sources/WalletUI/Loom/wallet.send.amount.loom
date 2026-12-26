@@ -19,6 +19,8 @@ func amountChars(text) = map(range(count(text)), i => substring(text, i, i + 1))
 
 func amountNormalized(text) = amounts.latinDigits(text)
 
+func amountMarked(text, sep) = replace(text, join(filter(amountChars(text), c => indexOf("0123456789", c) < 0), ""), sep)
+
 func amountOccurrences(text, part) = part == "" ? 0 : (count(text) - count(replace(text, part, ""))) / count(part)
 
 func amountDecimal(digits) = reduce(amountChars(digits), 0.0, (value, c) => value * 10 + indexOf("0123456789", c))

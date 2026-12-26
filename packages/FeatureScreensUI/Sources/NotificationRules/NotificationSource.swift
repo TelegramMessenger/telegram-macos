@@ -12,14 +12,7 @@ public enum NotificationSource {
     }
     public var threadData: MessageHistoryThreadData? {
         switch self {
-        case let .messages(_, _, threadData): return threadData
-        case let .reaction(_, _, _, _, _, threadData): return threadData
-        }
-    }
-    var groupId: PeerGroupId? {
-        switch self {
-        case let .messages(_, groupId, _): return groupId
-        case .reaction: return nil
+        case let .messages(_, _, threadData), let .reaction(_, _, _, _, _, threadData): return threadData
         }
     }
     public func sender(of message: Message) -> Peer? {

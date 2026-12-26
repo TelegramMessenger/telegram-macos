@@ -135,7 +135,7 @@ component AIHeader(title, text) {
         Icon(name: "ai.logo", size: 84)
         Label(text: title, role: .heading).textAlign(.center).padding(top: 16).fillWidth()
         Label(text: text, role: .secondary).textAlign(.center).padding(bottom: 33).fillWidth()
-    }.padding(h: pageInset).fillWidth().accessibility(title + "\n" + text)
+    }.padding(h: infoInset).fillWidth().accessibility(title + "\n" + text)
 }
 
 component ContextRow(title, value, id) {
@@ -143,7 +143,7 @@ component ContextRow(title, value, id) {
 }
 
 component ErrorFooter(text) {
-    Label(text: text, role: .caption, tone: .destructive).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+    Label(text: text, role: .caption, tone: .destructive).padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
 }
 
 component Credentials(picked, selected) {

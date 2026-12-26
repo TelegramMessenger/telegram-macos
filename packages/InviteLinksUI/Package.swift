@@ -5,6 +5,9 @@ import PackageDescription
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
+    ("HiddenChats", "../HiddenChats"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
+    ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
 

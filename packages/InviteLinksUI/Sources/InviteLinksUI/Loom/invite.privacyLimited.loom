@@ -6,6 +6,7 @@ meta closeButton = true
 meta returnKey = "primary"
 meta ready = "invitation"
 meta analytics = "peer_info.invite_restricted"
+meta host = "InviteLinksUI.InvitePage"
 requires account, peerId
 
 import account
@@ -124,7 +125,7 @@ FillScreen(bottom: 10) {
                     Label(text: l10n("Premium.ShowStatus.Or"), role: .secondary).padding(bottom: 1)
                     VStack { Separator().frame(width: 60) }
                 }.frame(height: 40).pixelCenter("round")
-            }.pixelCenter("round").padding(h: pageInset).fillWidth()
+            }.pixelCenter("round").padding(h: infoInset).fillWidth()
         }
         VStack(spacing: 10) {
             InvitationLinkBadge()

@@ -39,12 +39,13 @@ public struct NotificationComposer {
                         canSendMessage: (_ peer: Peer, _ isThread: Bool) -> Bool, text: () -> String, reaction: () -> String,
                         repliesChatTitle: () -> String?) -> PlatformNotificationRequest {
         let peer = message.peers[message.id.peerId], scheduled = source.isScheduledDelivery(message), inReplies = message.id.peerId == repliesPeerId
-        var title: String, soundName = soundName(presentation.sound), kind = NotificationPresentation.Preview.reaction
+        var title: String, soundName = soundName(presentation.sound), kind = NotificationPresentation.Preview.reaction, isGroup = peer is TelegramGroup
+        if case .group? = (peer as? TelegramChannel)?.info { isGroup = true }
         switch source {
         case .reaction: title = presentation.reactionTitle(peer.map(displayTitle) ?? "", screenLocked: screenLocked)
         case .messages:
             kind = .message(secret: peer is TelegramSecretChat)
-            title = screenLocked ? appName : (peer?.isGroupChat == true ? peer : message.author).map(displayTitle) ?? ""
+            title = screenLocked ? appName : (isGroup ? peer : message.author).map(displayTitle) ?? ""
             if scheduled { title = message.id.peerId == accountPeer.id ? L.notification.reminder : "📆 \(title)" }
             if message.muted {
                 soundName = nil
@@ -66,13 +67,13 @@ public struct NotificationComposer {
         }
         var canReply = !scheduled && !screenLocked
         if canReply, let peer {
-            if peer.isGroupChat { canReply = canSendMessage(peer, false) } else if inReplies {
+            if isGroup { canReply = canSendMessage(peer, false) } else if inReplies {
                 if let sourcePeerId = message.sourceReference?.messageId.peerId, let sourcePeer = message.peers[sourcePeerId] { canReply = canSendMessage(sourcePeer, true) }
             } else if peer is TelegramChannel { canReply = false }
         }
         return PlatformNotificationRequest(identifier: NotificationKey.deliveredMessage(message.id, accountId: accountId), title: withAccount(title), subtitle: subtitle, body: body,
                                            soundName: soundName, categoryIdentifier: canReply ? "reply" : nil, userInfo: userInfo(message, of: source),
-                                           image: presentation.photo(image(), screenLocked: screenLocked), hasActionButton: !scheduled, dismissButtonTitle: L.notification.markAsRead)
+                                           image: presentation.photo(image(), screenLocked: screenLocked), hasActionButton: !scheduled, dismissButtonTitle: peer is TelegramSecretChat ? nil : L.notification.markAsRead)
     }
 
     public func story(_ story: StoryNotification, image: @autoclosure () -> PlatformImage?) -> PlatformNotificationRequest {
@@ -96,7 +97,6 @@ public struct NotificationComposer {
 
     private func userInfo(_ message: Message, of source: NotificationSource) -> [String: Any] {
         var info: [String: Any] = ["accountId": accountId.int64, "timestamp": Int32(Date().timeIntervalSince1970)]
-        if source.isScheduledDelivery(message) { info["wasScheduled"] = true }
         if let reference = message.sourceReference, message.id.peerId == repliesPeerId { setNotificationMessageId(reference.messageId, for: "source", in: &info) }
         if message.sourceReference != nil || source.threadData != nil { info["is_thread"] = true }
         if let threadId = (message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.threadMessageId {
@@ -106,15 +106,6 @@ public struct NotificationComposer {
         }
         if let threadData = source.threadData, let data = CodableEntry(threadData)?.data { info["thread_data"] = data }
         setNotificationMessageId(message.id, for: "reply", in: &info)
-        if let groupId = source.groupId { info["groupId"] = groupId.rawValue }
         return info
-    }
-}
-
-private extension Peer {
-    var isGroupChat: Bool {
-        guard let channel = self as? TelegramChannel else { return self is TelegramGroup }
-        guard case .group = channel.info else { return false }
-        return true
     }
 }

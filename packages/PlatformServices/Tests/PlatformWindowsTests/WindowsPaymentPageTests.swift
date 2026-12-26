@@ -16,7 +16,7 @@ final class WindowsPaymentPageTests: XCTestCase {
         var setup = PlatformPaymentPageSetup(), asked: [String] = []
         setup.isInspectable = true
         setup.decide = { navigation, answer in
-            asked.append("\(navigation.url?.absoluteString ?? "none")\(navigation.isLinkActivation ? " link" : "")")
+            asked.append("\(navigation.url?.absoluteString ?? "none")\(navigation.isLink ? " link" : "")")
             answer(navigation.url?.host == "pay.test")
         }
         let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.pages.first)

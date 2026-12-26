@@ -256,7 +256,7 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
                             .textAlign(.center)
                             .disabled(true)
                             .id("description")
-                    }.pixelCenter().padding(h: pageInset).fillWidth()
+                    }.pixelCenter().padding(h: infoInset).fillWidth()
                     Spacer().frame(height: 10)
                 }.fillWidth().transition(.bounce)
             }

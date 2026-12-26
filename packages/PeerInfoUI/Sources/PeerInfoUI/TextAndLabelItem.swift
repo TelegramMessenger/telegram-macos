@@ -17,7 +17,6 @@ import InputTextView
 
 class TextAndLabelItem: PeerInfoRowItem {
     let label: String
-    let labelColor: PlatformColor
     private let rowText: PeerInfoRowText
     private let profileShowsCopyButton: Bool
     private var profileAppearance: PeerInfoCardAppearance?
@@ -45,7 +44,7 @@ class TextAndLabelItem: PeerInfoRowItem {
     let canTranslate: Bool
     let context: (any AccountContextProtocol)?
     private let added_contextItems: [ContextMenuItem]
-    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: PlatformColor = theme.colors.accent, textColor: PlatformColor = theme.colors.text, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
+    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
         self.usesBirthdayTextSystem = usesBirthdayTextSystem
         self.detectsLinks = detectLinks
         self.linkInteractions = linkInteractions
@@ -61,9 +60,7 @@ class TextAndLabelItem: PeerInfoRowItem {
         self.canTranslate = canTranslate
         self.context = context
         self.gift = gift
-        let profileLabelColor = labelColor == theme.colors.accent || labelColor == theme.colors.text ? theme.colors.grayText : labelColor
         self.label = label
-        self.labelColor = profileStyle ? profileLabelColor : labelColor
         if !entities.isEmpty, let context, let openInfo {
             self.rowText = PeerInfoRowText(entities, text, context, fontSize: 13, openInfo: openInfo)
         } else {
@@ -72,7 +69,7 @@ class TextAndLabelItem: PeerInfoRowItem {
             if detectLinks, let context {
                 links = linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { showProxy($0, context: context) })
             }
-            self.rowText = PeerInfoRowText(plain: text, font: textFont, color: textColor, links: links, linkColor: theme.colors.link)
+            self.rowText = PeerInfoRowText(plain: text, font: textFont, color: theme.colors.text, links: links, linkColor: theme.colors.link)
         }
         self.canCopy = canCopy
         if canCopy {

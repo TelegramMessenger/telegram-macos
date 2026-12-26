@@ -50,51 +50,6 @@ public struct PlatformSavePanelRequest {
         (self.allowedFileExtensions, self.canCreateDirectories) = (allowedFileExtensions, canCreateDirectories)
         (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
     }
-
-    public var withoutBidiControls: Self {
-        var request = self
-        request.nameFieldStringValue = String(String.UnicodeScalarView(nameFieldStringValue.unicodeScalars.map { $0.properties.isBidiControl ? "_" : $0 }))
-        return request
-    }
-}
-
-public extension PlatformSavePanelRequest {
-    enum ComponentLimit {
-        case linux, windows
-
-        private func units(_ text: String) -> Int {
-            switch self {
-            case .linux: return text.utf8.count
-            case .windows: return text.utf16.count
-            }
-        }
-
-        public func suggestion(_ name: String, extensions: [String]) -> String? {
-            guard units(name) > 255 else { return name }
-            let matched = extensions.compactMap {
-                name.range(of: "." + $0, options: [.caseInsensitive, .backwards, .anchored])?.lowerBound
-            }.min()
-            let split: String.Index
-            if let matched {
-                split = matched
-            } else if let dot = name.unicodeScalars.lastIndex(of: "."), dot != name.startIndex, name.unicodeScalars.index(after: dot) != name.endIndex {
-                split = dot
-            } else {
-                split = name.endIndex
-            }
-            let suffix = String(name[split...])
-            var remaining = 255 - units(suffix)
-            var stem = ""
-            for character in name[..<split] {
-                remaining -= units(String(character))
-                guard remaining >= 0 else { break }
-                stem.append(character)
-            }
-            guard !stem.isEmpty else { return nil }
-            let result = stem + suffix
-            return result == "." || result == ".." ? nil : result
-        }
-    }
 }
 
 public enum PlatformPanelResult<Value> {
@@ -171,6 +126,7 @@ public final class PlatformFilePhoto: PlatformPhoto {
 }
 
 public protocol PlatformFilePanels: AnyObject {
+    var choosesFoldersWithFiles: Bool { get }
     func mimeType(forExtension ext: String) -> String?
     func filenameExtension(forMIMEType type: String) -> String?
     func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel?
@@ -181,6 +137,7 @@ public protocol PlatformFilePanels: AnyObject {
 }
 
 public extension PlatformFilePanels {
+    var choosesFoldersWithFiles: Bool { true }
     func mimeType(forExtension ext: String) -> String? { nil }
     func filenameExtension(forMIMEType type: String) -> String? { nil }
     func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
@@ -207,20 +164,17 @@ public extension OpenPanelPhotoPicker {
         return open(request, host: .sheet(window: window)) { result in
             guard case let .chosen(urls) = result else { return completion([]) }
             let app = Platform.current.application
-            var photos: [PlatformPhoto] = []
-            for url in urls {
+            completion(urls.map { url in
                 let type = app.typeIdentifier(forFileExtension: url.pathExtension)
-                photos.append(PlatformFilePhoto(typeIdentifiers: type.map { [$0] } ?? []) { _, receive in
+                return PlatformFilePhoto(typeIdentifiers: type.map { [$0] } ?? []) { _, receive in
                     DispatchQueue.global(qos: .userInitiated).async {
                         let source = url.followingLinks
                         let attributes = try? FileManager.default.attributesOfItem(atPath: source.path)
                         receive(attributes?[.type] as? FileAttributeType == .typeRegular ? source : nil)
                     }
                     return nil
-                })
-                if photos.count == limit { break }
-            }
-            completion(photos)
+                }
+            })
         }
     }
 }

@@ -93,7 +93,7 @@ test "the table gives every row the widest label's column and two-line rows 16 p
     scenario("dated")
     set(model: ["purpose": "unavailableGift", "txId": "", "stock": ["price": 5, "firstSale": 1765800000, "lastSale": 1765900000]])
     handle("change", args: ["model"])
-    expect(state("tx").tableWidth == 300 || state("tx").tableWidth == 340)
+    expect(state("tx").tableWidth == 300 || state("tx").tableWidth == 292)
     expect(state("tx").tableLeftWidth == max(max(state("tx").rows[0].leftCaption.width, state("tx").rows[1].leftCaption.width), state("tx").rows[2].leftCaption.width) + 20)
     expect(state("tx").rows[0].height == 40 && state("tx").rows[1].height == 40 && state("tx").rows[2].height == 40)
     expect(state("tx").rows[0].leftCaption.height == 16)

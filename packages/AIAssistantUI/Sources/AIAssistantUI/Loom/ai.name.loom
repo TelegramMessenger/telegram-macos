@@ -23,5 +23,5 @@ on primary() {
 FormPage(sections: [
     ["gap": sectionGap, "rows": [["kind": "input", "id": "name", "value": $text, "placeholder": l10n("AIAssistant.SidebarController.Name"), "limit": 80]]]
 ]) {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

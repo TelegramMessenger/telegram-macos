@@ -48,7 +48,7 @@ enum StoryCreationSurface {
 
         var actions: [String: ([Value]) -> Void] = [:]
         let commands: [(String, () -> Void)] = [
-            ("start", session.start), ("chooseFiles", session.browseStoryFiles), ("choosePhotos", session.browsePhotoLibraryIfAvailable),
+            ("start", session.start), ("chooseFiles", session.browseStoryFiles), ("choosePhotos", { DispatchQueue.main.async(execute: session.browsePhotoLibrary) }),
             ("toggleCamera", session.toggleCamera), ("switchCamera", session.switchCamera),
             ("toggleDualCamera", session.toggleDualCamera), ("editEditorCollage", session.editEditorCollage), ("cancelCollage", session.cancelCollage),
             ("removeLastCollageTile", session.removeLastCollageTile), ("toggleCollageClipPlayback", session.toggleCollageClipPlayback),
@@ -1325,16 +1325,7 @@ private final class StoryCreationSession {
         }
     }
 
-    func browsePhotoLibraryIfAvailable() {
-        if #available(macOS 13.0, *) {
-            DispatchQueue.main.async { [weak self] in
-                self?.browsePhotoLibrary()
-            }
-        }
-    }
-
-    @available(macOS 13.0, *)
-    private func browsePhotoLibrary() {
+    func browsePhotoLibrary() {
         guard canChooseMedia, let window else { return }
         setChoosingMedia(true)
         let picker = StoryPhotoLibraryPicker()
@@ -1345,6 +1336,7 @@ private final class StoryCreationSession {
             self.closePhotoLibraryPicker = nil
             self.setChoosingMedia(false)
             guard !self.closing else { return }
+            self.send("photosChosen", [.int(limit), .int(result.chosen)])
             if result.failed > 0, self.window != nil {
                 self.showAlert(result.files.isEmpty ? "photosImportFailed" : "photosImportPartiallyFailed", then: { [weak self] confirmed in
                     if confirmed { self?.selectMedia(result.files) }

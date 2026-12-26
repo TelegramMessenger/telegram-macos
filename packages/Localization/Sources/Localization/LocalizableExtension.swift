@@ -56,7 +56,7 @@ public struct PreparedUILocalization {
     }
 
     public func apply() {
-        languageObservers.publish(TelegramLocalization(primaryLanguage: primaryLanguage, secondaryLanguage: secondaryLanguage, localizedName: settings.primaryComponent.localizedName))
+        languageObservers.publish { _ in TelegramLocalization(primaryLanguage: primaryLanguage, secondaryLanguage: secondaryLanguage, localizedName: settings.primaryComponent.localizedName) }
     }
 }
 
@@ -629,8 +629,17 @@ private final class LanguageObservers {
     private var revision = 0
     private var lastDeliveredOnMain = 0
 
-    func publish(_ language: TelegramLocalization) {
+    init() {
+        _ = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { [self] _ in
+            DispatchQueue.main.async { [self] in
+                publish { TelegramLocalization(primaryLanguage: $0.primaryLanguage, secondaryLanguage: $0.secondaryLanguage, localizedName: $0.localizedName) }
+            }
+        }
+    }
+
+    func publish(_ next: (TelegramLocalization) -> TelegramLocalization) {
         lock.lock()
+        let language = next(appCurrentLanguage)
         let previous = currentLanguage.swap(language)
         revision += 1
         let revision = self.revision

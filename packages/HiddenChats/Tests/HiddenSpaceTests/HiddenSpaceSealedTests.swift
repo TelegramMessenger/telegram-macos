@@ -1,23 +1,7 @@
 import XCTest
 @testable import HiddenSpace
 
-final class HiddenSpaceSealedTests: XCTestCase {
-    private var root: URL!
-
-    override func setUpWithError() throws {
-        self.root = FileManager.default.temporaryDirectory.appendingPathComponent("HiddenSpaceSealedTests-\(UUID().uuidString)", isDirectory: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.root)
-    }
-
-    private func makeStore() throws -> HiddenSpaceStore {
-        let store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
-        try store.prepare()
-        return store
-    }
-
+final class HiddenSpaceSealedTests: HiddenSpaceTestCase {
     func testSealedDataRoundTripsOnlyWithTheSameSlotAndLabel() throws {
         let store = try makeStore()
         let first = try store.create(phrase: "first hidden space", avoiding: []).slot

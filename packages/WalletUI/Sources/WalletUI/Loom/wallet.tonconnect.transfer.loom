@@ -29,11 +29,11 @@ func connectRecipient(messages) {
 }
 
 func connectTransferLayout(width) {
-    let cardWidth = clamp(width - 2 * pageInset, 0, 361)
+    let cardWidth = clamp(width - 40, 0, 361)
     return ["width": cardWidth, "height": ceil(cardWidth * 220 / 361)]
 }
 
-func connectWalletCard(width) = ["width": max(0, width - 2 * pageInset), "height": ceil(max(0, width - 2 * pageInset) * 220 / 370)]
+func connectWalletCard(width) = ["width": max(0, width - 40), "height": ceil(max(0, width - 40) * 220 / 370)]
 
 func connectTransferSummary(data, total, fiat) {
     let normal = total != nil && total != "all" && fitsConnectAmount(total)

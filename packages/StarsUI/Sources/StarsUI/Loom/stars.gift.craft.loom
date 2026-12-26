@@ -2279,7 +2279,6 @@ component CraftPage() {
             }
         }.offset(x: (modalW - stageW) / 2 - 1, y: cubeY - sceneH / 2 - 1)
         ModalChrome()
-        GiftCraftFlash(tint: tint(), modalW: modalW, mh: mh(), pageFlash: pageFlash)
     }.id("craft.root")
 }
 
@@ -2289,4 +2288,5 @@ ZStack(alignment: .top) {
         GiftCraftShade(tone: demo ? "demo" : "craft", width: modalW, height: 80).margin(top: shownH() - 80)
     }
     CraftButton().margin(top: shownH() - 60).animation(duration: 0.4, curve: .spring)
+    GiftCraftModalFrame(width: modalW, height: shownH()) { GiftCraftFlash(tint: tint(), modalW: modalW, mh: shownH(), pageFlash: pageFlash) }
 }.fillWidth().fillHeight().geometry($shown)

@@ -13,142 +13,56 @@ import InlineStickerLayer
 extension PeerInfoLoomRowsItem {
     func makeRecord(profileText: PeerInfoProfileRowText? = nil, scale: CGFloat = System.backingScale) -> Value {
         links = []
-        let ink = appearance
-        var values: [Value] = []
-        var hoursIndex: Int?
         var infoLabels: Set<String> = []
-        func button(_ kind: String) -> Value {
-            let size = PeerInfoLoomRowsImages.size(kind)
-            return .record(["kind": .string(kind), "w": .double(size.width), "h": .double(size.height)])
-        }
-        for (index, item) in rows.enumerated() {
-            if let section = item as? PeerInfoSectionTextItem {
-                var linkValues: [Any] = []
-                values.append(sectionTextRecord(section, index: index, text: profileText, registrations: &infoLabels, links: &linkValues))
-                links.append(linkValues)
-                continue
+        let values = rows.enumerated().map { index, item -> Value in
+            var targets: [Any] = []
+            defer { links.append(targets) }
+            switch item {
+            case let row as PeerInfoSectionTextItem: return sectionTextRecord(row, index: index, text: profileText, registrations: &infoLabels, links: &targets)
+            case let row as PeerInfoHoursRowItem:
+                row.measure(appearance)
+                return .record(row.layout.merging(row.record(id: localRowId(index), index: index, kind: "hours")).merging(["revealed": .bool(row.revealed)]))
+            case let row as PeerInfoLocationRowItem:
+                return .record(row.record(id: localRowId(index), index: index, kind: "location").merging([
+                    "name": .string(row.title), "detail": .string(row.location.address), "map": .string(PeerInfoLoomRowsImages.mapName(row) ?? ""),
+                ]))
+            case let row as UnofficialWarningItem: return .record(row.record(id: rowId(at: index), index: index, kind: "unofficialWarning").merging(["text": .string(row.text)]))
+            case let row as PersonalChannelRowItem: return personalChannelRecord(row, index: index)
+            case let row as CommunityInfoRowItem: return communityRecord(row, index: index, scale: scale)
+            case let row as TextAndLabelItem: return infoRecord(row, index: index, links: &targets)
+            default: return actionRecord(item, index: index)
             }
-            if let hours = item as? PeerInfoHoursRowItem {
-                hoursIndex = index
-                values.append(hoursRecord(hours, index: index, ink: ink))
-                links.append([])
-                continue
-            }
-            if let location = item as? PeerInfoLocationRowItem {
-                values.append(locationRecord(location, index: index, ink: ink))
-                links.append([])
-                continue
-            }
-            if let warning = item as? UnofficialWarningItem {
-                let inset = warning.viewType.innerInset
-                values.append(.record(["id": .string(rowId(at: index)), "kind": "unofficialWarning", "text": .string(warning.text),
-                                       "left": .double(inset.left), "right": .double(inset.right), "top": .double(inset.top), "bottom": .double(inset.bottom)]))
-                links.append([])
-                continue
-            }
-            if let channel = item as? PersonalChannelRowItem {
-                values.append(personalChannelRecord(channel, index: index, ink: ink))
-                links.append([])
-                continue
-            }
-            if let community = item as? CommunityInfoRowItem {
-                values.append(communityRecord(community, index: index, scale: scale))
-                links.append([])
-                continue
-            }
-            guard let row = item as? TextAndLabelItem else {
-                links.append([])
-                values.append(actionRecord(item, index: index))
-                continue
-            }
-            var linkValues: [Any] = []
-            let value = row.displayedValue
-            let segments = value.segments
-            let spans = Self.spans(segments, row: index, links: &linkValues, richText: row.profileRole["kind"] == .string("notes"), prefix: keyPrefix)
-            links.append(linkValues)
-            let qrSize = row.qrCode != nil ? PeerInfoLoomRowsImages.size("qr") : .zero
-            let labelColor = PeerInfoLoomRowsItem.hex(ink?.label ?? row.labelColor)
-            var record: [String: Value] = [
-                "id": .string(localRowId(index)),
-                "index": .int(index),
-                "info": .bool(true),
-                "expanded": .bool(row.expanded),
-                "label": .string(row.label),
-                "labelColor": .string(labelColor),
-                "spans": .list(spans),
-                "position": row.viewType.documentPosition,
-                "giftButton": row.gift == nil ? .null : button("gift"),
-                "copyButton": row.showsCopyButton ? button("copy") : .null,
-                "qr": .bool(row.qrCode != nil),
-                "isTextSelectable": .bool(row.isTextSelectable),
-                "canCopy": .bool(row.canCopy),
-                "selectAll": .bool(row.selectsWholeText),
-                "plain": .string(value.string.trimmingCharacters(in: .whitespacesAndNewlines)),
-                "qrW": .double(Double(qrSize.width)),
-                "qrH": .double(Double(qrSize.height)),
-                "desc": .string(row.descriptionText ?? ""),
-                "descSize": .double(Double(CGFloat.short)),
-                "descColor": .string(PeerInfoLoomRowsItem.hex(ink?.label ?? theme.colors.grayText)),
-                "profileStyle": .bool(row.profileStyle),
-            ]
-            record["field"] = row.profileRole["field"]
-            record["kind"] = row.profileRole["kind"]
-            record["valueTint"] = .string(Self.hex(Self.inlineStickerTextColor(segments)))
-            if row.usesBirthdayTextSystem {
-                record["kind"] = .string("birthday")
-            } else if row.profileRole["kind"] == .string("about") {
-                record["hasLaunch"] = .bool(row.launchApp != nil)
-                record["launchAppTitle"] = row.launchAppTitle.map(Value.string)
-                record["launchOnly"] = .bool(row.isProfileLaunchButtonOnly)
-            } else if row.profileRole["kind"] == .string("notes") {
-                let font = segments.first?.font
-                record["fontSize"] = .double(Double(font?.pointSize ?? .title))
-                record["textColor"] = .string(Self.hex(Self.inlineStickerTextColor(segments)))
-            }
-            values.append(.record(record))
         }
         profileText?.keepInfoLabels(infoLabels)
-        let arrow = theme.icons[.generalNext].backingSize
-        return .record([
-            "arrow": .record(["image": "next", "width": .double(arrow.width), "height": .double(arrow.height)]),
-            "hoursIndex": hoursIndex.map(Value.int) ?? .null,
+        let page: LoomRecord = [
+            "hoursIndex": rows.firstIndex { $0 is PeerInfoHoursRowItem }.map(Value.int) ?? .null,
             "plainList": .bool(theme.colors.listBackground == theme.colors.background),
             "rows": .list(values), "key": pageKey.map(Value.string) ?? .null,
-            "separator": .string(PeerInfoLoomRowsItem.hex(ink?.separator ?? theme.colors.border)),
-            "icon": .string(ink == nil ? "" : "white"),
-            "fill": .string(PeerInfoLoomRowsItem.hex(ink?.fill ?? theme.colors.background)),
-            "resizeDuration": .double(0),
-            "width": .double(Double(blockWidth)),
-        ])
+            "resizeDuration": .double(0), "width": .double(Double(blockWidth)),
+        ]
+        return .record(page.merging(appearance?.record ?? ["icon": .string("")]))
     }
 
-    private func locationRecord(_ row: PeerInfoLocationRowItem, index: Int, ink: PeerInfoCardAppearance?) -> Value {
-        let insets = row.viewType.innerInset
-        let mapSize = row.arguments?.boundingSize ?? .zero
-        return .record([
-            "id": .string(localRowId(index)), "index": .int(index), "kind": "location",
-            "name": .string(row.title), "detail": .string(row.location.address), "labelColor": .string(Self.hex(ink?.label ?? theme.colors.grayText)),
-            "map": .string(PeerInfoLoomRowsImages.mapName(row) ?? ""),
-            "mapW": .double(mapSize.width), "mapH": .double(mapSize.height),
-            "layoutWidth": .double(row.blockWidth), "rightInset": .double(insets.right),
-            "leftInset": .double(insets.left), "topInset": .double(insets.top),
-            "pin": .string(PeerInfoLoomRowsImages.locationPinName()),
-            "height": .double(row.height), "position": row.viewType.documentPosition,
-        ])
-    }
-
-    private func hoursRecord(_ row: PeerInfoHoursRowItem, index: Int, ink: PeerInfoCardAppearance?) -> Value {
-        row.measure(ink)
-        var record = row.layout
-        let arrow = theme.icons[row.revealed ? .general_chevron_up : .general_chevron_down].systemSize
-        record["id"] = .string(localRowId(index))
-        record["index"] = .int(index)
-        record["kind"] = "hours"
-        record["position"] = row.viewType.documentPosition
-        record["arrow"] = .string(PeerInfoLoomRowsImages.hoursName(revealed: row.revealed, tint: ink?.label))
-        record["arrowW"] = .double(arrow.width)
-        record["arrowH"] = .double(arrow.height)
-        record["revealed"] = .bool(row.revealed)
+    private func infoRecord(_ row: TextAndLabelItem, index: Int, links: inout [Any]) -> Value {
+        let value = row.displayedValue, segments = value.segments
+        let spans = Self.spans(segments, row: index, links: &links, richText: row.profileRole["kind"] == .string("notes"), prefix: keyPrefix)
+        var record: LoomRecord = [
+            "id": .string(localRowId(index)), "index": .int(index), "info": .bool(true), "expanded": .bool(row.expanded), "position": row.viewType.documentPosition,
+            "label": .string(row.label), "spans": .list(spans), "plain": .string(value.string.trimmingCharacters(in: .whitespacesAndNewlines)), "desc": .string(row.descriptionText ?? ""),
+            "gift": .bool(row.gift != nil), "copies": .bool(row.showsCopyButton), "qr": .bool(row.qrCode != nil),
+            "isTextSelectable": .bool(row.isTextSelectable), "canCopy": .bool(row.canCopy), "selectAll": .bool(row.selectsWholeText),
+            "profileStyle": .bool(row.profileStyle), "valueTint": .string(Self.hex(Self.inlineStickerTextColor(segments))),
+        ]
+        for key in ["field", "kind", "tone"] { record[key] = row.profileRole[key] }
+        if row.usesBirthdayTextSystem {
+            record["kind"] = .string("birthday")
+        } else if row.profileRole["kind"] == .string("about") {
+            record["hasLaunch"] = .bool(row.launchApp != nil)
+            record["launchAppTitle"] = row.launchAppTitle.map(Value.string)
+            record["launchOnly"] = .bool(row.isProfileLaunchButtonOnly)
+        } else if row.profileRole["kind"] == .string("notes") {
+            record["fontSize"] = .double(Double(segments.first?.font?.pointSize ?? .title))
+        }
         return .record(record)
     }
 
@@ -194,53 +108,24 @@ extension PeerInfoLoomRowsItem {
         })
     }
 
-    private func personalChannelRecord(_ row: PersonalChannelRowItem, index: Int, ink: PeerInfoCardAppearance?) -> Value {
-        let width = row.blockWidth
-        let insets = row.viewType.innerInset
-        let label = ink?.label ?? theme.colors.listGrayText
+    private func personalChannelRecord(_ row: PersonalChannelRowItem, index: Int) -> Value {
         let peer = row.peer._asPeer()
         let status = PremiumStatusControl.controlSize(peer, true, left: false).map { size -> Value in
-            .record(["peerId": .string(String(row.peer.id.toInt64())),
-                     "width": .double(size.width), "height": .double(size.height)])
+            .record(["peerId": .string(String(row.peer.id.toInt64())), "width": .double(size.width), "height": .double(size.height)])
         }
-        return .record([
-            "id": .string(rowId(at: index)), "index": .int(index), "kind": "personalChannel",
-            "height": .double(Double(row.height)), "cardY": .double(Double(row.inset.top)),
-            "heading": .string(row.headerTitle), "countLabel": row.headerSubscribers.map(Value.string) ?? .null,
-            "headerColor": .string(Self.hex(label)), "dateColor": .string(Self.hex(ink?.label ?? theme.colors.grayText)),
-            "leftInset": .double(insets.left), "rightInset": .double(insets.right), "layoutWidth": .double(width),
-            "avatar": .record(["image": .string(LoomPeerAvatars.name(row.peer.id))]),
-            "name": .string(peer.displayTitle),
-            "status": status ?? .null,
-            "message": row.preview.isEmpty ? .null : row.preview.loomModel(icons: true),
-            "previewColor": .string(Self.hex(Self.personalChannelPreviewColor(ink))),
-            "timestamp": row.date.map(Value.string) ?? .null,
-            "isLoading": .bool(row.isLoading),
-        ])
-    }
-
-    static func personalChannelPreviewColor(_ ink: PeerInfoCardAppearance?) -> PlatformColor {
-        ink?.label ?? theme.chatList.grayTextColor
+        return .record(row.record(id: rowId(at: index), index: index, kind: "personalChannel").merging([
+            "count": row.subscribers.map { .int(Int($0)) } ?? .null, "avatar": .record(["image": .string(LoomPeerAvatars.name(row.peer.id))]),
+            "name": .string(peer.displayTitle), "status": status ?? .null, "message": row.preview.isEmpty ? .null : row.preview.loomModel(icons: true),
+            "timestamp": row.date.map(Value.string) ?? .null, "isLoading": .bool(row.isLoading),
+        ]))
     }
 
     private func communityRecord(_ row: CommunityInfoRowItem, index: Int, scale: CGFloat) -> Value {
-        let insets = row.viewType.innerInset
-        let arrow = theme.icons[.generalNext].backingSize
-        return .record([
-            "id": .string(rowId(at: index)),
-            "index": .int(index),
-            "kind": .string("community"), "chatCount": .int(Int(row.chatCount)), "hiddenLink": .bool(row.hiddenLink),
-            "height": .double(Double(row.height)),
-            "name": .string(row.title), "detail": .string(row.subtitle), "scale": .double(scale),
-            "layoutWidth": .double(row.blockWidth), "leftInset": .double(insets.left), "rightInset": .double(insets.right),
-            "avatar": row.peer == nil ? .null : .record([
-                "image": .string(LoomPeerAvatars.name(row.communityId)),
-                "stack": .bool(row.peer is TelegramCommunity),
-            ]),
-            "next": .record(["image": .string(PeerInfoLoomRowsImages.communityNext), "width": .double(arrow.width), "height": .double(arrow.height)]),
-            "position": row.viewType.documentPosition,
+        .record(row.record(id: rowId(at: index), index: index, kind: "community").merging([
+            "chatCount": .int(Int(row.chatCount)), "hiddenLink": .bool(row.hiddenLink), "name": .string(row.peer?.displayTitle ?? ""), "scale": .double(scale),
+            "avatar": row.peer == nil ? .null : .record(["image": .string(LoomPeerAvatars.name(row.communityId)), "stack": .bool(row.peer is TelegramCommunity)]),
             "hasCard": .bool(row.cardLayout != nil),
-        ])
+        ]))
     }
 
     func rowId(at index: Int) -> String {
@@ -251,32 +136,12 @@ extension PeerInfoLoomRowsItem {
     }
 
     private func actionRecord(_ item: PeerInfoRowItem, index: Int) -> Value {
-        guard let row = item as? PeerInfoActionRowItem else {
-            return .record(["id": .string(rowId(at: index)), "index": .int(index), "kind": "action", "enabled": .bool(item.enabled), "height": .double(item.height), "position": item.viewType.documentPosition])
-        }
-        var record = row.record(id: rowId(at: index), index: index)
-        let icon = row.leadingIconSize
-        record["contactMode"] = row.profileRole["contactMode"]
-        record["iconWidth"] = icon.map { .double($0.width) }
-        if row.role["loading"] != nil { record["spinnerInk"] = .string(Self.hex(row.customTheme?.secondaryColor ?? theme.colors.grayIcon)) }
-        if row.role["selected"] != nil {
-            let check = themeImage(.iconCheck).size
-            record["check"] = .record(["width": .double(check.width), "height": .double(check.height)])
-        }
+        var record = item.record(id: rowId(at: index), index: index, kind: "action")
+        record["contactMode"] = item.profileRole["contactMode"]
         if let key = identicons[index] {
             record["identicon"] = .record(["sha1": .list(key.sha1.data().map { .int(Int($0)) }), "sha256": .list(key.sha256.data().map { .int(Int($0)) }), "side": .double(24)])
         }
-        guard !legacyActionIds.isEmpty else { return .record(record) }
-        record["hasCard"] = .bool(row.cardLayout != nil)
-        record["leadingIcon"] = icon.map { size in
-            .record(["image": .string(row.isAgent ? PeerInfoLoomRowsImages.agentIconName(row.role, width: size.width) : PeerInfoLoomRowsImages.actionName(legacyActionIds[index]) + (appearance == nil ? PeerInfoLoomRowsImages.rasterMarker : "")),
-                     "width": .double(size.width), "height": .double(size.height)])
-        }
-        record["balance"] = row.balance.map { .list($0.map { part in
-            let size = part.currency.icon.size
-            return .record(["image": .string(part.imageName), "text": .string(part.text), "spacing": .int(part.currency == .filledTon ? 2 : 1),
-                            "width": .double(floorToScreenPixels(size.width * 0.75)), "height": .double(floorToScreenPixels(size.height * 0.75))])
-        }) }
+        if !legacyActionIds.isEmpty { record["hasCard"] = .bool(item.cardLayout != nil) }
         return .record(record)
     }
 

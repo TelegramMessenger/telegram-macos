@@ -41,6 +41,16 @@ func confirmText() = peer.isSelf ? l10n("peerInfo.Confirm.ClearHistory.SavedMess
     canClearForEveryone() || peer.kind == "secret" ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :
     isUser() ? l10n("peerInfo.Confirm.ClearHistory.User") : l10n("peerInfo.Confirm.ClearHistory.Group")
 
+on key(name, modifiers) {
+    if count(modifiers ?? []) == 0 && (name == "left" || name == "right") {
+        if canSetTimer() {
+            let values = durations()
+            let selected = findIndex(values, value => value == selectedTimeout())
+            emit("select", "timeout", clamp(selected + (name == "right" ? 1 : -1), 0, count(values) - 1))
+        }
+    } else { ui.pass() }
+}
+
 on select(id, index) {
     let value = durations()[index]
     if id == "timeout" && canSetTimer() && pendingTimeout == nil && value != nil {

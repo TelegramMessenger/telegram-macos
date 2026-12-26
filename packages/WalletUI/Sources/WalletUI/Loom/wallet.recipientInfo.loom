@@ -63,7 +63,7 @@ ScrollView {
             let info = linkText == nil ? [plain(l10n("Wallet.LinkedRecipientRowItem.NotLinked"))] :
                 optionalPlain(first(parts)) + [link] + optionalPlain(join(slice(parts, 1, count(parts)), "%@"))
             RecipientInfoText(info: info)
-        }.padding(h: pageInset).fillWidth()
+        }.padding(h: infoInset).fillWidth()
         Spacer().frame(height: 16)
         CopyWalletAddress(address: address)
         Spacer().frame(height: 20)

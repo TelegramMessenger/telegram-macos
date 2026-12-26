@@ -47,8 +47,12 @@ final class CallProxyTests: XCTestCase {
     }
 
     func testACallGoesOutDirectlyWhereTheSystemHasNoSOCKS5Proxy() throws {
-        for answer in [.direct, .http(endpoint), .unavailable] as [SystemProxyResolution] { XCTAssertNil(try proxy(nil, enabled: false, System(answer))) }
+        for answer in [.direct, .http(endpoint)] as [SystemProxyResolution] { XCTAssertNil(try proxy(nil, enabled: false, System(answer))) }
         XCTAssertNil(try proxy(nil, enabled: false))
+    }
+
+    func testACallNeverGoesOutDirectlyWhenTheSystemCannotSayItsProxy() throws {
+        XCTAssertEqual(try proxy(nil, enabled: false, System(.unavailable)), ProxyServerSettings(host: "", port: 0, connection: .socks5(username: nil, password: nil)))
     }
 
     func testTheSystemIsNotAskedWhereItsProxyIsNotForTheCall() throws {

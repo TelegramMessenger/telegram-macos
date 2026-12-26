@@ -8,7 +8,6 @@ import ui
 
 state defaults = nil from calls.captureDefaults()
 state muted = true
-state micOverridden = false
 state micAnimated = false
 state reducedMotion = false from motion.reduced()
 state captureSources = ["ready": false, "mode": "screen", "camerasLoaded": false, "cameras": [], "screens": [], "windows": [],
@@ -70,7 +69,7 @@ func refreshSelection() {
 }
 
 on muteChanged(defaultMuted) {
-    if !micOverridden && muted != defaultMuted {
+    if muted != defaultMuted {
         muted = defaultMuted
         saveMicrophone()
     }
@@ -159,7 +158,6 @@ ColorFill(color: color(.background, setAlpha: 1)) { VStack(spacing: 0, alignment
             .pressScale(1.03).id("microphone").accessibility(l10n("Call.Mute"), role: "checkBox", value: muted)
             .onTap {
                 muted = !muted
-                micOverridden = true
                 saveMicrophone()
             }.margin(leading: 10, top: 310).aboveNatives()
     }.frame(width: 660, height: 360) }.margin(leading: 20)

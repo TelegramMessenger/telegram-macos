@@ -133,6 +133,7 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 0)
     handle("rewriteFinished", args: [["question": "Favorite color?", "options": ["Blue"]]])
     expectCall("messages.sendPoll", count: 1)
+    expectCall("ui.done", count: 1)
 
     handle("primary")
     expectCall("messages.rewritePoll", count: 2)
@@ -237,28 +238,26 @@ test "delete removes the empty option that has the keyboard and keeps the others
     expect(count(state("options")) == 3)
     handle("fieldKey", args: ["delete", "opt_3"])
     expect(count(state("options")) == 2 && state("options")[0].id == "opt_1" && state("options")[1].id == "opt_2")
-    expectCall("messages.removePollMedia", args: ["", "opt_3"], count: 1)
+    expectCall("messages.removePollMedia", args: ["opt_3"], count: 1)
 }
 
 test "prepared media starts an upload for the original draft slot" {
-    set(session: "first")
     tap("attach.opt_1")
     handle("attachPicked", args: ["file"])
     expectCall("ui.publish", args: [["slot": "opt_1", "kind": "file"]], count: 1)
     expectCall("messages.uploadPollMedia", count: 0)
     tap("attach.opt_2")
     handle("prepared", args: ["opt_1"])
-    expectCall("messages.uploadPollMedia", args: ["first", "opt_1"], count: 1)
-    expectCall("messages.uploadPollMedia", args: ["first", "opt_2"], count: 0)
+    expectCall("messages.uploadPollMedia", args: ["opt_1"], count: 1)
+    expectCall("messages.uploadPollMedia", args: ["opt_2"], count: 0)
 }
 
 test "removing an uploading attachment cancels only its own slot" {
-    set(session: "second")
     set(attachments: ["opt_1": ["uploading": true, "progress": 0.5, "type": "file"]])
     tap("attach.opt_1")
     handle("attachPicked", args: ["delete"])
-    expectCall("messages.removePollMedia", args: ["second", "opt_1"], count: 1)
-    expectCall("messages.removePollMedia", args: ["second", "opt_2"], count: 0)
+    expectCall("messages.removePollMedia", args: ["opt_1"], count: 1)
+    expectCall("messages.removePollMedia", args: ["opt_2"], count: 0)
     expectCall("messages.uploadPollMedia", count: 0)
 }
 
@@ -339,4 +338,81 @@ test "the date window opens on the deadline that was chosen" {
     handle("customDeadlinePicked", args: [1760529600])
     handle("deadlinePicked", args: ["custom"])
     expectCall("ui.pickDate", args: ["customDeadlinePicked", 1760529600, "Deadline", "Set Deadline", 0], count: 1)
+}
+
+test "an attachment needs an answer even when other options are filled" {
+    handle("fieldInput", args: ["question", "Where?", []])
+    handle("fieldInput", args: ["opt_1", "Home", []])
+    handle("fieldInput", args: ["opt_2", "Park", []])
+    handle("addOption")
+    handle("addOption")
+    expect(state("button").enabled)
+    set(attachments: ["opt_4": ["type": "sticker", "image": "media:sticker"]])
+    handle("change", args: ["attachments"])
+    expect(!state("button").enabled)
+    handle("fieldInput", args: ["opt_4", "  ", []])
+    handle("returnPressed")
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    expectCall("ui.shake", args: ["opt_4"], count: 1)
+    expectCall("ui.shake", args: ["opt_3"], count: 0)
+    expectCall("ui.focus", args: ["opt_4"], count: 2)
+    handle("fieldInput", args: ["opt_4", "Beach", []])
+    expect(state("button").enabled)
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+}
+
+test "removing the attachment makes the blank row optional again" {
+    set(attachments: ["opt_2": ["type": "other", "image": "media:photo"]])
+    handle("fieldInput", args: ["question", "When?", []])
+    handle("fieldInput", args: ["opt_1", "Today", []])
+    expect(!canSubmit())
+    set(attachments: ["description": ["type": "file"]])
+    handle("change", args: ["attachments"])
+    expect(state("button").enabled)
+    handle("returnPressed")
+    expectCall("messages.rewritePoll", count: 1)
+}
+
+test "adding a single answer with an attachment still works" {
+    scenario("addOption")
+    handle("appear")
+    expect(element("opt_1").exists)
+    set(attachments: ["opt_1": ["type": "sticker", "image": "media:sticker"]])
+    type("opt_1", "Maybe")
+    expect(state("button").enabled)
+    handle("returnPressed")
+    expectCall("messages.addPollOption", count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+}
+
+test "a late rewrite cannot send a description still being typed" {
+    handle("fieldInput", args: ["question", "When?", []])
+    handle("fieldInput", args: ["opt_1", "Today", []])
+    handle("fieldInput", args: ["opt_2", "Tomorrow", []])
+    handle("primary")
+    handle("fieldInput", args: ["description", "Meet at", []])
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 0)
+    expect(state("pendingRewrite") == nil)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
+}
+
+test "changing the correct answer invalidates a pending quiz rewrite" {
+    scenario("channelQuiz")
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+    handle("selectQuiz", args: ["opt_2"])
+    handle("rewriteFinished", args: [["question": "Engine?", "options": ["Loom", "Other"]]])
+    expectCall("messages.sendPoll", count: 0)
+    expect(state("options")[1].selected)
+}
+
+test "poll attachment labels distinguish a location from a photo before and after loading" {
+    expect(previewLabel(previewType(["type": "other", "isLocation": true, "hasThumbnail": false])) == "Location")
+    expect(previewLabel(previewType(["type": "other", "isLocation": true, "hasThumbnail": true])) == "Location")
+    expect(previewLabel(previewType(["type": "other", "isLocation": false, "hasThumbnail": true])) == "Photo")
 }

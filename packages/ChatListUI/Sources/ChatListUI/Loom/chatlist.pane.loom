@@ -147,7 +147,8 @@ ZStack(alignment: .topLeading) {
             VStack(spacing: 0) { HostedPane(source: rows).id("list." + rows) }
                 .frame(height: extent()).fillWidth().margin(top: -clipTop())
         }.frame(height: max(0, extent() - clipTop())).fillWidth().clip()
-            .margin(top: start() + clipTop()).opacity(opacity).animation(duration: duration, curve: "easeOut").id("viewport")
+            .margin(top: start() + clipTop()).opacity(search == "" ? opacity : 0)
+            .animation(duration: search == "" ? duration : 0, curve: "easeOut").id("viewport")
     }
     if dock { HostedPane(source: "dock").id("dock") }
     if dragHeight > 0 {
@@ -159,13 +160,13 @@ ZStack(alignment: .topLeading) {
                 HostedPane(source: key).id(key)
             }.grow()
         }.frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
-            .opacity(visible ? 1 : 0)
+            .opacity(visible && key == search ? 1 : 0)
     }
     if header { HostedPane(source: "header").id("header") }
     for key in (overlaySearch ? [] : filter([outgoing, search], value => value != "")) key key {
         VStack(spacing: 0) { HostedPane(source: key).id(key) }
             .frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
-            .opacity(visible && (overlaySearch || key == search) ? 1 : 0)
-            .animation(duration: key == outgoing ? duration : (appearanceAnimated ? 0.2 : 0), curve: "easeOut")
+            .opacity(visible && key == search ? 1 : 0)
+            .animation(duration: key == search && appearanceAnimated ? 0.2 : 0, curve: "easeOut")
     }
 }.fillWidth().fillHeight().opacity(covered ? 0 : 1).animation(duration: coverDuration, curve: "easeOut")

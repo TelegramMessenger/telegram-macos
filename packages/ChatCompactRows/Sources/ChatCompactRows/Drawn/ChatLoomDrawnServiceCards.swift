@@ -24,6 +24,7 @@ public struct ChatLoomDrawnCard {
         case suggestPost
         case suggestPostHeader
         case setTheme
+        case offer
         case birthday
         case community
         case copyProtection

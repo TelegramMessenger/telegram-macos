@@ -335,10 +335,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
                                                    textAttached: textView.surface.hostWindow != nil, emojiAttached: containerView.window != nil)
         var textRect = layout?.text ?? CGRect(origin: .zero, size: size)
         textRect.origin.x = emptyTextShift
-        if alignsCaretToText, isEmpty {
-            let caret = textView.caretRect(at: 0)
-            textRect.origin.y = round(textRect.midY - caret.height / 2) - caret.minY
-        }
         ChatInputTextView.place(editorView, at: textRect, curve: layout?.animateText == true ? curve : nil)
         emojiContent.place(at: textRect, curve: layout?.animateEmoji == true ? curve : nil)
 

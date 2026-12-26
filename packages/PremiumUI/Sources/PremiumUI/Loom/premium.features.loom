@@ -387,8 +387,8 @@ component FeatureSlide(s, width, height, text) {
             StickersCarousel(width: width, height: height - 174)
         }
         VStack(spacing: 5, alignment: .center) {
-            TintedLabel(text: featureTitle(s.id), font: 16, ink: text, weight: "semibold").textAlign(.center).frame(maxWidth: width - pageInset * 2)
-            Label(text: featureInfo(s.id), role: .secondary).textAlign(.center).frame(maxWidth: width - pageInset * 2 - 8)
+            TintedLabel(text: featureTitle(s.id), font: 16, ink: text, weight: "semibold").textAlign(.center).frame(maxWidth: width - infoInset * 2)
+            Label(text: featureInfo(s.id), role: .secondary).textAlign(.center).frame(maxWidth: width - infoInset * 2 - 8)
             Spacer()
         }.padding(top: 18).frame(width: width, height: 108)
     }.frame(width: width, height: height - 66)
@@ -409,6 +409,6 @@ ZStack(alignment: .topLeading) {
     }
     SheetIconButton(image: "icon.navigationBack", hardImage: true).flipsForRightToLeft().aboveNatives().onTap { emit("goBack") }.accessibility(l10n("VoiceOver.Common.Back"), role: "button").margin(leading: 10, top: 7).id("back")
     if acceptHeight() > 0 {
-        AcceptButton().margin(leading: pageInset, top: data.height - acceptHeight() - pageInset)
+        AcceptButton().margin(leading: infoInset, top: data.height - acceptHeight() - infoInset)
     }
 }.frame(width: data.width, height: data.height)

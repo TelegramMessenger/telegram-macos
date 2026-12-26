@@ -148,6 +148,8 @@ public final class TelegramStart {
         if let app { action(app) } else { waiting.append(action) }
     }
 
+    public static func disarmCrashReports() { disarmCrashMarker() }
+
     public func finish(restart arguments: [String] = []) {
         disarmCrashMarker()
         clearCrashMarker(folder: folder.crashFolder)

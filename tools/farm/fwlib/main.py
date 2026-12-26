@@ -9,7 +9,7 @@
   fw vm put linux|windows <file>...        copy files into that folder
   fw commit <message> <path>...            commit as tmacos in Dubai time with [skip ci]
   fw push                                  rebase on beta and push, again when beta moved
-  fw run <lane> <prompt file> [--resume <session>]   start an agent in a slot and a sandbox, clean up when it ends
+  fw run <lane> <prompt file> [--codex] [--resume <session>]   start an agent in a slot and a sandbox, clean up when it ends
   fw status                                slots, lanes, sizes, load and disk
   fw end [<lane>]                          save the work, stop what runs, clean the slot and give it back
   fw shell <command>                       one command in this slot's sandbox, to see what an agent can do

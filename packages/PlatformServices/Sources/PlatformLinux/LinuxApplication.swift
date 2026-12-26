@@ -34,6 +34,7 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         host.requestAttention(critical: request == .critical)
     }
     public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
+    public var canChangeIcon: Bool { ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"]?.isEmpty != false }
 
     #if os(Linux)
     var flatpakInfo = "/.flatpak-info"

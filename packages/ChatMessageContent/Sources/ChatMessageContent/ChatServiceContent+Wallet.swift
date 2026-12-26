@@ -10,14 +10,6 @@ import TelegramUtils
 
 extension ChatServiceContent {
     mutating func walletText(_ action: TelegramMediaActionType) {
-        let message = self.message
-        let context = self.context
-        let entry = self.entry
-        let theme = self.theme
-        let grayTextColor = self.grayTextColor
-        let authorName = self.authorName
-        let isIncoming = self.isIncoming
-        let composer = self.composer
         switch action {
         case let .walletTonConnectRequest(flags, sessionId, _, _, _, dappName):
             guard let text = ChatServicePresentation.text("walletRequest", [

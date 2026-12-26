@@ -174,7 +174,7 @@ component PurchaseArtwork(p) {
 
 ScrollPage(role: .card) {
     VStack(spacing: 0) {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if checkout == nil {
             ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
                 .frame(height: 219).fillWidth().pixelCenter("round").id("loading")
@@ -193,20 +193,20 @@ ScrollPage(role: .card) {
                         .textAlign(.trailing).id("balance")
                 }.frame(height: 50).padding(trailing: 12).fillWidth().pixelCenter().offsetY(-10)
             }.frame(height: 100).fillWidth()
-            Label(text: titleFor(p), role: .title).textAlign(.center).padding(h: pageInset).fillWidth().id("title")
-            SectionGap().frame(height: 10)
-            Label(text: descriptionFor(p, merchantTitle)).markdown("medium").textAlign(.center).padding(h: pageInset).fillWidth().id("description")
+            Label(text: titleFor(p), role: .title).textAlign(.center).padding(h: infoInset).fillWidth().id("title")
+            Spacer().frame(height: 10)
+            Label(text: descriptionFor(p, merchantTitle)).markdown("medium").textAlign(.center).padding(h: infoInset).fillWidth().id("description")
             if p.kind == "botSubscription" {
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
                 HStack(spacing: 0) {
                     ContentPill(variant: .track) {
                         Avatar(image: p.avatar, size: 26)
                         Label(text: merchantTitle, role: .row).lineLimit(1)
                     }.frame(height: 26).padding(trailing: 10).pixelCenter("round")
                 }.justify(.center).fillWidth().pixelCenter("round")
-                SectionGap().frame(height: 24)
+                Spacer().frame(height: 24)
             } else {
-                SectionGap().frame(height: 30)
+                Spacer().frame(height: 30)
             }
             let payLabel = payTitle(p, l10n("VoiceOver.Common.Stars") + " ")
             AccentPayButton(title: payLabel, loading: paying) {
@@ -216,11 +216,11 @@ ScrollPage(role: .card) {
             }.frame(height: 40).fillWidth().justify(.center).pixelCenter("round")
                 .pressScale(1.03).pressOpacity(1)
                 .accessibility(payLabel, role: "button")
-                .onTap { emit("primary") }.id("pay").margin(h: pageInset)
-            SectionGap().frame(height: 10)
+                .onTap { emit("primary") }.id("pay").margin(h: infoInset)
+            Spacer().frame(height: 10)
             if p.kind == "botSubscription" {
                 Label(text: l10n("Star.Transaction.BotTos"), role: .footnote).accessibility(role: "").markdown()
-                    .textAlign(.center).padding(h: pageInset, v: 3).fillWidth()
+                    .textAlign(.center).padding(h: infoInset, v: 3).fillWidth()
                     .onLink { navigate.link(url) }.id("terms")
             }
         }

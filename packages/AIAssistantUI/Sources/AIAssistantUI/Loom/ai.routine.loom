@@ -95,7 +95,7 @@ SettingsPage(sections: [
             }
         } else {
             Label(text: l10n("AIRoutine.EditorController.WatchesForNewMessages", routine.title), role: .footnote)
-                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
         }
     }
 }

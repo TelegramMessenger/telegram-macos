@@ -110,3 +110,16 @@ test "a skin swap settles search even when its exit timer was cancelled" {
     expectEvent("release", count: 1)
     expect(element("current").visible && !element("viewport").visible)
 }
+
+test "search covers the mounted rows before its skin or first animation frame" {
+    set(width: 320, height: 600, list: "rows")
+    handle("showSearch", args: ["s", true, ["searchOverlay": 1]])
+    expect(element("s").exists && element("list.rows").exists && !element("viewport").visible)
+    handle("skinChanged", args: [["searchOverlay": 1]])
+    expect(!element("viewport").visible)
+    handle("closeSearch", args: [true])
+    expect(element("viewport").visible && element("s").exists && !element("s").visible)
+    handle("showSearch", args: ["next", false, ["searchOverlay": 1]])
+    advance(300)
+    expect(element("next").exists && !element("viewport").visible)
+}

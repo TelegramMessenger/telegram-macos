@@ -52,17 +52,7 @@ enum StudioBubbleRenderer {
         }
         view.setPlaybackActive(true)
         view.updateNow()
-        var notes: [String] = []
-        for action in actions {
-            if let target = action["tap"] as? String {
-                guard let element = view.findTappable(target) else { notes.append("nothing tappable matches \"\(target)\""); continue }
-                view.tap(element)
-            } else if let values = action["set"] as? [String: Any] {
-                for (key, value) in values { view.runtime.set(key, StudioJSON.value(value)) }
-            }
-            view.updateNow()
-        }
-        return (view, notes)
+        return (view, StudioSandbox.applyActions(actions, to: view, allowsInput: false))
     }
 
     static func capture(_ view: LoomView, directory: URL, name: String) throws -> [String: Any] {
@@ -138,10 +128,7 @@ extension AssistantStudio {
             let before = drafts.exists(id) ? try drafts.files(id) : [:]
             let after = before.filter { $0.key.hasPrefix("assets/") }.merging(files) { _, new in new }
             if after != before {
-                _ = try edits.record(id, actor: "user", summary: "Installed the version shown in the chat", before: before, after: after) {
-                    try drafts.replace(id, files: after)
-                }
-                prepareMetadata(id)
+                try commitDraft(id, actor: "user", summary: "Installed the version shown in the chat", before: before, after: after)
             }
         } catch {
             completion(Self.failure(error))

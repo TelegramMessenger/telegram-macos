@@ -72,7 +72,7 @@ FillScreen(bottom: 20) {
                         }
                     }.fillWidth()
                 }.fillWidth()
-            }.padding(h: pageInset).fillWidth().id("attributes")
+            }.padding(h: infoInset).fillWidth().id("attributes")
         }
         Spacer().frame(height: 20)
         VStack(spacing: 0, alignment: .center) {

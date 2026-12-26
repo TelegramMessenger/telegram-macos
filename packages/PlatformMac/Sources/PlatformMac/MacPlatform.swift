@@ -63,7 +63,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     private let macTextStyles = MacTextStyles()
 
     public init(input: PlatformInput? = nil) { self.input = input ?? macApplication }
-    public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
     public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {
         guard let content = content as? PlatformHost else { return nil }
