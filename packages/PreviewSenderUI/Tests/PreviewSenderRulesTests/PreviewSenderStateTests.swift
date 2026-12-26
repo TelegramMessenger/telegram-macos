@@ -54,7 +54,7 @@ final class PreviewSenderStateTests: XCTestCase {
         XCTAssertEqual(fields["isCollage"], true)
         XCTAssertNil(fields["payAmount"])
         XCTAssertEqual(fields["spoilerAttachments"], [["id": "a", "spoiler": true]])
-        XCTAssertEqual(rows.first, ["id": "group_0", "key": "group_0", "height": 180.0, "album": true, "canHaveCaption": false])
+        XCTAssertEqual(rows.first, ["id": "group_0", "key": "group_0", "height": 180.0, "album": true, "canHaveCaption": false, "photoSide": 4000])
         XCTAssertEqual(photo["canHaveCaption"], true)
         XCTAssertEqual(attachment["width"], 320.0)
         XCTAssertEqual(attachment["pixelWidth"], 1280)
