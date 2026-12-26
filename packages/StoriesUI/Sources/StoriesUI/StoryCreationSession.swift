@@ -1098,8 +1098,8 @@ private final class StoryCreationSession {
             }
             return control
         case "storyCreation:canvas":
-            return LoomHostedControl(canvasHost) { [weak self] _ in
-                if let self { self.embeddedCanvas?.view.frame = self.canvasHost.bounds }
+            return LoomHostedControl(canvasHost) { [weak self] element in
+                self?.embeddedCanvas?.view.frame = CGRect(origin: .zero, size: element.frame.size)
             }
         default:
             return nil
