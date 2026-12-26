@@ -24,7 +24,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     private func decoded(_ path: String) throws -> [[UInt8]] {
         let source = try XCTUnwrap(MediaDecodeFile(path: path))
         let stream = try XCTUnwrap(MediaDecodeWait.value {
-            self.decoder.open(input: MediaDecodeFileInput(source), size: source.size, identity: source.key, audio: false, hardware: false, completion: $0)
+            self.decoder.open(input: MediaDecodeChunkInput(source), size: source.size, identity: source.key, audio: false, hardware: false, completion: $0)
         })
         let cursor = MediaDecodeCursor(stream)
         var pictures: [[UInt8]] = []
