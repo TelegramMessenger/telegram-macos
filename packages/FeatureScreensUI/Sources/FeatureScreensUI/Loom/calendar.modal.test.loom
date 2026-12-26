@@ -96,7 +96,7 @@ test "opening from search clamps only the history calendar to the last known mes
     set(initialDate: 1712404800, now: 1712404800, latest: 1709208000)
     handle("appear")
     expect(displayMonth == (!showHeader ? 2 : 4))
-    expect(dialogWidth == (!showHeader ? 400 : 380))
+    expect(dialogWidth == (!showHeader ? 364 : 380))
 }
 
 test "history selection responds to loaded permissions" {
@@ -144,6 +144,15 @@ test "history shift click extends across months from the first click in either d
     expect(start == 1709208000 && end == 1709467200 && daysSelected() == 4)
     handle("pickDay", args: [1709294400, false])
     expect(start == 1709294400 && end == start)
+}
+
+test "history selection follows the visible cell boundaries" {
+    set(showHeader: false, selecting: true, now: 1712404800)
+    handle("navigateDate", args: [1709208000])
+    handle("rangeDrag", args: [47, 39, 1, 1, true, false])
+    expect(start == historyDays()[0].date && end == historyDays()[8].date)
+    handle("rangeDrag", args: [47, 39, 288, 200, false, false])
+    expect(end == historyDays()[41].date)
 }
 
 test "history drag crosses weeks and extends from the original anchor" {
