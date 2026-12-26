@@ -156,22 +156,6 @@ public final class MTOutputStream {
         self.append(UInt32(bitPattern: value))
     }
 
-    public func write(_ value: Int64) {
-        self.append(UInt64(bitPattern: value))
-    }
-
-    public func write(_ value: Double) {
-        self.append(value.bitPattern)
-    }
-
-    public func write(_ data: Data!) {
-        self.bytes.append(data ?? Data())
-    }
-
-    public func write(_ string: String!) {
-        self.writeBytes(Data((string ?? "").utf8))
-    }
-
     public func writeBytes(_ data: Data!) {
         let data = data ?? Data()
         let start = self.bytes.count
@@ -193,25 +177,13 @@ public final class MTOutputStream {
 
 public final class MTQueue: NSObject {
     private static let key = DispatchSpecificKey<ObjectIdentifier>()
-    private static let mainInstance = MTQueue(queue: .main, isMain: true)
 
     private let queue: DispatchQueue
-    private let isMain: Bool
-
-    private init(queue: DispatchQueue, isMain: Bool) {
-        self.queue = queue
-        self.isMain = isMain
-    }
 
     public init!(name: String) {
         self.queue = DispatchQueue(label: name)
-        self.isMain = false
         super.init()
         self.queue.setSpecific(key: MTQueue.key, value: ObjectIdentifier(self))
-    }
-
-    public static func main() -> MTQueue! {
-        return self.mainInstance
     }
 
     public func nativeQueue() -> DispatchQueue! {
@@ -219,7 +191,7 @@ public final class MTQueue: NSObject {
     }
 
     public func isCurrentQueue() -> Bool {
-        return self.isMain ? Thread.isMainThread : DispatchQueue.getSpecific(key: MTQueue.key) == ObjectIdentifier(self)
+        return DispatchQueue.getSpecific(key: MTQueue.key) == ObjectIdentifier(self)
     }
 
     public func dispatch(onQueue block: @escaping () -> Void, synchronous: Bool = false) {
