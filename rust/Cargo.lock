@@ -33,3 +33,7 @@ version = "0.1.0"
 [[package]]
 name = "telegram-tiff-pictures"
 version = "0.1.0"
+
+[[package]]
+name = "update-delta"
+version = "0.1.0"
