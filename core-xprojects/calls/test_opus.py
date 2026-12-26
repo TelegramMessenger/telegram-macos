@@ -55,8 +55,10 @@ class OpusTests(unittest.TestCase):
 
         for flag in ("-DOPUS_MAY_HAVE_NEON=OFF", "-DOPUS_PRESUME_NEON=ON", "/DOPUS_ARM_MAY_HAVE_NEON_INTR"):
             self.assertIn(flag, configure("nt", "ARM64"))
+            self.assertIn(flag, configure("nt", "aarch64"))
             self.assertNotIn(flag, configure("nt", "AMD64"))
             self.assertNotIn(flag, configure("posix", "arm64"))
+            self.assertNotIn(flag, configure("posix", "aarch64"))
 
     def test_a_failed_build_and_another_archive_stop(self):
         with self.assertRaises(SystemExit):

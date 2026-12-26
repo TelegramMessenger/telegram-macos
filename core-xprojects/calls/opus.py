@@ -29,7 +29,7 @@ TOOLS = {"posix": ("cc", "make"), "nt": ("cmake", "ninja", "clang-cl")}
 
 def commands(system, jobs, machine=platform.machine()):
     configure, make = RECIPES[system]
-    if system == "nt" and machine.lower() == "arm64":
+    if system == "nt" and machine.lower() in ("arm64", "aarch64"):
         configure = presume_neon(configure)
     return [shlex.split(line.format(jobs=jobs)) for line in (configure, make)]
 
