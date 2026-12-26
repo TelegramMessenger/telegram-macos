@@ -11,14 +11,8 @@ import TelegramUtils
 func transformOutgoingMessageMedia(postbox: Postbox, network _: Network, reference: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
     guard let file = reference.media as? TelegramMediaFile else { return .single(nil) }
     let mediaBox = postbox.mediaBox
-    let resource = Signal<MediaResourceData, NoError> { subscriber in
-        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: MediaResourceUserContentType(file: file), reference: reference.resourceReference(file.resource), statsCategory: .file).start()
-        let data = mediaBox.resourceData(file.resource, option: .complete(waitUntilFetchStatus: true)).start(next: subscriber.putNext)
-        return ActionDisposable {
-            fetch.dispose()
-            data.dispose()
-        }
-    }
+    let resource = mediaBox.resourceData(file.resource, option: .complete(waitUntilFetchStatus: true))
+        |> whileFetching(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: MediaResourceUserContentType(file: file), reference: reference.resourceReference(file.resource), statsCategory: .file))
     let queue = Queue(queue: ImageDecodeClient.synchronousQueue)
     return resource |> filter { opportunistic || $0.complete } |> take(1) |> deliverOn(queue) |> mapToSignal { data -> Signal<AnyMediaReference?, NoError> in
         guard data.complete else { return .single(nil) }

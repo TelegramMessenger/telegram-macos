@@ -63,7 +63,7 @@ extension ChatLoomDrawnWebpage {
                 let file = layout.content.file
                 let webpage = layout.webPage
                 signal = { scale in
-                    chatWallpaper(account: account, representations: representations, file: file, webpage: webpage, mode: .thumbnail, isPattern: isPattern, autoFetchFullSize: true, scale: scale, isBlurred: false, synchronousLoad: false)
+                    chatWallpaper(account: account, representations: representations, file: file, webpage: webpage, mode: .thumbnail, isPattern: isPattern, scale: scale, isBlurred: false, synchronousLoad: false)
                 }
                 kind = "wall"
             } else {

@@ -6,6 +6,7 @@ import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramUtils
 
 struct WalletDecodedAppIcon: Equatable {
     let data: Data
@@ -22,7 +23,7 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
     }
     let mediaBox = context.account.postbox.mediaBox
     let resource = WebFileReferenceMediaResource(url: icon.url, size: Int64(icon.size), accessHash: icon.accessHash)
-    let data = mediaBox.resourceData(resource)
+    return mediaBox.resourceData(resource)
     |> filter { $0.complete }
     |> take(1)
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
@@ -32,14 +33,7 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
         }
         return WalletDecodedAppIcon(data: value, image: image)
     }
-    return Signal { subscriber in
-        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource), statsCategory: .image).start()
-        let load = data.start(next: { subscriber.putNext($0) }, completed: { subscriber.putCompletion() })
-        return ActionDisposable {
-            fetch.dispose()
-            load.dispose()
-        }
-    }
+    |> whileFetching(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource), statsCategory: .image))
 }
 
 public final class WalletAppIcons: LoomBoundLibrary {
