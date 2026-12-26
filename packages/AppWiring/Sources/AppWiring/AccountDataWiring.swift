@@ -141,7 +141,7 @@ public extension LoomAppDataAccountHooks {
             if let context { showNewCallModal(context: context, create: create) }
         }
         joinConference = { [weak context] info, reference in
-            if let context { _ = PhoneCallUIHooks.shared.joinConference(context, info, reference).startStandalone() }
+            if let context { _ = context.sharedContext.callHost.joinConference(context, info, reference).startStandalone() }
         }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)

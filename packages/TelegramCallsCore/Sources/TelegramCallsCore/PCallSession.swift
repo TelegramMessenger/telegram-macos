@@ -91,7 +91,7 @@ public class PCallSession {
     private var didSetCanBeRemoved = false {
         didSet {
             if didSetCanBeRemoved {
-                CallsCoreHooks.shared.removeCall(self)
+                sharedContext.callHost.removeCall(self)
             }
         }
     }
@@ -135,9 +135,9 @@ public class PCallSession {
     public let engine: TelegramEngine
     public let sharedContext: (any SharedAccountContextProtocol)
     
-    public var accountContext: (any AccountContextProtocol)? { CallsCoreHooks.shared.accountContext(account.id) }
+    public var accountContext: (any AccountContextProtocol)? { sharedContext.callHost.accountContext(for: account.id) }
     
-    private var alertWindow: PlatformWindow? { self.window ?? CallsCoreHooks.shared.activeWindow() }
+    private var alertWindow: PlatformWindow? { self.window ?? sharedContext.callHost.activeWindow }
 
     private weak var conferenceCallImpl: PresentationGroupCall?
     public var conferenceCall: PresentationGroupCall? { self.conferenceCallImpl }
@@ -181,7 +181,7 @@ public class PCallSession {
 
         self.proxyServer = data.proxyServerSettings
         self.peer = data.peer
-        self.devicesContext = CallsCoreHooks.shared.devicesContext(sharedContext)
+        self.devicesContext = sharedContext.callHost.devicesContext
         
         if self.isVideo {
             let cameraId = devicesContext.currentCameraId ?? devices.first(where: { $0.uniqueID == data.voiceSettings.cameraInputDeviceId })?.uniqueID ?? ""
@@ -224,7 +224,7 @@ public class PCallSession {
         }))
 
         assert(Thread.isMainThread)
-        CallsCoreHooks.shared.showCall(self)
+        sharedContext.callHost.showCall(with: self)
     }
     
     public func drop(_ reason:DropCallReason) {
@@ -620,7 +620,7 @@ public class PCallSession {
                 captureSelectWindow.orderFrontRegardless()
             } else {
                 let mutedAtOpen = self.isMuted
-                self.captureSelectWindow = CallsCoreHooks.shared.presentScreenCapturePicker(CallsCoreHooks.shared.devicesContext(sharedContext), mutedAtOpen, self.accountContext, { [weak self] source, wantsToSpeak in
+                self.captureSelectWindow = CallsCoreHooks.shared.presentScreenCapturePicker(devicesContext, mutedAtOpen, self.accountContext, { [weak self] source, wantsToSpeak in
                     guard let self else { return }
                     let isMuted = mutedAfterScreenCapturePicker(mutedAtOpen: mutedAtOpen, isMuted: self.isMuted, wantsToSpeak: wantsToSpeak)
                     if isMuted != self.isMuted {

@@ -37,6 +37,11 @@ final class SharedAccountContext: SharedAccountContextBase {
         appDelegate?.enumerateAccountContexts { contexts.append($0) }
         return contexts
     }
+
+    override func showCall(with call: PCallSession) {
+        super.showCall(with: call)
+        observeAIAssistantCall(call)
+    }
     #endif
 
     let appEncryptionValue: AppEncryptionParameters

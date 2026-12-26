@@ -59,7 +59,7 @@ public enum CallHistory {
 
     public static func redial(context: any AccountContextProtocol, peerId: PeerId, messageId: MessageId, conference: GroupCallInfo?) -> Signal<Void, String> {
         if let conference {
-            return PhoneCallUIHooks.shared.joinConference(context, conference, .message(id: messageId)) |> take(1) |> map { _ in } |> castError(String.self)
+            return context.sharedContext.callHost.joinConference(context, conference, .message(id: messageId)) |> take(1) |> map { _ in } |> castError(String.self)
         }
         return phoneCall(context: context, peerId: peerId) |> deliverOnMainQueue |> map { applyUIPCallResult(context, $0) } |> castError(String.self)
     }
@@ -75,7 +75,7 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
                let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(groupCall.link), "shareMode": .bool(false)], native: ["conference": "\(groupCall.callInfo.id):\(groupCall.callInfo.accessHash)", "canRevoke": groupCall.callInfo.isCreator, "presentation": theme]) as? LoomScreenModal {
                 controller.screen.onPublish = { [weak controller] value in
                     let window = controller?.window ?? context.window
-                    guard value.asString != nil, !callActionBlockedByPasscodeLock(window) else { return }
+                    guard value.asString != nil, !callActionBlockedByPasscodeLock(context.sharedContext.lockState, window) else { return }
                     LoomScreens.present("share.modal", context: context, state: ["link": value], window: window)
                 }
                 LoomScreens.present(controller, for: context.window)
@@ -88,7 +88,7 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
             create() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
         }
     _ = signal.startStandalone(next: { info, peerIds in
-        _ = PhoneCallUIHooks.shared.joinConference(context, info, .id(id: info.id, accessHash: info.accessHash)).startStandalone(next: { callContext in
+        _ = context.sharedContext.callHost.joinConference(context, info, .id(id: info.id, accessHash: info.accessHash)).startStandalone(next: { callContext in
             peerIds.forEach { _ = callContext.call.invitePeer($0, isVideo: false) }
         })
     }, error: { [weak window] error in

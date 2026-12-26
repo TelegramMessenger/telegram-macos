@@ -5,6 +5,7 @@ import GroupCallScreenUI
 import InAppSettings
 import InputDataUI
 import LoomUI
+import PlatformServices
 import Postbox
 import PrivateCallScreen
 import SwiftSignalKit
@@ -48,6 +49,9 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public var inlineAudioController: Signal<APController?, NoError> { playing.get() }
     public func getCrossAccountCallSession() -> PCallSession? { session.with { $0 } }
     public func getCrossAccountGroupCall() -> GroupCallContext? { groupCall.with { $0 } }
+    public var currentGroupCall: (any GroupCallContextProtocol)? { getCrossAccountGroupCall() }
+    public var activeWindow: PlatformWindow? { openWindows.first?.window }
+    public func accountContext(for id: AccountRecordId) -> (any AccountContextProtocol)? { openWindows.first { $0.account.id == id } }
     public func getCrossInlinePlayer() -> InlineAudioPlayer? { player.with { $0 } }
     public func getAudioPlayer() -> APController? { getCrossInlinePlayer()?.controller }
 
@@ -63,7 +67,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
 
     public func removeCall(_ call: PCallSession) { _ = session.modify { callSlot($0, removing: call) } }
 
-    public func showCall(with call: PCallSession) {
+    open func showCall(with call: PCallSession) {
         _ = session.swap(call)
         openWindows.forEach { showNavigationCall(call, in: $0) }
     }
@@ -76,6 +80,10 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func showRunning(in context: any AppAccountContext) {
         for call in [getCrossAccountCallSession(), getCrossAccountGroupCall()] as [Any?] { if let call { showNavigationCall(call, in: context) } }
         getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
+    }
+
+    public func joinConference(_ context: any AccountContextProtocol, _ info: GroupCallInfo, _ reference: InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError> {
+        requestOrJoinConferenceCall(context: context, initialInfo: info, reference: reference) |> map { $0 }
     }
 
     open override func accountClosed(_ id: AccountRecordId) {

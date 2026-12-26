@@ -61,9 +61,9 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
             }
         },
         upgradeToConference: { [weak session] window, title in
-            guard !callActionBlockedByPasscodeLock(window), let session, let context = ownContext() else { return }
+            guard !callActionBlockedByPasscodeLock(sharedContext.lockState, window), let session, let context = ownContext() else { return }
             _ = LoomPeerPicker.present(window: window, context: context, title: title, selectedPeerIds: [session.peerId]).start(next: { [weak session, weak window] peerIds in
-                guard let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() else { return }
+                guard let session, let window, !sharedContext.lockState.isPasscodeLocked else { return }
                 _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = GroupCallTheme.minFullScreenSize }
             })
         }
@@ -95,7 +95,7 @@ private func observeCallTermination(_ session: PCallSession) {
     assert(Thread.isMainThread)
     guard !session.isIncomingConference, observedTerminationInternalId != session.internalId else { return }
     observedTerminationInternalId = session.internalId
-    let (accountId, peerId, isVideo) = (session.account.id, session.peerId, session.isVideo)
+    let (host, accountId, peerId, isVideo) = (session.sharedContext.callHost, session.account.id, session.peerId, session.isVideo)
     let outcome = session.account.callSessionManager.callState(internalId: session.internalId)
         |> mapToSignal { callSession -> Signal<(CallTerminationOutcome, AnalyticsEvents.CallEndReason?), NoError> in
             callTerminationOutcome(callSession.state).map { .single(($0, analyticsCallEndReason(callSession.state))) } ?? .complete()
@@ -110,7 +110,7 @@ private func observeCallTermination(_ session: PCallSession) {
         let (outcome, reason) = values
         let duration = activeStart.flatMap { AnalyticsValues.CallDuration(bucketing: Int(CFAbsoluteTimeGetCurrent() - $0)) }
         Analytics.shared.send(AnalyticsEvents.callEnd(duration: duration, video: session?.isVideo ?? isVideo, reason: reason))
-        guard let accountContext = CallsCoreHooks.shared.accountContext(accountId) else { return }
+        guard let accountContext = host.accountContext(for: accountId) else { return }
         if let error = outcome.error {
             _ = (accountContext.account.postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue).startStandalone(next: { peer in
                 let (kind, message) = callErrorFacts(error)
