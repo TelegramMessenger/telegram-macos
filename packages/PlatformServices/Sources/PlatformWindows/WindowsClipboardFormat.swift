@@ -102,7 +102,7 @@ public enum WindowsClipboardCodec {
     public static let maxPayloadBytes = 64 << 20
     public static let maxTextBytes = 16 << 20
     public static let maxFiles = 4_096
-    public static let maxImageDimension = 8_192
+    public static let maxImageDimension = 32_768
     public static let maxImagePixels = 16 << 20
     private static let dibHeaderBytes = 40
 
@@ -424,8 +424,7 @@ public enum WindowsClipboardCodec {
         let topDown = rawHeight < 0
         let height = topDown ? -Int(rawHeight) : Int(rawHeight)
         guard width <= maxImageDimension, height <= maxImageDimension else { return nil }
-        let pixelCount = width.multipliedReportingOverflow(by: height)
-        guard !pixelCount.overflow, pixelCount.partialValue <= maxImagePixels else { return nil }
+        guard width * height <= maxImagePixels else { return nil }
         let planes = readUInt16LE(bytes, at: 12)
         let bitCount = readUInt16LE(bytes, at: 14)
         let compression = readUInt32LE(bytes, at: 16)
@@ -468,35 +467,18 @@ public enum WindowsClipboardCodec {
             pixelOffset += Int(colorsUsed) * 4
         }
 
-        let bitsPerRow = width.multipliedReportingOverflow(by: Int(bitCount))
-        guard !bitsPerRow.overflow else { return nil }
-        let strideBytes = ((bitsPerRow.partialValue + 31) / 32) * 4
-        let totalBytes = strideBytes.multipliedReportingOverflow(by: height)
-        guard !totalBytes.overflow, pixelOffset <= bytes.count, totalBytes.partialValue <= bytes.count - pixelOffset else {
-            return nil
-        }
+        let strideBytes = (width * Int(bitCount) + 31) / 32 * 4
+        let end = pixelOffset + strideBytes * height
+        guard end <= bytes.count else { return nil }
 
-        let redChannel = ChannelMask(mask: redMask)
-        let greenChannel = ChannelMask(mask: greenMask)
-        let blueChannel = ChannelMask(mask: blueMask)
+        guard let redChannel = ChannelMask(mask: redMask),
+              let greenChannel = ChannelMask(mask: greenMask),
+              let blueChannel = ChannelMask(mask: blueMask) else { return nil }
         let alphaChannel = alphaMask != 0 ? ChannelMask(mask: alphaMask) : nil
-        guard redChannel != nil, greenChannel != nil, blueChannel != nil else { return nil }
+        let hasNonZeroAlpha = bitCount == 32 && compression == 0 && alphaChannel == nil
+            && stride(from: pixelOffset + 3, to: end, by: 4).contains { bytes[$0] != 0 }
 
-        var hasNonZeroAlpha = false
-        if bitCount == 32 && compression == 0 && alphaChannel == nil {
-            for row in 0..<height {
-                let rowStart = pixelOffset + row * strideBytes
-                for column in 0..<width {
-                    if bytes[rowStart + column * 4 + 3] != 0 {
-                        hasNonZeroAlpha = true
-                        break
-                    }
-                }
-                if hasNonZeroAlpha { break }
-            }
-        }
-
-        var rgba = [UInt8](repeating: 0, count: pixelCount.partialValue * 4)
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
         for dstRow in 0..<height {
             let srcRow = topDown ? dstRow : (height - 1 - dstRow)
             let srcRowStart = pixelOffset + srcRow * strideBytes
@@ -521,16 +503,13 @@ public enum WindowsClipboardCodec {
                     rgba[dst + 3] = alpha
                 }
             } else {
-                let rc = redChannel!
-                let gc = greenChannel!
-                let bc = blueChannel!
                 for column in 0..<width {
                     let word = readUInt32LE(bytes, at: srcRowStart + column * 4)
                     let dst = dstRowStart + column * 4
                     let alpha = alphaChannel?.extract(from: word) ?? 255
-                    rgba[dst] = premultiply(rc.extract(from: word), alpha: alpha)
-                    rgba[dst + 1] = premultiply(gc.extract(from: word), alpha: alpha)
-                    rgba[dst + 2] = premultiply(bc.extract(from: word), alpha: alpha)
+                    rgba[dst] = premultiply(redChannel.extract(from: word), alpha: alpha)
+                    rgba[dst + 1] = premultiply(greenChannel.extract(from: word), alpha: alpha)
+                    rgba[dst + 2] = premultiply(blueChannel.extract(from: word), alpha: alpha)
                     rgba[dst + 3] = alpha
                 }
             }

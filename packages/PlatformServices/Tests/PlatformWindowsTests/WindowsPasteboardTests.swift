@@ -465,16 +465,17 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertGreaterThan(storage.reads, 0)
     }
 
-    func testPicturesTooLargeForABitmapAreStillCopiedAsPNG() throws {
+    func testLongPicturesAreCopiedInBothFormatsAndTooLargeOnesStillAsPNG() throws {
         let file = try XCTUnwrap(URL(string: "file:///C:/example.png"))
-        for (width, height) in [(8193, 2), (2, 8193)] {
+        let sizes: [(Int, Int, [WindowsClipboardFormat])] = [(8193, 2, [.png, .dib]), (2, 8193, [.png, .dib]), (32_769, 1, [.png])]
+        for (width, height, formats) in sizes {
             let pixels = PlatformPixels(premultipliedRGBA: Data(repeating: 255, count: width * height * 4))
             let image = try XCTUnwrap(PlatformImage(width: width, height: height, pixels: pixels))
             XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
-            XCTAssertEqual(transport.availableFormats(), [.dropFiles, .png])
+            XCTAssertEqual(transport.availableFormats(), [.dropFiles] + formats)
             XCTAssertTrue(pasteboard.copyImage(image))
-            XCTAssertEqual(transport.availableFormats(), [.png])
-            XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: width, height: height, pixels: pixels))
+            XCTAssertEqual(transport.availableFormats(), formats)
+            XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: width, height: height, pixels: pixels, compressed: formats == [.png]))
         }
     }
 
@@ -556,6 +557,19 @@ final class WindowsPasteboardTests: XCTestCase {
         writeUInt32LE(0x0000_00FF, at: 48, in: &badMasks)
         badMasks.append(contentsOf: [0, 0, 0, 255])
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(badMasks))
+    }
+
+    func testWideAndLongScreenshotsArePastedButNoStripThatTheDecoderRefuses() {
+        for (width, height, isPasted) in [(8_560, 4, true), (4, -12_000, true), (32_768, 1, true), (1, 32_768, true),
+                                          (32_769, 1, false), (1, -32_769, false), (1 << 24, 1, false), (1, 1 << 24, false)] {
+            for bitCount in [24, 32] {
+                var dib = makeDIBHeader(size: 40, width: Int32(width), height: Int32(height), bitCount: UInt16(bitCount), compression: 0)
+                dib.append(Data(repeating: 255, count: (width * bitCount + 31) / 32 * 4 * abs(height)))
+                transport.setExternal([WindowsClipboardEntry(format: .dib, data: dib)])
+                let white = isPasted ? [UInt8](repeating: 255, count: width * abs(height) * 4) : []
+                XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: width, height: abs(height), premultipliedRGBA: white), "\(width) x \(height)")
+            }
+        }
     }
 
     func testABitmapOverTheLimitIsHalved() {
