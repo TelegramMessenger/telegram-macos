@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import platform
 import plistlib
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import requirements
 import stamp
 from linked import LinkedSources
 
@@ -413,6 +415,11 @@ class CallPreflightTests(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"avformat")
 
+    def avutil(self, arch=None):
+        file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavutil/avutil.h"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"avutil")
+
     def other(self):
         return "arm64" if build.architecture() == "x64" else "x64"
 
@@ -426,23 +433,27 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_a_library_of_another_architecture_keeps_the_calls_unbuilt(self):
         self.library(self.other(), "call_engine.dll")
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_the_selected_architecture_decides_which_library_counts(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.avutil(self.other())
         self.assertEqual(self.start("Windows", arch=self.other()), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_without_any_library_the_preflight_reports_it_before_any_build(self):
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_a_matching_library_passes_the_preflight_and_the_build_begins(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
@@ -450,6 +461,7 @@ class CallPreflightTests(unittest.TestCase):
     def test_libraries_of_both_architectures_pass_when_the_selected_one_is_there(self):
         self.library(build.architecture(), "call_engine.dll")
         self.library(self.other(), "call_engine.dll")
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
@@ -473,6 +485,14 @@ class CallPreflightTests(unittest.TestCase):
         self.assertEqual(self.checked, [([], []), ([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [self.jobs])
 
+    def test_on_linux_only_the_avformat_header_still_counts(self):
+        self.library(build.architecture(), "libcall_engine.so")
+        file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavutil/avutil.h"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"avutil")
+        self.assertEqual(self.start("Linux"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([], [build.FFMPEG])])
+
     def test_mac_passes_the_preflight_without_any_call_engine(self):
         arguments = ["build.py", "--engine", str(self.root / "engine")]
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
@@ -482,6 +502,197 @@ class CallPreflightTests(unittest.TestCase):
             build.main()
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [])
+
+
+class FfmpegPreflightTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.output = self.root / "app"
+        self.output.mkdir(parents=True)
+        (self.root / "grammars.dat").write_text("words")
+        self.jobs, self.began, self.films, self.commands = 4, [], [], []
+        self.machine, self.present = "AMD64", {"git", "swift", "cargo", "plutil"}
+        self.engine = self.root / "engine"
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift"):
+            self.write(path)
+        changed = {"ROOT": self.root, "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
+                   "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
+                   "run": self.run_command, "products": lambda *_, **__: self.output, "app_information": lambda *_, **__: {},
+                   "build_helpers": lambda *_, **__: None, "check_helpers": self.check_helpers, "build_ffmpeg": self.build_ffmpeg}
+        for name, value in changed.items():
+            patcher = patch.object(build, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for owner, name, value in ((build, "call_engine", self.call_engine),):
+            patcher = patch.object(owner, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def call_engine(self, jobs=None):
+        self.began.append(jobs)
+        raise SystemExit("the call engine build began")
+
+    def write(self, path):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"fixture")
+
+    def run_command(self, *command, cwd=None, output=None, **environment):
+        self.commands.append(command[0])
+
+    def check_helpers(self, ready):
+        raise SystemExit("only-app went past the preflight")
+
+    def build_ffmpeg(self, jobs):
+        self.films.append(jobs)
+
+    def which(self, tool, path=None):
+        return str(self.root / "tools" / f"{tool}.exe") if tool in self.present else None
+
+    def answer(self, *command):
+        return {"swift": "Swift version 6.2", "cargo": "cargo 1.88"}.get(command[0], "1.0")
+
+    def arch(self):
+        return "x64" if self.machine == "AMD64" else "arm64"
+
+    def other(self):
+        return "arm64" if self.machine == "AMD64" else "x64"
+
+    def library(self, arch=None):
+        self.write(f"core-xprojects/calls/build/{arch or self.arch()}/lib/call_engine.dll")
+
+    def ffmpeg_header(self, arch=None):
+        self.write(f"core-xprojects/ffmpeg/build/{arch or self.arch()}/include/libavutil/avutil.h")
+
+    def telegram_ios(self):
+        (self.root / "submodules/telegram-ios/submodules").mkdir(parents=True, exist_ok=True)
+
+    def call_checkouts(self):
+        self.telegram_ios()
+        for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
+            self.write(path)
+
+    def start(self, *arguments):
+        with patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
+             patch.object(build, "SYSTEM", "Windows"), patch.object(platform, "machine", lambda: self.machine), \
+             patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer), \
+             contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
+            build.main()
+        return str(stopped.exception)
+
+    def test_missing_ffmpeg_and_its_tools_stop_the_build_before_it_starts(self):
+        self.library()
+        self.telegram_ios()
+        message = self.start()
+        self.assertEqual(message, "Telegram can't be built here yet:\n"
+                                  "- put make, meson, ninja, nasm on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                  "--unchecked builds without this check")
+        self.assertEqual(self.commands, [])
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.films, [])
+
+    def test_a_ready_ffmpeg_cache_needs_no_build_tools(self):
+        self.library()
+        self.ffmpeg_header()
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.began, [self.jobs])
+        self.assertEqual(self.films, [])
+
+    def test_interrupted_ffmpeg_cache_needs_tools_even_with_the_header(self):
+        self.library()
+        self.ffmpeg_header()
+        self.telegram_ios()
+        self.write(f"core-xprojects/ffmpeg/build/{self.arch()}/unfinished")
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put make, meson, ninja, nasm on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.commands, [])
+
+    def test_interrupted_ffmpeg_cache_with_tools_can_be_rebuilt_by_the_builder(self):
+        self.library()
+        self.telegram_ios()
+        self.write(f"core-xprojects/ffmpeg/build/{self.arch()}/unfinished")
+        self.present.update(("make", "meson", "ninja", "nasm"))
+        self.assertEqual(self.start(), "the call engine build began")
+
+    def test_an_ffmpeg_cache_of_another_architecture_does_not_count(self):
+        self.library()
+        self.ffmpeg_header(self.other())
+        self.telegram_ios()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put make, meson, ninja, nasm on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_an_ffmpeg_marker_of_another_architecture_is_ignored_when_the_selected_one_is_ready(self):
+        self.library()
+        self.ffmpeg_header()
+        self.ffmpeg_header(self.other())
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_only_the_call_tools_are_asked_when_only_calls_are_missing(self):
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put cmake, make, meson, ninja, nasm on PATH, see core-xprojects/calls/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_both_missing_asks_for_every_tool_once(self):
+        self.call_checkouts()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put cmake, make, meson, ninja, nasm on PATH, see core-xprojects/calls/README.md and core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_the_arm64_ffmpeg_build_does_not_ask_for_nasm(self):
+        self.machine = "ARM64"
+        self.library()
+        self.telegram_ios()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put make, meson, ninja on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_the_arm64_call_build_does_not_ask_for_nasm(self):
+        self.machine = "ARM64"
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put cmake, make, meson, ninja on PATH, see core-xprojects/calls/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_only_app_does_not_need_the_ffmpeg_tools(self):
+        self.library()
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.films, [])
+
+    def test_only_app_still_needs_the_call_tools(self):
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.assertEqual(self.start("--only-app"), "Telegram can't be built here yet:\n"
+                                                    "- put cmake, make, meson, ninja, nasm on PATH, see core-xprojects/calls/README.md\n"
+                                                    "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_unchecked_skips_the_whole_preflight(self):
+        checked = []
+        with patch.object(requirements, "check", lambda *_, **__: checked.append(1)):
+            self.assertEqual(self.start("--unchecked"), "the call engine build began")
+        self.assertEqual(checked, [])
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_a_ready_windows_checkout_passes_the_preflight_without_any_build_tool(self):
+        self.library()
+        self.ffmpeg_header()
+        with patch.object(platform, "machine", lambda: self.machine), patch.object(shutil, "which", self.which), \
+             patch.object(requirements, "answer", self.answer):
+            self.assertIsNone(requirements.check(self.root, "Windows", self.engine, [], []))
 
 
 if __name__ == "__main__":

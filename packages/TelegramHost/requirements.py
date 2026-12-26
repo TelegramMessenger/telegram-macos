@@ -14,6 +14,8 @@ TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos
 FFMPEG_TOOLS = ("clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
 CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
 APP_TOOLS = ("cc",)
+WINDOWS_CALL_TOOLS = ("cmake", "make", "meson", "ninja")
+WINDOWS_FFMPEG_TOOLS = ("make", "meson", "ninja")
 TOOL_PACKAGES = {
     "cc": ("gcc", "gcc"),
     "clang-18": ("clang-18", "clang18"),
@@ -133,8 +135,12 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     return problems
 
 
+def windows_arch():
+    return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+
+
 def interrupted_builds(folders):
-    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    arch = windows_arch()
     return [f"{folder / arch} is left from a build that stopped before its end, remove it: {'rmdir /s /q' if sys.platform == 'win32' else 'rm -r'} {shlex.quote(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
 
 
@@ -153,15 +159,17 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
         problems += linux_problems(tools, libraries)
-    if system == "Windows" and unbuilt_calls:
-        tools = ["cmake", "make", "meson", "ninja", *(["nasm"] if platform.machine().lower() == "amd64" else [])]
-        missing = [tool for tool in tools if shutil.which(tool) is None]
+    if system == "Windows" and (unbuilt_calls or unbuilt_ffmpeg):
+        wanted = [*(WINDOWS_CALL_TOOLS if unbuilt_calls else ()), *(WINDOWS_FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(("nasm",) if windows_arch() == "x64" else ())]
+        missing = [tool for tool in dict.fromkeys(wanted) if shutil.which(tool) is None]
         if missing:
-            problems.append(f"put {', '.join(missing)} on PATH, see core-xprojects/calls/README.md")
+            guides = " and ".join([*(["core-xprojects/calls/README.md"] if unbuilt_calls else ()), *(["core-xprojects/ffmpeg/README.md"] if unbuilt_ffmpeg else ())])
+            problems.append(f"put {', '.join(missing)} on PATH, see {guides}")
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
     if system == "Linux":
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
-    problems += interrupted_builds([*unbuilt_calls, *unbuilt_ffmpeg])
+    # The Windows FFmpeg builder handles interrupted output itself.
+    problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())])
     if not engine_staged:
         problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     for hint in hints:

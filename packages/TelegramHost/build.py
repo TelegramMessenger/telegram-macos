@@ -105,6 +105,15 @@ def build_ffmpeg(jobs):
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
 
 
+def ffmpeg_ready():
+    if SYSTEM == "Windows":
+        folder = FFMPEG / architecture()
+        return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+    if SYSTEM == "Linux":
+        return any(FFMPEG.glob("*/include/libavformat/avformat.h"))
+    return True
+
+
 def copy_swift_runtime(output):
     architecture, folders = swift_target()
     copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()])
@@ -291,7 +300,7 @@ def main():
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
-    unbuilt_ffmpeg = [FFMPEG] if SYSTEM == "Linux" and not any(FFMPEG.glob("*/include/libavformat/avformat.h")) else []
+    unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:
