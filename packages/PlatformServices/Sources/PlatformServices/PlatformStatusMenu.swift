@@ -25,7 +25,7 @@ public struct PlatformStatusMenu {
         for (index, row) in call.enumerated() { add(row, id: "call \(index)") }
     }
 
-    public init(accounts: [(id: Int64, row: PlatformStatusMenuRow)], isLocked: Bool, more: [PlatformStatusMenuRow] = [], window: PlatformStatusMenuRow, quit: PlatformStatusMenuRow) {
+    public init(accounts: [(id: Int64, row: PlatformStatusMenuRow)], isLocked: Bool, more: [PlatformStatusMenuRow] = [], window: PlatformStatusMenuRow, notifications: PlatformStatusMenuRow? = nil, quit: PlatformStatusMenuRow) {
         if !isLocked, accounts.count > 1 {
             var accounts = accounts
             if let primary = accounts.firstIndex(where: \.row.isChecked) { accounts.swapAt(primary, 0) }
@@ -37,6 +37,7 @@ public struct PlatformStatusMenu {
         }
         for (index, row) in more.enumerated() { add(row, id: "more \(index)") }
         add(window, id: "window")
+        if let notifications { add(notifications, id: "notifications") }
         add(quit, id: "quit")
     }
 

@@ -234,7 +234,7 @@ final class StartApp {
         main = context.map { MainWindow($0, window: window, first: shared.getLaunchActionOnce(for: $0.account.id)) }
         StartPlugins.activate(context, shared)
         hideContent(shared.lock.state.isPasscodeLocked)
-        TelegramLoomApps.activate(context, passcode: shared.isPasscodeLocked) { [weak shared] in shared?.refreshTray() }
+        TelegramLoomApps.activate(context, passcode: shared.isPasscodeLocked) {}
         if context != nil { AppHooks.prepareMenuIcons() }
         if session != nil { signInDissolve.accountShown() }
         if let peerId = storyToOpen, let context {
