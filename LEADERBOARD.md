@@ -137,8 +137,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 431 | Core | 22 | 1 | – |
 | 89 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
 | 90 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
-| 91 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 92 | [@expl9dE](https://github.com/expl9dE) | 374 | Core | 26 | 0 | 3 |
+| 91 | [@expl9dE](https://github.com/expl9dE) | 399 | Core | 27 | 0 | 3 |
+| 92 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 93 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 94 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 95 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
