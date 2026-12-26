@@ -684,10 +684,9 @@ final class RichTextEditorCoordinator {
                         defer { analyticsPresentation.end() }
                         guard let editor, new != url,
                               editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return .complete() }
-                        return current.preservingPresentation(generateMedia(path: new.path, context: context) |> map { $0.0 })
+                        return current.preservingPresentation(generateMedia(path: new.path, context: context) |> map { $0.0 } |> deliverOnMainQueue)
                     })
             }
-            |> deliverOnMainQueue
         operation.add(origin.preservingPresentation(editedMedia).start(next: { [weak editor] media in
             guard let editor else { return }
             replaceMedia(mediaID, with: media, in: editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, cache: cache)

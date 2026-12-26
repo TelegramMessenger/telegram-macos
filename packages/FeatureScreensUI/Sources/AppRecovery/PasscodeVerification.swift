@@ -11,11 +11,7 @@ package final class PasscodeVerification {
     package func run<Result>(_ operation: @escaping () -> Result, completion: @escaping (Result) -> Void) -> Bool {
         guard !cancelled, !isInProgress else { return false }
         isInProgress = true
-        let check = Signal<Result, NoError> { subscriber in
-            subscriber.putNext(operation())
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(queue) |> deliverOnMainQueue
+        let check = deferred { Signal<Result, NoError>.single(operation()) } |> runOn(queue) |> deliverOnMainQueue
         disposable.set(check.start(next: { [weak self] status in
             guard let self, !self.cancelled else { return }
             self.isInProgress = false
