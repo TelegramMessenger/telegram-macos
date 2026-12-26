@@ -14,7 +14,7 @@ PROJECTS = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(PROJECTS), str(PROJECTS / "calls")]
 import stamp
 from calls import DOWNLOADS, HERE, PINS, TREES, digests, pinned, unpack
-from calls_windows import C_FLAGS, clean_environment, compilers, visual_studio
+from calls_windows import C_FLAGS, check_arm64_compilers, clean_environment, compilers, swift_first, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
 COMPONENTS = ("decoder", "demuxer", "parser", "bsf", "protocol")
@@ -131,9 +131,16 @@ def main():
     if stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
         return
     environment = clean_environment(output, visual_studio(options.arch, options.msvc_version))
+    environment["PATH"] = swift_first(environment["PATH"])
     missing = [name for name in TOOLS if (options.arch == "x64" or name != "nasm") and shutil.which(name, path=environment["PATH"]) is None]
     if missing:
         sys.exit(f"put {', '.join(missing)} on the PATH, see core-xprojects/ffmpeg/README.md")
+    swift = Path(shutil.which("swiftc", path=environment["PATH"])).parent
+    if any(Path(shutil.which(name, path=environment["PATH"])).parent != swift for name in ("clang", "clang-cl")):
+        sys.exit("use clang and clang-cl from the Swift for Windows toolchain, not Visual Studio")
+    os.environ["PATH"] = environment["PATH"]
+    if options.arch == "arm64":
+        check_arm64_compilers(environment)
     stamp.clear(output)
     stamp.begin(output)
     for name in ("build/temporary", "include", "lib"):
