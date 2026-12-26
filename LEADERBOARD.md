@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7120 | Legend | 172 | 45 | 1875 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@markovvii](https://github.com/markovvii) | 4057 | Legend | 70 | 38 | 372 |
-| 9 | [@amrual](https://github.com/amrual) | 3874 | Legend | 49 | 13 | 2140 |
+| 9 | [@amrual](https://github.com/amrual) | 3889 | Legend | 50 | 13 | 2140 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 12 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
@@ -90,8 +90,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 42 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 43 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 44 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
-| 45 | [@tkorsi](https://github.com/tkorsi) | 925 | Legend | 17 | 11 | 3 |
+| 44 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
+| 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 955 | Legend | 22 | 11 | 9 |
 | 46 | [@ludislav](https://github.com/ludislav) | 877 | Legend | 27 | 6 | 30 |
 | 47 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 48 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
@@ -136,8 +136,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 87 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 88 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 89 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
-| 90 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
-| 91 | [@toolittlecakes](https://github.com/toolittlecakes) | 307 | Core | 11 | 1 | – |
+| 90 | [@toolittlecakes](https://github.com/toolittlecakes) | 322 | Core | 12 | 1 | – |
+| 91 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
 | 92 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 93 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
 | 94 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
