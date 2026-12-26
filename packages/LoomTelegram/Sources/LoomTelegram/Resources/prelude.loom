@@ -1503,28 +1503,13 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
 }
 component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
     VStack(spacing: 0) {
-        let hasIcon = any(items, x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-        if !hasIcon {
-            for i in range(0, count(items)) key i {
-                if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: false, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
-            }
-        } else {
-            let seps = filter(range(count(items)), j => items[j].separator == true)
-            if count(seps) == 0 {
-                for i in range(0, count(items)) key i {
-                    MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: true, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
-                }
-            } else {
-                let starts = [0] + map(seps, s => s + 1)
-                let ends = seps + [count(items)]
-                for b in range(0, count(starts)) key b {
-                    let blockLit = any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-                    for i in range(starts[b], ends[b]) key i {
-                        MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: blockLit, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
-                    }
-                    if b < count(seps) { MenuSeparator(color: separator) }
-                }
-            }
+        let seps = filter(range(count(items)), j => items[j].separator == true)
+        let starts = [0] + map(seps, s => s + 1)
+        let ends = seps + [count(items)]
+        let blocks = map(range(0, count(starts)), b => ["start": starts[b], "end": ends[b], "lit": any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)])
+        let lit = reduce(blocks, [], (all, block) => all + map(range(block.start, block.end + 1), i => block.lit))
+        for i in range(0, count(items)) key i {
+            if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: lit[i], slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
         }
     }.padding(top: padding, bottom: padding).fillWidth()
 }
