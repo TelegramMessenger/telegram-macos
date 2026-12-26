@@ -19,10 +19,10 @@ extension LoomAppDataAccountBackend {
         return true
     }
 
-    public static func monetizationSource(_ peer: StarsContext.State.Transaction.Peer) -> (String, EnginePeer?) {
+    public static func monetizationSource(_ peer: StarsContext.State.Transaction.Peer, unsupported: String = "unknown") -> (String, EnginePeer?) {
         switch peer {
         case let .peer(value): ("peer", value) case .appStore: ("appStore", nil) case .fragment: ("fragment", nil)
-        case .playMarket: ("playMarket", nil) case .premiumBot: ("premiumBot", nil) case .unsupported: ("unknown", nil)
+        case .playMarket: ("playMarket", nil) case .premiumBot: ("premiumBot", nil) case .unsupported: (unsupported, nil)
         case .ads: ("ads", nil) case .apiLimitExtension: ("apiLimitExtension", nil)
         }
     }
@@ -31,10 +31,9 @@ extension LoomAppDataAccountBackend {
         guard !native.flags.contains(.isStarGiftAuctionBid), let gift = native.starGift else { return nil }
         switch gift {
         case let .generic(value): return value.file
-        case let .unique(value): return value.attributes.compactMap { if case let .model(_, file, _, _) = $0 { return file }; return nil }.first
+        case let .unique(value): return value.modelFile
         }
     }
-
 
     func starsSubscription(_ id: String, _ records: LoomAppDataRecords) -> AppDataSignal {
         guard let context = hooks.context?.starsSubscriptionsContext else { return .single(.emptyUpdate) }

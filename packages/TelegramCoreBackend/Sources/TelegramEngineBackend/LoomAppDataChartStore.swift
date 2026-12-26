@@ -30,7 +30,10 @@ public final class LoomAppDataChartStore {
     private var entries: [String: Entry] = [:]
     private static var version = 0
     private var requested: [String: String] = [:]
-    public func resetRequests() { requested.removeAll() }
+    public func placeholders(_ ids: [String]) -> Value {
+        requested.removeAll()
+        return .record(Dictionary(uniqueKeysWithValues: ids.map { ($0, skeleton($0, seriesCount: $0 == "growthGraph" ? 1 : 2)) }))
+    }
     public func loadGraph(_ id: String, _ graph: StatsGraph, _ kind: Kind, _ load: () -> Void, detail: Load? = nil) -> Value {
         if case let .OnDemand(token) = graph {
             if requested.updateValue(token, forKey: id) != token { load() }

@@ -7,13 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
-
-private extension LoomAppDataChartStore {
-    func placeholders(_ ids: [String]) -> Value {
-        resetRequests()
-        return .record(Dictionary(uniqueKeysWithValues: ids.map { ($0, skeleton($0, seriesCount: $0 == "growthGraph" ? 1 : 2)) }))
-    }
-}
+import TelegramUtils
 
 public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
     private let engine: TelegramEngine
@@ -237,15 +231,12 @@ extension StatisticsPage {
                     for story in stories {
                         guard let counts = interactions[.story(peerId: peer.id, id: story.id)] else { continue }
                         let image = Self.preview(story.media._asMedia()).flatMap { image in PeerReference(peer._asPeer()).map { ImageMediaReference.story(peer: $0, id: story.id, media: image) } }
-                        append("story:\(peer.id.toInt64()):\(story.id)", counts, story.timestamp, story.views?.seenCount ?? 0, .null, image, live: Self.live(story))
+                        append("story:\(peer.id.toInt64()):\(story.id)", counts, story.timestamp, story.views?.seenCount ?? 0, .null, image, live: story.isLiveStream)
                     }
                 }
                 return LoomAppDataUpdate(["ready": true, "loading": false, "overview": overview, "charts": .record(records), "posts": .list(rows)], native: LoomAppDataImages(images))
             } |> afterDisposed { withExtendedLifetime(storyList) {} }
         }
-    }
-    private static func live(_ story: EngineStoryItem) -> Bool {
-        if case .liveStream = story.media { true } else { false }
     }
     private static func preview(_ media: Media) -> TelegramMediaImage? {
         if let image = media as? TelegramMediaImage { return image }
@@ -335,7 +326,7 @@ extension StatisticsPage {
         case let .story(author, story):
             (id, peer, timestamp, views) = ("story:\(author.id.toInt64()):\(story.id)", author._asPeer(), story.timestamp, story.views?.seenCount ?? 0)
             (shares, reactions, kind) = (story.views?.forwardCount ?? 0, story.views?.reactedCount ?? 0, "story")
-            live = Self.live(story)
+            live = story.isLiveStream
         }
         return (id, peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
                                    "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),

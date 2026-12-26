@@ -1,4 +1,3 @@
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox

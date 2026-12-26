@@ -16,3 +16,13 @@ public extension ChannelBoostStatus {
          "premiumTotal": .double(premiumAudience?.total ?? 0)]
     }
 }
+
+public extension MessageReaction.Reaction {
+    var loomReaction: (id: String, value: Value) {
+        switch self {
+        case let .builtin(emoji): (emoji, ["builtin": .string(emoji)])
+        case let .custom(id): ("custom:\(id)", ["custom": .string(String(id))])
+        case .stars: ("stars", ["stars": true])
+        }
+    }
+}
