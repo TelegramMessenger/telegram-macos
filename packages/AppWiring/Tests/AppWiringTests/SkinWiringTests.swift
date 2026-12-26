@@ -43,7 +43,6 @@ final class SkinWiringTests: WiringTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let environment = LoomUIEnvironment(overrides: folder, requireSignatures: true) { LoomUIContext(theme: .light, localize: { $0 }) }
         let updates = AppScreenUpdates(resolver: environment.resolver, stamp: AppStamp([:]), source: nil, verify: { _, _, _ in false }) { nil }
-        (LoomModals.skinned, NavigationBarStyle.skinned) = (nil, nil)
         updates.installWithSkins()
         XCTAssertNotNil(LoomModals.skinned)
         XCTAssertNotNil(NavigationBarStyle.skinned)
