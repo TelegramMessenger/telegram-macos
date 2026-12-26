@@ -3,24 +3,26 @@ import PlatformServices
 
 public typealias LinuxRect = DesktopShareRect
 
-extension LinuxRect {
+extension LinuxRect: MonitorRect {
     public var isEmpty: Bool {
         width <= 0 || height <= 0
     }
 
-    var windowBounds: PlatformWindowBounds {
+    package var windowBounds: PlatformWindowBounds {
         PlatformWindowBounds(left: x, top: y, right: x + width, bottom: y + height)
+    }
+
+    package func intersection(_ other: LinuxRect) -> LinuxRect {
+        let clipped = windowBounds.intersection(other.windowBounds)
+        return LinuxRect(x: clipped.left, y: clipped.top, width: clipped.width, height: clipped.height)
     }
 }
 
-public struct LinuxMonitor: Equatable {
-    public let name: String
-    public let geometry: LinuxRect
-    public let workArea: LinuxRect
-    public let scale: Double
-    public let framesPerSecond: Int
-    public let isPrimary: Bool
-    public let color: DesktopDisplayColor
+public typealias LinuxMonitor = PlatformMonitor<LinuxRect>
+
+extension PlatformMonitor where Rect == LinuxRect {
+    public var name: String { identifier }
+    public var geometry: LinuxRect { bounds }
 
     public init(
         name: String,
@@ -31,28 +33,8 @@ public struct LinuxMonitor: Equatable {
         isPrimary: Bool = false,
         color: DesktopDisplayColor = .unknown
     ) {
-        self.name = name
-        self.geometry = geometry
-        if let workArea = workArea, !workArea.isEmpty {
-            let left = max(geometry.x, workArea.x)
-            let top = max(geometry.y, workArea.y)
-            let right = min(geometry.x + geometry.width, workArea.x + workArea.width)
-            let bottom = min(geometry.y + geometry.height, workArea.y + workArea.height)
-            let clipped = LinuxRect(x: left, y: top, width: right - left, height: bottom - top)
-            self.workArea = clipped.isEmpty ? geometry : clipped
-        } else {
-            self.workArea = geometry
-        }
-        self.scale = scale.isFinite && scale > 0 ? scale : 1
-        self.framesPerSecond = LinuxMonitor.clampedRefreshRate(refreshRate)
-        self.isPrimary = isPrimary
-        self.color = color
+        self.init(identifier: name, bounds: geometry, workArea: workArea, scale: scale, refreshRate: refreshRate, isPrimary: isPrimary, color: color)
     }
-}
-
-extension LinuxMonitor: PlatformMonitor {
-    package var identifier: String { name }
-    package var windowBounds: PlatformWindowBounds { geometry.windowBounds }
 }
 
 public struct LinuxDisplayLayout: DesktopDisplayLayout {
@@ -62,19 +44,15 @@ public struct LinuxDisplayLayout: DesktopDisplayLayout {
     public init(_ monitors: [LinuxMonitor]) {
         let monitors = LinuxMonitor.ordered(monitors, by: \.self)
         self.monitors = monitors
-        screens = zip(monitors, LinuxMonitor.displayIDs(monitors)).map { monitor, id in
-            PlatformScreen(displayID: id, frame: Self.frame(monitor.geometry, primary: monitors[0]), visibleFrame: Self.frame(monitor.workArea, primary: monitors[0]),
-                           backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
-                           maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
-        }
+        screens = LinuxMonitor.screens(monitors) { _, rect in Self.frame(rect, primary: monitors[0]) }
     }
 
     public func screen(for window: LinuxRect) -> PlatformScreen? {
-        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { screens[$0] }
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors, bounds: \.windowBounds).map { screens[$0] }
     }
 
     public func frame(of window: LinuxRect) -> CGRect? {
-        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { _ in Self.frame(window, primary: monitors[0]) }
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors, bounds: \.windowBounds).map { _ in Self.frame(window, primary: monitors[0]) }
     }
 
     private static func frame(_ rect: LinuxRect, primary: LinuxMonitor) -> CGRect {

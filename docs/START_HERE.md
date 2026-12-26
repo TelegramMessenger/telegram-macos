@@ -126,7 +126,7 @@ The pipeline, renderer, native controls and safety model are in [engine/architec
 A markup change takes seconds. Don't build, relaunch, run tests or `loom check` for it.
 
 1. Read the [design guidelines](loom/design/guidelines.md) and [snippets](loom/design/snippets.md). Start the last Debug build from this checkout with a dedicated `TG_ISOLATED_PROFILE` of up to 32 lowercase letters, digits or dashes. Use that same profile for every [Dev Inspector](loom/tools/dev-inspector.md) command. Enable Dev Inspector in Settings → Developer.
-2. Run `tools/tgdev/tgdev screens` and `tools/tgdev/tgdev windows`. Find the document ([§3](#3-finding-the-screen-behind-something-on-the-display)). Use the numeric window ID for `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Keep before shots for both themes.
+2. Find the document ([§3](#3-finding-the-screen-behind-something-on-the-display)). Run `tools/loom/loom drive <screen-id>` first. Work by element id or role and text. Never click coordinates. Use screenshots only to judge appearance. Replay the same [driver request](loom/tools/dev-inspector.md#screen-driver) after editing. For visual changes keep day and night shots.
 3. Edit the checkout file live using [skin contracts](#5-creating-a-new-screen). If changes do not appear, check for an override and verify the source root ([live reload](loom/tools/live-reload.md)).
 4. For skin components and tokens select the skin and keep `python3 -B skins/pack.py skins/<skin> --watch` running. For new English keys preserve UTF-16 and run `python3 -B tools/l10n gen`. Both reload live.
 5. Capture the result in day and night and run the design checklist. Run the applicable [checks before committing](#verify-before-committing) once, then commit the verified fix. See [§11](#11-landing).
@@ -192,11 +192,11 @@ Check [shared data and actions](loom/screens/app-data.md) first, including `app.
 
 ### Which tests a change needs
 
-Review live changes first. Choose the checks that apply to each part of the change.
+Start with `tools/loom/loom drive wallet.sendComment --steps '[{"type":["comment","Dinner"]},{"press":"public"}]'` to check the mock input and switch. Substitute your document and controls. Choose the checks that apply to each part of the change.
 
 | What changed | Run | Don't run |
 |---|---|---|
-| A screen's markup: `.loom`, its mock, English strings | Nothing. Look at it in the running Debug app (`tgdev shot`) and commit ([section 4](#4-fixing-a-ui-bug)). | `loom check`, `loom test`, flow tests, `compile-screens`, package tests, an app build |
+| A screen's markup: `.loom`, its mock, English strings | Replay `loom drive` and review appearance live in both themes ([section 4](#4-fixing-a-ui-bug)). | `loom check`, `loom test`, flow tests, `compile-screens`, package tests, an app build |
 | The contract between a `.loom` and its Swift library (a function added, removed or renamed, other arguments) | That screen's flow test: `tools/tgtest <Screen>FlowTests` | the other suites |
 | Swift in a package's library or host code | That package's tests, as `tools/tgprecommit` lists them, plus `tools/tgcheck --changed` | engine suites |
 | The engine, `packages/Loom` | Affected `LoomTests` and `LoomUITests` cases | |

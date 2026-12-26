@@ -142,7 +142,7 @@ on codeConfirmed(e) {
 }
 
 SettingsScreen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     let limit = stage == "code" && codeLength > 0 ? codeLength : 255
     Card {
         if secretStage() {

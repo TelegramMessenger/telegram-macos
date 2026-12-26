@@ -124,7 +124,7 @@ InfoSheet(card: true, blocks: [
             }.fillWidth()
         } else {
             ActionButton(title: l10n("AffiliateProgram.ActionCopyLink"), enabled: !connecting && link.url != "", variant: .cta)
-                .margin(h: pageInset, v: 10).id("copy").onTap { emit("copy") }
+                .margin(h: infoInset, v: 10).id("copy").onTap { emit("copy") }
         }
     }
     slot section(s) {

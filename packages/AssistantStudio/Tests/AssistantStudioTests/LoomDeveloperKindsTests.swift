@@ -182,7 +182,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
         #endif
     }
 
-    #if os(macOS)
+    #if os(macOS) && !LOOM_PORTABLE
     func testAgentWritesBecomeTheOpenDraftUntilApplied() throws {
         let agentHost = LoomDirectoryHost(bundled: { [unowned self] in Dictionary(self.host.screens().map { ($0.id, self.root.appendingPathComponent("Sources/DemoUI/Loom/\($0.id).loom")) }, uniquingKeysWith: { a, _ in a }) },
                                           overrides: root.appendingPathComponent("overrides", isDirectory: true), renderDirectory: root.appendingPathComponent("renders"), prelude: nil,

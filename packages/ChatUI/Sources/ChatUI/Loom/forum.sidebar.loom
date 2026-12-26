@@ -115,6 +115,6 @@ SidebarPanel {
             Spacer()
             ActionButton(variant: .panel, title: l10n("ForumTopic.Title.Create")).pressScale(1.03).pressOpacity(0.8)
                 .onTap { emit("createTopic") }.aboveNatives().accessibility(l10n("ForumTopic.Title.Create"), role: "button").id("newTopic")
-        }.padding(h: pageInset, bottom: 16).fillWidth().fillHeight()
+        }.padding(h: infoInset, bottom: 16).fillWidth().fillHeight()
     }
 }

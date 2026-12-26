@@ -298,12 +298,10 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
 private struct PeerInfoSortableEntry: ValueComparable, ValueEquatable {
     let entry: PeerInfoEntry
-    let contactEditTheme: PeerInfoRowTheme?
     let isEditing: Bool
 
     func item<Context: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<Context>) -> HostedRowItem {
-        let item = (entry as? UserInfoEntry<Context>)?.item(initialSize: initialSize, arguments: arguments, contactEditTheme: contactEditTheme)
-            ?? entry.item(initialSize: initialSize, arguments: arguments)
+        let item = entry.item(initialSize: initialSize, arguments: arguments)
         if !(item is PeerInfoProfileHeader<Context>), !(item is PeerMediaBlockRowItem) {
             PeerInfoCardAppearance.applyCardLayout(to: item)
         }
@@ -313,7 +311,7 @@ private struct PeerInfoSortableEntry: ValueComparable, ValueEquatable {
     var stableId: AnyHashable { entry.stableId }
 
     func isValueEqual(to rhs: PeerInfoSortableEntry) -> Bool {
-        contactEditTheme == rhs.contactEditTheme && isEditing == rhs.isEditing && entry.isEqual(to: rhs.entry)
+        isEditing == rhs.isEditing && entry.isEqual(to: rhs.entry)
     }
 
     func isValueLess(than rhs: PeerInfoSortableEntry) -> Bool {
@@ -481,7 +479,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         let fill: (CGFloat) -> LoomColor = { [weak self] y in
             (self?.profileBackdrop.profileGradientColor(at: y, sample: "sampleCard") ?? .clear).cgColor
         }
-        list.peerInfoUpdateEditCards(appearance: isEditingContact ? bodyCardAppearance : nil, fill: fill)
+        list.peerInfoUpdateEditCards(contact: isEditingContact, appearance: isEditingContact ? bodyCardAppearance : nil, fill: fill)
         list.peerInfoUpdateCards(appearance: bodyCardAppearance, color: fill)
     }
 
@@ -495,7 +493,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     func updateLayout(size: NSSize) {
         guard let page else { return }
         let reserved = ChatComponentsHooks.detachedWindowReservedWidth(window) - 12
-        page.handle("layout", [cardInset, navigationHeaderHeight, navigationOverflow, reserved, Self.navigationHeight].map { .double(Double($0)) })
+        page.handle("layout", [cardInset, navigationHeaderHeight, navigationOverflow, reserved, Self.navigationHeight].map { .double(Double($0)) } + [.bool(page.navigationController?.hidesBarChrome(of: page) == true)])
         guard case let .record(geometry)? = page.loomView?.runtime.value(of: "geometry") else { return }
         func number(_ key: String) -> CGFloat { CGFloat(geometry[key]?.asDouble ?? 0) }
         let navigationFrame = NSMakeRect(number("x"), number("y"), number("w"), number("h"))
@@ -1234,11 +1232,9 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
 
             return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
             |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
-                let contactEditTheme = (state as? UserInfoState)?.editingState != nil && PeerInfoProfileHeader<Context>.usesContactEditor(for: view)
-                    ? PeerInfoProfileHeader<Context>.contactEditTheme(for: peerViewMainPeer(view), context: context) : nil
                 let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? PeerInfoManagedState)?.editingState != nil
                 let entries = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings)
-                    .map { AppearanceWrapperEntry(entry: PeerInfoSortableEntry(entry: $0, contactEditTheme: contactEditTheme, isEditing: isEditing), appearance: appearance) }
+                    .map { AppearanceWrapperEntry(entry: PeerInfoSortableEntry(entry: $0, isEditing: isEditing), appearance: appearance) }
                 let previous = previousEntries.swap(entries)
                 return prepareEntries(from: previous, to: entries, initialSize: initialSize.modify { $0 }, arguments: arguments, animated: previous != nil)
                     |> runOn(onMainQueue.swap(false) ? .mainQueue() : prepareQueue)

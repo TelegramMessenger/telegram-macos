@@ -1,11 +1,12 @@
 import Foundation
 import IsolatedProcess
 import PlatformServices
-import PlatformWindows
+@testable import PlatformWindows
 import WindowsServices
 import XCTest
 #if os(Windows)
 import CRT
+import WinSDK
 
 final class WindowsServicesTests: XCTestCase {
     private static let namesTheZone = ProcessInfo.processInfo.environment["TZ"] != nil
@@ -60,6 +61,19 @@ final class WindowsServicesTests: XCTestCase {
         XCTAssertEqual(localtime_s(&local, &stamp), 0)
         let parts = Calendar.current.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(stamp)))
         XCTAssertEqual([parts.hour, parts.minute], [Int(local.tm_hour), Int(local.tm_min)])
+    }
+
+    func testInstallFollowsTheRegionOfWindows() {
+        let language = SystemLanguage.current, other = SystemLanguage(preferred: language.languages, formats: "en-AQ", hours: "h12")
+        defer { SystemLanguage.refresh() }
+        WindowsServices.install()
+        for _ in 0 ..< 2 {
+            SystemLanguage.refresh(other)
+            SetEvent(WindowsRegion.watch?.changes)
+            let end = Date(timeIntervalSinceNow: 10)
+            while SystemLanguage.current != language, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+            XCTAssertEqual(SystemLanguage.current, language)
+        }
     }
 
     func testTheWindowHostBuildsOnTheInstalledServices() {

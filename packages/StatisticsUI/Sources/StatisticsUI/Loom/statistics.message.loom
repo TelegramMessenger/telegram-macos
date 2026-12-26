@@ -86,7 +86,7 @@ component ForwardRow(item, separator) {
 FillScreen(bottom: data.ready ? 20 : 0) {
     VStack(spacing: 0) {
         VStack(spacing: 0, alignment: .leading) {
-            SectionGap()
+            Spacer().frame(height: sectionGap)
             Header(text: l10n("ChannelStats.Overview"))
             Grid(columns: 2) {
                 if data.ready {

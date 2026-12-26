@@ -22,10 +22,6 @@ extension ServiceTextContext {
                     price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
                     auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .preview
                 )
-            } else if authorId == accountPeerId {
-                text = L.chat.serviceStarGiftSentYou(L.star.listItemCount(Int(gift.generic!.price)))
-            } else {
-                text = L.chat.serviceStarGiftSent(authorName, L.star.listItemCount(Int(gift.generic!.price)))
             }
         case let .starGiftUnique(gift, isUpgrade, isTransferred, _, _, _, _, isPrepaidUpgrade, _, senderId, _, _, _, _, _, _, _, _, isCrafted, giftText, _, _):
 

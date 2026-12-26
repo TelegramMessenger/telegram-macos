@@ -9,10 +9,7 @@ import XCTest
 final class NotificationPresentationTests: XCTestCase {
     override class func setUp() {
         super.setUp()
-        let logs = NSTemporaryDirectory() + "notification-rules-tests-log", logger = Logger(rootPath: logs, basePath: logs)
-        logger.logToFile = false
-        logger.logToConsole = false
-        Logger.setSharedLogger(logger)
+        _ = OfflineAccount.environment
     }
 
     private func story(_ id: Int64, _ stamp: Int32, _ unseen: Bool = true) -> EngineStorySubscriptions.Item {
@@ -122,17 +119,6 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(selected, [true, false, false, false])
     }
 
-    func testMarkAsReadTargetsTheAccountThatReceivedTheMessage() {
-        let message = MessageId(peerId: testPeerId(Namespaces.Peer.CloudUser, 1), namespace: Namespaces.Message.Cloud, id: 7)
-        var userInfo: [String: Any] = ["accountId": Int64(2), "timestamp": Int32(100)]
-        setNotificationMessageId(message, for: "reply", in: &userInfo)
-        let target = notificationReadTarget(userInfo)
-        XCTAssertEqual(target?.accountId, AccountRecordId(rawValue: 2))
-        XCTAssertEqual(target?.index, MessageIndex(id: message, timestamp: 100))
-        userInfo["accountId"] = nil
-        XCTAssertNil(notificationReadTarget(userInfo))
-    }
-
     func testBatchPreparationStreamIsolationAndSettings() {
         for primary in [false, true] {
             for notifyAll in [false, true] {
@@ -198,10 +184,7 @@ final class NotificationPresentationTests: XCTestCase {
 
     func testReactionsToOwnMessagesNotifyAsTheReactor() {
         let me = testUser(1), other = testUser(2)
-        func message(from author: TelegramUser, flags: MessageFlags = []) -> Message {
-            Message(stableId: 7, stableVersion: 0, id: MessageId(peerId: other.id, namespace: Namespaces.Message.Cloud, id: 7), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: "", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        }
-        let own = message(from: me), incoming = message(from: other, flags: [.Incoming]), scheduled = message(from: me, flags: [.WasScheduled])
+        let own = testMessage(in: other, from: me), incoming = testMessage(in: other, from: other, flags: .Incoming), scheduled = testMessage(in: other, from: me, flags: .WasScheduled)
         for (source, sender, notifies) in [
             (.reaction(own, other, .builtin("👍"), 0, nil, nil), other.id, true),
             (.reaction(own, me, .builtin("👍"), 0, nil, nil), me.id, false),

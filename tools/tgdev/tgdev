@@ -63,7 +63,11 @@ def target(args, payload):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="tgdev", description="Talk to the Dev Inspector of a running Debug Telegram build.")
+    if sys.argv[1:2] == ["drive"]:
+        driver = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "loom", "drive.py")
+        os.execv(sys.executable, [sys.executable, "-B", driver, *sys.argv[2:]])
+    parser = argparse.ArgumentParser(prog="tgdev", description="Talk to the Dev Inspector of a running Debug Telegram build.",
+                                     epilog="For an offline mock use tgdev drive SCREEN. See tgdev drive --help.")
     parser.add_argument("--json", action="store_true", help="print the raw JSON response")
     sub = parser.add_subparsers(dest="cmd", required=True)
 

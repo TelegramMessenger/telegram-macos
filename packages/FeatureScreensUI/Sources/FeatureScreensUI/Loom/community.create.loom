@@ -58,5 +58,5 @@ FormPage(sections: [
             CommunityVisibilityCard(visibleTitle: l10n("Communities.Visible"), visibleInfo: l10n("Communities.VisibleInfo"), hiddenTitle: l10n("Communities.Hidden"), hiddenInfo: l10n("Communities.HiddenInfo"), selected: visible, enabled: phase == "idle")
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

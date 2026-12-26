@@ -102,7 +102,7 @@ export func titleHeading(p, f, w, left, compact, smallWidth, withStatus, without
     let lead = p.back ? f.back[0] + f.back[2] + 8 : start
     let x = (p.titleLeading ?? false) ? max(start, lead) : min(f.right - group, max(start, (w - group) / 2))
     return ["show": show, "title": x + 59, "strip": x - 10 + shift,
-        "center": (p.titleLeading ?? false) ? max(f.titleInset, lead) : max(f.titleInset, (w - size) / 2), "y": (p.status - 20) / 2 - 2]
+        "center": (p.titleLeading ?? false) ? max(f.titleInset, lead, 24) : max(f.titleInset, (w - size) / 2), "y": (p.status - 20) / 2 - 2]
 }
 
 export func forumHeaderPlacement(width, height, titleInset, sidebar, controlsInset, scale) = [

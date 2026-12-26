@@ -2147,6 +2147,11 @@ test "Attachment special modes respect slow mode, the assistant and platform cap
     expect(!attachmentMenu(["slow": true, "edit": ["empty": true]], []).slowMode)
     expect(attachmentNormalRows(["photos": true], [])[0].id == "photos")
     expect(attachmentNormalRows(["videos": true], [])[0].id == "videos")
+    expect(attachmentNormalRows(["files": true, "folders": true, "photos": true], []) == [
+        ["id": "photos", "title": "Photo", "icon": "menu_shared_media"], ["id": "files", "title": "File", "icon": "menu_file"],
+        ["id": "folders", "title": "Folder", "icon": "menu_folder"], ["id": "picture", "title": "Camera", "icon": "menu_camera"]])
+    expect(count(attachmentNormalRows(["files": true], [])) == 1)
+    expect(attachmentNormalRows(["folders": true], []) == [])
     expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
         "moneyRecipient": true, "peer": ["saved": true]], []) == [])
     expect(attachmentNormalRows(["scheduled": true, "wallet": true, "walletSupported": true, "moneyRecipient": true], []) == [])

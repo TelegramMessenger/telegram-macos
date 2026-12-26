@@ -517,7 +517,7 @@ component TranslateTabs(mode) {
                 TranslateTabChoice(target: "fix", title: l10n("Translate.TabFix"), icon: "Fix", mode: mode, tabW: tabW)
             }
         }.frame(width: containerW, height: 56).accessibility(role: "tabGroup").id("tab_selector")
-    }.padding(h: pageInset).fillWidth()
+    }.padding(h: infoInset).fillWidth()
 }
 
 component StyleChip(style, selected, itemW) {
@@ -607,7 +607,7 @@ Screen {
         let showCopy = hasTranslated() && !isLoading && data.canCopy
         let toLangLabel = toLanguageLabel()
 
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
 
         if data.isInputMode {
             TranslateTabs(mode: data.mode)

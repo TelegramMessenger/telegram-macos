@@ -1,3 +1,22 @@
+test "Dark Mode follows the applied theme through confirmation or dismissal" {
+    expect(darkModeRow().controlled == true && darkModeRow().on == false)
+    tap("theme_night_mode")
+    expectCall("themes.toggleDark", args: [false], count: 1)
+    handle("confirmDark")
+    expectCall("ui.confirm", count: 1)
+    expectCall("themes.toggleDark", args: [true], count: 0)
+    expect(darkModeRow().on == false)
+    handle("darkConfirmed")
+    expectCall("themes.toggleDark", args: [true], count: 1)
+    set(data: [...data, "dark": true])
+    expect(darkModeRow().on == true)
+    set(data: [...data, "dark": false, "systemBased": false, "scheduled": false])
+    tap("theme_night_mode")
+    expectCall("themes.toggleDark", args: [false], count: 2)
+    set(data: [...data, "dark": true])
+    expect(darkModeRow().on == true)
+}
+
 test "loading keeps the preview skeleton and ignores input" {
     scenario("loading")
     expect(element("theme_preview").frame.height == 176)
@@ -416,4 +435,17 @@ test "an app that can't make skins shows the official ones without the ways to m
     expectCall("ui.menu", count: 0)
     tap("skin.tdesktop")
     expectCall("app.chooseSkin", args: ["tdesktop"])
+}
+test "a skin whose settings list has no row for stickers finds them here" {
+    set(groupedStickers: false)
+    expect(!element("stickers").exists)
+    set(groupedStickers: true)
+    tap("stickers")
+    expectCall("ui.open", args: ["stickers.installed"], count: 1)
+}
+test "a skin with its own text size leaves the slider out and keeps the font" {
+    set(data: ["ready": true, "fontSize": 13])
+    expect(element("theme_text_size").exists)
+    set(data: ["ready": true, "fontSize": 13, "fixedFontSize": true])
+    expect(!element("theme_text_size").exists && element("theme_font_family").exists)
 }

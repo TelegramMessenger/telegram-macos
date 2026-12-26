@@ -46,7 +46,7 @@ final class ChatInputRecordingPanel {
     var chatTheme: TelegramPresentationTheme? { didSet { pushBoth() } }
     private var theme: TelegramPresentationTheme { chatInputResolvedTheme(chatTheme) }
     private let images: ChatInputLoomImageMap
-    private var waveform: Value = .null
+    private var waveform: Value = .null { didSet { if waveform != oldValue { push() } } }
     private var overlayWindow: OverlayWindow?, convertTooltip = ChatRecordingConvertTooltip()
     private(set) var overlayScreen: ChatInputPartScreen?
     private weak var attachedWindow: HandlerWindow?
@@ -64,7 +64,7 @@ final class ChatInputRecordingPanel {
     private(set) var timeline = LoomRecord()
     var trimRange: Range<Double> { (timeline["start"]?.asDouble ?? 0) ..< (timeline["end"]?.asDouble ?? 0) }
     private var previewGeneration = UUID()
-    private var isResuming = false
+    private var isResuming = false { didSet { pushBoth() } }
     private var controlsFade: Double = 0, controlsFadeGeneration = 0
 
     private var videoPath: String?
@@ -721,7 +721,7 @@ final class ChatInputRecordingPanel {
     private func resetPreviewState() {
         previewGeneration = UUID()
         resumeDisposable.set(nil)
-        setResuming(false)
+        isResuming = false
         previewDisposable.set(nil)
         preview = nil
         waveform = .null
@@ -787,7 +787,7 @@ final class ChatInputRecordingPanel {
         previewGeneration = UUID()
         let generation = previewGeneration
         previewDisposable.set(nil)
-        setResuming(true)
+        isResuming = true
         tearDownPlayback()
         let request = MetaDisposable()
         resumeDisposable.set(request)
@@ -796,16 +796,11 @@ final class ChatInputRecordingPanel {
             if success {
                 self.resetPreviewState()
             } else {
-                self.setResuming(false)
+                self.isResuming = false
                 self.applyPreview(preview)
                 self.showRecordingFailure()
             }
         }))
-    }
-
-    private func setResuming(_ value: Bool) {
-        isResuming = value
-        pushBoth()
     }
 
     private func updateSubmissionState(_ state: ChatRecordingSubmissionState) {
@@ -818,7 +813,7 @@ final class ChatInputRecordingPanel {
             tearDownPlayback()
             pushBoth()
         case .failed:
-            setResuming(false)
+            isResuming = false
             loadPreview()
             showRecordingFailure()
         }

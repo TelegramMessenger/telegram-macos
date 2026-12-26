@@ -121,9 +121,9 @@ component Introduction(about, iconSize) {
                             }.grow()
                         }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
                     }
-                }.padding(h: pageInset).fillWidth().id("features")
+                }.padding(h: infoInset).fillWidth().id("features")
             } else if b.kind == "footnote" {
-                Label(text: about.footer ?? "", role: .caption).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
+                Label(text: about.footer ?? "", role: .caption).markdown().textAlign(.center).padding(h: infoInset, top: 3, bottom: 3).fillWidth().id("footer")
                     .onLink { if kind == "cocoon" { ui.publish(url) } }
             }
         }

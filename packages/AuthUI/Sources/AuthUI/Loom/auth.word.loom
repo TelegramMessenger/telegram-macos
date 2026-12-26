@@ -49,7 +49,7 @@ VStack(spacing: 0) {
                 .fillWidth().disabled(data.locked).id("word")
                 .onChange { auth.checkWord() }
             FieldUnderline(error: data.error != "").frame(height: 1).fillWidth().alignSelf(.bottomLeading).aboveNatives().id("underline")
-        }.frame(height: 40).fillWidth().padding(h: pageInset).margin(top: 20).id("wordBox")
+        }.frame(height: 40).fillWidth().padding(h: infoInset).margin(top: 20).id("wordBox")
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != "").id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
@@ -60,6 +60,6 @@ VStack(spacing: 0) {
         ZStack(alignment: .top) {
             RichLabel(spans: [["text": l10n("Login.SendSmsIfNotReceivedAppCode"), "link": "resend", "color": "link"]], role: "list").accessibility(role: "").id("resend")
                 .onLink { auth.resendCode() }
-        }.pixelCenter("round").padding(h: pageInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
+        }.pixelCenter("round").padding(h: infoInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
     }
 }.pixelCenter("round").fillWidth().fillHeight()

@@ -66,8 +66,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             window.alphaValue = 0
             window.delegate = self
             window.isOpaque = true
-            let notInitial = window.initSaver()
-            if !notInitial {
+            if !window.initSaver() {
                 let size = NSMakeSize(700, 550)
                 if let screen = Platform.current.screens.main {
                     window.setFrame(size.centered(in: screen.frame), display: true)
@@ -115,7 +114,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private var analyticsForegroundStart: TimeInterval?
     private(set) var appEncryption: AppEncryptionParameters!
     private var memoryPressureMonitor: MemoryPressureMonitor?
-    private var browserKeyMonitor: PlatformObservation?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -155,9 +153,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         memoryPressureMonitor = MemoryPressureMonitor()
         ImageDecodeClient.synchronousQueue.async {
             migrateWallpapersToEightBitChannels()
-        }
-        if browserKeyMonitor == nil {
-            browserKeyMonitor = Platform.current.input.monitorLocal(mask: UInt64(NSEvent.EventTypeMask.keyDown.rawValue), handler: BrowserStateContext.checkKey)
         }
         UserDefaults.standard.set(true, forKey: "NSApplicationCrashOnExceptions")
         let singleColumnThreshold: CGFloat = 650
@@ -1185,8 +1180,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        browserKeyMonitor?.cancel()
-        browserKeyMonitor = nil
         TelegramLoomPlugins.shutdown()
         #if !APP_STORE
         TelegramLoomApps.shutdown()

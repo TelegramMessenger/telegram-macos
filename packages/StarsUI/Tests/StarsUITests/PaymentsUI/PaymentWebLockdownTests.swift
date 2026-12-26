@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 import AppAnalytics; import InputDataUI
 @testable import LockdownMode
-import LoomCore
+@testable import LoomCore
 import LoomUI
 import PlatformServices
 @testable import StarsUI
@@ -73,35 +73,34 @@ final class PaymentWebLockdownTests: XCTestCase {
         let session = PaymentWebSession("https://pay.example/form", analytics: Analytics.shared.unresolvedContext())
         XCTAssertNil(PaymentWebPage(session: session, verification: false, makePage: { Platform.headless().paymentPage($0) }, changed: { _ in }))
     }
+
+    func testAPageThatDoesNotOpenSaysWhy() {
+        let previous = Platform.current, webViews = HeadlessWebViews(), form = Element(node: 0, kind: .media, scope: .empty)
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(webViews: webViews))
+        (form.storedStyle.image, webViews.opensLockedDownPages) = ("paymentWeb:page", false)
+        LockdownMode.setRule(.allow, for: .webPayments)
+        for isEnabled in [false, true] {
+            LockdownMode.isEnabled = isEnabled
+            let session = PaymentWebSession("https://pay.example/form", analytics: Analytics.shared.unresolvedContext())
+            var screen = LoomScreenConfiguration(), answers: [Value] = []
+            session.bind(&screen)
+            XCTAssertEqual(screen.state["blocked"], .bool(isEnabled))
+            withExtendedLifetime(session) { XCTAssertNil(screen.media?(form) { answers.append($0) }) }
+            XCTAssertEqual(answers, ["failed"])
+        }
+    }
 }
 
 private final class FakePaymentPage: PlatformPaymentPage {
     let setup: PlatformPaymentPageSetup
-    let host: PlatformHost = PageHost()
+    let host: PlatformHost = LoomPlatformView()
     private(set) var loaded: [URL] = []
     private(set) var closed = 0
 
     init(_ setup: PlatformPaymentPageSetup) { self.setup = setup }
     func load(_ url: URL) { loaded.append(url) }
     func close() { closed += 1 }
-}
-
-private final class PageHost: PlatformHost {
-    var frame = CGRect.zero, isHidden = false, alphaValue: CGFloat = 1
-    var bounds: CGRect { frame }
-    var exposedBounds: CGRect { frame }
-    let isConcealed = false, isFlipped = true, hostWindow: PlatformWindow? = nil, parentHost: PlatformHost? = nil, subhosts: [PlatformHost] = []
-    func isWithin(_ ancestor: PlatformHost) -> Bool { false }
-    func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-    func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-    func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-    func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-    func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-    func removeFromSuperview() {}
-    func deliver(_ event: PlatformInputEvent) {}
-    func host(at point: CGPoint) -> PlatformHost? { nil }
-    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
 
 private final class PaymentPageHarness {
@@ -121,7 +120,7 @@ private final class PaymentPageHarness {
 
     func decision(_ url: String, link: Bool = false) -> [Bool] {
         var answers: [Bool] = []
-        page.setup.decide(PlatformPaymentNavigation(url: URL(string: url), isLinkActivation: link)) { answers.append($0) }
+        page.setup.decide(PlatformWebNavigation(url: URL(string: url), isLink: link, window: nil)) { answers.append($0) }
         return answers
     }
 

@@ -2668,7 +2668,7 @@ test "A person's rows carry their labels, copy titles and warnings" {
     expect(userRowText("bio", [:]).title == "bio" && userRowText("birthday", [:]).title == "birthday" && userRowText("notes", [:]).copy == "Copy Notes")
     expect(contains(userRowText("warning", ["compactTitle": "Ann"]).text, "Ann") && userRowText("phone", ["phone": "8881234"]).title == "anonymous phone")
     expect(userRowText("scam", [:]).text == "⚠️ Warning: Many users reported this account as a scam or a fake account. Please be careful, especially if it asks you for money." && userRowText("fake", [:]).text == "⚠️ Warning: Many users reported that this account impersonates a famous person or organization.")
-    expect(userRowText("addContact", [:]).tone == "accent" && userRowText("reportReaction", [:]).tone == "destructive" && userRowText("encryption", [:]).tone == nil)
+    expect(userRowText("addContact", [:]).tone == "accent" && userRowText("reportReaction", [:]).tone == "destructive" && userRowText("encryption", [:]).tone == nil && userRowText("bio", [:]).tone == nil && userRowText("scam", [:]).tone == "destructive" && userRowText("fake", [:]).tone == "destructive")
     expect(userRowText("hours", [:]) == nil)
     handle("page", args: [["selfPeer": true, "phone": "123"]])
     expect(result.roles.phone.kind == "ownPhone" && result.blocks[2].rows[0].role.title == "phone")

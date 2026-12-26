@@ -90,7 +90,7 @@ test "preserves the single-space fallback and a whole Stars balance" {
         "language": "English"
     ])
     expect(element("info-name").text == " ")
-    expect(element("info-details").text == "")
+    expect(!element("info-details").exists)
     expect(element("account:9007199254740994").text == " ")
     expect(!element("addAccount").exists)
     scroll(460)
@@ -219,7 +219,7 @@ test "uses the localized anonymous author title" {
         "language": "English"
     ])
     expect(element("info-name").text == "Author Hidden")
-    expect(element("info-details").text == "")
+    expect(!element("info-details").exists)
     expect(element("account:9007199254740999").text == "Author Hidden")
     expect(!element("addAccount").exists)
     scroll(460)
@@ -768,4 +768,13 @@ test "a settings search follows every letter" {
     expect(state("resultRounds") == 2)
     set(query: "")
     expect(state("resultRounds") == 2)
+}
+
+test "a found power saving setting has the icon of General and one a section" {
+    set(data: ["ready": true], searching: true, query: "sticker", results: ["recentIds": nil, "faq": [], "items": [
+        ["id": "1", "title": ["text": "Archived Stickers"], "icon": "stickers", "breadcrumbs": []],
+        ["id": "2", "title": ["text": "Sticker Animations"], "icon": "general", "breadcrumbs": []],
+        ["id": "3", "title": ["text": "Emoji Animations"], "icon": "general", "breadcrumbs": []]
+    ]])
+    expect(element("1-icon").exists && element("2-icon").exists)
 }

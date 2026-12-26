@@ -169,7 +169,7 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
                 if ids.isEmpty { call.send(event, [.list([])]); return }
                 self?.fetchPeers(ids) { call.send(event, [.list($0)]) }
             }
-            let top = random == true ? PeerPickerTopAction(title: L.giveaway.starChooseRandomly, color: theme.colors.accent, icon: (TelegramVectorIcons.named("Icon_Giveaway_RandomResult") ?? LoomImage(size: .zero)).precomposed(theme.colors.accent)) { finish([]); LoomPeerPicker.close(in: window) } : nil
+            let top: PeerPickerTopAction? = random == true ? ("chooseRandomly", { finish([]); LoomPeerPicker.close(in: window) }) : nil
             picker.set((LoomPeerPicker.present(window: window, context: context, title: L.giveaway.typeSpecificModalSelectUsers, source: .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [.remote, .excludeBots], topAction: top), limit: 10, selectedPeerIds: selected) |> deliverOnMainQueue).start(next: finish))
         case let .giveawayPickChannel(event, excluded):
             let excluded = excluded.compactMap { Int64($0.text).map(PeerId.init) }

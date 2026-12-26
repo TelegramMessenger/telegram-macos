@@ -18,7 +18,6 @@ import ChatModeTypes
 import TelegramUtils
 import WalletContext
 import WalletUI
-import HTMLBubbles
 import TelegramCoreBackend
 #else
 import TelegramContextShare
@@ -165,7 +164,6 @@ final class AccountContext: AccountContextBase {
     override func deferredStartup() {
         super.deferredStartup()
         loomScreenUpdates.accountReady()
-        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
     }
     #endif
 

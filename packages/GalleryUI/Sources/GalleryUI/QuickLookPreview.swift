@@ -126,7 +126,7 @@ public final class QuickLookPreview {
                     }
                     self.documentRequest = nil
                     self.generatedPreview = preview
-                    self.showPanel(preview)
+                    self.showPanel(preview, original: URL(fileURLWithPath: path))
                 }
             }
             return
@@ -138,7 +138,7 @@ public final class QuickLookPreview {
         showPanel(URL(fileURLWithPath: path))
     }
 
-    private func showPanel(_ url: URL) {
+    private func showPanel(_ url: URL, original: URL? = nil) {
         let generation = documentGeneration
         let preview = { [weak self] () -> PlatformFilePreview? in
             guard let self, self.documentGeneration == generation else { return nil }
@@ -150,7 +150,7 @@ public final class QuickLookPreview {
             let anchor = { [weak delegate = self.delegate, stableId = self.stableId] (animateIn: Bool) in
                 stableId.flatMap { delegate?.contentInteractionAnchor(for: $0, animateIn: animateIn)?.resolve() }
             }
-            return PlatformFilePreview(file: url, title: file?.fileName ?? L.quickLook.preview,
+            return PlatformFilePreview(file: url, original: original, title: file?.fileName ?? L.quickLook.preview,
                                        sourceFrame: { anchor(false)?.screenFrame ?? .zero },
                                        sourceImage: { anchor(true)?.transitionImage().map { PlatformImage($0) } },
                                        closed: { [weak self] in
@@ -159,8 +159,8 @@ public final class QuickLookPreview {
         }
         if let previews = Platform.current.filePreviews {
             previews.show(preview)
-        } else if preview() != nil {
-            Platform.current.workspace.activateFileViewerSelecting([url])
+        } else if let preview = preview() {
+            Platform.current.workspace.activateFileViewerSelecting([preview.original])
         }
     }
 

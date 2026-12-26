@@ -123,6 +123,8 @@ final class AccountMediaTests: XCTestCase {
     private static let leftFilm = temporaryFolder.appendingPathComponent("temp-1/0/40.mp4"), note = root.appendingPathComponent("temp/note.txt"), earlierPicture = root.appendingPathComponent("accounts-metadata/media/earlier")
     private static let ownCopies = URL(fileURLWithPath: MediaBoxPlaintextLeaseStore.shared.processDirectory), copies = ownCopies.deletingLastPathComponent()
     private static let copiesOfACrash = copies.appendingPathComponent("2147483647-1"), copiesOfARunningProcess = copies.appendingPathComponent("0" + ownCopies.lastPathComponent)
+    private static let leftExport = root.appendingPathComponent("\(ApiEnvironment.prefix)/ExportStaging.noindex/staging-\(UUID().uuidString)")
+    private static var dataOfAWidget: String { account.basePath + "/widget-storage/7_0_1.json" }
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let sticker = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/tgs/menu_apps.tgs").standardizedFileURL
@@ -146,7 +148,7 @@ final class AccountMediaTests: XCTestCase {
         setenv("TG_OFFLINE_SEED_MESSAGES", "1", 1)
         defer { unsetenv("TG_OFFLINE_SEED_MESSAGES") }
         do {
-            let left = [leftFilm, note, copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
+            let left = [leftFilm, note, leftExport.appendingPathComponent(".lock"), copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
             for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
                 try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try bytes.write(to: file)
@@ -171,6 +173,8 @@ final class AccountMediaTests: XCTestCase {
             subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { account = account ?? $0.primary }))
             accounts.start()
             _ = wait { account != nil }
+            try files.createDirectory(atPath: account.basePath + "/widget-storage", withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: URL(fileURLWithPath: dataOfAWidget))
         } catch {
             problem = "\(error)"
         }
@@ -578,7 +582,7 @@ final class AccountMediaTests: XCTestCase {
         let request = try XCTUnwrap(StartMapPictures.request(place, try XCTUnwrap(place.serverPoint)))
         box.storeResourceData(request.id, data: Self.photo, synchronous: true)
         StartMapPictures.install()
-        defer { MapPictureHooks.install(nil) }
+        defer { MapSnapshotMediaResource.server = nil }
         let drawn = Self.outcome(fetchMapSnapshotResource(account: Self.account, resource: place))
         guard case let .value(.tempFile(file)) = drawn else { return XCTFail("the picture of the place was not drawn") }
         defer { TempBox.shared.dispose(file) }
@@ -645,6 +649,12 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
         XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: Self.leftFilm.path) })
         XCTAssertTrue(Self.files.fileExists(atPath: Self.note.path))
+    }
+
+    func testTheStartRemovesAnInterruptedExportAndTheDataOfWidgetsWithoutTheirMessage() {
+        let (context, _) = profilePhotoContext()
+        XCTAssertTrue(Self.wait(20) { ![Self.leftExport.path, Self.dataOfAWidget].contains(where: Self.files.fileExists) })
+        context.cleanup()
     }
 
     private func offered(_ resource: MediaResource) throws -> String {
@@ -1140,7 +1150,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testAPluginSeesNoSecretChatNoHiddenChatAndNothingInTheHiddenSpace() throws {
         let context = pluginContext().context, runtime = try plugins(context).runtime, friend = TelegramLoomPlugins.pluginPeer(Self.friend), chats = HiddenChatsContext.context(for: Self.account), space = HiddenSpace()
-        let backend = context.loomTelegramReadBackend(visibility: chats.visibility), arguments = try XCTUnwrap(TelegramReadArguments(validating: .chatsLastMessages, values: [.string(friend.id), 2]))
+        let backend = try XCTUnwrap(context.loomTelegramReads(chats)()), arguments = try XCTUnwrap(TelegramReadArguments(validating: .chatsLastMessages, values: [.string(friend.id), 2]))
         func messages() -> Int? {
             Self.outcome(Signal<Int, NoError> { subscriber in
                 ActionDisposable(action: backend.start(.chatsLastMessages, arguments: arguments, emit: { subscriber.putNext($0.asList?.count ?? 0) }, complete: { subscriber.putCompletion() }))

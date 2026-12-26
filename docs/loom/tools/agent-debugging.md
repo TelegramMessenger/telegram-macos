@@ -1,5 +1,7 @@
 # Debugging a Loom screen
 
+Use the [screen driver](dev-inspector.md#screen-driver) first. Run `tools/loom/loom drive chatlist.list --steps '[{"press":"chat-1"}]'` to check the mock row's action. Never click coordinates. Use screenshots for appearance only.
+
 ## Explain a frame
 
 Run `tools/loom/loom tree input.text --element text --question "why here" --json`.

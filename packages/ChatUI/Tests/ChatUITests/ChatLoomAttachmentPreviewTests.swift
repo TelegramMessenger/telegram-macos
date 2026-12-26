@@ -1,10 +1,11 @@
 import ChatCompactRows
 import Foundation
-import LoomSignalBridge
+import LoomCore
 import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
+import TelegramTheme
 import XCTest
 @testable import ChatUI
 
@@ -122,6 +123,12 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertNil(preview.view.nativeView(for: new))
                 } else {
                     XCTAssertEqual(preview.view.runtime.value(of: "media"), .null)
+                }
+                if kind == .music {
+                    for (view, icon) in [(preview.view, theme.icons[.chatMusicPlaceholder]), (legacy.view, ChatMediaPresentation.make(theme: theme).playThumb)] {
+                        let name = try LoomRecordFields(view.runtime.value(of: "media")).text("icon")
+                        XCTAssertEqual(view.theme.images?(name), icon)
+                    }
                 }
                 if kind == .voice {
                     preview.view.setFrameSize(CGSize(width: 180, height: size.height))

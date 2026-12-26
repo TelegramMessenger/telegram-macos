@@ -215,28 +215,12 @@ func pickerRGBA() {
     let c = hexRGB(data.currentColor)
     return data.currentRGBA ?? [c[0], c[1], c[2], data.currentColorAlpha]
 }
-func hsvOf(c) {
-    let hi = max(c[0], max(c[1], c[2]))
-    let d = hi - min(c[0], min(c[1], c[2]))
-    let sector = hi == c[0] ? (c[1] - c[2]) / d : (hi == c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4)
-    let h = d == 0 ? 0 : sector / 6
-    return [d > 0 && h <= 0 ? h + 1 : h, hi == 0 ? 0 : d / hi, hi]
-}
-func hsvRGB(h, s, v) {
-    let i = floor(h * 6)
-    let f = h * 6 - i
-    let p = v * (1 - s)
-    let q = v * (1 - f * s)
-    let t = v * (1 - (1 - f) * s)
-    let k = i - floor(i / 6) * 6
-    return k == 0 ? [v, t, p] : (k == 1 ? [q, v, p] : (k == 2 ? [p, v, t] : (k == 3 ? [p, q, v] : (k == 4 ? [t, p, v] : [v, p, q]))))
-}
 func spectrumColor(x, y) {
     let yy = clamp(y, 0, 1)
-    return hsvRGB(clamp(x, 0, 1), yy < 0.5 ? yy * 2 : 1, yy < 0.5 ? 1 : 1 - (yy - 0.5) * 2 * 0.9)
+    return shades.rgbFromHSB(clamp(x, 0, 1), yy < 0.5 ? yy * 2 : 1, yy < 0.5 ? 1 : 1 - (yy - 0.5) * 2 * 0.9)
 }
 func spectrumPosition(c) {
-    let hsv = hsvOf(c)
+    let hsv = shades.hsbRedLast(c)
     return hsv[2] >= 0.999 ? [hsv[0], hsv[1] / 2] : [hsv[0], 0.5 + (1 - hsv[2]) / 1.8]
 }
 func hueKey(c) = shades.nameKey(c)

@@ -94,7 +94,7 @@ def owner():
         row = run("ps", "-o", "ppid=,command=", "-p", pid, check=False).stdout.split(None, 2)
         if len(row) < 2:
             break
-        if os.path.basename(row[1]) == "claude":
+        if os.path.basename(row[1]) in ("claude", "codex"):
             return pid
         pid = int(row[0])
     return 0

@@ -772,7 +772,7 @@ component ChatListStateContent(row, text, label, sticker, size, link = false, ca
             Label(text: text, role: size == 15 ? "lead" : "text").accessibility(role: "").markdown("medium").textAlign(.center).fillWidth().id(row.id + "-text")
                 .onLink { if link { emit("emptyLink", row.id, url) } }
         }
-    }.justify(.center).pixelCenter("round").padding(h: pageInset).fillWidth().fillHeight()
+    }.justify(.center).pixelCenter("round").padding(h: infoInset).fillWidth().fillHeight()
 }
 
 component ChatListStateBorder() {
@@ -954,7 +954,7 @@ component ChatListNotice(row) {
         } else if row.center {
             ZStack {
                 RichLabel(spans: row.title, role: .listMedium).textAlign(.center)
-            }.pixelCenter("round").padding(h: pageInset).fillWidth().fillHeight()
+            }.pixelCenter("round").padding(h: infoInset).fillWidth().fillHeight()
         } else {
             if row.auctionButton != nil {
                 MeasuredText(spans: row.title, smooth: smoothText, ink: "text")

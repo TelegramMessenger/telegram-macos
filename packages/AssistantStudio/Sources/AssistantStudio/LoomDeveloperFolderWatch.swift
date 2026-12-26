@@ -59,10 +59,9 @@ public final class LoomDeveloperFolderWatch {
             let identities = try LoomDeveloperProjects.fileIdentities(folder)
             guard identities != seen else { return }
             seen = identities
-            let files = try LoomDeveloperProjects.readFolder(folder)
+            let snapshot = try LoomDeveloperRunner.readSnapshot(of: folder)
             pollError = nil
-            let digest = LoomPluginPackage.hash(DraftStore.packageFiles(files))
-            DispatchQueue.main.async { [weak self] in self?.offer(files, digest: digest) }
+            DispatchQueue.main.async { [weak self] in self?.offer(snapshot.files, digest: snapshot.digest) }
         } catch {
             seen = nil
             let message = LoomDeveloperRunner.describe(error)
@@ -97,7 +96,7 @@ public final class LoomDeveloperFolderWatch {
         installing = true
         generation += 1
         let ticket = generation
-        LoomDeveloperRunner.build(latest.files, trust: access.trust, compile: compile, prepared: false) { [weak self] result, diagnostics in
+        LoomDeveloperRunner.build(latest.files, trust: access.trust, compile: compile) { [weak self] result, diagnostics in
             guard let self, self.generation == ticket else { return }
             switch result {
             case let .failure(error):
@@ -132,17 +131,11 @@ public final class LoomDeveloperFolderWatch {
                 guard let self, self.generation == ticket else { return }
                 switch result {
                 case .success:
-                    if registry.record(id)?.enabled == false {
-                        try? registry.setEnabled(true, plugin: id)
-                    }
-                    for grant in self.deniedGrants().sorted() where registry.record(id)?.grants.contains(grant) == true {
-                        try? registry.revoke(grant, plugin: id)
-                    }
-                    self.log((self.opened ? "Reloaded after a change" : "Installed") + " · \(package.manifest.name) \(package.manifest.version.description)")
-                    if !self.opened {
-                        self.opened = true
-                        let entries = self.host.open(id)
-                        if !entries.isEmpty { self.log("Opened " + entries.joined(separator: ", ")) }
+                    let opening = !self.opened
+                    self.opened = true
+                    for line in LoomDeveloperRunner.activateInstalled(package, in: registry, denied: self.deniedGrants(), opening: opening,
+                                                                      reason: opening ? "Installed" : "Reloaded after a change", host: self.host) {
+                        self.log(line)
                     }
                 case let .failure(error):
                     self.log(LoomDeveloperRunner.describe(error), error: true)

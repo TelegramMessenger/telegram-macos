@@ -4,6 +4,7 @@ meta doneEnabled = "changed"
 meta ready = "hours"
 meta analytics = "settings.business.hours"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 
 import ui
 import business

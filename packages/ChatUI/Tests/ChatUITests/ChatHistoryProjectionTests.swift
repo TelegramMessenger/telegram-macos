@@ -293,6 +293,11 @@ final class ChatHistoryProjectionTests: XCTestCase {
         XCTAssertEqual(messageEntries(page, isNotAccessible: false, peer: channel).count, 2)
         let restricted = makeChannel(chId, restriction: PeerAccessRestrictionInfo(rules: [RestrictionRule(platform: "all", reason: "terms", text: "Blocked")]))
         XCTAssertEqual(messageEntries(page, includeBottom: true, topFixedMessages: [page[0].message], peer: restricted).isEmpty, restricted.restrictionText(nil) != nil)
+        #if APP_STORE || STABLE || BETA
+        let rules = [("android", "terms"), ("all", "sensitive"), ("all", "copyright"), ("ios", "terms")].map { RestrictionRule(platform: $0, reason: $1, text: "\($0) \($1)") }
+        let closed = makeChannel(chId, restriction: PeerAccessRestrictionInfo(rules: rules))
+        XCTAssertEqual([[], ["copyright"], ["copyright", "terms"]].map { closed.restrictionText(ContentSettings(ignoreContentRestrictionReasons: $0, addContentRestrictionReasons: [])) }, ["all copyright", "ios terms", nil])
+        #endif
         let joinByRequest = messageEntries(page, location: .peer(chId), invitedOn: 1010, peer: channel, includeJoin: true)
         XCTAssertEqual(joinByRequest.count, 3)
         guard case .joinedByRequest = (joinByRequest[1].message?.media.first as? TelegramMediaAction)?.action else { return XCTFail() }

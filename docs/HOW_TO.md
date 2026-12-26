@@ -68,7 +68,7 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 
 ## Fix a UI bug in a Loom screen
 
-1. Read [START_HERE §4](START_HERE.md#4-fixing-a-ui-bug) and the [design guidelines](loom/design/guidelines.md). Use the same `TG_ISOLATED_PROFILE` for Debug and [Dev Inspector](loom/tools/dev-inspector.md). Run `tools/tgdev/tgdev screens` and `tools/tgdev/tgdev windows`.
+1. Read [START_HERE §4](START_HERE.md#4-fixing-a-ui-bug) and the [design guidelines](loom/design/guidelines.md). Use the same `TG_ISOLATED_PROFILE` for Debug and [Dev Inspector](loom/tools/dev-inspector.md). [Test the screen](#test-a-screen) first.
 2. Edit the checkout document live using skin contracts. For skin edits select the skin and run `python3 -B skins/pack.py skins/<skin> --watch` while editing. Keep visual modifiers inside shared components.
 3. Capture before and after with `tools/tgdev/tgdev shot --window <id> -o <file>.png`. Review both themes. Markup alone needs no rebuild, relaunch, tests or `loom check`. See [§5](START_HERE.md#verify-before-committing) for Swift or contract changes and [pre-commit checks](#check-a-change-before-committing).
 
@@ -221,6 +221,12 @@ platform ok
 - **Dictator or any MCP client:** launch `python3 -B tools/tgdocs/tgdocs_mcp.py` from the checkout and speak newline-delimited JSON-RPC on stdio.
 
 The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the server saves the process start and index load per call.
+
+## Test a screen
+
+1. Use the [screen driver](loom/tools/dev-inspector.md#screen-driver) first. Run `tools/loom/loom drive settings.privacy.selective --case photo`.
+2. Repeat with `--steps '[{"press":"nobody"}]'`. Check the state changes, mock calls and visible differences. Use ids or role and text. Never click coordinates.
+3. Repeat the request after editing. Use day and night screenshots for appearance only. Put lasting assertions into the document's tests.
 
 ## Write a flow test for a screen
 

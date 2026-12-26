@@ -1,38 +1,42 @@
 import Foundation
 import PlatformServices
 
-package final class StoryPhotoLibraryImport {
+package final class StoryPhotoLibraryPicker {
     package struct Result {
         package var files: [StoryDraftFile] = []
         package var failed = 0
+        package var chosen = 0
     }
 
+    private var panel: PlatformPanel?
     private var progress: Progress?
     private var result = Result()
     private var completion: ((Result) -> Void)?
 
-    func start(_ photos: [PlatformPhoto], completion: @escaping (Result) -> Void) {
+    package init() {}
+
+    package func present(in parent: AnyObject, limit: Int, completion: @escaping (Result) -> Void) {
         self.completion = completion
-        load(photos[...])
+        panel = Platform.current.filePanels.choosePhotos(limit: limit, in: parent) { [weak self] photos in
+            guard let self else { return }
+            self.panel = nil
+            self.result.chosen = photos.count
+            self.load(photos.prefix(limit))
+        }
     }
 
-    func cancel() {
-        completion = nil
-        result = Result()
+    package func cancel() {
+        panel?.cancel()
+        panel = nil
         progress?.cancel()
         progress = nil
+        result = Result()
+        finish()
     }
 
     private func load(_ remaining: ArraySlice<PlatformPhoto>) {
         guard completion != nil else { return }
-        guard let photo = remaining.first else {
-            let completion = self.completion
-            self.completion = nil
-            let result = self.result
-            self.result = Result()
-            completion?(result)
-            return
-        }
+        guard let photo = remaining.first else { return finish() }
         progress = photo.copy(into: FileManager.default.temporaryDirectory) { [weak self] url in
             let file = url.map { StoryDraftFile($0, owned: true) }
             DispatchQueue.main.async { [weak self] in
@@ -47,34 +51,10 @@ package final class StoryPhotoLibraryImport {
             }
         }
     }
-}
 
-package final class StoryPhotoLibraryPicker {
-    private var panel: PlatformPanel?
-    private let importer = StoryPhotoLibraryImport()
-    private var completion: ((StoryPhotoLibraryImport.Result) -> Void)?
-
-    package init() {}
-
-    package func present(in parent: AnyObject, limit: Int, completion: @escaping (StoryPhotoLibraryImport.Result) -> Void) {
-        self.completion = completion
-        panel = Platform.current.filePanels.choosePhotos(limit: limit, in: parent) { [weak self] photos in
-            guard let self else { return }
-            self.panel = nil
-            self.importer.start(photos) { [weak self] result in self?.finish(result) }
-        }
-    }
-
-    package func cancel() {
-        panel?.cancel()
-        panel = nil
-        importer.cancel()
-        finish(.init())
-    }
-
-    private func finish(_ result: StoryPhotoLibraryImport.Result) {
-        let completion = self.completion
-        self.completion = nil
+    private func finish() {
+        let (completion, result) = (self.completion, self.result)
+        (self.completion, self.result) = (nil, Result())
         completion?(result)
     }
 }

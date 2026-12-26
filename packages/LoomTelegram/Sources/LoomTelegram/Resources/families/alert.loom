@@ -133,7 +133,7 @@ component AlertMessage(spans, color = "text", alignment = "center", titled = fal
             .selectable()
             .onLink { emit("link", url) }
             .id("info")
-    }.pixelCenter(round ? "round" : "floor").padding(h: pageInset).fillWidth()
+    }.pixelCenter(round ? "round" : "floor").padding(h: infoInset).fillWidth()
     Spacer().frame(height: 20)
 }
 component AlertOptions(options, selected, width = 280, titled = false, afterMessage = false) {

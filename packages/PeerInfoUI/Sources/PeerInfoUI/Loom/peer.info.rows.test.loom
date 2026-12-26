@@ -8,7 +8,7 @@ test "my phone is concealed until revealed and resets on leaving" {
 }
 
 test "profile row controls use the Swift fixture positions" {
-    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "rows": [["border": false, "button": "copy", "buttonH": 24, "buttonLabel": "VoiceOver.Common.Copy, Username", "buttonW": 24, "canCopy": true, "cardRadius": 20, "desc": "", "descColor": "#999999ff", "descH": 0, "descSize": 12, "descW": 0, "height": 57, "id": "r0", "index": 0, "isTextSelectable": true, "label": "Username", "labelColor": "#2481ccff", "labelHeight": 16, "labelY": 10, "more": false, "moreH": 0, "moreLeadingInset": 10, "moreSpans": [], "plain": "@tester", "qr": true, "qrH": 24, "qrW": 24, "selectAll": true, "spans": [["color": "#000000ff", "text": "@tester"]], "textHeight": 17, "textWidth": 51, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 0], ["border": false, "button": "", "buttonH": 0, "buttonLabel": "VoiceOver.Common.Copy, Share link", "buttonW": 0, "canCopy": true, "cardRadius": 20, "desc": "", "descColor": "#999999ff", "descH": 0, "descSize": 12, "descW": 0, "height": 57, "id": "r1", "index": 1, "isTextSelectable": true, "label": "Share link", "labelColor": "#2481ccff", "labelHeight": 16, "labelY": 10, "more": false, "moreH": 0, "moreLeadingInset": 10, "moreSpans": [], "plain": "@channel", "qr": true, "qrH": 24, "qrW": 24, "selectAll": true, "spans": [["color": "#000000ff", "text": "@channel"]], "textHeight": 17, "textWidth": 64, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 0], ["border": false, "button": "", "buttonH": 0, "buttonLabel": "VoiceOver.Common.Copy, About", "buttonW": 0, "canCopy": true, "cardRadius": 20, "desc": "Additional details", "descColor": "#999999ff", "descH": 15, "descSize": 12, "descW": 98, "hasLaunch": false, "hasMenu": true, "height": 90, "id": "r2", "index": 2, "isTextSelectable": true, "kind": "about", "label": "About", "labelColor": "#2481ccff", "labelHeight": 16, "labelY": 10, "launchOnly": false, "more": true, "moreH": 17, "moreLeadingInset": 10, "moreSpans": [["color": "#000000ff", "text": "PeerInfo.ShowMoreText"]], "plain": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry.", "qr": false, "qrH": 0, "qrW": 0, "selectAll": true, "spans": [["color": "#000000ff", "text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This "]], "textHeight": 50, "textWidth": 352, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 152]], "separator": "#eaeaeaff", "width": 384])
+    set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "rows": [["border": false, "button": "copy", "buttonH": 24, "buttonLabel": "VoiceOver.Common.Copy, Username", "buttonW": 24, "canCopy": true, "cardRadius": 20, "desc": "", "descH": 0, "descSize": 12, "descW": 0, "height": 57, "id": "r0", "index": 0, "isTextSelectable": true, "label": "Username", "labelHeight": 16, "labelY": 10, "more": false, "moreH": 0, "moreLeadingInset": 10, "moreSpans": [], "plain": "@tester", "qr": true, "qrH": 24, "qrW": 24, "selectAll": true, "spans": [["color": "#000000ff", "text": "@tester"]], "textHeight": 17, "textWidth": 51, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 0], ["border": false, "button": "", "buttonH": 0, "buttonLabel": "VoiceOver.Common.Copy, Share link", "buttonW": 0, "canCopy": true, "cardRadius": 20, "desc": "", "descH": 0, "descSize": 12, "descW": 0, "height": 57, "id": "r1", "index": 1, "isTextSelectable": true, "label": "Share link", "labelHeight": 16, "labelY": 10, "more": false, "moreH": 0, "moreLeadingInset": 10, "moreSpans": [], "plain": "@channel", "qr": true, "qrH": 24, "qrW": 24, "selectAll": true, "spans": [["color": "#000000ff", "text": "@channel"]], "textHeight": 17, "textWidth": 64, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 0], ["border": false, "button": "", "buttonH": 0, "buttonLabel": "VoiceOver.Common.Copy, About", "buttonW": 0, "canCopy": true, "cardRadius": 20, "desc": "Additional details", "descH": 15, "descSize": 12, "descW": 98, "hasLaunch": false, "hasMenu": true, "height": 90, "id": "r2", "index": 2, "isTextSelectable": true, "kind": "about", "label": "About", "labelHeight": 16, "labelY": 10, "launchOnly": false, "more": true, "moreH": 17, "moreLeadingInset": 10, "moreSpans": [["color": "#000000ff", "text": "PeerInfo.ShowMoreText"]], "plain": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry.", "qr": false, "qrH": 0, "qrW": 0, "selectAll": true, "spans": [["color": "#000000ff", "text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This "]], "textHeight": 50, "textWidth": 352, "textY": 30, "valueTint": "#000000ff", "moreCaptionWidth": 152]], "separator": "#eaeaeaff", "width": 384])
     expect(element("copy:r0").frame.x - element("r0").frame.x == 346)
     expect(element("copy:r0").frame.y - element("r0").frame.y == ceil((element("r0").frame.height - 24) / 2))
     expect(element("qr:r0").frame.x - element("r0").frame.x == 318)
@@ -237,10 +237,10 @@ test "Location captions keep the Swift title and multiline address positions" {
             "topInset": 10,
         ]]
     ])
-    expect(element("title:fixture/r0").frame.x - element("fixture/r0").frame.x == 14)
+    expect(element("title:fixture/r0").frame.x - element("fixture/r0").frame.x == call("infoLeading", [data]))
     expect(element("title:fixture/r0").frame.y - element("fixture/r0").frame.y == 10)
     expect(element("title:fixture/r0").frame.width == 159)
-    expect(element("address:fixture/r0").frame.x - element("fixture/r0").frame.x == 14)
+    expect(element("address:fixture/r0").frame.x - element("fixture/r0").frame.x == call("infoLeading", [data]))
     expect(element("address:fixture/r0").frame.y - element("fixture/r0").frame.y == 30)
     expect(element("address:fixture/r0").frame.width == 114)
     tap("fixture/r0")
@@ -541,7 +541,7 @@ test "minimal row records derive button labels, icon offsets, shimmers and corne
             "roundTop": true, "roundBottom": false,
         ],
     ]])
-    expect(element("warning:r0").frame.x - element("r0").frame.x == 14)
+    expect(element("warning:r0").frame.x - element("r0").frame.x == call("infoLeading", [data]))
     expect(element("warning:r0").frame.y - element("r0").frame.y == 12)
     expect(element("r0").frame.height == element("text:r0").frame.height + 24)
     expect(element("warning:r0").frame.width == 16 && element("warning:r0").frame.height == 16)
@@ -720,18 +720,17 @@ test "row record decisions fixtures 2" {
 test "The gift button takes precedence over Copy and keeps the QR button beside it" {
     set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
         ["height": 57, "id": "date", "index": 0, "kind": "birthday", "label": "Birthday",
-            "giftButton": ["kind": "gift", "w": 24, "h": 24],
-            "copyButton": ["kind": "copy", "w": 20, "h": 20], "qr": true, "qrW": 16, "qrH": 16],
+            "gift": true, "copies": true, "qr": true],
         ["height": 57, "id": "name", "index": 1, "label": "Username",
-            "copyButton": ["kind": "copy", "w": 20, "h": 20], "qr": true, "qrW": 16, "qrH": 16],
-        ["height": 57, "id": "link", "index": 2, "label": "Link", "qr": true, "qrW": 16, "qrH": 16]
+            "copies": true, "qr": true],
+        ["height": 57, "id": "link", "index": 2, "label": "Link", "qr": true]
     ]])
     expect(!element("copy:date").exists)
     expect(element("birthday:gift").frame.x - element("date").frame.x == 346)
-    expect(element("qr:date").frame.x - element("date").frame.x == 326)
-    expect(element("copy:name").frame.x - element("name").frame.x == 350)
-    expect(element("qr:name").frame.x - element("name").frame.x == 330)
-    expect(element("qr:link").frame.x - element("link").frame.x == 350)
+    expect(element("qr:date").frame.x - element("date").frame.x == 318)
+    expect(element("copy:name").frame.x - element("name").frame.x == 346)
+    expect(element("qr:name").frame.x - element("name").frame.x == 318)
+    expect(element("qr:link").frame.x - element("link").frame.x == 342)
     tap("birthday:gift")
     expectCall("ui.request", args: [["rowPress", 0, "gift", nil]], count: 1)
     tap("copy:name")
@@ -769,12 +768,12 @@ test "managed balances keep the amount pair two points apart and six points befo
 
 test "Info rows measure their text in the document, fold it after three lines and place More over the third" {
     set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
-        ["id": "r0", "index": 0, "info": true, "label": "username", "labelColor": "#999999ff", "spans": [["text": "@tester"]],
-            "copyButton": ["kind": "copy", "w": 24, "h": 24], "qr": true, "qrW": 24, "qrH": 24, "canCopy": true,
+        ["id": "r0", "index": 0, "info": true, "label": "username", "spans": [["text": "@tester"]],
+            "copies": true, "qr": true, "canCopy": true,
             "isTextSelectable": true, "selectAll": true, "plain": "@tester", "border": true, "desc": ""],
-        ["id": "r1", "index": 1, "info": true, "kind": "about", "label": "about", "labelColor": "#999999ff", "spans": [["text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry."]],
+        ["id": "r1", "index": 1, "info": true, "kind": "about", "label": "about", "spans": [["text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry."]],
             "hasLaunch": false, "launchOnly": false, "canCopy": true, "isTextSelectable": true, "plain": "long", "border": true, "desc": ""],
-        ["id": "r2", "index": 2, "info": true, "label": "bio", "labelColor": "#999999ff", "spans": [["text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry."]], "expanded": true,
+        ["id": "r2", "index": 2, "info": true, "label": "bio", "spans": [["text": "This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry. This text checks expansion geometry."]], "expanded": true,
             "canCopy": true, "isTextSelectable": true, "plain": "long", "border": false, "desc": "only visible to you"]
     ]])
     expect(element("r0").frame.height == element("value:r0").frame.height + 40)
@@ -798,10 +797,10 @@ test "Info rows measure their text in the document, fold it after three lines an
 
 test "An expanded or short info row draws no More and a launch row keeps its button below the text" {
     set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
-        ["id": "r0", "index": 0, "info": true, "kind": "about", "label": "about", "labelColor": "#999999ff", "spans": [["text": "Bot information"]],
+        ["id": "r0", "index": 0, "info": true, "kind": "about", "label": "about", "spans": [["text": "Bot information"]],
             "hasLaunch": true, "launchOnly": false, "launchAppTitle": "Open App", "canCopy": true, "isTextSelectable": true,
             "plain": "Bot information", "border": false, "desc": ""],
-        ["id": "r1", "index": 1, "info": true, "kind": "about", "label": "", "labelColor": "#999999ff", "spans": [],
+        ["id": "r1", "index": 1, "info": true, "kind": "about", "label": "", "spans": [],
             "hasLaunch": true, "launchOnly": true, "launchAppTitle": "Open App", "canCopy": false, "isTextSelectable": true,
             "plain": "", "border": false, "desc": ""]
     ]])
@@ -838,14 +837,11 @@ test "provider details wrap and action values keep their trailing space" {
 
 test "Raw profile labels reserve room for a date, subscriber count, community arrow and map" {
     set(data: ["width": 260, "icon": "", "fill": "card", "rows": [
-        ["id": "c", "index": 0, "kind": "personalChannel", "layoutWidth": 260, "height": 98, "cardY": 29,
-            "name": "A very long channel name goes here", "heading": "PERSONAL CHANNEL", "countLabel": "150 subscribers",
-            "timestamp": "12:00", "headerColor": "secondary", "dateColor": "secondary", "leftInset": 14, "rightInset": 14],
-        ["id": "g", "index": 1, "kind": "community", "layoutWidth": 260, "height": 56,
-            "name": "Community", "detail": "56 members", "leftInset": 14, "rightInset": 14, "scale": 2],
-        ["id": "l", "index": 2, "kind": "location", "layoutWidth": 260, "mapW": 50, "mapH": 50,
-            "name": "location", "labelColor": "secondary", "detail": "North Square\nTown Hall\n19 Maple St.\nThird floor",
-            "topInset": 10, "leftInset": 14, "rightInset": 14]
+        ["id": "c", "index": 0, "kind": "personalChannel", "height": 98,
+            "name": "A very long channel name goes here", "count": 150, "timestamp": "12:00"],
+        ["id": "g", "index": 1, "kind": "community", "height": 56, "name": "Community", "chatCount": 56, "scale": 2],
+        ["id": "l", "index": 2, "kind": "location", "map": "peerRows:locationMap:test",
+            "name": "location", "detail": "North Square\nTown Hall\n19 Maple St.\nThird floor"]
     ]])
     expect(element("header:c").frame.x + element("header:c").frame.width < element("subscribers:c").frame.x)
     expect(element("title:c").frame.x + element("title:c").frame.width < element("date:c").frame.x)
@@ -855,9 +851,9 @@ test "Raw profile labels reserve room for a date, subscriber count, community ar
 
 test "Profile field presentation preserves the original phone and username actions" {
     set(data: ["fill": "background", "icon": "", "width": 380, "resizeDuration": 0, "rows": [
-        ["id": "p", "index": 0, "info": true, "profileStyle": true, "field": "phone", "label": "phone", "labelColor": "grayText", "spans": [["text": "+123"]], "plain": "+123", "copyButton": ["kind": "copy", "w": 24, "h": 24], "canCopy": true, "desc": ""],
-        ["id": "u", "index": 1, "info": true, "profileStyle": true, "field": "username", "label": "username", "labelColor": "grayText", "spans": [["text": "@sample"]], "plain": "@sample", "qr": true, "qrW": 24, "qrH": 24, "desc": ""],
-        ["id": "b", "index": 2, "info": true, "profileStyle": true, "field": "bio", "label": "bio", "labelColor": "grayText", "spans": [["text": "Hello"]], "plain": "Hello", "desc": ""]
+        ["id": "p", "index": 0, "info": true, "profileStyle": true, "field": "phone", "label": "phone", "spans": [["text": "+123"]], "plain": "+123", "copies": true, "canCopy": true, "desc": ""],
+        ["id": "u", "index": 1, "info": true, "profileStyle": true, "field": "username", "label": "username", "spans": [["text": "@sample"]], "plain": "@sample", "qr": true, "desc": ""],
+        ["id": "b", "index": 2, "info": true, "profileStyle": true, "field": "bio", "label": "bio", "spans": [["text": "Hello"]], "plain": "Hello", "desc": ""]
     ]])
     expect(element("field-label:b").text == (call("stackedField", [data.rows[0]]) ? "Bio" : "bio"))
     expect(element("copy:p").exists == !call("stackedField", [data.rows[0]]))
@@ -961,15 +957,53 @@ test "One accessory is chosen for a row, in a fixed order" {
 
 test "A profile row shows what its role says" {
     expect(actionFacts(["name": "ready", "context": "kept"], [:]).context == "kept")
-    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11, "quietInk": "gray"], ["arrow": ["image": "next"]]).next.image == "next")
-    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11, "quietInk": "gray"], [:]).context == "On")
+    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11], [:]).next.image == "next")
+    expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11], [:]).context == "On")
     expect(actionFacts(["role": ["detail": "On"], "position": "first", "layoutWidth": 380, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 11], [:]).rightEdge == 366)
     expect(actionFacts(["role": [:], "position": "first", "topInset": 12, "leftInset": 14], [:]).titleTopInset == 12)
     expect(actionFacts(["role": [:], "position": "legacy", "topInset": 12, "leftInset": 14], [:]).titleTopInset == nil)
     expect(actionFacts(["role": [:], "leftInset": 14], [:]).leadingInset == nil && actionFacts(["role": [:], "leftInset": 14, "hasCard": false], [:]).leadingInset == 14)
     expect(actionFacts(["role": ["connection": "c", "title": "Agent", "vendor": "V"], "hasCard": true], [:]).agentName == "Agent")
     expect(actionFacts(["role": ["connection": "c", "title": "Agent", "vendor": "V"]], [:]).vendor == nil && actionFacts(["role": ["title": "Agent"], "hasCard": true], [:]).agentName == nil)
-    expect(actionFacts(["role": ["selected": true], "check": ["width": 12]], [:]).check.on && actionFacts(["role": ["selected": true], "check": ["width": 12]], [:]).check.width == 12)
-    expect(actionFacts(["role": ["on": false]], [:]).permissionSwitch.on == false && actionFacts(["role": ["loading": true], "spinnerInk": "gray"], [:]).loading.color == "gray")
+    expect(actionFacts(["role": ["selected": true]], [:]).check.on && actionFacts(["role": ["selected": true]], [:]).check.width == 20)
+    expect(actionFacts(["role": ["on": false]], [:]).permissionSwitch.on == false && actionFacts(["role": ["loading": true]], [:]).loading.color == "grayIcon" && actionFacts(["role": ["loading": true, "id": "agent"]], [:]).loading.color == "secondary")
     expect(actionFacts(["role": ["count": 5]], [:]).contextCount == 5 && actionFacts(["role": ["context": "x"]], [:]).context == nil && actionFacts(["role": ["context": "x"]], [:]).contextOnly)
+}
+
+test "rows without an icon and the warning start where the values of the profile start" {
+    set(data: ["icon": "", "fill": "card", "width": 420, "resizeDuration": 0, "arrow": ["image": "next", "width": 7, "height": 12], "rows": [
+        ["id": "r0", "index": 0, "info": true, "label": "username", "labelColor": "#999999ff", "spans": [["text": "@tester"]], "plain": "@tester", "desc": ""],
+        ["id": "r1", "index": 1, "kind": "action", "role": ["tone": "accent"], "enabled": true, "name": "Add Contact", "nameSize": 14, "nameColor": "accent", "hasCard": false, "position": "single",
+            "layoutWidth": 420, "outerInset": 0, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 12, "height": 40],
+        ["id": "r2", "index": 2, "kind": "unofficialWarning", "text": "An unofficial client", "left": 14, "right": 14, "top": 12, "bottom": 12]
+    ]])
+    expect(call("actionTitleX", [call("infoRows", [data])[1]]) == element("value:r0").frame.x)
+    expect(element("warning:r2").frame.x == element("value:r0").frame.x)
+    expect(element("text:r2").frame.width == 420 - 2 * element("value:r0").frame.x)
+}
+
+test "A profile row names its own colours and pictures" {
+    expect(cardLook([:]).fill == "card" && cardLook([:]).separator == "separator" && cardLook(["icon": "white", "fill": "#112233", "label": "#ffffff99", "separator": "#ffffff26"]).fill == "#112233" && cardLook(["icon": "white", "fill": "#112233", "label": "#ffffff99", "separator": "#ffffff26"]).separator == "#ffffff26")
+    expect(rowLabelInk(["profileStyle": true], cardLook([:])) == "secondary" && rowLabelInk(["profileStyle": false], cardLook([:])) == "accent")
+    expect(rowLabelInk(["profileStyle": true, "tone": "destructive"], cardLook([:])) == "red")
+    expect(rowLabelInk(["profileStyle": true, "tone": "destructive"], cardLook(["icon": "white", "fill": "#112233", "label": "#ffffff99", "separator": "#ffffff26"])) == "#ffffff99")
+    expect(icon(cardLook([:]), "copy") == "theme:Icon_FastCopyLink:accent" && icon(cardLook(["icon": "white", "fill": "#112233", "label": "#ffffff99", "separator": "#ffffff26"]), "qr") == "theme:Icon_WalletQR:white")
+    expect(actionFacts(["role": ["tone": "accent"]], cardLook([:])).nameColor == "accent" && actionFacts(["role": ["tone": "destructive"]], cardLook([:])).nameColor == "red")
+    expect(actionFacts(["role": ["icon": "members"], "hasCard": true], cardLook([:])).leadingIcon == ["image": "theme:Icon_ChatMembers", "width": 24, "height": 24])
+    expect(actionFacts(["role": ["icon": "members"]], cardLook([:])).leadingIcon == nil && actionFacts(["role": ["icon": "members"]], cardLook([:])).iconWidth == 24)
+    expect(actionFacts(["role": ["connection": "c", "icon": "77"], "hasCard": true], cardLook([:])).leadingIcon.image == "peerRows:agentIcon:77")
+    expect(actionFacts(["role": ["connection": "c"], "hasCard": true], cardLook([:])).leadingIcon.image == "peerRows:agentIcon:0")
+    expect(actionFacts(["role": [:], "balance": [["currency": "filledTon", "text": "1"], ["currency": "stars", "text": "2"]]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Ton_Balance_Filled", "text": "1", "width": 18, "height": 18, "spacing": 2],
+        ["image": "theme:Icon_Star_Currency", "text": "2", "width": 18, "height": 18, "spacing": 1]])
+    expect(hoursArrow(["revealed": true], cardLook([:])).arrow == "theme:Icon_HorizontalChevron:grayIcon" && hoursArrow(["revealed": true], cardLook([:])).arrowUp)
+    expect(hoursArrow([:], cardLook(["icon": "white", "fill": "#112233", "label": "#ffffff99", "separator": "#ffffff26"])).arrow == "theme:Icon_HorizontalChevron:#ffffff99" && !hoursArrow([:], cardLook(["icon": "white", "fill": "#112233", "label": "#ffffff99", "separator": "#ffffff26"])).arrowUp)
+}
+
+test "A community without its peer shows the plain word, and a coloured channel card tints its lines" {
+    expect(communityMeasured(["name": "", "chatCount": 3, "hiddenLink": false, "height": 50], cardLook(["width": 384])).title.text == "Community" && communityMeasured(["name": "", "chatCount": 3, "hiddenLink": false, "height": 50], cardLook(["width": 384])).subtitle.text == "Community")
+    expect(communityMeasured(["name": "Lab", "chatCount": 3, "height": 50], cardLook(["width": 384])).subtitle.text == "Community with 3 chats")
+    expect(channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).subscribers.text == "12,345 subscribers")
+    expect(channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).header.spans[0].color == "#ffffff99" && channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).date.spans[0].color == "#ffffff99" && channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).title.spans[0].color == "white" && channelMeasured(["name": "Lab", "count": 12345, "timestamp": "12:00", "height": 98], cardLook(["width": 384, "icon": "white", "label": "#ffffff99"])).cardY == 29)
+    expect(channelMeasured(["name": "Lab", "height": 98], cardLook(["width": 384])).header.spans[0].color == "listGray")
 }

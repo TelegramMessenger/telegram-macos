@@ -13,7 +13,8 @@ public final class AppUserPrelude {
     private let baseline: () -> LoomBaselineSources?
     private var installed = false, warming = false
     private let queue = DispatchQueue(label: "org.telegram.loom-prelude", qos: .utility)
-    private lazy var listed: [Listed] = LoomScreenCatalog.bundledScreens(in: bundles)
+    private static let slowest: Set = ["chat.screen", "chat.history.list.drawn"]
+    private lazy var listed: [Listed] = LoomScreenCatalog.bundledScreens(in: bundles).sorted { Self.slowest.contains($0.id) && !Self.slowest.contains($1.id) }
 
     init(resolver: LoomScreenResolver, stamp: AppStamp, bundles: URL?, baseline: @escaping () -> LoomBaselineSources?) {
         (self.resolver, self.stamp, self.bundles, self.baseline) = (resolver, stamp, bundles, baseline)
@@ -47,8 +48,9 @@ public final class AppUserPrelude {
         }, warm: warm)
     }
 
+    var cacheRoot: URL?
     private var cacheDirectory: URL? {
-        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first, let overrides = resolver.directory else { return nil }
+        guard let caches = cacheRoot ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first, let overrides = resolver.directory else { return nil }
         return caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
             .appendingPathComponent("Loom Prelude", isDirectory: true)
             .appendingPathComponent(overrides.lastPathComponent, isDirectory: true)

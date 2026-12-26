@@ -29,6 +29,13 @@ test "leaving Web restores an empty port and remembers later edits" {
     expect(host == "proxy.example" && port == "8443")
 }
 
+test "an imported Web proxy keeps its port when the type changes" {
+    set(measureButtons: false, savedKind: nil, kind: "web", host: "https://web.example", port: "443", socketPort: "", opened: nil)
+    handle("appear")
+    tap("socks5")
+    expect(kind == "socks5" && port == "443")
+}
+
 test "the desktop share action requires a prefilled proxy" {
     set(savedKind: nil, host: "", port: "", barTitle: "")
     handle("appear")

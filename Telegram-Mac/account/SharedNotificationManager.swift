@@ -31,7 +31,8 @@ final class SharedNotificationManager {
     init(_ sharedContext: SharedAccountContext, bindings: SharedNotificationBindings, presence: AccountPresence) {
         let lock = sharedContext.lock, accountManager = sharedContext.accountManager
         (self.lock, self.bindings) = (lock, bindings)
-        notificationListener = NotificationListener(accountManager: accountManager, screenLocked: lock.states |> map(\.isLocked))
+        notificationListener = NotificationListener(accountManager: accountManager, screenLocked: lock.states |> map(\.isLocked),
+            isKeyWindow: UNUserNotifications.isKeyWindow, deliver: { UNUserNotifications.current?.deliver($0) })
 
         UNUserNotifications.initialize(manager: self, lock: lock)
         subscriptions.add((appNotificationSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { [weak self] in

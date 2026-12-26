@@ -138,7 +138,27 @@ final class SystemLanguageTests: XCTestCase {
         }
     }
 
+    func testAChangeOfTheSystemIsReportedOnce() {
+        let system = SystemLanguage.current, other = SystemLanguage(preferred: ["de-DE"], formats: "de-CH", hours: "h12")
+        var seen: [SystemLanguage] = []
+        let observer = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { _ in seen.append(.current) }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for language in [system, other, other, nil] { SystemLanguage.refresh(language) }
+        XCTAssertEqual(seen, [other, system])
+    }
+
     #if os(Windows) || os(Linux)
+    func testAValueForTheFormatsIsMadeAgainOnlyAfterAChange() {
+        defer { SystemLanguage.refresh() }
+        var made: [String] = []
+        let formats = SystemFormats { made.append($0.identifier) }
+        for region in ["CH", "CH", "RU", "CH"] {
+            SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: "en-" + region))
+            _ = formats.value
+        }
+        XCTAssertEqual(made, ["en-CH", "en-RU", "en-CH"])
+    }
+
     func testTheFormatsAreThoseOfTheSystem() {
         XCTAssertEqual(SystemLanguage.formats, SystemLanguage.current.locale)
         XCTAssertNotEqual(SystemLanguage.formats.regionCode, "001")

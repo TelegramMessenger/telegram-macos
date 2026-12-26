@@ -61,6 +61,7 @@ var windowButtons: CGPoint?
 
 func end(_ status: Int32) -> Never {
     temporary.map(PlatformFiles.removeDirectory)
+    TelegramStart.disarmCrashReports()
     exit(status)
 }
 

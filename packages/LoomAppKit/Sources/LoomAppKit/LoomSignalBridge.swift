@@ -249,12 +249,6 @@ public extension Window {
     static func installLoomBridge() { _ = loomBridgeInstalled }
 }
 
-public extension WindowSaver {
-    static func find(for window: Window) -> WindowSaver {
-        find(name: window.name, frame: window.frame, isFullScreen: window.isFullScreen)
-    }
-}
-
 extension Window: PlatformAppearanceWindow {
     public func layoutAfterAppearanceChange() { contentView?.layoutSubtreeIfNeeded() }
     public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) {

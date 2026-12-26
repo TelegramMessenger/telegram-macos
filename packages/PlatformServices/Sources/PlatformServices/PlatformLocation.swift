@@ -121,13 +121,13 @@ public final class HeadlessLocation: PlatformLocation {
     }
 }
 
-package final class PendingLocationRequest<Value>: PlatformObservation {
+public final class PendingLocationRequest<Value>: PlatformObservation {
     private let onMain: ((@escaping () -> Void) -> Void)?
     private let lock = NSLock()
     private var completion: ((Value) -> Void)?
     private var observations: [PlatformObservation]? = []
 
-    package init(onMain: ((@escaping () -> Void) -> Void)? = nil, completion: @escaping (Value) -> Void) {
+    public init(onMain: ((@escaping () -> Void) -> Void)? = nil, completion: @escaping (Value) -> Void) {
         self.onMain = onMain
         self.completion = completion
     }
@@ -136,7 +136,7 @@ package final class PendingLocationRequest<Value>: PlatformObservation {
         cancel()
     }
 
-    package var isActive: Bool { lock.withLock { observations != nil } }
+    public var isActive: Bool { lock.withLock { observations != nil } }
     package var isFinished: Bool { !isActive }
 
     @discardableResult
@@ -149,12 +149,12 @@ package final class PendingLocationRequest<Value>: PlatformObservation {
         return active
     }
 
-    package func cancel() {
+    public func cancel() {
         _ = end()
         _ = takeCompletion()
     }
 
-    package func finish(_ value: Value) {
+    public func finish(_ value: Value) {
         guard end() else { return }
         if let onMain {
             onMain { [weak self] in self?.takeCompletion()?(value) }

@@ -15,9 +15,9 @@ state gift = nil
 state sticker = ""
 state introAuto = false
 state shown = nil
-state footer = nil
+state page = nil
 
-func pinned() = shown != nil && shown.height > 0 && shown.height < 551
+func pinned() = shown != nil && page != nil && shown.height > 0 && shown.height < page.height - 0.5
 
 func closeInfo() {
     haptic.tap("generic")
@@ -63,7 +63,7 @@ component InfoPage() {
                 InfoRow(icon: "boost", title: "StarGift.Craft.FeatureAffectResult", text: "StarGift.Craft.FeatureAffectResultDesc", id: "craft.infoAffect")
             }.margin(top: 24)
             if pinned() {
-                Spacer().frame(height: footer == nil ? 0 : footer.height)
+                Spacer().frame(height: 80)
             } else {
                 InfoButton()
             }
@@ -77,9 +77,9 @@ component InfoPage() {
 }
 
 ZStack(alignment: .bottom) {
-    ScrollView { InfoPage() }.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false)
+    ScrollView { InfoPage().geometry($page) }.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false)
     if pinned() {
         GiftCraftShade(tone: "info", width: modalW, height: 80)
-        VStack(spacing: 0) { InfoButton() }.geometry($footer)
+        InfoButton()
     }
 }.fillWidth().fillHeight().geometry($shown)

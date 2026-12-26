@@ -1,4 +1,5 @@
 import ChatCore
+import PlatformServices
 import ChatPermissions
 import LoomUI
 import LoomCore
@@ -71,7 +72,7 @@ enum ChatInputAttachMenu {
             let supportsEditor: Bool
             if #available(macOS 12, *) { supportsEditor = true } else { supportsEditor = false }
             let facts: Value = .record(LoomRecord([
-                "peer": .record(peerFacts), "slow": .bool(slowMode?.hasLocked == true),
+                "peer": .record(peerFacts), "slow": .bool(slowMode?.hasLocked == true), "folders": .bool(!Platform.current.filePanels.choosesFoldersWithFiles),
                 "photos": .bool(presentation.canAttach(.photos)), "videos": .bool(presentation.canAttach(.videos)),
                 "files": .bool(presentation.canAttach(.files)), "music": .bool(presentation.canAttach(.music)),
                 "polls": .bool(presentation.canAttach(.polls)), "location": .bool(presentation.canAttach(.location)),
@@ -128,9 +129,9 @@ enum ChatInputAttachMenu {
             case "editCurrentPhoto":
                 guard let image = editState?.originalMedia as? TelegramMediaImage else { return nil }
                 action = { chatInteraction.editEditingMessagePhoto(image) }
-            case "photosAndVideos": action = { chatInteraction.attachPhotoOrVideo(nil) }
-            case "photos": action = { chatInteraction.attachPhotoOrVideo(.photo) }
-            case "videos": action = { chatInteraction.attachPhotoOrVideo(.video) }
+            case "photosAndVideos": action = { chatInteraction.attachFiles(.photosAndVideos) }
+            case "photos": action = { chatInteraction.attachFiles(.photos) }
+            case "videos": action = { chatInteraction.attachFiles(.videos) }
             case "quickReply":
                 action = {
                     chatInteraction.clearInput()
@@ -155,7 +156,8 @@ enum ChatInputAttachMenu {
                     item.customImage = MenuRemoteAnimation(context, file: file, bot: bot.peer._asPeer(), thumb: .menu_webapp_placeholder).row
                 }
                 return item
-            case "files": action = { chatInteraction.attachFile(false) }
+            case "files": action = { chatInteraction.attachFiles(.files) }
+            case "folders": action = { chatInteraction.attachFiles(.folders) }
             case "picture": action = { chatInteraction.attachPicture() }
             case "poll":
                 action = guarded(.polls) {

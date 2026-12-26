@@ -1,11 +1,14 @@
 import Foundation; import InputDataUI
+import ChatCore
 import FeatureNavigation
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
+@testable import ChatInputPanel
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
     func testFileAndMediaPickersKeepTheirWiring() throws {
+        applyMacEnglishStrings()
         try cardContext { context, peer, _ in
             let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as! LoomScreenController
             let controller = try XCTUnwrap(ChatController<MediaModeTestContext>.binding(page))
@@ -39,29 +42,37 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(multiple && directories && owner === window)
                 XCTAssertNotNil(analytics)
             }
-            let routes: [([String]?, Bool, () -> Void)] = [
-                (nil, false, { interaction.attachFile(false) }),
-                (nil, true, { interaction.attachFile(true) }),
-                (nil, true, { interaction.attachPhotoOrVideo(nil) }),
-                (FeatureFilePanelsHooks.photoExts, true, { interaction.attachPhotoOrVideo(.photo) }),
-                (MediaFileKinds.filmExtensions, true, { interaction.attachPhotoOrVideo(.video) }),
+            let routes: [([String]?, Bool, ChatAttachmentPicker)] = [
+                (nil, false, .files), ([], false, .folders), (nil, true, .media), (nil, true, .photosAndVideos),
+                (FeatureFilePanelsHooks.photoExts, true, .photos), (MediaFileKinds.filmExtensions, true, .videos),
             ]
-            for (types, asMedia, open) in routes {
+            for (types, asMedia, picker) in routes {
                 complete = nil
-                open()
+                interaction.attachFiles(picker)
                 XCTAssertEqual(extensions, types)
                 let finish = try XCTUnwrap(complete)
                 finish([file.path])
                 XCTAssertEqual(previews.last, asMedia)
                 finish([file.path])
             }
-            interaction.attachFile(false)
+            interaction.attachFiles(.files)
             try XCTUnwrap(cancel)()
             try XCTUnwrap(complete)([file.path])
-            interaction.attachPhotoOrVideo(.video)
+            interaction.attachFiles(.videos)
             interaction.invalidateDeferredSendActions()
             try XCTUnwrap(complete)([file.path])
             XCTAssertEqual(previews, routes.map { $0.1 })
+
+            let platform = Platform.current
+            defer { Platform.install(platform) }
+            let onlyOneKind = DesktopFilePanels(observeParentClose: { _, _ in nil }, mimeType: { _ in nil }, filenameExtension: { _ in nil }, startOpen: { _, _, _ in }, startSave: { _, _, _ in })
+            for (panels, titles) in [(nil, ["File"]), (onlyOneKind, ["File", "Folder"])] {
+                Platform.install(Platform.headless(filePanels: panels))
+                let rows = ChatInputAttachMenu.make(chatInteraction: interaction, document: nil, morphRegion: { nil })?.items.filter { ["File", "Folder"].contains($0.title) } ?? []
+                XCTAssertEqual(rows.map(\.title), titles)
+                rows.last?.handler?()
+                XCTAssertEqual(extensions, titles.count == 1 ? nil : [])
+            }
         }
     }
 }

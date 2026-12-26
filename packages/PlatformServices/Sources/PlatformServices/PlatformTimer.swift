@@ -23,7 +23,7 @@ public final class PlatformTimer {
 
     public init(queue: DispatchQueue, leeway: DispatchTimeInterval = .milliseconds(1)) {
         self.leeway = leeway
-        timer = DispatchSource.makeTimerSource(queue: queue)
+        timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
         timer.schedule(deadline: .distantFuture)
         timer.setEventHandler { [weak self] in self?.ring() }
         timer.resume()

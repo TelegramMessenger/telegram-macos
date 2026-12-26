@@ -1,3 +1,4 @@
+meta host = "DataUsageUI.DataStoragePage"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 meta done = "Navigation.Edit"
@@ -14,7 +15,7 @@ state heading = "StorageExceptions.Title.Private"
 state category = "privateChats"
 state data = ["ready": false, "items": []] from storage.exceptions()
 state editing = false
-state bar = ["title": "Navigation.Edit", "enabled": true]
+state bar = ["hidden": true]
 state menuId = ""
 
 func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
@@ -31,10 +32,13 @@ func keepMenu() = [
     ["title": l10n("StorageExceptions.Remove"), "id": 0, "destructive": true, "icon": "menu_delete"]
 ]
 
-on done() {
-    editing = !editing
-    bar = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true]
+func setEditing(active) {
+    let empty = !any(data.items, e => inCategory(e))
+    editing = active && !empty
+    bar = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": empty]
 }
+on change(name) { if name == "data" { setEditing(editing) } }
+on done() { setEditing(!editing) }
 on menu(id) {
     if id != "add" && id != "removeAll" {
         menuId = id
@@ -60,7 +64,7 @@ on removeAllConfirmed() { storage.removeExceptions(map(filter(data.items, e => i
 SettingsScreen {
     if data.ready {
         let items = filter(data.items, e => inCategory(e))
-        SectionGap()
+        Spacer().frame(height: sectionGap)
         Header(text: l10n("StorageUsage.KeepMedia.Header"))
         Card {
             Row(id: "add") {

@@ -27,13 +27,13 @@ let package = Package(
     ],
     targets: [
         .target(name: "PathRaster"),
-        .target(name: "PlatformServices", dependencies: ["PathRaster"], linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows, .android]))]),
+        .target(name: "PlatformServices", dependencies: ["PathRaster", .target(name: "PlatformWindowsPathsNative", condition: .when(platforms: [.windows]))], linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows, .android]))]),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsAudioNative", linkerSettings: ["winmm", "ole32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "PlatformWindowsBlockCipherNative", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsCodeSigningNative", linkerSettings: ["bcrypt", "crypt32", "version", "wintrust"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
-        .target(name: "PlatformWindowsPathsNative"),
+        .target(name: "PlatformWindowsPathsNative", linkerSettings: [.linkedLibrary("ntdll", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsTextNative", linkerSettings: ["ole32", "runtimeobject"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
         .target(name: "PlatformWindows", dependencies: [
             "PlatformServices",

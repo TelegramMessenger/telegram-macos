@@ -53,8 +53,7 @@ struct ManagedInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case let .color(peer):
             return actionItem(initialSize, arguments, role: placement.role.merging(["swatches": PeerInfoAppActions.peerColors(peer.peer, context: arguments.context)] as LoomRecord), action: { arguments.openNameColor(peer: peer.peer) })
         case let .community(id):
-            let editing = (arguments.state as! PeerInfoManagedState).editingState != nil
-            return CommunityInfoRowItem(initialSize, stableId: sid, context: arguments.context, peerId: arguments.peerId, communityId: id, viewType: viewType, customTheme: editing ? nil : .init(cardLayout: PeerInfoCardAppearance.cardLayout))
+            return CommunityInfoRowItem(initialSize, stableId: sid, context: arguments.context, peerId: arguments.peerId, communityId: id, viewType: viewType)
         case let .removeFromCommunity(id): return actionItem(initialSize, arguments, action: { arguments.removeFromCommunity(id) })
         case let .media(media): return mediaItem(initialSize, arguments, media)
         case .section:

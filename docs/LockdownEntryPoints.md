@@ -96,6 +96,7 @@ Browser back, forward, reload and already-loaded history selection have no categ
 | BASELINE | Payment-method / external-verification initial page loading | `PaymentWebLoomLibrary.make` (screen state) and `PaymentWebPage` init (no WKWebView under Never), webPayments |
 | EXTENDED | Payment JS submission and navigation verification callbacks | `PaymentWebPage.handleScriptMessage` and `PaymentWebPage.decide`, webPayments |
 | BASELINE | Native browser, mini-app, game, local-agent web-widget, embed and payment WebKit configurations | `LockdownMode.applyWebLockdown`, advancedWebFeatures |
+| BASELINE | Reason shown for a browser tab, payment form or article embed that an engine without a locked-down mode keeps closed | `LockdownMode.blocksWebPages`, advancedWebFeatures |
 | BASELINE | Startup/settings ImageIO allowlist and image service propagation | `LockdownImageIO`, `main.swift`, `LockdownSettingsController`, `ImageDecodeProtocol` / server |
 
 The native image allowlist is process-sticky as in the base; changing to Allow after activation requires restart.

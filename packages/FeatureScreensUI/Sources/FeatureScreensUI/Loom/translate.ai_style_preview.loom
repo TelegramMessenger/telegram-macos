@@ -96,7 +96,7 @@ FormPage(sections: [
                 }
                 SectionTitle(title: displayTitle, variant: .preview)
                 Label(subtitle(), role: "secondary").lineLimit(3).textAlign(.center).padding(top: 6, bottom: 10)
-            }.padding(h: pageInset).fillWidth().pixelCenter("round").accessibility(displayTitle, role: "group", value: subtitle())
+            }.padding(h: infoInset).fillWidth().pixelCenter("round").accessibility(displayTitle, role: "group", value: subtitle())
         } else if example != nil {
             if refreshing || canRefresh() {
                 HStack(spacing: 0, alignment: .bottom) {

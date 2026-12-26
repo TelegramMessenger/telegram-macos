@@ -189,7 +189,7 @@ component FolderIndicator(position) {
 }
 
 func folderLabel(tab) = (tab.unreadCount ?? 0) > 0
-    ? tab.title + ", " + l10n("VoiceOver.Chat.UnreadMessages_other", tab.unreadCount)
+    ? tab.title + ", " + l10n("AccountFacts.UnreadChats") + ": " + formatNumber(tab.unreadCount)
     : tab.title
 
 func lo() = min(max(movable[0], 0), count(tabs))

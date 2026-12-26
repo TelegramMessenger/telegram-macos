@@ -165,7 +165,7 @@ extension ChatController {
         }
 
         self.context.window.set(.O, [.command], with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
-            self?.chatInteraction.attachFile(true)
+            self?.chatInteraction.attachFiles(.media)
             return .invoked
         }
 

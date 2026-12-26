@@ -4,6 +4,7 @@ meta doneEnabled = "changed"
 meta ready = "cfg"
 meta analytics = "settings.business.chatbots"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 
 import ui
 import navigate

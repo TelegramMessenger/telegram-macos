@@ -3,7 +3,7 @@ import ui
 import app
 
 requires account
-meta host = "FeatureScreensUI.CalendarClock"
+meta host = "FeatureScreensUI.CalendarPage"
 meta presentation = height == 300 ? "popover" : "modal"
 title ""
 meta analytics = "app.calendar"

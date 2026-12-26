@@ -433,10 +433,10 @@ ZStack(alignment: .top) {
                     }
                     VStack(spacing: 10, alignment: .center) {
                         Label(text: headerTitle(), role: .heading).markdown("medium").textAlign(.center)
-                            .padding(h: pageInset).fillWidth().aboveNatives().id("header-title")
+                            .padding(h: infoInset).fillWidth().aboveNatives().id("header-title")
                         Label(text: headerInfo(), role: .primary).accessibility(role: "").markdown("medium").textAlign(.center)
                             .onLink { emit("headerLink", url) }
-                            .padding(h: pageInset).fillWidth().aboveNatives().id("header-info")
+                            .padding(h: infoInset).fillWidth().aboveNatives().id("header-info")
                     }.padding(top: 130, bottom: 20).fillWidth()
                 }.fillWidth().id("header")
 
@@ -549,7 +549,7 @@ ZStack(alignment: .top) {
                             }
                         }
                     }
-                    SectionGap().frame(height: 10)
+                    Spacer().frame(height: 10)
                     VStack(spacing: 0, alignment: .center) {
                         Label(text: l10n("Star.List.Tos"), role: .footnote).accessibility(role: "").markdown()
                             .textAlign(.center).frame(maxWidth: 306)

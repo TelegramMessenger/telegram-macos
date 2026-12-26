@@ -44,8 +44,8 @@ final class WindowsFilePreviewsTests: XCTestCase {
         try XCTUnwrap(URL(string: raw))
     }
 
-    private func show(_ url: URL, title: String) {
-        previews.show { PlatformFilePreview(file: url, title: title, closed: { self.closed.append(title) }) }
+    private func show(_ url: URL, original: URL? = nil, title: String) {
+        previews.show { PlatformFilePreview(file: url, original: original, title: title, closed: { self.closed.append(title) }) }
     }
 
     func testValidLocalFileShowsPreviewAndClosesOnceOnVisibilityDrop() throws {
@@ -119,6 +119,15 @@ final class WindowsFilePreviewsTests: XCTestCase {
         XCTAssertEqual(shell.revealed.first?.folder, "C:\\Docs")
         XCTAssertEqual(shell.revealed.first?.paths, ["C:\\Docs\\b.txt"])
         XCTAssertEqual(closed, [])
+    }
+
+    func testFallbackRevealsTheDownloadedFileInsteadOfThePictureMadeFromIt() throws {
+        let original = try fileURL("file:///C:/Docs/plan.svg")
+        show(try fileURL("file:///C:/Temp/1.png"), original: original, title: "declined")
+        bus.replies[0](false)
+        show(try fileURL("file://server/temp/1.png"), original: original, title: "network")
+        XCTAssertEqual(bus.shown.map(\.path), [#"C:\Temp\1.png"#])
+        XCTAssertEqual(shell.revealed.map(\.paths), [[#"C:\Docs\plan.svg"#], [#"C:\Docs\plan.svg"#]])
     }
 
     func testLateFailureAfterAcceptanceDoesNotFallback() throws {

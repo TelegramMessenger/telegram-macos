@@ -1,21 +1,18 @@
-import ApiCredentials
 import InAppSettings
 import InputDataUI
 import Localization
 import LoomCore
 import LoomSignalBridge
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
-
-extension LoomAppDataAuthBackend: LoomScreenLibrary {}
 
 public final class SignIn {
     public let account: UnauthorizedAccount
@@ -23,23 +20,14 @@ public final class SignIn {
     public let modal: LoomNavigationHost
 
     private let updates: Disposable
-    private let backend: LoomAppDataAuthBackend
+    private let requests: SignInRequests
 
     public init?(_ request: OpenAccounts.SignInRequest, accounts: OpenAccounts, window: LoomPlatformWindow & PlatformWindow, frame: CGRect, switchToAccount: @escaping (AccountRecordId) -> Void) {
         let host = AuthStepsHost(window: window), manager = accounts.manager
-        let hooks = LoomAppDataAuthHooks(
-            apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, appName: appName,
-            languageCode: appearanceSignal |> map { $0.language.baseLanguageCode }, currentLanguage: { appCurrentLanguage.baseLanguageCode },
-            formatPhone: formatPhoneNumber, openProxy: { host.openProxy(call: $0, network: $1, accountManager: manager) },
-            pickPhoto: host.pickSignupPhoto, removePhoto: host.removeSignupPhoto, presentationAnchor: { host.presentationAnchor },
-            bindSecret: { key, call, submit, attach in
-                host.bindSecret(key: key, call: call, onSubmit: submit, onAttach: attach).map { LoomAppDataAuthSecret(text: $0.text, submit: $0.submit, clear: $0.clear, fill: $0.fill, isAttached: $0.isAttached) }
-            },
-            countries: host.countryValues)
         let opened = accounts.states |> map { (primary: $0.primary, accounts: $0.accounts.map { ($0.0, $0.1) }) }
-        let backend = LoomAppDataAuthBackend(account: request.account, accountManager: manager, activeAccounts: opened, otherAccounts: request.otherAccounts, switchToAccount: switchToAccount, hooks: hooks)
-        guard let environment = InputDataUIHooks.loomEnvironment(theme), let screen = host.makeScreen(environment: environment, backend: backend) else { return nil }
-        (account, self.screen, self.backend) = (request.account, screen, backend)
+        let requests = SignInRequests(account: request.account, accountManager: manager, activeAccounts: opened, otherAccounts: request.otherAccounts, switchToAccount: switchToAccount, steps: host)
+        guard let environment = InputDataUIHooks.loomEnvironment(theme), let screen = host.makeScreen(environment: environment, backend: requests) else { return nil }
+        (account, self.screen, self.requests) = (request.account, screen, requests)
         updates = managedAppConfigurationUpdates(accountManager: manager, network: account.network).start()
         modal = LoomNavigationHost(type(of: screen), screen, window)
         modal._frameRect = frame
@@ -57,9 +45,9 @@ public final class SignIn {
         updates.dispose()
     }
 
-    public static func data(for call: LoomCall) -> LoomAppDataAuthBackend? {
-        (call.origin as? LoomView).flatMap { LoomScreenController.account(of: $0) as? LoomAppDataAuthBackend ?? LoomScreenController.owner(of: $0)?.host() }
+    public static func data(for call: LoomCall) -> (any LoomAppDataBackend)? {
+        (call.origin as? LoomView).flatMap { LoomScreenController.account(of: $0) as? SignInRequests ?? LoomScreenController.owner(of: $0)?.host() }
     }
 
-    public func applyExternalLoginCode(_ code: String) { backend.applyExternalLoginCode(code) }
+    public func applyExternalLoginCode(_ code: String) { requests.applyExternalLoginCode(code) }
 }

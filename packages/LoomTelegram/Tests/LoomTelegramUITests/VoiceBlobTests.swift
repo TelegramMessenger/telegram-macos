@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
+import LoomCoreAnimation
 @testable import LoomUI
 import LoomTelegram
 
@@ -80,9 +81,9 @@ final class VoiceBlobTests: XCTestCase {
         path.move(to: outline.start)
         for curve in outline.curves { path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2) }
         XCTAssertEqual(path.boundingBoxOfPath.width, 40, accuracy: 1.5)
-        XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0), 0, accuracy: 1e-6)
-        XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(1), 1, accuracy: 1e-6)
-        XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0.5), Double(CAMediaTimingFunction(name: .easeOut).value(at: 0.5)), accuracy: 1e-4)
+        XCTAssertEqual(LoomAnimationTiming.bezier(0, 0, 0.58, 1, 0), 0, accuracy: 1e-6)
+        XCTAssertEqual(LoomAnimationTiming.bezier(0, 0, 0.58, 1, 1), 1, accuracy: 1e-6)
+        XCTAssertEqual(LoomAnimationTiming.bezier(0, 0, 0.58, 1, 0.5), Double(CAMediaTimingFunction(name: .easeOut).value(at: 0.5)), accuracy: 1e-4)
     }
 
     func testVoiceBlobIsFreedWithTheView() throws {

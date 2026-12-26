@@ -333,7 +333,7 @@ on saved(e) {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     if known() && admins != nil && count(admins) > 0 {
         let admin = first(admins)
         Card { AdminRow(avatar: admin.avatar, title: admin.title, status: admin.status, statusColor: admin.statusColor) }

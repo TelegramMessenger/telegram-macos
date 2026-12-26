@@ -44,10 +44,8 @@ extension LoomAppDataAccountHooks {
         chatLocation = context.globalPeerHandler.get() |> map { ($0?.peerId, $0?.threadId) }
         savedAvatarName = { LoomPeerAvatars.savedLookName($0, accountPeerId: $0) }
         presentStickers = { files, call in if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
-        stickerFile = { $1.ownerScreen?.stickerFiles.file($0) }
         forumTopics = { chatListViewForLocation(chatListLocation: .forum(peerId: $1), location: .Initial(100, nil), filter: nil, account: $0) |> map { $0.list } }
         hostObject = { $1.ownerScreen?.hostObject($0) ?? $1.host() }
-        joinRequests = { $0.host() }
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
         pendingUpgrade = { [weak context] signal in context.map { pendingToast(signal, for: $0.hostWindow) } ?? signal }
         pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }

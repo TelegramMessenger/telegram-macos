@@ -8,6 +8,7 @@ public struct PreviewSenderSendingState: Equatable {
     public var mode: Mode
     public var isCollage: Bool
     public var captionAbove = false
+    public var photoLimit: CGFloat = 0
     public private(set) var payAmount: Int64?
     private var hidesAll = false
     private var hidden: [URL: Bool] = [:]

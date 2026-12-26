@@ -237,7 +237,7 @@ Screen {
         .padding(h: 34, v: 15).fillWidth()
 
     if count(pending) > 0 {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         let title = l10n(folder.mode == "remove" ? "SharedFolder.ListHeader.Quit_other" : folder.mode == "updates" ? "SharedFolder.ListHeader.Updates_other" : "SharedFolder.ListHeader.ChatsToJoin_other", count(pending))
         FolderSelectHeader(title: title, showToggle: count(pending) > 1,
             toggleTitle: l10n(all(pending, p => contains(selected, p.id)) ? "SharedFolder.DeselectAll" : "SharedFolder.SelectAll"))

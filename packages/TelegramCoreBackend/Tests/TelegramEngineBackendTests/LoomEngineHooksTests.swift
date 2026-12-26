@@ -51,7 +51,7 @@ final class LoomEngineHooksTests: XCTestCase {
 
     func testReadsWithoutAHostStayEmpty() {
         let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
-        let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call), hooks.joinRequests(call), hooks.passwordFlow(call), hooks.stickerFile("sticker:7", call)]
+        let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call), hooks.passwordFlow(call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
         XCTAssertEqual([id.avatarName, hooks.savedAvatarName(id), file.stickerName, hooks.secretText("password", call)], ["peer:5", "peer:5", "sticker:7", ""])
         var answers: [String] = []

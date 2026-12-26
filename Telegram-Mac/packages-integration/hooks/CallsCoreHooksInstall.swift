@@ -9,9 +9,6 @@ extension SharedAccountContext: PhoneCallScreenHost {}
 
 func installCallUIHooks() {
     installCalls()
-    CallsCoreHooks.shared.presentScreenCapturePicker = { devices, microIsOff, context, select in
-        presentDesktopCapturerWindow(mode: .screencast, select: { select($0.deviceIdKey(), $1) }, devices: devices, microIsOff: microIsOff, context: context)?.window
-    }
     CallsCoreHooks.shared.makeVideoSource = {
         MTLCreateSystemDefaultDevice() == nil ? CallVideoPictures(frames: $0) as AnyObject : MetalVideoMakeSource(videoStreamSignal: $0)
     }

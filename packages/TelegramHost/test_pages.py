@@ -158,8 +158,8 @@ class PagesTests(unittest.TestCase):
     def test_a_crash_is_written_down_and_the_next_page_is_the_first_of_the_next_program(self):
         program, opened = self.follow('page-ready {"actions": []}', "page-opens a", shown("a"), "page-closed a", "page-opens b", "/x/y/B.swift:7: Fatal error: Hooks.install must be called")
         self.assertEqual(opened, 2)
-        self.assertEqual(pages.reason(program.results["a"], {}, []), "yes")
-        self.assertEqual(pages.reason(program.results["b"], {}, []), "crashes: Fatal error: Hooks.install must be called")
+        self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "yes")
+        self.assertEqual(pages.reason(program.results["b"], {}, "", Code()), "crashes: Fatal error: Hooks.install must be called")
 
     def test_a_batch_resumes_only_unvisited_requests_after_an_interruption_between_pages(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
@@ -240,12 +240,58 @@ class PagesTests(unittest.TestCase):
 
     def test_a_page_without_an_answer_hangs(self):
         program, opened = self.follow("page-opens a", ends=False, limit=0.01)
-        self.assertEqual((opened, pages.reason(program.results["a"], {}, [])), (1, "hangs"))
+        self.assertEqual((opened, pages.reason(program.results["a"], {}, "", Code())), (1, "hangs"))
 
     def test_a_refused_page_says_what_it_lacks(self):
         program, _ = self.follow("page-opens a", "a is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused a", "page-opens b", "page-refused b", "page-end")
-        self.assertEqual(pages.reason(program.results["a"], {}, []), "no: `Feature.Host` is not in the program")
-        self.assertEqual(pages.reason(program.results["b"], {}, ["gift"]), "no: needs `gift` from its caller")
+        self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "no: `Feature.Host` is not in the program")
+        self.assertEqual(pages.reason(program.results["b"], {"requires": ["gift"]}, "", Code()), "no: needs `gift` from its caller")
+
+    def test_refused_pages_need_only_arguments_guarded_by_the_host(self):
+        code = pages.Code.__new__(pages.Code)
+        code.bindings = {"preview": "Media.Host"}
+        code.linked = {"Page.swift": """
+public final class Host {
+    private final class Other {}
+    private final class Nested {
+        init?(_ args: LoomScreenArguments) {
+            guard let item = args.native("nested") else { return nil }
+        }
+    }
+
+    public init?(_ args: LoomScreenArguments) {
+        guard let chat: ChatInteraction = args.native("interaction"),
+              let value = args.peer("author"), let author = args.peer("peerId"),
+              let optional = args.native("caption") ?? fallback,
+              let outside = arguments.native("outside") else { return nil }
+        let title: String? = args.native("title")
+    }
+}
+class Empty {}
+final class Other {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let item = arguments.native("other") else { return nil }
+    }
+}
+"""}
+        page = {"end": "refused", "log": [], "actions": set()}
+        self.assertEqual(pages.row(page, {"libraries": ["preview"]}, "", code)[0], "no: needs `author`, `interaction` from its caller")
+        self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
+        self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
+
+    def test_only_unexplained_refusals_search_host_sources(self):
+        code = Code()
+        with patch.object(code, "natives", wraps=code.natives) as natives:
+            for end in ("opened", "crashes", "hangs"):
+                pages.row({"end": end, "log": [], "actions": set()}, {}, "gift", code)
+            page = {"end": "refused", "log": [], "actions": set()}
+            header = {"requires": ["account", "peer"]}
+            bound = page | {"log": ["a is bound to Feature.Host, which is not a LoomBoundLibrary"]}
+            self.assertEqual(pages.row(bound, {}, "gift", code)[0], "no: `Feature.Host` is not in the program")
+            self.assertEqual(pages.row(page, header, "gift", code)[0], "no: needs `peer` from its caller")
+            natives.assert_not_called()
+            self.assertEqual(pages.row(page, {}, "gift", code)[0], "no: needs `gift` from its caller")
+            natives.assert_called_once_with({}, "gift")
 
     def test_program_summary_keeps_startup_findings_across_restarts_themes_and_retries(self):
         def start(program, batch):
@@ -316,6 +362,16 @@ class PagesTests(unittest.TestCase):
                 self.assertIn("5 pages, by night: 2 opened, 1 not opened, 1 crashed, 1 hung. Of the opened ones 1 call functions that are not available, 1 are empty although they ask for data, and 1 are parts", text)
                 self.assertIn("| `Feature.Host` | 1: `b` |", text)
                 self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+
+    def test_failures_during_close_keep_findings_out_of_opened_page_totals(self):
+        results = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "Fatal error: close")[0].results
+        with patch.object(Pipe, "get", lambda pipe, timeout: queue.Queue.get(pipe, block=False)):
+            results.update(self.follow("page-opens b", shown("b", 0), ends=False)[0].results)
+        text = pages.table({"a": {}, "b": {}}, {}, {"day": results}, {}, Code())
+        self.assertIn("0 opened, 0 not opened, 1 crashed, 1 hung. Of the opened ones 0 call functions that are not available, 0 are empty although they ask for data, and 0 are parts", text)
+        self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+        self.assertIn("| `a` | crashes: Fatal error: close | **empty**, nothing from `app.list` | `account.add` |", text)
+        self.assertIn("| `b` | hangs | empty without its caller |", text)
 
     def test_the_gap_indexes_include_both_appearances_without_repeating_pages(self):
         day = self.follow("page-opens a", shown("a", missing=["account.add", "app.shared"]), "page-closed a",

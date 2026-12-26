@@ -41,6 +41,9 @@ public protocol PlatformCaptureDevices: AnyObject {
 }
 
 public extension PlatformCaptureDevices {
+    var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
+    var defaultMicrophone: PlatformCaptureInput? { microphones.first }
+
     func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
         throw PlatformMicrophoneError.unavailable
     }

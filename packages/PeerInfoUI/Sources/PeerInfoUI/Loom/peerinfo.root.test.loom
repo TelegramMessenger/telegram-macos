@@ -198,3 +198,14 @@ test "only pushed management adopts nested settings pages" {
     handle("controls", args: [false, true, false, "group"])
     expect(childPages == [])
 }
+
+test "a profile inside the settings window starts below the title of the window" {
+    set(width: 392, height: 600, barKey: "navigation")
+    handle("layout", args: [0, 0, 0, 0, 50, false])
+    expect(element("profile-list").frame.y == 0 && element("profile-list").frame.height == 600 && element("navigation").exists)
+    expect(mediaInset == 64 && mediaHeight == 536)
+    handle("layout", args: [0, 0, 0, 0, 50, true])
+    expect(contains([56, 62], element("profile-list").frame.y) && !element("navigation").exists)
+    expect(element("profile-list").frame.height == 600 - element("profile-list").frame.y)
+    expect(mediaHeight == element("profile-list").frame.height - 8 && geometry.cover == nil)
+}

@@ -1,0 +1,6 @@
+test "the battery limit is named in percent" {
+    set(lowBattery: 50)
+    expect(batteryInfo() == "Switch Power Saving mode on when your battery is below 50%.")
+    set(lowBattery: 100)
+    expect(batteryInfo() == "Power saving mode can be turned on automatically based on battery level.")
+}

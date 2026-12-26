@@ -11,18 +11,13 @@ public extension LinuxPreviewerBus {
     func hidePreview() -> Bool { false }
 }
 
-public final class LinuxFilePreviews: PlatformFilePreviews {
-    public typealias Deliver = (@escaping () -> Void) -> Void
+public typealias LinuxFilePreviews = DesktopFilePreviews
 
-    private let previews: DesktopFilePreviews
-
-    public init(bus: LinuxPreviewerBus, workspace: PlatformWorkspace, deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
-        previews = DesktopFilePreviews(workspace: workspace, deliver: deliver, observe: bus.observePreviewer,
+public extension DesktopFilePreviews {
+    convenience init(bus: LinuxPreviewerBus, workspace: PlatformWorkspace, deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
+        self.init(workspace: workspace, deliver: deliver, observe: bus.observePreviewer,
             dismiss: bus.hidePreview,
             location: { PortalWorkspace.localPath($0, allowDirectory: false).flatMap(LinuxFileThumbnails.uri(forPath:)).map { .previewer($0) } },
             present: { uri, _, reply in bus.showPreview(uri: uri, reply: reply) })
     }
-
-    public func show(_ preview: @escaping () -> PlatformFilePreview?) { previews.show(preview) }
-    public func hide() { previews.hide() }
 }

@@ -205,32 +205,16 @@ framework_path_fingerprint() {
         shasum -a 256 "$TARGET" | cut -d' ' -f1
         return
     fi
-    if git -C "$TARGET" rev-parse --show-toplevel >/dev/null 2>&1; then
-        TREE="$(git -C "$TARGET" rev-parse 'HEAD:./' 2>/dev/null || echo untracked)"
-        DIRTY="$(git -C "$TARGET" status --porcelain -- . 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
-        if [ "$DIRTY" != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]; then
-            DIRTY="$(python3 - "$TARGET" <<'PY'
-import hashlib
-import os
-from pathlib import Path
-import subprocess
-import sys
-
-root = Path(sys.argv[1])
-digest = hashlib.sha256(subprocess.check_output(["git", "diff", "HEAD", "--binary", "--", "."], cwd=root))
-untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z", "--", "."], cwd=root)
-for name in sorted(untracked.split(b"\0")):
-    if not name:
-        continue
-    path = root / os.fsdecode(name)
-    digest.update(name + b"\0")
-    digest.update(os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes())
-    digest.update(b"\0")
-print(digest.hexdigest())
-PY
-)" || return 1
+    local TREE DIRTY PARENT="${TARGET%/*}"
+    if TREE="$(git -C "$TARGET" rev-parse -q --verify 'HEAD:./' 2>/dev/null)" || git -C "$TARGET" rev-parse --show-toplevel >/dev/null 2>&1; then
+        TREE="${TREE:-untracked}"
+        DIRTY="$(git -C "$TARGET" status --porcelain -- .)" || return 1
+        if [ -z "$DIRTY" ] && { [ "${PARENT##*/}" != core-xprojects ] ||
+            grep -Fqx "input:core-xprojects/${TARGET##*/}=$TREE.e3b0c44298fc" "$TARGET/build/.framework-stamp" 2>/dev/null; }; then
+            echo "$TREE.e3b0c44298fc"
+        else
+            python3 -BS "$(dirname "${BASH_SOURCE[0]}")/../tools/farm/fwlib/framework_inputs.py" "$TARGET" "$TREE" "${DIRTY:+dirty}" || return 1
         fi
-        echo "$TREE.${DIRTY:0:12}"
         return
     fi
     find "$TARGET" -type f -exec shasum -a 256 {} + 2>/dev/null | sort | shasum -a 256 | cut -d' ' -f1
@@ -247,7 +231,8 @@ framework_stamp() {
     framework_extra_fingerprint "$LIB"
     while IFS= read -r INPUT; do
         [ -n "$INPUT" ] || continue
-        echo "input:${INPUT#$ROOT/}=$(framework_path_fingerprint "$INPUT")"
+        FINGERPRINT="$(framework_path_fingerprint "$INPUT")" || return 1
+        echo "input:${INPUT#$ROOT/}=$FINGERPRINT"
     done <<< "$(framework_inputs "$ROOT" "$LIB")"
     for DEP in $(framework_dependencies "$LIB"); do
         DEP_STAMP="$CACHE_DIR/$DEP"

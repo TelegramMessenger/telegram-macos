@@ -40,8 +40,9 @@ public extension DesktopWindowWatchHost {
 }
 
 open class DesktopWindowWatch<Scale: Equatable>: DesktopWindowWatching {
-    private var current: DesktopWindowStateSnapshot<Scale>
-    private var pending: DesktopWindowStateSnapshot<Scale>?
+    public typealias Snapshot = DesktopWindowStateSnapshot<Scale>
+    private var current: Snapshot
+    private var pending: Snapshot?
     private let observers = PlatformWindowObservers()
     private var native: PlatformObservation?
     public private(set) var lastFocus: UInt64 = 0
@@ -60,7 +61,7 @@ open class DesktopWindowWatch<Scale: Equatable>: DesktopWindowWatching {
 
     public var state: PlatformWindowState { isClosed ? PlatformWindowState() : current.state }
     public var scale: Scale { current.scale }
-    public var latestSnapshot: DesktopWindowStateSnapshot<Scale> { pending ?? current }
+    public var latestSnapshot: Snapshot { pending ?? current }
     public var isClosed: Bool { observers.isClosed }
 
     public final func keep(_ observation: PlatformObservation?) {
@@ -75,7 +76,9 @@ open class DesktopWindowWatch<Scale: Equatable>: DesktopWindowWatching {
         observers.add(events, handler)
     }
 
-    public final func commit(_ snapshot: DesktopWindowStateSnapshot<Scale>) {
+    public final func update(_ snapshot: Snapshot) { commit(snapshot) }
+
+    public final func commit(_ snapshot: Snapshot) {
         guard !isClosed else { return }
         pending = snapshot
         observers.deliver(advance)

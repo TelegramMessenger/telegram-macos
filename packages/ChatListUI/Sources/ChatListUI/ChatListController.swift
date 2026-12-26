@@ -586,25 +586,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func applyPreparedRows() {
-        guard let loomRows else {
-            self.readyOnce()
-            return
-        }
-        loomRows.flush()
-        self.readyOnce()
-        let needPreload = hasLater.with { $0 == false }
-        var preloadItems: Set<ChatHistoryPreloadItem> = Set()
-        if needPreload {
-            switch mode {
-            case .plain, .folder:
-                preloadItems = Set(loomRows.preload)
-            default:
-                break
-            }
-        }
-        if self.page?.isOnScreen == true {
-            context.account.viewTracker.chatListPreloadItems.set(.single(preloadItems) |> delay(0.2, queue: prepareQueue))
-        }
+        loomRows?.flush()
+        readyOnce()
+        guard let loomRows, page?.isOnScreen == true else { return }
+        let preloads = switch mode { case .plain, .folder: hasLater.with { $0 == false }; default: false }
+        context.account.viewTracker.chatListPreloadItems.set(.single(preloads ? Set(loomRows.preload) : []) |> delay(0.2, queue: prepareQueue))
     }
 
     public override func updateSwipingState(_ state: LoomSwipeTracker, controller: LoomScreenHost, isPrevious: Bool) {

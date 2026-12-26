@@ -75,7 +75,7 @@ public enum AppData {
         formatDistance: { stringForDistance(distance: $0) }, compareNames: SystemLanguage.compare, linkAddress: { EditImageCanvasLink(address: $0, title: "")?.url ?? "" }, detectExternalURL: { candidate in
             detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text
         }, translationCatalog: {
-            (Translate.normalizeLanguageCode(appAppearance.language.baseLanguageCode), Translate.codes.compactMap { entry in entry.code.first.map { ($0, entry.language) } }, Set(Translate.supportedTranslationLanguages))
+            (Translate.normalizeLanguageCode(appAppearance.language.baseLanguageCode), Translate.codes.compactMap { entry in entry.code.first.map { ($0, entry.language) } }, Translate.supportedTranslationLanguages)
         }, appendShortcut: appendShortcut, sidebarSymbol: sidebarSymbol, newsPure: NewsLoomScreens.pure, backend: backend)
     }
 

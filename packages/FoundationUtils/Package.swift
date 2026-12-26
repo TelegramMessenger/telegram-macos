@@ -17,7 +17,7 @@ package = Package(
     products: [.library(name: "AppUpdates", targets: ["AppUpdates"]), .library(name: "FastBlur", targets: ["FastBlur"]), .library(name: "FoundationUtils", targets: ["FoundationUtils"])],
     dependencies: [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices")] + (engine.isEmpty ? [] : [.package(name: "TelegramEngine", path: engine)]),
     targets: [
-        .target(name: "AppUpdates", dependencies: ["FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "AppUpdates", dependencies: ["FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformWindows", package: "PlatformServices", condition: .when(platforms: [.windows]))]),
         .target(name: "FastBlur"),
         .target(
             name: "FoundationUtils",

@@ -8,6 +8,7 @@ import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
 import InputDataUI
+import InviteLinksUI
 import LoomUI
 import PeerInfoUI
 import PeerMediaUI
@@ -53,7 +54,7 @@ public extension AppHooks {
         }
         PeerInfoUIHooks.install()
         register(.peerInfoMakeInviteLinksManager, or: nil) { context, peerId in
-            let store = context.loomAppData.inviteLinkStore(peerId, adminId: nil)
+            let store = InviteLinkStore.shared(context, peerId)
             return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
         }
         installFragments()

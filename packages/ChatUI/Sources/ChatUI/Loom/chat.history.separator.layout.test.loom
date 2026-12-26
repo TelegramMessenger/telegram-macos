@@ -177,6 +177,15 @@ test "Service text and wallet attachments use the measured row and skin column" 
     expect(state("layout").wallet == nil)
 }
 
+test "Without the wallet a service row ends with its text or its reactions" {
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42, "bubbled": true, "reactions": ["w": 0, "h": 0]], ["serviceTextTop": 6, "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").height == 42 && state("layout").wallet == nil && state("layout").reactions == nil)
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42, "bubbled": true, "reactions": ["w": 200, "h": 22]], ["serviceTextTop": 6, "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").height == 73 && state("layout").reactions == [130, 51, 200, 22])
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42, "reactions": ["w": 200, "h": 22]], ["serviceTextTop": 6, "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").height == 76 && state("layout").reactions == [130, 54, 200, 22])
+}
+
 test "Topic and date separators report the full height and title constraint" {
     handle("separatorSize", args: [420, false, true, ["forumHeight": 22, "forumPadding": 6, "topicInset": 100]])
     expect(state("layout").height == 34 && state("layout").text == 320)

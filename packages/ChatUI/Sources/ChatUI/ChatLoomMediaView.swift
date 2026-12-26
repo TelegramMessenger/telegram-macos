@@ -124,7 +124,7 @@ public final class ChatLoomMediaView {
     private static func makeLoom(frame: NSRect, owner: ChatLoomDrawnRows) -> LoomView? {
         guard let document = Self.document else { return nil }
         let base = ChatLoomHistoryList.themeContext(theme) ?? LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 })
-        let view = LoomView(document: document, context: chained(base, owner.images), frame: frame,
+        let view = LoomView(document: document, context: ChatLoomMediaArtwork.imageContext(base, images: owner.images), frame: frame,
                             trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         view.backgroundToken = "clear"
         view.acceptsFocus = false
@@ -133,19 +133,12 @@ public final class ChatLoomMediaView {
         return view
     }
 
-    private static func chained(_ base: LoomUIContext, _ images: ChatLoomBubbleImages) -> LoomUIContext {
-        var context = base
-        let fallback = context.theme.images
-        context.theme.images = { [weak images] name in images?.image(name) ?? ChatLoomDrawnGeneratedImages.image(name) ?? fallback?(name) }
-        return context
-    }
-
     private func install(context: any AccountContextProtocol) -> Bool {
         guard !installed else { return true }
         let provider = context as? LoomUIContextProviding
         if ChatLoomHistoryList.themeContext(theme) == nil {
             guard let base = provider?.loomUI.context else { return false }
-            view.theme = Self.chained(base, owner.images).theme
+            view.theme = ChatLoomMediaArtwork.imageContext(base, images: owner.images).theme
         }
         installed = true
         view.images = owner.imageChain(context: context, base: provider?.loomImages)
@@ -241,6 +234,13 @@ final class ChatLoomMediaArtwork {
         self.key = key
     }
 
+    static func imageContext(_ base: LoomUIContext, images: ChatLoomBubbleImages) -> LoomUIContext {
+        var context = base
+        let fallback = context.theme.images
+        context.theme.images = { [weak images] name in images?.image(name) ?? ChatLoomDrawnGeneratedImages.image(name) ?? fallback?(name) }
+        return context
+    }
+
     func install(on view: LoomView) {
         view.hostedLayerFilter = { $0.style.image.hasPrefix(ChatLoomMediaView.stickerPrefix) }
         view.hostedLayers = { [weak self] in self?.stickerLayers[$0.style.image] }
@@ -275,7 +275,7 @@ final class ChatLoomMediaArtwork {
     }
 
     func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: Message?, size: CGSize,
-               presentation: ChatMediaPresentation, runtime: LoomRuntime, packedBytes: Int64? = nil) -> Value {
+               presentation: ChatMediaPresentation, runtime: LoomRuntime, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
         let color = ChatLoomTextBubble.color
         var fields: [String: Value] = [
             "kind": .string(kind.rawValue), "w": .double(Double(size.width)), "h": .double(Double(size.height)),
@@ -296,7 +296,8 @@ final class ChatLoomMediaArtwork {
         case .music:
             let (title, performer) = file.musicText
             (fields["trackTitle"], fields["performer"]) = (.string(title), .string(performer))
-            fields["icon"] = .string(icons.admit([presentation.playThumb])?.first ?? "")
+            let icon = passiveMusic ? presentation.presentation.icons[.chatMusicPlaceholder] : presentation.playThumb
+            fields["icon"] = .string(icons.admit([icon])?.first ?? "")
         default:
             fields["icon"] = .string(icons.admit([presentation.playThumb])?.first ?? "")
             fields["waveColor"] = .string(color(presentation.waveformBackground))

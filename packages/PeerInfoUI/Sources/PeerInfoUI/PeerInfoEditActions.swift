@@ -28,14 +28,11 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
     let text: LoomMarkdown
     let linkValues: [String: Any]
     private let markdown: String
-    private let ink: Value
     private var footer: LoomRecord = [:]
 
-    init(_ size: CGSize, stableId: AnyHashable, kind: Kind, text: String, viewType: PeerInfoViewType,
-         textColor: PlatformColor = theme.colors.listGrayText, linkAction: ((String) -> Void)? = nil) {
+    init(_ size: CGSize, stableId: AnyHashable, kind: Kind, text: String, viewType: PeerInfoViewType, linkAction: ((String) -> Void)? = nil) {
         self.kind = kind
         self.markdown = text
-        self.ink = .string(PeerInfoLoomRowsItem.hex(textColor))
         self.text = LoomMarkdown.parse(text)
         var links: [String: Any] = [:]
         if let linkAction {
@@ -57,7 +54,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         let result = super.makeSize(width, oldWidth: oldWidth)
         let inner = viewType.innerInset
         footer = PeerInfoStructure.record("editorFooter", [
-            "kind": .string(kind.rawValue), "markdown": .string(markdown), "ink": ink, "width": .double(blockWidth),
+            "kind": .string(kind.rawValue), "markdown": .string(markdown), "width": .double(blockWidth),
             "left": .double(inner.left), "right": .double(inner.right), "top": .double(inner.top), "bottom": .double(inner.bottom), "stacked": .bool(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1)
         ])
         _height = footer.dimension("height")
@@ -115,25 +112,16 @@ enum PeerInfoEditActionRecords {
                 return footer.record(index: index, text: peerText)
             }
             if let row = model as? PeerInfoActionRowItem {
-                var values = row.record(id: "a\(index)", index: index)
-                let red = theme.colors.redUI
+                var values = row.record(id: "a\(index)", index: index, kind: "action")
                 values["editor"] = row.profileRole["editor"]
                 values["peerStyle"] = row.profileRole["peerStyle"]
-                values["lineHeight"] = .double(CGFloat.borderSize)
-                values["lineColor"] = .string(PeerInfoLoomRowsItem.hex(row.customTheme?.borderColor ?? theme.colors.border))
-                values["disabledInk"] = .string(PeerInfoLoomRowsItem.hex(theme.colors.grayText))
-                if row.role["badge"] != nil { values["badgeFill"] = .string(PeerInfoLoomRowsItem.hex(red)); values["badgeInk"] = .string(PeerInfoLoomRowsItem.hex(red.readableInk)) }
-                if let highlight = row.customTheme?.highlightColor {
-                    values["highlight"] = .string(PeerInfoLoomRowsItem.hex(highlight))
-                    values["transparentHighlight"] = .bool(highlight.alphaComponent == 0)
-                }
                 if let peer = row.avatarPeer {
-                    values = values.merging(["peerId": .string(String(peer.id.toInt64())), "tableWidth": .double(row.width), "outerWidth": .double(row.inset.left + row.inset.right),
+                    values = values.merging(["peerId": .string(String(peer.id.toInt64())), "tableWidth": .double(row.width),
                                              "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified || peer.verificationIconFileId != nil)] as LoomRecord)
                 }
                 return .record(values)
             }
-            return .record(["id": .string("a\(index)"), "kind": "gap", "index": .int(index), "height": .double(Double(model.height))])
+            return .record(model.record(id: "a\(index)", index: index, kind: "gap"))
         }
     }
 }

@@ -87,6 +87,6 @@ InfoColumn(bottom: 20, blocks: [
                 ConnectionOption(id: "mac", icon: "symbol:macwindow:18:accent", title: l10n("AIAssistant.ConnectController.WorksWithYourMac"), detail: l10n("AIAssistant.ConnectController.MacPermissionsInfo"))
                 ConnectionOption(id: "voice", icon: "symbol:waveform:18:accent", title: l10n("AIAssistant.ConnectController.UnderstandsVoice"), detail: l10n("AIAssistant.ConnectController.VoicePluginInfo"))
             }
-        }.padding(h: pageInset, bottom: 10).fillWidth()
+        }.padding(h: infoInset, bottom: 10).fillWidth()
     }
 }

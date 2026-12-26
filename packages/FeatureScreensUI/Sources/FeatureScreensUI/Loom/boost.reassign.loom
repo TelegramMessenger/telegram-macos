@@ -91,12 +91,12 @@ func reassigned(ok) {
 
 FillScreen(bottom: 0) {
     if data.ready {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         VStack(spacing: 20) {
             Avatar(image: data.avatar, size: 60)
             Label(text: l10n("BoostReassign.Info", data.title, str(data.boostsPerGift)))
                 .markdown("medium").textAlign(.center)
-        }.pixelCenter("round").padding(h: pageInset).fillWidth().id("header")
+        }.pixelCenter("round").padding(h: infoInset).fillWidth().id("header")
         SectionGap()
         let slots = assignedSlots()
         let statuses = map(slots, slot => status(slot, secondsRemaining(slot)))
@@ -113,6 +113,6 @@ FillScreen(bottom: 0) {
                 }
             }
         }
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

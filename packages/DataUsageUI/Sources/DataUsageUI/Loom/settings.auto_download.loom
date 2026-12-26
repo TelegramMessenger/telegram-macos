@@ -1,3 +1,4 @@
+meta host = "DataUsageUI.DataStoragePage"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 meta ready = "data"
@@ -77,7 +78,7 @@ SettingsPage(ready: data.ready, sections: [
             }.padding(leading: 22, top: 10, trailing: 22).fillWidth()
         } else {
             ListSectionCaption(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
-            .padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
+            .padding(leading: headerInset, top: 4, bottom: 5, trailing: infoInset)
         }
         Card(trailing: category == "video" ? 1 : 0) {
             if groupedDownloads {

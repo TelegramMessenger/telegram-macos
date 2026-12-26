@@ -37,7 +37,7 @@ Screen {
         let items = previewRows(shown())
         let messageCount = count(messages)
         let itemCount = count(items)
-        SectionGap()
+        Spacer().frame(height: sectionGap)
         Header(text: l10n(messageCount == 1 ? "Wallet.Controller.TransferHeader" : "Wallet.Controller.TransfersHeader"))
         if messageCount > 0 { Card {
             for m, i in messages key ("message_" + str(i)) {
@@ -56,6 +56,6 @@ Screen {
         if footer != "" {
             Footer(text: footer, bold: false)
         }
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

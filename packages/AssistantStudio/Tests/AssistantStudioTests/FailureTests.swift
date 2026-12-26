@@ -197,7 +197,7 @@ final class StudioBoundaryTests: StudioTestCase {
         let installed = try XCTUnwrap(registry.record(id))
         var files = try XCTUnwrap(studio.ledger.snapshot(id, version: "1.0.0"))
         files["documents/main.loom"] = Data("Text(\"Changed\")".utf8)
-        try PropertyListEncoder().encode(files).write(to: studio.ledger.root.appendingPathComponent(id).appendingPathComponent("1.0.0.plist"), options: .atomic)
+        try StudioSnapshot.write(files, to: studio.ledger.root.appendingPathComponent(id).appendingPathComponent("1.0.0.plist"))
         XCTAssertEqual(agent.perform("addon_rollback", ["id": id, "version": "1.0.0"])["ok"] as? Bool, false)
         XCTAssertEqual(registry.record(id), installed)
 

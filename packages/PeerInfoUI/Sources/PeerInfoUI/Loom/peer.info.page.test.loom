@@ -534,11 +534,15 @@ test "The gift tooltip keeps the legacy size, side inset and pixel floor" {
 test "Edit field colours follow the first edit card with fields" {
     expect(fieldTokens == [:])
     handle("updatePage", args: [[
-        ["id": 1, "media": "peerinfo-row:1", "height": 30, "edit": ["key": "a/", "width": 400, "cards": [], "customPalette": ["grayText": "#000000"]]],
+        ["id": 1, "media": "peerinfo-row:1", "height": 30, "edit": ["key": "a/", "width": 400, "cards": [], "look": ["icon": "white", "label": "#000000"]]],
         ["id": 2, "media": "peerinfo-row:2", "height": 30, "edit": ["key": "b/", "width": 400, "cards": [["fields": [["id": "firstName"]]]],
-          "customPalette": ["grayText": "#aabbcc", "indicator": "#ffffff", "accent": "#fffffe", "background": "#00000000"]]]
+          "look": ["icon": "white", "label": "#aabbcc"]]]
     ], nil])
-    expect(fieldTokens == ["fieldPlaceholder": "#aabbcc", "fieldCaret": "#ffffff", "fieldLink": "#fffffe", "fieldSurface": "#00000000"])
+    expect(fieldTokens == ["fieldPlaceholder": "#aabbcc", "fieldCaret": "white", "fieldLink": "white", "fieldSurface": "#00000000"])
+    handle("updatePage", args: [[
+        ["id": 2, "media": "peerinfo-row:2", "height": 30, "edit": ["key": "b/", "width": 400, "cards": [["fields": [["id": "firstName"]]]], "look": ["icon": ""]]]
+    ], nil])
+    expect(fieldTokens == ["fieldPlaceholder": "secondary", "fieldCaret": "indicator", "fieldLink": "accent", "fieldSurface": "card"])
     handle("updatePage", args: [[
         ["id": 2, "media": "peerinfo-row:2", "height": 30, "edit": ["key": "b/", "width": 400, "cards": [["fields": [["id": "firstName"]]]]]]
     ], nil])
@@ -1230,8 +1234,8 @@ test "editor avatar actions announce trust and preserve custom highlights" {
     expect(editActionLabel(["name": "Group", "scam": true, "fake": true, "verified": true]) == "Group, Scam")
     expect(editActionLabel(["name": "Group", "verified": true]) == "Group, Verified")
     expect(editActionPress([:]) == "highlight")
-    expect(editActionPress(["peerId": "42", "highlight": "#abcdef"]) == "#abcdef")
-    expect(editActionPress(["peerId": "42", "highlight": "#abcdef", "transparentHighlight": true]) == "clear")
+    expect(editActionPress(["peerId": "42", "look": ["icon": ""]]) == "highlight" && editActionPress(["look": ["icon": ""]]) == "clear")
+    expect(editActionPress(["peerId": "42", "look": ["icon": "white"]]) == "clear")
 }
 
 test "editing uses the draft once per session including cleared names and note formatting" {
@@ -1552,7 +1556,7 @@ test "An editor row shows what its role says" {
     expect(editActionFacts(["role": [:], "quietInk": "q"], [:]).arrowInk == "q" && editActionFacts(["role": ["plain": true], "quietInk": "q"], [:]).arrowInk == nil)
     expect(editActionFacts(["role": ["detail": "12/13"], "quietInk": "q"], [:]).detail == "12/13" && editActionFacts(["role": ["detail": ""], "quietInk": "q"], [:]).detail == nil)
     expect(editActionFacts(["role": ["context": "x"], "quietInk": "q"], [:]).detail == "x" && editActionFacts(["role": ["context": "x"], "quietInk": "q"], [:]).arrowInk == nil)
-    expect(editActionFacts(["role": ["badge": "4"], "badgeInk": "w", "badgeFill": "r"], [:]).countText == "4" && editActionFacts(["role": ["badge": "4"], "badgeInk": "w", "badgeFill": "r"], [:]).countFill == "r")
+    expect(editActionFacts(["role": ["badge": "4"]], [:]).countText == "4" && editActionFacts(["role": ["badge": "4"]], [:]).countFill == "red" && editActionFacts(["role": ["badge": "4"]], [:]).countInk == "redText")
     expect(editActionFacts(["role": ["on": true, "boost": 3], "enabled": false], [:]).toggle.on && !editActionFacts(["role": ["on": true, "boost": 3], "enabled": false], [:]).toggle.enabled)
     expect(editActionFacts(["role": ["on": true, "boost": 3], "enabled": false], [:]).boostLevel == 3 && editActionFacts(["role": ["loading": true]], [:]).loading != nil)
     expect(count(editActionFacts(["role": ["swatches": [["main": "red"]]]], [:]).swatches) == 1)
@@ -1571,4 +1575,17 @@ test "Editor counters agree with the character limits" {
     expect(endsWith(element("fields/row:firstName").text, "-1"))
     expect(endsWith(element("fields/row:title").text, "-1"))
     expect(endsWith(element("fields/row:about").text, "-1"))
+}
+
+test "A contact's editor takes the colours of the profile and other editors keep the plain ones" {
+    expect(editColors(["cards": [["fields": [["id": "title"]]]]]) == ["text": "text", "separator": "separator", "emojiTint": "grayIcon", "placeholder": "secondary",
+        "counterOverflow": "red", "fieldBackground": "card", "footerColor": "listGray"])
+    expect(editColors(["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]]) == [...editColors(["cards": [["fields": [["id": "title"]]]]]), "emojiTint": "secondary", "footerColor": "secondary"])
+    expect(editColors(["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]) == ["text": "white", "separator": "#ffffff26", "emojiTint": "#ffffff99", "placeholder": "#ffffff99",
+        "counterOverflow": "white", "fieldBackground": "#00000000", "footerColor": "#ffffff99"])
+    expect(editActionFacts(["role": ["tone": "destructive"], "enabled": true], ["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]).nameInk == "white" && editActionFacts(["role": ["tone": "destructive"], "enabled": true], ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]]).nameInk == "red")
+    expect(editActionFacts(["role": ["tone": "accent"], "enabled": false], ["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]).nameInk == "secondary" && editActionFacts(["role": [:], "enabled": true], ["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]).nameInk == "text")
+    expect(editActionFacts(["role": ["detail": "x"]], ["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]).detailFill == nil && editActionFacts(["role": ["detail": "x"]], ["cards": [["fields": [["id": "title"]]]]]).detailFill == "card")
+    expect(editActionStyle(editActionFacts(["role": [:], "position": "first"], ["look": ["icon": "white", "label": "#ffffff99", "separator": "#ffffff26"], "cards": ["look": ["icon": ""], "cards": [["fields": [["id": "firstName"]]]]].cards]), ["cornerRadius": 24]).border == ["h": 1, "color": "#ffffff26"])
+    expect(editActionStyle(editActionFacts(["role": [:], "position": "first"], ["cards": [["fields": [["id": "title"]]]]]), ["cornerRadius": 24]).border.color == "separator")
 }

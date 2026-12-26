@@ -48,6 +48,12 @@ final class PeerMediaOwnerTests: XCTestCase {
         }
     }
 
+    func testThePageOfAPeerKeepsItsTabsBelowTheTitle() {
+        let pages = [owner(.user, profile: false), owner(.channel, profile: false), owner(.user, own: true, profile: false), owner(.user), owner(.user, own: true)]
+        XCTAssertEqual(pages.map { $0.hasRealBar(isDirectory: false) }, [true, true, true, false, false])
+        XCTAssertEqual(pages.map { $0.hasRealBar(isDirectory: true) }, [false, false, true, false, false])
+    }
+
     func testGiftsArchiveAndDirectoryBelongToAProfile() {
         XCTAssertEqual([owner(.user), owner(.channel), owner(.user, bot: true), owner(.group), owner(.secretChat), owner(.other)].map(\.hasProfileGifts), [true, true, false, false, false, false])
         XCTAssertEqual([owner(.user, own: true), owner(.user, own: true, thread: true), owner(.user), owner(.user, own: true, profile: false)].map(\.hasArchive), [true, false, false, false])

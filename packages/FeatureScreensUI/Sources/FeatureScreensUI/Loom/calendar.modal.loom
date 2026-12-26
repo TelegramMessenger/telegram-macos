@@ -5,7 +5,7 @@ import app
 import time
 
 requires account
-meta host = "FeatureScreensUI.CalendarClock"
+meta host = "FeatureScreensUI.CalendarPage"
 title "MessageCalendar.Title"
 meta presentation = "modal"
 meta width = 380

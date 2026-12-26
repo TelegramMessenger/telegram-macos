@@ -99,7 +99,7 @@ FillScreen(bottom: 0) {
         let choices = tiles()
         let selection = selectedId()
         let canRemove = customTile().id == selection
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         Card {
             Row(id: "choose") {
                 RowIcon(name: "theme:Icon_AttachPhoto:accent")
@@ -142,6 +142,6 @@ FillScreen(bottom: 0) {
                 Spacer()
             }.padding(10).frame(height: max(450, ceil(count(choices) / 3) * 145 + 15)).fillWidth().id("list")
         }
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

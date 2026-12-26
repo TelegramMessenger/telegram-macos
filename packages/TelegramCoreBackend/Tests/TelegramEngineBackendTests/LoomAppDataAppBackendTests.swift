@@ -107,7 +107,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     static let documentedKeys = [
         "app.calls_tab", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
         "app.show_ids", "app.sidebar", "app.translate_bar", "emoji.large", "emoji.replace", "emoji.suggest", "emoji.suggest_custom", "input.auto_correct", "input.channel_hashtag_used", "input.grammar_check",
-        "input.send_with", "input.spell_check", "media.group_attachments", "media.high_quality_stories", "media.send_large_photos", "power.keys", "power.liquid_glass", "power.low_battery", "power.saving",
+        "input.send_with", "input.smart_quotes", "input.spell_check", "media.group_attachments", "media.high_quality_stories", "media.send_large_photos", "power.keys", "power.liquid_glass", "power.low_battery", "power.saving",
     ]
 
     func testChatPageCursorKeepsFolderAndPinOrder() {
@@ -175,12 +175,12 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     func testFeaturesFollowTheApp() {
         let values = read(backend(), .features) { self.features.set(["assistantTab": true, "plugins": true, "loomDeveloper": true]) }
         #if os(macOS)
-        let forceTouch: Value = true
+        let isMac: Value = true
         #else
-        let forceTouch: Value = false
+        let isMac: Value = false
         #endif
-        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": forceTouch],
-                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": forceTouch]])
+        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac],
+                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac]])
     }
 
     func testLockdownReadsAndCommandsReachTheApp() throws {

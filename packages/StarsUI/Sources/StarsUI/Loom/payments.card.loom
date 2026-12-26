@@ -244,7 +244,7 @@ Screen {
     let digits = text.digits(number)
     let cardBrand = brand(digits)
     let error = cardError(digits, cardBrand, expiry, cvc)
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     Header(text: l10n("Checkout.NewCard.PaymentCard"))
     Card {
         CardNumber(text: $number, image: "icon.paymentCard." + cardBrand)

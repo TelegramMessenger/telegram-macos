@@ -69,7 +69,7 @@ on primary() {
 on submit(id) { emit("primary") }
 
 component PlainHeader(text) {
-    Label(text: text, role: .footnote).padding(leading: headerInset, top: 4, bottom: 8, trailing: pageInset)
+    Label(text: text, role: .footnote).padding(leading: headerInset, top: 4, bottom: 8, trailing: infoInset)
 }
 
 on button(id) { emit("primary") }

@@ -178,10 +178,10 @@ FillScreen(bottom: 0) {
                         }.pixelCenter().id("balance")
                     }
                 }
-            }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()
+            }.padding(h: infoInset).fillWidth().frame(height: 50).pixelCenter()
             Label(text: l10n(title), role: .headline).lineLimit(1)
         }.fillWidth().frame(height: 50).pixelCenter().id("heading")
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if mode == "new" {
             HStack(spacing: 0) { CurrencySelector(selected: isTon() ? 1 : 0) }.justify(.center).frame(height: 30).fillWidth().pixelCenter()
             SectionGap()
@@ -203,5 +203,5 @@ FillScreen(bottom: 0) {
             value: date == nil ? l10n("Edit.PostSuggestion.Time.Anytime") : dateLabel(date))
     }
     Footer(text: l10n("Edit.PostSuggestion.Time.Description"))
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

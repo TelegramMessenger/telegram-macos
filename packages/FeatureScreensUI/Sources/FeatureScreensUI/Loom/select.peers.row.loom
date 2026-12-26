@@ -1,6 +1,9 @@
 import counts from "telegram:counts"
 import people from "telegram:people"
 import nameMark from "telegram:peerStatus"
+import dates from "telegram:dates"
+
+let emptySearchIcon = "theme:Icon_EmptySearchResults:secondary"
 
 func orderedEntries(items) = sortBy(items, "index")
 
@@ -33,6 +36,30 @@ func botStatus(username) {
     return username == nil ? label : "@" + username + " (" + label + ")"
 }
 
+func sectionTitle(name) = name == "you" ? l10n("Premium.Gift.ContactSelection.ThisIsYou")
+    : name == "birthdayToday" ? l10n("Birthday.Separator.Today")
+    : name == "birthdayYesterday" ? l10n("Birthday.Separator.Yesterday")
+    : name == "birthdayTomorrow" ? l10n("Birthday.Separator.Tomorrow")
+    : name == "userTypes" ? l10n("SelectPeers.UserTypes")
+    : name == "chats" ? l10n("SelectPeers.Chats")
+    : name == "frequent" ? l10n("SelectPeers.Frequent")
+    : name == "contacts" ? l10n("SelectPeers.Contacts")
+    : name == "globalPeers" ? l10n("Search.Separator.GlobalPeers")
+    : name == "memberContacts" ? l10n("Channel.SelectPeers.Contacts")
+    : name == "memberGlobal" ? l10n("Channel.SelectPeers.Global")
+    : name == "groupAdmins" ? l10n("Admins.GroupAdmins")
+    : name == "groupMembers" ? l10n("Stats.GroupMembersTitle") : ""
+
+func pickerAction(name) = name == "inviteViaLink" ? ["title": l10n("PeerSelect.InviteViaLink"), "icon": "theme:Icon_InviteViaLink:accent", "closes": true]
+    : name == "createGroup" ? ["title": l10n("ChoosePeer.Requirements.Group.Create"), "icon": "theme:Icon_CreateGroup:accent", "closes": true]
+    : name == "createChannel" ? ["title": l10n("ChoosePeer.Requirements.Channel.Create"), "icon": "theme:Icon_CreateChannel:accent", "closes": true]
+    : name == "newCallLink" ? ["title": l10n("RecentCalls.NewCallLink"), "icon": "theme:Icon_InviteViaLink:accent", "closes": false]
+    : name == "addBirthday" ? ["title": l10n("Birthday.AddYourBirthday"), "icon": "theme:Icon_Calendar:accent", "closes": false]
+    : name == "chooseRandomly" ? ["title": l10n("Giveaway.Star.ChooseRandomly"), "icon": "theme:Icon_Giveaway_RandomResult:accent", "closes": false]
+    : name == "copyLink" ? ["title": l10n("VoiceChat.Invite.CopyInviteLink"), "icon": "theme:Icon_InviteViaLink:accent", "closes": true]
+    : name == "copySpeakerLink" ? ["title": l10n("VoiceChat.Invite.CopySpeakersLink"), "icon": "theme:Icon_VoiceChat_InviteSpeaker:accent", "closes": true]
+    : ["title": l10n("VoiceChat.Invite.CopyListenersLink"), "icon": "theme:Icon_VoiceChat_InviteListener:accent", "closes": true]
+
 func peerSaved(item) = item.lookSaved == true && item.account == true
 
 func peerMarks(item) = peerSaved(item) ? [:] : nameMark.row(item, item.peerId)
@@ -48,10 +75,10 @@ func fallbackStatus(item) = peerSavedStatus(item) != nil ? peerSavedStatus(item)
     : item.bot ? botStatus(item.addressName)
     : item.addressName != nil ? "@" + item.addressName : l10n("Peer.Status.recently")
 
-func fallbackAccent(item) = peerSavedStatus(item) != nil ? item.savedStatusAccent
-    : item.ignoreStatus || item.group || item.channel ? item.grayAccent
-    : item.addressName != nil ? true
-    : peerPresenceShown(item) ? item.presenceAccent : item.grayAccent
+func fallbackAccent(item) = item.addressName != nil && peerSavedStatus(item) == nil && !item.ignoreStatus && !item.group && !item.channel
+
+func pickerStatus(item, clock) = peerPresenceShown(item) && !item.bot ? dates.userStatus(item.presence, clock.now ?? 0, clock.timeDifference ?? 0)
+    : ["text": fallbackStatus(item), "online": fallbackAccent(item)]
 
 func userRequirementLines(req) = req.isPremium == nil ? []
     : [req.isPremium ? l10n("ChoosePeer.Requirements.User.Premium") : l10n("ChoosePeer.Requirements.User.NonPremium")]
@@ -84,18 +111,17 @@ func requirementSpans(req, includeTitle) {
         : (body == "" ? [] : [["text": body, "role": "detail", "tone": "secondary"]])
 }
 
-func botRequestButtonTitle(kind) = kind == "group" ? l10n("ChoosePeer.Requirements.Group.Create")
-    : kind == "channel" ? l10n("ChoosePeer.Requirements.Channel.Create") : ""
+func botRequestButtonTitle(kind) = kind == "group" ? pickerAction("createGroup").title : kind == "channel" ? pickerAction("createChannel").title : ""
 
-component PickerPeerRow(item, selectSide, picked, passLeft = false) {
-    let showPresence = peerPresenceShown(item) && !item.bot
+component PickerPeerRow(item, clock, selectSide, picked, passLeft = false) {
+    let seen = pickerStatus(item, clock)
     let mark = peerMarks(item)
     PeerRow(
         id: item.peerId,
         avatar: item.avatar,
         title: peerSaved(item) ? l10n("Peer.SavedMessages") : item.title,
-        status: showPresence ? item.presence : fallbackStatus(item),
-        statusColor: (showPresence ? item.presenceAccent : fallbackAccent(item)) ? "accent" : "secondary",
+        status: seen.text,
+        statusColor: seen.online ? "accent" : "secondary",
         badge: mark.badge ?? "",
         mark: mark.mark ?? "",
         markWidth: mark.markWidth ?? 16,
@@ -111,16 +137,16 @@ component PickerPeerRow(item, selectSide, picked, passLeft = false) {
     )
 }
 
-component PeerEntryRow(item, selectedMap, single) {
+component PeerEntryRow(item, clock, selectedMap, single) {
     let selectSide = single ? "" : (item.selectLeft == true ? "left" : "right")
     let picked = selectedMap[item.peerId] == true
     let passLeft = item.passLeft == true
     VStack(spacing: 0) {
-        if count(item.actions) == 0 {
-            PickerPeerRow(item: item, selectSide: selectSide, picked: picked, passLeft: passLeft)
+        if count(item.actions ?? []) == 0 {
+            PickerPeerRow(item: item, clock: clock, selectSide: selectSide, picked: picked, passLeft: passLeft)
         } else {
             HStack(spacing: 0) {
-                ZStack { PickerPeerRow(item: item, selectSide: selectSide, picked: picked, passLeft: passLeft) }.grow()
+                ZStack { PickerPeerRow(item: item, clock: clock, selectSide: selectSide, picked: picked, passLeft: passLeft) }.grow()
                 for a in slice(item.actions, 0, 4) key a.id {
                     HStack(spacing: 0) {
                         IconButtonFrame(image: a.icon) {
@@ -159,12 +185,13 @@ component BotRequestEmpty(item) {
     }.padding(top: 20).fillWidth().id(item.id)
 }
 
-component PickerEntryList(items, selectedMap, single = false, query = "", highlighted = "") {
+component PickerEntryList(items, clock, selectedMap, single = false, query = "", highlighted = "") {
+    let emptySize = imageSize(emptySearchIcon) ?? [0, 0]
     List(spacing: 0) {
         for item in items key item.id {
             if item.kind == "peer" {
                 Surface(role: item.peerId == highlighted && item.enabled ? "selection" : "plain") {
-                    PeerEntryRow(item: item, selectedMap: selectedMap, single: single)
+                    PeerEntryRow(item: item, clock: clock, selectedMap: selectedMap, single: single)
                 }
             } else if item.kind == "requirements" {
                 VStack(spacing: 0, alignment: .leading) {
@@ -172,14 +199,16 @@ component PickerEntryList(items, selectedMap, single = false, query = "", highli
                     RichLabel(spans: requirementSpans(item.requirements, true)).padding(leading: 10, trailing: 10, top: 4, bottom: 4).id(item.id + ":text")
                 }.fillWidth().id(item.id)
             } else if item.kind == "actionButton" {
-                PickerActionRowFace(icon: item.icon, iconWidth: item.iconWidth, iconHeight: item.iconHeight, title: item.title, color: item.color)
-                    .onTap { emit("tapActionButton", item.id, item.closes) }.id(item.id)
+                let face = pickerAction(item.action)
+                let size = imageSize(face.icon) ?? [0, 0]
+                PickerActionRowFace(icon: face.icon, iconWidth: size[0], iconHeight: size[1], title: face.title, color: "accent")
+                    .onTap { emit("tapActionButton", item.id, face.closes) }.id(item.id)
             } else if item.kind == "separator" {
-                SectionTitle(variant: .picker, title: item.title).pixelCenter("round").id(item.id)
+                SectionTitle(variant: .picker, title: item.title ?? sectionTitle(item.section)).pixelCenter("round").id(item.id)
             } else if item.kind == "searchEmpty" {
                 VStack(spacing: 8) {
                     Spacer()
-                    Picture(name: item.icon).frame(width: item.iconWidth, height: item.iconHeight)
+                    Picture(name: emptySearchIcon).frame(width: emptySize[0], height: emptySize[1])
                     if trim(query ?? "") != "" { SearchEmptyWords(query: query) }
                     Spacer()
                 }.frame(minHeight: 330).fillWidth().id(item.id)

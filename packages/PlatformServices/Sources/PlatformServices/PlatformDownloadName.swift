@@ -101,10 +101,7 @@ public struct PlatformDownloadName {
 
     public static func windowsComponent(_ raw: String) -> String? {
         var cleaned = String(raw.map { character -> Character in
-            if character.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 || Self.illegalFileNameScalars.contains($0) || Self.isBidiControl($0) }) {
-                return "_"
-            }
-            return character
+            character.unicodeScalars.contains { $0.value < 32 || $0.value == 127 || Self.illegalFileNameScalars.contains($0) || Self.isBidiControl($0) } ? "_" : character
         })
         while let last = cleaned.last, last == " " || last == "." {
             cleaned.removeLast()

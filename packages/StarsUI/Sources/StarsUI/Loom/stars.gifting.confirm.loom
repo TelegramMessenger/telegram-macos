@@ -144,14 +144,14 @@ ScrollPage(role: background == "background" ? "page" : background) {
                 navigate.link(url)
                 ui.closeModals()
             }.id("info")
-        }.pixelCenter().padding(h: pageInset).fillWidth()
+        }.pixelCenter().padding(h: infoInset).fillWidth()
         Spacer().frame(height: 20)
         if shown != nil && count(table.rows) > 0 {
             CardStack(alignment: .leading, hairline: 1) {
                 for row, i in table.rows key i {
                     AttributeRow(row: row, left: row.label, leftWidth: table.leftWidth, last: i == count(table.rows) - 1)
                 }
-            }.fillWidth().margin(h: pageInset).id("attributes")
+            }.fillWidth().margin(h: infoInset).id("attributes")
             Spacer().frame(height: 20)
         }
         ConfirmButtons()

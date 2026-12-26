@@ -19,15 +19,9 @@ extension ChatLoomDrawnWebpage {
         let status = ChatLoomDrawnRichStatus.snapshot("article:\(token):\(resource)", item: item, local: local) {
             layout.context.account.postbox.mediaBox.resourceStatus(representation.resource, approximateSynchronousValue: false) |> map { .init($0) }
         }?.status
-        let video = ExternalVideoLoader.isPlayable(layout.content) ? ChatLoomDrawnRichStatus.snapshot("article:video:\(token)", item: item) {
-            (sharedVideoLoader.status(for: layout.content) |> `catch` { _ in .single(nil) }) |> map { status in
-                if case .fetching? = status { return .init(.Fetching(isActive: true, progress: 0)) }
-                return .init(.Local)
-            }
-        }?.status : nil
-        let play = layout.isFullImageSize ? ExternalVideoLoader.playIcon(layout.content) : nil
+        let play = layout.isFullImageSize ? ExternalVideo.playIcon(layout.content) : nil
         return chrome.element(custom("wpProgress", id: id, frame: frame, Progress(
-            st: status.map(statusName), spins: video.map(statusName) == "fetching",
+            st: status.map(statusName),
             play: play.map { ChatLoomDrawnRecord.mark(ChatLoomDrawnGeneratedImages.name($0), frame: CGRect(origin: .zero, size: $0.backingSize)) }
         )))
     }
@@ -45,7 +39,6 @@ extension ChatLoomDrawnWebpage {
 
     private struct Progress: LoomEncodableRecord {
         let st: String?
-        let spins: Bool
         let play: Value?
     }
 

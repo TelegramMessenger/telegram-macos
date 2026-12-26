@@ -14,6 +14,7 @@ state liteMode = nil from settings.get("power.saving")
 state spellWhileTyping = nil from settings.get("input.spell_check")
 state spellGrammar = nil from settings.get("input.grammar_check")
 state spellAuto = nil from settings.get("input.auto_correct")
+state smartQuotes = nil from settings.get("input.smart_quotes")
 state emojiReplacements = nil from settings.get("emoji.replace")
 state predictEmoji = nil from settings.get("emoji.suggest")
 state bigEmoji = nil from settings.get("emoji.large")
@@ -26,13 +27,14 @@ state largePhotos = nil from settings.get("media.send_large_photos")
 state forceTouch = nil from settings.get("app.force_touch")
 state sending = nil from settings.get("input.send_with")
 state profileId = nil from settings.get("app.show_ids")
+state groupedData = nil
 state ready = nil
 
-let settingKeys = ["spellWhileTyping": "input.spell_check", "spellGrammar": "input.grammar_check", "spellAuto": "input.auto_correct", "emojiReplacements": "emoji.replace", "predictEmoji": "emoji.suggest", "bigEmoji": "emoji.large", "contactsTab": "app.contacts_tab", "callsTab": "app.calls_tab", "statusBar": "app.menu_bar_icon", "previewChats": "app.preview_chats", "rtf": "app.copy_formatting", "largePhotos": "media.send_large_photos", "profileId": "app.show_ids"]
+let settingKeys = ["spellWhileTyping": "input.spell_check", "spellGrammar": "input.grammar_check", "spellAuto": "input.auto_correct", "smartQuotes": "input.smart_quotes", "emojiReplacements": "emoji.replace", "predictEmoji": "emoji.suggest", "bigEmoji": "emoji.large", "contactsTab": "app.contacts_tab", "callsTab": "app.calls_tab", "statusBar": "app.menu_bar_icon", "previewChats": "app.preview_chats", "rtf": "app.copy_formatting", "largePhotos": "media.send_large_photos", "profileId": "app.show_ids"]
 let forceTouchActions = ["forceTouchReply": "reply", "forceTouchEdit": "edit", "forceTouchForward": "forward", "forceTouchReact": "react"]
-let pages = ["liteMode": "settings.litemode", "shortcuts": "settings.shortcuts", "calls": "calls.settings"]
+let pages = ["data": "settings.data_storage", "liteMode": "settings.litemode", "shortcuts": "settings.shortcuts", "calls": "calls.settings"]
 
-func switches() = ["spellWhileTyping": spellWhileTyping, "spellGrammar": spellGrammar, "spellAuto": spellAuto, "emojiReplacements": emojiReplacements, "predictEmoji": predictEmoji, "bigEmoji": bigEmoji, "contactsTab": contactsTab, "callsTab": callsTab, "statusBar": statusBar, "previewChats": previewChats, "rtf": rtf, "largePhotos": largePhotos, "profileId": profileId]
+func switches() = ["spellWhileTyping": spellWhileTyping, "spellGrammar": spellGrammar, "spellAuto": spellAuto, "smartQuotes": smartQuotes, "emojiReplacements": emojiReplacements, "predictEmoji": predictEmoji, "bigEmoji": bigEmoji, "contactsTab": contactsTab, "callsTab": callsTab, "statusBar": statusBar, "previewChats": previewChats, "rtf": rtf, "largePhotos": largePhotos, "profileId": profileId]
 func loaded() = features != nil && liteMode != nil && forceTouch != nil && sending != nil && all(keys(settingKeys), id => switches()[id] != nil)
 
 on change(name) {
@@ -60,12 +62,14 @@ on open(id) {
 }
 
 SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
+    ["hidden": !(groupedData ?? (dataStorageLayout == 1)), "rows": [["kind": "link", "id": "data", "title": l10n("AccountSettings.DataAndStorage")]]],
     ["header": l10n("GeneralSettings.EnergySaving"), "rows": [
         ["kind": "value", "id": "liteMode", "title": l10n("GeneralSettings.LiteMode"), "value": liteMode ? l10n("LiteMode.Enabled") : l10n("LiteMode.Disabled")]]],
     ["header": l10n("GeneralSettings.Spelling.Title"), "rows": [
         ["kind": "switch", "id": "spellWhileTyping", "title": l10n("GeneralSettings.Spelling.CheckWhileTyping"), "on": spellWhileTyping],
-        ["kind": "switch", "id": "spellGrammar", "title": l10n("GeneralSettings.Spelling.CheckGrammarSpelling"), "on": spellGrammar],
-        ["kind": "switch", "id": "spellAuto", "title": l10n("GeneralSettings.Spelling.CheckSpellingAutomatically"), "on": spellAuto]]],
+        ["kind": "switch", "id": "spellGrammar", "title": l10n("GeneralSettings.Spelling.CheckGrammarSpelling"), "on": spellGrammar, "hidden": !features.grammarCheck],
+        ["kind": "switch", "id": "spellAuto", "title": l10n("GeneralSettings.Spelling.CheckSpellingAutomatically"), "on": spellAuto],
+        ["kind": "switch", "id": "smartQuotes", "title": l10n("hQb-2v-fYv.title"), "on": smartQuotes]]],
     ["header": l10n("GeneralSettings.Emoji"), "rows": [
         ["kind": "switch", "id": "emojiReplacements", "title": l10n("GeneralSettings.EmojiReplacements"), "on": emojiReplacements],
         ["kind": "switch", "id": "predictEmoji", "title": l10n("GeneralSettings.EmojiPrediction"), "on": predictEmoji, "hidden": predictEmoji],

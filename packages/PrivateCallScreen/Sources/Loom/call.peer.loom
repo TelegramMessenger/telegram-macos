@@ -291,7 +291,7 @@ on callChanged(value) {
         "callStatus": status,
         "secretKey": call.emoji ?? "",
         "videoAvailable": value.camera != "unavailable",
-        "videoActive": value.camera == "active" && !value.outgoingVideoPaused && (value.cameraPermitted || value.isScreenCapture),
+        "videoActive": value.camera == "active" && (value.isScreenCapture || (value.cameraPermitted && !value.outgoingVideoPaused)),
         "videoOff": value.camera == "inactive" || value.camera == "paused"
     ])
     let replacement = previous.peer.id != nil && previous.peer.id != value.peer.id

@@ -806,7 +806,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func escapeKeyAction() -> KeyHandlerResult {
         let field = pane.searchView
         switch commands.decide("escapeSearch", .bool(context.layout == .minimisize), .bool(field.state == .Focus),
-                               .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil)).text {
+                               .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(page?.navigationController?.modal != nil)).text {
         case "focus": return field.changeResponder() ? .invoked : .rejected
         case "close": field.change(state: .None, true)
         case "clear": callbacks?.selectSearchTag(.chats)

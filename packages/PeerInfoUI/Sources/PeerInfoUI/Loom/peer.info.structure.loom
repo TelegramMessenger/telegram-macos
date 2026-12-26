@@ -19,7 +19,7 @@ on editorFooter(d) {
     let size = text.measure(d.markdown, ["size": 11.5, "markdown": weight, "rendered": true], max(1, d.width - d.left - d.right))
     let y = d.stacked == true ? 10 : d.top + (padded ? 4 : 0)
     let bottom = d.stacked == true ? 12 : d.bottom + (padded ? 2 : 0)
-    result = ["markdown": d.markdown, "ink": d.ink, "weight": weight, "prefix": d.kind + ":",
+    result = ["markdown": d.markdown, "weight": weight, "prefix": d.kind + ":",
         "textX": d.left, "textY": y, "textWidth": size[0], "textHeight": size[1],
         "height": y + size[1] + bottom]
 }
@@ -226,8 +226,8 @@ func affiliateTerms(d) {
 func blockTitle(d) = l10n(d.bot ? (d.blocked ? "PeerInfo.RestartBot" : "PeerInfo.StopBot") : d.blocked ? "PeerInfo.UnblockUser" : "PeerInfo.BlockUser")
 
 func warningRoles(scam, fake) = [
-    "scam": ["title": l10n("PeerInfo.scam"), "text": scam, "copy": l10n("Text.Copy")],
-    "fake": ["title": l10n("PeerInfo.fake"), "text": fake, "copy": l10n("Text.Copy")]
+    "scam": ["title": l10n("PeerInfo.scam"), "tone": "destructive", "text": scam, "copy": l10n("Text.Copy")],
+    "fake": ["title": l10n("PeerInfo.fake"), "tone": "destructive", "text": fake, "copy": l10n("Text.Copy")]
 ]
 
 let userRowRoles = [
@@ -245,8 +245,8 @@ let userRowLabels = [
     "birthday": ["title": "PeerInfo.birthday", "copy": "Context.Copy"],
     "notes": ["title": "PeerInfo.NotesLabel", "copy": "PeerInfo.NotesCopy", "text": "PeerInfo.NotesDescription"],
     "location": ["title": "PeerInfo.Business.Location", "copy": "Text.Copy"],
-    "scam": ["title": "PeerInfo.scam", "copy": "Text.Copy", "text": "PeerInfo.ScamWarning"],
-    "fake": ["title": "PeerInfo.fake", "copy": "Text.Copy", "text": "PeerInfo.FakeWarning"],
+    "scam": ["title": "PeerInfo.scam", "tone": "destructive", "copy": "Text.Copy", "text": "PeerInfo.ScamWarning"],
+    "fake": ["title": "PeerInfo.fake", "tone": "destructive", "copy": "Text.Copy", "text": "PeerInfo.FakeWarning"],
     "addContact": ["title": "PeerInfo.AddContact", "tone": "accent"],
     "encryption": ["title": "PeerInfo.EncryptionKey"],
     "reportReaction": ["title": "PeerInfo.ReportReaction", "tone": "destructive"],
@@ -275,7 +275,7 @@ func userRowText(key, d) {
     let label = userRowLabels[key]
     let fact = userRowFacts[key]
     return fact != nil ? userRowFact(fact, label, d) : label == nil ? nil
-        : label.copy != nil ? ["title": l10n(label.title), "copy": l10n(label.copy), "text": label.text == nil ? nil : l10n(label.text)]
+        : label.copy != nil ? ["title": l10n(label.title), "tone": label.tone, "copy": l10n(label.copy), "text": label.text == nil ? nil : l10n(label.text)]
         : ["title": l10n(label.title), "tone": label.tone, "icon": label.icon, "missing": label.missing == nil ? nil : l10n(label.missing)]
 }
 

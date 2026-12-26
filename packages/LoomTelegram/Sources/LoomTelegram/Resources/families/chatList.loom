@@ -344,7 +344,7 @@ component PostSearchApprovalNotice(title, status, description = "") {
         } else {
             Spacer().frame(height: 10)
         }
-    }.padding(h: pageInset).justify(.center).pixelCenter()
+    }.padding(h: infoInset).justify(.center).pixelCenter()
 }
 component ChatListSearchSectionBar(height, title = "", smooth = false) {
     HStack(spacing: 6) {

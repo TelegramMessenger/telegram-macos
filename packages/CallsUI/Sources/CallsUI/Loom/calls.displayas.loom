@@ -172,7 +172,7 @@ component SchedulePicker(moment) {
 Screen {
     if data.ready {
         Label(text: headerText(), role: .primary, tone: .muted).textAlign(.center).padding(h: 30).fillWidth().id("header")
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if data.account != nil || data.peers == nil || count(data.peers) > 0 {
             Card {
                 if data.account != nil {

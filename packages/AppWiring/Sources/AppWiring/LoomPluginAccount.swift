@@ -58,17 +58,10 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
            previousRunCrashed: host.previousRunCrashed)
         let themeProvider = { [weak context] in context?.loomUI.refreshTheme().theme ?? .light }
         self.themeProvider = themeProvider
-        runtime = LoomPluginRuntime(registry: registry, backend: { [weak context] in
-            guard let context else { return nil }
-            return context.loomTelegramReadBackend(visibility: visibility.visibility)
-        }, writeBackend: { [weak context] in
-            guard let context else { return nil }
-            return LoomTelegramEngineWriteBackend(engine: context.engine)
+        runtime = LoomPluginRuntime(registry: registry, backend: context.loomTelegramReads(visibility), writeBackend: { [weak context] in
+            context.map { LoomTelegramEngineWriteBackend(engine: $0.engine) }
         }, isPeerVisible: { peer in
-            guard let id = TelegramReadPeerID(peer.id), visibility.isLoaded, !visibility.current.isPrivate,
-                  id.namespace != Namespaces.Peer.SecretChat._internalGetInt32Value() else { return false }
-            let peerId = PeerId(namespace: ._internalFromInt32Value(id.namespace), id: ._internalFromInt64Value(id.id))
-            return visibility.current.isVisible(peerId)
+            TelegramReadPeerID(peer.id).map { TelegramLoomApps.isVisible($0, visibility) } == true
         })
         interface = LoomPluginInterface(runtime: runtime, parent: context.window, placementFile: root.appendingPathComponent("panels.json"),
                                         theme: themeProvider, trust: trust, repository: repository, localize: _NSLocalizedString,

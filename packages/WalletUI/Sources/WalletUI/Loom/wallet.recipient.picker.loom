@@ -5,7 +5,7 @@ func peerStatus(p) = (p.username ?? "") != "" ? "@" + p.username : p.address != 
 
 component RecipientPicker(text, field, placeholder = nil) {
     Screen {
-        SectionGap().frame(height: 16)
+        Spacer().frame(height: 16)
         Card {
             HStack(spacing: 0, alignment: .center) {
                 if placeholder == nil {

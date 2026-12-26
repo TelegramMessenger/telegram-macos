@@ -133,7 +133,7 @@ func hideGramTip(animated) {
 
 on gramTipAccount(account) { gramTipPeer = account }
 
-func cardWidth() = max(0, width - 2 * pageInset)
+func cardWidth() = max(0, width - 2 * infoInset)
 func cardHeight() = ceil(cardWidth() * 220 / 370)
 func cardCollapse() = cardHeight() > 0 ? clamp(offset / (cardHeight() + 12), 0, 1) : 0
 
@@ -1085,7 +1085,7 @@ component PayoutBanner(payout) {
 ZStack(alignment: .topLeading) {
     FillScreen(bottom: 24) {
         if home.ready {
-            SectionGap().frame(height: 10).id("pageTop")
+            Spacer().frame(height: 10).id("pageTop")
             if count(banners()) > 0 {
                 Card(trailing: 0) {
                     let visibleBanners = banners()
@@ -1093,11 +1093,11 @@ ZStack(alignment: .topLeading) {
                         BannerRow(banner: banner, last: i == count(visibleBanners) - 1)
                     }
                 }
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
             }
             PayoutBanner(payout: payout)
-            VStack(spacing: 0) { Media("wallet.card", state: ["size": [cardWidth(), cardHeight()], "collapse": cardCollapse(), "intro": reduceMotion ? ["phase": "none"] : intro]).frame(width: cardWidth(), height: cardHeight()).zIndex(10).id("card").geometry($cardBox).onChange { emit("cardMoved") } }.padding(h: pageInset)
-            SectionGap().frame(height: 12)
+            VStack(spacing: 0) { Media("wallet.card", state: ["size": [cardWidth(), cardHeight()], "collapse": cardCollapse(), "intro": reduceMotion ? ["phase": "none"] : intro]).frame(width: cardWidth(), height: cardHeight()).zIndex(10).id("card").geometry($cardBox).onChange { emit("cardMoved") } }.padding(h: infoInset)
+            Spacer().frame(height: 12)
             VStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
                     HStack(spacing: 10) {
@@ -1106,7 +1106,7 @@ ZStack(alignment: .topLeading) {
                     }.frame(height: 44).fillWidth()
                     if glare { WalletActionsGlare().id("glare") }
                 }.fillWidth().id("actions")
-            }.padding(h: pageInset)
+            }.padding(h: infoInset)
             if showsStaking() {
                 SectionGap().frame(height: 12)
                 let info = staking.info
@@ -1143,17 +1143,17 @@ ZStack(alignment: .topLeading) {
                 }
             }
             if settingUp() {
-                SectionGap().frame(height: 12)
+                Spacer().frame(height: 12)
                 Footer(text: l10n("Wallet.Controller.SettingUp"))
             }
             if hasTabs() {
-                SectionGap().frame(height: 12)
+                Spacer().frame(height: 12)
                 VStack(spacing: 0) {
                     WalletHomeTabs(home: ["tab": tab])
-                }.padding(h: pageInset)
+                }.padding(h: infoInset)
             }
             if selectedTab() == "collectibles" {
-                SectionGap().frame(height: 12)
+                Spacer().frame(height: 12)
                 if count(shownCollectibles()) > 0 {
                     let tile = tileSide(width)
                     VStack(spacing: 0, alignment: .leading) {
@@ -1162,7 +1162,7 @@ ZStack(alignment: .topLeading) {
                                 CollectibleTile(address: c.address, t: tileWithMotion(tiles[c.address], shownMotions(), c.address), side: tile, pressed: tilePress.id == c.address, isUsername: c.kind == 1, still: reduceMotion)
                             }
                         }.frame(width: tile * 3 + 20).id("collectibles")
-                    }.padding(h: pageInset).fillWidth()
+                    }.padding(h: infoInset).fillWidth()
                 } else {
                     Card(trailing: 0) {
                         LoadMoreRow(loading: loadingCollectibles(), id: "loadMoreCollectibles").onTap { emit("loadPage") }
@@ -1172,7 +1172,7 @@ ZStack(alignment: .topLeading) {
                     Label(text: l10n("Wallet.Controller.StickerGridFooter"), role: .secondary).textAlign(.center).padding(leading: 32, top: 6, bottom: 5, trailing: 32).fillWidth()
                 }
             } else if count(history()) > 0 {
-                SectionGap().frame(height: 12)
+                if hasTabs() { Spacer().frame(height: 12) } else { SectionGap().frame(height: 12) }
                 let rows = history()
                 let rowCount = count(rows)
                 let effects = hasPendingEffects()
@@ -1201,11 +1201,11 @@ ZStack(alignment: .topLeading) {
                 let minimum = l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
                 Label(text: l10n("Wallet.Controller.SmallTransactionsHidden", minimum), role: .footnote).padding(leading: headerInset, top: 7, trailing: 34).fillWidth()
             } else {
-                SectionGap().frame(height: settingUp() ? 8 : 26)
+                Spacer().frame(height: settingUp() ? 8 : 26)
                 InfoParagraph(icon: "icon.Wallet_InfoFast", title: l10n("Wallet.Controller.InstantTransfers"), text: l10n("Wallet.Controller.InstantTransfersInfo"))
                 InfoParagraph(icon: "icon.Wallet_InfoCheap", title: l10n("Wallet.Controller.ZeroFees"), text: l10n("Wallet.Controller.ZeroFeesInfo_other", home.freeTransfers))
                 InfoParagraph(icon: "icon.Wallet_InfoVerified", title: l10n("Wallet.Controller.BlockchainVerified"), text: l10n("Wallet.Controller.BlockchainVerifiedInfo"))
-                SectionGap().frame(height: 9)
+                Spacer().frame(height: 9)
                 Label(text: l10n("Wallet.Controller.TermsAgreement", "https://telegram.org/tos"), role: .primary, tone: .muted).accessibility(role: "").markdown("links").onLink { emit("link", url) }.textAlign(.center).padding(leading: 20, top: 3, trailing: 20, bottom: 2).fillWidth()
             }
         }

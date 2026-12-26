@@ -5,7 +5,7 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomNavigation
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -21,8 +21,9 @@ import XCTest
 
 private final class CallStage: LoomWindowPresenter {
     let loading = ValuePromise(false), context: StartContext
-    private(set) var opened: [LoomPresentedWindow] = []
+    var opened: [LoomPresentedWindow] = []
     private(set) var shown: [LoomPresentedWindow] = []
+    private(set) weak var raised: LoomPresentedWindow?
     private let calls: IncomingCalls
 
     init(_ shared: StartShared, _ account: Account) {
@@ -44,9 +45,21 @@ private final class CallStage: LoomWindowPresenter {
     }
 
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func activate(_ window: LoomPresentedWindow) { raised = window }
     func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
     func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+}
+
+private final class SharedPhone: PlatformCaptureInput {
+    let uniqueID = "desktop_capturer_window_0", localizedName = "Phone"
+    let isConnected = true, isSuspended = false, capturesVideo = false, capturesMuxedMedia = true
+}
+
+private final class SharedWindow: PlatformScreenSharing {
+    func sources() -> [PlatformShareSource] { [PlatformShareSource(id: "desktop_capturer_window_0", kind: .window, title: "Notes", pixelWidth: 640, pixelHeight: 480)] }
+    func observeSources(_ handler: @escaping ([PlatformShareSource]) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? { nil }
 }
 
 extension AccountMediaTests {
@@ -182,6 +195,67 @@ extension AccountMediaTests {
         XCTAssertTrue(Self.shared.getCrossAccountCallSession() === call)
         showCallWindow(call)
         XCTAssertTrue(settles { page.runtime.value(of: "animating") == true && stage.shown.first === window })
+    }
+
+    func testTheScreenButtonOfACallOpensOneWindowThatFollowsTheCall() throws {
+        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }, usual = Platform.current
+        Platform.install(Platform.headless(screenSharing: SharedWindow()))
+        defer { Platform.install(usual) }
+        XCTAssertTrue(settles { stage.shown.count == 1 })
+        weak var picker: LoomPresentedWindow?
+        func press(_ leave: () -> Void) {
+            call.toggleScreenCapture()
+            XCTAssertEqual(stage.shown.count, 2)
+            picker = stage.shown.last
+            leave()
+            stage.opened = []
+            XCTAssertTrue(settles { picker == nil })
+        }
+        press {
+            showCallWindow(call)
+            XCTAssertFalse(stage.raised === picker)
+            call.toggleScreenCapture()
+            XCTAssertTrue(stage.shown.count == 2 && stage.raised === picker)
+            call.mute()
+            XCTAssertEqual(picker.flatMap { page(under: $0.root) }?.runtime.value(of: "muted"), true)
+            XCTAssertTrue(settles { picker.flatMap { page(under: $0.root) }?.handle("button", ["share"]) == true && stage.shown.count == 1 })
+            XCTAssertTrue(call.isScreenCapture)
+            call.toggleScreenCapture()
+            XCTAssertFalse(call.isScreenCapture)
+        }
+        press { picker?.close() }
+        press { end(call) }
+        XCTAssertTrue(settles { stage.shown.isEmpty })
+    }
+
+    func testTheMicrophoneTurnedOffAfterShareStaysOffWhenTheScreenStarts() throws {
+        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }, usual = Platform.current
+        let devices = try XCTUnwrap(usual.captureDevices as? HeadlessCaptureDevices)
+        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices))
+        devices.cameras = [SharedPhone()]
+        devices.makeDefault("")
+        var states: [CallState] = []
+        let watching = call.state.start(next: { states.append($0) })
+        defer {
+            watching.dispose()
+            end(call)
+            devices.cameras = []
+            devices.makeDefault("")
+            Platform.install(usual)
+        }
+        XCTAssertTrue(settles { stage.shown.count == 1 })
+        for turnsOffLater in [false, true] {
+            call.mute()
+            call.toggleScreenCapture()
+            let page = try XCTUnwrap(stage.shown.last.flatMap { self.page(under: $0.root) })
+            XCTAssertTrue(settles { page.element(withId: "microphone").map { page.tap($0) } != nil })
+            XCTAssertTrue(settles { page.handle("button", ["share"]) && stage.shown.count == 1 })
+            states = []
+            if turnsOffLater { call.mute() }
+            XCTAssertTrue(settles { states.contains(where: \.isScreenCapture) })
+            XCTAssertEqual(states.last?.isMuted, turnsOffLater)
+            call.disableScreenCapture()
+        }
     }
 
     func testTheCallButtonOfAChatStartsACallAndASecondCallIsMissed() throws {

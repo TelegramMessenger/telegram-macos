@@ -175,10 +175,11 @@ func pageBreakFirst(rows, index, header) = index == 0 || (header != nil && rows[
 func pageEditFields(edit) = reduce(edit.cards ?? [], [], (fields, card) => fields + (card.fields ?? []))
 
 func pageFieldTokens(rows) {
-    let custom = find(rows, row => row.edit != nil && count(pageEditFields(row.edit)) > 0).edit.customPalette
-    return custom == nil ? [:] : [
-        "fieldPlaceholder": custom.grayText, "fieldCaret": custom.indicator,
-        "fieldLink": custom.accent, "fieldSurface": custom.background
+    let look = find(rows, row => row.edit != nil && count(pageEditFields(row.edit)) > 0).edit.look
+    let coloured = look.icon == "white"
+    return look == nil ? [:] : [
+        "fieldPlaceholder": look.label ?? "secondary", "fieldCaret": coloured ? "white" : "indicator",
+        "fieldLink": coloured ? "white" : "accent", "fieldSurface": coloured ? "#00000000" : "card"
     ]
 }
 

@@ -22,14 +22,6 @@ public protocol GroupCallRichInput: AnyObject {
     func insertRichText(_ text: Updated_ChatTextInputState)
 }
 
-public protocol GroupCallDesktopCapturerPicker: AnyObject {
-    var mode: VideoSourceMacMode { get }
-    func matchLevel(of window: PlatformWindow)
-    func orderFrontPicker()
-    func orderOutPicker()
-    func updateDefaultMuted(_ muted: Bool)
-}
-
 public enum GroupCallScreenUIHooks {
     public static var forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void = { _ in }
     public static var getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> GroupCallContext? = { _ in nil }
@@ -40,6 +32,5 @@ public enum GroupCallScreenUIHooks {
     public static var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public static var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
     public static var isCallActionBlockedByPasscodeLock: (AppLockState, PlatformWindow) -> Bool = { _, _ in true }
-    public static var presentDesktopCapturerWindow: (VideoSourceMacMode, @escaping (DesktopCaptureSelection, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any GroupCallDesktopCapturerPicker)? = { _, _, _, _, _ in nil }
     public static var findRichInput: (LoomHost, String) -> (any GroupCallRichInput)? = { _, _ in nil }
 }

@@ -3,6 +3,7 @@ meta done = "Navigation.Edit"
 meta doneState = "bar"
 meta analytics = "settings.business.quick_replies"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 
 import account
 import business
@@ -116,5 +117,5 @@ SettingsPage(sections: [["id": "header"], ["id": "replies"]]) {
             }
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

@@ -129,16 +129,14 @@ struct PeerInfoEditEditing {
 }
 
 struct PeerInfoLoomEditEntry: PeerInfoEntry {
-    let session: Int, rows: [PeerInfoEntry], cards: [PeerInfoEditCard], contactEditTheme: PeerInfoRowTheme?, environment: LoomUIEnvironment?
-    var contactEditPeer: TelegramUser? = nil
+    let session: Int, rows: [PeerInfoEntry], cards: [PeerInfoEditCard], environment: LoomUIEnvironment?
 
     var isStandaloneFooter: Bool { rows.count == 1 && (rows[0] as? PeerInfoEditRow)?.editActionKind == .standaloneFooter }
     var stableId: AnyHashable { isStandaloneFooter ? rows[0].stableId : AnyHashable(60_000 + cards[0].section) }
 
     func isEqual(to entry: PeerInfoEntry) -> Bool {
         guard let other = entry as? PeerInfoLoomEditEntry, session == other.session,
-              environment === other.environment, contactEditTheme == other.contactEditTheme,
-              cards.count == other.cards.count, rows.count == other.rows.count else { return false }
+              environment === other.environment, cards.count == other.cards.count, rows.count == other.rows.count else { return false }
         return zip(cards, other.cards).allSatisfy { $0.matchesLayout(of: $1) }
             && zip(rows, other.rows).allSatisfy { $0.stableId == $1.stableId }
             && cards.compactMap(\.rowRange).allSatisfy { $0.allSatisfy { rows.indices.contains($0) && rows[$0].isEqual(to: other.rows[$0]) } }
@@ -154,13 +152,11 @@ struct PeerInfoLoomEditEntry: PeerInfoEntry {
         guard (arguments.state as? UserInfoState)?.editingState != nil,
               let peer = peerViewMainPeer(view) as? TelegramUser, peer.id != arguments.context.peerId, arguments.peerId == peer.id else { return entries }
         let isContact = PeerInfoProfileHeader<Context>.usesContactEditor(for: view)
-        let contactEditTheme = isContact ? PeerInfoProfileHeader<Context>.contactEditTheme(for: peer, context: arguments.context) : nil
-        return fold(entries, enabled: peer.botInfo.map { $0.flags.contains(.canEdit) } ?? isContact, includesNotes: isContact,
-                    theme: contactEditTheme, environment: environment, session: arguments.loomEditSession, contactEditPeer: contactEditTheme == nil ? nil : peer)
+        return fold(entries, enabled: peer.botInfo.map { $0.flags.contains(.canEdit) } ?? isContact, includesNotes: isContact, environment: environment, session: arguments.loomEditSession)
     }
 
-    static func fold(_ entries: [PeerInfoEntry], enabled: Bool = true, includesNotes: Bool = false, theme: PeerInfoRowTheme? = nil,
-                     environment: LoomUIEnvironment?, session: Int, contactEditPeer: TelegramUser? = nil) -> [PeerInfoEntry] {
+    static func fold(_ entries: [PeerInfoEntry], enabled: Bool = true, includesNotes: Bool = false,
+                     environment: LoomUIEnvironment?, session: Int) -> [PeerInfoEntry] {
         guard enabled, !entries.isEmpty else { return entries }
         let rows = entries.map { $0 as? PeerInfoEditRow }, editFields = rows.map { $0?.editField }
         let facts: [Value] = entries.indices.map { index in
@@ -188,34 +184,31 @@ struct PeerInfoLoomEditEntry: PeerInfoEntry {
             }
             let run = entries[start ..< end]
             if cards.isEmpty { result.append(contentsOf: run) }
-            else { result.append(Self(session: session, rows: Array(run), cards: cards, contactEditTheme: theme, environment: environment, contactEditPeer: contactEditPeer)) }
+            else { result.append(Self(session: session, rows: Array(run), cards: cards, environment: environment)) }
             start = end
         }
         return start == entries.count ? result : entries
     }
 
-    static func fieldItem<Context: AccountContextProtocol>(_ size: NSSize, stableId: AnyHashable, field: PeerInfoEditField?, arguments: PeerInfoArguments<Context>, editTheme: PeerInfoRowTheme? = nil) -> HostedRowItem {
+    static func fieldItem<Context: AccountContextProtocol>(_ size: NSSize, stableId: AnyHashable, field: PeerInfoEditField?, arguments: PeerInfoArguments<Context>) -> HostedRowItem {
         guard let field, let environment = (arguments.context as? LoomUIContextProviding)?.loomUI else { return PeerInfoRowItem(size, height: 0, stableId: stableId) }
         let session = arguments.loomEditSession
         return PeerInfoLoomEditItem(size, stableId: stableId, context: arguments.context, environment: environment, session: session,
                                     cards: [PeerInfoEditCard(section: field.section, fields: [field])], rows: [field.row(size, stableId: stableId)],
-                                    editing: PeerInfoEditEditing(arguments, session: session), editTheme: editTheme, editSession: arguments.loomEditSession(matching: session))
+                                    editing: PeerInfoEditEditing(arguments, session: session), editSession: arguments.loomEditSession(matching: session))
     }
 
     func item<Context: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<Context>) -> HostedRowItem {
         guard let environment else { return PeerInfoRowItem(initialSize, height: 0, stableId: stableId.hashValue) }
         let models: [PeerInfoRowItem] = rows.map { row in
             if let field = (row as? PeerInfoEditRow)?.editField, field.id != .note { return field.row(initialSize, stableId: row.stableId.hashValue) }
-            let item = (row as? UserInfoEntry<Context>)?.item(initialSize: initialSize, arguments: arguments, contactEditTheme: contactEditTheme) ?? row.item(initialSize: initialSize, arguments: arguments)
-            guard let model = item as? PeerInfoRowItem else { return PeerInfoRowItem(initialSize, height: 0, stableId: row.stableId.hashValue, viewType: .separator) }
+            guard let model = row.item(initialSize: initialSize, arguments: arguments) as? PeerInfoRowItem else { return PeerInfoRowItem(initialSize, height: 0, stableId: row.stableId.hashValue, viewType: .separator) }
             model.profileRole = (row as? any PeerInfoPlannedRow)?.placement.role ?? [:]
             if let height = model.profileRole["height"]?.asFiniteDouble { model.documentHeight = CGFloat(height) }
             return model
         }
-        let context = arguments.context
-        let contactPalette: ((TelegramPresentationTheme) -> PeerInfoRowTheme)? = contactEditPeer.map { peer in { PeerInfoProfileHeader<Context>.contactEditTheme(for: peer, context: context, presentation: $0) } }
-        return PeerInfoLoomEditItem(initialSize, stableId: stableId.hashValue, context: context, environment: environment, session: session, cards: cards, rows: models,
-                                    editing: isStandaloneFooter ? nil : PeerInfoEditEditing(arguments, session: session), editTheme: contactEditTheme, contactPalette: contactPalette,
+        return PeerInfoLoomEditItem(initialSize, stableId: stableId.hashValue, context: arguments.context, environment: environment, session: session, cards: cards, rows: models,
+                                    editing: isStandaloneFooter ? nil : PeerInfoEditEditing(arguments, session: session),
                                     editSession: isStandaloneFooter ? nil : arguments.loomEditSession(matching: session))
     }
 }
@@ -243,9 +236,7 @@ final class PeerInfoEditSession {
 
 final class PeerInfoLoomEditItem: PeerInfoRowItem {
     let context: any AccountContextProtocol, environment: LoomUIEnvironment, session: Int
-    let editing: PeerInfoEditEditing?, editTheme: PeerInfoRowTheme?, editSession: PeerInfoEditSession?
-    private let contactPalette: ((TelegramPresentationTheme) -> PeerInfoRowTheme)?
-    private var cachedContactPalette: (themeKey: ObjectIdentifier, palette: PeerInfoRowTheme)?
+    let editing: PeerInfoEditEditing?, editSession: PeerInfoEditSession?
     private let cards: [PeerInfoEditCard], rows: [PeerInfoRowItem], hasActionRows: Bool
     let avatarPeers: [Peer], footers: [Int: PeerInfoEditFooterItem]
     private var cachedRecord: (themeKey: ObjectIdentifier, width: CGFloat, value: Value)?
@@ -270,34 +261,24 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
     func linkValue(_ value: String) -> Any? { footers.values.lazy.compactMap { $0.linkValues[value] }.first }
 
     init(_ size: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: LoomUIEnvironment,
-         session: Int, cards: [PeerInfoEditCard], rows: [PeerInfoRowItem], editing: PeerInfoEditEditing?,
-         editTheme: PeerInfoRowTheme? = nil, contactPalette: ((TelegramPresentationTheme) -> PeerInfoRowTheme)? = nil, editSession: PeerInfoEditSession? = nil) {
+         session: Int, cards: [PeerInfoEditCard], rows: [PeerInfoRowItem], editing: PeerInfoEditEditing?, editSession: PeerInfoEditSession? = nil) {
         (self.context, self.environment, self.session, self.cards, self.rows) = (context, environment, session, cards, rows)
         self.avatarPeers = rows.compactMap { ($0 as? PeerInfoActionRowItem)?.avatarPeer }
         self.hasActionRows = rows.contains { $0 is PeerInfoActionRowItem }
         self.footers = Dictionary(uniqueKeysWithValues: rows.enumerated().compactMap { i, r in (r as? PeerInfoEditFooterItem).map { (i, $0) } })
-        (self.editing, self.editTheme, self.contactPalette, self.editSession) = (editing, editTheme, contactPalette, editSession)
+        (self.editing, self.editSession) = (editing, editSession)
         rows.forEach(PeerInfoCardAppearance.applyCardLayout(to:))
         super.init(size, height: 0, stableId: stableId, viewType: .singleItem, inset: PlatformEdgeInsets())
         PeerInfoCardAppearance.applyCardLayout(to: self)
         if !Thread.isMainThread, !requiresTextWidthUpdates {
             let presentation = theme
-            cachedRecord = (ObjectIdentifier(presentation), width, Self.makeRecord(session: session, cards: cards, draft: nil, presentation: presentation, customTheme: contactEditPalette(presentation)))
+            cachedRecord = (ObjectIdentifier(presentation), width, Self.makeRecord(session: session, cards: cards, draft: nil, presentation: presentation))
         }
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
         rows.filter { $0.width != width }.forEach { _ = $0.makeSize(width, oldWidth: oldWidth) }
         return super.makeSize(width, oldWidth: oldWidth)
-    }
-
-    func contactEditPalette(_ presentation: TelegramPresentationTheme) -> PeerInfoRowTheme? {
-        guard let contactPalette else { return editTheme }
-        let key = ObjectIdentifier(presentation)
-        if let cachedContactPalette, cachedContactPalette.themeKey == key { return cachedContactPalette.palette }
-        let palette = contactPalette(presentation)
-        cachedContactPalette = (key, palette)
-        return palette
     }
 
     func record(peerText: PeerInfoProfileRowText, seedFromDraft: Bool = false) -> Value {
@@ -310,21 +291,14 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
             guard let index = card.footerIndex, let footer = footers[index] else { return nil }
             return (index, footer.record(index: index, text: peerText))
         })
-        let value = Self.makeRecord(session: session, cards: cards, draft: draft, presentation: currentTheme, customTheme: contactEditPalette(currentTheme), actionRows: actionRows, fieldFooters: fieldFooters)
+        let value = Self.makeRecord(session: session, cards: cards, draft: draft, presentation: currentTheme, actionRows: actionRows, fieldFooters: fieldFooters)
         if canCache { cachedRecord = (themeKey, width, value) }
         return value
     }
 
     static func makeRecord(session: Int, cards: [PeerInfoEditCard], draft: Value?, presentation: TelegramPresentationTheme,
-                           customTheme: PeerInfoRowTheme? = nil, actionRows: [Int: [Value]] = [:], fieldFooters: [Int: Value] = [:]) -> Value {
+                           actionRows: [Int: [Value]] = [:], fieldFooters: [Int: Value] = [:]) -> Value {
         let colors = presentation.colors
-        let customPalette: Value = customTheme.map { custom in
-            .record(["text": .string(PeerInfoLoomRowsItem.hex(custom.textColor)), "border": .string(PeerInfoLoomRowsItem.hex(custom.borderColor)),
-                     "grayText": .string(PeerInfoLoomRowsItem.hex(custom.grayTextColor)), "matchesGrayText": .bool(custom.grayTextColor == colors.grayText),
-                     "red": .string(PeerInfoLoomRowsItem.hex(custom.redColor)), "matchesRedUI": .bool(custom.redColor == colors.redUI),
-                     "backgroundAlpha": .double(Double(custom.backgroundColor.alphaComponent)), "accent": .string(PeerInfoLoomRowsItem.hex(custom.accentColor)),
-                     "indicator": .string(PeerInfoLoomRowsItem.hex(custom.indicatorColor)), "background": .string(PeerInfoLoomRowsItem.hex(custom.backgroundColor))])
-        } ?? .null
         return .record([
             "session": .int(session), "draft": draft ?? .null,
             "cards": .list(cards.enumerated().map { index, card in
@@ -335,7 +309,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
                 values["footerRow"] = card.footerIndex.flatMap { fieldFooters[$0] }
                 return .record(values)
             }),
-            "customPalette": customPalette, "plainList": .bool(colors.listBackground == colors.background),
+            "plainList": .bool(colors.listBackground == colors.background),
             "cornerRadius": .double(Double(PeerInfoCardAppearance.cardLayout.cornerRadius)),
         ])
     }

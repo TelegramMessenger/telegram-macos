@@ -6,7 +6,7 @@ import FoundationUtils
 public extension LoomPixelImage {
     func saveToFile(_ path:String) -> Bool {
         guard let data = Platform.current.pngData(self) else { return false }
-        return (try? data.write(to: URL(fileURLWithPath: path))) != nil
+        return (try? PlatformFiles.store(data, to: URL(fileURLWithPath: path))) != nil
     }
     
     var blurred: LoomPixelImage {

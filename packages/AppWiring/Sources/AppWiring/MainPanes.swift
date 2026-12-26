@@ -8,7 +8,6 @@ import InAppSettings
 import InputDataUI
 import LockdownMode
 import LoomCore
-import LoomSignalBridge
 import LoomUI
 import PeerInfoUI
 import PlatformServices
@@ -157,6 +156,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         case .settings, nil: break
         }
         launch = nil
+        (context.sharedContext as? AppShared)?.mainWindowOpened.putNext(context)
     }
 
     public func installKeys(in window: any HandlerWindow) {
@@ -175,20 +175,10 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         on("show_calls") { [weak shell] in shell?.showCalls() }
         on("show_settings") { [weak shell] in shell?.showPreferences() }
         on("switch_account", priority: .supreme) { LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]) }
-        window.set(shortcut: "quick_search", with: self) { [weak window] event in
-            guard let window, !context.sharedContext.lockState.isLocked else { return .rejected }
-            let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing)
-            notices.forEach { $0.close() }
-            guard !LoomModals.has(in: window) else { return .rejected }
-            guard notices.isEmpty else { return window.perform(shortcut: "quick_search", event: event) }
-            LoomScreens.open("quick.switcher", context: context)
-            return .invoked
-        }
-        window.set(shortcut: "global_search", with: self) { [weak shell] event in
-            guard !context.sharedContext.lockState.isLocked else { return .rejected }
+        Self.installQuickSearch(in: window, context: context, for: self)
+        Self.installSearch("global_search", in: window, context: context, for: self) { [weak shell] _, event in
             if event?.kind == .keyDown { Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch)) }
             shell?.focusSearch(animated: true)
-            return .invoked
         }
         on(.Slash, .command) { LoomScreens.open("settings.shortcuts", context: context, presentation: .push); return .invoked }
         for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
@@ -217,6 +207,20 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
             guard let switcher, switcher.isLoaded() else { return .rejected }
             switcher.selectPrevious()
             return .invoked
+        }
+    }
+
+    static func installQuickSearch(in window: any HandlerWindow, context: Context, for owner: AnyObject) {
+        installSearch("quick_search", in: window, context: context, for: owner) { context, _ in LoomScreens.open("quick.switcher", context: context) }
+    }
+
+    private static func installSearch(_ command: String, in window: any HandlerWindow, context: Context, for owner: AnyObject, open: @escaping (Context, PlatformInputEvent?) -> Void) {
+        window.set(shortcut: command, with: owner) { [weak window, weak context] event in
+            guard let window, let context, !context.sharedContext.lockState.isLocked else { return .rejected }
+            let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing); notices.forEach { $0.close() }
+            guard !LoomModals.has(in: window) else { return .rejected }
+            guard notices.isEmpty else { return window.perform(shortcut: command, event: event) }
+            open(context, event); return .invoked
         }
     }
 

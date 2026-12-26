@@ -117,6 +117,7 @@ final class WindowsWebEmbedTests: XCTestCase {
             func clearCache() {}
         }
         let engine = Engine()
+        XCTAssertTrue(engine.opensLockedDownPages)
         for scrolls in [true, false] {
             _ = Platform.headless(webViews: engine).webEmbed(PlatformWebEmbed(url: video, html: nil, scrolls: scrolls, restrict: { _ in }, decide: { $1(true) }, receive: { _, _ in }))
         }

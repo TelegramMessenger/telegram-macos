@@ -40,31 +40,8 @@ public extension Int64 {
         return self.prettyFormatter(self, iteration: 0).replacingOccurrences(of: ".", with: SystemLanguage.formats.decimalSeparator ?? ".")
     }
     var separatedNumber: String {
-        if self < 1000 {
-            return "\(self)"
-        }
-        let string = "\(self)"
-
-        let length: Int = string.length
-        var result:String = ""
-        var index:Int = 0
-        while index < length {
-            let modulo = length % 3
-            if index == 0 && modulo != 0 {
-                result = string.nsstring.substring(with: NSMakeRange(index, modulo))
-                index += modulo
-            } else {
-                let count:Int = 3
-                let value = string.nsstring.substring(with: NSMakeRange(index, count))
-                if index == 0 {
-                    result = value
-                } else {
-                    result += " " + value
-                }
-                index += count
-            }
-        }
-        return result
+        guard self >= 1000 else { return "\(self)" }
+        return (self / 1000).separatedNumber + " " + String(self % 1000 + 1000).dropFirst()
     }
 }
 
@@ -79,7 +56,8 @@ public extension Int {
 }
 
 public extension Formatter {
-    static let withSeparator = separating(in: SystemLanguage.formats)
+    private static let separated = SystemFormats(separating)
+    static var withSeparator: NumberFormatter { separated.value }
 
     internal static func separating(in locale: Locale) -> NumberFormatter {
         let formatter = NumberFormatter()

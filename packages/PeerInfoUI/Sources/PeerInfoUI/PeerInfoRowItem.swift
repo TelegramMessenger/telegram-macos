@@ -51,19 +51,15 @@ enum PeerInfoViewType: Equatable {
 typealias PeerInfoCardLayout = PeerInfoLayout.PeerInfoCardLayout
 
 public struct PeerInfoRowTheme: Equatable {
-    let cardLayout: PeerInfoCardLayout?
-    public let backgroundColor: PlatformColor
-    public let grayForeground: PlatformColor
-    let highlightColor: PlatformColor
-    public let borderColor: PlatformColor
-    public let accentColor: PlatformColor
-    let secondaryColor: PlatformColor
-    public let textColor: PlatformColor
-    public let grayTextColor: PlatformColor
-    let redColor: PlatformColor
-    let indicatorColor: PlatformColor
-    public let unselectedImage: LoomPixelImage
-    public let selectedImage: LoomPixelImage
+    public var backgroundColor = theme.colors.background
+    public var grayForeground = theme.colors.grayForeground
+    public var borderColor = theme.colors.border
+    public var accentColor = theme.colors.accent
+    public var textColor = theme.colors.text
+    public var grayTextColor = theme.colors.grayText
+    public var unselectedImage: LoomPixelImage = theme.icons[.chatToggleUnselected]
+    public var selectedImage: LoomPixelImage = theme.icons[.chatToggleSelected]
+    var cardLayout: PeerInfoCardLayout?
 
     func documentColor(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let value = self[keyPath: color]
@@ -73,49 +69,6 @@ public struct PeerInfoRowTheme: Equatable {
     func documentHex(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let argb = self[keyPath: color].argb
         return String(format: "#%08x", (argb << 8) | (argb >> 24))
-    }
-
-    static func initialize(_ theme: TelegramPresentationTheme) -> PeerInfoRowTheme {
-        return .init(backgroundColor: theme.colors.background,
-                     grayForeground: theme.colors.grayForeground,
-                     highlightColor: theme.colors.grayHighlight,
-                     borderColor: theme.colors.border,
-                     accentColor: theme.colors.accent,
-                     secondaryColor: theme.colors.grayUI,
-                     textColor: theme.colors.text,
-                     grayTextColor: theme.colors.grayText,
-                     redColor: theme.colors.redUI,
-                     indicatorColor: theme.colors.indicatorColor,
-                     unselectedImage: theme.icons[.chatToggleUnselected],
-                     selectedImage: theme.icons[.chatToggleSelected])
-    }
-
-    init(backgroundColor: PlatformColor = theme.colors.background,
-         grayForeground: PlatformColor = theme.colors.grayForeground,
-         highlightColor: PlatformColor = theme.colors.grayHighlight,
-         borderColor: PlatformColor = theme.colors.border,
-         accentColor: PlatformColor = theme.colors.accent,
-         secondaryColor: PlatformColor = theme.colors.grayText,
-         textColor: PlatformColor = theme.colors.text,
-         grayTextColor: PlatformColor = theme.colors.grayText,
-         redColor: PlatformColor = theme.colors.redUI,
-         indicatorColor: PlatformColor = theme.colors.indicatorColor,
-         unselectedImage: LoomPixelImage = theme.icons[.chatToggleUnselected],
-         selectedImage: LoomPixelImage = theme.icons[.chatToggleSelected],
-         cardLayout: PeerInfoCardLayout? = nil) {
-        self.cardLayout = cardLayout
-        self.backgroundColor = backgroundColor
-        self.grayForeground = grayForeground
-        self.highlightColor = highlightColor
-        self.borderColor = borderColor
-        self.accentColor = accentColor
-        self.secondaryColor = secondaryColor
-        self.textColor = textColor
-        self.grayTextColor = grayTextColor
-        self.redColor = redColor
-        self.indicatorColor = indicatorColor
-        self.unselectedImage = unselectedImage
-        self.selectedImage = selectedImage
     }
 }
 
@@ -132,23 +85,21 @@ class PeerInfoRowItem: HostedRowItem {
     private let outerInset: PlatformEdgeInsets
     let action: () -> Void
     let viewType: PeerInfoViewType
-    let customTheme: PeerInfoRowTheme?
     private(set) var cardLayout: PeerInfoCardLayout?
 
-    override var backdorColor: PlatformColor {
-        return customTheme?.backgroundColor ?? super.backdorColor
-    }
-
-    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
+    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true) {
         _height = height
         self.outerInset = inset
-        self.customTheme = customTheme
-        self.cardLayout = customTheme?.cardLayout
         self.action = action
         self.enabled = enabled
         self.viewType = viewType
         super.init(initialSize, stableId: stableId)
+        if self is PeerInfoButtonRowItem { cardLayout = PeerInfoCardAppearance.cardLayout }
         _ = self.makeSize(initialSize.width)
+    }
+
+    func record(id: String, index: Int, kind: String) -> LoomRecord {
+        ["id": .string(id), "index": .int(index), "kind": .string(kind), "enabled": .bool(enabled), "height": .double(height), "position": viewType.documentPosition]
     }
 
     override var instantlyResize: Bool {
@@ -189,35 +140,24 @@ class PeerInfoButtonRowItem: PeerInfoRowItem {
 }
 
 final class PeerInfoActionRowItem: PeerInfoRowItem {
-    let role: LoomRecord, avatarPeer: Peer?, balance: [PeerInfoBalancePart]?, icon: LoomPixelImage?
+    let role: LoomRecord, avatarPeer: Peer?, balance: [PeerInfoBalancePart]?
     var name: String { role["title"]?.asString ?? "" }
-    var isAgent: Bool { role["connection"] != nil }
     var inviteMember: (() -> Void)?
     private let menuItems: (() -> [ContextMenuItem])?
 
-    var leadingIconSize: CGSize? { isAgent ? CGSize(width: 30, height: 30) : icon?.systemSize }
-
-    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil) {
         self.role = role
         self.avatarPeer = avatarPeer
         self.balance = balance
-        self.icon = role["icon"]?.asString.flatMap(peerInfoRowIcon)
         self.menuItems = menuItems
-        super.init(initialSize, height: 0, stableId: stableId, viewType: viewType, action: action, enabled: role["enabled"] != .bool(false), customTheme: customTheme)
+        super.init(initialSize, height: 0, stableId: stableId, viewType: viewType, action: action, enabled: role["enabled"] != .bool(false))
     }
 
-    func record(id: String, index: Int) -> LoomRecord {
-        func hex(_ own: KeyPath<PeerInfoRowTheme, PlatformColor>, _ color: PlatformColor) -> Value { .string(PeerInfoLoomRowsItem.hex(customTheme?[keyPath: own] ?? color)) }
-        let insets = viewType.innerInset, colors = theme.colors, tone = role["tone"]?.asString
-        return [
-            "id": .string(id), "index": .int(index), "kind": "action", "role": .record(role), "enabled": .bool(enabled), "height": .double(height), "position": viewType.documentPosition,
-            "name": .string(name), "nameSize": .double(LoomFont.normal(.title).pointSize),
-            "nameColor": tone == "accent" ? hex(\.accentColor, colors.accent) : tone == "destructive" ? hex(\.redColor, colors.redUI) : .string(PeerInfoLoomRowsItem.hex(colors.text)),
-            "quietInk": hex(\.grayTextColor, colors.grayText),
-            "fill": (customTheme?.backgroundColor ?? colors.background).alphaComponent > 0 ? hex(\.backgroundColor, colors.background) : .null,
-            "layoutWidth": .double(blockWidth), "outerInset": .double(inset.left), "leftInset": .double(insets.left), "rightInset": .double(insets.right),
-            "topInset": .double(insets.top), "bottomInset": .double(insets.bottom),
-        ]
+    override func record(id: String, index: Int, kind: String) -> LoomRecord {
+        var record = super.record(id: id, index: index, kind: kind)
+        (record["role"], record["name"]) = (.record(role), .string(name))
+        record["balance"] = balance.map { .list($0.map { .record(["currency": .string($0.currency.rawValue), "text": .string($0.text)]) }) }
+        return record
     }
 
     override var height: CGFloat {

@@ -169,21 +169,21 @@ extension PeerInfoPlannedRow {
     var editorTitle: String { placement.role["title"]?.asString ?? "" }
 
     func actionItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>, role custom: LoomRecord? = nil,
-                                               avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, palette: PeerInfoRowTheme? = nil, menuItems: (() -> [ContextMenuItem])? = nil, action customAction: (() -> Void)? = nil) -> PeerInfoActionRowItem {
+                                               avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, menuItems: (() -> [ContextMenuItem])? = nil, action customAction: (() -> Void)? = nil) -> PeerInfoActionRowItem {
         let role = custom ?? placement.role, key = placement.key
         let amount = role["amount"]?.asString.map { [PeerInfoBalancePart(currency: key == "ton" ? .ton : .stars, text: $0)] }
         return PeerInfoActionRowItem(size, stableId: stableId.hashValue, role: role, avatarPeer: avatarPeer, balance: balance ?? amount, viewType: viewType,
-                                     action: customAction ?? { arguments.perform(key, role) }, menuItems: menuItems, customTheme: palette)
+                                     action: customAction ?? { arguments.perform(key, role) }, menuItems: menuItems)
     }
 
-    func footerItem(_ size: NSSize, color: PlatformColor = theme.colors.listGrayText, link: ((String) -> Void)? = nil) -> PeerInfoEditFooterItem {
+    func footerItem(_ size: NSSize, link: ((String) -> Void)? = nil) -> PeerInfoEditFooterItem {
         PeerInfoEditFooterItem(size, stableId: stableId.hashValue, kind: placement.role["footer"]?.asString.flatMap(PeerInfoEditFooterItem.Kind.init) ?? .aboutFooter,
-                               text: editorTitle, viewType: viewType, textColor: color, linkAction: link)
+                               text: editorTitle, viewType: viewType, linkAction: link)
     }
 
     func warningItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>) -> TextAndLabelItem {
         let role = placement.role
-        return TextAndLabelItem(size, stableId: stableId.hashValue, label: editorTitle, copyMenuText: role["copy"]?.asString ?? "", labelColor: theme.colors.redUI,
+        return TextAndLabelItem(size, stableId: stableId.hashValue, label: editorTitle, copyMenuText: role["copy"]?.asString ?? "",
                                 text: role["text"]?.asString ?? "", context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: false)
     }
 
@@ -247,25 +247,6 @@ func peerInfoProfileUsernames(_ peer: Peer) -> [UserInfoAddress] {
     let active = peer.usernames.filter(\.isActive).map { UserInfoAddress(username: $0.username) }
     guard active.isEmpty, let address = peer.addressName else { return active }
     return [.init(username: address)]
-}
-
-func peerInfoRowIcon(_ name: String) -> LoomPixelImage? {
-    switch name {
-    case "members": theme.icons[.peerInfoMembers]
-    case "admins": theme.icons[.peerInfoAdmins]
-    case "recent": theme.icons[.peerInfoRecentActions]
-    case "removed": theme.icons[.profile_removed]
-    case "stats": theme.icons[.profile_channel_stats]
-    case "balance": theme.icons[.peerInfoBalance]
-    case "stars": theme.icons[.peerInfoStarsBalance]
-    case "ton": theme.icons[.peerInfoTonBalance]
-    case "provider": theme.icons[.chat_filter_add]
-    case "addTo": TelegramVectorIcons.named("Icon_Community_AddTo")?.precomposed(theme.colors.accent, flipVertical: true)
-    case "affiliate": themeImage(.iconBotAffiliate).precomposed(flipVertical: true)
-    case "emojiStatus": themeImage(.iconPeerInfoBotStatus).precomposed(flipVertical: true)
-    case "geo": themeImage(.iconPeerInfoBotLocation).precomposed(flipVertical: true)
-    default: nil
-    }
 }
 
 func peerInfoReactionTitle(_ allowed: PeerAllowedReactions?, availableReactions: AvailableReactions?,

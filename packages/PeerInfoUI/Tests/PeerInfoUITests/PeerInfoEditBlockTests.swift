@@ -36,8 +36,8 @@ final class PeerInfoEditBlockTests: XCTestCase {
                  flags: coloured ? [.isPremium] : [], nameColor: coloured ? .preset(.blue) : nil, profileColor: coloured ? .blue : nil)
     }
 
-    private func replaceNames(_ entries: [PeerInfoEntry], peer: TelegramUser, isContact: Bool, theme: PeerInfoRowTheme?, environment: LoomUIEnvironment?, session: Int) -> [PeerInfoEntry] {
-        PeerInfoLoomEditEntry.fold(entries, enabled: peer.botInfo.map { $0.flags.contains(.canEdit) } ?? isContact, includesNotes: isContact, theme: theme, environment: environment, session: session, contactEditPeer: theme == nil ? nil : peer)
+    private func replaceNames(_ entries: [PeerInfoEntry], peer: TelegramUser, isContact: Bool, environment: LoomUIEnvironment?, session: Int) -> [PeerInfoEntry] {
+        PeerInfoLoomEditEntry.fold(entries, enabled: peer.botInfo.map { $0.flags.contains(.canEdit) } ?? isContact, includesNotes: isContact, environment: environment, session: session)
     }
 
     private func namesEditing(_ get: @escaping () -> UserInfoEditingState, _ set: @escaping (UserInfoEditingState) -> Void) -> PeerInfoEditEditing {
@@ -72,33 +72,31 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let env = testLightEnvironment()
         for bot in [false, true] {
             let rows = nameEntries(bot: bot)
-            let folded = replaceNames(rows, peer: editUser(bot: bot), isContact: !bot, theme: nil, environment: env, session: 4)
+            let folded = replaceNames(rows, peer: editUser(bot: bot), isContact: !bot, environment: env, session: 4)
             let block = try XCTUnwrap(folded[1] as? PeerInfoLoomEditEntry)
             XCTAssertEqual(folded.count, 3)
             XCTAssertEqual(block.rows.compactMap { ($0 as? Row)?.index }, [103, 104])
             XCTAssertEqual(block.cards[0].fields.map(\.peerKind), [nil, bot ? "bot" : "user"])
             XCTAssertEqual(block.stableId, AnyHashable(60_000))
             XCTAssertTrue(block.isOrderedBefore(rows[3]) && !block.isOrderedBefore(rows[0]))
-            XCTAssertEqual(replaceNames([rows[0], rows[1], rows[3], rows[2]], peer: editUser(bot: bot), isContact: !bot, theme: nil, environment: env, session: 4).count, 4)
+            XCTAssertEqual(replaceNames([rows[0], rows[1], rows[3], rows[2]], peer: editUser(bot: bot), isContact: !bot, environment: env, session: 4).count, 4)
         }
         let rows = nameEntries()
-        XCTAssertNil((replaceNames(rows, peer: editUser(), isContact: true, theme: nil, environment: nil, session: 0)[1] as? PeerInfoLoomEditEntry)?.environment)
-        for (peer, editTheme) in [(editUser(coloured: true), PeerInfoCardAppearance.contactEditTheme(edge: PlatformColor(0x0000ff))), (editUser(), nil), (editUser(bot: true, canEdit: false), nil)] {
-            XCTAssertEqual(replaceNames(rows, peer: peer, isContact: false, theme: editTheme, environment: env, session: 0).count, rows.count)
+        XCTAssertNil((replaceNames(rows, peer: editUser(), isContact: true, environment: nil, session: 0)[1] as? PeerInfoLoomEditEntry)?.environment)
+        for peer in [editUser(coloured: true), editUser(), editUser(bot: true, canEdit: false)] {
+            XCTAssertEqual(replaceNames(rows, peer: peer, isContact: false, environment: env, session: 0).count, rows.count)
         }
         let withNotes = Array(rows.prefix(3)) + notesEntries("Lab note") + [rows[3]]
-        let editTheme = PeerInfoCardAppearance.contactEditTheme(edge: PlatformColor(0x0000ff))
-        let coloured = try XCTUnwrap(replaceNames(withNotes, peer: editUser(coloured: true), isContact: true, theme: editTheme, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)
-        XCTAssertEqual(coloured.contactEditTheme, editTheme)
+        let coloured = try XCTUnwrap(replaceNames(withNotes, peer: editUser(coloured: true), isContact: true, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)
         XCTAssertEqual(coloured.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName], [.note]])
         XCTAssertEqual(coloured.cards[1].footerIndex, 4)
         XCTAssertEqual(coloured.cards[1].gapHeight, 16)
-        XCTAssertEqual((PeerInfoLoomEditEntry.fold(withNotes, includesNotes: false, theme: nil, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
+        XCTAssertEqual((PeerInfoLoomEditEntry.fold(withNotes, includesNotes: false, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
         for pos in 3 ... 5 {
             var broken = withNotes; broken.insert(Row(index: 160), at: pos)
-            XCTAssertEqual((PeerInfoLoomEditEntry.fold(broken, includesNotes: true, theme: nil, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
+            XCTAssertEqual((PeerInfoLoomEditEntry.fold(broken, includesNotes: true, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
         }
-        XCTAssertEqual((PeerInfoLoomEditEntry.fold(Array(withNotes.dropLast(2)), includesNotes: true, theme: nil, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
+        XCTAssertEqual((PeerInfoLoomEditEntry.fold(Array(withNotes.dropLast(2)), includesNotes: true, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
 
         for (channel, title, about) in [(false, "Group", "About"), (false, "Group", nil), (false, nil, "About"), (true, "Channel", "About"), (true, "Channel", nil), (true, nil, "About")] {
             let info = infoRows(title: title, about: about, channel: channel)
@@ -121,7 +119,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
             Row(index: 203, editActionKind: .standaloneFooter), Row(index: 204, editActionKind: .gap), Row(index: 205, editActionKind: .row),
             Row(index: 206, editActionKind: .gap), Row(index: 207),
         ]
-        let combined = replaceNames(Array(rows.dropLast()) + actions, peer: editUser(), isContact: true, theme: nil, environment: env, session: 2)
+        let combined = replaceNames(Array(rows.dropLast()) + actions, peer: editUser(), isContact: true, environment: env, session: 2)
         let blocks = combined.compactMap { $0 as? PeerInfoLoomEditEntry }
         XCTAssertEqual(blocks.count, 3)
         XCTAssertEqual(blocks[0].rows[try XCTUnwrap(blocks[0].cards[1].rowRange)].compactMap { ($0 as? Row)?.index }, [200, 201, 202])
@@ -129,19 +127,19 @@ final class PeerInfoEditBlockTests: XCTestCase {
         XCTAssertEqual(blocks[2].rows.compactMap { ($0 as? Row)?.index }, [205])
         XCTAssertEqual(combined.compactMap { ($0 as? Row)?.index }, [100, 204, 206, 207])
         let footerOnly: [PeerInfoEntry] = [Row(index: 1), Row(index: 2, editActionKind: .standaloneFooter), Row(index: 3)]
-        let footer = try XCTUnwrap(PeerInfoLoomEditEntry.fold(footerOnly, enabled: true, theme: nil, environment: env, session: 1)[1] as? PeerInfoLoomEditEntry)
+        let footer = try XCTUnwrap(PeerInfoLoomEditEntry.fold(footerOnly, enabled: true, environment: env, session: 1)[1] as? PeerInfoLoomEditEntry)
         XCTAssertTrue(footer.isStandaloneFooter && footer.stableId == footerOnly[1].stableId)
         let pair: [PeerInfoEntry] = [Row(index: 1, editActionKind: .row), Row(index: 2, editActionKind: .row)]
-        XCTAssertEqual(PeerInfoLoomEditEntry.fold(pair, enabled: false, theme: nil, environment: env, session: 1).count, 2)
-        XCTAssertNil((PeerInfoLoomEditEntry.fold(pair, enabled: true, theme: nil, environment: nil, session: 1).first as? PeerInfoLoomEditEntry)?.environment)
-        XCTAssertEqual((PeerInfoLoomEditEntry.fold(pair, enabled: true, theme: nil, environment: env, session: 1).first as? PeerInfoLoomEditEntry)?.cards.first?.rowRange, 0 ..< 2)
+        XCTAssertEqual(PeerInfoLoomEditEntry.fold(pair, enabled: false, environment: env, session: 1).count, 2)
+        XCTAssertNil((PeerInfoLoomEditEntry.fold(pair, enabled: true, environment: nil, session: 1).first as? PeerInfoLoomEditEntry)?.environment)
+        XCTAssertEqual((PeerInfoLoomEditEntry.fold(pair, enabled: true, environment: env, session: 1).first as? PeerInfoLoomEditEntry)?.cards.first?.rowRange, 0 ..< 2)
     }
 
     func testEntryEqualityInputRoutingAndFooterAccessibility() throws {
         UITestBootstrap.install()
         let env = testLightEnvironment()
         func nameBlock(_ rows: [Row], session: Int = 1) throws -> PeerInfoLoomEditEntry {
-            try XCTUnwrap(replaceNames(rows, peer: editUser(), isContact: true, theme: nil, environment: env, session: session)[1] as? PeerInfoLoomEditEntry)
+            try XCTUnwrap(replaceNames(rows, peer: editUser(), isContact: true, environment: env, session: session)[1] as? PeerInfoLoomEditEntry)
         }
         let names = try nameBlock(nameEntries())
         XCTAssertTrue(try names.isEqual(to: nameBlock(nameEntries(firstName: "Alicia", lastName: ""))))

@@ -65,10 +65,6 @@ enum L {
         static var ok: String { Localization.translate(key: "Modal.OK", hash: 0xfdd8041160d92c15) }
     }
 
-    enum peer {
-        static func statusSubscribers(_ p1: Int) -> String { Localization.translate(key: "Peer.Status.Subscribers_other", pluralHashes: .init(zeroHolder: 0x51ffd89af6903239, zero: 0x34b0744ba286f3b8, one: 0xdcd3e4d5bfc80ef9, two: 0x8cd04b2ea8e06ca4, few: 0xf1b07391d470a8a6, many: 0xea3a47c88d6708be, other: 0xc6b95ad054d0551f), [p1]) }
-    }
-
     enum peerInfo {
         static var addMember: String { Localization.translate(key: "PeerInfo.AddMember", hash: 0x395434fa9de35fe2) }
         static var businessLocation: String { Localization.translate(key: "PeerInfo.Business.Location", hash: 0xea6330f0c6ea8d16) }
@@ -79,7 +75,6 @@ enum L {
         static var confirmSecretChatHeader: String { Localization.translate(key: "PeerInfo.Confirm.SecretChat.Header", hash: 0x374feb354ceb8d6a) }
         static var confirmSecretChatOK: String { Localization.translate(key: "PeerInfo.Confirm.SecretChat.OK", hash: 0x6d53d6bbcfe3dbbe) }
         static func confirmStartSecretChat(_ p1: String) -> String { Localization.translate(key: "PeerInfo.Confirm.StartSecretChat", hash: 0x0a94a177e88739b4, [p1]) }
-        static var personalChannelTitle: String { Localization.translate(key: "PeerInfo.PersonalChannel.Title", hash: 0xc8e5576c6977d7f0) }
         static var removeChannelCommunity: String { Localization.translate(key: "PeerInfo.RemoveChannelCommunity", hash: 0x7d6f821c73ba3954) }
         static var removeChannelConfirm: String { Localization.translate(key: "PeerInfo.RemoveChannelConfirm", hash: 0x06326c4ffb791ffb) }
         static var sharedMedia: String { Localization.translate(key: "PeerInfo.SharedMedia", hash: 0x9dc1a1ba0b060d0c) }
