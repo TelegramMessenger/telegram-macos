@@ -61,8 +61,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
 | 13 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2905 | Legend | 69 | 25 | 57 |
-| 15 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
-| 16 | [@scarexx](https://github.com/scarexx) | 2745 | Legend | 90 | 27 | 154 |
+| 15 | [@scarexx](https://github.com/scarexx) | 2795 | Legend | 91 | 28 | 154 |
+| 16 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 2703 | Legend | 72 | 13 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2474 | Legend | 49 | 27 | 51 |
 | 19 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
@@ -84,8 +84,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 36 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
-| 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
-| 39 | [@Zebatuq](https://github.com/Zebatuq) | 1217 | Legend | 37 | 4 | 30 |
+| 38 | [@Zebatuq](https://github.com/Zebatuq) | 1255 | Legend | 38 | 4 | 30 |
+| 39 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
 | 40 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 41 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 42 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
