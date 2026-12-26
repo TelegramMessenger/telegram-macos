@@ -283,9 +283,10 @@ def table(pages, sources, runs, facts, code):
                 lines.append(f"| `{name}`{'' if same else ' (' + theme + ')'} | {cell(opened)} | {cell(shown)} | {names(missing)} | {names(given)} | {names(actions)} | {cell('; '.join(errors))} |")
             count = counts[theme]
             count[opened.split(":")[0]] += 1
-            count["empty"] += shown.startswith("**empty**")
-            count["part"] += shown == "empty without its caller"
-            count["missing"] += bool(missing)
+            if opened == "yes":
+                count["empty"] += shown.startswith("**empty**")
+                count["part"] += shown == "empty without its caller"
+                count["missing"] += bool(missing)
             for function in missing:
                 functions[function].add(name)
             if opened.startswith("no: `") and opened.endswith("` is not in the program"):

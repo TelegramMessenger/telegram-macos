@@ -295,6 +295,16 @@ class PagesTests(unittest.TestCase):
                 self.assertIn("| `Feature.Host` | 1: `b` |", text)
                 self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
 
+    def test_failures_during_close_keep_findings_out_of_opened_page_totals(self):
+        results = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "Fatal error: close")[0].results
+        with patch.object(Pipe, "get", lambda pipe, timeout: queue.Queue.get(pipe, block=False)):
+            results.update(self.follow("page-opens b", shown("b", 0), ends=False)[0].results)
+        text = pages.table({"a": {}, "b": {}}, {}, {"day": results}, {}, Code())
+        self.assertIn("0 opened, 0 not opened, 1 crashed, 1 hung. Of the opened ones 0 call functions that are not available, 0 are empty although they ask for data, and 0 are parts", text)
+        self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+        self.assertIn("| `a` | crashes: Fatal error: close | **empty**, nothing from `app.list` | `account.add` |", text)
+        self.assertIn("| `b` | hangs | empty without its caller |", text)
+
     def test_the_gap_indexes_include_both_appearances_without_repeating_pages(self):
         day = self.follow("page-opens a", shown("a", missing=["account.add", "app.shared"]), "page-closed a",
                           "page-opens b", "b is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused b",
