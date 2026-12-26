@@ -31,8 +31,7 @@ class MTDisplayPreRenderer {
             mathList,
             font: scriptFont,
             style: scriptStyle,
-            cramped: scriptCramped,
-            spaced: false
+            cramped: scriptCramped
         ) else {
             return nil
         }

@@ -8,17 +8,15 @@ class MTAtomTokenizer {
     let font: MTFont
     let style: MTLineStyle
     let cramped: Bool
-    let maxWidth: CGFloat
     let widthCalculator: MTElementWidthCalculator
     let displayRenderer: MTDisplayPreRenderer
 
     // MARK: - Initialization
 
-    init(font: MTFont, style: MTLineStyle, cramped: Bool = false, maxWidth: CGFloat = 0) {
+    init(font: MTFont, style: MTLineStyle, cramped: Bool = false) {
         self.font = font
         self.style = style
         self.cramped = cramped
-        self.maxWidth = maxWidth
         self.widthCalculator = MTElementWidthCalculator(font: font, style: style)
         self.displayRenderer = MTDisplayPreRenderer(font: font, style: style, cramped: cramped)
     }
@@ -46,7 +44,7 @@ class MTAtomTokenizer {
             // Create a tokenizer with the current style for this atom
             let atomTokenizer: MTAtomTokenizer
             if currentStyle != self.style {
-                atomTokenizer = MTAtomTokenizer(font: font, style: currentStyle, cramped: cramped, maxWidth: maxWidth)
+                atomTokenizer = MTAtomTokenizer(font: font, style: currentStyle, cramped: cramped)
             } else {
                 atomTokenizer = self
             }
@@ -124,7 +122,7 @@ class MTAtomTokenizer {
             return tokenizeDisplay(atom) { $0.makeOverline(atom as? MTOverLine) }
 
         case .table:
-            return tokenizeDisplay(atom, maxWidth: maxWidth, penalty: MTBreakPenalty.moderate) { $0.makeTable(atom as? MTMathTable) }
+            return tokenizeDisplay(atom, penalty: MTBreakPenalty.moderate) { $0.makeTable(atom as? MTMathTable) }
 
         case .inner:
             return tokenizeDisplay(atom, indivisible: false) { $0.makeLeftRight(atom as? MTInner) }
@@ -561,7 +559,7 @@ class MTAtomTokenizer {
             op.subScript = nil
         }
 
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
+        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
         guard let operatorDisplay = typesetter.makeLargeOp(op) else {
             // Restore scripts before returning
             op.superScript = originalSuperScript
@@ -619,7 +617,7 @@ class MTAtomTokenizer {
     }
 
     private func tokenizeAccent(_ accent: MTAccent, prevAtom: MTMathAtom?, atomIndex: Int, allAtoms: [MTMathAtom]) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
+        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
         guard let display = typesetter.makeAccent(accent) else { return nil }
 
         // Determine break rules - accents in text mode should respect word boundaries
@@ -693,12 +691,11 @@ class MTAtomTokenizer {
 
     private func tokenizeDisplay(
         _ atom: MTMathAtom,
-        maxWidth: CGFloat = 0,
         penalty: Int = MTBreakPenalty.good,
         indivisible: Bool = true,
         makeDisplay: (MTTypesetter) -> MTDisplay?
     ) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false, maxWidth: maxWidth)
+        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
         guard let display = makeDisplay(typesetter) else { return nil }
 
         return MTBreakableElement(
