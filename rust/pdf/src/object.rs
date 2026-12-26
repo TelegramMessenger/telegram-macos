@@ -27,6 +27,13 @@ impl<'a> Bytes<'a> {
         Self(Storage::File(data))
     }
 
+    pub(crate) fn borrowed(&self) -> Option<&'a [u8]> {
+        match &self.0 {
+            Storage::File(data) => Some(data),
+            Storage::Shared(..) => None,
+        }
+    }
+
     pub(crate) fn owned(data: Vec<u8>) -> Self {
         Self(Storage::Shared(data.into()))
     }
