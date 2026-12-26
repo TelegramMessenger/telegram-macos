@@ -10,4 +10,4 @@ The tables are the ones of Unicode 17, as in Swift 6.4. An older Swift may split
 
 ## Tests
 
-`cargo test --release` asks for every letter of Unicode and for 200,000 random texts, and compares the hash of all answers with the one Swift 6.4 gave on macOS 27. Foundation on Linux leaves 18 letters of Unicode 16 whole, although `==` takes them apart there too.
+`cargo test --release` asks for every letter of Unicode and for 200,000 random texts, and compares the hash of all answers with the Swift 6.4 results from macOS 27, adjusted for U+105C9 and U+105E4. Swift considers each equal to its two parts even on systems where Foundation leaves it whole.
