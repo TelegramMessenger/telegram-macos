@@ -41,6 +41,7 @@ let deps: [(String, String)] = [
     ("SceneEffects", "../SceneEffects"),
     ("TelegramMedia", "../TelegramMedia"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
 ]
 
 let rules: [Target] = [

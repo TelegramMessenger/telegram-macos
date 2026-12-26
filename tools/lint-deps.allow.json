@@ -188,6 +188,7 @@
   "TelegramEngineBackend -> LoomTelegramAPI": "Implements the LoomTelegramAPI backend protocols (reads, writes, app data) over TelegramCore",
   "FeatureScreensUI -> LoomTelegramAPI": "Implements scoped feature session host protocols for LoomAppData",
   "NewsUI -> FeatureNavigation": "Asks the main window whether the reader is still open before a post or its comments cover it.",
+  "FeatureNavigation -> LoomTelegramAPI": "Answers the requests of the login question itself (#3885)",
   "FeatureNavigation -> SceneEffects": "Plays the confetti of SceneEffects for every screen, without a hook (#3885)",
   "NewsUI -> SceneEffects": "News reaction landing plays the existing emoji effect views",
   "SettingsUI -> LoomDeveloperClient": "Telegram's own executable serves the Loom Developer MCP server when an AI tool launches it with --loom-mcp, so installed users need no checkout",

@@ -15,15 +15,6 @@ import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
-final class GiveawayPage: LoomBoundLibrary {
-    let peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool
-    init?(_ arguments: LoomScreenArguments) {
-        guard let peerId = arguments.native("peerId", as: PeerId.self) else { return nil }
-        (self.peerId, prepaid, isGroup) = (peerId, arguments.native("prepaid"), arguments.native("isGroup") ?? false)
-    }
-    func bind(_ screen: inout LoomScreenConfiguration) {}
-}
-
 final class BoostsOverview: LoomBoundLibrary {
     private let context: any AccountContextProtocol, peer: Peer, boosts: ChannelBoostStatus, arguments: LoomScreenArguments
 
@@ -45,67 +36,6 @@ final class BoostsOverview: LoomBoundLibrary {
             target: source.facts, location: location, infoOnly: arguments.native("infoOnly") ?? false, onlyFeatures: arguments.native("onlyFeatures") ?? false,
             linkPrefix: context.meUrlPrefix, colorLevels: context.peerNameColors.displayOrder.map { context.peerNameColors.nameColorsChannelMinRequiredBoostLevel[$0] })
         screen.state.merge(["status": status.loomValue, "facts": facts.loomValue]) { $1 }
-    }
-}
-
-public enum BoostLoomScreens {
-    public static func giveawayHost(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.GiveawayHost {
-        (
-            initData: { $0.host(GiveawayPage.self).map { ($0.peerId, $0.prepaid, $0.isGroup) } },
-            storeProducts: {
-                #if APP_STORE || DEBUG
-                context.inAppPurchaseManager.availableProducts |> map { list in
-                    list.map { p in (p.id, p.priceCurrencyAndAmount.currency, p.priceCurrencyAndAmount.amount, { p.multipliedPrice(count: $0) }) }
-                }
-                #else
-                .single([])
-                #endif
-            },
-            pickRecipients: { peerId, selected, random, call, done in
-                let window = call.window(in: context)
-                let top = random ? PeerPickerTopAction(title: L.giveaway.starChooseRandomly, color: theme.colors.accent, icon: (TelegramVectorIcons.named("Icon_Giveaway_RandomResult") ?? LoomImage(size: .zero)).precomposed(theme.colors.accent)) { done([]); LoomPeerPicker.close(in: window) } : nil
-                return (LoomPeerPicker.present(window: window, context: context, title: L.giveaway.typeSpecificModalSelectUsers, source: .channelMembers(peerId: peerId, manager: context.peerChannelMemberCategoriesContextsManager, settings: [.remote, .excludeBots], topAction: top), limit: 10, selectedPeerIds: selected) |> deliverOnMainQueue).start(next: done)
-            },
-            pickChannel: { isGroup, excluded, call, done in
-                (LoomPeerPicker.present(window: call.window(in: context), context: context, title: L.giveaway.channelsAddSelectChannel, source: .chats(settings: isGroup ? [.channels, .groups] : [.channels], excludePeerIds: excluded), limit: 1) |> deliverOnMainQueue).start(next: done)
-            },
-            presentCheckout: { invoice, form, call, finish in
-                return LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": form], window: call.window(in: context), onResult: { finish($0 == "paid") }) != nil
-            },
-            buyInApp: { productId, quantity, purpose, eligibility, call, finish in
-                #if APP_STORE
-                let manager = context.inAppPurchaseManager, window = call.window(in: context)
-                let lockDelay = MetaDisposable(), storeDisp = MetaDisposable(), req = MetaDisposable()
-                var lock: ModalPresentable?
-                let cleanup = { lockDelay.dispose(); storeDisp.dispose(); req.dispose(); lock?.close(); lock = nil }
-                lockDelay.set((Signal<NoValue, NoError>.complete() |> delay(0.2, queue: .mainQueue())).start(completed: { [weak window] in
-                    guard let window, let modal = LoomScreens.modal("premium.lock", context: context) else { return }
-                    lock = modal; LoomScreens.present(modal, for: window)
-                }))
-                var received = false
-                req.set((combineLatest(eligibility |> take(1), manager.availableProducts |> take(1)) |> deliverOnMainQueue).start(next: { allowed, products in
-                    received = true
-                    guard allowed, let product = products.first(where: { $0.id == productId }) else { cleanup(); finish("cancelled"); return }
-                    storeDisp.set((manager.buyProduct(product, quantity: quantity, purpose: purpose) |> take(1) |> deliverOnMainQueue).start(next: { _ in
-                        manager.finishAllTransactions(); _ = updatePremiumPromoConfigurationOnce(account: context.account).start(); cleanup(); finish("paid")
-                    }, error: { error in
-                        manager.finishAllTransactions(); cleanup()
-                        switch error {
-                        case .generic, .assignFailed: finish("unknown")
-                        case .network: finish("network")
-                        case .notAllowed: finish("notAllowed")
-                        case .cantMakePayments: finish("cantMakePayments")
-                        case .cancelled: finish("storeCancelled")
-                        }
-                    }, completed: { cleanup(); finish("cancelled") }))
-                }, completed: { if !received { cleanup(); finish("cancelled") } }))
-                return ActionDisposable(action: cleanup)
-                #else
-                finish("cancelled"); return EmptyDisposable
-                #endif
-            },
-            celebrate: { FeatureSceneEffectsHooks.playConfetti(for: $0.window(in: context)) }
-        )
     }
 }
 

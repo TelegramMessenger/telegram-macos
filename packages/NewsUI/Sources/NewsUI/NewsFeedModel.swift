@@ -20,7 +20,6 @@ final class NewsFeedModel {
     }
     var standalone = false
     let context: any AccountContextProtocol
-    let feedService: any NewsFeedService
     let surface = NewsLoomSurface()
     let forYouList: NewsFeedPage
     let addedList: NewsFeedPage
@@ -88,10 +87,9 @@ final class NewsFeedModel {
         retryAdded: { [weak self] in self?.addedFeed?.reload() }
     ))
 
-    init(context: any AccountContextProtocol, service: any NewsFeedService) {
+    init(context: any AccountContextProtocol) {
         self.context = context
         windowActivity = NewsWindowActivity(context.window)
-        feedService = service
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: NewsFeedRows.avatarFont)
         avatars.loadsPlaceholdersSynchronously = true
         let images = NewsRowImages(fallback: avatars)
@@ -246,11 +244,11 @@ final class NewsFeedModel {
     }
 
     func startFeeds() {
-        forYouFeed = feedService.makeForYouFeed()
-        addedFeed = feedService.makeAddedFeed()
+        forYouFeed = context.engine.feed.forYouFeedContext(requestsHeld: false)
+        addedFeed = context.engine.feed.addedFeedContext(filterId: 0, requestsHeld: false)
         subscribeFeeds()
         startSettings()
-        actionsDisposable.add((feedService.interestCategories() |> deliverOnMainQueue).startStrict(next: { [weak self] interests in
+        actionsDisposable.add((context.engine.feed.interestCategories() |> deliverOnMainQueue).startStrict(next: { [weak self] interests in
             self?.updateState { $0.interests = interests }
         }))
         let preloadPosts = statePromise.get()
@@ -267,8 +265,8 @@ final class NewsFeedModel {
         guard let forYou = forYouFeed, let added = addedFeed else { return }
         feedsSuspended = false
         let set = DisposableSet()
-        set.add((newsForYouFeed(service: feedService, feed: forYou, firstRead: stateValue.with { $0.forYou == nil }) |> deliverOnMainQueue).startStrict(next: { [weak self] in self?.applyForYouFeed($0) }))
-        set.add((newsAddedFeed(service: feedService, feed: added) |> deliverOnMainQueue).startStrict(next: { [weak self] in self?.applyAddedFeed($0) }))
+        set.add((newsForYouFeed(context: context, feed: forYou, firstRead: stateValue.with { $0.forYou == nil }) |> deliverOnMainQueue).startStrict(next: { [weak self] in self?.applyForYouFeed($0) }))
+        set.add((newsAddedFeed(context: context, feed: added) |> deliverOnMainQueue).startStrict(next: { [weak self] in self?.applyAddedFeed($0) }))
         feedsDisposable.set(set)
     }
 
@@ -608,8 +606,9 @@ final class NewsFeedModel {
     func attach(atomicSize initialSize: Atomic<NSSize>, bottomInset: CGFloat, onContent: @escaping () -> Void) {
         isAttached = true
         self.onContent = onContent
-        forYouReadTracking = NewsReadTracking(window: windowActivity, service: feedService, surface: .feed)
-        addedReadTracking = NewsReadTracking(window: windowActivity, service: feedService, surface: .feed)
+        let report: (PeerId, [TelegramMessageReadMetric]) -> Void = { [context] in _ = context.engine.messages.reportPeerReadMetrics(peerId: $0, metrics: $1).startStandalone() }
+        forYouReadTracking = NewsReadTracking(window: windowActivity, surface: .feed, report: report)
+        addedReadTracking = NewsReadTracking(window: windowActivity, surface: .feed, report: report)
         let center = NotificationCenter.default
         observers = [center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main) { [weak self] _ in self?.trackNewsReading() }]
         observers.append(center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: nil) { [weak self] _ in self?.stopShowingForYou() })
@@ -736,7 +735,7 @@ final class NewsFeedModel {
     }
 
     func didAppear() {
-        feedService.refreshFeedSettings()
+        _ = context.engine.feed.refreshSettings().startStandalone()
         updateTimeTimer()
         addedFeed?.revalidate()
         refreshForYouOnOpen()
@@ -760,7 +759,7 @@ final class NewsFeedModel {
     func readerSearch(_ query: String, update: @escaping (Value) -> Void, receive: @escaping ([NewsPost]) -> Void) -> () -> Void {
         update(.null)
         guard !query.isEmpty else { return {} }
-        let search = newsSearchResults(service: feedService, query: query, limit: 50, delay: 0.3)
+        let search = newsSearchResults(context: context, query: query, limit: 50, delay: 0.3)
         let disposable = (search |> deliverOnMainQueue).startStrict(next: { [weak self] result in
             switch result {
             case let .posts(term, posts):

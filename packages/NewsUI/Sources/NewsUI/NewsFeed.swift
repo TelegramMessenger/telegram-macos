@@ -1,7 +1,9 @@
 import Foundation
 import FoundationUtils
+import HiddenChats
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 struct NewsPost: Equatable {
@@ -25,9 +27,9 @@ struct NewsPost: Equatable {
         return recommendation(for: messageId).map { EngineFeedAttribution(recommendation: $0, role: .preview) }
     }
 
-    func report(_ action: EngineFeedAction, service: any NewsFeedService, messageId: MessageId? = nil, durationMs: Int32? = nil, eventTime: Int32 = Int32(clamping: Int64(Date().timeIntervalSince1970))) {
+    func report(_ action: EngineFeedAction, context: any AccountContextProtocol, messageId: MessageId? = nil, durationMs: Int32? = nil, eventTime: Int32 = Int32(clamping: Int64(Date().timeIntervalSince1970))) {
         let id = messageId ?? self.messageId
-        service.reportEvent(action, messageId: id, surface: surface, attribution: attribution(for: id), durationMs: durationMs, eventTime: eventTime)
+        context.engine.feed.reportEvent(peerId: id.peerId, messageId: id.id, action: action, surface: surface, attribution: attribution(for: id), durationMs: durationMs, eventTime: eventTime)
     }
     var displayMode: NewsDisplayMode = .compact
     var isTextExpanded = false
@@ -160,10 +162,10 @@ func newsPosts(_ entries: [EngineFeedEntry], resolved: NewsResolvedMessages) -> 
     }
 }
 
-private func newsResolvedMessages(service: any NewsFeedService, ids: Signal<[MessageId], NoError>) -> Signal<NewsResolvedMessages, NoError> {
+private func newsResolvedMessages(context: any AccountContextProtocol, ids: Signal<[MessageId], NoError>) -> Signal<NewsResolvedMessages, NoError> {
     return ids
     |> distinctUntilChanged
-    |> mapToSignal { service.resolveMessages(ids: $0) }
+    |> mapToSignal { newsFeedMessages(context: context, ids: $0) }
 }
 
 private func newsForYouMessageIds(_ items: [EngineForYouItem]) -> [[MessageId]] {
@@ -173,14 +175,14 @@ private func newsForYouMessageIds(_ items: [EngineForYouItem]) -> [[MessageId]] 
     }
 }
 
-func newsForYouFeed(service: any NewsFeedService, feed: ForYouFeedContext, firstRead: Bool) -> Signal<NewsForYouFeed, NoError> {
+func newsForYouFeed(context: any AccountContextProtocol, feed: ForYouFeedContext, firstRead: Bool) -> Signal<NewsForYouFeed, NoError> {
     let state = feed.state
     let initial = Atomic(value: firstRead)
     let messages = state |> map { newsForYouMessageIds($0.items) } |> distinctUntilChanged
     |> mapToSignal { groups -> Signal<([[MessageId]], NewsResolvedMessages), NoError> in
-        let whole = service.resolveMessages(ids: groups.flatMap { $0 })
+        let whole = newsFeedMessages(context: context, ids: groups.flatMap { $0 })
         guard !groups.isEmpty, initial.swap(false), groups.count > 20 else { return whole |> map { (groups, $0) } }
-        let head = service.resolveMessages(ids: groups.prefix(20).flatMap { $0 }) |> take(1)
+        let head = newsFeedMessages(context: context, ids: groups.prefix(20).flatMap { $0 }) |> take(1)
         return head |> then(whole) |> map { (groups, $0) }
     }
     return combineLatest(state, messages)
@@ -211,13 +213,17 @@ func newsForYouFeed(service: any NewsFeedService, feed: ForYouFeedContext, first
     }
 }
 
-func newsAddedFeed(service: any NewsFeedService, feed: AddedFeedContext) -> Signal<NewsAddedFeed, NoError> {
-    let state = service.hidingHiddenChats(feed.state)
+func newsAddedFeed(context: any AccountContextProtocol, feed: AddedFeedContext) -> Signal<NewsAddedFeed, NoError> {
+    let state = combineLatest(feed.state, HiddenChatsContext.context(for: context.account).visibility) |> map { state, visibility in
+        var state = state
+        state.entries = state.entries.filter { visibility.isVisible($0.peerId) }
+        return state
+    }
     let ids = state
     |> map { state -> [MessageId] in
         return state.entries.flatMap { $0.messageIds }
     }
-    return combineLatest(state, newsResolvedMessages(service: service, ids: ids))
+    return combineLatest(state, newsResolvedMessages(context: context, ids: ids))
     |> deliverOn(prepareQueue)
     |> map { state, resolved -> NewsAddedFeed in
         let posts = newsPosts(state.entries, resolved: resolved)
@@ -226,8 +232,8 @@ func newsAddedFeed(service: any NewsFeedService, feed: AddedFeedContext) -> Sign
     }
 }
 
-func newsSearchPosts(service: any NewsFeedService, entries: [EngineFeedEntry]) -> Signal<[NewsPost], NoError> {
-    return newsResolvedMessages(service: service, ids: .single(entries.flatMap { $0.messageIds }))
+func newsSearchPosts(context: any AccountContextProtocol, entries: [EngineFeedEntry]) -> Signal<[NewsPost], NoError> {
+    return newsResolvedMessages(context: context, ids: .single(entries.flatMap { $0.messageIds }))
     |> map { newsPosts(entries, resolved: $0) }
 }
 

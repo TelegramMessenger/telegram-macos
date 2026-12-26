@@ -92,20 +92,6 @@ public extension LoomAppDataAccountHooks {
                 }))
             }; return d
         }
-        loginWidget = { [weak context] call in
-            let target: LoginWidgetBinding? = call.host() ?? call.ownerScreen?.hostObject("loginWidget")
-            return target.map { target in
-            let data = target.data
-            return (data.subject, data.bot._asPeer(), data.userIdHint, { [weak context] in context?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, { accounts, event, selected, call in
-                guard let view = call.origin as? LoomView else { return }
-                let items = accounts.map { account, peer, _ -> ContextMenuItem in
-                    let id = String(account.id.int64), item = makeAccountMenuItem(AccountWithInfo(account: account, peer: peer))
-                    (item.handler, item.state) = ({ call.send(event, [.string(id)]) }, id == selected ? .on : .off)
-                    return item
-                }
-                view.showMenu(items, event: Platform.current.input.currentEvent.flatMap { $0.hostWindow === view.hostWindow && $0.kind == .mouseUp ? $0 : nil })
-            })
-        } }
         recommendation = PeerRecommendation.record
         copyPollText = { text, entities in
             if !copyPollTextWithEmoji(text, entities: entities) { Platform.current.pasteboard.copy(text) }
@@ -220,8 +206,6 @@ public extension LoomAppDataAccountHooks {
         storageUsageHost = { [weak context] in context.map(DataUsageLoomScreens.storageUsageHost) }
         communityPreview = { [weak context] m, count, peer in guard let context else { return .null }; return chatListPreviewText(context: context, for: m, messagesCount: count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed().loomModel(icons: true) }
         restrictGiftResaleToStars = { StarsHooks.shared.restrictGiftResaleToStars }
-        newsSettings = NewsLoomScreens.settingsBinding
-        newsFeed = NewsLoomScreens.feedBinding
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
@@ -258,7 +242,6 @@ public extension LoomAppDataAccountHooks {
         channelAdminHost = { [weak context] in context.map(ChannelAdminLoomScreens.host) }
         foldersHost = { [weak context] in context.map(SidebarLoomScreens.host) }
         wallpapersHost = { [weak context] in context.map(FeatureLoomScreens.wallpapersHost) }
-        giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
         audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
         artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
