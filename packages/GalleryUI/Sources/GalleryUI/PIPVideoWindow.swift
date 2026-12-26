@@ -100,12 +100,10 @@ private final class PictureInPictureSession {
         panel.glide(to: pipRotatedFrame(panel.frame))
     }
 
-    func hide(animated: Bool = true) {
-        if animated {
-            LoomHostMotion.host.play("fade", [1, 0, 0.1, "linear"], [.hold("fade", on: stage.view.layer)])
-            let frame = panel.frame
-            panel.glide(to: CGRect(x: frame.midX, y: frame.midY, width: 0, height: 0))
-        }
+    func hide() {
+        LoomHostMotion.host.play("fade", [1, 0, 0.1, "linear"], [.hold("fade", on: stage.view.layer)])
+        let frame = panel.frame
+        panel.glide(to: CGRect(x: frame.midX, y: frame.midY, width: 0, height: 0))
         panel.hide()
     }
 
@@ -123,8 +121,8 @@ private final class PictureInPictureSession {
     }
 
     func openGallery() {
-        panel.glide(to: restoreRect)
-        hide(animated: false)
+        viewer.isReached.set(false)
+        panel.makeWay(for: viewer.window, landing: restoreRect) { [viewer] in viewer.isReached.set(true) }
         showGalleryFromPip(item: item, gallery: viewer)
     }
 

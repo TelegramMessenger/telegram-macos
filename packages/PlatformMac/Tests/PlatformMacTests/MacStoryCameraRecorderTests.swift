@@ -30,70 +30,37 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         XCTAssertFalse(recorder.hasVideoConnection)
     }
 
-    func testStopAfterMinimumDurationFinishesValidMovie() throws {
-        let recorder = MacStoryCameraRecorder(queue: .main)
-        var started = false
-        var finishedURL: URL?
-        var finishedDuration = 0.0
-        let finished = expectation(description: "stop")
-        recorder.onStarted = { started = true }
-        recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
-        recorder.begin(audioSettings: nil, maximumDuration: 2)
-        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
-        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.25, preferredTimescale: 600))
-        recorder.stop()
-        XCTAssertNil(recorder.activeOutputURL)
+    private func checkMovie(limit: Double, frames: [Double], stops: Bool) throws {
+        let recorder = MacStoryCameraRecorder(queue: .main), finished = expectation(description: "finished")
+        var startedCount = 0
+        var movie: (url: URL?, duration: Double)?
+        recorder.onStarted = { startedCount += 1 }
+        recorder.onFinished = { value, duration in movie = (value, duration); finished.fulfill() }
+        recorder.begin(audioSettings: nil, maximumDuration: limit)
+        for frame in frames { recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: frame, preferredTimescale: 600)) }
+        if stops { recorder.stop() }
+        if frames.count > 1 { XCTAssertNil(recorder.activeOutputURL) }
         wait(for: [finished], timeout: 5)
-        XCTAssertTrue(started)
-        let output = try XCTUnwrap(finishedURL)
-        defer { try? FileManager.default.removeItem(at: output) }
-        let asset = AVURLAsset(url: output)
-        XCTAssertGreaterThan(asset.tracks(withMediaType: .video).count, 0)
-        XCTAssertGreaterThan(asset.duration.seconds, 0)
+        XCTAssertEqual(startedCount, 1)
+        let output = try XCTUnwrap(movie), url = try XCTUnwrap(output.url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let asset = AVURLAsset(url: url)
         let trackDuration = try XCTUnwrap(asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds)
-        XCTAssertEqual(finishedDuration, trackDuration, accuracy: 0.05)
+        XCTAssertGreaterThan(asset.duration.seconds, 0)
+        XCTAssertGreaterThan(output.duration, 0)
+        XCTAssertEqual(output.duration, trackDuration, accuracy: 0.05)
+    }
+
+    func testStopAfterMinimumDurationFinishesValidMovie() throws {
+        try checkMovie(limit: 2, frames: [1, 1.25], stops: true)
     }
 
     func testDurationLimitFinalizesRecordingAutomatically() throws {
-        let recorder = MacStoryCameraRecorder(queue: .main)
-        var startedCount = 0
-        var finishedURL: URL?
-        var finishedDuration = 0.0
-        let finished = expectation(description: "limit")
-        recorder.onStarted = { startedCount += 1 }
-        recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
-        recorder.begin(audioSettings: nil, maximumDuration: 0.25)
-        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.0, preferredTimescale: 600))
-        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.1, preferredTimescale: 600))
-        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1.3, preferredTimescale: 600))
-        XCTAssertNil(recorder.activeOutputURL)
-        wait(for: [finished], timeout: 5)
-        XCTAssertEqual(startedCount, 1)
-        let output = try XCTUnwrap(finishedURL)
-        defer { try? FileManager.default.removeItem(at: output) }
-        let asset = AVURLAsset(url: output)
-        XCTAssertGreaterThan(asset.tracks(withMediaType: .video).count, 0)
-        XCTAssertGreaterThan(asset.duration.seconds, 0)
-        let trackDuration = try XCTUnwrap(asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds)
-        XCTAssertEqual(finishedDuration, trackDuration, accuracy: 0.05)
+        try checkMovie(limit: 0.25, frames: [1, 1.1, 1.3], stops: false)
     }
 
     func testSingleVideoFrameDurationMatchesMovie() throws {
-        let recorder = MacStoryCameraRecorder(queue: .main)
-        var finishedURL: URL?
-        var finishedDuration = 0.0
-        let finished = expectation(description: "single-frame")
-        recorder.onFinished = { value, duration in finishedURL = value; finishedDuration = duration; finished.fulfill() }
-        recorder.begin(audioSettings: nil, maximumDuration: 1)
-        recorder.appendVideo(try Self.makeVideoSampleBuffer(), at: CMTime(seconds: 1, preferredTimescale: 600))
-        recorder.stop()
-        wait(for: [finished], timeout: 5)
-        let output = try XCTUnwrap(finishedURL)
-        defer { try? FileManager.default.removeItem(at: output) }
-        let asset = AVURLAsset(url: output)
-        let trackDuration = try XCTUnwrap(asset.tracks(withMediaType: .video).first?.timeRange.duration.seconds)
-        XCTAssertGreaterThan(finishedDuration, 0)
-        XCTAssertEqual(finishedDuration, trackDuration, accuracy: 0.05)
+        try checkMovie(limit: 1, frames: [1], stops: true)
     }
 
     func testCancelRemovesUnfinishedFileWithoutCallingOnFinished() throws {

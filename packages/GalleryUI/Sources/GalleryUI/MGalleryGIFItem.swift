@@ -136,7 +136,6 @@ class MGalleryGIFItem: MGalleryItem {
 
     override func request(immediately: Bool) {
         guard lockdownAllowsRequest else { return }
-        super.request(immediately: immediately)
         playbackRetention.cancelPendingRelease()
         guard !hasRequested else { return }
         hasRequested = true
