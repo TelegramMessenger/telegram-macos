@@ -384,7 +384,7 @@ public final class SVideoController {
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
                 self?.adContext?.markAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
-                context.openLink(adAttribute.url) { getGalleryViewer()?.openInfo($0, $1, $2, $3) }
+                context.openLink(adAttribute.url) { viewer?.openInfo($0, $1, $2, $3) }
             }
         })
         advance = { [weak self, weak arguments] current in
