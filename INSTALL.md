@@ -422,8 +422,8 @@ cd packages/LoomNative && swift build
    `packages/ApiCredentials/Sources/ApiCredentials/Config.swift`.
 4. Search the project for `ru.keepcoder.Telegram` and `6N38VWS5BX` and replace them with
    your bundle identifier and team (project settings, entitlements, app group).
-5. Replace or remove `SFEED_URL`, `DSA_PEM_FILE` and `APPCENTER_SECRET` in the xcconfig
-   files. They point at Telegram's Sparkle update feeds and AppCenter crash collection.
+5. Replace or remove `SFEED_URL` and `DSA_PEM_FILE` in the xcconfig files, and
+   `APPCENTER_SECRET` in `Alpha.xcconfig`. They point at Telegram's Sparkle update feeds.
 6. Follow the rules in the README's "Forking" section: do not call the fork Telegram and
    do not reuse the logo.
 7. Questions: open an issue at https://github.com/macosswift/telegram/issues/new.
