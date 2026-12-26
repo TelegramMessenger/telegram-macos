@@ -27,6 +27,13 @@ name = "telegram-images"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-pdf"
+version = "0.1.0"
+dependencies = [
+ "path-raster",
+]
+
+[[package]]
 name = "telegram-svg"
 version = "0.1.0"
 
