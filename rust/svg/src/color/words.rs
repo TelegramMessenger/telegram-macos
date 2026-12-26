@@ -240,3 +240,27 @@ words! {
         Luminosity b"luminosity"
     }
 }
+
+impl Blend {
+    pub fn mode(self) -> path_raster::Blend {
+        use path_raster::Blend as Mode;
+        match self {
+            Self::Normal => Mode::Normal,
+            Self::Multiply => Mode::Multiply,
+            Self::Screen => Mode::Screen,
+            Self::Overlay => Mode::Overlay,
+            Self::Darken => Mode::Darken,
+            Self::Lighten => Mode::Lighten,
+            Self::Dodge => Mode::Dodge,
+            Self::Burn => Mode::Burn,
+            Self::Hard => Mode::HardLight,
+            Self::Soft => Mode::SoftLight,
+            Self::Difference => Mode::Difference,
+            Self::Exclusion => Mode::Exclusion,
+            Self::Hue => Mode::Hue,
+            Self::Saturation => Mode::Saturation,
+            Self::Color => Mode::Color,
+            Self::Luminosity => Mode::Luminosity,
+        }
+    }
+}

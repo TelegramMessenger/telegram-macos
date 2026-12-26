@@ -25,6 +25,12 @@ impl Lines {
         Self { memory, points: Vec::new(), paths: Vec::new(), start: 0, room: 0 }
     }
 
+    pub fn restart(&mut self, memory: Memory) {
+        self.points.clear();
+        self.paths.clear();
+        (self.memory, self.start, self.room) = (memory, 0, 0);
+    }
+
     pub fn first(&self) -> Option<(f32, f32)> {
         match self.points[self.start..] {
             [x, y, ..] => Some((x, y)),

@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 pub type Tint = [f32; 4];
 
 pub const BLACK: Tint = [0.0, 0.0, 0.0, 1.0];
+pub const WHITE: Tint = [1.0; 4];
 const CLEAR: Tint = [0.0; 4];
 const LONGEST: usize = 64;
 
