@@ -24,17 +24,14 @@ private final class PictureInPictureSession {
     init(_ control: SVideoController, panel: PlatformAuxiliaryWindow, item: MGalleryItem, viewer: GalleryViewer, origin: CGPoint) {
         self.viewer = viewer
         self.control = control
-        let minSize = control.view.frame.size.aspectFilled(CGSize(width: 120, height: 120))
-        let size = item.notFittedSize.aspectFilled(CGSize(width: 250, height: 250)).aspectFilled(minSize)
-        videoSize = size
+        videoSize = item.notFittedSize
         restoreRect = CGRect(origin: origin, size: control.view.frame.size)
         self.item = item
-        let frame = CGRect(origin: origin, size: size)
         self.panel = panel
-        panel.setFrame(frame)
-        events = Hosts.current.popupWindow(frame)
+        panel.setFrame(restoreRect)
+        events = Hosts.current.popupWindow(restoreRect)
         let host = stage.view
-        host.frame = CGRect(origin: .zero, size: size)
+        host.frame = CGRect(origin: .zero, size: restoreRect.size)
         host.layer?.cornerRadius = 4
         if #available(macOS 10.15, *) { host.layer?.cornerCurve = .continuous }
         panel.content = host
