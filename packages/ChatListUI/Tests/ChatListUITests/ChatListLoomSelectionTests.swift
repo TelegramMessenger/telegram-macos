@@ -57,6 +57,16 @@ final class ChatListLoomSelectionTests: XCTestCase {
         XCTAssertEqual(hi.scroll.scrollOffset.y, 370)
     }
 
+    func testARowOpenedByItsNumberStandsAboveTheBottomBar() throws {
+        let list = try KeyboardList(selected: 1, height: 420)
+        list.scroll.contentInsetBottom = 90
+        func reveal(_ row: Int) { ChatListKeyboardSelection.reveal("chat-\(row)", in: list.view, topInset: 0) }
+        reveal(4); XCTAssertEqual(list.scroll.scrollOffset.y, 0)
+        reveal(9); XCTAssertEqual(list.scroll.scrollOffset.y, 300)
+        reveal(6); XCTAssertEqual(list.scroll.scrollOffset.y, 300)
+        reveal(1); XCTAssertEqual(list.scroll.scrollOffset.y, 0)
+    }
+
     func testVisibleCountersIncludeTheForumAndOnlyItsOnscreenTopicsEvenAtZero() throws {
         let list = try KeyboardList(selected: 1, height: 140)
         let window = TestWindow.hosting(list.view)
