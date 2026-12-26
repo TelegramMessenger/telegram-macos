@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shlex
@@ -6,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,6 +24,11 @@ LOG = """[0/2] Write swift-version.txt
 [6/9] Wrapping AST for Telegram for debugging
 [9/9] Linking Telegram
 """
+
+
+def open_in_cp1251(path, mode="r", **kwargs):
+    kwargs.setdefault("encoding", "cp1251")
+    return open(path, mode, **kwargs)
 
 
 class MeasureTests(unittest.TestCase):
@@ -123,6 +130,37 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
                          "[8\u2009/\u20099] LoomTelegram-product", "[9\u2009/\u20099] loom-plans-product", ""])
         counted = measure.count_swiftpm(log)
         self.assertEqual((counted["targets_relinked"], counted["relinked"]), (2, ["loom-plans", "LoomTelegram"]))
+
+    @patch.object(measure, "MAC", False)
+    def test_utf8_log_is_counted_in_a_non_utf8_locale(self):
+        log_text = "[1\u2009/\u20092] SettingsUI\r\n[2\u2009/\u20092] Telegram-product\r\n"
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "swift.log"
+            log.write_bytes(log_text.encode("utf-8"))
+            with patch.object(measure, "open", side_effect=open_in_cp1251, create=True):
+                counted = measure.count(log)
+            self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]),
+                             (None, 1, ["Telegram"]))
+
+    @patch.object(measure, "MAC", False)
+    def test_failure_excerpt_preserves_utf8_log_and_handles_locale_stdout(self):
+        log_text = "[1\u2009/\u20091] Telegram-product\nerror: \u2603\n"
+
+        def failed_build(folder, output, extra, package):
+            output.buffer.write(log_text.encode("utf-8"))
+            return 5, 1.0
+
+        with tempfile.TemporaryDirectory() as folder:
+            terminal = io.BytesIO()
+            with io.TextIOWrapper(terminal, encoding="cp1251") as stdout:
+                with patch.object(measure, "open", side_effect=open_in_cp1251, create=True), \
+                        patch.object(measure, "build", side_effect=failed_build), redirect_stdout(stdout):
+                    result = measure.run("failure", folder, folder, [], None)
+                stdout.flush()
+                rendered = terminal.getvalue().decode("cp1251")
+            self.assertEqual(Path(result["log"]).read_bytes(), log_text.encode("utf-8"))
+            self.assertEqual(result["relinked"], ["Telegram"])
+            self.assertIn(r"error: \u2603", rendered)
 
     def test_a_build_that_did_nothing_counts_nothing(self):
         counted = measure.count_swiftpm("Build complete! (0.52s)\n")

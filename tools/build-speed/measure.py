@@ -130,9 +130,13 @@ def count_swiftpm(text):
     }
 
 
+def read_log(log):
+    with open(log, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
 def count(log):
-    with open(log, errors="replace") as f:
-        text = f.read()
+    text = read_log(log)
     return count_xcode(text) if MAC else count_swiftpm(text)
 
 
@@ -179,7 +183,10 @@ def run(label, folder, out, extra, package, saved=None):
     brief = {key: result[key] for key in ("label", "status", "wall_seconds", "swift_files", "modules_rebuilt", "targets_relinked")}
     print(json.dumps(brief), flush=True)
     if status != 0:
-        print(open(log, errors="replace").read()[-3000:])
+        excerpt = read_log(log)[-3000:]
+        if sys.stdout.encoding:
+            excerpt = excerpt.encode(sys.stdout.encoding, errors="backslashreplace").decode(sys.stdout.encoding)
+        print(excerpt)
     return result
 
 
