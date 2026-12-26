@@ -15,6 +15,21 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices
 
+extension StoryPreviewMedia {
+    func item(account: Account) -> LoomMediaImages.Item {
+        switch self {
+        case let .photo(reference, dimensions):
+            return .init(media: reference.media, dimensions: dimensions?.size) { scale in
+                chatMessagePhoto(account: account, imageReference: reference, toRepresentationSize: CGSize(width: 10_000, height: 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
+            }
+        case let .video(reference, dimensions):
+            return .init(media: reference.media, dimensions: dimensions?.size) { scale in
+                chatMessageVideo(account: account, fileReference: reference, scale: scale)
+            }
+        }
+    }
+}
+
 public struct StoryViewerInput {
     public let peerId: PeerId
     public let story: EngineStoryItem
@@ -109,7 +124,10 @@ final class StoryViewerImages: LoomScreenLibrary {
         for (id, item) in entries {
             rows[id] = item
             let peer = item.peer._asPeer()
-            if let thumbnail = thumbnail(item, peer: peer) { images[id] = thumbnail }
+            if let repost = item.story, !repost.isForwardingDisabled || peer.id == context.peerId, let reference = PeerReference(peer),
+               let preview = StoryPreviewMedia(peer: reference, storyId: repost.id, media: repost.media._asMedia()) {
+                images[id] = preview.item(account: context.account)
+            }
             let markSize = PremiumStatusControl.controlSize(peer, false, left: false)
             let ring = item.storyStats.map { "storyViewers:ring:\(id):\($0.totalCount):\($0.unseenCount):\($0.hasUnseenCloseFriends):\($0.hasLiveItems)" }
             let mark = markSize.map { "storyViewers:mark:\(id):\($0.width):\(peer.emojiStatus?.fileId ?? 0)" }
@@ -121,26 +139,6 @@ final class StoryViewerImages: LoomScreenLibrary {
         thumbnails.update(images)
         previewKeys = nextKeys
         return details
-    }
-
-    private func thumbnail(_ item: EngineStoryViewListContext.Item, peer: Peer) -> LoomMediaImages.Item? {
-        guard let repost = item.story, !repost.isForwardingDisabled || peer.id == context.peerId,
-              let reference = PeerReference(peer) else { return nil }
-        let account = context.account
-        let media = repost.media._asMedia()
-        if let image = media as? TelegramMediaImage {
-            let imageReference = ImageMediaReference.story(peer: reference, id: repost.id, media: image)
-            return .init(media: image, dimensions: image.representations.first?.dimensions.size) { scale in
-                chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: CGSize(width: 10_000, height: 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
-            }
-        }
-        if let file = media as? TelegramMediaFile {
-            let fileReference = FileMediaReference.story(peer: reference, id: repost.id, media: file)
-            return .init(media: file, dimensions: file.dimensions?.size) { scale in
-                chatMessageVideo(account: account, fileReference: fileReference, scale: scale)
-            }
-        }
-        return nil
     }
 
     func visible() -> [PeerId] {

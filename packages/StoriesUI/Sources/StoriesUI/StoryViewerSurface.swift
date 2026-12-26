@@ -1183,8 +1183,9 @@ enum StoryViewerLoomLibrary {
                 guard let slice else { continue }
                 let peer = slice.peer._asPeer()
                 peers.append(peer)
-                if let item = makeStoryPreviewItem(peer: peer, story: slice.item.storyItem) {
-                    items[previewMediaKey(side: side, slice: slice)] = item
+                let story = slice.item.storyItem
+                if let reference = PeerReference(peer), let preview = StoryPreviewMedia(peer: reference, storyId: story.id, media: story.media._asMedia()) {
+                    items[previewMediaKey(side: side, slice: slice)] = preview.item(account: context.account)
                 }
             }
             if !peers.isEmpty { avatars.update(peers) }
@@ -1197,25 +1198,6 @@ enum StoryViewerLoomLibrary {
 
         private func previewMediaKey(side: String, slice: StoryContentContextState.FocusedSlice) -> String {
             "\(side)-\(slice.peer.id.toInt64())-\(slice.item.storyItem.id)"
-        }
-
-        private func makeStoryPreviewItem(peer: Peer, story: EngineStoryItem) -> LoomMediaImages.Item? {
-            guard let reference = PeerReference(peer) else { return nil }
-            let account = context.account
-            let media = story.media._asMedia()
-            if let image = media as? TelegramMediaImage {
-                let imageReference = ImageMediaReference.story(peer: reference, id: story.id, media: image)
-                return .init(media: image, dimensions: image.representations.first?.dimensions.size) { scale in
-                    chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: NSMakeSize(10_000, 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
-                }
-            }
-            if let file = media as? TelegramMediaFile {
-                let fileReference = FileMediaReference.story(peer: reference, id: story.id, media: file)
-                return .init(media: file, dimensions: file.dimensions?.size) { scale in
-                    chatMessageVideo(account: account, fileReference: fileReference, scale: scale)
-                }
-            }
-            return nil
         }
 
         private func loadReactions() {

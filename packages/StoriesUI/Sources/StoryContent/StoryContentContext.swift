@@ -7,6 +7,21 @@ import Strings
 import SwiftSignalKit
 import TelegramCore
 
+package enum StoryPreviewMedia {
+    case photo(ImageMediaReference, PixelDimensions?)
+    case video(FileMediaReference, PixelDimensions?)
+
+    package init?(peer: PeerReference, storyId: Int32, media: Media) {
+        if let image = media as? TelegramMediaImage {
+            self = .photo(.story(peer: peer, id: storyId, media: image), image.representations.first?.dimensions)
+        } else if let file = media as? TelegramMediaFile {
+            self = .video(.story(peer: peer, id: storyId, media: file), file.dimensions)
+        } else {
+            return nil
+        }
+    }
+}
+
 struct StoryKey: Hashable {
     let peerId: EnginePeer.Id
     let id: Int32
