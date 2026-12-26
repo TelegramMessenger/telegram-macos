@@ -32,3 +32,84 @@ test "the microphone meter keeps its twenty 4 by 12 point bars" {
     expect(element("input-level-19").frame.x - element("input-level-0").frame.x == 19 * 8)
     expect(!element("input-level-20").exists)
 }
+
+test "disconnected microphone uses the default input" {
+    scenario("disconnected")
+    expect(activeInputDevice() == "mic-default")
+    expect(element("input-level-0").exists)
+    expect(contains(element("input").text, "Saved microphone"))
+    expect(state("devices").selected.input == "mic-saved")
+    expect(deviceMenu("input")[3].id == "mic-saved" && deviceMenu("input")[3].available == false)
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "disconnected camera keeps the default preview" {
+    scenario("disconnected")
+    expect(element("cameraPreview").exists)
+    expect(element("cameraLoading").exists)
+    expect(contains(element("camera").text, "Saved camera"))
+    expect(state("devices").selected.camera == "cam-saved")
+    expect(deviceMenu("camera")[3].id == "cam-saved" && deviceMenu("camera")[3].available == false)
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "suspended capture devices use the default" {
+    scenario("suspended")
+    expect(activeInputDevice() == "mic-default")
+    expect(element("input-level-0").exists && element("cameraPreview").exists)
+    expect(state("devices").selected.input == "mic-saved" && state("devices").selected.camera == "cam-saved")
+    expect(deviceMenu("input")[3].available == false && deviceMenu("camera")[3].available == false)
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "missing microphone uses the system default not the first available" {
+    scenario("missing-with-default")
+    expect(activeInputDevice() == "mic-default")
+    expect(element("input-level-0").exists)
+    expect(contains(element("input").text, "System microphone"))
+    expect(state("devices").selected.input == "mic-saved")
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "missing camera shows the default camera title and preview" {
+    scenario("missing-with-default")
+    expect(contains(element("camera").text, "System camera"))
+    expect(element("cameraPreview").exists)
+    expect(state("devices").selected.camera == "cam-saved")
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "missing capture selections without defaults stay inactive" {
+    scenario("missing-without-default")
+    expect(activeInputDevice() == "")
+    expect(!element("input-level-0").exists && !element("cameraPreview").exists)
+    expect(!contains(element("camera").text, "Other camera") && !contains(element("input").text, "Other microphone"))
+    expect(state("devices").selected.input == "mic-saved" && state("devices").selected.camera == "cam-saved")
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "connected selected devices work without defaults" {
+    scenario("connected-without-default")
+    expect(activeInputDevice() == "mic-saved")
+    expect(element("input-level-0").exists && element("cameraPreview").exists)
+    expect(contains(element("input").text, "Saved microphone") && contains(element("camera").text, "Saved camera"))
+    expect(deviceMenu("input")[2].available == true && deviceMenu("camera")[2].available == true)
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "default preference uses the system device not the first available" {
+    scenario("default-preference")
+    expect(activeInputDevice() == "mic-default")
+    expect(element("input-level-0").exists && element("cameraPreview").exists)
+    expect(state("devices").selected.input == "" && state("devices").selected.camera == "")
+    expectCall("calls.setDevice", count: 0)
+}
+
+test "missing capture selections with default-first inventory keep the default" {
+    scenario("missing-default-first")
+    expect(activeInputDevice() == "mic-default")
+    expect(element("input-level-0").exists && element("cameraPreview").exists)
+    expect(contains(element("input").text, "System microphone") && contains(element("camera").text, "System camera"))
+    expect(state("devices").selected.input == "mic-saved" && state("devices").selected.camera == "cam-saved")
+    expectCall("calls.setDevice", count: 0)
+}
