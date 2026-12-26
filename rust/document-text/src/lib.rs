@@ -5,6 +5,7 @@ pub mod html;
 mod letters;
 pub mod markdown;
 mod names;
+pub mod rtf;
 mod scan;
 
 use std::ops::Range;
