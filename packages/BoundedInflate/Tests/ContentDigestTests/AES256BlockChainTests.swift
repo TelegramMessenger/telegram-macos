@@ -2,11 +2,6 @@
 import XCTest
 
 final class AES256BlockChainTests: XCTestCase {
-    private func bytes(_ text: String) -> [UInt8] {
-        let digits = text.compactMap(\.hexDigitValue)
-        return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] * 16 + digits[$0 + 1]) }
-    }
-
     func testMatchesTheExampleOfSP80038A() {
         let chain = AES256BlockChain(key: bytes("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4")), vector = [UInt8](0 ..< 16)
         let plain = bytes("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710")
