@@ -1,3 +1,0 @@
-component InkRect(ink, radius = 0) {
-    Rect().fill(ink).cornerRadius(radius)
-}

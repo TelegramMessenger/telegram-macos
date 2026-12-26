@@ -1,5 +1,0 @@
-component MediaTileDuration(text, streamable = false) {
-    TintedLabel(text: text, font: 10, ink: "white").lineLimit(1)
-        .padding(h: 6, v: 3).background(.black, opacity: 0.6)
-        .cornerRadius(streamable ? 8 : 9.5)
-}

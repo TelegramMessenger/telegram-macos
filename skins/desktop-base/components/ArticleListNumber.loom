@@ -1,3 +1,0 @@
-component ArticleListNumber(text, size, ink, design = "default") {
-    Text(text).font(size: size, design: design).lineHeight(multiple: 1.32).color(ink).textAlign(.trailing)
-}

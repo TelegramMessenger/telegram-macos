@@ -1,6 +1,0 @@
-component DesktopRadio(selected) {
-    ZStack(alignment: .center) {
-        Circle().frame(width: 22, height: 22).border(selected ? "#40A7E3|#5288C1" : "#B3B3B3|#4F6276", 2)
-        Circle().fill("#40A7E3|#5288C1").frame(width: 10, height: 10).scale(selected ? 1 : 0.01).opacity(selected ? 1 : 0)
-    }.frame(width: 22, height: 22).animation(duration: 0.12, curve: "linear").accessibility(role: "radioButton", value: selected)
-}

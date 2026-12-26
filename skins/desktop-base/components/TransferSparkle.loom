@@ -1,7 +1,0 @@
-component TransferSparkle(tone, box) {
-    let ink = tone == 0 ? "#30a1f5" : tone == 1 ? "#5cccff" : "#2178f7"
-    ZStack {
-        Rect().gradient(colors: [color(ink, opacity: 0.28), color(ink, opacity: 0)], type: "radial", start: [0.5, 0.5], end: [1, 1]).frame(width: box, height: box)
-        Path("M30 15 Q16.9092 16.9092 15 30 Q13.0908 16.9092 0 15 Q13.0908 13.0908 15 0 Q16.9092 13.0908 30 15 Z").fill(ink).frame(width: box * 0.625, height: box * 0.625)
-    }.frame(width: box, height: box).accessibility(role: "none")
-}

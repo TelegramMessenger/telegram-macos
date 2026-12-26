@@ -1,4 +1,0 @@
-component GiftMessageText(body, draft) {
-    Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
-        .accessibility(role: draft.messageAccessibility == "" ? "none" : "staticTextValue", value: draft.messageAccessibility)
-}

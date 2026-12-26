@@ -1,4 +1,0 @@
-component TransferMessageBackdrop(width, height, tint, dark) {
-    Rect().frame(width: width, height: height).backdrop(material: "window", tint: tint)
-        .opacity(dark ? 0.6 : 1).accessibility(role: "none")
-}

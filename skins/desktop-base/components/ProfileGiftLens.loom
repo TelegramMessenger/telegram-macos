@@ -1,3 +1,0 @@
-component ProfileGiftLens(size, bend) {
-    ZStack { content }.frame(width: size, height: size).backdrop(material: "displacement", displacement: bend, blur: 0.5)
-}

@@ -1,3 +1,0 @@
-component StoryTileNote(text, size = 12, oblique = false) {
-    Text { Span(text).italic(oblique) }.font(size: size, weight: oblique ? nil : "italic").color(.listGray)
-}

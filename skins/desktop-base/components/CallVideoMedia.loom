@@ -1,3 +1,0 @@
-component CallVideoMedia(source, fill) {
-    Media(source).fillWidth().fillHeight().background(fill).cornerRadius(20)
-}

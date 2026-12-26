@@ -1,6 +1,0 @@
-component DatabaseUpgradeBar(width, fraction) {
-    ZStack(alignment: .leading) {
-        Rect().background("secondary@0.2").cornerRadius(2).frame(width: width, height: 4)
-        Rect().background(.accent).cornerRadius(2).frame(width: width * fraction, height: 4)
-    }.frame(width: width, height: 4).accessibility(role: "none")
-}

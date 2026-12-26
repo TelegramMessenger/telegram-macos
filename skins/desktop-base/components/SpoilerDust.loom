@@ -1,3 +1,0 @@
-component SpoilerDust(rounded = false) {
-    Rect().cornerRadius(rounded ? 4 : 0).clip(rounded).particles(style: "spoiler", revealed: false)
-}

@@ -1,8 +1,0 @@
-component RichMediaControlPill(id, image, tip, x, y) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.0, hardImage: true, animated: false)
-        .glass(radius: 999, shadow: true, border: true, interactive: true)
-        .tooltip(tip)
-        .accessibility(tip, role: "button")
-        .margin(leading: x, top: y)
-        .id(id)
-}

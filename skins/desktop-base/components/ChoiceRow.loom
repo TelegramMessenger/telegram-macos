@@ -1,8 +1,0 @@
-component ChoiceRow(id, title, on, enabled = true, multiple = false, pending = nil, locked = false, mark = "") {
-    Row(id: id, enabled: enabled) {
-        RowTitle(text: title, enabled: enabled); Spacer()
-        if locked { Icon(name: "icon.premiumLockGray").padding(trailing: 10) }
-        if mark != "" { if on { Icon(name: mark) } }
-        else if pending == nil { RowCheck(on: on) } else { RowTrailing(pending: pending == true) { RowCheck(on: on) } }
-    }.busy(pending == true)
-}

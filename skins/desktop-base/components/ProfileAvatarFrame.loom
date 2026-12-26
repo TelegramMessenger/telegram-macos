@@ -1,4 +1,0 @@
-component ProfileAvatarFrame(width, height, move, interactive) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).animation(duration: move, curve: "easeOut")
-        .pressScale(interactive ? 1.03 : 1).pressOpacity(1)
-}

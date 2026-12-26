@@ -1,3 +1,0 @@
-component WalletStickerTipBody(tip) {
-    Rect().fill("#000000@0.9").cornerRadius(12).frame(width: tip.w, height: tip.h - 6).id("tipBody")
-}

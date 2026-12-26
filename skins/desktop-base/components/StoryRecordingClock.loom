@@ -1,6 +1,0 @@
-component StoryRecordingClock(text) {
-    ZStack(alignment: .center) {
-        Label(text, role: "largeTitle", tone: "onColor")
-            .textAlign(.center).lineLimit(1)
-    }.frame(width: 68.0, height: 28.0).background("#ff3b30").cornerRadius(4)
-}

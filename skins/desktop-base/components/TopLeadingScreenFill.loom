@@ -1,5 +1,0 @@
-component TopLeadingScreenFill(fill) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.background(fill).fillWidth().fillHeight()
-}

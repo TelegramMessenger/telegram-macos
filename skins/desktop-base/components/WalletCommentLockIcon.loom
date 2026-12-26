@@ -1,8 +1,0 @@
-component WalletCommentLockIcon(frames, encrypted, enabled) {
-    Media("walletCommentLock")
-        .playback(frames)
-        .tint(encrypted ? "accent" : "grayIcon")
-        .frame(width: 24, height: 24)
-        .opacity(enabled ? 1 : 0.5)
-        .accessibility(role: "none")
-}

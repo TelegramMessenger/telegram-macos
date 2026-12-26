@@ -1,3 +1,0 @@
-component StarsTxArtwork(tx) {
-    Picture(name: tx.artworkImage).contentMode("fill").frame(width: 80, height: 80).cornerRadius(10, curve: "continuous").clip().preventsCapture()
-}

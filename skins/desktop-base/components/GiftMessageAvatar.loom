@@ -1,3 +1,0 @@
-component GiftMessageAvatar(draft) {
-    Picture(name: draft.avatar).frame(width: 20, height: 20).cornerRadius(10).clip().accessibility(role: "none")
-}

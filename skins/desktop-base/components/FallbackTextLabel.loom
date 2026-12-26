@@ -1,8 +1,0 @@
-component FallbackTextLabel(frame, spans, name) {
-    ZStack(alignment: .topLeading) {
-        Text(spans: spans).padding(h: 2, v: 3).frame(width: frame.w + 4, height: frame.h + 6)
-            .offset(x: -2, y: -3).pixelSnap(false).selectable().onLink { emit("inkLink", url) }
-            .onPress { emit("textPress", pressed) }.accessibility(role: "none").id("fallback-" + name + "-ink")
-    }.frame(width: frame.w, height: frame.h).margin(top: frame.y, leading: frame.x).pixelSnap(false)
-        .onMenu { emit("textMenu", name) }.id("fallback-" + name)
-}

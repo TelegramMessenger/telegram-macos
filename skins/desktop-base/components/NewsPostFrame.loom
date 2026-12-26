@@ -1,4 +1,0 @@
-component NewsPostFrame(height, hiding) {
-    ZStack(alignment: .topLeading) { content }.frame(height: height)
-        .blur(6 * hiding)
-}

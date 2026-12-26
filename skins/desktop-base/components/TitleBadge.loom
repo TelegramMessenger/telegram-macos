@@ -1,5 +1,0 @@
-component TitleBadge(text, kind = "new", selected = false) {
-    HStack(spacing: 0) {
-        Text(text).font(size: 11, weight: "bold", design: "rounded").color(selected ? "listSelectionBadgeText" : "accentText").lineLimit(1)
-    }.justify(.center).pixelCenter("round").padding(h: 3, v: 2).background(selected ? "listSelectionBadge" : "accent").cornerRadius(5).accessibility(role: "none")
-}

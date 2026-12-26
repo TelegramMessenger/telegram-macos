@@ -1,5 +1,0 @@
-component TokenFieldFrame(focused = false) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) { content }.fillWidth().background(.surface).cornerRadius(10, curve: "continuous")
-    }.fillWidth().background(.card).cornerRadius(10).clip()
-}

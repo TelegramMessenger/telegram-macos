@@ -1,3 +1,0 @@
-component FilledCircle(fill, size) {
-    Circle().fill(fill).frame(width: size, height: size)
-}

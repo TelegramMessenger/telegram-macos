@@ -1,4 +1,0 @@
-component ProfileSurface(fill, shape = "rectangle") {
-    let corners = surfaceShapeCorners[shape] ?? [surfaceShapeRadii[shape] ?? 0, surfaceShapeRadii[shape] ?? 0]
-    ZStack { content }.background(fill).cornerRadius(topLeading: corners[0], topTrailing: corners[0], bottomLeading: corners[1], bottomTrailing: corners[1])
-}

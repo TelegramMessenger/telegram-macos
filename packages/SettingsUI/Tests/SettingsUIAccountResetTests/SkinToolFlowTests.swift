@@ -90,7 +90,7 @@ final class SkinToolFlowTests: XCTestCase {
         reply = try call(.skin_contracts, ["query": "bubble background", "skin": "square"])
         let contract = try XCTUnwrap((reply["contracts"] as? [[String: Any]])?.first { $0["name"] as? String == "BubbleFrame" })
         XCTAssertEqual(contract["signature"] as? String, "BubbleFrame(b, m, flip = true, torn = false, fly = nil, selected = false)")
-        XCTAssertEqual(contract["implementedBy"] as? String, "desktop-base")
+        XCTAssertEqual(contract["implementedBy"] as? String, "builtin")
         XCTAssertEqual(contract["protected"] as? Bool, false)
 
         let broken = Self.squareBubble.replacingOccurrences(of: ".cornerRadius(4)", with: ".cornerRadius(4")

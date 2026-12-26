@@ -1,3 +1,0 @@
-component GiftBuilderTileHairline(ink, radius, width, height) {
-    Rect().border(ink, 1).cornerRadius(radius, curve: "continuous").frame(width: width, height: height)
-}

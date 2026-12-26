@@ -1,3 +1,0 @@
-component ChatPinnedGlyph(active) {
-    Icon(name: "symbol:pin.fill:12:gray", size: 16).color(active ? "listSelectionGray" : "secondary").rotation(40)
-}

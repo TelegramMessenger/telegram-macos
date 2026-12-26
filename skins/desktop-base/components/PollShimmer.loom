@@ -1,8 +1,0 @@
-component PollShimmer(e) {
-    ZStack(alignment: .topLeading) {
-        Rect().background(e.c).frame(width: e.w, height: e.h)
-        Rect().frame(width: e.w, height: e.h).gradient(type: "shimmer", colors: [e.c, e.sh], band: 320, duration: 1.5, within: [e.w, e.h], at: [0, 0])
-    }.frame(width: e.w, height: e.h).mask {
-        Image(e.n).contentMode("stretch").frame(width: e.w, height: e.h).scale(x: 1, y: -1)
-    }.offset(x: e.x, y: e.y).id(e.i)
-}

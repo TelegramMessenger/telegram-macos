@@ -1,7 +1,0 @@
-component ArticleRichParagraph(spans, size, weight, design, lineHeight, ink, align) {
-    Text(spans: spans)
-        .font(size: size, weight: weight, design: design)
-        .lineHeight(points: lineHeight)
-        .color(ink)
-        .textAlign(align)
-}

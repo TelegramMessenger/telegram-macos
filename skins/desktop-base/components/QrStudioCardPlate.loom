@@ -1,8 +1,0 @@
-component QrStudioCardPlate(height, glow, animated = false) {
-    Rect()
-        .color("#ffffff")
-        .frame(width: 300, height: height)
-        .cornerRadius(40, curve: "continuous")
-        .shadow(color: "#000000", radius: 22, x: 0, y: 12, opacity: glow)
-        .animation(duration: animated ? 0.45 : 0, curve: "easeInOut")
-}

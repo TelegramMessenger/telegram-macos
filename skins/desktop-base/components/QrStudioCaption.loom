@@ -1,3 +1,0 @@
-component QrStudioCaption(spans, smooth, digits) {
-    Text(spans: spans).monospaced(digits ? "digits" : false).kerning(-0.24).smoothFonts(smooth)
-}

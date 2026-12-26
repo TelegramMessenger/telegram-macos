@@ -1,6 +1,0 @@
-component ChatListOnlineDot(active, visible = true) {
-    ZStack {
-        Circle().frame(width: 12, height: 12).fill(visible ? (active ? "listSelection" : "card") : "clear")
-        Circle().frame(width: 8, height: 8).fill(visible ? (active ? "listSelectionText" : "accent") : "clear")
-    }.frame(width: 12, height: 12).accessibility(role: "none")
-}

@@ -1,3 +1,0 @@
-component StoryHistogram(path, channel) {
-    Path(path).fill(storyCurveInks[channel] ?? "#ffffff").opacity(0.75)
-}

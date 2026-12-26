@@ -1,3 +1,0 @@
-component WalletAmountCaret(height, ink) {
-    Rect().frame(width: 2, height: height).background(ink).cornerRadius(1)
-}

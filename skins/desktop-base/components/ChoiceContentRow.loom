@@ -1,9 +1,0 @@
-component ChoiceContentRow(id, on, height = nil, enabled = true, multiple = false, loading = false, locked = false) {
-    Row(id: id, height: height ?? listRowHeight, enabled: enabled) {
-        content
-        Spacer()
-        if locked { Icon(name: "icon.premiumLockGray") }
-        else if loading { RowLoading() }
-        else { RowCheck(on: on) }
-    }
-}

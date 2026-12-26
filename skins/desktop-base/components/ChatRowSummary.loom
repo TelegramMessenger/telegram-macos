@@ -1,4 +1,0 @@
-component ChatRowSummary(inset, fade, animated, reveal) {
-    VStack(spacing: 2, alignment: .leading) { content }.padding(leading: inset, top: 8, trailing: 7).fillWidth().opacity(fade).animation(duration: animated ? 0.2 : 0, curve: "easeOut")
-        .mask(reveal)
-}

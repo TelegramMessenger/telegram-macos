@@ -1,7 +1,0 @@
-component SymbolIcon(name, ink = "text", size = nil, weight = nil) {
-    if size == nil {
-        Image(name).color(ink)
-    } else {
-        Image(name).color(ink).font(size: size, weight: weight ?? "regular")
-    }
-}

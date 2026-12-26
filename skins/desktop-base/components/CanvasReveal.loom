@@ -1,7 +1,0 @@
-component CanvasReveal(image, width, height, path = "", stroke = 0) {
-    if path == "" {
-        Image(image).contentMode("stretch").frame(width: width, height: height)
-    } else {
-        Image(image).contentMode("stretch").frame(width: width, height: height).mask(path: path, stroke: stroke, cap: "round", join: "round")
-    }
-}

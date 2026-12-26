@@ -1,6 +1,0 @@
-component StoryAlbumAddChip(title, ink = "text") {
-    Text {
-        Span("🤡").emoji("lottie:menu_add:still")
-        Span("  " + title)
-    }.font(size: 14, weight: .medium).color(ink).lineLimit(1)
-}

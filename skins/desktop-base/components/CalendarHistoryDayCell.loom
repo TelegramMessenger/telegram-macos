@@ -1,3 +1,0 @@
-component CalendarHistoryDayCell(number, label, value, enabled = true, selected = false, inRange = false, today = false, preview = "", grayedOut = false) {
-    CalendarDayCell(number: number, label: label, value: value, enabled: enabled, selected: selected, inRange: inRange, today: today, preview: preview)
-}

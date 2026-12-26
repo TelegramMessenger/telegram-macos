@@ -1,7 +1,0 @@
-component ReactionSelectionDisc(lite, frost, dark, id) {
-    if lite {
-        Circle().fill(frost).frame(width: 30, height: 30).margin(leading: 3.5, top: 2).id(id)
-    } else {
-        Circle().backdrop(material: "selection", appearance: dark ? "dark" : "light").cornerRadius(15).frame(width: 30, height: 30).margin(leading: 3.5, top: 2).id(id)
-    }
-}

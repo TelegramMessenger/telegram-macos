@@ -1,5 +1,0 @@
-component StoryToolGlyph(name, tint, w, h) {
-    ZStack {
-        Image(name).tint(tint).frame(maxWidth: w, maxHeight: h).contentMode(.fit)
-    }.frame(width: w, height: h).pixelCenter("floor")
-}

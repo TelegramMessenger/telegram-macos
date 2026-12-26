@@ -1,5 +1,0 @@
-component GiftBuilderRarityPill(text, fill) {
-    HStack(spacing: 0) {
-        TintedLabel(text: text, font: 9, ink: "white", weight: "semibold").lineLimit(1)
-    }.padding(h: 6, v: 3).background(fill).cornerRadius(999, curve: "continuous")
-}

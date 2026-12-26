@@ -1,3 +1,0 @@
-component ArchiveRowPortrait(source, animate, hidden, reveal, size = 50) {
-    Media(source).value(animate ? 1 : 0).frame(width: size, height: size).opacity(hidden ? 0 : 1).mask(reveal)
-}

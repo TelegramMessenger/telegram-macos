@@ -1,8 +1,0 @@
-component ReactionsBar(barWidth, barHeight, barX, barY, bubble, tailRect, size) {
-    ZStack(alignment: .topLeading) {
-        Surface(role: "page").cornerRadius(20).frame(width: barWidth, height: barHeight).margin(leading: barX, top: barY)
-        if bubble {
-            Surface(role: "page", shape: "capsule").frame(width: 20, height: 20).margin(leading: tailRect[0], top: tailRect[1])
-        }
-    }.frame(width: size[0], height: size[1]).shadow(color: "#000000", radius: 2, opacity: 0.2).accessibility(role: "none")
-}

@@ -1,3 +1,0 @@
-component MarketTileSelection(width, height) {
-    Rect().frame(width: width, height: height).border(.accent, 2).cornerRadius(16, curve: "continuous")
-}

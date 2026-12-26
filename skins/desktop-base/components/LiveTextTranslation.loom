@@ -1,3 +1,0 @@
-component LiveTextTranslation(text, size) {
-    Text(text).font(size: size, weight: .medium).color("#000000").lineLimit(1)
-}

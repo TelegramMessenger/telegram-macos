@@ -1,6 +1,0 @@
-component PremiumStatusCategory(group, category) {
-    Text(group.emoji).font(size: 16).frame(width: 30, height: 30).id("category." + group.id)
-        .background(category == group.id ? "accent@0.12" : "clear").cornerRadius(15)
-        .accessibility(group.title, role: "button")
-        .onTap { emit("categoryPicked", group.id) }
-}

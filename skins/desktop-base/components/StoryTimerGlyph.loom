@@ -1,9 +1,0 @@
-component StoryTimerGlyph(period, name, tint, w, h, enabled) {
-    ZStack(alignment: .topLeading) {
-        ZStack {
-            StoryToolGlyph(name: name, tint: tint, w: 20, h: 20)
-            Text(str(period)).font(size: period < 10 ? 12 : 10, weight: "semibold", design: "rounded").color("#ffffff").lineLimit(1)
-                .offset(x: period < 10 ? 1 : 0.5, y: period < 10 ? 1 : 0)
-        }.frame(width: 20, height: 20).margin(leading: floor((w - 20) / 2), top: h - 20 - floor((h - 20) / 2))
-    }.frame(width: w, height: h).opacity(enabled ? 1 : 0.42)
-}

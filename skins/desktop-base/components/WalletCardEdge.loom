@@ -1,5 +1,0 @@
-component WalletCardEdge(edge, cardRadius, size, collapseMatrix, roll = 0, suspended = false, frozen = false) {
-    Rect().gradient(colors: edge).cornerRadius(cardRadius, curve: "continuous").frame(width: size[0], height: size[1])
-        .pointerTransform(reference: "card", pitch: 6.5, yaw: 6.5, perspective: 800, origin: [0, 0], fit: true, thickness: 9 * size[0] / 370, shift: true, shiftOpacity: 0.35, returnSpring: 0, roll: roll, suspended: suspended, frozen: frozen)
-        .transform(matrix: collapseMatrix).hitThrough().id("edge")
-}

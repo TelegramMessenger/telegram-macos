@@ -1,3 +1,0 @@
-component ProfileInfoColumn(fill) {
-    VStack(spacing: 0, justify: .start) { content }.fillWidth().background(fill)
-}

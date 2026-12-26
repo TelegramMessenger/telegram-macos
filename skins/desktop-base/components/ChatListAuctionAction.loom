@@ -1,5 +1,0 @@
-component ChatListAuctionAction(width, height, anchor, fill, press) {
-    Button { content }.justify(.center).padding(h: 5, v: 5).frame(width: width, height: height).anchor(anchor)
-        .background(fill).cornerRadius(height / 2, curve: "continuous").clip()
-        .pressColor(press).pressScale(1.03).pressOpacity(1)
-}

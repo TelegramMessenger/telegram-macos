@@ -1,7 +1,0 @@
-component ArticleDivider(available, separator) {
-    HStack(spacing: 0) {
-        Spacer()
-        Rect().fill(separator).frame(width: floor(available / 2), height: 0.5)
-        Spacer()
-    }.fillWidth()
-}

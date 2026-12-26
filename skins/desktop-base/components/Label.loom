@@ -1,4 +1,0 @@
-component Label(text, role = "primary", tone = "") {
-    let style = labelRoleStyles[role] ?? labelRoleStyles.primary
-    Text(text).font(style.font).fontWeight(style.weight).color(labelToneInks[tone] ?? style.ink).smoothFonts(role == "calloutStrongSmooth").accessibility(role: "staticText")
-}

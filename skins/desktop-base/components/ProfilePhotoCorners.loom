@@ -1,5 +1,0 @@
-component ProfilePhotoCorners(width, height, topLeading = 0, topTrailing = 0, bottomLeading = 0, bottomTrailing = 0) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: width, height: height).cornerRadius(topLeading: topLeading, topTrailing: topTrailing, bottomLeading: bottomLeading, bottomTrailing: bottomTrailing).clip()
-}

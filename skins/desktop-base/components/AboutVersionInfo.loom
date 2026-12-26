@@ -1,9 +1,0 @@
-component AboutVersionInfo(name, version, description) {
-    Text {
-        Span(name).font(size: 15, weight: .medium).color(.text).link("copy")
-        Span("\n" + version).font(size: 13, weight: .medium).link("copy")
-        Span("\n\n").font(size: 13, weight: .regular)
-        Span(description).font(size: 13, weight: .regular).color(.text)
-    }.font(size: 15, weight: .medium).fontDesign("app").textAlign(.center).frame(maxWidth: 260)
-        .onLink { emit("copyVersion") }
-}

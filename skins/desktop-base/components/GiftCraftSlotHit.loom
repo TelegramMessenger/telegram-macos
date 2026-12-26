@@ -1,3 +1,0 @@
-component GiftCraftSlotHit(i, slotPts, cubeY) {
-    Rect().fill("#FFFFFF01").frame(width: 72, height: 72).cornerRadius(18).offset(x: slotPts[i][0], y: cubeY + slotPts[i][1] - 36).onPress { emit("slotHitPress", i, pressed) }.onDrag { emit("slotHitDrag", i, dx, dy, ended) }.onTap { emit("slotHitTap", i) }.accessibility(l10n("StarGift.Marketplace.SelectGifts"), role: "button").id("craft.slot\(i)")
-}

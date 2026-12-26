@@ -1,3 +1,0 @@
-component SearchPhoto(image, width, height, radius = 0, clips = true) {
-    Image(image).frame(width: width, height: height).cornerRadius(radius).clip(clips)
-}

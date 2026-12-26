@@ -1,6 +1,0 @@
-component WordSuggestionChip(position, index) {
-    HStack(spacing: 0) {
-        Label(text: "", role: .textMedium, tone: .accent).secretText("walletImport.suggestion." + str(position - 1), format: l10n("Wallet.ImportController.Suggestion", position, "%@")).lineLimit(1)
-    }.padding(h: 10).frame(height: 26).background("accent@0.1").cornerRadius(13).pressColor("accent@0.2").pressScale(1.03)
-        .accessibility(role: "button").takesFocus(false).id("suggestion_" + str(position - 1)).onTap { emit("pickSuggestion", index, position) }
-}

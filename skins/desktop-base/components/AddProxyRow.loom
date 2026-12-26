@@ -1,4 +1,0 @@
-component AddProxyRow(title) {
-    HStack(spacing: 0) { Icon(name: "icon.proxyAddProxy"); RowTitle(text: title, color: "accent").padding(leading: 5, bottom: 3); Spacer() }
-        .padding(leading: 9, top: 2, trailing: 14).frame(height: 40).fillWidth().pressColor(.highlight)
-}

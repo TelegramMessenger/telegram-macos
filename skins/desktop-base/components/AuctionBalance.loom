@@ -1,7 +1,0 @@
-component AuctionBalance(caption, amount) {
-    Text {
-        Span(caption)
-        Span("🤡").emoji("auctionBidBalance")
-        Span("  " + amount)
-    }.font(.body).textAlign(.trailing)
-}

@@ -1,4 +1,0 @@
-component GiftNftMessageText(body) {
-    Text(spans: body.spans).frame(width: body.textWidth, height: body.textHeight)
-        .accessibility(role: body.accessibility == "" ? "none" : "staticTextValue", value: body.accessibility)
-}

@@ -1,5 +1,0 @@
-component RoundedFrame(width, height, radius) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: width, height: height).cornerRadius(radius)
-}

@@ -1,7 +1,0 @@
-component WalletCardSheen() {
-    ZStack {
-        Rect().gradient(colors: ["#0F83FF", "#1DA2FF", "#037EFF", "#1184FF", "#1A9AFF", "#0169FF", "#0F83FF"],
-            stops: [0, 0.125, 0.333, 0.5, 0.597, 0.833, 1], type: "conic").frame(width: 380, height: 295)
-        Rect().gradient(colors: ["#0F83FF", "#0F83FF00"], type: "radial").frame(width: 150, height: 150).cornerRadius(75)
-    }.frame(width: 380, height: 295).accessibility(role: "none")
-}

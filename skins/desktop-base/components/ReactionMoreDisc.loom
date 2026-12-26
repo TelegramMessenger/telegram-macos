@@ -1,7 +1,0 @@
-component ReactionMoreDisc(lite, frost, dark) {
-    if lite {
-        Circle().fill(frost).frame(width: 26, height: 26)
-    } else {
-        Circle().backdrop(material: "selection", appearance: dark ? "dark" : "light").cornerRadius(13).frame(width: 26, height: 26)
-    }
-}

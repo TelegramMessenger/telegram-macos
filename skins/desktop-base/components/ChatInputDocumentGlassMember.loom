@@ -1,9 +1,0 @@
-component ChatInputDocumentGlassMember(g, s, name) {
-    ZStack {}
-        .frame(width: s.w, height: s.h)
-        .glass(radius: s.r, tint: s.defaultTint == true ? null : s.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: s.fadesOut == true)
-        .margin(leading: s.x, top: s.y)
-        .animation(duration: s.d, curve: s.c)
-        .transition(s.tr ?? "|")
-        .id(name)
-}

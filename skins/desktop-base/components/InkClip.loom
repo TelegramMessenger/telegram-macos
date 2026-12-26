@@ -1,3 +1,0 @@
-component InkClip(path, width, height) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).mask(path: path)
-}

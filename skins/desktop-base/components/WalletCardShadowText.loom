@@ -1,4 +1,0 @@
-component WalletCardShadowText(text, size, style, ink = "#FFFFFF", smooth = false, width, emphasis) {
-    CardText(text: text, size: size, style: style, ink: ink, smooth: smooth)
-        .shadow(color: "#000000", radius: 2.2 * width / 370, x: 0, y: 0.8 * width / 370, opacity: emphasis, path: false).colorAnimation(duration: 0.45, curve: "easeInOut")
-}

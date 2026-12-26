@@ -1,7 +1,0 @@
-component GiftBuilderFilterInfo(countVal, currentLabel, otherLabel) {
-    Text {
-        Span(trim(l10n("StarGift.ModelBuilder.CollectionFeatures", countVal, currentLabel))).color(.listGray)
-        Span("\n")
-        Span(l10n("StarGift.ModelBuilder.ViewOtherModels", otherLabel)).color(.accent).link("toggle://filter")
-    }.font(size: 13).lineLimit(3).textAlign(.center).contentTransition("fade").onLink { emit("toggleModelFilter") }.frame(maxWidth: 348).id("filterInfo")
-}

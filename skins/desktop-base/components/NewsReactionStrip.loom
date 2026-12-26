@@ -1,3 +1,0 @@
-component NewsReactionStrip() {
-    HStack(spacing: 0, alignment: .center) { content }.frame(height: 28).glass(radius: 999, shadow: false, border: true)
-}

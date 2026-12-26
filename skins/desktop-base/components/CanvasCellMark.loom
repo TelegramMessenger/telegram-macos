@@ -1,6 +1,0 @@
-component CanvasCellMark(onLight) {
-    Rect()
-        .fill(.clear)
-        .border(onLight ? "#000000" : "#ffffff", 3)
-        .cornerRadius(5.5)
-}

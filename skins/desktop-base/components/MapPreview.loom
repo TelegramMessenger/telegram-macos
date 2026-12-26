@@ -1,6 +1,0 @@
-component MapPreview(source) {
-    ZStack {
-        Image(source).fillWidth().fillHeight()
-        Icon("icon.locationMapPin").frame(width: 40, height: 46).offset(y: -23)
-    }
-}

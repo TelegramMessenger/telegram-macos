@@ -1,3 +1,0 @@
-component TransferMessageFrame(width, height) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).layoutDirection(.leftToRight).cornerRadius(24).clip()
-}

@@ -1,5 +1,0 @@
-component AvatarStack(images, size = 35, step = 15, cut = 0) {
-    ZStack(alignment: .topLeading) {
-        for a, i in images key a { StackedAvatar(image: a, size: size, cut: cut, clipped: i > 0 && cut > 0).offset(x: i * step) }
-    }.frame(width: size + (count(images) - 1) * step, height: size)
-}

@@ -1,3 +1,0 @@
-component SettingsSectionStrip() {
-    HStack(spacing: 0, alignment: .top) { content }.padding(trailing: 10).frame(height: 20).fillWidth().background(.surface)
-}

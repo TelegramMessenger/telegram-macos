@@ -1,8 +1,0 @@
-component BoostActionTile(id, title, art) {
-    TextButtonFrame(title: title) {
-        VStack(spacing: -6) {
-            Image(art).padding(top: 5).accessibility(role: "none")
-            Label(text: title).textAlign(.center).frame(maxWidth: 125)
-        }.padding(bottom: 11).pixelCenter()
-    }.frame(minWidth: 125, maxWidth: 150).grow().glass(radius: 20, tint: .card, appearance: "light").id(id)
-}

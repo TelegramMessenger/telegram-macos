@@ -1,1 +1,0 @@
-component ListRowTitle(text, role = "primary", enabled = true) { Text(text).font(.row).color(enabled ? (listTitleInks[role] ?? "text") : "secondary").padding(bottom: 1) }

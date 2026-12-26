@@ -1,8 +1,0 @@
-component AuctionDetailLabel(label, hairline, width, height) {
-    HStack(spacing: 0) {
-        Label(text: label, role: .primary)
-        Spacer()
-        Rectangle().frame(width: hairline).fillHeight().background(.separator)
-    }.pixelCenter("round").padding(leading: 10).frame(width: width, height: height)
-        .background("separator@0.3")
-}

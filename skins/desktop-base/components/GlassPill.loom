@@ -1,5 +1,0 @@
-component GlassPill(glass, tint) {
-    HStack(spacing: 10) { content }.padding(h: 10).frame(height: 28).pixelCenter("round")
-        .cornerRadius(14, curve: "continuous").background(glass ? "" : tint)
-        .backdrop(glass ? ["material": "glass", "radius": 14, "tint": tint, "appearance": "dark"] : nil)
-}

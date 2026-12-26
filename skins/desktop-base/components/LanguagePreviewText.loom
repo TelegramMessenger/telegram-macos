@@ -1,3 +1,0 @@
-component LanguagePreviewText(text) {
-    TintedLabel(text: text, font: 11.5).fontDesign("app")
-}

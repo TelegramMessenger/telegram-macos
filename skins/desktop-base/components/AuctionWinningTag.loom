@@ -1,4 +1,0 @@
-component AuctionWinningTag(text, ink) {
-    TintedLabel(text: text, font: "footnote", ink: ink).textAlign(.center)
-        .padding(horizontal: 3, vertical: 2).background("darkenedGreen@0.2").cornerRadius(5, curve: "continuous")
-}

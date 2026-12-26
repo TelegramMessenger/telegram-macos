@@ -1,4 +1,0 @@
-component MarketClearFilters(title) {
-    Label(text: title, role: .textMedium).lineLimit(1)
-        .padding(h: 12).frame(height: 26).background("text@0.07").cornerRadius(13, curve: "continuous")
-}

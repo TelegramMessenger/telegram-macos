@@ -1,6 +1,0 @@
-component ChatAIRewriteRim(path, width, height, dark) {
-    ZStack(alignment: .topLeading) {
-        Path(path).contentMode("original").border(dark ? "#248AFF@0.27" : "#248AFF@0.21", 1.1).frame(width: width, height: height)
-        ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).mask(path: path, stroke: 2)
-    }.frame(width: width, height: height)
-}

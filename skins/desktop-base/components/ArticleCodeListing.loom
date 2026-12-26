@@ -1,9 +1,0 @@
-component ArticleCodeListing(spans, size, ink, box) {
-    Text(spans: spans)
-        .font(size: size, design: "monospaced")
-        .lineHeight(points: box.height)
-        .color(ink)
-        .fillWidth()
-        .padding(leading: 9, trailing: 9)
-        .margin(top: box.top + max(0, 6 - box.overTop), bottom: box.bottom + max(0, 6 - box.overBottom))
-}

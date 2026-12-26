@@ -1,3 +1,0 @@
-component CaptionBlockTitle(text, ink) {
-    Text(text).font(.captionBlockHeader).color(ink)
-}

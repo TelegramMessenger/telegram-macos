@@ -1,4 +1,0 @@
-component AssistantBubbleDisc() {
-    Circle().frame(width: 56, height: 56)
-        .background("card@0.96").border("separator@0.5", 0.5)
-}

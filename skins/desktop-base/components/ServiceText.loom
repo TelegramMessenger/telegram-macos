@@ -1,3 +1,0 @@
-component ServiceText(spans, x, y) {
-    Text(spans: spans).font(design: "app").offset(x: x, y: y)
-}

@@ -1,3 +1,0 @@
-component MediaBlur(x) {
-    Rect().frame(width: x.w, height: x.h).backdrop(material: "window", tint: x.c).cornerRadius(x.r)
-}

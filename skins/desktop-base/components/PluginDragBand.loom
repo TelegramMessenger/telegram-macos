@@ -1,7 +1,0 @@
-component PluginDragBand() {
-    ZStack(alignment: .top) {
-        ZStack {}.fillWidth().frame(height: 10).id("panelStrip")
-        Rect().frame(width: 36, height: 4).background(color(.secondary, 0.45)).cornerRadius(2)
-            .margin(top: 4).accessibility(role: "none").id("panelHandle")
-    }.fillWidth().frame(height: 52).hitThrough().id("panelBand")
-}

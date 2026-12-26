@@ -1,3 +1,0 @@
-component CompactButton(title, kind = "secondary", size = 11, weight = "medium", shape = "chip", ink = "", enabled = true) {
-    Button(title).font(size: size, weight: weight).color(ink != "" ? ink : compactButtonInks[kind]).background(compactButtonFills[kind]).hoverColor(compactButtonHovers[kind]).cornerRadius(surfaceShapeRadii[shape] ?? 0).disabled(!enabled)
-}

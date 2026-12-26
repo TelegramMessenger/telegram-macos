@@ -1,3 +1,0 @@
-component AlertPage(color = nil, monochrome = false, dark = false) {
-    ScrollView { content }.background(color ?? (monochrome ? (dark ? "surface" : "card") : "background")).fillHeight()
-}

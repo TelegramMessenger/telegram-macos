@@ -1,3 +1,0 @@
-component SettingsIntroPanel(rounded) {
-    VStack(spacing: 6, alignment: .leading) { content }.padding(h: rowInset, v: 12).fillWidth().background(.card).cornerRadius(topLeading: rounded ? 20 : 0, topTrailing: rounded ? 20 : 0)
-}

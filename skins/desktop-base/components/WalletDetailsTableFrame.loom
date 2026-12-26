@@ -1,8 +1,0 @@
-component WalletDetailsTableFrame(column) {
-    ZStack(alignment: .topLeading) {
-        ColorFill(color: color(light: "background", dark: "surface")) {}.frame(width: column).fillHeight()
-        ColorFill(color: color(light: "track", dark: "text@0.1")) {}.frame(width: 1).fillHeight().margin(leading: column)
-        content
-    }.background(.card).cornerRadius(20, curve: "continuous").clip()
-        .border(color(light: "track", dark: "text@0.1"), 1)
-}

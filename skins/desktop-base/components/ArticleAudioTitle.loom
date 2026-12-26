@@ -1,3 +1,0 @@
-component ArticleAudioTitle(spans) {
-    Text(spans: spans).font(size: 14)
-}

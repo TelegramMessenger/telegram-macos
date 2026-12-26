@@ -1,3 +1,0 @@
-component ReceiveGradient() {
-    ZStack(alignment: .topLeading) { content }.gradient(colors: ["#0079ff", "#46b2ff", "#46b2ff", "#067eff"], angle: 90).fillWidth()
-}

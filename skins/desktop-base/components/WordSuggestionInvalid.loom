@@ -1,5 +1,0 @@
-component WordSuggestionInvalid() {
-    HStack(spacing: 0) {
-        Label(text: l10n("Wallet.ImportController.InvalidWord"), role: .textMedium, tone: .destructive).lineLimit(1)
-    }.padding(h: 10).frame(height: 26).background("red@0.1").cornerRadius(13).takesFocus(false).id("suggestion_invalid")
-}

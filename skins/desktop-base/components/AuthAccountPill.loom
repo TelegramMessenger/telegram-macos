@@ -1,7 +1,0 @@
-component AuthAccountPill(avatar) {
-    Button {
-        Picture(name: avatar).frame(width: 26, height: 26)
-        Icon(name: "theme:Icon_Double_Chevron:grayIcon")
-        Spacer()
-    }.spacing(2).padding(leading: 2).pixelCenter().frame(width: 60, height: 30).glass(radius: 15).pressScale(1.03).pressOpacity(1)
-}

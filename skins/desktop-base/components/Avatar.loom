@@ -1,3 +1,0 @@
-component Avatar(image, size = 36, shape = "image") {
-    Image(image).frame(width: size, height: size).cornerRadius(shape == "circle" ? size / 2 : 0).clip()
-}

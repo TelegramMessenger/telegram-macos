@@ -1,4 +1,0 @@
-component BubbleCount(variant = "count") {
-    ZStack(alignment: .center) { content }
-        .padding(h: 6).frame(minWidth: 22, height: 22).background(color(.accent, 0.88)).cornerRadius(11).glass(radius: 11, tint: .accent, tintAlpha: 0.78, interactive: false)
-}
