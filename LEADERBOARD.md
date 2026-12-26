@@ -145,9 +145,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 96 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 97 | [@sashcheka](https://github.com/sashcheka) | 301 | Core | 17 | 0 | 3 |
 | 98 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
-| 99 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
-| 100 | [@starsinc1708](https://github.com/starsinc1708) | 276 | Regular | 58 | 0 | – |
-| 101 | [@melonqww](https://github.com/melonqww) | 274 | Regular | 9 | 2 | – |
+| 99 | [@melonqww](https://github.com/melonqww) | 289 | Regular | 10 | 2 | – |
+| 100 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
+| 101 | [@starsinc1708](https://github.com/starsinc1708) | 276 | Regular | 58 | 0 | – |
 | 102 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 103 | [@synt2x](https://github.com/synt2x) | 271 | Regular | 25 | 0 | 3 |
 | 104 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
