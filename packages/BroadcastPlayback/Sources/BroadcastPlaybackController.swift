@@ -155,7 +155,7 @@ public final class BroadcastPlaybackController {
     private(set) var loading: [Segment] = []
     // Delivered segments the timeline still holds, by timestamp.
     private var delivered: [Int64: BroadcastSegment] = [:]
-    private var newestDeliveredTimestamp: Int64?
+    private var loadedEndMs: Int64?
     // When each recent segment's last part landed (the abandon rule watches a load from its predecessor's).
     private var completionTimes: [Int64: Double] = [:]
     private var timeline: BroadcastListenerTimeline
@@ -331,13 +331,7 @@ public final class BroadcastPlaybackController {
         }
         self.isRejoining = false
         if let next = self.nextSegmentTimestamp, let edge = self.liveEdgeMs, next < edge - self.configuration.windowMs {
-            switch self.format {
-            case .listener:
-                self.reanchor(edgeMs: edge)
-            case .unified:
-                // A stream moves its player to the new anchor (a jump), or it would wait at the old position forever.
-                self.reanchorUnified(edgeMs: edge)
-            }
+            self.reanchor(edgeMs: edge)
         }
         self.requestSegmentsIfNeeded()
     }
@@ -371,46 +365,9 @@ public final class BroadcastPlaybackController {
             self.scheduleEdgeRetry()
             return
         }
-        if self.isAwaitingResyncEdge {
-            self.isAwaitingResyncEdge = false
-            self.reanchorUnified(edgeMs: edge)
-            self.requestSegmentsIfNeeded()
-            return
-        }
-        self.edgeMs = edge
-        self.edgeHostTime = self.environment.now
-        let first = BroadcastLivePosition.partTimestamp(containing: position)
-        self.nextSegmentTimestamp = first
-        switch self.format {
-        case .listener:
-            self.timeline.firstOffsetMs = Int(position - first)
-        case .unified:
-            self.pendingUnifiedPosition = position
-        }
+        self.isAwaitingResyncEdge = false
+        self.reanchor(edgeMs: edge, position: position)
         self.requestSegmentsIfNeeded()
-    }
-
-    // A stream's resync: the edge asked again. An anchor at or before what is loaded continues after it; one past it is
-    // a jump, taken once the start buffer is loaded there (the old buffer plays until then).
-    private func reanchorUnified(edgeMs: Int64) {
-        self.edgeMs = edgeMs
-        self.edgeHostTime = self.environment.now
-        let position = self.liveSyncPosition(edgeMs: edgeMs)
-        let anchor = BroadcastLivePosition.partTimestamp(containing: position)
-        // What was handed to the player counts even once it has played it out (a jump back would replay it).
-        let deliveredEnd = self.newestDeliveredTimestamp.map { $0 + BroadcastPlaybackController.partDurationMs }
-        if let loadedEnd = self.unifiedLoadedEndMs ?? deliveredEnd, anchor <= loadedEnd {
-            self.nextSegmentTimestamp = loadedEnd
-        } else {
-            self.nextSegmentTimestamp = anchor
-            self.pendingUnifiedPosition = position
-        }
-    }
-
-    // The end of what a stream has loaded (handed to the player or held).
-    private var unifiedLoadedEndMs: Int64? {
-        let newest = (self.unifiedDelivered + self.held).map(\.timestampMs).max()
-        return newest.map { $0 + BroadcastPlaybackController.partDurationMs }
     }
 
     private func scheduleEdgeRetry() {
@@ -428,19 +385,23 @@ public final class BroadcastPlaybackController {
         return BroadcastLivePosition.liveSyncPositionMs(edgeMs: edgeMs, targetLatencyMs: targetLatency, windowMs: self.configuration.windowMs)
     }
 
-    // A resync (or a rejoin after the window): continue at the new anchor, or after what is already delivered.
-    private func reanchor(edgeMs: Int64) {
+    private func reanchor(edgeMs: Int64, position: Int64? = nil) {
         self.edgeMs = edgeMs
         self.edgeHostTime = self.environment.now
-        let position = self.liveSyncPosition(edgeMs: edgeMs)
+        let position = position ?? self.liveSyncPosition(edgeMs: edgeMs)
         let anchor = BroadcastLivePosition.partTimestamp(containing: position)
-        if let newest = self.newestDeliveredTimestamp {
-            self.nextSegmentTimestamp = max(anchor, newest + BroadcastPlaybackController.partDurationMs)
-        } else {
-            self.nextSegmentTimestamp = anchor
-            if !self.timeline.hasStarted {
+        if let end = self.loadedEndMs, anchor <= end {
+            self.nextSegmentTimestamp = end
+            return
+        }
+        self.nextSegmentTimestamp = anchor
+        switch self.format {
+        case .listener:
+            if self.loadedEndMs == nil {
                 self.timeline.firstOffsetMs = Int(position - anchor)
             }
+        case .unified:
+            self.pendingUnifiedPosition = position
         }
     }
 
@@ -450,14 +411,13 @@ public final class BroadcastPlaybackController {
         return self.loading.filter({ !$0.isComplete }).count
     }
 
-    // Loaded ahead of the playhead, ms: the clock's buffer (listener), or what the stream has loaded past the player's
-    // position (before the player reports, the position it was sent to).
     private var bufferedAheadMs: Int {
         switch self.format {
         case .listener:
             return self.timeline.bufferedAheadMs(now: self.environment.now)
         case .unified:
-            guard let position = self.playerPositionMs ?? self.pendingUnifiedPosition, let loadedEnd = self.unifiedLoadedEndMs else {
+            guard !self.held.isEmpty || !self.unifiedDelivered.isEmpty,
+                  let position = self.pendingUnifiedPosition ?? self.playerPositionMs, let loadedEnd = self.loadedEndMs else {
                 return 0
             }
             return max(0, Int(loadedEnd - position))
@@ -673,8 +633,7 @@ public final class BroadcastPlaybackController {
                 self.issue(load, in: segment)
             })
         case let .resyncNeeded(responseTimestamp):
-            let nextAfterDrop = self.dropLoading()
-            self.nextSegmentTimestamp = nextAfterDrop ?? self.nextSegmentTimestamp
+            self.dropLoading()
             switch self.format {
             case .listener:
                 self.reanchor(edgeMs: Int64((responseTimestamp * 1000.0).rounded(.down)))
@@ -688,9 +647,7 @@ public final class BroadcastPlaybackController {
                 }
             }
         case .rejoinNeeded:
-            if let next = self.dropLoading() {
-                self.nextSegmentTimestamp = next
-            }
+            self.dropLoading()
             if !self.isRejoining {
                 self.isRejoining = true
                 self.environment.requestRejoin()
@@ -745,9 +702,7 @@ public final class BroadcastPlaybackController {
         }
     }
 
-    // Cancels every load and forgets the segments not yet delivered; returns the first of them.
-    @discardableResult
-    private func dropLoading() -> Int64? {
+    private func dropLoading() {
         let first = self.loading.first?.timestampMs
         var loaded: [BroadcastPartRequest] = []
         for segment in self.loading {
@@ -764,7 +719,7 @@ public final class BroadcastPlaybackController {
         if !loaded.isEmpty {
             self.environment.discard(loaded)
         }
-        return first
+        self.nextSegmentTimestamp = first ?? self.nextSegmentTimestamp
     }
 
     private func replaceVideo(in segment: Segment, endpointId: String, with kind: BroadcastPartKind?) {
@@ -951,7 +906,7 @@ public final class BroadcastPlaybackController {
                 self.sample(first)
             }
             let value = first.value
-            self.newestDeliveredTimestamp = max(self.newestDeliveredTimestamp ?? first.timestampMs, first.timestampMs)
+            self.loadedEndMs = first.timestampMs + BroadcastPlaybackController.partDurationMs
             switch self.format {
             case .listener:
                 self.delivered[first.timestampMs] = value
@@ -998,7 +953,7 @@ public final class BroadcastPlaybackController {
             self.playerPositionMs = target
             self.environment.setUnifiedPosition(target)
         } else if self.isHoldingAfterStall {
-            guard let position = self.playerPositionMs, let loadedEnd = self.unifiedLoadedEndMs, loadedEnd - position >= Int64(self.configuration.unifiedResumeBufferMs) else {
+            guard let position = self.playerPositionMs, let loadedEnd = self.loadedEndMs, loadedEnd - position >= Int64(self.configuration.unifiedResumeBufferMs) else {
                 return
             }
             self.isHoldingAfterStall = false

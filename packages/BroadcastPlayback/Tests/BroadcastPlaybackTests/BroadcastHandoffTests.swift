@@ -22,6 +22,56 @@ final class BroadcastHandoffTests: XCTestCase {
         return tick
     }
 
+    func testResyncKeepsBufferedPartAndRejoinSkipsExpiredWindow() throws {
+        final class Live: BroadcastPlaybackEnvironment, BroadcastCancellable {
+            var now = 100.0
+            var requests: [Int64] = []
+            var answer: ((BroadcastPartOutcome) -> Void)?
+            func cancel() {}
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable { self }
+            func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
+                completion(.edge(reportedMs: 100_250))
+                return self
+            }
+            func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+                requests.append(request.timestampMs)
+                answer = completion
+                return self
+            }
+            func deliver(_ segment: BroadcastSegment) {}
+            func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {}
+            func setUnifiedPosition(_ positionMs: Int64) {}
+            func discard(_ requests: [BroadcastPartRequest]) {}
+            func requestRejoin() {}
+        }
+        var config = BroadcastPlaybackController.Configuration()
+        config.maxSegmentLoadsInFlight = 1
+        config.unifiedStartBufferMs = 1000
+        let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init())
+        for format in [BroadcastFormat.listener, .unified] {
+            let live = Live(), first: Int64 = format == .listener ? 97_000 : 98_000
+            let player = BroadcastPlaybackController(format: format, environment: live, bandwidthStore: .init(), configuration: config)
+            defer { player.stop() }
+            player.start()
+            XCTAssertEqual(live.requests, [first])
+            try XCTUnwrap(live.answer)(ready)
+            try XCTUnwrap(live.answer)(.resyncNeeded(responseTimestamp: 100.25))
+            XCTAssertEqual(live.requests, [first, first + 1000, first + 1000])
+            try XCTUnwrap(live.answer)(ready)
+            XCTAssertEqual(player.positionMs, first + 250)
+            try XCTUnwrap(live.answer)(.rejoinNeeded)
+            live.now += 40
+            player.rejoined()
+            XCTAssertEqual(live.requests.last, first + 40_000)
+            if format == .unified {
+                try XCTUnwrap(live.answer)(ready)
+                XCTAssertEqual(live.requests.last, first + 41_000)
+                try XCTUnwrap(live.answer)(ready)
+                XCTAssertEqual(player.positionMs, first + 40_250)
+            }
+        }
+    }
+
     func testUnwatchReleasesVideoThatFinishedBeforeTheRestOfItsSegment() throws {
         final class Listener: BroadcastListenerPlatform, BroadcastCancellable {
             let now = 100.0
