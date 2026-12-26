@@ -101,9 +101,8 @@ extension LoomAppDataAccountBackend {
                     prepared = transfer
                     return wallet.submitTransfer(transfer, recipientPeerId: peer, session: session, stageUpdated: { stage in
                         if stage == .submitted { session.invalidate() }
-                    })
+                    }) |> deliverOnMainQueue
                 }
-                |> deliverOnMainQueue
                 |> `catch` { error -> Signal<WalletContext.PendingTransfer, WalletContext.WalletError> in
                     session.invalidate()
                     _ = wallet.discardPendingTransferRegistration(registration).startStandalone()

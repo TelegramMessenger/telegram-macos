@@ -21,9 +21,9 @@ package struct ChatPeerSafety {
 
     package func reportSpam(_ chat: PeerId) -> Signal<Void, NoError> {
         reports(chat) |> deliverOnMainQueue |> mapToSignal { _ -> Signal<Void, NoError> in
-            let removal = removes(chat, true)
+            let removal = removes(chat, true) |> deliverOnMainQueue
             guard chat.namespace == Namespaces.Peer.CloudUser else { return removal }
-            return removal |> deliverOnMainQueue |> mapToSignal { _ in blocks(chat) |> map { _ -> Void in } }
+            return removal |> mapToSignal { _ in blocks(chat) |> map { _ -> Void in } }
         } |> deliverOnMainQueue
     }
 }
