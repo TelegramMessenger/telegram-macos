@@ -1556,3 +1556,18 @@ test "An editor row shows what its role says" {
     expect(editActionFacts(["role": ["on": true, "boost": 3], "enabled": false], [:]).boostLevel == 3 && editActionFacts(["role": ["loading": true]], [:]).loading != nil)
     expect(count(editActionFacts(["role": ["swatches": [["main": "red"]]]], [:]).swatches) == 1)
 }
+
+test "Editor counters agree with the character limits" {
+    set(rows: [["id": 1, "media": "row1", "height": 250, "edit": ["key": "fields/", "width": 400, "session": 1, "cards": [
+        ["id": 1, "fields": [["id": "firstName"]]],
+        ["id": 2, "fields": [["id": "title", "peerKind": "group"], ["id": "about"]]]
+    ]]]])
+    set(firstName: padStart("😀", 64, "a"), title: padStart("😀", 128, "b"), about: padStart("😀", 255, "c"))
+    expect(!contains(element("fields/row:firstName").text, "-1"))
+    expect(!contains(element("fields/row:title").text, "-1"))
+    expect(!contains(element("fields/row:about").text, "-1"))
+    set(firstName: padStart("", 65, "a"), title: padStart("", 129, "b"), about: padStart("", 256, "c"))
+    expect(endsWith(element("fields/row:firstName").text, "-1"))
+    expect(endsWith(element("fields/row:title").text, "-1"))
+    expect(endsWith(element("fields/row:about").text, "-1"))
+}

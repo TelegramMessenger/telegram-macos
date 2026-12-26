@@ -188,7 +188,10 @@ func thirdBlock(m) {
             ? entry(l10n("Chat.Context.ViewStatistics"), "menu_statistics", "viewStatistics") : nil,
         m.groupPhotos > 1 ? entry(l10n("Chat.Context.SaveAllPhotos"), "menu_save_as", "saveAllPhotos") : nil
     ])
-    return head + textBlock(m) + tail + mediaItems(m)
+    let media = mediaItems(m)
+    let copyMedia = any(media, item => item.id == "copyMedia")
+    let text = map(textBlock(m), item => copyMedia && item.key == "⌘C" ? entry(item.title, item.icon, item.id) : item)
+    return head + text + tail + media
 }
 
 func editItem(m) {

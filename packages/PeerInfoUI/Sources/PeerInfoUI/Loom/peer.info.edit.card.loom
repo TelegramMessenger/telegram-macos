@@ -4,7 +4,9 @@ import nameMark from "telegram:peerStatus"
 import text
 import typedName from "telegram:typedName"
 
-func editTextLimit(field) = field.id == "lastName" && field.peerKind == "bot" ? 255 : typedName.personLimit()
+func editTextLimit(field) = field.id == "title" ? typedName.titleLimit()
+    : field.id == "about" || (field.id == "lastName" && field.peerKind == "bot") ? 255
+    : typedName.personLimit()
 
 func editLabel(value, font, ink, width, weight, lines) {
     let spans = [["text": value, "size": font, "color": ink, "weight": weight]]
@@ -341,7 +343,7 @@ component EditField(field, text, data, colors, separatorId) {
                         ProfileEditorInput(text: text, placeholder: editPlaceholder(field), palette: colors).limit(limit).id(data.key + field.id).fillWidth().disabled(data.saving == true)
                             .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                     }.padding(trailing: 20).fillWidth()
-                    let length = utf16(text)
+                    let length = count(text)
                     if length >= floor(limit / 3) * 2 && length != limit {
                         TintedLabel(text: str(limit - length), font: 11, ink: length > limit ? colors.counterOverflow : colors.placeholder).padding(trailing: 2)
                     }
@@ -361,7 +363,7 @@ component ManageTitle(field, text, id, saving) {
             HStack(spacing: 10) {
                 PlainTextInput(text: text, placeholder: hint, fill: fill)
                     .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20)
-                    .limit(typedName.titleLimit()).id(id).fillWidth().disabled(saving == true)
+                    .limit(editTextLimit(field)).id(id).fillWidth().disabled(saving == true)
                     .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                 ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
                     .frame(width: 24, height: 24)
@@ -411,7 +413,7 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                     VStack(spacing: 0) {
                         ProfileEditorInput(text: about, placeholder: l10n("PeerInfo.Manage.Description"), palette: colors)
                             .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 160)
-                            .limit(255).id(data.key + field.id).fillWidth().disabled(data.saving == true)
+                            .limit(editTextLimit(field)).id(data.key + field.id).fillWidth().disabled(data.saving == true)
                             .onChange { emit("input", field.id, about) }.onTap { emit("submit", field.id) }
                     }.margin(leading: 24, top: 10, trailing: 24, bottom: 11).id(data.key + "info")
                 } else {
