@@ -52,9 +52,7 @@ public enum ChatCompactReactions {
         }, tagAction: { [weak chatInteraction] reaction in
             if !context.isPremium {
                 let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: origin)
-                let presentation = origin.beginPresentation()
-                defer { presentation.end() }
-                context.showPremium(.saved_tags, features: true, analyticsContext: origin)
+                origin.withPresentation { context.showPremium(.saved_tags, features: true, analyticsContext: origin) }
             } else {
                 chatInteraction?.setLocationTag(.customTag(ReactionsMessageAttribute.messageTag(reaction: reaction), nil))
             }

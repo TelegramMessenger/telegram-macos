@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import Postbox
 import TelegramCore
@@ -28,6 +29,12 @@ public final class AnalyticsContext {
 
     public func beginPresentation() -> AnalyticsPresentation {
         return AnalyticsPresentation(context: self)
+    }
+
+    public func withPresentation<T>(_ body: () throws -> T) rethrows -> T {
+        let presentation = beginPresentation()
+        defer { presentation.end() }
+        return try body()
     }
 
     public func preservingPresentation<Value, Failure>(_ signal: Signal<Value, Failure>) -> Signal<Value, Failure> {
@@ -81,6 +88,63 @@ public final class AnalyticsPresentation: AnalyticsRevocable {
 
     deinit {
         end()
+    }
+}
+
+public final class AnalyticsDecision {
+    private let context: AnalyticsContext?
+    private var presentation: AnalyticsPresentation?
+    private let isCurrent: () -> Bool
+    private let endOnResolve: Bool
+    private var onEnd: (() -> Void)?
+    private var resolved = false
+    private var dismissalScheduled = false
+
+    public init(context: AnalyticsContext?, endOnResolve: Bool = true, isCurrent: @escaping () -> Bool = { true }, onEnd: (() -> Void)? = nil) {
+        self.context = context
+        self.presentation = context?.beginPresentation()
+        self.endOnResolve = endOnResolve
+        self.isCurrent = isCurrent
+        self.onEnd = onEnd
+    }
+
+    public func resolve(_ action: () -> Void) {
+        guard !resolved else { return }
+        resolved = true
+        let finish = endOnResolve ? release() : nil
+        defer { finish?() }
+        if let context {
+            context.withPresentation { if isCurrent() { action() } }
+        } else if isCurrent() {
+            action()
+        }
+    }
+
+    public func dismissed(_ onDismiss: (() -> Void)? = nil) {
+        guard !dismissalScheduled else { return }
+        dismissalScheduled = true
+        DispatchQueue.main.async {
+            let shouldDismiss = !self.resolved
+            self.resolved = true
+            let finish = self.release()
+            let delivery = onDismiss != nil ? self.context?.beginPresentation() : nil
+            defer {
+                finish()
+                delivery?.end()
+            }
+            if shouldDismiss { onDismiss?() }
+        }
+    }
+
+    private func release() -> () -> Void {
+        let presentation = self.presentation
+        self.presentation = nil
+        let onEnd = self.onEnd
+        self.onEnd = nil
+        return {
+            presentation?.end()
+            onEnd?()
+        }
     }
 }
 

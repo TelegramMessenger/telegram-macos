@@ -237,12 +237,7 @@ private func editImage(
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            let onDeinit = controller.onDeinit
-            controller.onDeinit = {
-                onDeinit?()
-                dismissed()
-                presentation.end()
-            }
+            controller.adoptAnalyticsPresentation(analyticsContext, presentation: presentation, onDeinit: dismissed)
             return ActionDisposable { _ = active.swap(false) }
         }
     }
