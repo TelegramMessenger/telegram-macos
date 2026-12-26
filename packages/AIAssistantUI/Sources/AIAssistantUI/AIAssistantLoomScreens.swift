@@ -8,6 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramCoreBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -20,9 +21,12 @@ final class AIShortcutsBox: LoomScreenLibrary {
     }
 }
 
-final class AIProfileBox: LoomBoundLibrary {
+final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol, chats: AIAssistantChats, navigation: AIProfileNavigation
     var agent: LocalAgentCustomAgent?, group: LocalAgentGroup?
+    var chatAgents: [LocalAgentCustomAgent] = []
+    var groupState: AIGroupProfileState?
+    var agentState: AIAgentProfileState?
     let playback = AIAgentAvatarPlayback()
     var onAnimFinished: (() -> Void)?
     init?(_ arguments: LoomScreenArguments) {
@@ -120,65 +124,6 @@ public enum AIAssistantLoomScreens {
             run: { [weak box] shortcut in
                 if let contents = box?.contents { shortcuts.run(shortcut, contents: contents) }
             }
-        )
-    }
-
-    public static func profileBinding(call: LoomCall) -> (store: AIAssistantConversations, changes: Signal<Void, NoError>, taskChanges: Signal<Void, NoError>, chatAgents: (Int64) -> [Int], chatAgentHooks: (Int, Int64) -> [LocalAgentHook], agentName: (Int) -> String?, addAgent: (Int, Int64, Int32, @escaping (String?) -> Void) -> Void, removeAgent: (Int, Int64, @escaping (String?) -> Void) -> Void, chatAction: (String, Int32, Value, LoomCall) -> Void, agentAction: (String, LocalAgentCustomAgent?, LocalAgentGroup?, [Int], String?, LoomCall) -> Void, askName: (String, String, LoomCall, @escaping (String) -> Void) -> Void, deleteGroup: (Int32, @escaping (Bool) -> Void) -> Bool, openNav: (String, [String: Value], [String: Any], ((Value) -> Void)?) -> Bool, openAccess: (String, String, @escaping () -> Void) -> Void, close: () -> Void, showError: (LocalAgentError) -> Void, setAnimation: (TelegramMediaFile?, @escaping () -> Void) -> Bool, agent: LocalAgentCustomAgent?, group: LocalAgentGroup?, missingGroupError: (Int) -> String)? {
-        guard let box: AIProfileBox = call.host() else { return nil }
-        let chats = box.chats, context = box.context, nav = box.navigation
-        return (
-            store: chats.store, changes: chats.changes, taskChanges: chats.taskChanges,
-            chatAgents: { chats.chatAgents($0) }, chatAgentHooks: { chats.chatAgentHooks($0, in: $1) }, agentName: { chats.agentName($0) },
-            addAgent: { chats.addAgent($0, toChat: $1, conversation: $2, completion: $3) }, removeAgent: { chats.removeAgent($0, fromChat: $1, completion: $2) },
-            chatAction: { op, id, val, call in
-                switch op {
-                case "rename": chats.rename(id, title: val.text)
-                case "open": chats.open(id)
-                case "delete": chats.delete(id)
-                case "pin": chats.setPinned(id, val.isTruthy)
-                case "chatList": chats.setChatList(id, val.isTruthy)
-                case "move": chats.move(id, toProject: val.text.isEmpty ? nil : val.text)
-                case "newProject": if let p = chats.addProject(val.text) { chats.move(id, toProject: p) }
-                case "openAgentProfileById": chats.openProfile(agentId: Int(id), for: aiProfileWindow(context, call))
-                default: break
-                }
-            },
-            agentAction: { [weak box] op, agent, group, ids, draft, call in
-                switch op {
-                case "groupSaved": if let group { chats.groupSaved(group) }
-                case "loadGroups": chats.loadGroups()
-                case "openAgentProfile": if let agent { chats.openProfile(agent: agent, for: aiProfileWindow(context, call)) }
-                case "openAgent": if let agent { if let draft { chats.openAgent(agent, draft: draft) } else { chats.openAgent(agent) } }
-                case "agentChanged": if let agent { box?.agent = agent; chats.agentChanged(agent) }
-                case "agentRemoved": if let agent { chats.agentRemoved(agent.id, removedGroups: ids) }
-                case "routinesChanged": chats.routinesChanged()
-                case "toggleChatList":
-                    if let agent, let cid = chats.store.conversation(agent: agent.id)?.id ?? chats.chatListConversation(agent: agent) {
-                        chats.setChatList(cid, !(chats.store.conversation(cid)?.chatList == true))
-                    }
-                default: break
-                }
-            },
-            askName: { kind, text, call, done in
-                let title = kind == "chat" ? L.aiConversation.profileControllerRenameChat : kind == "project" ? L.aiConversation.profileControllerNewProjectTitle : L.aiConversation.profileControllerRenameGroup
-                showAssistantNameModal(context: context, title: title, text: text, window: aiProfileWindow(context, call), onResult: done)
-            },
-            deleteGroup: { id, done in chats.deleteGroup(id, completion: done); return true },
-            openNav: { id, state, native, onResult in
-                nav.open(id, context: context, state: (native["routine"] as? LocalAgentRoutine)?.loomState(titles: native["titles"] as? [Int64: String] ?? [:]) ?? state, native: native, onResult: onResult)
-                return true
-            },
-            openAccess: { key, title, changed in
-                nav.open("ai.access.agent", context: context, state: ["key": .string(key), "title": .string(title)],
-                          observers: ["access": { _ in changed() }, "folders": { _ in changed() }])
-            },
-            close: { nav.close() },
-            showError: { LoomAppUI.info(AIAssistantChatContents.describe($0), plain: true, for: bestWindow(context, nil)) },
-            setAnimation: { [weak box] file, finished in
-                guard let box, !box.playback.played else { return false }
-                box.playback.file = file; box.onAnimFinished = finished; return true
-            },
-            agent: box.agent, group: box.group, missingGroupError: AIAssistantChats.missingGroupError
         )
     }
 

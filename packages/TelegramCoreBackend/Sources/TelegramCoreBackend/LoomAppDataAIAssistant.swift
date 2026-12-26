@@ -13,7 +13,7 @@ public enum LoomAppDataAIAssistant {
         .string(AIShortcutEditing.append(step, to: script))
     }
 
-    static func errorValue(_ error: LocalAgentError) -> Value {
+    public static func errorValue(_ error: LocalAgentError) -> Value {
         switch error {
         case .unavailable: return .record(["kind": .string("unavailable")])
         case .stopped: return .record(["kind": .string("stopped")])
@@ -60,13 +60,13 @@ public enum LoomAppDataAIAssistant {
     static func connectionKind(_ c: AIAssistantConnection) -> String { switch c { case .notRunning: return "notRunning"; case .unreachable: return "unreachable"; case .connected: return "connected" } }
     static func connectionFields(_ s: LocalAgentStatus) -> [String: Value] { ["phase": .string(s.phase.rawValue), "ready": .bool(s.ready), "paired": .bool(s.paired), "hasKey": .bool(s.hasKey), "signInEnded": .bool(s.signInEnded)] }
     static func avatarFrom(_ v: Value) -> LocalAgentAvatar? { guard case let .record(f) = v, let e = f["emoji"]?.asString, !e.isEmpty else { return nil }; return LocalAgentAvatar(emoji: e, palette: f["palette"]?.asInt ?? 0, shape: f["shape"]?.asInt ?? 0) }
-    static func avatarValue(_ a: LocalAgentAvatar) -> Value { .record(["emoji": .string(a.emoji), "palette": .int(a.palette), "shape": .int(a.shape)]) }
-    static func agentValue(_ a: LocalAgentCustomAgent) -> Value {
+    public static func avatarValue(_ a: LocalAgentAvatar) -> Value { .record(["emoji": .string(a.emoji), "palette": .int(a.palette), "shape": .int(a.shape)]) }
+    public static func agentValue(_ a: LocalAgentCustomAgent) -> Value {
         var f: [String: Value] = ["id": .int(a.id), "name": .string(a.name), "instructions": .string(a.instructions), "speed": .string(a.speed), "avatar": avatarValue(a.avatar), "role": .string(a.role), "routines": .int(a.routines)]
         if let created = a.created { f["created"] = .double(created.timeIntervalSince1970) }
         return .record(f)
     }
-    static func agentFrom(_ v: Value) -> LocalAgentCustomAgent? {
+    public static func agentFrom(_ v: Value) -> LocalAgentCustomAgent? {
         guard case let .record(f) = v, let id = f["id"]?.asInt, let name = f["name"]?.asString else { return nil }
         return LocalAgentCustomAgent(id: id, name: name, instructions: f["instructions"]?.asString ?? "", speed: f["speed"]?.asString ?? "auto", created: f["created"]?.asDouble.map { Date(timeIntervalSince1970: $0) }, avatar: f["avatar"].flatMap(avatarFrom), role: f["role"]?.asString ?? "", routines: f["routines"]?.asInt ?? 0)
     }
@@ -77,7 +77,7 @@ public enum LoomAppDataAIAssistant {
         case let .hook(h): return .record(["kind": .string("hook"), "id": .int(h.id), "event": .string(h.event), "title": .string(h.title), "instructions": .string(h.instructions), "chats": h.chats.map { .list($0.map { .int(Int($0)) }) } ?? .null, "paused": .bool(h.paused), "runs": .int(h.runs), "agent": h.agent.map(Value.int) ?? .null, "lastRun": h.lastRun.map { .double($0.timeIntervalSince1970) } ?? .null])
         }
     }
-    static func routineFrom(_ v: Value) -> LocalAgentRoutine? {
+    public static func routineFrom(_ v: Value) -> LocalAgentRoutine? {
         guard case let .record(f) = v, let id = f["id"]?.asInt, let kind = f["kind"]?.asString else { return nil }
         let agent = f["agent"]?.asInt, date: (String) -> Date? = { f[$0]?.asDouble.map { Date(timeIntervalSince1970: $0) } }
         if kind == "hook" { return .hook(LocalAgentHook(id: id, event: f["event"]?.asString ?? "", title: f["title"]?.asString ?? "", instructions: f["instructions"]?.asString ?? "", chats: chatIds(f["chats"] ?? .null), paused: f["paused"]?.isTruthy ?? false, runs: f["runs"]?.asInt ?? 0, agent: agent, lastRun: date("lastRun"))) }
@@ -289,7 +289,7 @@ extension LoomAppDataAccountBackend {
             emit(.list(values))
             return { [weak state] in state?.subscription = UUID(); requests.forEach { $0.cancel() } }
         case .aiSettings: return aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.observe(emit)
-        default: return aiProfileObserve(requestRead, call, emit) ?? aiSidebarObserve(requestRead, call, emit)
+        default: return aiSidebarObserve(requestRead, call, emit)
         }
     }
 
@@ -371,13 +371,13 @@ extension LoomAppDataAccountBackend {
         case .aiClearHistory: hooks.aiUI?.clearHistory()
         case .aiDisconnect: aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.disconnect()
         case .aiAgentEditorSave(let inputName, let inputInstructions, let inputCallNotes): hooks.aiUI?.saveAgentEditor(call, inputName, inputInstructions, inputCallNotes) { call.send("saved", [$0.map(LoomAppDataAIAssistant.errorValue) ?? .null]) }
-        default: return aiProfilePerform(requestAction, call) || aiSidebarPerform(requestAction, call)
+        default: return aiSidebarPerform(requestAction, call)
         }
         return true
     }
 
     func aiAssistantWrite(_ requestWrite: LoomWriteRequest, _ call: LoomCall) -> Bool {
         if requestWrite.operation == .aiAcceptPairing { aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.accept(call, isPresented: hooks.isModalPresented(call)); return true }
-        return aiProfileWrite(requestWrite, call)
+        return false
     }
 }

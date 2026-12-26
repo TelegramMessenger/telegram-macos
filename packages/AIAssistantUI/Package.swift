@@ -44,8 +44,10 @@ let deps: [(String, String)] = [
     ("LocalAgent", "../../tools/agent-harness/Packages/LocalAgent"),
     ("LockdownMode", "../LockdownMode"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("LoomWidgets", "../LoomWidgets"),
     ("NeuralActivityViews", "../NeuralActivityViews"),
+    ("TelegramCoreBackend", "../TelegramCoreBackend"),
 ]
 
 package = Package(
