@@ -5,18 +5,7 @@ import XCTest
 import WinSDK
 #endif
 
-final class PlatformOpenFileTests: XCTestCase {
-    private let files = Platform.headless().regularFiles
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: root)
-    }
-
+final class PlatformOpenFileTests: RegularFileTestCase {
     private func write(_ bytes: [UInt8], _ path: String) throws -> URL {
         let url = root.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -91,16 +80,8 @@ final class PlatformOpenFileTests: XCTestCase {
         #endif
         XCTAssertEqual(try files.openFile(url.path).links, 2)
         let links = ["file link", "folder link"].map { root.appendingPathComponent($0) }
-        do {
-            try FileManager.default.createSymbolicLink(at: links[0], withDestinationURL: url)
-            try FileManager.default.createSymbolicLink(at: links[1], withDestinationURL: url.deletingLastPathComponent())
-        } catch {
-            #if os(Windows)
-            throw XCTSkip("Creating symbolic links is unavailable on this host")
-            #else
-            throw error
-            #endif
-        }
+        try makeSymbolicLink(at: links[0], to: url)
+        try makeSymbolicLink(at: links[1], to: url.deletingLastPathComponent())
         let found = try members(try files.openFolder(root.path))
         for link in links {
             XCTAssertThrowsError(try files.openFile(link.path)) { XCTAssertNotEqual(($0 as? POSIXError)?.code, .ENOENT) }
