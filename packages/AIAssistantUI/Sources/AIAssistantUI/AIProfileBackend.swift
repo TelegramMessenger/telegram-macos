@@ -26,7 +26,7 @@ private func aiRemoveRoutine(_ r: LocalAgentRoutine, _ c: LocalAgentClient) -> R
     switch r { case let .automation(a): return c.removeAutomation(id: a.id); case let .hook(h): return c.removeHook(id: h.id) }
 }
 private func aiNormalizedEmoji(_ emoji: String) -> String { String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0xFE0E })) }
-private func aiFindSticker(_ emoji: String, in stickers: [String: StickerPackItem]) -> StickerPackItem? {
+func aiFindSticker(_ emoji: String, in stickers: [String: StickerPackItem]) -> StickerPackItem? {
     if let item = stickers[emoji] { return item }
     let key = aiNormalizedEmoji(emoji)
     return stickers[key] ?? stickers.first(where: { aiNormalizedEmoji($0.key) == key })?.value
