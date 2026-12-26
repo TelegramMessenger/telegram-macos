@@ -48,19 +48,19 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 17213 | Legend | 216 | 126 | 4727 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15720 | Legend | 776 | 123 | 3479 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8648 | Legend | 122 | 71 | 2367 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15758 | Legend | 777 | 123 | 3479 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8723 | Legend | 123 | 72 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7258 | Legend | 175 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
-| 8 | [@amrual](https://github.com/amrual) | 4184 | Legend | 57 | 14 | 2178 |
-| 9 | [@prorok210](https://github.com/prorok210) | 4160 | Legend | 85 | 40 | 665 |
+| 8 | [@prorok210](https://github.com/prorok210) | 4310 | Legend | 86 | 41 | 665 |
+| 9 | [@amrual](https://github.com/amrual) | 4184 | Legend | 57 | 14 | 2178 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 13 | [@adirov](https://github.com/adirov) | 3355 | Legend | 53 | 29 | 413 |
-| 14 | [@Jevga22](https://github.com/Jevga22) | 3019 | Legend | 72 | 25 | 57 |
+| 14 | [@Jevga22](https://github.com/Jevga22) | 3057 | Legend | 73 | 25 | 57 |
 | 15 | [@vezmenov](https://github.com/vezmenov) | 2957 | Legend | 78 | 15 | 154 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2920 | Legend | 94 | 29 | 154 |
 | 17 | [@shttrkk](https://github.com/shttrkk) | 2874 | Legend | 72 | 26 | 165 |
@@ -136,7 +136,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 87 | [@howdeploy](https://github.com/howdeploy) | 436 | Core | 13 | 2 | 25 |
 | 88 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
 | 89 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
-| 90 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 396 | Core | 20 | 1 | – |
+| 90 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 406 | Core | 21 | 1 | – |
 | 91 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
 | 92 | [@expl9dE](https://github.com/expl9dE) | 374 | Core | 26 | 0 | 3 |
 | 93 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
