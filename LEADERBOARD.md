@@ -202,11 +202,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 153 | [@EF-Code](https://github.com/EF-Code) | 72 | Contributor | 8 | 0 | – |
 | 154 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 72 | Contributor | 3 | 0 | 6 |
 | 155 | [@Nel1r](https://github.com/Nel1r) | 69 | Contributor | 17 | 1 | – |
-| 156 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
-| 157 | [@Aerennel](https://github.com/Aerennel) | 65 | Contributor | 5 | 0 | – |
-| 158 | [@sergey-hack](https://github.com/sergey-hack) | 63 | Contributor | 3 | 0 | 25 |
-| 159 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
-| 160 | [@Danechka17](https://github.com/Danechka17) | 54 | Contributor | 6 | 0 | 3 |
+| 156 | [@Danechka17](https://github.com/Danechka17) | 69 | Contributor | 7 | 0 | 3 |
+| 157 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
+| 158 | [@Aerennel](https://github.com/Aerennel) | 65 | Contributor | 5 | 0 | – |
+| 159 | [@sergey-hack](https://github.com/sergey-hack) | 63 | Contributor | 3 | 0 | 25 |
+| 160 | [@Jamshid0601](https://github.com/Jamshid0601) | 62 | Contributor | 5 | 2 | – |
 | 161 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 51 | Contributor | 3 | 0 | – |
 | 162 | [@Infinity-Kim](https://github.com/Infinity-Kim) | 50 | Contributor | 1 | 1 | – |
 | 163 | [@kaktyz](https://github.com/kaktyz) | 50 | Contributor | 3 | 0 | – |
