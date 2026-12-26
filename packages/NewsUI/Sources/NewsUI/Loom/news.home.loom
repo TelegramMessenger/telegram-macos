@@ -999,9 +999,11 @@ ZStack(alignment: .topLeading) {
                     .transition("fade/0.15|fade/0.12").animation(duration: 0.2, curve: "easeOut").id("news_reading_chip")
             }
         }.frame(width: width, height: height).clip().opacity(searchShown ? 0 : 1).disabled(searchShown)
+            .focusable(!searchShown).accessibility(role: searchShown ? "none" : "")
             .transition("fade").animation(duration: 0.2).id("channels")
     }
     if searchShown {
+        ZStack {}.fillWidth().fillHeight().margin(top: searchTop).onTap {}.accessibility(role: "none").id("searchBackdrop")
         NewsSearchPanel(joining: joiningPost, rows: searchRows, avatars: searchAvatars, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone, language: appLocale.language)
             .frame(width: width, height: max(0, height - searchTop)).margin(top: searchTop)
             .keyframes(y: searchAnimated ? [15, 0] : [], duration: 0.4, curve: cubicBezier(0.2, 0.9, 0.3, 1))

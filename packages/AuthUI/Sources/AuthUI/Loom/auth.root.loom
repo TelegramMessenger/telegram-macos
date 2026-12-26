@@ -226,7 +226,7 @@ ZStack {
         IconAction(variant: .standard, image: "icon.glassClose", enabled: !backHidden())
             .opacity(backHidden() ? 0 : 1).animation(duration: 0.2, curve: "easeInOut")
             .margin(top: 10, trailing: 10).aboveNatives().id("back")
-            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: backHidden() ? "none" : "button")
             .onTap {
                 if activeStep() != "" {
                     if data.hasOtherAccounts && isInitialStep() {
