@@ -149,6 +149,16 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
         host.destroy()
     }
 
+    private func send(_ type: NSEvent.EventType, to view: NSView, at point: NSPoint) throws {
+        let location = view.convert(point, to: nil)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+        switch type {
+        case .leftMouseDown: view.mouseDown(with: event)
+        case .leftMouseDragged: view.mouseDragged(with: event)
+        default: view.mouseUp(with: event)
+        }
+    }
+
     func testAClickOnTheShownFrameReachesTheWidget() throws {
         let (host, renderer) = try makeHost(counter)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "count") != nil }))
@@ -157,16 +167,7 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
         let picture = renderer.snapshot()
         let before = picture?.tiffRepresentation
         XCTAssertNotNil(before)
-        let view = renderer.view
-        let location = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-            if type == .leftMouseDown {
-                view.mouseDown(with: event)
-            } else {
-                view.mouseUp(with: event)
-            }
-        }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { try send(type, to: renderer.view, at: NSPoint(x: rect.midX, y: rect.midY)) }
         XCTAssertTrue(spin(until: { (self.agentState(renderer)?["text"] as? String)?.contains("Count 1") == true }, timeout: 10), "the click didn't reach the widget: \(String(describing: agentState(renderer)?["text"]))")
         XCTAssertTrue(spin(until: { renderer.snapshot()?.tiffRepresentation != before }, timeout: 5), "the change was not drawn into a new frame")
         XCTAssertEqual(picture?.tiffRepresentation, before, "a snapshot keeps its own pixels")
@@ -282,16 +283,7 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
         let (host, renderer) = try makeHost(selectableText)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "line") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "line"))
-        let view = renderer.view
-        func send(_ type: NSEvent.EventType, _ x: CGFloat) throws {
-            let location = view.convert(NSPoint(x: x, y: rect.midY), to: nil)
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
-            switch type {
-            case .leftMouseDown: view.mouseDown(with: event)
-            case .leftMouseDragged: view.mouseDragged(with: event)
-            default: view.mouseUp(with: event)
-            }
-        }
+        func send(_ type: NSEvent.EventType, _ x: CGFloat) throws { try self.send(type, to: renderer.view, at: NSPoint(x: x, y: rect.midY)) }
         try send(.leftMouseDown, rect.minX + 2)
         try send(.leftMouseDragged, rect.minX + 40)
         try send(.leftMouseUp, rect.minX + 40)
@@ -845,16 +837,7 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
         XCTAssertTrue(shownColor(renderer, atDocumentY: 2250).map { $0.red > 250 && $0.blue > 250 && $0.green < 5 } ?? false, "the band above the screen edge is drawn in the margin")
         XCTAssertNil(renderer.snapshot(), "a part of a tall document is not a snapshot of it")
 
-        let view = renderer.view
-        let location = view.convert(NSPoint(x: 100, y: 2880), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
-            if type == .leftMouseDown {
-                view.mouseDown(with: event)
-            } else {
-                view.mouseUp(with: event)
-            }
-        }
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { try send(type, to: renderer.view, at: NSPoint(x: 100, y: 2880)) }
         XCTAssertTrue(spin(until: { (self.agentState(renderer)?["text"] as? String)?.contains("Tapped") == true }, timeout: 10), "a click near the bottom of a tall document missed: \(String(describing: agentState(renderer)?["text"]))")
 
         scroll.contentView.scroll(to: .zero)
