@@ -177,6 +177,16 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(loads("two").count, 0)
     }
 
+    func testTheCloseButtonOfTheWindowClosesItsPages() throws {
+        for names in [["one"], ["two", "three"]] {
+            try show(names[0])
+            let page = try names.dropFirst().map { try open($0) }.last ?? page(names[0])
+            (browser.window as? TestWindow)?.close()
+            wait { state.browser == nil && browser.window == nil }
+            XCTAssertEqual(page.ask(false) { .decide(self.request("tonsite://one.ton"), $0) }.value, false)
+        }
+    }
+
     func testHiddenPagesStayUntilTheBrowserCloses() throws {
         try show("one")
         let one = try page("one")

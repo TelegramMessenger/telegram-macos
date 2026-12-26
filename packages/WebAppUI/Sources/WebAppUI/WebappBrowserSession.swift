@@ -45,6 +45,7 @@ public final class WebappBrowserController {
         self.context = context; self._window = browserWindow; self.screen = screen; self.session = session
         session.attach(owner: self, screen: screen)
         openInitialTab = initialTab.map { tab in { [session] in session.insertTab(tab, inheritedOrigin: initialOrigin, uniqueId: initialUniqueId) } }
+        browserWindow.closeInterceptor = { [weak session] in session?.closeWindow() ?? false }
     }
 
     func addConfirmed(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
@@ -87,18 +88,13 @@ public final class WebappBrowserController {
         }
         screen.viewWillDisappear(true)
         pendingDismiss = { [weak self] in
-            if let self {
-                guard self.visibilityGeneration == generation, self._window === browser else { completion(); return }
-                browser.orderOut(nil)
-                self.screen.viewDidDisappear(true)
-                if close {
-                    self.session.teardown()
-                    self._window = nil
-                }
-            } else {
-                browser.orderOut(nil)
-            }
-            completion()
+            defer { completion() }
+            guard let self, self.visibilityGeneration == generation, self._window === browser else { return }
+            browser.orderOut(nil)
+            self.screen.viewDidDisappear(true)
+            guard close else { return }
+            self.session.teardown()
+            self._window = nil
         }
         if !screen.handle("dismiss") { dismissed() }
     }
@@ -175,12 +171,11 @@ final class WebappBrowserSession {
         case "back" where args.count == 1: backPressed(id: args[0].text)
         case "reload": reloadSelected()
         case "closeTab" where args.count == 1: performCloseTab(id: args[0].text)
-        case "closeAll": account.stateContext().closeAll()
+        case "closeAll", "hideAll": account.stateContext().hide()
         case "moreMenu" where args.count == 2: showMoreMenu(anchor: args[0].text, handler: args[1].text)
         case "tabMenu" where args.count == 2: showTabMenu(id: args[0].text, handler: args[1].text)
         case "pageMenuPick" where args.count == 2: pageMenuPick(id: args[0].text, item: args[1])
         case "openApp" where args.count == 1: openApp(peerId: args[0].text)
-        case "hideAll": hideAll()
         case "find": find(args.first?.asString ?? "")
         case "findNext": pageFind.navigate(backwards: args.first?.isTruthy ?? false)
         case "closeFind": pageFind.close()
@@ -328,6 +323,11 @@ final class WebappBrowserSession {
     func backPressed(id: String) { if let unique = uniqueById[id] { pages[unique]?.backPressed() } }
     func reloadSelected() { if let unique = stateValue.with({ $0.selected?.unique }) { pages[unique]?.reloadPage() } }
 
+    func closeWindow() -> Bool {
+        if stateValue.with({ $0.tabs.count }) == 1 { requestCloseTab(nil, checkConfirm: true) } else { account.stateContext().hide() }
+        return true
+    }
+
     func requestCloseTab(_ unique: BrowserTabData.Unique?, checkConfirm: Bool) {
         let id = unique.flatMap { idByUnique[$0] } ?? ""
         if screen?.handle("requestClose", [.string(id), .bool(checkConfirm)]) == true { return }
@@ -349,10 +349,7 @@ final class WebappBrowserSession {
                     self.account.stateContext().hide()
                 }
             } else {
-                entry.cancelPendingPageActions()
-                let key = self.idByUnique[unique] ?? id
-                self.updateState { $0.close(unique, id: key) }
-                self.pages.removeValue(forKey: unique)
+                self.drop(entry, unique)
                 self.account.stateContext().cancelJoinChatOperation(uniqueId: unique)
             }
         }
@@ -360,13 +357,16 @@ final class WebappBrowserSession {
 
     func removeTab(_ unique: BrowserTabData.Unique) {
         guard owner?.markAsDeinit == false, let entry = pages[unique] else { return }
-        entry.cancelPendingPageActions()
-        let key = idByUnique[unique] ?? ""
-        updateState { $0.close(unique, id: key) }
-        pages.removeValue(forKey: unique)
+        drop(entry, unique)
         if stateValue.with({ $0.tabs.isEmpty }), account.stateContext().browser === owner {
             account.stateContext().hide(close: true, cancelJoinOperations: false)
         }
+    }
+
+    private func drop(_ entry: WebappBrowserPageEntry, _ unique: BrowserTabData.Unique) {
+        entry.cancelPendingPageActions()
+        updateState { $0.close(unique, id: idByUnique[unique] ?? "") }
+        pages.removeValue(forKey: unique)
     }
 
     private func pageMenuItems(for item: BrowserTabData) -> Value {
@@ -396,10 +396,6 @@ final class WebappBrowserSession {
     func openApp(peerId: String) {
         guard let peer = menuApps[peerId] else { return }
         account.stateContext().open(tab: .mainapp(bot: peer, source: .generic))
-    }
-
-    func hideAll() {
-        account.stateContext().hide()
     }
 
     func showMoreMenu(anchor: String, handler: String) {
