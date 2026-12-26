@@ -54,50 +54,39 @@ public enum LocalBundleResources {
         guard FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: 0o600]) else {
             return nil
         }
-        return exported.modify { current in
+        let winner = exported.modify { current in
             var current = current
-            if current[key] == nil {
-                current[key] = path
-            }
+            current[key] = current[key] ?? path
             return current
         }[key]
+        if let winner, winner != path {
+            Platform.current.regularFiles.removeFile(path)
+        }
+        return winner
     }
 
     public static func data(name: String, ext: String) -> Signal<MediaResourceData, NoError> {
-        return Signal { subscriber in
-            if let path = bundlePath(name: name, ext: ext), let data = resourceData(path) {
-                subscriber.putNext(data)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
-            guard let remote = source.with({ $0 }) else {
-                return EmptyDisposable
-            }
-            return remote.availableData(name: name, ext: ext).start(next: { bytes in
-                if let path = export(name: name, ext: ext, data: bytes), let data = resourceData(path) {
-                    subscriber.putNext(data)
-                    subscriber.putCompletion()
-                }
-            })
-        }
+        fetch(name: name, ext: ext, localPath: { bundlePath(name: name, ext: ext) }, transform: resourceData)
     }
 
     public static func url(name: String, ext: String) -> Signal<URL, NoError> {
-        return Signal { subscriber in
-            if let path = path(name: name, ext: ext) {
-                subscriber.putNext(URL(fileURLWithPath: path))
+        fetch(name: name, ext: ext, localPath: { path(name: name, ext: ext) }, transform: { URL(fileURLWithPath: $0) })
+    }
+
+    private static func fetch<T>(name: String, ext: String, localPath: @escaping () -> String?, transform: @escaping (String) -> T?) -> Signal<T, NoError> {
+        Signal { subscriber in
+            func send(_ path: String?) -> Bool {
+                guard let value = path.flatMap(transform) else { return false }
+                subscriber.putNext(value)
                 subscriber.putCompletion()
+                return true
+            }
+            if send(localPath()) {
                 return EmptyDisposable
             }
-            guard let remote = source.with({ $0 }) else {
-                return EmptyDisposable
-            }
-            return remote.availableData(name: name, ext: ext).start(next: { bytes in
-                if let path = export(name: name, ext: ext, data: bytes) {
-                    subscriber.putNext(URL(fileURLWithPath: path))
-                    subscriber.putCompletion()
-                }
-            })
+            return source.with({ $0 })?.availableData(name: name, ext: ext).start(next: { bytes in
+                _ = send(export(name: name, ext: ext, data: bytes))
+            }) ?? EmptyDisposable
         }
     }
 
