@@ -56,7 +56,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@amrual](https://github.com/amrual) | 4184 | Legend | 57 | 14 | 2178 |
 | 9 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
-| 10 | [@prorok210](https://github.com/prorok210) | 3847 | Legend | 79 | 36 | 665 |
+| 10 | [@prorok210](https://github.com/prorok210) | 3885 | Legend | 80 | 36 | 665 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 13 | [@adirov](https://github.com/adirov) | 3355 | Legend | 53 | 29 | 413 |
@@ -88,10 +88,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 40 | [@lickovan2](https://github.com/lickovan2) | 1192 | Legend | 30 | 10 | – |
 | 41 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 42 | [@TheStalin1](https://github.com/TheStalin1) | 1154 | Legend | 90 | 3 | 58 |
-| 43 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
-| 44 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
-| 45 | [@waitmyhomie](https://github.com/waitmyhomie) | 1099 | Legend | 32 | 4 | 185 |
+| 42 | [@waitmyhomie](https://github.com/waitmyhomie) | 1174 | Legend | 33 | 5 | 185 |
+| 43 | [@TheStalin1](https://github.com/TheStalin1) | 1154 | Legend | 90 | 3 | 58 |
+| 44 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
+| 45 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1069 | Legend | 25 | 11 | 9 |
 | 47 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 48 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
