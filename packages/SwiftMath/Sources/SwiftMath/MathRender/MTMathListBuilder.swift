@@ -481,6 +481,17 @@ struct MTMathListBuilder {
         return list
     }
 
+    private mutating func buildFraction(_ fraction: MTFraction, style: MTLineStyle? = nil) -> MTFraction {
+        fraction.numerator = buildInternal(true)
+        fraction.denominator = buildInternal(true)
+        if let style = style {
+            let styleAtom = MTMathStyle(style: style)
+            fraction.numerator?.insert(styleAtom, at: 0)
+            fraction.denominator?.insert(styleAtom, at: 0)
+        }
+        return fraction
+    }
+
     mutating func atomForCommand(_ command:String) -> MTMathAtom? {
         if command == "\\" {
             encounteredUnsupportedLineBreak = true
@@ -494,11 +505,11 @@ struct MTMathListBuilder {
             accent.innerList = self.buildInternal(true)
             return accent;
         } else if command == "frac" {
-            // A fraction command has 2 arguments
-            let frac = MTFraction()
-            frac.numerator = self.buildInternal(true)
-            frac.denominator = self.buildInternal(true)
-            return frac;
+            return buildFraction(MTFraction())
+        } else if command == "dfrac" {
+            return buildFraction(MTFraction(), style: .display)
+        } else if command == "tfrac" {
+            return buildFraction(MTFraction(), style: .text)
         } else if command == "cfrac" {
             // A continued fraction command with optional alignment and 2 arguments
             let frac = MTFraction()
@@ -520,45 +531,12 @@ struct MTMathListBuilder {
                 }
             }
 
-            frac.numerator = self.buildInternal(true)
-            frac.denominator = self.buildInternal(true)
-            return frac;
-        } else if command == "dfrac" {
-            // Display-style fraction command has 2 arguments
-            let frac = MTFraction()
-            let numerator = self.buildInternal(true)
-            let denominator = self.buildInternal(true)
-
-            // Prepend \displaystyle to force display mode rendering
-            let displayStyle = MTMathStyle(style: .display)
-            numerator?.insert(displayStyle, at: 0)
-            denominator?.insert(displayStyle, at: 0)
-
-            frac.numerator = numerator
-            frac.denominator = denominator
-            return frac;
-        } else if command == "tfrac" {
-            // Text-style fraction command has 2 arguments
-            let frac = MTFraction()
-            let numerator = self.buildInternal(true)
-            let denominator = self.buildInternal(true)
-
-            // Prepend \textstyle to force text mode rendering
-            let textStyle = MTMathStyle(style: .text)
-            numerator?.insert(textStyle, at: 0)
-            denominator?.insert(textStyle, at: 0)
-
-            frac.numerator = numerator
-            frac.denominator = denominator
-            return frac;
+            return buildFraction(frac)
         } else if command == "binom" || command == "dbinom" || command == "tbinom" {
-            // A binom command has 2 arguments
             let frac = MTFraction(hasRule: false)
-            frac.numerator = self.buildInternal(true)
-            frac.denominator = self.buildInternal(true)
-            frac.leftDelimiter = "(";
-            frac.rightDelimiter = ")";
-            return frac;
+            frac.leftDelimiter = "("
+            frac.rightDelimiter = ")"
+            return buildFraction(frac)
         } else if command == "bra" {
             // Dirac bra notation: \bra{psi} -> ⟨psi|
             let inner = MTInner()
