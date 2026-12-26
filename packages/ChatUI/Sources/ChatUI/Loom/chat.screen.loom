@@ -1657,7 +1657,6 @@ func compactWelcomeEditor() = profileFieldLayout == 1
 
 func quietState(p) = p.st.s.chrome == nil ? p.st : [...p.st, "s": [...p.st.s, "chrome": [...p.st.s.chrome, "hidden": isQuiet(p.key)]]]
 func panelState(st) = composerPanelsFlat(stripMetrics) ? [...st, "flat": true] : st
-func barIconOpacity(kind) = kind == "icon" || kind == "fieldbuttons" || kind == "iconbutton" || kind == "recordmode" ? composerIconOpacity(stripMetrics) : 1
 func rootRect(x, y, w, h) = [x, y, max(0, w), max(0, h)]
 
 on sendAsControl(peers, currentId, previousId) {

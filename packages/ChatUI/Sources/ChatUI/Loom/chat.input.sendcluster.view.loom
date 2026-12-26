@@ -73,8 +73,6 @@ func sendIconChange(previous, v) {
 func sendClusterSchedules(modifiers) = contains(modifiers, "option")
 func sendClusterSendLabel(editing, dictating) = editing || dictating ? l10n("VoiceOver.Common.Done") : l10n("VoiceOver.MessageContextSend")
 func sendClusterVoiceLabel(video) = video ? l10n("VoiceOver.Chat.RecordModeVideoMessage") : l10n("VoiceOver.Chat.RecordModeVoiceMessage")
-func sendClusterTooltip(part, dictating, assistant, video) = part == "send" && dictating ? l10n("VoiceOver.Common.Done")
-    : part == "voice" && !assistant ? (video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord")) : nil
 
 component ChatInputSendClusterSlot(c, p, name) {
     ZStack(alignment: .topLeading) {

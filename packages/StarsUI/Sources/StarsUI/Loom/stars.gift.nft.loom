@@ -233,7 +233,6 @@ func onSaleCaptionFor(sale) {
 
 func explorerLink(address) = address == nil || address == "" ? "" : (explorerBase ?? "https://tonviewer.com/") + address
 
-func giftMessageBody(message) = measuredGiftMessage(message, false)
 func measuredGiftMessage(message, integrated) = [...giftMessageBubble(giftMessageSpans(message.text, message.entities, ["size": 13, "weight": "regular", "color": "#ffffff"]),
     message.text, integrated ? detailPanelWidth() - 100 : 340 - 80 - 52, integrated ? 32 : 20, false), "integrated": integrated, "avatar": message.avatar ?? ""]
 

@@ -869,14 +869,14 @@ test "the original details sentence picks its template and links the sender and 
 }
 
 test "the header message builds its spans, measures its bubble and grows the header" {
-    expect(giftMessageBody(["text": "Hi there", "entities": [["type": "bold", "offset": 3, "length": 5]], "avatar": "peer:1"]).spans == [
+    expect(measuredGiftMessage(["text": "Hi there", "entities": [["type": "bold", "offset": 3, "length": 5]], "avatar": "peer:1"], false).spans == [
         ["text": "Hi ", "size": 13, "weight": "regular", "color": "#ffffff"], ["text": "there", "size": 13, "weight": "bold", "color": "#ffffff"]])
-    expect(giftMessageBody(["text": "Hi", "entities": []]).bubbleWidth == 26 + giftMessageBody(["text": "Hi", "entities": []]).textWidth)
-    expect(giftMessageBody(["text": "Hi", "entities": []]).bubbleHeight == 10 + giftMessageBody(["text": "Hi", "entities": []]).textHeight)
-    expect(giftMessageBody(["text": "Hi", "entities": [], "avatar": "peer:1"]).avatar == "peer:1")
-    expect(giftMessageBody(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []]).textWidth <= 208)
-    expect(giftMessageBody(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []]).textHeight > giftMessageBody(["text": "Hi", "entities": []]).textHeight)
-    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1, "giftMessage": ["text": "Hi", "entities": []]]]).giftMessageHeight == 14 + giftMessageBody(["text": "Hi", "entities": []]).bubbleHeight)
+    expect(measuredGiftMessage(["text": "Hi", "entities": []], false).bubbleWidth == 26 + measuredGiftMessage(["text": "Hi", "entities": []], false).textWidth)
+    expect(measuredGiftMessage(["text": "Hi", "entities": []], false).bubbleHeight == 10 + measuredGiftMessage(["text": "Hi", "entities": []], false).textHeight)
+    expect(measuredGiftMessage(["text": "Hi", "entities": [], "avatar": "peer:1"], false).avatar == "peer:1")
+    expect(measuredGiftMessage(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []], false).textWidth <= 208)
+    expect(measuredGiftMessage(["text": "A long birthday wish that wraps across several lines of the bubble", "entities": []], false).textHeight > measuredGiftMessage(["text": "Hi", "entities": []], false).textHeight)
+    expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1, "giftMessage": ["text": "Hi", "entities": []]]]).giftMessageHeight == 14 + measuredGiftMessage(["text": "Hi", "entities": []], false).bubbleHeight)
     expect(giftHeader(["mode": "quickLook", "header": ["uniqueTitle": "Gift", "uniqueNumber": 1]]).giftMessageHeight == 0)
     expect(giftMessageSpans("x", [["type": "url", "offset": 0, "length": 1]], [:])[0] == ["text": "x", "color": "link"])
     expect(giftMessageSpans("🙂", [["type": "customEmoji", "fileId": "42", "offset": 0, "length": 2]], [:])[0].emoji == "42")

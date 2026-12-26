@@ -254,7 +254,6 @@ func waitingForStream(call) = call.scheduleTimestamp == nil && call.isStream && 
 func streamTimedOut(call) = waitingForStream(call) && call.clock - call.callStartedAt > 10
 
 func scheduleRemaining(call) = call.scheduleTimestamp - floor(call.clock)
-func scheduleLate() = isScheduled() && scheduleRemaining(data) < 0
 
 func callStatus() =
     isScheduled() ? l10n("VoiceChat.Title.Scheduled.Soon") :

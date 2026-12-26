@@ -1,12 +1,6 @@
 import "./chat.history.warning.geometry.loom"
 import "./chat.history.drawn.interaction.loom"
 
-func topicEmojiMedia(s) = s.animated ? s.media + (s.template ? ":template" : ":original") : nil
-
-component ServiceSeparatorLine(l) {
-    ServiceSeparator(l: l)
-}
-
 component ServiceLayer(l, ins = 0) {
     ServiceMessage(l: l, ins: ins)
 }
