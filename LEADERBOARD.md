@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 12 | [@prorok210](https://github.com/prorok210) | 3359 | Legend | 70 | 28 | 665 |
+| 12 | [@prorok210](https://github.com/prorok210) | 3397 | Legend | 71 | 28 | 665 |
 | 13 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
 | 15 | [@vezmenov](https://github.com/vezmenov) | 2844 | Legend | 76 | 14 | 154 |
@@ -76,7 +76,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 28 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
-| 30 | [@Zebatuq](https://github.com/Zebatuq) | 1672 | Legend | 48 | 5 | 30 |
+| 30 | [@Zebatuq](https://github.com/Zebatuq) | 1710 | Legend | 49 | 5 | 30 |
 | 31 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
 | 32 | [@le-sanzhar](https://github.com/le-sanzhar) | 1595 | Legend | 25 | 13 | 319 |
 | 33 | [@TinyFrontier](https://github.com/TinyFrontier) | 1572 | Legend | 25 | 15 | – |
@@ -140,8 +140,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 91 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 92 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 93 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
-| 94 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 336 | Core | 17 | 1 | – |
-| 95 | [@expl9dE](https://github.com/expl9dE) | 330 | Core | 23 | 0 | 3 |
+| 94 | [@expl9dE](https://github.com/expl9dE) | 345 | Core | 24 | 0 | 3 |
+| 95 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 336 | Core | 17 | 1 | – |
 | 96 | [@sashcheka](https://github.com/sashcheka) | 311 | Core | 18 | 0 | 3 |
 | 97 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 98 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
