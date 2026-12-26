@@ -1,3 +1,4 @@
+import DesktopTestFixtures
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
@@ -6,7 +7,7 @@ import XCTest
 final class DesktopNotificationCenterTests: XCTestCase {
     private let files = FileManager.default
     private let daemon = FakeDaemon()
-    private let delegate = Delegate()
+    private let delegate = NotificationDelegate()
     private var results: [String] = []
     private lazy var center: DesktopNotificationCenter = {
         let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() })
@@ -567,23 +568,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
             connected.fulfill()
         }
         wait(for: [connected], timeout: 10)
-        let completed = expectation(description: "completed")
-        completed.expectedFulfillmentCount = 200
-        completed.assertForOverFulfill = true
-        DispatchQueue.concurrentPerform(iterations: 200) { index in
-            center.post(PlatformNotificationRequest(identifier: "m\(index % 20)", title: "", body: "", userInfo: ["accountId": Int64(1)])) { error in
-                XCTAssertNil(error)
-                completed.fulfill()
-            }
-        }
-        wait(for: [completed], timeout: 10)
-        let listed = expectation(description: "listed")
-        center.delivered { delivered in
-            XCTAssertEqual(Set(delivered.map(\.identifier)).count, 20)
-            XCTAssertEqual(delivered.count, 20)
-            listed.fulfill()
-        }
-        wait(for: [listed], timeout: 10)
+        checkConcurrentPosts(center)
         XCTAssertEqual(daemon.shown.count, 20)
     }
 
@@ -630,26 +615,6 @@ final class DesktopNotificationCenterTests: XCTestCase {
         var names: [String] = []
         read { names = $0.map(label) }
         return names
-    }
-}
-
-private func label(_ notification: PlatformDeliveredNotification) -> String {
-    "\(notification.identifier)/\(notification.userInfo["accountId"] as? Int64 ?? 0)"
-}
-
-private final class Delegate: PlatformNotificationsDelegate {
-    private(set) var log: [String] = []
-    private(set) var lastResponseRevision: String?
-
-    func platformNotificationDelivered(_ notification: PlatformDeliveredNotification) { log.append("delivered " + label(notification)) }
-
-    func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse) {
-        lastResponseRevision = notification.userInfo["revision"] as? String
-        switch response {
-        case .opened: log.append("opened " + label(notification))
-        case let .replied(text): log.append("replied \(text) " + label(notification))
-        case .dismissedWithButton: log.append("dismissed " + label(notification))
-        }
     }
 }
 
