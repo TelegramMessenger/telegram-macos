@@ -23,6 +23,12 @@ final class ExternalLinkTargetTests: XCTestCase {
         XCTAssertNil(ExternalLinkTarget("http://[invalid", isEmail: { _ in false }))
     }
 
+    func testLinksToLocalFilesAreRefused() {
+        for link in ["file:///tmp/a", "FILE:///C:/a.txt", "file://server/share/a"] {
+            XCTAssertNil(ExternalLinkTarget(link, isEmail: { _ in false }), link)
+        }
+    }
+
     func testMultipleFragmentSeparatorsAreEscapedAfterTheFirst() throws {
         var checkedAddress: String?
         let target = try XCTUnwrap(ExternalLinkTarget("https://example.org/path#one#two#three", isEmail: {

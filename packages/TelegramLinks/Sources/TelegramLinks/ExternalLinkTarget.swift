@@ -25,7 +25,7 @@ public struct ExternalLinkTarget {
 
         let escaped = escape(with: normalized)
         let unescapedURL = URL(string: normalized)
-        guard let url = URL(string: escaped) ?? unescapedURL else {
+        guard let url = URL(string: escaped) ?? unescapedURL, !url.isFileURL else {
             return nil
         }
         self.url = url
