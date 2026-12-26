@@ -94,9 +94,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@Zebatuq](https://github.com/Zebatuq) | 1004 | Legend | 32 | 2 | 30 |
 | 46 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 47 | [@TheStalin1](https://github.com/TheStalin1) | 939 | Legend | 78 | 3 | 58 |
-| 48 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
-| 49 | [@waitmyhomie](https://github.com/waitmyhomie) | 903 | Legend | 25 | 3 | 185 |
-| 50 | [@lickovan2](https://github.com/lickovan2) | 899 | Legend | 20 | 10 | – |
+| 48 | [@lickovan2](https://github.com/lickovan2) | 937 | Legend | 21 | 10 | – |
+| 49 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
+| 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 903 | Legend | 25 | 3 | 185 |
 | 51 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 52 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 823 | Legend | 26 | 6 | – |
