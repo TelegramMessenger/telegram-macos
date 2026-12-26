@@ -216,7 +216,7 @@ package final class DraftStore {
                 try data.write(to: url, options: .atomic)
             }
             if exists(id) {
-                try Self.exchange(base, with: staging)
+                try Platform.current.regularFiles.replaceItem(at: base, with: staging)
             } else {
                 try FileManager.default.moveItem(at: staging, to: base)
             }
@@ -224,22 +224,6 @@ package final class DraftStore {
             try? FileManager.default.removeItem(at: staging)
             throw error
         }
-    }
-
-    private static func exchange(_ folder: URL, with staging: URL) throws {
-        #if os(macOS)
-        _ = try FileManager.default.replaceItemAt(folder, withItemAt: staging)
-        #else
-        let previous = folder.deletingLastPathComponent().appendingPathComponent(".replaced-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.moveItem(at: folder, to: previous)
-        do {
-            try FileManager.default.moveItem(at: staging, to: folder)
-        } catch {
-            try FileManager.default.moveItem(at: previous, to: folder)
-            throw error
-        }
-        try? FileManager.default.removeItem(at: previous)
-        #endif
     }
 
     package func remove(_ id: String) throws {

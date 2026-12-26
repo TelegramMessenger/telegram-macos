@@ -96,19 +96,6 @@ public struct PlatformRegularFiles {
         return readFile(url.path, member, maximumBytes, followLinks: followLinks)
     }
 
-    public func resolvingParent(of file: URL) -> String? {
-        guard file.isFileURL, !file.path.utf8.contains(0), !file.lastPathComponent.isEmpty else { return nil }
-        let parent = file.deletingLastPathComponent()
-        #if os(Windows)
-        return parent.followingLinks.appendingPathComponent(file.lastPathComponent, isDirectory: false).path
-        #else
-        var directory = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
-        guard realpath(parent.path, &directory) != nil else { return nil }
-        let path = String(decoding: directory.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        return (path == "/" ? path : path + "/") + file.lastPathComponent
-        #endif
-    }
-
     public func isLink(_ path: String) -> Bool {
         guard !path.utf8.contains(0) else { return false }
         #if os(Windows)

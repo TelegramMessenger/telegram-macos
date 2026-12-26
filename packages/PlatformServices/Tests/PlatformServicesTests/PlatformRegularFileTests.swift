@@ -452,9 +452,6 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertNil(files.readFile(link.path) { 0 ..< $0 })
         XCTAssertNil(files.append([7], to: link.path))
         XCTAssertNil(files.readFile(root, member: "TXT.rtf", maximumBytes: 7))
-        let path = try XCTUnwrap(files.resolvingParent(of: link))
-        XCTAssertTrue(files.isLink(path))
-        XCTAssertNotEqual(path, files.resolvingParent(of: target))
         XCTAssertEqual(link.followingLinks.path, target.followingLinks.path)
         files.removeFile(link.path)
         XCTAssertFalse(files.isLink(link.path))
@@ -503,11 +500,9 @@ final class PlatformRegularFileTests: XCTestCase {
         try Data([5, 6]).write(to: file)
         func share(_ url: URL) -> String { "//localhost/" + url.path.replacingOccurrences(of: ":", with: "$") }
         let paths = [share(file), share(file.resolvingSymlinksInPath())]
-        let url = URL(fileURLWithPath: paths[0])
-        for path in [url.followingLinks.path, try XCTUnwrap(files.resolvingParent(of: url))] {
-            let target = try XCTUnwrap(paths.first { $0 == path }, path)
-            XCTAssertEqual(files.readFile(URL(fileURLWithPath: target), maximumBytes: 2)?.bytes, [5, 6])
-        }
+        let path = URL(fileURLWithPath: paths[0]).followingLinks.path
+        let target = try XCTUnwrap(paths.first { $0 == path }, path)
+        XCTAssertEqual(files.readFile(URL(fileURLWithPath: target), maximumBytes: 2)?.bytes, [5, 6])
         XCTAssertEqual(URL(fileURLWithPath: paths[0] + ".gone").followingLinks.path, paths[0] + ".gone")
     }
     #endif
