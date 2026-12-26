@@ -23,6 +23,7 @@ import LottiePlayer
 import NewsUI
 import PeerInfoUI
 import PlatformServices
+import Postbox
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects

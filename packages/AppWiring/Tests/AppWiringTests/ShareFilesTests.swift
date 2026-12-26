@@ -17,7 +17,6 @@ final class ShareFilesTests: WiringTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        openings = []
         folderOfFiles = try folder()
         AppActions.register(.chatOpen) { [unowned self] _, opening in openings.append(opening) }
         AppActions.unregister(.featureFileSizeLimitExceed)
