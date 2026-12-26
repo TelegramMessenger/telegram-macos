@@ -101,7 +101,7 @@ extension ChatHistoryMediaModeTests {
         _ = preview.relayout(width: 280)
         XCTAssertTrue(preview.editorResponder === canvas && preview.currentOutgoing() == blocks)
         let inlineAppearance = try XCTUnwrap(canvas.documentTextInput as? DocumentCanvasSession).editorAppearance
-        XCTAssertEqual(inlineAppearance, emptySession.editor.editorAppearance)
+        XCTAssertEqual(inlineAppearance, emptySession.editor.canvas.editorAppearance)
         XCTAssertEqual(inlineAppearance.selectionFocused, theme.colors.accent.withAlphaComponent(0.7))
         XCTAssertEqual(inlineAppearance.buttonNeutralBlockLabel, theme.colors.text)
 
@@ -159,7 +159,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(editableTiles(in: ev).contains { $0 === top } && top.frame.size == NSSize(width: 300, height: 150) && top.runtime.value(of: "media")?.isTruthy == true)
             }
             try clickEditableTile(top, in: ev, window: w)
-            XCTAssertTrue(session.editor.hasSelection && deletesBackward(in: w))
+            XCTAssertTrue(session.editor.canvas.hasSelection && deletesBackward(in: w))
             layout(280); XCTAssertNil(top.superview); XCTAssertEqual(top.runtime.value(of: "media")?.isTruthy, false)
             let last = try XCTUnwrap(editableTiles(in: ev).last)
             try clickEditableTile(last, in: ev, window: w)

@@ -85,10 +85,6 @@ func countrySummary() = count(countries) == 0
     ? l10n("NewPoll.CountriesNone")
     : (count(countries) == 1 ? countries[0].name : l10n("NewPoll.CountriesCount_other", count(countries)))
 
-func appendEmojiEntities(existing, base, text, fileId) = fileId != nil
-    ? existing + [["type": "customEmoji", "offset": utf16(base), "length": utf16(text), "fileId": fileId, "text": text]]
-    : existing
-
 func pollDraft() = [
     "question": question,
     "questionEntities": questionEntities,
@@ -172,47 +168,6 @@ on fieldInput(id, raw, entities) {
         }
     }
     button = buttonFor()
-}
-
-on openEmoji(fieldId, anchorId) {
-    ui.publish(["emoji": fieldId, "anchor": anchorId])
-}
-
-on emojiPicked(fieldId, text, fileId) {
-    if fieldId == "question" {
-        if utf16(question) + utf16(text) <= 255 {
-            questionEntities = appendEmojiEntities(questionEntities, question, text, fileId)
-            question = question + text
-        } else {
-            ui.shake(fieldId)
-        }
-    } else if fieldId == "description" {
-        if utf16(description) + utf16(text) <= 255 {
-            descriptionEntities = appendEmojiEntities(descriptionEntities, description, text, fileId)
-            description = description + text
-        } else {
-            ui.shake(fieldId)
-        }
-    } else if fieldId == "explanation" {
-        if utf16(explanation) + utf16(text) <= 200 {
-            explanationEntities = appendEmojiEntities(explanationEntities, explanation, text, fileId)
-            explanation = explanation + text
-        } else {
-            ui.shake(fieldId)
-        }
-    } else {
-        let idx = findIndex(options, o => o.id == fieldId)
-        if idx >= 0 {
-            if utf16(options[idx].text) + utf16(text) <= 100 {
-                options[idx].entities = appendEmojiEntities(options[idx].entities, options[idx].text, text, fileId)
-                options[idx].text = options[idx].text + text
-            } else {
-                ui.shake(fieldId)
-            }
-        }
-    }
-    button = buttonFor()
-    ui.focus(fieldId)
 }
 
 on openAttach(slotKey) {
@@ -360,7 +315,16 @@ on shakeEmpty(ids) {
 }
 
 on submit(id) {
-    if isAddOption() {
+    let at = findIndex(options, o => o.id == id)
+    if !isAddOption() && (id == "question" || id == "description" || at >= 0) {
+        if at < 0 {
+            ui.focus(id == "question" ? "description" : options[0].id)
+        } else if at < count(options) - 1 {
+            ui.focus(options[at + 1].id)
+        } else if trim(options[at].text) != "" {
+            emit("addOption")
+        }
+    } else if isAddOption() {
         if canSubmit() {
             emit("primary")
         } else if count(options) > 0 {
@@ -384,7 +348,7 @@ on submit(id) {
 }
 
 on returnPressed() {
-    emit("submit", "")
+    emit("submit", focusedField ?? "")
 }
 
 on primary() {
@@ -498,7 +462,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
 
         if isPremium {
             ImageButton(image: "theme:Icon_CustomEmoji_Small:grayIcon", width: 20, height: 20, scale: 1.03)
-                .onTap { emit("openEmoji", id, "emoji." + id) }
+                .onTap { ui.insertEmoji(id, "emoji." + id) }
                 .id("emoji." + id)
                 .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
                 .margin(top: 9, trailing: hasAttach ? 43 : 14)

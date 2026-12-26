@@ -888,16 +888,15 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         context.window.hasEditableTextResponder && context.window.focusTarget !== genericView.inputView.textView.responder
     }
 
-    var hasCaretInOtherField: Bool { isTextFocusOutsideInput && context.window.hasFocus(in: genericView.view) }
+    private weak var focusBeforeOpening: LoomFocusTarget?
+    var hasCaretInOtherField: Bool { isTextFocusOutsideInput && (context.window.focusTarget !== focusBeforeOpening || context.window.hasFocus(in: genericView.view)) }
 
     public func firstResponder() -> LoomFocusTarget? {
-        if mode == .preview {
-            return self.genericView.view
-        }
-        return self.genericView.responder
+        mode == .preview ? genericView.view : genericView.responder
     }
 
     private func prepareChat() {
+        focusBeforeOpening = context.window.focusTarget
         imageDecodeDemand.setVisible(true, in: window)
         if self.mode == .history, self.chatInteraction.peerId.namespace == Namespaces.Peer.CloudChannel {
             NewsRecommendationVisit.enterChannel(in: self.context.window, visit: self.newsRecommendationVisit)
@@ -979,11 +978,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if chatLocation.peerId != context.peerId {
             self.chatInteraction.hiddenChatsFloor = HiddenChatsContext.context(for: context.account).historyFloor(for: chatLocation.peerId, now: context.timestamp)
         }
-        if case .ad = initialAction {
-            isAdChat = true
-        } else {
-            isAdChat = false
-        }
+        isAdChat = if case .ad = initialAction { true } else { false }
 
         var takeTableItem: ((MessageId) -> (any ChatHistoryMessageRow)?)? = nil
 
@@ -1165,12 +1160,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         ])?.asString
     }
 
-    func moveSwipeReveal(_ view: ChatSwipeReveal, delta: CGFloat) {
+    func moveSwipeReveal(_ view: ChatLoomDrawnReveal, delta: CGFloat) {
         view.moveReveal(delta: delta)
         genericView.loomHistoryList.pins.photos.reveal()
     }
 
-    func endSwipeReveal(_ view: ChatSwipeReveal) {
+    func endSwipeReveal(_ view: ChatLoomDrawnReveal) {
         view.completeReveal()
         genericView.loomHistoryList.pins.photos.reveal(released: true)
     }

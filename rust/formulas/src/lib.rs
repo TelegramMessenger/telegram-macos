@@ -3,7 +3,6 @@
 mod clusters;
 mod commands;
 mod formula;
-mod properties;
 mod reader;
 
 pub use formula::*;

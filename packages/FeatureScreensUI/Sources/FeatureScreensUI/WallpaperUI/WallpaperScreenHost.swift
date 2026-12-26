@@ -1,6 +1,7 @@
 import ChatMessageContent
 import Foundation
 import ColorPalette
+import FeatureNavigation
 import FoundationUtils
 import InputDataUI
 import LoomCore
@@ -304,7 +305,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     }
 
     let context: any AccountContextProtocol, source: WallpaperSource, modalSize: NSSize, initialWallpaper: Wallpaper, onComplete: ((TelegramWallpaper?) -> Void)?
-    private lazy var chatPreview = WallpaperHooks.makeChatPreview(context)
+    private lazy var chatPreview = AppActions.perform(.chatPreview, context, .wallpaper)
     private var previewRevision: Int?, previewSample: Value = .null
     private var loadedImage: LoomPixelImage?, loadedKey = "", imageSize: NSSize = .zero
     private var patterns: [Wallpaper] = [], patternById: [String: Wallpaper] = [:]
@@ -342,7 +343,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
             let sample = element.style.embedState
             if self.previewRevision != self.state.themeRevision || self.previewSample != sample {
                 self.previewSample = sample
-                chatPreview.update(messages: settingsPreviewMessages(sample), presentation: theme)
+                chatPreview.update(messages: settingsPreviewMessages(sample), bubbled: true, presentation: theme)
                 self.previewRevision = self.state.themeRevision
             }
             return CGSize(width: width, height: chatPreview.height(width: width))

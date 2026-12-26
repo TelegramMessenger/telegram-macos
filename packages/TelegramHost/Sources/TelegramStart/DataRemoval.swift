@@ -47,6 +47,9 @@ enum DataRemoval {
         let files = FileManager.default, data = files.urls(for: .applicationSupportDirectory, in: .userDomainMask), caches = files.urls(for: .cachesDirectory, in: .userDomainMask)
         try (data.map { $0.appendingPathComponent(ApiEnvironment.group) } + caches.map { $0.appendingPathComponent("org.telegram.desktop-notifications") }).forEach(clear)
         try data.forEach(removeProgramFolders)
+        #if os(Linux)
+        try data.forEach(removeEarlierPages)
+        #endif
         guard UserDefaults.removeSettings() else { throw Failure.left("the settings") }
         #endif
     }
@@ -59,6 +62,12 @@ enum DataRemoval {
             if PlatformFiles.kind(secrets) == .missing { try clear(folder.appendingPathComponent("secrets-from-" + StartIdentity.earlierID)) }
             PlatformFiles.removeDirectory(folder)
         }
+    }
+
+    static func removeEarlierPages(in data: URL) throws {
+        let folder = data.appendingPathComponent("telegram")
+        try clear(folder.appendingPathComponent("web"))
+        PlatformFiles.removeDirectory(folder)
     }
 
     private static func clear(_ item: URL) throws {

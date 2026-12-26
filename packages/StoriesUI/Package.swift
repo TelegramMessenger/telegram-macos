@@ -36,7 +36,7 @@ let content: [Target.Dependency] = portableOnly ? [.product(name: "Strings", pac
 let screenPackages = [
     "SharedCore", "InlineStickerLayer", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "LoomTelegramAPI", "FeatureNavigation", "HiddenChats", "AppAnalytics", "InputTextView", "MediaPlayerCore",
     "LottiePlayer", "TelegramMediaImages", "TelegramMedia", "ChatCore", "ChatModeTypes", "ChatHistoryModel", "TelegramCallsCore",
-    "ChatCompactRows", "ChatInputPanel", "ChatMessageContent", "MediaRecorder", "TelegramHelpers",
+    "ChatInputPanel", "ChatMessageContent", "MediaRecorder", "TelegramHelpers",
 ]
 let macOnlyScreenTests = [
     "StoriesMacTestSupport.swift", "StoryCaptionAccessibilityTests.swift", "StoryMorphTests.swift", "StorySharingTests.swift", "StoryViewerLoomMenusTests.swift",

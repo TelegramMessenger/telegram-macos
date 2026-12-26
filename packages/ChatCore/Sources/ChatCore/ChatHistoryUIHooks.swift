@@ -172,7 +172,6 @@ public enum ChatHistoryUIHooks {
     }
 
     public static var checkForUpdates: () -> Void = {}
-    public static var messageNewReactions: (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction] = { _, _, _ in [] }
     public static var makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
     public static var wallet: Any?
 
@@ -183,7 +182,6 @@ public enum ChatHistoryUIHooks {
 }
 
 @available(macOS 10.15, *)
-public extension AppAction where Input == (ChatInteraction, ChatWalletSendRecipient, Bool, (() -> ModalMorphRegion?)?), Output == Void {
-    static var chatInputPresentWalletSend: Self { .init("chatInput.presentWalletSend") }
+public extension AppAction {
+    static var chatInputPresentWalletSend: AppAction<(ChatInteraction, ChatWalletSendRecipient, Bool, (() -> ModalMorphRegion?)?), Void> { .init("chatInput.presentWalletSend") }
 }
-

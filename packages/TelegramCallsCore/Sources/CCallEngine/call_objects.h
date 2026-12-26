@@ -73,6 +73,7 @@ public:
         webrtc::scoped_refptr<const webrtc::I420BufferInterface> owner;
         const uint8_t *bytes = nullptr;
         size_t count = 0;
+        void (*stretch)(const uint8_t *, uint8_t *, size_t) = nullptr;
     };
     Plane plane(int32_t index);
 #ifdef __APPLE__
@@ -85,6 +86,7 @@ private:
     bool _isClosed = false;
     std::optional<webrtc::VideoFrame> _pending;
     webrtc::scoped_refptr<const webrtc::I420BufferInterface> _planes;
+    bool _isFullRange = false;
 #ifdef __APPLE__
     std::shared_ptr<__CVBuffer> _pixels;
 #endif

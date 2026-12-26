@@ -1,3 +1,4 @@
+import PlatformServices
 import InputDataUI
 import Foundation
 import Localization
@@ -16,7 +17,7 @@ extension ChatListLoomRows {
         private var clock = Value.null
         private var timeZone: TimeZone?
         private var language: TelegramLocalization?
-        private(set) var labels: [Int32: String] = [:]
+        let labels = MemoryCache<Int32, String>(maximumCount: 1_440)
 
         func prepare(now: Date, dayStart: Double, calendar: Calendar = .current) {
             let current: Value = ["day": .double(dayStart), "dates": LoomDateSettings.value]
@@ -25,16 +26,13 @@ extension ChatListLoomRows {
             timeZone = calendar.timeZone
             language = appCurrentLanguage
             refreshAt = (calendar.dateInterval(of: .day, for: now)?.end.timeIntervalSince1970 ?? (dayStart + 86_400)) + 1
-            labels.removeAll(keepingCapacity: true)
+            labels.removeAll()
         }
 
         func label(_ timestamp: Int32) -> String {
-            let minute = timestamp > 0 ? timestamp / 60 : timestamp
-            if let label = labels[minute] { return label }
-            if labels.count >= 1_440 { labels.removeAll(keepingCapacity: true) }
-            let label = ChatListLoomRows.rowPresentation.with { $0.decide("rowDate", .int(Int(timestamp)), clock) }.asString ?? ""
-            labels[minute] = label
-            return label
+            labels.value(timestamp > 0 ? timestamp / 60 : timestamp) {
+                ChatListLoomRows.rowPresentation.with { $0.decide("rowDate", .int(Int(timestamp)), clock) }.asString ?? ""
+            }
         }
     }
 

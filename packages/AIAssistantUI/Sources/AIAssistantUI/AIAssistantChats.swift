@@ -1257,7 +1257,7 @@ public final class AIAssistantChats {
 
 final class AIAssistantSidebarSymbols {
     static let shared = AIAssistantSidebarSymbols()
-    private var cache: [String: LoomPixelImage] = [:]
+    private let cache = MemoryCache<String, LoomPixelImage>(maximumCount: 160)
 
     func record(name: String, size: CGFloat, maxWidth: CGFloat, color: String) -> Value {
         let key = "sidebar:symbol:\(size):\(maxWidth):\(color):\(name)"
@@ -1283,15 +1283,14 @@ final class AIAssistantSidebarSymbols {
         default: color = palette.grayIcon
         }
         let coloredKey = key + color.loomSRGBHex
-        if let image = cache[coloredKey] { return image }
+        if let image = cache.value(forKey: coloredKey) { return image }
         let name = String(parts[5])
         guard var image = AIAssistantChats.symbol(name, color: color, size: pointSize) else { return nil }
         let width = image.backingSize.width
         if maxWidth > 0, width > maxWidth {
             image = AIAssistantChats.symbol(name, color: color, size: floor(pointSize * maxWidth / width)) ?? image
         }
-        if cache.count >= 160 { cache.removeAll(keepingCapacity: true) }
-        cache[coloredKey] = image
+        cache.insert(image, forKey: coloredKey)
         return image
     }
 }

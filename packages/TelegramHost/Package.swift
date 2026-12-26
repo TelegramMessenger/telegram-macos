@@ -57,7 +57,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatCompactRows", "ChatHistoryModel", "ChatInputPanel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatHistoryModel", "ChatInputPanel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
@@ -68,7 +68,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "LoomDesktopHost", package: "LoomDesktop"),
     .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
-] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatCompactRows", "ChatListUI", "ChatModeTypes", "ChatUI", "FeatureNavigation", "GalleryUI", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
+] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "FeatureNavigation", "GalleryUI", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
 #endif
 
 let dependencies: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]

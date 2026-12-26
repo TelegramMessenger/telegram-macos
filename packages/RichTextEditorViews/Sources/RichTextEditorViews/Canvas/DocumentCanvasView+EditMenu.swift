@@ -48,10 +48,10 @@ extension DocumentCanvasSession {
 
     func performEditMenuAction(_ id: String, at pointInWindow: CGPoint) {
         switch id {
-        case "cut": cut(nil)
+        case "cut": cut()
         case "copy": copy(nil)
         case "paste": paste(nil)
-        case "selectAll": selectAll(nil)
+        case "selectAll": selectAllText()
         case "bold": toggleBold()
         case "italic": toggleItalic()
         case "underline": toggleUnderline()
@@ -133,15 +133,15 @@ extension DocumentCanvasSession {
     }
 
     #if os(macOS) && !LOOM_PORTABLE
-    func allowsCommand(_ action: Selector) -> Bool? { allowsCommand(named: NSStringFromSelector(action)) }
-    func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action), sender: sender) }
+    public func allowsCommand(_ action: Selector) -> Bool? { allowsCommand(named: NSStringFromSelector(action)) }
+    public func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action), sender: sender) }
     #else
-    var string: String { text(inGlobalRange: 0, documentSize) }
-    func select(_ range: NSRange) { accessibilitySelect(range) }
-    func paste(_ text: String) { insert(text, replacing: NSRange(location: NSNotFound, length: 0)) }
+    public var string: String { text(inGlobalRange: 0, documentSize) }
+    public func select(_ range: NSRange) { accessibilitySelect(range) }
+    public func paste(_ text: String) { insert(text, replacing: NSRange(location: NSNotFound, length: 0)) }
     #endif
 
-    func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
+    public func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
 
     func performCommand(_ name: String, sender: Any?) -> Bool {
         switch name {
@@ -151,32 +151,36 @@ extension DocumentCanvasSession {
         case "undo:": effectiveUndoManager?.undo()
         case "redo:": effectiveUndoManager?.redo()
         case "copy:": copy(sender)
-        case "cut:": cut(sender)
+        case "cut:": cut()
         case "paste:": paste(sender)
-        case "selectAll:": selectAll(sender)
-        case "toggleBoldface:": toggleBoldface(sender)
-        case "toggleItalics:": toggleItalics(sender)
-        case "toggleUnderline:": toggleUnderline(sender)
-        case "moveLeft:": moveLeft(sender)
-        case "moveRight:": moveRight(sender)
-        case "moveUp:": moveUp(sender)
-        case "moveDown:": moveDown(sender)
-        case "moveLeftAndModifySelection:": moveLeftAndModifySelection(sender)
-        case "moveRightAndModifySelection:": moveRightAndModifySelection(sender)
-        case "moveUpAndModifySelection:": moveUpAndModifySelection(sender)
-        case "moveDownAndModifySelection:": moveDownAndModifySelection(sender)
-        case "moveWordLeft:": moveWordLeft(sender)
-        case "moveWordRight:": moveWordRight(sender)
-        case "moveWordLeftAndModifySelection:": moveWordLeftAndModifySelection(sender)
-        case "moveWordRightAndModifySelection:": moveWordRightAndModifySelection(sender)
-        case "moveToLeftEndOfLine:": moveToLeftEndOfLine(sender)
-        case "moveToRightEndOfLine:": moveToRightEndOfLine(sender)
-        case "moveToLeftEndOfLineAndModifySelection:": moveToLeftEndOfLineAndModifySelection(sender)
-        case "moveToRightEndOfLineAndModifySelection:": moveToRightEndOfLineAndModifySelection(sender)
-        case "moveToBeginningOfDocument:": moveToBeginningOfDocument(sender)
-        case "moveToEndOfDocument:": moveToEndOfDocument(sender)
-        case "moveToBeginningOfDocumentAndModifySelection:": moveToBeginningOfDocumentAndModifySelection(sender)
-        case "moveToEndOfDocumentAndModifySelection:": moveToEndOfDocumentAndModifySelection(sender)
+        case "selectAll:": selectAllText()
+        case "toggleBoldface:": toggleBold()
+        case "toggleItalics:": toggleItalic()
+        case "toggleUnderline:": toggleUnderline()
+        case "moveLeft:": setCaret(global: selFrom == selTo ? prevTextPosition(before: head) : selFrom)
+        case "moveRight:": setCaret(global: selFrom == selTo ? nextTextPosition(after: head) : selTo)
+        case "moveUp:": moveVertically(down: false)
+        case "moveDown:": moveVertically(down: true)
+        case "moveLeftAndModifySelection:": setSelectionHead(global: prevTextPosition(before: head))
+        case "moveRightAndModifySelection:": setSelectionHead(global: nextTextPosition(after: head))
+        case "moveUpAndModifySelection:": setSelectionHead(global: verticalPosition(from: head, down: false))
+        case "moveDownAndModifySelection:": setSelectionHead(global: verticalPosition(from: head, down: true))
+        case "moveWordLeft:": setCaret(global: tokenizer.wordBoundary(fromGlobal: head, forward: false))
+        case "moveWordRight:": setCaret(global: tokenizer.wordBoundary(fromGlobal: head, forward: true))
+        case "moveWordLeftAndModifySelection:": setSelectionHead(global: tokenizer.wordBoundary(fromGlobal: head, forward: false))
+        case "moveWordRightAndModifySelection:": setSelectionHead(global: tokenizer.wordBoundary(fromGlobal: head, forward: true))
+        case "moveToLeftEndOfLine:", "moveToBeginningOfLine:":
+            setCaret(global: tokenizer.lineBoundary(fromGlobal: head, forward: false))
+        case "moveToRightEndOfLine:", "moveToEndOfLine:":
+            setCaret(global: tokenizer.lineBoundary(fromGlobal: head, forward: true))
+        case "moveToLeftEndOfLineAndModifySelection:", "moveToBeginningOfLineAndModifySelection:":
+            setSelectionHead(global: tokenizer.lineBoundary(fromGlobal: head, forward: false))
+        case "moveToRightEndOfLineAndModifySelection:", "moveToEndOfLineAndModifySelection:":
+            setSelectionHead(global: tokenizer.lineBoundary(fromGlobal: head, forward: true))
+        case "moveToBeginningOfDocument:": setCaret(global: firstRenderableGlobal())
+        case "moveToEndOfDocument:": setCaret(global: lastRenderableGlobal())
+        case "moveToBeginningOfDocumentAndModifySelection:": setSelectionHead(global: firstRenderableGlobal())
+        case "moveToEndOfDocumentAndModifySelection:": setSelectionHead(global: lastRenderableGlobal())
         case "insertNewline:": insertNewline(sender)
         case "deleteBackward:": deleteBackward(sender)
         case "deleteForward:": deleteForward(sender)

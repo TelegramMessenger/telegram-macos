@@ -16,7 +16,7 @@ import Foundation; import FoundationUtils; import Colors
 import InputView
 import Foundation
 
-class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow {
+class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow, ChatDrawnMediaGroup {
     let media: Media
     let parent: Message
     let messages: [Message]

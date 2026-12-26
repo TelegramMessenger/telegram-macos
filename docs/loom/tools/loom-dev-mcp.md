@@ -19,6 +19,7 @@ Start with `loom_why({"screen":"input.text","element":"text","question":"why her
 | Check a layout, contract or budget | `loom_design_review`, `loom_contract_test`, `loom_budget` |
 | Inspect a recorded frame | `loom_record_start`, `loom_record_stop`, `loom_replay`, `loom_step` |
 | Try a change with `dry_run:true` | `loom_ast`, `loom_edit_screen`, `loom_task` |
+| Find what a user would notice, and repair it | `loom_check` ([below](#check-a-project)) |
 | Restore a private skin draft | `loom_skin_history`, `loom_skin_undo`, `loom_skin_redo`, `loom_skin_goto` |
 
 Recordings default to mock data. Live recording requires separate Debug opt-in. Read the [privacy and export limits](agent-debugging.md#local-time-travel) before using it.
@@ -188,15 +189,33 @@ Use the exact `project` string returned by create, open or list. Quote it in she
 | `open FOLDER` | `loom_open_folder` | Absolute `path`. Select that folder in Telegram's folder picker to link it: a panel over Loom Developer when it is open, else over the main window. It must contain `plugin.json`. Tools use separate project roots. If one registered project contains another, unlink one in the workspace to enable tool access. |
 | `files PROJECT` | `loom_list_files` | Returns allowed project-relative paths. |
 | `read PROJECT PATH` | `loom_read_file` | Returns UTF-8 `text` or `base64`, plus byte count. |
-| `write PROJECT PATH INPUT-FILE` | `loom_write_file` | Supply `project`, `path` and exactly one of `text` or `base64`. Creates or atomically replaces a file. |
+| `write PROJECT PATH INPUT-FILE` | `loom_write_file` | Supply `project`, `path` and exactly one of `text` or `base64`. Creates or atomically replaces a file. Answers with the `findings` of that file. |
 | `delete PROJECT PATH` | `loom_delete_file` | Removes one file. A project must keep its manifest. |
 | `run PROJECT` | `loom_run` | Starts the workspace runner at user trust and returns the immediate phase. Installation and any permission review continue in Telegram, with or without the Loom Developer window; Telegram loads its add-on service first when no add-on is installed yet. |
 | `stop` | `loom_stop` | Stops a tool-managed run in a folder approved for this credential and invalidates its pending installation. Stop before switching the plugin ID of a running project. |
 | `errors PROJECT` | `loom_diagnostics` | Returns severity, file, line, column and message. Locations use the file reported by the compiler, or the entry document when it supplies no file. Zero indicates a diagnostic without a source position. |
+| `check PROJECT` | `loom_check` | Checks every document of the project. `--fix` repairs, `--fix --dry-run` shows the difference ([below](#check-a-project)). |
 | `logs PROJECT [SINCE]` | `loom_logs` | Returns this project's entries from the workspace run console. Optional `since` is an exclusive Unix timestamp in seconds. |
 | `shot PROJECT OUT.png` | `loom_screenshot` | Captures the first visual entry in an offline preview using fixture data. The CLI writes a PNG and MCP returns image content. A background-only add-on has no view to capture. |
 | `tree PROJECT` | `loom_tree` | Returns up to 400 preview elements with kind, ID, frame in points, text and depth. |
 | `docs QUERY` | `loom_docs` | `query`: a topic, a name, `prelude`, `design`, `components`, `telegram`, `skins`, `telegram-skins`, or words. Prints that topic or entry, else runs the same ranked search as `loom docs search`. `component`, `api` and `examples` are described under [Lookups](#change-telegrams-own-screens). |
+
+## Check a project
+
+`loom_check` compiles a project and looks for things its users would notice: a list that gets slow as it grows, a view that flashes when an animation ends, a clock that keeps the app awake. Call it when a change is complete, and again before you show, install or publish it. You needn't call it after an edit: `loom_write_file`, `loom_edit_screen`, `loom_write_screen` and `loom_write_app` answer with the `findings` of what they changed.
+
+| Kind | CLI after `loom dev` | MCP argument |
+|---|---|---|
+| Add-on or game | `check PROJECT` | `project` |
+| Telegram's own screen | `check screen ID` | `screen` |
+| Loom app | `check app APP` | `app` |
+| Skin (contracts, tokens, icons, contrast) | `check skin SKIN` | `skin`; the answer is that of `loom_skin_validate` and has no repairs |
+
+A finding has `file`, `line`, `column`, `severity`, `message` (what is wrong and the better way to write it) and `repairable`. An error stops an installation or a publication, a warning doesn't.
+
+- `fix: true` (`--fix`) writes the certain repairs and returns `repaired`, the `diff` and what is left. A repair that brings an error or removes no finding isn't written. It needs the same access as any other edit, and it can be undone: in the project's history, or with `loom_undo` for a screen.
+- What goes wrong only while a page runs (rows that jump, pictures that flash, drawing for nothing) needs LoomDesktop and isn't part of the MCP answer: run `loom drive <screen-id> --check` in a checkout ([screen check](../../../packages/Loom/docs/screen-check.md)).
+- `dry_run: true` with `fix` (`--fix --dry-run`) returns the same answer and writes nothing.
 
 ## Loom apps
 
@@ -207,7 +226,7 @@ A Loom app is one Loom document that runs as its own app next to Telegram ([apps
 | `loom_list_apps` | `{apps: [{app, title, permissions, approved, running}]}`. |
 | `loom_create_app` | `app` (3 to 48 of `a-z`, `0-9`, `.`, `-`), `title`, optional comma-separated `permissions` and a base64 PNG `icon`. Creates the app with a starter document, or updates the manifest and icon. |
 | `loom_read_app` | The manifest and `source`. |
-| `loom_write_app` | `app`, `source`. Compiles first: `{installed: false, errors}` installs nothing; `{installed: true, running}` reloads a running app at once. |
+| `loom_write_app` | `app`, `source`. Compiles first: `{installed: false, errors}` installs nothing; `{installed: true, running, findings}` reloads a running app at once. |
 | `loom_run_app` | Starts the app, or reloads it. The first run asks for the user's consent in Telegram. |
 | `loom_stop_app` | Quits the app. |
 | `loom_inspect_app` | The running app's element tree, subscriptions, last compile error and log. |
@@ -235,7 +254,7 @@ loom dev shot "$project" "$example/hello.png"
 loom dev stop
 ```
 
-An empty diagnostics array means the check found no errors or warnings. If the run requests a new permission, review it in Telegram. The screenshot shows the project rendered with fixtures even when a real run is waiting for consent.
+`loom dev errors` prints an empty array when the check found no errors or warnings. If the run requests a new permission, review it in Telegram. The screenshot shows the project rendered with fixtures even when a real run is waiting for consent.
 
 ## Wire protocol
 

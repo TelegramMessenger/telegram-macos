@@ -1,4 +1,3 @@
-import ChatCompactRows
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -21,7 +20,6 @@ private func makePhoto(id: Int64) -> TelegramMediaImage {
 
 extension ChatHistoryMediaModeTests {
     func testLoomReplyThumbnailsAndCachedMeasureMatchFreshAcrossWidthsAndScripts() throws {
-        installChatDrawnRowsHooksIfNeeded()
         let context = try sharedCardAccount()
         let alice = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(910)), accessHash: .personal(12345), firstName: "Alice", lastName: "Smith", username: "alice")
         let peers = SimpleDictionary<PeerId, Peer>([alice.id: alice])

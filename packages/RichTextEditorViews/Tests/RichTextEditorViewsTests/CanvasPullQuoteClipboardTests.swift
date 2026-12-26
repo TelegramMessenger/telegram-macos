@@ -122,7 +122,7 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         let (c, pb) = quoteCanvas()
         let s = try regions(c)
         c.selectedGlobalRange = (s.author.globalStart, s.author.globalStart + s.author.length)
-        c.cut(nil)
+        c.cut()
         XCTAssertEqual(pb.string, "Ada Lovelace")
         XCTAssertNil(pb.richFragment)
         let quote = try XCTUnwrap(c.boxes.first as? PullQuoteBox)

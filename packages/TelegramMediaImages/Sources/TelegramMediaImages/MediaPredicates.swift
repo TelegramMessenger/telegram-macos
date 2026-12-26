@@ -19,6 +19,15 @@ public extension Media {
     }
 }
 
+public extension [Media] {
+    var albums: [Range<Int>] {
+        indices.reduce(into: []) { albums, item in
+            guard let album = albums.last, album.count < 10, self[item].isInteractiveMedia == self[item - 1].isInteractiveMedia else { return albums.append(item ..< item + 1) }
+            albums[albums.count - 1] = album.lowerBound ..< item + 1
+        }
+    }
+}
+
 public extension TelegramMediaFile {
     @inline(__always)
     var hasGifMimeType: Bool {

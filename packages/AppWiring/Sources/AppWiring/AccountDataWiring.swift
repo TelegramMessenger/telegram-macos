@@ -1,4 +1,3 @@
-import ApiCredentials
 import AppAnalytics
 import BusinessUI
 import CallsUI
@@ -36,8 +35,6 @@ import TelegramUtils
 import UniqueGiftBackground
 import WebAppUI
 
-private let renamedDeviceModel = ValuePromise<String?>(nil, ignoreRepeated: true)
-
 public extension HiddenChatsVisibility {
     var readVisibility: LoomTelegramReadVisibility { LoomTelegramReadVisibility(hiddenPeerIds: hiddenPeerIds, isPrivate: isPrivate, isVisible: isVisible) }
 }
@@ -72,11 +69,6 @@ public extension LoomAppDataAccountHooks {
             holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
         recommendation = PeerRecommendation.record
-        sessionEnvironment = { combineLatest(appearanceSignal, renamedDeviceModel.get()) |> map { a, n in LoomSessionEnvironment(renamed: n, custom: ApiEnvironment.customDeviceModel, limit: ApiEnvironment.deviceModelMaxLength, monochrome: a.presentation.colors.parent.isMonochrome, language: a.language.languageCode) } }
-        renameDevice = { [weak context] name, call in
-            ApiEnvironment.customDeviceModel = name
-            if let saved = ApiEnvironment.customDeviceModel ?? ApiEnvironment.systemDeviceModel { call.ownerScreen?.afterDisappear = { [weak context] in renamedDeviceModel.set(saved); context?.activeSessionsContext.loadMore() } }
-        }
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
         entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
         confirmClearHistory = { [weak context] peerId, _, done in

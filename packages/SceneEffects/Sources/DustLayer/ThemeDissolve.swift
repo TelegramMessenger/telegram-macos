@@ -54,8 +54,8 @@ final class ThemeDissolveRun {
 
     static func alignedSnapshot(_ snapshot: LoomPixelImage, for window: PlatformWindow) -> LoomPixelImage? {
         guard let contentView = window.contentHost, !contentView.bounds.isEmpty, !contentView.frame.isEmpty else { return nil }
-        guard let crop = SnapshotCrop.resolve(pixels: CGSize(width: snapshot.width, height: snapshot.height),
-            content: contentView.frame.size, windowHeight: window.frame.height, scale: window.backingScaleFactor) else { return nil }
+        guard let crop = [window.backingScaleFactor, 1].lazy.compactMap({ SnapshotCrop.resolve(pixels: CGSize(width: snapshot.width, height: snapshot.height),
+            content: contentView.frame.size, windowHeight: window.frame.height, scale: $0) }).first else { return nil }
         switch crop {
         case .unchanged: return snapshot
         case let .region(rect): return snapshot.cropping(to: rect)

@@ -1,0 +1,82 @@
+use crate::math::{Vec3, cross, dot};
+
+const MAX_EAR_CORNERS: usize = 128;
+
+fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+#[inline(always)]
+pub fn triangles(points: &[Vec3], mut body: impl FnMut(usize, usize, usize)) {
+    if points.len() > 3
+        && let Some(ears) = ears(points)
+    {
+        for (a, b, c) in ears {
+            body(a, b, c);
+        }
+    } else {
+        for index in 1..points.len().saturating_sub(1).max(1) {
+            body(0, index, index + 1);
+        }
+    }
+}
+
+fn ears(points: &[Vec3]) -> Option<Vec<(usize, usize, usize)>> {
+    let count = points.len();
+    if count > MAX_EAR_CORNERS {
+        return None;
+    }
+    let mut normal = [0.0f32; 3];
+    for index in 0..count {
+        let a = points[index];
+        let b = points[if index + 1 == count { 0 } else { index + 1 }];
+        normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    if count == 4
+        && dot(cross(sub(points[1], points[0]), sub(points[2], points[0])), normal) > 0.0
+        && dot(cross(sub(points[2], points[0]), sub(points[3], points[0])), normal) > 0.0
+    {
+        return None;
+    }
+    let mut remaining: Vec<usize> = (0..count).collect();
+    let mut start = 0;
+    let mut result = Vec::with_capacity(count - 2);
+    while remaining.len() > 3 {
+        let mut clipped = false;
+        for step in 0..remaining.len() {
+            let length = remaining.len();
+            let index = (start + step) % length;
+            let previous = remaining[(index + length - 1) % length];
+            let current = remaining[index];
+            let next = remaining[(index + 1) % length];
+            let (a, b, c) = (points[previous], points[current], points[next]);
+            let convex = dot(cross(sub(b, a), sub(c, a)), normal) > 0.0;
+            if !convex {
+                continue;
+            }
+            let blocked = remaining.iter().any(|&other| {
+                if other == previous || other == current || other == next {
+                    return false;
+                }
+                let p = points[other];
+                dot(cross(sub(b, a), sub(p, a)), normal) > 0.0
+                    && dot(cross(sub(c, b), sub(p, b)), normal) > 0.0
+                    && dot(cross(sub(a, c), sub(p, c)), normal) > 0.0
+            });
+            if !blocked {
+                result.push((previous, current, next));
+                remaining.remove(index);
+                start = (index + remaining.len() - 1) % remaining.len();
+                clipped = true;
+                break;
+            }
+        }
+        if !clipped {
+            return None;
+        }
+    }
+    result.push((remaining[0], remaining[1], remaining[2]));
+    Some(result)
+}

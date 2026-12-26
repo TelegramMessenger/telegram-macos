@@ -7,7 +7,6 @@ import SwiftSignalKit
 import TelegramContext
 import InputDataUI
 import ChatHistoryPosition
-import ChatCompactRows
 import TelegramTheme
 
 final class ChatLoomHistoryListHost: ChatLoomHistorySurface {

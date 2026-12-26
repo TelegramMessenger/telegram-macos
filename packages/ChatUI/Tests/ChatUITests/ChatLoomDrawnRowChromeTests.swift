@@ -1,3 +1,4 @@
+@testable import ChatUI
 import ChatCore
 import Colors
 import Foundation
@@ -6,7 +7,6 @@ import InputTextView
 import InputView
 import LoomCore; import LoomUI
 import XCTest
-@testable import ChatCompactRows
 
 final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
     private let imageSize = CGSize(width: 24, height: 24)

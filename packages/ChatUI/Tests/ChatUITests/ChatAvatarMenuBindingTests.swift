@@ -5,7 +5,6 @@ import LoomSignalBridge; import FoundationUtils; import Colors
 import Postbox
 import TelegramCore
 import ChatModeTypes
-import ChatCompactRows
 import ChatHistoryModel
 import LoomUI
 import TelegramTheme
@@ -161,7 +160,6 @@ final class ChatAvatarMenuBindingTests: ChatUITestCase {
 extension ChatHistoryMediaModeTests {
     func testInlineHistoryAndStickerMountsShareTheLoomAvatar() throws {
         UITestBootstrap.install()
-        installChatDrawnRowsHooksIfNeeded()
         let context = try sharedCardAccount()
         saveEffects()
         let chat = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(330)), title: "Mock group", participantCount: 3)

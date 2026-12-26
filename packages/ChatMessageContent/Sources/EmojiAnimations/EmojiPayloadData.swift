@@ -30,7 +30,7 @@ func cachedEmojiPayloadData(files: [EmojiFile], cache: DicePayloadCache) -> [Emo
     var result: [EmojiPayloadData] = []
     result.reserveCapacity(files.count)
     for (symbol, file) in files {
-        guard let data = cache.cachedValue(forKey: file.resource.id.stringRepresentation) else {
+        guard let data = cache.value(forKey: file.resource.id.stringRepresentation) else {
             return nil
         }
         result.append((symbol, data, file))

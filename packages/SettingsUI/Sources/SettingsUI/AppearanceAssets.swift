@@ -298,32 +298,22 @@ public final class AppearanceAssets: LoomBoundLibrary {
         }
     }
 
-    private func subscribe(_ data: Signal<(ThemePaletteSettings, AutoNightThemePreferences, TelegramApplicationIcons, DockSettings), NoError>, emit: @escaping (Value) -> Void) -> () -> Void {
+    func subscribe(_ data: Signal<(ThemePaletteSettings, AutoNightThemePreferences, TelegramApplicationIcons, DockSettings), NoError>, emit: @escaping (Value) -> Void) -> () -> Void {
         if thumbnails.thumbSource == .widget {
-            let signal = combineLatest(queue: .mainQueue(), data, appearanceSignal)
-            let disposable = signal.start(next: { [weak self] preferences, appearance in
+            let disposable = combineLatest(queue: .mainQueue(), data, appearanceSignal).start(next: { [weak self] preferences, appearance in
                 guard let self else { return }
                 let (settings, night, _, _) = preferences
                 let presentation = appearance.presentation
                 self.defaults = ["light": Self.defaultSource(settings, dark: false), "dark": Self.defaultSource(settings, dark: true)]
-                let source: ThemeSource
-                switch self.defaults[presentation.colors.isDark ? "dark" : "light"] {
-                case let .local(palette): source = .local(palette, nil)
-                case let .cloud(cloud, _): source = .cloud(cloud)
-                case nil: return
+                let source: ThemeSource = switch Self.defaultSource(settings, dark: presentation.colors.isDark) {
+                case let .local(palette): .local(palette, nil)
+                case let .cloud(cloud, _): .cloud(cloud)
                 }
                 self.thumbnails.update([("current", source)], presentation: presentation)
-                self.thumbnails.onLoad = { [weak self] _ in
-                    let palette = self?.thumbnails.installSource("current")?.thumbnailPalette
-                    emit(["systemBased": .bool(night.systemBased), "isDark": .bool(presentation.colors.isDark), "bubbled": .bool(presentation.bubbled),
-                          "previewPalette": palette.map(themeThumbnailPalette) ?? .null, "monochrome": .bool(presentation.colors.parent.isMonochrome)])
-                }
-                self.thumbnails.onLoad?("current")
+                emit(["systemBased": .bool(night.systemBased), "isDark": .bool(presentation.colors.isDark), "bubbled": .bool(presentation.bubbled),
+                      "previewPalette": themeThumbnailPalette(presentation.colors), "monochrome": .bool(presentation.colors.parent.isMonochrome)])
             })
-            return { [weak self] in
-                disposable.dispose()
-                self?.thumbnails.onLoad = nil
-            }
+            return disposable.dispose
         }
         if visibleDockIcons == nil { emit(Self.state(theme, active: theme, fields: ["ready": false, "nameColors": .null])) }
         send = { [weak self] in

@@ -93,7 +93,7 @@ func editorTail(m) = m.media != nil ? mediaItems(m.media)
 export func editorItems(m) = groups([
     present([
         m.selection ? glyphEntry(l10n("RichTextEditor.Cut"), "menu_cut", "cut") : nil,
-        m.selection ? glyphEntry(l10n("RichTextEditor.Copy"), "menu_copy", "copy") : nil,
+        m.selection ? entry(l10n("RichTextEditor.Copy"), "menu_copy", "copy") : nil,
         glyphEntry(l10n("RichTextEditor.Paste"), "menu_paste", "paste"),
         glyphEntry(l10n("RichTextEditor.SelectAll"), "menu_select_all", "selectAll"),
         m.media == nil ? formatSubmenu() : nil
@@ -152,7 +152,7 @@ func completeQuote(facts) =
     facts.command == "codeBlock" && !facts.inCodeBlock ? "codeBlock" : nil
 
 export func quoteItems(m) = [
-    [...glyphEntry(l10n("TextView.Transform.Quote"), "menu_quote", "blockQuote"), "enabled": !m.inTable],
+    [...entry(l10n("TextView.Transform.Quote"), "menu_quote", "blockQuote"), "enabled": !m.inTable],
     [...glyphEntry(l10n("RichTextEditorWindow.PullQuote"), "menu_pullquote", "pullQuote"), "enabled": !m.inTable],
     [...glyphEntry(l10n("RichTextEditorWindow.CodeBlock"), "menu_code", "codeBlock"), "enabled": !m.inTable]
 ]

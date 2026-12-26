@@ -4,7 +4,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 extension DocumentEditor {
 
-    func selectedFragment() -> [Block] {
+    public func selectedFragment() -> [Block] {
         if let subTable = structuralTableFragment() { return [subTable] }
         let lo = selFrom, hi = selTo
         guard lo < hi else { return [] }
@@ -145,7 +145,7 @@ extension DocumentEditor {
                           compact: t.compact, bordered: t.bordered)
     }
 
-    func insertFragment(_ fragment: [Block], downgradeUnsupportedActions: Bool = false) {
+    public func insertFragment(_ fragment: [Block], downgradeUnsupportedActions: Bool = false) {
         guard !boxes.isEmpty else { return }
         let fragment = downgradeUnsupportedActions
             ? Document(blocks: fragment).convertingUnsupportedButtonActions().blocks

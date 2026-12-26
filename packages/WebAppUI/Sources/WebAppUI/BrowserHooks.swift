@@ -28,24 +28,12 @@ public enum BrowserPreparedShareResult: String, Equatable {
     case notAccepted
 }
 
-public extension AppAction where Input == String, Output == BrowserLinkKind {
-    static var browserClassifyLink: Self { .init("browser.classifyLink") }
-}
-
-public extension AppAction where Input == (String, PlatformWindow?, Bool, () -> Void), Output == Void {
-    static var browserOpenLink: Self { .init("browser.openLink") }
-}
-
-public extension AppAction where Input == (String, PlatformWindow, () -> Void), Output == Void {
-    static var browserOpenTelegramLink: Self { .init("browser.openTelegramLink") }
-}
-
-public extension AppAction where Input == (TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Output == Void {
-    static var browserOpenInvoice: Self { .init("browser.openInvoice") }
-}
-
-public extension AppAction where Input == (String, Peer, String?, PlatformWindow), Output == Void {
-    static var browserUploadStory: Self { .init("browser.uploadStory") }
+public extension AppAction {
+    static var browserClassifyLink: AppAction<String, BrowserLinkKind> { .init("browser.classifyLink") }
+    static var browserOpenLink: AppAction<(String, PlatformWindow?, Bool, () -> Void), Void> { .init("browser.openLink") }
+    static var browserOpenTelegramLink: AppAction<(String, PlatformWindow, () -> Void), Void> { .init("browser.openTelegramLink") }
+    static var browserOpenInvoice: AppAction<(TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Void> { .init("browser.openInvoice") }
+    static var browserUploadStory: AppAction<(String, Peer, String?, PlatformWindow), Void> { .init("browser.uploadStory") }
 }
 
 

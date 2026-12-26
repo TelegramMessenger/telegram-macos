@@ -16,24 +16,12 @@ public enum PeerInfoFragmentSubject {
     case phoneNumber(String)
 }
 
-public extension AppAction where Input == (Peer, AnalyticsContext), Output == Void {
-    static var peerInfoSendMoney: Self { .init("peerInfo.sendMoney") }
-}
-
-public extension AppAction where Input == WalletCard, Output == Void {
-    static var peerInfoPreloadPeerCard: Self { .init("peerInfo.preloadPeerCard") }
-}
-
-public extension AppAction where Input == (Peer, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
-    static var peerInfoShowPeerBalance: Self { .init("peerInfo.showPeerBalance") }
-}
-
-public extension AppAction where Input == PeerId, Output == (raw: AnyObject, effectiveCount: Signal<Int32, NoError>)? {
-    static var peerInfoMakeInviteLinksManager: Self { .init("peerInfo.makeInviteLinksManager") }
-}
-
-public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (String) -> Void), Output == Void {
-    static var peerInfoOpenFragment: Self { .init("peerInfo.openFragment") }
+public extension AppAction {
+    static var peerInfoSendMoney: AppAction<(Peer, AnalyticsContext), Void> { .init("peerInfo.sendMoney") }
+    static var peerInfoPreloadPeerCard: AppAction<WalletCard, Void> { .init("peerInfo.preloadPeerCard") }
+    static var peerInfoShowPeerBalance: AppAction<(Peer, (() -> LoomHost?)?, AnalyticsContext), Void> { .init("peerInfo.showPeerBalance") }
+    static var peerInfoMakeInviteLinksManager: AppAction<PeerId, (raw: AnyObject, effectiveCount: Signal<Int32, NoError>)?> { .init("peerInfo.makeInviteLinksManager") }
+    static var peerInfoOpenFragment: AppAction<(PeerId, PeerInfoFragmentSubject, (String) -> Void), Void> { .init("peerInfo.openFragment") }
 }
 
 enum PeerInfoAppActions {

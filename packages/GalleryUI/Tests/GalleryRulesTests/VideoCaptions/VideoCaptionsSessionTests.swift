@@ -63,6 +63,9 @@ final class VideoCaptionsSessionTests: XCTestCase {
     private var events: [String] = []
     private var cues: [VideoCaptionCue?] = []
     private var time = 1.8
+    private var width = 640.0
+    private var isPlaying = false
+    private var steps = 0
 
     override func setUp() {
         history = VideoCaptionsHistory()
@@ -80,7 +83,8 @@ final class VideoCaptionsSessionTests: XCTestCase {
             return .single(hasAudio ? [Float](repeating: 0, count: Int((range.upperBound - range.lowerBound) * 16000)) : nil)
         })
         session.clock = { [weak self] in
-            self.map { VideoCaptionsClock(timestamp: $0.time, generationTimestamp: 0, rate: 1, isPlaying: false, width: 640) }
+            self?.steps += 1
+            return self.map { VideoCaptionsClock(timestamp: $0.time, generationTimestamp: 0, rate: 1, isPlaying: $0.isPlaying, width: $0.width) }
         }
         session.notify = { [weak self] in self?.events.append($0) }
         session.display = { [weak self] in self?.cues.append($0) }
@@ -109,6 +113,27 @@ final class VideoCaptionsSessionTests: XCTestCase {
         XCTAssertEqual(speech.loads, [true])
         XCTAssertFalse(events.contains("failed"))
         withExtendedLifetime(session) {}
+    }
+
+    func testOnlyAPlayingVideoTakesSteps() {
+        let session = session(Speech())
+        session.start()
+        wait(until: { self.cues.last??.text == "Hello there" })
+        func taken(after change: () -> Void) -> Int {
+            settle()
+            steps = 0
+            change()
+            session.update()
+            settle()
+            return steps
+        }
+        XCTAssertEqual(taken { time = 1.3 }, 1)
+        XCTAssertEqual(cues.last??.x, 0)
+        XCTAssertEqual(taken { width = 500 }, 1)
+        XCTAssertEqual(cues.last??.fontSize, 19)
+        XCTAssertGreaterThan(taken { isPlaying = true }, 3)
+        XCTAssertEqual(taken { (isPlaying, time) = (false, 1.8) }, 1)
+        XCTAssertEqual(cues.last??.x, 60)
     }
 
     func testReopenedVideoUsesWordsItAlreadyHas() {
@@ -187,6 +212,7 @@ final class VideoCaptionsSessionTests: XCTestCase {
         settle()
         XCTAssertEqual(requests, [])
         speech.isInterrupted = false
+        speech.revision.set(1)
         wait(until: { self.cues.last??.text == "Hello there" })
         withExtendedLifetime(session) {}
     }

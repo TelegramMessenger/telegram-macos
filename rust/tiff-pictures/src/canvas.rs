@@ -125,7 +125,8 @@ impl Plan {
             }
         };
         thread::scope(|scope| {
-            let others: Vec<_> = (1..threads).map(|_| scope.spawn(work)).collect();
+            let others: Vec<_> =
+                (1..threads).filter_map(|_| thread::Builder::new().spawn_scoped(scope, work).ok()).collect();
             let own = work();
             others.into_iter().try_for_each(|other| other.join().ok()?).and(own)
         })?;

@@ -49,7 +49,7 @@ extension DocumentEditor {
         leafRegion(containingGlobal: pos) != nil || isGapPosition(pos) || buttonRowBox(atAtom: pos) != nil
     }
 
-    func moveCaretToEnd() {
+    public func moveCaretToEnd() {
         setCaret(global: snapToRenderable(documentSize, forward: false))
     }
 
@@ -167,20 +167,7 @@ extension DocumentEditor {
         }
     }
 
-}
-
-@available(macOS 12, *)
-extension DocumentEditor {
-    func moveLeft(_: Any?) {
-        setCaret(global: selFrom == selTo ? prevTextPosition(before: head) : selFrom)
-    }
-    func moveRight(_: Any?) {
-        setCaret(global: selFrom == selTo ? nextTextPosition(after: head) : selTo)
-    }
-    func moveUp(_: Any?) { moveVertically(down: false) }
-    func moveDown(_: Any?) { moveVertically(down: true) }
-
-    private func moveVertically(down: Bool) {
+    func moveVertically(down: Bool) {
         if selFrom == selTo {
             if !down, let position = resolveBox(at: head), position.box is CaptionedMediaBlock,
                captionIsOnFirstLine(of: position.box) {
@@ -203,57 +190,5 @@ extension DocumentEditor {
             }
         }
         setCaret(global: verticalPosition(from: head, down: down))
-    }
-
-    func moveLeftAndModifySelection(_: Any?) {
-        setSelectionHead(global: prevTextPosition(before: head))
-    }
-    func moveRightAndModifySelection(_: Any?) {
-        setSelectionHead(global: nextTextPosition(after: head))
-    }
-    func moveUpAndModifySelection(_: Any?) {
-        setSelectionHead(global: verticalPosition(from: head, down: false))
-    }
-    func moveDownAndModifySelection(_: Any?) {
-        setSelectionHead(global: verticalPosition(from: head, down: true))
-    }
-
-    func moveWordLeft(_: Any?) {
-        setCaret(global: tokenizer.wordBoundary(fromGlobal: head, forward: false))
-    }
-    func moveWordRight(_: Any?) {
-        setCaret(global: tokenizer.wordBoundary(fromGlobal: head, forward: true))
-    }
-    func moveWordLeftAndModifySelection(_: Any?) {
-        setSelectionHead(global: tokenizer.wordBoundary(fromGlobal: head, forward: false))
-    }
-    func moveWordRightAndModifySelection(_: Any?) {
-        setSelectionHead(global: tokenizer.wordBoundary(fromGlobal: head, forward: true))
-    }
-
-    func moveToLeftEndOfLine(_: Any?) {
-        setCaret(global: tokenizer.lineBoundary(fromGlobal: head, forward: false))
-    }
-    func moveToRightEndOfLine(_: Any?) {
-        setCaret(global: tokenizer.lineBoundary(fromGlobal: head, forward: true))
-    }
-    func moveToLeftEndOfLineAndModifySelection(_: Any?) {
-        setSelectionHead(global: tokenizer.lineBoundary(fromGlobal: head, forward: false))
-    }
-    func moveToRightEndOfLineAndModifySelection(_: Any?) {
-        setSelectionHead(global: tokenizer.lineBoundary(fromGlobal: head, forward: true))
-    }
-
-    func moveToBeginningOfDocument(_: Any?) {
-        setCaret(global: firstRenderableGlobal())
-    }
-    func moveToEndOfDocument(_: Any?) {
-        setCaret(global: lastRenderableGlobal())
-    }
-    func moveToBeginningOfDocumentAndModifySelection(_: Any?) {
-        setSelectionHead(global: firstRenderableGlobal())
-    }
-    func moveToEndOfDocumentAndModifySelection(_: Any?) {
-        setSelectionHead(global: lastRenderableGlobal())
     }
 }

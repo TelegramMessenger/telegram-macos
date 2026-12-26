@@ -47,8 +47,8 @@ public enum GalleryOpening {
     case file(Media, Message)
 }
 
-public extension AppAction where Input == (GalleryOpening, InteractionContentViewProtocol?, (any GalleryContentInteractions)?), Output == Void {
-    static var galleryOpen: Self { .init("gallery.open") }
+public extension AppAction {
+    static var galleryOpen: AppAction<(GalleryOpening, InteractionContentViewProtocol?, (any GalleryContentInteractions)?), Void> { .init("gallery.open") }
 }
 
 public extension AccountContextProtocol {

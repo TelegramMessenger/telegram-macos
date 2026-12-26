@@ -11,6 +11,14 @@ public func startNotificationBatches<Message, Reaction>(messages: Signal<[Messag
     return subscriptions
 }
 
+public func mergeNotificationBatches<Message, Reaction, Prepared>(_ prepare: @escaping (Signal<([Message], [Reaction]), NoError>) -> Signal<Prepared, NoError>) -> (Signal<([Message], [Reaction]), NoError>) -> Signal<Prepared, NoError> {
+    let waiting = Atomic<([Message], [Reaction])>(value: ([], []))
+    return mapToThrottled { messages, reactions in
+        _ = waiting.modify { ($0.0 + messages, $0.1 + reactions) }
+        return prepare(deferred { .single(waiting.swap(([], []))) })
+    }
+}
+
 public func deliverNotificationBatches<Batch>(screenLocked: Signal<Bool, NoError>) -> (Signal<(Batch, Bool), NoError>) -> Signal<(Batch, Bool), NoError> {
     { batches in
         batches |> deliverOnMainQueue |> mapToQueue { batch, wasLocked -> Signal<(Batch, Bool), NoError> in
@@ -27,16 +35,10 @@ public func shouldPrepareNotifications(primary: Bool, notifyAllAccounts: Bool, e
 
 public func notificationPhotos<Key, Photo>(screenLocked: Signal<Bool, NoError>,
                                     load: @escaping () -> [(Key, Signal<Photo, NoError>)]) -> Signal<([(Key, Photo)], Bool), NoError> {
-    screenLocked |> distinctUntilChanged |> mapToSignal { locked -> Signal<([(Key, Photo)], Bool), NoError> in
-        guard !locked else { return .single(([], true)) }
+    notificationResources(deferred {
         let photos = load()
-        if photos.isEmpty { return .single(([], false)) }
-        if photos.count == 1 {
-            let (key, photo) = photos[0]
-            return photo |> map { ([(key, $0)], false) }
-        }
-        return combineLatest(photos.map { $0.1 }) |> map { values in (values.indices.map { (photos[$0].0, values[$0]) }, false) }
-    } |> take(1)
+        return combineLatest(photos.map { $0.1 }) |> map { Array(zip(photos.map { $0.0 }, $0)) }
+    }, lockedValue: [], initiallyLocked: false, screenLocked: screenLocked)
 }
 
 public func notificationPhotosByKey<Key: Hashable, Photo>(_ photos: [(Key, Photo?)]) -> [Key: Photo] {
@@ -116,12 +118,5 @@ public struct StoryNotification {
 
 public func storyNotificationPhotos<Photo>(_ notifications: [StoryNotification], screenLocked: Bool,
                                            load: (Peer) -> Signal<(PeerId, Photo?), NoError>) -> Signal<[(PeerId, Photo?)], NoError> {
-    guard !screenLocked else { return .single([]) }
-    var photos: [Signal<(PeerId, Photo?), NoError>] = []
-    for notification in notifications where !notification.hideSender {
-        if photos.isEmpty { photos.reserveCapacity(notifications.count) }
-        photos.append(load(notification.peer._asPeer()))
-    }
-    if photos.count == 1 { return photos[0] |> map { [$0] } }
-    return combineLatest(photos)
+    combineLatest(screenLocked ? [] : notifications.filter { !$0.hideSender }.map { load($0.peer._asPeer()) })
 }

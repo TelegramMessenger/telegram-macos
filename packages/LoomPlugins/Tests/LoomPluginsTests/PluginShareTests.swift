@@ -38,12 +38,6 @@ final class PluginShareTests: XCTestCase {
                                permissions: pluginFixturePermissions(grants, reason: "Share a picture of the farm"))
     }
 
-    private func waitFor(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 30)
-        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
-        return condition()
-    }
-
     private func open(size: CGSize = CGSize(width: 600, height: 400), source: String? = nil, grants: [String] = ["share"],
                       visible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
         startPluginTestApplication()
@@ -61,7 +55,7 @@ final class PluginShareTests: XCTestCase {
     private func snap(_ view: LoomView, _ target: Value = .null, scale: Value = .int(2)) -> String? {
         view.runtime.set("shot", .string("pending"))
         view.handle("snap", [target, scale])
-        guard waitFor({ view.runtime.value(of: "shot") != .string("pending") }) else { return nil }
+        guard waitFor(seconds: 30, { view.runtime.value(of: "shot") != .string("pending") }) else { return nil }
         guard case let .string(handle)? = view.runtime.value(of: "shot"), handle != "nil" else { return nil }
         return handle
     }
@@ -73,7 +67,7 @@ final class PluginShareTests: XCTestCase {
     }
 
     private func outcome(_ view: LoomView) -> String? {
-        guard waitFor({ view.runtime.value(of: "sent") != .string("pending") }) else { return "pending" }
+        guard waitFor(seconds: 30, { view.runtime.value(of: "sent") != .string("pending") }) else { return "pending" }
         return view.runtime.value(of: "sent")?.asString
     }
 

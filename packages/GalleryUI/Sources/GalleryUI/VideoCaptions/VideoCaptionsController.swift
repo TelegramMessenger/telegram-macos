@@ -10,10 +10,10 @@ import TelegramMedia
 extension SpeechRoute: VideoCaptionsRoute {}
 
 @available(macOS 10.15, *)
-private struct VideoCaptionsRecognition: VideoCaptionsSpeech {
+struct VideoCaptionsRecognition: VideoCaptionsSpeech {
     private let models = SpeechModels.shared
 
-    var changes: Signal<Void, NoError> { models.changes }
+    var changes: Signal<Void, NoError> { combineLatest(models.changes, SpeechRecognizer.foregroundSpeech) |> map { _ in () } }
     var hasLanguageModel: Bool { models.hasCaptionLanguageModel }
     var isInterrupted: Bool { SpeechRecognizer.foregroundSpeechActive }
 
@@ -41,47 +41,23 @@ private struct VideoCaptionsRecognition: VideoCaptionsSpeech {
     }
 }
 
-protocol VideoCaptionSession: AnyObject {}
+private let captionsHistory = VideoCaptionsHistory<SpeechRoute>()
+
+protocol VideoCaptionSession: AnyObject {
+    func update()
+}
 
 @available(macOS 10.15, *)
-final class VideoCaptionsController: VideoCaptionSession {
-    private static let history = VideoCaptionsHistory<SpeechRoute>()
-    private let session: VideoCaptionsSession<VideoCaptionsRecognition>
-
-    var clock: (() -> (MediaPlayerStatus, CGFloat)?)? {
-        didSet {
-            session.clock = clock.map { clock in
-                {
-                    clock().map { status, width in
-                        var isPlaying = false
-                        if case .playing = status.status { isPlaying = true }
-                        return VideoCaptionsClock(timestamp: status.timestamp, generationTimestamp: status.generationTimestamp,
-                                                  rate: Double(status.baseRate), isPlaying: isPlaying, width: width)
-                    }
-                }
-            }
-        }
-    }
-    var display: ((VideoCaptionCue?) -> Void)? {
-        didSet { session.display = display }
-    }
-    var notify: ((String) -> Void)? {
-        didSet { session.notify = notify }
-    }
-
-    init(engine: TelegramEngine, file: FileMediaReference, duration: Double, requested: Bool) {
+extension VideoCaptionsSession: VideoCaptionSession where Speech == VideoCaptionsRecognition {
+    convenience init(engine: TelegramEngine, file: FileMediaReference, duration: Double, requested: Bool) {
         let reader = VideoCaptionsReader(engine: engine, file: file, hls: HLSVideoContent.minimizedHLSQuality(file: file, initialQuality: .quality(0)))
-        session = VideoCaptionsSession(
-            speech: VideoCaptionsRecognition(), history: Self.history, id: [AnyHashable(engine.account.id), AnyHashable(file.media.fileId)],
+        self.init(
+            speech: VideoCaptionsRecognition(), history: captionsHistory, id: [AnyHashable(engine.account.id), AnyHashable(file.media.fileId)],
             duration: duration, requested: requested,
             line: { text, fontSize in
                 let line = LoomCoreTextBackend.line(text, font: .boldSystemFont(ofSize: fontSize))
                 return VideoCaptionLine(width: Double(line.width), offset: { Double(line.offset(at: $0)) })
             },
             samples: { reader.samples(range: $0) })
-    }
-
-    func start() {
-        session.start()
     }
 }

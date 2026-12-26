@@ -18,7 +18,7 @@ import Postbox
 @testable import SettingsUI
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@testable import TelegramCore
 import TelegramTheme
 import XCTest
 @testable import TelegramEngineBackend
@@ -143,6 +143,12 @@ final class DataWiringTests: WiringTestCase {
         stop()
     }
 
+    func testTheStorageOfOneChatIsAPageOfItsOwn() throws {
+        let context = try account(), all = try XCTUnwrap(StorageUsagePage(LoomScreenArguments(account: context)))
+        let chat: StorageUsagePage? = (LoomScreens.controller("storage.usage", context: context, native: ["peerId": friend, "parent": all]) as? LoomScreenController)?.host()
+        XCTAssertFalse(try XCTUnwrap(chat) === all)
+    }
+
     func testDataAndStorageAnswersFromTheSettingsOfTheAccount() throws {
         let context = try account(), backend = context.loomAppData, call = LoomCall(trust: .app) { _, _ in }
         let page = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: context)))
@@ -176,6 +182,21 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("It keeps its period") { timeouts() == [604_800] }
         try perform(.removeStorageExceptions, [.list([id])])
         waitUntil("No chat is left") { timeouts() == [] }
+    }
+
+    func testTheSessionPagesShowWhatChangedAndRefuseAnUnknownSession() throws {
+        let context = try account(), page = try XCTUnwrap(SessionsPage(LoomScreenArguments(account: context))), call = try call(from: context)
+        context.activeSessionsContext.addSession(RecentAccountSession(hash: 7, deviceModel: "iPhone", platform: "iOS", systemVersion: "26", apiId: 1, appName: "Telegram", appVersion: "12",
+                                                                      creationDate: 0, activityDate: 0, ip: "", country: "Latvia", region: "", flags: .acceptsSecretChats))
+        var secret: Value?
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.session, ["7"])), call: call) { if case let .record(values) = $0 { secret = values["secret"] } }
+        waitUntil("The session takes secret chats") { secret == true }
+        page.write(try XCTUnwrap(LoomWriteRequest(.setAcceptance, ["7", "secret", false])), call: call)
+        waitUntil("The page shows the change at once") { secret == false }
+        var answers: [Value?] = []
+        page.write(try XCTUnwrap(LoomWriteRequest(.terminateSession, ["8"])), call: try self.call(from: context, token: LoomCallToken { answers.append(try? $0.get()) }))
+        waitUntil("A session that is not listed is refused") { answers == [nil] }
+        stop()
     }
 
     func testCopiedTextReachesThePasteboard() throws {

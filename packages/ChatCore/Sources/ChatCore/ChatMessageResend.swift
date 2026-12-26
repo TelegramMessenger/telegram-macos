@@ -27,7 +27,7 @@ private extension TelegramEngine {
 }
 
 extension ChatInteraction {
-    func resendFailed(_ id: MessageId) {
+    public func resendFailed(_ id: MessageId) {
         let engine = interactionContext.engine
         if Namespaces.Message.allWelcomeMessages.contains(id.namespace) || Namespaces.Message.allEphemeral.contains(id.namespace) {
             _ = engine.messages.retryEphemeralOutgoingMessage(messageId: id).startStandalone()

@@ -550,16 +550,13 @@ public enum AppLibrary {
             LoomPopovers.show(picker.controller, for: anchor)
         }
         accountAction("ui.insertEmoji") { context, args, call in
-            guard args.count >= 2, let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: args[1].text) else { return }
-            let event = args.count > 2 ? args[2].asString : nil
-            let input = LoomRichInputControl.find(in: view, id: args[0].text)
-            guard input != nil || event != nil else { return }
+            guard args.count == 2, let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: args[1].text),
+                  let input = LoomRichInputControl.find(in: view, id: args[0].text) else { return }
             guard let picker = AppEmojiPicker(context, ignorePremium: true, analyticsScreen: .appEmojiPicker, sendEmoji: { [weak input] text, _ in
-                if let event { call.send(event, [.string(text), .null]) } else { input?.insert(.init(string: text)) }
+                input?.insert(.init(string: text))
             }, sendAnimatedEmoji: { [weak input] sticker, _, _, _, _ in
                 let file = sticker.file._parse()
-                let text = file.customEmojiText ?? file.stickerText ?? clown
-                if let event { call.send(event, [.string(text), .string(String(file.fileId.id))]) } else { input?.insert(.animated(file, text: text)) }
+                input?.insert(.animated(file, text: file.customEmojiText ?? file.stickerText ?? clown))
             }) else { return }
             LoomPopovers.show(picker.controller, for: anchor)
         }

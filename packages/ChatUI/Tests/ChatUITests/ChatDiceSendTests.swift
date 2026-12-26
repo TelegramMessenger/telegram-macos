@@ -21,4 +21,22 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(sent("🎲", to: Namespaces.Peer.SecretChat, in: context), "🎲")
         XCTAssertEqual(sent("🎲", in: shared), "🎲")
     }
+
+    func testAnAlbumEndsWhereAFileBegins() throws {
+        let shared = try sharedCardAccount(), contents = AssistantContents(.welcomeMessages)
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: 1, attributes: [], alternativeRepresentations: [])
+        func sent(_ kinds: String, hidden: Set<Int> = [], silent: Bool = false, at date: Date? = nil) -> [EnqueueMessage] {
+            _ = Sender.enqueue(media: kinds.map { $0 == "p" ? photo as Media : file }, caption: ChatTextInputState(inputText: "all"), context: shared, peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), replyId: nil, threadId: nil, isCollage: true, silent: silent, atDate: date, customChatContents: contents, spoilerIndices: hidden)
+            return contents.enqueued
+        }
+        for (kinds, groups, caption) in [("fppff", [1, 2, 2], 1), ("pppppppppp", [10], 0), ("ppppppppppp", [10, 1], 0), ("pppppppppfppppppppppp", [9, 1, 10, 1], 0), ("ppppppppppfp", [10, 1, 1], 0), ("fffffffffff", [10, 1], 10)] {
+            let messages = sent(kinds), keys = messages.map(\.groupingKey)
+            XCTAssertEqual(keys.indices.filter { $0 == 0 || keys[$0] != keys[$0 - 1] }.map { start in keys.filter { $0 == keys[start] }.count }, groups, kinds)
+            XCTAssertEqual(messages.indices.filter { if case .message("all", _, _, _, _, _, _, _?, _, _) = messages[$0] { true } else { false } }, [caption], kinds)
+        }
+        let marked = sent("ppppppppppppp", hidden: [1, 10, 12], silent: true, at: Date(timeIntervalSince1970: 9))
+        XCTAssertEqual(marked.indices.filter { marked[$0].attributes.contains { $0 is MediaSpoilerMessageAttribute } }, [1, 10, 12])
+        XCTAssertTrue(marked.allSatisfy { $0.attributes.contains { $0 is NotificationInfoMessageAttribute } && $0.attributes.contains { $0 is OutgoingScheduleInfoMessageAttribute } })
+    }
 }

@@ -1,0 +1,141 @@
+use path_raster::uint;
+
+pub const MAXIMUM_TABLE_BYTES: usize = 1 << 22;
+pub const MAXIMUM_FACES: usize = 64;
+pub const MAXIMUM_TABLES: usize = 256;
+pub const MAXIMUM_NAME_BYTES: usize = 1 << 14;
+pub const MAXIMUM_READ_BYTES: usize = 1 << 24;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names {
+    pub family: Vec<String>,
+    pub style: Vec<String>,
+    pub post_script: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TableRecord {
+    tag: [u8; 4],
+    offset: usize,
+    length: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Face<'a> {
+    bytes: &'a [u8],
+    tables: Vec<TableRecord>,
+}
+
+impl<'a> Face<'a> {
+    pub fn faces(bytes: &'a [u8]) -> Vec<Self> {
+        let Some(start) = bytes.get(..12) else { return Vec::new() };
+        if uint(start, 0, 4) != Some(0x7474_6366) {
+            return Self::at(bytes, 0).into_iter().collect();
+        }
+        let Some(count) = uint(start, 8, 4).filter(|&count| count <= MAXIMUM_FACES) else { return Vec::new() };
+        let Some(offsets) = bytes.get(12..12 + count * 4) else { return Vec::new() };
+        (0..count).filter_map(|index| uint(offsets, index * 4, 4).and_then(|at| Self::at(bytes, at))).collect()
+    }
+
+    fn at(bytes: &'a [u8], start: usize) -> Option<Self> {
+        let header_end = start.checked_add(12)?;
+        let header = bytes.get(start..header_end)?;
+        let count = uint(header, 4, 2).filter(|&count| count <= MAXIMUM_TABLES)?;
+        let records_end = header_end.checked_add(count * 16)?;
+        let records = bytes.get(header_end..records_end)?;
+        let mut tables = Vec::with_capacity(count);
+        for chunk in records.chunks_exact(16) {
+            let tag = [chunk[0], chunk[1], chunk[2], chunk[3]];
+            let offset = u32::from_be_bytes([chunk[8], chunk[9], chunk[10], chunk[11]]) as usize;
+            let length = u32::from_be_bytes([chunk[12], chunk[13], chunk[14], chunk[15]]) as usize;
+            tables.push(TableRecord { tag, offset, length });
+        }
+        Some(Self { bytes, tables })
+    }
+
+    fn record(&self, tag: &[u8; 4]) -> Option<TableRecord> {
+        self.tables.iter().rev().find(|record| &record.tag == tag).copied()
+    }
+
+    pub fn has(&self, tag: &[u8; 4]) -> bool {
+        self.record(tag).is_some()
+    }
+
+    pub fn table_bounds(&self, tag: &[u8; 4]) -> Option<(usize, usize)> {
+        self.record(tag).map(|record| (record.offset, record.length))
+    }
+
+    pub fn bytes(&self, tag: &[u8; 4], start: usize, count: usize) -> Option<&'a [u8]> {
+        let record = self.record(tag)?;
+        if count == 0 || count > MAXIMUM_READ_BYTES || start > record.length.checked_sub(count)? {
+            return None;
+        }
+        let begin = record.offset.checked_add(start)?;
+        let end = begin.checked_add(count)?;
+        self.bytes.get(begin..end)
+    }
+
+    pub fn table(&self, tag: &[u8; 4]) -> Option<&'a [u8]> {
+        let record = self.record(tag)?;
+        if record.length == 0 || record.length > MAXIMUM_TABLE_BYTES {
+            return None;
+        }
+        let end = record.offset.checked_add(record.length)?;
+        self.bytes.get(record.offset..end)
+    }
+
+    pub fn part(&self, tag: &[u8; 4], start: usize, count: usize) -> Option<&'a [u8]> {
+        let record = self.record(tag)?;
+        if count == 0 || start > record.length.checked_sub(count)? {
+            return None;
+        }
+        let begin = record.offset.checked_add(start)?;
+        let end = begin.checked_add(count)?;
+        self.bytes.get(begin..end)
+    }
+
+    pub(crate) fn raw_bytes(&self) -> &'a [u8] {
+        self.bytes
+    }
+
+    pub fn names(&self) -> Names {
+        let Some(file) = self.table(b"name") else { return Names::default() };
+        let (Some(count), Some(storage)) = (uint(file, 2, 2), uint(file, 4, 2)) else { return Names::default() };
+        let mut budget = MAXIMUM_NAME_BYTES;
+        let mut names = Names::default();
+        for record in 0..count {
+            let at = 6 + record * 12;
+            let Some(encoding) = uint(file, at, 4) else { continue };
+            if !(encoding < 0x1_0000 || matches!(encoding, 0x1_0000 | 0x3_0000 | 0x3_0001 | 0x3_000A)) {
+                continue;
+            }
+            let Some(id) = uint(file, at + 6, 2) else { continue };
+            if !matches!(id, 1 | 2 | 6) {
+                continue;
+            }
+            let Some(size) = uint(file, at + 8, 2) else { continue };
+            if size > budget {
+                continue;
+            }
+            let Some(offset) = uint(file, at + 10, 2) else { continue };
+            let Some(start) = storage.checked_add(offset) else { continue };
+            let Some(end) = start.checked_add(size) else { continue };
+            let Some(raw) = file.get(start..end) else { continue };
+            budget -= size;
+            let text = if encoding == 0x1_0000 {
+                String::from_utf8_lossy(raw).into_owned()
+            } else {
+                char::decode_utf16(raw.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])))
+                    .map(|result| result.unwrap_or(char::REPLACEMENT_CHARACTER))
+                    .collect()
+            };
+            match id {
+                1 => names.family.push(text),
+                2 => names.style.push(text),
+                6 => names.post_script.push(text),
+                _ => {}
+            }
+        }
+        names
+    }
+}

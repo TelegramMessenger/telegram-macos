@@ -65,7 +65,7 @@ extension ChatLoomHistoryList {
         }
     }
 
-    func drawnStickerPlayer(for item: HostedRowItem) -> (any ChatDrawnStickerPlayer)? {
+    func drawnStickerPlayer(for item: HostedRowItem) -> ChatLoomDrawnStickerPlayer? {
         guard let owner = drawnOwner, let key = drawnKey(for: item), let player = owner.stickerPlayer(for: key),
               player.layer.superlayer != nil, loomView?.window != nil else { return nil }
         return player

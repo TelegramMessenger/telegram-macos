@@ -104,22 +104,15 @@ final class ProxyChecksTests: XCTestCase {
         XCTAssertTrue(texts.allSatisfy { $0.components(separatedBy: "%@").count == 2 })
     }
 
-    func testTheWatchStopsAskingForServersThatAreGoneAndWhenItEnds() {
+    func testTheWatchStopsAskingForServersThatAreGoneAndWhenItEnds() throws {
         var asked: [ProxyServerSettings] = [], stopped: [ProxyServerSettings] = [], answers: [ProxyServerSettings: ValuePipe<ProxyCheckResult>] = [:], last = ProxyCheckPlan()
         let stored = ValuePromise(settings([socks, relay]))
-        var watch: ProxyCheckWatch? = ProxyCheckWatch(stored.get(), .single(online), check: { server in
-            Signal { subscriber in
-                asked.append(server)
-                let pipe = ValuePipe<ProxyCheckResult>()
-                answers[server] = pipe
-                let disposable = pipe.signal().start(next: { subscriber.putNext($0) })
-                return ActionDisposable {
-                    stopped.append(server)
-                    disposable.dispose()
-                }
-            }
+        var watch: ProxyCheckWatch? = ProxyCheckWatch(stored.get(), .single(waits), check: { server in
+            let pipe = ValuePipe<ProxyCheckResult>()
+            answers[server] = pipe
+            return pipe.signal() |> beforeStarted { asked.append(server) } |> afterDisposed { stopped.append(server) }
         }, changed: { last = $0 })
-        XCTAssertNotNil(watch)
+        XCTAssertNil(try XCTUnwrap(watch).pulse)
         XCTAssertEqual(Set(asked), [socks, relay])
         answers[socks]?.putNext(.works(0.25))
         XCTAssertEqual(last.results, [socks: .works(0.25)])
@@ -132,7 +125,7 @@ final class ProxyChecksTests: XCTestCase {
         XCTAssertEqual(last.results, [socks: .works(0.25)])
     }
 
-    func testTheWatchAsksAgainUntilTheConnectionIsThere() {
+    func testTheWatchAsksAgainUntilTheConnectionIsThere() throws {
         let connection = ValuePromise(waits), again = expectation(description: "asked again")
         var count = 0
         let watch = ProxyCheckWatch(.single(settings([relay], active: relay)), connection.get(), every: 0.02, check: { _ in
@@ -141,10 +134,17 @@ final class ProxyChecksTests: XCTestCase {
             return .single(.fails(.silent))
         }, changed: { _ in })
         wait(for: [again], timeout: 20)
+        let pulse = ObjectIdentifier(try XCTUnwrap(watch.pulse))
+        connection.set(.waitingForNetwork)
+        XCTAssertEqual(watch.pulse.map(ObjectIdentifier.init), pulse)
         connection.set(online)
+        XCTAssertNil(watch.pulse)
         let last = count
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(count, last, "a connection ends the questions")
-        withExtendedLifetime(watch) {}
+        connection.set(waits)
+        XCTAssertNotNil(watch.pulse)
+        connection.set(updating)
+        XCTAssertNil(watch.pulse)
     }
 }

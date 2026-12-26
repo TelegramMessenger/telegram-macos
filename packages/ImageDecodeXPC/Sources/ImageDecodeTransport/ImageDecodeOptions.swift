@@ -14,7 +14,7 @@ public struct ImageDecodeColorSpace: Hashable {
         #endif
     }
 
-    private static let cache = ImageDecodeCache<NSData, ImageDecodeColorSpace>(maximumCost: 4 * 1024 * 1024, maximumCount: 8, maximumAge: 120)
+    private static let cache = MemoryCache<NSData, ImageDecodeColorSpace>(maximumCost: 4 * 1024 * 1024, maximumCount: 8, maximumAge: 120, waitsOnMainThread: false)
 
     public init?(iccData: Data) {
         guard !iccData.isEmpty, iccData.count <= ImageDecodeLimits.maximumColorSpaceBytes, ImageDecodeLimits.acceptsProfile(iccData) else { return nil }

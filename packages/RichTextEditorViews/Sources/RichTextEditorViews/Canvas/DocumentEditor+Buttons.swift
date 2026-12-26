@@ -102,7 +102,7 @@ extension DocumentEditor {
         firstButtonRow { $0.id == id ? $0 : nil }
     }
 
-    func insertButtonRow(with button: ButtonRef = ButtonRef(label: [], action: .url(""))) {
+    public func insertButtonRow(with button: ButtonRef = ButtonRef(label: [], action: .url(""))) {
         guard canInsertButtonRow else { return }
         editing {
             if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
@@ -117,7 +117,7 @@ extension DocumentEditor {
         }
     }
 
-    var canInsertButtonRow: Bool {
+    public var canInsertButtonRow: Bool {
         guard !boxes.isEmpty, !isInsideTable(head), !isInsideBlockQuote(head),
               let a = activeStack(at: head) else { return false }
         return a.box is BlockBox
@@ -135,14 +135,14 @@ extension DocumentEditor {
         inlineButtonSelection() != nil && !selectedText().isEmpty
     }
 
-    var canInsertInlineButton: Bool {
+    public var canInsertInlineButton: Bool {
         if selFrom != selTo { return canMakeSelectionInlineButton }
         guard let region = leafRegion(containingGlobal: head)?.region else { return false }
         if case .code = region.ref { return false }
         return true
     }
 
-    func insertInlineButton(with button: ButtonRef) {
+    public func insertInlineButton(with button: ButtonRef) {
         guard !boxes.isEmpty else { return }
         if selFrom != selTo {
             makeSelectionInlineButton(with: button)

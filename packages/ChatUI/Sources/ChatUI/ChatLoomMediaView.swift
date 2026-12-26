@@ -1,6 +1,5 @@
 import PlatformServices
 import ChatCore
-import ChatCompactRows
 import ChatMessageContent
 import InputDataUI
 import LoomCore
@@ -12,7 +11,7 @@ import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
 import TelegramTheme
 
-public final class ChatLoomMediaView {
+public final class ChatLoomMediaView: ChatMediaHostView {
     public enum Kind: String {
         case none
         case visual

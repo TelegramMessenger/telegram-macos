@@ -137,7 +137,7 @@ public final class LoomAppMenu {
         let layers: LoomHostedLayerFactory = { [weak self] element in
             self?.accessoryLayers[element.style.image]?.make()
         }
-        let (presenter, _) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(menu.presentation), followsTheme: menu.options.presentation == nil, mode: appearMode, maxHeight: 600) { document, context, state in
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(menu.presentation), followsTheme: menu.options.presentation == nil, mode: appearMode, maxHeight: 600) { document, context, state in
             let content = LoomView(document: document, context: context, initialState: state, images: images, media: media, layers: layers, trust: .app, rendersInitially: false)
             content.hostedLayerFilter = { $0.style.image.hasPrefix(LoomMenuLayerAccessory.prefix) }
             content.updateNow()
@@ -160,8 +160,16 @@ public final class LoomAppMenu {
         self.presenter = presenter
         LoomAppMenu.shown.removeAll { $0 === self }
         LoomAppMenu.shown.append(self)
+        var trigger = event
+        if let offset = menu.options.trailingAnchor {
+            let inset = measuredWidth() + LoomMenuSurface.inset - 18 - offset.x
+            let x = LoomView.interfaceRightToLeft ? view.bounds.minX + inset : view.bounds.maxX - inset
+            let point = view.point(CGPoint(x: x, y: view.bounds.minY + offset.y), toHost: nil)
+            trigger = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) ?? event
+            presenter.staysAtTrigger = true
+        }
         guard presenter.bindAndShow(
-            event: event,
+            event: trigger,
             window: window,
             onShow: {
                 menu.isShown = true
@@ -467,6 +475,7 @@ extension LoomMenuPresenter {
                 }
                 window.set(.All, nil, with: self, priority: .modal, handle)
                 window.set(.Escape, nil, with: self, priority: .supreme, handle)
+                window.set(.Tab, nil, with: self, priority: .supreme) { $0.modifiers.contains(.control) ? .rejected : handle($0) }
                 window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: self)
             }
             onShow?()

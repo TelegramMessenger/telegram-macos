@@ -1,3 +1,4 @@
+import PlatformServices
 import LoomCore
 import Foundation
 import LoomUI
@@ -5,20 +6,15 @@ import LoomUI
 private struct CornerMask: Hashable {
     let radius: Int, right: Bool, bottom: Bool, scale: CGFloat
 
-    private static let lock = NSLock()
-    private static var masks: [CornerMask: LoomPixelImage] = [:]
+    private static let masks = MemoryCache<CornerMask, LoomPixelImage>(maximumCount: 64)
 
     var image: LoomPixelImage {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        if let mask = Self.masks[self] { return mask }
-        if Self.masks.count >= 64 { Self.masks.removeAll() }
-        let side = CGFloat(radius)
-        var drawing = LoomPictureDrawing(size: CGSize(width: side, height: side), scale: scale)
-        drawing.fillEllipse(CGRect(x: right ? -side : 0, y: bottom ? 0 : -side, width: side * 2, height: side * 2), blend: .copy)
-        let mask = drawing.image()!
-        Self.masks[self] = mask
-        return mask
+        Self.masks.value(self) {
+            let side = CGFloat(radius)
+            var drawing = LoomPictureDrawing(size: CGSize(width: side, height: side), scale: scale)
+            drawing.fillEllipse(CGRect(x: right ? -side : 0, y: bottom ? 0 : -side, width: side * 2, height: side * 2), blend: .copy)
+            return drawing.image()!
+        }
     }
 }
 

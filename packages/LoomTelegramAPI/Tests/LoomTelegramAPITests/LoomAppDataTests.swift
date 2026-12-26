@@ -229,7 +229,7 @@ final class LoomAppDataTests: XCTestCase {
             (.emojiKeywords, "entertainment"), (.emojiFound, "entertainment"),
             (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
             (.reactionNotifications, "notifications"), (.notificationPreferences, "notifications"), (.notificationCategory, "notifications"),
-            (.notificationException, "notifications"), (.notificationSounds, "notifications"),
+            (.notificationException, "notifications"), (.notificationSounds, "notifications"), (.sessions, "sessions"), (.session, "sessions"), (.webSessions, "sessions"),
             (.inviteLink, "invites"), (.inviteLinks, "invites"), (.inviteLinkDetails, "invites"), (.joinRequests, "invites"),
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
@@ -248,13 +248,14 @@ final class LoomAppDataTests: XCTestCase {
             (.prepareAttachments, "attachmentDraft"), (.sendAttachments, "attachmentDraft"),
             (.moreChannelMembers, "channelMembers"),
             (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
-            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"),
+            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"), (.renameDevice, "sessions"), (.reloadSessions, "sessions"),
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
             (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
         XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage].map(\.hostKey), ["stickerGrid", "invites", "business", "language"])
+        for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
@@ -929,7 +930,7 @@ final class LoomAppDataTests: XCTestCase {
         let document = try LoomCompiler.compile(loomFixture("MediaHistorySubscriptionsAreSeparateForEachScreen"), libraries: LoomTelegramLibraries.registry(), trust: .app)
         func make(_ backend: FakeBackend) -> LoomRuntime {
             let libraries = LoomTelegramLibraries.registry()
-            LoomAppData.install(libraries, backend: { _, scope in scope == .mediaHistory ? backend : nil })
+            LoomAppData.install(libraries, backend: { _, scope in scope == .account ? backend : nil })
             let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()

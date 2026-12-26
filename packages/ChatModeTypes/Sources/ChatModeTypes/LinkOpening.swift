@@ -6,12 +6,9 @@ import TelegramLinks
 
 public typealias LinkPeerOpener = (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
 
-public extension AppAction where Input == (String, Bool, AnalyticsContext?, (Bool) -> Void, LinkPeerOpener?), Output == Void {
-    static var linkOpen: Self { .init("link.open") }
-}
-
-public extension AppAction where Input == ([MessageTextEntity], String, Int, LinkPeerOpener), Output == Any? {
-    static var linkInText: Self { .init("link.inText") }
+public extension AppAction {
+    static var linkOpen: AppAction<(String, Bool, AnalyticsContext?, (Bool) -> Void, LinkPeerOpener?), Void> { .init("link.open") }
+    static var linkInText: AppAction<([MessageTextEntity], String, Int, LinkPeerOpener), Any?> { .init("link.inText") }
 }
 
 public extension AccountContextProtocol {

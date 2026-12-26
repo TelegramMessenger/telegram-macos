@@ -1,3 +1,4 @@
+import PlatformServices
 import ChatCore
 import RichTextEditorCore
 import InstantPageRendering
@@ -28,15 +29,14 @@ public enum ChatLoomScreens {
             var context = base.refresh()
             let fallback = context.theme.images
             let loomTheme = context.theme
-            var cache: [String: LoomPixelImage] = [:]
+            let cache = MemoryCache<String, LoomPixelImage>(maximumCount: 4)
             context.theme.images = { name in
                 guard name.hasPrefix(formulaImagePrefix) else { return fallback?(name) }
-                if let cached = cache[name] { return cached }
+                if let cached = cache.value(forKey: name) { return cached }
                 let parts = name.dropFirst(formulaImagePrefix.count).split(separator: ":", maxSplits: 1).map(String.init)
                 guard parts.count == 2, let ink = ColorRef(string: parts[0]),
                       let image = instantPageMathImageForAuthoring(latex: parts[1], fontSize: 24, color: loomTheme.color(ink, default: "text"), mode: .block) else { return nil }
-                if cache.count >= 4 { cache.removeAll() }
-                cache[name] = image
+                cache.insert(image, forKey: name)
                 return image
             }
             return context

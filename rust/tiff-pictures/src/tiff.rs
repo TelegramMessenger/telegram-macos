@@ -587,15 +587,16 @@ impl<'a> Worker<'a> {
                 continue;
             }
             self.blocks.has_bytes |= picture.compression == Compression::None && !range.is_empty();
-            let mut cell = self.cell(range, size);
-            cell.skip(skipped);
             self.cells.truncate(plane);
+            let mut cell = self.cell(plane, range, size);
+            cell.skip(skipped);
             self.cells.push(cell);
         }
         Some(())
     }
 
-    fn cell(&self, range: Range<usize>, size: usize) -> Cell<'a> {
+    fn cell(&self, plane: usize, range: Range<usize>, size: usize) -> Cell<'a> {
+        debug_assert_eq!(self.cells.len(), plane, "the cells before are released first");
         let picture = self.picture;
         let bytes = &self.source[range];
         let fax = |scheme, alignment| {

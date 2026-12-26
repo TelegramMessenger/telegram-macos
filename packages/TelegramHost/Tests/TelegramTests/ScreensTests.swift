@@ -4,6 +4,7 @@ import Foundation
 import LinuxPortal
 #endif
 import PeerInfoUI
+import InputDataUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -229,6 +230,8 @@ final class ScreensTests: XCTestCase {
     func testATabOfTheSearchShowsWhatTheTypedWordFindsThere() throws {
         let page = try search("--click", "150,65", "--wait", "3", "--type", "lab", "--wait", "3", "--tap", "search-tab.-2", shows: "search-tab.-2", "lab", "CONTACTS AND CHATS")
         XCTAssertTrue(page.contains("Lab Channel") && page.isDisjoint(with: ["Lab Group", "Saved Messages"]), "\(page)")
+        XCTAssertFalse(try search("--click", "150,65", "--wait", "3", "--tap", "search-tab.-2", "--wait", "2", "--menu", "150,148", shows: "Open Profile", "Pin").contains("Remove From Recent"))
+        _ = try search("--click", "150,65", "--wait", "3", "--tap", "search-tab.-2", "--wait", "2", "--click", "150,148", "--wait", "3", "--click", "150,65", "--wait", "2", "--hover", "150,250", "--wait", "1", "--menu", "150,250", shows: "Open Profile", "Remove From Recent")
     }
 
     func testATypedWordTakesTheStartPageOfTheSearchAway() throws {
@@ -626,7 +629,8 @@ final class ScreensTests: XCTestCase {
 
     func testTheProgramInstallsTheHooksOfTheProfile() {
         StartChat.install(StartChatWindows.make())
-        XCTAssertTrue(PeerInfoUIHooks.makeMediaPhotosPage() != nil && AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
+        XCTAssertNotNil(LoomScreenRegistry.entry("peermedia.photos"))
+        XCTAssertTrue(AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
     }
 
     func testTheBackButtonGoesFromTheProfileToTheChat() throws {

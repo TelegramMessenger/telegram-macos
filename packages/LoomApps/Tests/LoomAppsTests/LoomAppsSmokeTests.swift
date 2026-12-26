@@ -384,6 +384,13 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertEqual(tool(manager, "loom_write_app", ["app": "glance", "source": source])["installed"] as? Bool, true)
         XCTAssertEqual(tool(manager, "loom_read_app", ["app": "glance"])["source"] as? String, source)
 
+        let fading = source.replacingOccurrences(of: ".id(\"label\")", with: ".id(\"label\").keyframes(opacity: [1, 0], duration: 0.2)")
+        XCTAssertEqual((tool(manager, "loom_write_app", ["app": "glance", "source": fading])["findings"] as? [Any])?.count, 1)
+        let repaired = tool(manager, "loom_check", ["app": "glance", "fix": true])
+        XCTAssertEqual(repaired["source"] as? String, fading.replacingOccurrences(of: ".keyframes", with: ".opacity(0).keyframes"), "\(repaired)")
+        XCTAssertEqual(tool(manager, "loom_read_app", ["app": "glance"])["source"] as? String, fading)
+        XCTAssertEqual((tool(manager, "loom_write_app", ["app": "glance", "source": source])["findings"] as? [Any])?.count, 0)
+
         let started = tool(manager, "loom_run_app", ["app": "glance"])
         XCTAssertEqual(started["running"] as? Bool, true, "\(started)")
         XCTAssertEqual(recorder.consents, [["chats.read"]])

@@ -1,4 +1,3 @@
-import ChatCompactRows
 import ChatMessageContent
 import Foundation
 import InputDataUI

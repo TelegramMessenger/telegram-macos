@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import ChatCompactRows
 import Postbox
 import TelegramCore
 import InAppSettings

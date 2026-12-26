@@ -1,0 +1,234 @@
+use crate::encoding::{self, Encoding};
+
+const ALPHABET: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QrMessage {
+    pub text: String,
+    pub bytes: Vec<u8>,
+}
+
+impl QrMessage {
+    fn encoding_for(designator: u32) -> Option<Encoding> {
+        match designator {
+            1 | 3 => Some(Encoding::IsoLatin1),
+            4 => Some(Encoding::IsoLatin2),
+            20 => Some(Encoding::ShiftJis),
+            21 => Some(Encoding::WindowsCp1250),
+            22 => Some(Encoding::WindowsCp1251),
+            23 => Some(Encoding::WindowsCp1252),
+            26 => Some(Encoding::Utf8),
+            27 => Some(Encoding::Ascii),
+            _ => None,
+        }
+    }
+
+    pub fn decode(data: &[u8], version: usize) -> Option<Self> {
+        let lengths = if version < 10 {
+            [10, 9, 8, 8]
+        } else if version < 27 {
+            [12, 11, 16, 10]
+        } else {
+            [14, 13, 16, 12]
+        };
+        let mut bits = QrBits::new(data);
+        let mut current_encoding: Option<Encoding> = None;
+        let mut is_marked = false;
+        let mut runs: Vec<(Option<Encoding>, Vec<u8>)> = Vec::new();
+        while bits.left() >= 4 {
+            let mode = bits.next(4)?;
+            if mode == 0 {
+                break;
+            }
+            let part = match mode {
+                1 => {
+                    let count = bits.next(lengths[0])? as usize;
+                    bits.digits(count)
+                }
+                2 => {
+                    let count = bits.next(lengths[1])? as usize;
+                    bits.letters(count)
+                }
+                4 => {
+                    let count = bits.next(lengths[2])? as usize;
+                    bits.bytes(count)
+                }
+                8 => {
+                    let count = bits.next(lengths[3])? as usize;
+                    bits.characters(count)
+                }
+                3 => bits.next(16).map(|_| Vec::new()),
+                5 => {
+                    is_marked = true;
+                    Some(Vec::new())
+                }
+                9 => {
+                    is_marked = true;
+                    bits.next(8).map(|_| Vec::new())
+                }
+                7 => {
+                    let designator = bits.designator()?;
+                    let known = Self::encoding_for(designator)?;
+                    current_encoding = Some(known);
+                    Some(Vec::new())
+                }
+                _ => None,
+            };
+            let mut part = part?;
+            if mode == 2 && is_marked {
+                part = Self::separated(&part);
+            }
+            let used = if mode == 8 { Some(Encoding::ShiftJis) } else { current_encoding };
+            if let Some(last) = runs.last_mut().filter(|r| r.0 == used) {
+                last.1.extend_from_slice(&part);
+            } else {
+                runs.push((used, part));
+            }
+        }
+        let mut text = String::new();
+        let mut total_bytes = 0usize;
+        for (enc, run_bytes) in &runs {
+            total_bytes += run_bytes.len();
+            let decoded = match enc {
+                Some(enc) => encoding::decode(run_bytes, *enc)?,
+                None => encoding::decode(run_bytes, Encoding::Utf8)
+                    .or_else(|| encoding::decode(run_bytes, Encoding::IsoLatin1))?,
+            };
+            text.push_str(&decoded);
+        }
+        let mut bytes = Vec::with_capacity(total_bytes);
+        for (_, run_bytes) in runs {
+            bytes.extend_from_slice(&run_bytes);
+        }
+        Some(Self { text, bytes })
+    }
+
+    fn separated(letters: &[u8]) -> Vec<u8> {
+        let mut result = Vec::with_capacity(letters.len());
+        let mut index = 0;
+        while index < letters.len() {
+            let is_pair = letters[index] == b'%' && index + 1 < letters.len() && letters[index + 1] == b'%';
+            result.push(if letters[index] == b'%' && !is_pair { 0x1D } else { letters[index] });
+            index += if is_pair { 2 } else { 1 };
+        }
+        result
+    }
+}
+
+struct QrBits<'a> {
+    data: &'a [u8],
+    position: usize,
+}
+
+impl<'a> QrBits<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, position: 0 }
+    }
+
+    fn left(&self) -> usize {
+        self.data.len() * 8 - self.position
+    }
+
+    fn next(&mut self, count: usize) -> Option<u32> {
+        if count > self.left() {
+            return None;
+        }
+        let mut result = 0u32;
+        for place in self.position..self.position + count {
+            result = (result << 1) | u32::from((self.data[place >> 3] >> (7 - (place & 7))) & 1);
+        }
+        self.position += count;
+        Some(result)
+    }
+
+    fn digits(&mut self, count: usize) -> Option<Vec<u8>> {
+        let mut result = Vec::with_capacity(count);
+        let mut start = 0;
+        while start < count {
+            let length = (count - start).min(3);
+            let limit = match length {
+                1 => 10u32,
+                2 => 100u32,
+                _ => 1000u32,
+            };
+            let value = self.next(length * 3 + 1)?;
+            if value >= limit {
+                return None;
+            }
+            match length {
+                1 => result.push(b'0' + value as u8),
+                2 => {
+                    result.push(b'0' + (value / 10) as u8);
+                    result.push(b'0' + (value % 10) as u8);
+                }
+                _ => {
+                    result.push(b'0' + (value / 100) as u8);
+                    result.push(b'0' + ((value / 10) % 10) as u8);
+                    result.push(b'0' + (value % 10) as u8);
+                }
+            }
+            start += 3;
+        }
+        Some(result)
+    }
+
+    fn letters(&mut self, count: usize) -> Option<Vec<u8>> {
+        let mut result = Vec::with_capacity(count);
+        let mut start = 0;
+        while start < count {
+            let is_pair = start + 1 < count;
+            let value = self.next(if is_pair { 11 } else { 6 })? as usize;
+            if value >= if is_pair { 45 * 45 } else { 45 } {
+                return None;
+            }
+            if is_pair {
+                result.push(ALPHABET[value / 45]);
+                result.push(ALPHABET[value % 45]);
+            } else {
+                result.push(ALPHABET[value]);
+            }
+            start += 2;
+        }
+        Some(result)
+    }
+
+    fn bytes(&mut self, count: usize) -> Option<Vec<u8>> {
+        if count.checked_mul(8)? > self.left() {
+            return None;
+        }
+        let mut result = Vec::with_capacity(count);
+        for _ in 0..count {
+            result.push(self.next(8)? as u8);
+        }
+        Some(result)
+    }
+
+    fn characters(&mut self, count: usize) -> Option<Vec<u8>> {
+        if count.checked_mul(13)? > self.left() {
+            return None;
+        }
+        let mut result = Vec::with_capacity(count * 2);
+        for _ in 0..count {
+            let value = self.next(13)?;
+            let joined = ((value / 0xC0) << 8) | (value % 0xC0);
+            let code = joined + if joined < 0x1F00 { 0x8140 } else { 0xC140 };
+            result.push((code >> 8) as u8);
+            result.push((code & 0xFF) as u8);
+        }
+        Some(result)
+    }
+
+    fn designator(&mut self) -> Option<u32> {
+        let first = self.next(8)?;
+        if first < 0x80 {
+            return Some(first);
+        }
+        if first < 0xC0 {
+            return self.next(8).map(|lo| ((first & 0x3F) << 8) | lo);
+        }
+        if first < 0xE0 {
+            return self.next(16).map(|lo| ((first & 0x1F) << 16) | lo);
+        }
+        None
+    }
+}

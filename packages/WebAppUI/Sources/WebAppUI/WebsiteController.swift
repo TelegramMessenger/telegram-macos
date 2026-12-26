@@ -10,13 +10,12 @@ import SwiftSignalKit
 import TelegramContext
 import Strings
 
-private var faviconCache: [String: LoomPixelImage] = [:]
+private let faviconCache = MemoryCache<String, LoomPixelImage>(maximumCount: 256)
 
 func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize) -> Signal<LoomPixelImage?, NoError> {
-    if let icon = faviconCache[url] {
+    if let icon = faviconCache.value(forKey: url) {
         return .single(icon)
     }
-    let cacheKey = url
     let proxyServerHost = context.appConfiguration.getStringValue("ton_proxy_address", orElse: "magic.org")
     let mapped = mapTonUrl(url, proxyServerHost: proxyServerHost, context: context)
     return context.engine.resources.httpData(url: mapped)
@@ -28,10 +27,7 @@ func fetchFavicon(context: any AccountContextProtocol, url: String, size: CGSize
     }
     |> beforeNext { image in
         guard let image else { return }
-        Queue.mainQueue().async {
-            if faviconCache.count >= 256 { faviconCache.removeAll() }
-            faviconCache[cacheKey] = image
-        }
+        faviconCache.insert(image, forKey: url)
     }
 }
 

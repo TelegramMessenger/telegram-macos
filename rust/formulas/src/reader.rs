@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 use std::num::NonZeroU32;
 
-use crate::clusters::{cluster_end, joins_the_next, sorts_within};
+use crate::clusters::sorts_within;
 use crate::commands::{self, Command};
 use crate::formula::*;
+use telegram_characters::{cluster_end, joins_the_next};
 
 pub const MAXIMUM_DEPTH: u32 = 64;
 pub const MAXIMUM_CELLS: u32 = 100_000;

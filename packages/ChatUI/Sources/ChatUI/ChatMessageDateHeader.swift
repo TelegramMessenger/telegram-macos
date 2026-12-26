@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatCompactRows
 import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
@@ -30,13 +29,7 @@ func chatDateMessageRange(timestamp: Int32, timeDifference: TimeInterval, calend
     return (Int32(lower), Int32(upper))
 }
 
-protocol ChatHistoryDateSeparator: AnyObject where Self: ChatHistoryStickItem {
-    var timestamp: Int32 { get }
-    var chatInteraction: ChatInteraction? { get }
-    var presentation: TelegramPresentationTheme { get }
-}
-
-extension ChatHistoryDateSeparator {
+extension ChatLoomHistoryDateItem {
     func activateDate(jumpDirectly: Bool = false, beforeCalendarOrDirectJump: () -> Void = {}) {
         guard let interaction = chatInteraction else { return }
         let mode: String

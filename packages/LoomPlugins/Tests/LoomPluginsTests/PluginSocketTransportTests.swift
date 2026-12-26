@@ -65,11 +65,6 @@ final class LocalWebSocketServer {
 }
 
 final class PluginSocketTransportTests: XCTestCase {
-    private func pump(seconds: TimeInterval = 5, until condition: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: seconds)
-        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-    }
-
     func testURLSessionTransportTalksCutsOversizedAndStopsOnClose() throws {
         guard #available(macOS 10.15, *) else { throw XCTSkip("URLSessionWebSocketTask needs macOS 10.15") }
         let server = try LocalWebSocketServer()
@@ -80,25 +75,25 @@ final class PluginSocketTransportTests: XCTestCase {
 
         var events: [LoomPluginSocketEvent] = []
         let connection = transport.connect(url) { events.append($0) }
-        pump { events.contains(.opened) }
+        waitFor { events.contains(.opened) }
         XCTAssertEqual(events.first, .opened)
         var sent: Bool?
         connection.send(.text("hello")) { sent = $0 }
-        pump { events.contains(.received(.text("echo:hello"))) }
+        waitFor { events.contains(.received(.text("echo:hello"))) }
         XCTAssertEqual(sent, true)
         connection.send(.text("bin")) { _ in }
-        pump { events.contains(.received(.binary(Data([1, 2, 3])))) }
+        waitFor { events.contains(.received(.binary(Data([1, 2, 3])))) }
         connection.send(.text("bye")) { _ in }
-        pump { events.contains { if case .closed = $0 { return true }; return false } }
+        waitFor { events.contains { if case .closed = $0 { return true }; return false } }
         guard case let .closed(code, reason)? = events.last else { return XCTFail("\(events)") }
         XCTAssertEqual(code, 4001)
         XCTAssertEqual(reason, "server")
 
         var bigEvents: [LoomPluginSocketEvent] = []
         let bigConn = transport.connect(url) { bigEvents.append($0) }
-        pump { bigEvents.contains(.opened) }
+        waitFor { bigEvents.contains(.opened) }
         bigConn.send(.text("big")) { _ in }
-        pump { bigEvents.contains { if case .closed = $0 { return true }; return false } }
+        waitFor { bigEvents.contains { if case .closed = $0 { return true }; return false } }
         XCTAssertFalse(bigEvents.contains { if case let .received(frame) = $0 { return frame.byteCount > LoomPluginSocketLimits.incomingBytes }; return false })
         guard case let .closed(_, bigReason)? = bigEvents.last else { return XCTFail("\(bigEvents)") }
         XCTAssertEqual(bigReason, "tooLarge")
@@ -106,11 +101,11 @@ final class PluginSocketTransportTests: XCTestCase {
 
         var closedEvents: [LoomPluginSocketEvent] = []
         let closedConn = transport.connect(url) { closedEvents.append($0) }
-        pump { closedEvents.contains(.opened) }
+        waitFor { closedEvents.contains(.opened) }
         closedConn.close(code: 1000)
         var afterClose: Bool?
         closedConn.send(.text("hello")) { afterClose = $0 }
-        pump(seconds: 0.2) { false }
+        waitFor(seconds: 0.2) { false }
         XCTAssertEqual(closedEvents, [.opened])
         XCTAssertEqual(afterClose, false)
     }

@@ -2,7 +2,6 @@
 import AppKit
 #endif
 import Foundation
-@testable import ChatCompactRows
 import LoomUI
 @testable import ChatUI
 @testable import ChatModeTypes

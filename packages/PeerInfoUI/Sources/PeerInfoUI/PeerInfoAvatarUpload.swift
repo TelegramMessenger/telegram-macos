@@ -30,7 +30,7 @@ extension PeerInfoManagedArguments {
                 case "select":
                     select()
                 case "customize":
-                    PeerInfoUIHooks.showAvatarConstructor(context, photo, video)
+                    AppActions.perform(.featureShowAvatarConstructor, context, (nil, photo, video))
                 default:
                     break
                 }
@@ -57,7 +57,7 @@ extension PeerInfoManagedArguments {
         }
     }
 
-    func updateVideo(_ signal: Signal<PeerInfoVideoAvatarState, NoError>) {
+    func updateVideo(_ signal: Signal<VideoAvatarState, NoError>) {
         let context = self.context
         let peerId = self.peerId
         trackAvatarUpload(clearsOnValue: true) { preview in
@@ -106,12 +106,12 @@ extension PeerInfoManagedArguments {
 }
 
 func peerInfoUploadAvatarVideo(
-    _ source: Signal<PeerInfoVideoAvatarState, NoError>, includeCompletedPreview: Bool = false,
+    _ source: Signal<VideoAvatarState, NoError>, includeCompletedPreview: Bool = false,
     preview: ((LoomPixelImage?, Float) -> Void)?,
     upload: @escaping (LocalFileReferenceMediaResource, LocalFileReferenceMediaResource, Double?) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>
 ) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
     let prepared = preview == nil ? source |> map { ($0, nil as LoomPixelImage?) }
-        : peerInfoPrepareAvatarVideoImages(source, includeCompleted: includeCompletedPreview)
+        : prepareAvatarVideoImages(source, includeCompleted: includeCompletedPreview)
     return prepared |> castError(UploadPeerPhotoError.self) |> mapToSignal { state, image in
         switch state {
         case .error:
@@ -127,24 +127,6 @@ func peerInfoUploadAvatarVideo(
             let video = LocalFileReferenceMediaResource(localFilePath: video, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true)
             return upload(thumbnail, video, keyFrame)
         }
-    }
-}
-
-private func peerInfoPrepareAvatarVideoImages(_ signal: Signal<PeerInfoVideoAvatarState, NoError>, includeCompleted: Bool) -> Signal<(PeerInfoVideoAvatarState, LoomPixelImage?), NoError> {
-    return signal |> mapToQueue { state -> Signal<(PeerInfoVideoAvatarState, LoomPixelImage?), NoError> in
-        let path: String?
-        switch state {
-        case let .start(value):
-            path = value
-        case let .complete(thumb, _, _) where includeCompleted:
-            path = thumb
-        default:
-            path = nil
-        }
-        if let path {
-            return isolatedImageSignal(URL(fileURLWithPath: path)) |> map { (state, $0) }
-        }
-        return .single((state, nil))
     }
 }
 
@@ -172,7 +154,7 @@ func peerInfoAvatarPhotoEditor<Owner: AnyObject>(
 
 func peerInfoAvatarFilePicker(
     context: any AccountContextProtocol, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void,
-    video: @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void,
+    video: @escaping (Signal<VideoAvatarState, NoError>) -> Void,
     prompt: @escaping () -> String, confirm: PeerInfoAvatarConfirmation?
 ) -> () -> Void {
     {
@@ -182,7 +164,7 @@ func peerInfoAvatarFilePicker(
                 if let image {
                     photo(.single(image))
                 } else {
-                    PeerInfoUIHooks.selectVideoAvatar(context, path, prompt(), video, confirm)
+                    AppActions.perform(.featureSelectVideoAvatar, context, (path, prompt(), video, confirm))
                 }
             }
         }

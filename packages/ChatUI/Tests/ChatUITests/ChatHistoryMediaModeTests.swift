@@ -270,7 +270,11 @@ final class ChatHistoryMediaModeTests: XCTestCase {
                     XCTAssertTrue(row.visualCells.allSatisfy { $0.parameters.automaticDownloadFunc($0.message) })
                     if !attrs.isEmpty, render == .bubble || row.visualCells.count == 1 {
                         XCTAssertEqual(row.reactionsLayout?.reactions.map(\.value.value), [reaction])
-                        if mode == .preview { row.reactionsLayout?.reactions.first?.action(reaction, false) }
+                        if mode == .preview {
+                            row.messages.forEach { context.reactions.react($0.id, reaction: reaction, values: [reaction.toUpdate()]) }
+                            row.reactionsLayout?.reactions.first?.action(reaction, false)
+                            XCTAssertTrue(row.messages.allSatisfy { context.reactions.takeInteractive($0.id, reaction: reaction) != nil }, "A preview reaction must not change the message")
+                        }
                     }
                     if mode == .scheduled { XCTAssertTrue(row.geometry.read == nil && row.sending == flags.contains(.Unsent) && !row.date.attributedString.string.isEmpty) }
                 }

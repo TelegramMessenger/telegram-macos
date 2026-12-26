@@ -1,5 +1,6 @@
 import Foundation
 import InAppSettings
+import PlatformServices
 import XCTest
 
 final class LaunchDefaultsTests: XCTestCase {
@@ -76,6 +77,23 @@ final class LaunchDefaultsTests: XCTestCase {
         defaults.set(365, forKey: key)
         FastSettings.updateLeftColumnWidth(422)
         XCTAssertEqual(defaults.double(forKey: key), 422)
+    }
+
+    func testLogoutForgetsTheWebProfileAndNeverCreatesOne() throws {
+        let id = Int64.random(in: 1 ... .max), key = "_uuid_\(id)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let profile = try XCTUnwrap(FastSettings.getUUID(id))
+        FastSettings.clear_uuid(id, lastAccount: false) { _, finish in finish(false) }
+        XCTAssertEqual(UserDefaults.standard.string(forKey: key), profile.uuidString)
+        var stores: [PlatformWebStore] = [], finish: ((Bool) -> Void)?
+        FastSettings.clear_uuid(id, lastAccount: false) { stores.append($0); finish = $1 }
+        XCTAssertEqual(stores, [.profile(profile)])
+        XCTAssertEqual(UserDefaults.standard.string(forKey: key), profile.uuidString)
+        try XCTUnwrap(finish)(true)
+        XCTAssertNil(UserDefaults.standard.object(forKey: key))
+        FastSettings.clear_uuid(id, lastAccount: true) { stores.append($0); $1(true) }
+        XCTAssertEqual(stores, [.profile(profile), .shared])
+        XCTAssertNil(UserDefaults.standard.object(forKey: key))
     }
 
     func testClearOnlyMatchingStoredKeysIncludingPendingWrites() {

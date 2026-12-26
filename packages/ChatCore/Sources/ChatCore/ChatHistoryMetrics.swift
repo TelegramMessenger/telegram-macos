@@ -58,9 +58,8 @@ public struct ChatHistoryMetrics: Equatable {
     public let datePillMaximumWidthInset, datePillVerticalTopicWidthInset: CGFloat
     public let servicePillHorizontalInset, servicePillVerticalInset: CGFloat
     public let dateCounterGap: CGFloat
-    public let dateRowHeight: CGFloat
-    public let datePillTop: CGFloat
-    public let datePillFullWidth: Bool
+    public let dateRowHeight, datePillTop, datePillBottomInset: CGFloat
+    public let datePillFullWidth, datePillFullDate: Bool
     public let topicTitleWidthInset: CGFloat
     public let forumTopicPillHeight: CGFloat
     public let peerTopicPillHeight: CGFloat
@@ -191,7 +190,9 @@ public struct ChatHistoryMetrics: Equatable {
         dateCounterGap = try measure("dateCounterGap")
         dateRowHeight = try measure("dateRowHeight")
         datePillTop = try measure("datePillTop")
+        datePillBottomInset = try overrides["datePillBottomInset"] == nil ? servicePillVerticalInset : measure("datePillBottomInset")
         datePillFullWidth = overrides["datePillFullWidth"]?.asDouble == 1
+        datePillFullDate = overrides["datePillFullDate"]?.asDouble == 1
         topicTitleWidthInset = try measure("topicTitleWidthInset")
         forumTopicPillHeight = try measure("forumTopicPillHeight")
         peerTopicPillHeight = try measure("peerTopicPillHeight")

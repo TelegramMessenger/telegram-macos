@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -211,6 +212,66 @@ class BuildTests(unittest.TestCase):
         self.write(f"core-xprojects/calls/build/{arch}/unfinished", "")
         with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
             self.check()
+
+    @patch.dict(os.environ)
+    def test_only_app_rejects_helpers_if_the_call_engine_changed_during_the_build(self):
+        calls = self.root / "core-xprojects/calls/build"
+        active = calls / build.architecture()
+        other = calls / ("arm64" if active.name == "x64" else "x64")
+        self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
+        self.write(active / stamp.NAME, "libraries\nengine-a\n")
+        self.write(active / "SHA256SUMS", "sums")
+        self.write(other / stamp.NAME, "other")
+        self.write("lib/loom_gpui.dll.lib", "gpui")
+        arguments = ["build.py", "--only-app", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent)]
+
+        def start(change, expected, early=False):
+            def engine(jobs=None):
+                change(jobs)
+                return active / "lib"
+
+            build.tracked.cache_clear()
+            run = Mock(return_value=self.version)
+            launch = Mock(side_effect=SystemExit("building app"))
+            record = self.ready.parent / "last-build.json"
+            record.write_text("{}")
+            with patch.object(sys, "argv", arguments), patch.object(build, "check_helpers", wraps=build.check_helpers) as check, \
+                    patch.multiple(build, run=run, call_engine=Mock(side_effect=engine), build_app=launch, inputs=lambda *_: "inputs",
+                                   app_information=lambda *_: {"SOURCE": "DEBUG"}, LIBRARY=self.root / "lib", windows_resource=lambda *_: "resource",
+                                   place_helpers=Mock()), patch.object(build.unchanged, "finish") as finish:
+                with self.assertRaisesRegex(SystemExit, expected) as stopped:
+                    build.main()
+                check.assert_called_once_with(self.ready)
+                if early:
+                    build.call_engine.assert_not_called()
+                    self.assertFalse(any(call.args[0] == "cargo" for call in run.call_args_list))
+                self.assertEqual(launch.call_count, int(expected == "building app"))
+                build.place_helpers.assert_not_called()
+                finish.assert_not_called()
+                self.assertFalse(record.exists())
+                return str(stopped.exception)
+
+        with patch.object(build, "CALL_ENGINE", calls):
+            if sys.platform == "win32":
+                self.shared_windows_build()
+            else:
+                self.helpers()
+            retry = r"--only-app.*call engine.*build.py.*without"
+            start(lambda jobs: jobs or (active / stamp.NAME).write_text("libraries\nengine-b\n"), retry)
+            (active / stamp.NAME).write_text("libraries\nengine-a\n")
+            start(lambda jobs: jobs and (active / stamp.NAME).write_text("libraries\nengine-b\n"), retry)
+            start(lambda _: None, "older: FilmService[.]", early=True)
+            self.assertEqual(self.helpers(), ["FilmService"])
+            start(lambda jobs: jobs or (active / stamp.UNFINISHED).touch(), retry)
+            (active / stamp.UNFINISHED).unlink()
+            message = start(lambda jobs: jobs or (active / stamp.NAME).unlink(), retry)
+            self.assertIn(str(active), message)
+            self.assertNotIn("Remove", message)
+            self.assertEqual(stamp.saved(other), ["other"])
+            active.rename(self.root / "saved")
+            self.write(active / stamp.NAME, "libraries\nengine-c\n")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            start(lambda _: (other / stamp.NAME).write_text("updated"), "building app")
 
     def test_active_architecture_stamp_decides_when_multiple_architectures_exist(self):
         self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
@@ -495,7 +556,6 @@ class BuildTests(unittest.TestCase):
         self.shared_windows_build()
         film = "Films_FilmService.bundle"
         (self.root / "packages/Films/Sources/FilmService/asset.txt").unlink()
-        # The shared SwiftPM products still include the obsolete film bundle.
         shutil.rmtree(self.root / "shared/bin/Photos_PhotoCore.resources")
         self.assertEqual(self.helpers(), ["FilmService"])
         self.assertFalse((self.ready / "bundles" / film).exists())
@@ -578,6 +638,30 @@ class BuildTests(unittest.TestCase):
             copied.unlink()
             self.assertEqual(self.helpers(), [])
             self.assertEqual(copied.read_text(), "one")
+
+    def test_helpers_describe_their_dependencies_together_and_share_one_answer(self):
+        both = Barrier(2)
+        asked = []
+
+        def describe(folder):
+            asked.append(folder.name)
+            if folder.name in ("Screens", "Loom"):
+                both.wait(timeout=5)
+            return self.describe(folder)
+
+        known = build.fingerprints(LinkedSources(describe))
+        self.assertTrue(all(known.values()))
+        self.assertCountEqual(asked, PACKAGES.keys())
+
+    def test_a_failed_description_rebuilds_only_the_affected_helper(self):
+        def describe(folder):
+            if folder.name == "Screens":
+                raise OSError("cannot describe Screens")
+            return self.describe(folder)
+
+        known = build.fingerprints(LinkedSources(describe))
+        self.assertFalse(known["Photos", "PhotoService"])
+        self.assertTrue(known["Films", "FilmService"])
 
     def test_a_dependency_that_is_no_folder_or_makes_nothing_is_an_error(self):
         sources = LinkedSources(self.describe)
@@ -915,9 +999,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
             self.write(path)
 
-    def start(self, *arguments):
+    def start(self, *arguments, system="Windows"):
         with patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
-             patch.object(build, "SYSTEM", "Windows"), patch.object(platform, "machine", lambda: self.machine), \
+             patch.object(build, "SYSTEM", system), patch.object(platform, "machine", lambda: self.machine), \
              patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer), \
              contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
             build.main()
@@ -972,6 +1056,40 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.ffmpeg_header()
         self.ffmpeg_header(self.other())
         self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_linux_ffmpeg_header_of_another_architecture_needs_tools(self):
+        self.machine = "x86_64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
+        self.telegram_ios()
+        message = self.start(system="Linux")
+        self.assertIn("missing programs: clang-18, ld.lld-18", message)
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.commands, [])
+        self.assertEqual(self.films, [])
+
+    def test_linux_interrupted_ffmpeg_arm64_header_needs_tools(self):
+        self.machine = "aarch64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/calls/build/arm64/lib/libcall_engine.so")
+        self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
+        self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
+        self.telegram_ios()
+        message = self.start(system="Linux")
+        self.assertIn("missing programs: clang-18, ld.lld-18", message)
+        self.assertIn("is left from a build that stopped before its end", message)
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.commands, [])
+
+    def test_linux_matching_ffmpeg_header_ignores_other_architecture_marker(self):
+        self.machine = "x86_64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
+        self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
+        self.assertEqual(self.start(system="Linux"), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
 
     def test_only_the_call_tools_are_asked_when_only_calls_are_missing(self):
@@ -1135,6 +1253,14 @@ class UnchangedTests(unittest.TestCase):
             with self.subTest(name):
                 change()
                 self.check_builds_once()
+
+    def test_a_copied_build_folder_cannot_return_the_original_program(self):
+        other = self.root / "other scratch"
+        shutil.copytree(self.output.parent, other, symlinks=True)
+        (other / "debug/Telegram").unlink()
+        self.assertFalse(self.is_built())
+        self.output = other / "debug"
+        self.check_builds_once()
 
     def test_options_and_the_environment_count_but_not_the_shell_that_calls(self):
         for options in (["--configuration", "release"], ["--sample-account"], []):

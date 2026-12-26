@@ -129,3 +129,14 @@ test "a changed name or a note counts as unsaved until it is saved" {
     set(saving: true)
     expect(!hasDraft())
 }
+
+test "a pending add keeps the name and note being saved" {
+    scenario("saving")
+    expect(saving)
+    type("lastName", "Later")
+    expect(lastName == "Lovelace")
+    type("firstName", "Later")
+    expect(firstName == "Ada")
+    type("note", "Late note")
+    expect(firstName == "Ada" && lastName == "Lovelace" && note == "")
+}

@@ -433,11 +433,7 @@ private func resolveFormat(
     secondary: Language?,
     pluralizationHash: UInt32
 ) -> String? {
-    if args.isEmpty || !key.hasSuffix(_otherSuffix) {
-        return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
-    }
-
-    guard let count = args.lazy.compactMap({ $0 as? Int }).first else {
+    guard key.hasSuffix(_otherSuffix), let count = args.lazy.compactMap({ $0 as? Int }).first else {
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
 
@@ -694,14 +690,6 @@ public func setEnglishCatalogCopyDirectory(_ url: URL?) {
     _ = _englishCatalogCopyDirectory.swap(url)
 }
 
-private func englishCatalogDirectory(_ directory: URL) -> URL? {
-    let file = directory.appendingPathComponent(englishCatalogFile).path
-    guard FileManager.default.isReadableFile(atPath: file) else {
-        return nil
-    }
-    return directory
-}
-
 func containingAppBundleURL(of bundleURL: URL) -> URL? {
     guard bundleURL.pathExtension == "appex" else {
         return nil
@@ -715,16 +703,12 @@ func containingAppBundleURL(of bundleURL: URL) -> URL? {
 }
 
 private func resolveEnglishCatalogDirectory() -> URL? {
-    if let url = Bundle.main.url(forResource: "en", withExtension: "lproj"), let directory = englishCatalogDirectory(url) {
-        return directory
-    }
-    if let app = containingAppBundleURL(of: Bundle.main.bundleURL), let directory = englishCatalogDirectory(app.appendingPathComponent("Contents/Resources/en.lproj")) {
-        return directory
-    }
-    if let copy = _englishCatalogCopyDirectory.with({ $0 }), let directory = englishCatalogDirectory(copy.appendingPathComponent(englishCatalogCopyName)) {
-        return directory
-    }
-    return nil
+    let places = [
+        Bundle.main.url(forResource: "en", withExtension: "lproj"),
+        containingAppBundleURL(of: Bundle.main.bundleURL)?.appendingPathComponent("Contents/Resources/en.lproj"),
+        _englishCatalogCopyDirectory.with({ $0 })?.appendingPathComponent(englishCatalogCopyName)
+    ]
+    return places.compactMap { $0 }.first { FileManager.default.isReadableFile(atPath: $0.appendingPathComponent(englishCatalogFile).path) }
 }
 
 private func propertyListStrings(_ data: Data) -> [String: String]? {
@@ -819,9 +803,19 @@ private func computerText(_ key: String, asciiHash: UInt64?, primary: Language, 
     guard english != own else { return nil }
     for language in [primary, secondary] {
         if let text = language?.table[own, nil], !text.isEmpty { return text }
-        if let text = language?.table[key, asciiHash], !text.isEmpty { return text == resolveEnglish(key, asciiHash: asciiHash) ? english : nil }
+        if let text = language?.table[key, asciiHash], !text.isEmpty {
+            return text == resolveEnglish(key, asciiHash: asciiHash) ? english : folderText(text, english: english, folder: language?.table["AppDelegate.ShowFolder"])
+        }
     }
     return english
+}
+
+private func folderText(_ text: String, english: String, folder: String?) -> String? {
+    let button = resolveEnglish("Context.ShowInFinder_computer")
+    guard let folder, !folder.isEmpty, english.contains(button) else { return nil }
+    guard english != button else { return folder }
+    guard let start = text.firstIndex(of: "["), let end = text[start...].firstIndex(of: "]") else { return nil }
+    return text.replacingCharacters(in: text.index(after: start) ..< end, with: folder)
 }
 
 internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false, namesComputer: Bool = systemNamesComputer) -> String? {

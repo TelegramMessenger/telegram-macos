@@ -142,6 +142,12 @@ class CallEngineArchitectureTests(unittest.TestCase):
 
 
 class LinuxLibraryTests(unittest.TestCase):
+    def test_only_the_loader_is_system_by_absolute_name(self) -> None:
+        self.assertTrue(package.system_library("/lib64/ld-linux-x86-64.so.2"))
+        self.assertTrue(package.system_library("libc.so.6"))
+        self.assertFalse(package.system_library("/usr/lib/libc.so.6"))
+        self.assertFalse(package.system_library("libswiftCore.so"))
+
     def test_library_paths_with_spaces_are_preserved(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run, patch("shutil.copy2") as copy:
             output = Path(scratch)
@@ -1018,6 +1024,19 @@ class LinuxPackageTests(unittest.TestCase):
         written.add(re.search(r'"(org\.telegram\.LinkHandler)\.\\\(scheme\)\.desktop"', sources).group(1) + ".tg.desktop")
         self.assertEqual(written, set(package.OWN_ENTRIES))
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_keeps_similar_handler_ids_and_the_users_opt_out(self):
+        self.installed()
+        handler, other = "org.telegram.LinkHandler.tg.desktop", "org.telegram.LinkHandler-tg.desktop"
+        self.put(f"data/applications/{handler}", f"[Desktop Entry]\nTryExec={self.output}/Telegram\n")
+        tg = "x-scheme-handler/tg"
+        removed = f"[Removed Associations]\n{tg}=telegram.desktop;\n"
+        links = self.put("config/mimeapps.list", f"[Default Applications]\n{tg}={other};{handler};\n"
+                         f"[Added Associations]\n{tg}={handler};{handler};{other};\n{removed}")
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
+                         f"[Added Associations]\n{tg}={other};\n{removed}")
+
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
 
@@ -1097,6 +1116,36 @@ class LinuxPackageTests(unittest.TestCase):
         entry.unlink()
         self.script("add-to-menu", "--moved")
         self.assertFalse(entry.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_the_menu_follows_a_move_when_the_old_path_is_no_longer_a_program(self):
+        for kind in ("directory", "file"):
+            with self.subTest(kind=kind):
+                entry = self.installed(kind)
+                written, first = entry.read_text(), self.output
+                self.output = first.rename(self.root / f"Moved {kind}")
+                first.mkdir()
+                old = first / "Telegram"
+                if kind == "directory":
+                    old.mkdir()
+                else:
+                    old.touch()
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
+        entry = self.installed()
+        written, first = entry.read_text(), self.output
+        self.output = first.rename(self.root / "Moved")
+        template = self.output / "telegram.desktop"
+        saved = template.rename(self.root / "saved")
+        for args in ([], ["--moved"]):
+            self.assertNotEqual(self.script("add-to-menu", *args).returncode, 0)
+            self.assertEqual(entry.read_text(), written)
+        saved.rename(template)
+        self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+        self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
 
 
 class InformationTests(unittest.TestCase):

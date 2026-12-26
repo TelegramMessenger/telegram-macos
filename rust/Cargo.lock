@@ -3,16 +3,61 @@
 version = 4
 
 [[package]]
+name = "movie-file"
+version = "0.1.0"
+
+[[package]]
+name = "open-type"
+version = "0.1.0"
+dependencies = [
+ "path-raster",
+]
+
+[[package]]
 name = "path-raster"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-call-pixels"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-characters"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-chat-changes"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-chat-position"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-clipboard-pictures"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-document-text"
 version = "0.1.0"
+dependencies = [
+ "telegram-encodings",
+]
+
+[[package]]
+name = "telegram-encodings"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-export-archive"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-formulas"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-gift-background"
@@ -27,9 +72,52 @@ name = "telegram-images"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-models"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-neural-motion"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-pdf"
+version = "0.1.0"
+dependencies = [
+ "path-raster",
+]
+
+[[package]]
+name = "telegram-picture-filters"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-qr-reader"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-sound"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-sticker-colors"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-sticker-frames"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-svg"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-tiff-pictures"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-webp-writer"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-zip-archive"
 version = "0.1.0"

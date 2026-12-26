@@ -16,12 +16,12 @@ fn a_pass_rounds_once_for_both_directions() {
 
 #[test]
 fn a_large_picture_split_between_threads_equals_a_direct_convolution() {
-    let (width, height, half, row) = (1100usize, 700usize, 7usize, 4403usize);
+    let (width, height, half, row) = (1095usize, 700usize, 7usize, 4383usize);
     let source: Vec<u8> = (0..row * height + 5).map(|index| (index * 73 + index / 11) as u8).collect();
     let mut pixels = source.clone();
     assert!(Plan::new(15.0, 1).is_some_and(|plan| plan.apply(&mut pixels, width, height, row)));
     for y in (0..height).step_by(3) {
-        for x in [0, 1, 7, 8, 500, 1091, 1092, 1099] {
+        for x in [0, 1, 7, 8, 500, 1086, 1087, 1088, 1094] {
             let mut sums = [0u32; 4];
             for line in y as isize - half as isize..=(y + half) as isize {
                 let line = line.clamp(0, height as isize - 1) as usize * row;
