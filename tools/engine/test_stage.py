@@ -246,6 +246,23 @@ class SaveTests(FolderTests):
         self.assertEqual(found["engine/two.rs"].count(b"\n-"), 1)
         self.assertEqual(files.applied(NUMBERS, found["engine/two.rs"]), CHANGED)
 
+    def test_failed_patch_write_leaves_the_previous_recording_and_no_temporary_files(self):
+        target = self.put("engine.patch", self.ONE)
+        self.put("base/Sources/one.swift", NUMBERS)
+        self.put("tree/Sources/one.swift", CHANGED.replace(b"seven", b"SEVEN"))
+        original = Path.write_bytes
+        before = set(self.root.iterdir())
+
+        def incomplete(path, data):
+            original(path, data[:16])
+            raise OSError("no space left")
+
+        with patch.object(stage, "PATCH", target), patch.object(Path, "write_bytes", incomplete):
+            with self.assertRaisesRegex(OSError, "no space left"):
+                stage.save(self.root / "base", self.root / "tree")
+        self.assertEqual(target.read_bytes(), self.ONE)
+        self.assertEqual(set(self.root.iterdir()), before)
+
     def test_only_the_sources_of_telegram_ios_are_recorded(self):
         shim = next(path for path in (stage.HERE / "Shims").rglob("*.swift")).relative_to(stage.HERE / "Shims").as_posix()
         for name in ("Package.swift", ".cargo/config.toml", "native/src/lib.rs", "cache/api.stamp", "notes.txt", f"Sources/{shim}"):
