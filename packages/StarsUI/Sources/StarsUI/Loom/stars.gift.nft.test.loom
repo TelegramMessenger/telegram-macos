@@ -400,6 +400,11 @@ test "hosted-table table rows" {
     expectCall("gifts.dropOriginal", args: [])
 }
 
+test "the owner's avatar keeps its whole circle beside the name" {
+    fixture("hosted-table")
+    expect(element("value.owner").frame.x > element("avatar.owner").frame.x + element("avatar.owner").frame.width)
+}
+
 test "standalone-table table rows" {
     fixture("standalone-table")
     expect(contains(element("row.owner").text, "Owner"))
