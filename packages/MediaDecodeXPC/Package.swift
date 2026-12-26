@@ -23,7 +23,7 @@ if portableOnly {
 let ffmpeg = !macFrames.isEmpty ? nil : [processor].map { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/ffmpeg/build/" + $0).standardized.path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let macSources = ["MacMediaDecoder.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift"]
-let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate")],
+let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate"), platform],
     exclude: macSources + ["H264Units.swift", "MediaDecodeHelperCore.swift", "MediaDecodeHelperStream.swift", "MediaDecodeTimingProbe.swift", "MediaEncodeHelperStream.swift", "Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
 package = Package(
     name: "MediaDecodeXPC",
@@ -43,7 +43,7 @@ package = Package(
 if let ffmpeg = ffmpeg {
     let services = ["MediaDecodeService", "MediaDecodeStandbyService"], checks = Target.Dependency.product(name: "IsolatedServiceChecks", package: "PlatformIsolation")
     server.exclude = macSources
-    server.dependencies += ["MediaDecodeSession", "HLSPlayback", platform, process]
+    server.dependencies += ["MediaDecodeSession", "HLSPlayback", process]
     package.dependencies += ["HLSPlayback", "PlatformIsolation"].map { .package(name: $0, path: "../" + $0) }
     package.products += services.map { .executable(name: $0, targets: [$0]) }
     let search: LinkerSetting = .unsafeFlags(["-L" + ffmpeg + "/lib"]), everywhere: [LinkerSetting] = ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264"].map { .linkedLibrary($0) }

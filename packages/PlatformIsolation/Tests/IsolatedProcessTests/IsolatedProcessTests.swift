@@ -32,7 +32,7 @@ final class IsolatedProcessTests: XCTestCase {
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: scratch) }
 
     private func checks(cpuSeconds: Int32? = nil) -> IsolatedBackendChecks {
-        IsolatedBackendChecks(ProcessIsolatedBackend(directory: Self.directory, cpuSeconds: cpuSeconds))
+        IsolatedBackendChecks(ProcessIsolatedBackend(directory: Self.directory, cpuSeconds: cpuSeconds), blamesCrashes: true, blamesUnmarkedThreads: false)
     }
 
     private func refusal() -> IsolatedBackendChecks.Outcome? {
@@ -85,6 +85,22 @@ final class IsolatedProcessTests: XCTestCase {
         XCTAssertNil(IsolatedProgram(path: scratch.appendingPathComponent("missing").path, connect: { _, _ in true }, onEnd: { _ in XCTFail("never started") }))
         assertReleased(from: before)
     }
+
+    func testAHelperKilledFromOutsideBlamesNoRequest() throws {
+        for number in [SIGKILL, SIGSEGV, SIGABRT, SIGBUS] {
+            let checks = self.checks(), service = IsolatedTransport(helper: IsolatedFixture.concurrentHelper, backend: ProcessIsolatedBackend(directory: Self.directory))
+            let helper = try XCTUnwrap(checks.value(service, IsolatedFixture.processID)), ended = expectation(description: "signal \(number)")
+            var error: IsolatedServiceError?
+            service.submit(IsolatedFixture.spin, payload: Data([1]), timeout: 20) { result in
+                if case let .failure(failure) = result { error = failure }
+                ended.fulfill()
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+            XCTAssertEqual(kill(pid_t(helper), number), 0)
+            wait(for: [ended], timeout: 10)
+            XCTAssertEqual(error, .connectionLost, "signal \(number)")
+        }
+    }
     #endif
 
     private func warmedUp() -> (handles: Int32, children: Int) {
@@ -92,6 +108,58 @@ final class IsolatedProcessTests: XCTestCase {
         XCTAssertEqual(checks.outcome(checks.makeService { $0.idleTime = 0.01 }), .success(Data([1])))
         Thread.sleep(forTimeInterval: 0.3)
         return (isolated_probe_handles(), Self.children().count)
+    }
+
+    private func blamingService() -> IsolatedService {
+        var limits = IsolatedLimits()
+        limits.startupTime = 10
+        return IsolatedTransport(helper: IsolatedFixture.concurrentHelper, backend: ProcessIsolatedBackend(directory: Self.directory), limits: limits)
+    }
+
+    func testAnAbortAFaultAndAStackOverflowBlameTheRunningRequest() {
+        let service = blamingService(), checks = self.checks()
+        for operation in [IsolatedFixture.crash, IsolatedFixture.fault, IsolatedFixture.overflow] {
+            XCTAssertEqual(checks.outcome(service, operation), .failure(.crashed), "operation \(operation.rawValue)")
+            XCTAssertEqual(checks.outcome(service), .success(Data([1])), "after operation \(operation.rawValue)")
+        }
+    }
+
+    func testAHelperEndedByTheSystemBlamesNoRequest() {
+        let service = blamingService(), ended = expectation(description: "ended")
+        XCTAssertEqual(checks().outcome(service), .success(Data([1])))
+        var error: IsolatedServiceError?
+        service.submit(IsolatedFixture.spin, payload: Data([1]), timeout: 20) { result in
+            if case let .failure(failure) = result { error = failure }
+            ended.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertGreaterThan(isolated_probe_end_helper(IsolatedFixture.name), 0)
+        wait(for: [ended], timeout: 10)
+        XCTAssertEqual(error, .connectionLost)
+    }
+
+    func testACrashOnAThreadThatCarriesARequestBlamesOnlyThatRequest() {
+        let service = blamingService()
+        XCTAssertEqual(checks().outcome(service), .success(Data([1])))
+        let ended = expectation(description: "ended")
+        ended.expectedFulfillmentCount = 2
+        var errors: [IsolatedOperationID: IsolatedServiceError] = [:]
+        let lock = NSLock()
+        for operation in [IsolatedFixture.pause, IsolatedFixture.carriedCrash] {
+            service.submit(operation, payload: Data("3000".utf8), timeout: 20) { result in
+                if case let .failure(error) = result { lock.withLock { errors[operation] = error } }
+                ended.fulfill()
+            }
+        }
+        wait(for: [ended], timeout: 10)
+        XCTAssertEqual(lock.withLock { errors }, [IsolatedFixture.pause: .connectionLost, IsolatedFixture.carriedCrash: .crashed])
+    }
+
+    func testAThreadLeftBehindByAnAnsweredRequestBlamesNoOtherRequest() {
+        let service = blamingService()
+        let checks = self.checks()
+        guard case .success? = checks.outcome(service, IsolatedFixture.lateCrash) else { return XCTFail("the first request is answered") }
+        XCTAssertEqual(checks.outcome(service, IsolatedFixture.pause, Data("3000".utf8)), .failure(.connectionLost))
     }
 
     func testTheSharedChecksPassAndReleaseEveryHelper() {
