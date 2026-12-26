@@ -396,7 +396,7 @@ def build_swift(out, revision):
     folder.mkdir(exist_ok=True)
     names = ["main.swift"]
     for path in sources:
-        text = original(path, revision).decode("utf-8")
+        text = original(path, revision).decode("utf-8").replace("\r\n", "\n")
         for name in ("PlatformServices", "PathRaster"):
             text = text.replace(f"import {name}\n", "")
         if path.endswith("/MTFont.swift"):
