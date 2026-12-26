@@ -48,9 +48,12 @@ class MTDisplayDS : MTDisplay {
 class MTCTLineDisplay : MTDisplay {
     
     let text: String
+    let advance: CGFloat
     private let fontSize: CGFloat
 
     init(text: String, position: CGPoint, range: NSRange, font: MTFont) {
+        let metrics = font.metrics(of: text)
+        self.advance = text.isEmpty ? 0 : metrics.advance
         self.text = text
         self.fontSize = font.fontSize
         super.init()
@@ -63,7 +66,6 @@ class MTCTLineDisplay : MTDisplay {
         // - Visual width = actual glyph extent (right edge of glyph path bounds)
         // Some glyphs (especially italic/oblique accented characters) extend beyond their advance width.
         // Using max() ensures we account for overhang while maintaining proper spacing for normal glyphs.
-        let metrics = font.metrics(of: text)
         getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
         self.width = max(metrics.advance, NSMaxX(metrics.bounds))
     }

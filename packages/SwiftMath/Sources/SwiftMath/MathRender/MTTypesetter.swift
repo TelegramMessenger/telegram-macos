@@ -275,16 +275,9 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
  - **Inter-element spacing**: Applies TeX spacing rules between different atom types (operators, relations, etc.)
  - **Script positioning**: Places superscripts and subscripts at appropriate positions and sizes
  - **Complex structures**: Handles fractions, radicals, matrices, delimiters, accents, and large operators
-
- ## Architecture
-
- The typesetter uses a stateful approach where it maintains:
- - Current position (`currentPosition`) for placing elements
- - Font and style information for determining sizes and positioning
  */
 class MTTypesetter {
-    var font:MTFont!
-    var currentPosition = CGPoint()
+    let font: MTFont
     var style:MTLineStyle { didSet { _styleFont = nil } }
     private var _styleFont:MTFont?
     var styleFont:MTFont {
@@ -293,13 +286,13 @@ class MTTypesetter {
         }
         return _styleFont!
     }
-    var cramped = false
+    let cramped: Bool
 
     static func createLineForMathList(_ mathList: MTMathList?, font: MTFont?, style: MTLineStyle) -> MTMathListDisplay? {
         return createLineForMathList(mathList?.finalized, font: font, style: style, cramped: false)
     }
 
-    init(withFont font: MTFont?, style: MTLineStyle, cramped: Bool) {
+    init(withFont font: MTFont, style: MTLineStyle, cramped: Bool) {
         self.font = font
         self.cramped = cramped
         self.style = style
@@ -351,8 +344,6 @@ class MTTypesetter {
                 // This is Rule 14 to merge ordinary characters.
                 // combine ordinary atoms together
                 // CRITICAL FIX: Only fuse atoms with the same fontStyle
-                // This prevents fusing roman text (\text{...}) with italic math variables (A, B, etc.)
-                // which would cause incorrect line breaking when the combined string is tokenized
                 if prevNode != nil && prevNode.type == .ordinary && prevNode.subScript == nil && prevNode.superScript == nil && prevNode.fontStyle == atom.fontStyle {
                     prevNode.fuse(with: atom)
                     // skip the current node, we are done here.
@@ -537,7 +528,7 @@ class MTTypesetter {
             }
         }
 
-        let display = MTFractionDisplay(withNumerator: numDisplay, denominator: denomDisplay, position: currentPosition, range: frac.indexRange)
+        let display = MTFractionDisplay(withNumerator: numDisplay, denominator: denomDisplay, position: CGPoint(), range: frac.indexRange)
 
         display.numeratorUp = numeratorShiftUp;
         display.denominatorDown = denominatorShiftDown;
@@ -575,9 +566,7 @@ class MTTypesetter {
                 innerElements.append(rightGlyph)
             }
         }
-        let innerDisplay = MTMathListDisplay(withDisplays: innerElements, range: frac.indexRange)
-        innerDisplay.position = currentPosition
-        return innerDisplay
+        return MTMathListDisplay(withDisplays: innerElements, range: frac.indexRange)
     }
     
     // MARK: - Radicals
@@ -614,7 +603,7 @@ class MTTypesetter {
         let shiftUp = radicalAscent - glyph.ascent  // Note: if the font designer followed latex conventions, this is the same as glyphAscent == thickness.
         glyph.shiftDown = -shiftUp
         
-        let radical = MTRadicalDisplay(withRadicand: innerDisplay, glyph: glyph, position: currentPosition, range: range)
+        let radical = MTRadicalDisplay(withRadicand: innerDisplay, glyph: glyph, position: CGPoint(), range: range)
         radical.ascent = radicalAscent + styleFont.mathTable!.radicalExtraAscender
         radical.topKern = styleFont.mathTable!.radicalExtraAscender
         radical.lineThickness = radicalRuleThickness
@@ -742,15 +731,13 @@ class MTTypesetter {
     
     // MARK: - Large Operators
     
-    func makeLargeOp(_ op:MTLargeOperator!) -> MTDisplay?  {
+    func makeLargeOp(_ op: MTLargeOperator) -> MTDisplay? {
         // Show limits above/below in display mode
         // For inline mode, we still center limits below for operators like \lim, but with tighter spacing
-        let limits = op.placesLimits(in: style)
         if let base = op.base {
             let display = MTTypesetter.createLineForMathList(base, font: font, style: style, cramped: cramped)
-            display?.position = currentPosition
             display?.width += styleFont.mathTable!.muUnit * op.spacing
-            return display.flatMap { self.addLimitsToDisplay($0, forOperator: op, delta: 0) }
+            return display.map { self.addLimitsToDisplay($0, forOperator: op, delta: 0) }
         }
         var delta = CGFloat(0)
         if op.nucleus.count == 1 {
@@ -772,28 +759,20 @@ class MTTypesetter {
             glyphDisplay.ascent = ascent;
             glyphDisplay.descent = descent;
             glyphDisplay.width = metrics.advance;
-            if (op.subScript != nil) && !limits {
-                // Remove italic correction from the width of the glyph if
-                // there is a subscript and limits is not set.
-                glyphDisplay.width -= delta;
-            }
             glyphDisplay.shiftDown = shiftDown;
-            glyphDisplay.position = currentPosition;
             return self.addLimitsToDisplay(glyphDisplay, forOperator:op, delta:delta)
         } else {
             // Create a regular node
-            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: currentPosition, range: op.indexRange, font: styleFont)
+            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: CGPoint(), range: op.indexRange, font: styleFont)
             return self.addLimitsToDisplay(displayAtom, forOperator:op, delta:0)
         }
     }
     
-    func addLimitsToDisplay(_ display:MTDisplay?, forOperator op:MTLargeOperator, delta:CGFloat) -> MTDisplay? {
-        // Side scripts belong to the tokenizer and display generator. Only centered limits are handled here.
-        guard op.placesLimits(in: style), op.subScript != nil || op.superScript != nil else {
-            currentPosition.x += display!.width
-            return display;
-        }
+    private func addLimitsToDisplay(_ display: MTDisplay, forOperator op: MTLargeOperator, delta: CGFloat) -> MTDisplay {
+        guard op.placesLimits(in: style), op.subScript != nil || op.superScript != nil else { return display }
         let (superScript, subScript) = Self.scriptLines(for: op, font: font, style: style, cramped: cramped)
+        op.superScript = nil
+        op.subScript = nil
         assert((superScript != nil) || (subScript != nil), "At least one of superscript or subscript should have been present.");
         let opsDisplay = MTLargeOpLimitsDisplay(withNucleus:display, upperLimit:superScript, lowerLimit:subScript, limitShift:delta/2, extraPadding:0)
 
@@ -804,9 +783,7 @@ class MTTypesetter {
         if subScript != nil {
             opsDisplay.lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent)
         }
-        opsDisplay.position = currentPosition;
         opsDisplay.range = op.indexRange;
-        currentPosition.x += opsDisplay.width;
         return opsDisplay;
     }
     
@@ -889,9 +866,9 @@ class MTTypesetter {
     func makeUnderline(_ under:MTUnderLine?) -> MTDisplay? {
         let innerListDisplay = MTTypesetter.createLineForMathList(under!.innerList, font:font, style:style, cramped:cramped) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         if under!.isBoxed {
-            return MTBoxDisplay(withInner: innerListDisplay, position: currentPosition, range: under!.indexRange, padding: styleFont.fontSize * 0.3, thickness: styleFont.mathTable!.underbarRuleThickness)
+            return MTBoxDisplay(withInner: innerListDisplay, position: CGPoint(), range: under!.indexRange, padding: styleFont.fontSize * 0.3, thickness: styleFont.mathTable!.underbarRuleThickness)
         }
-        let underDisplay = MTLineDisplay(withInner: innerListDisplay, position: currentPosition, range: under!.indexRange)
+        let underDisplay = MTLineDisplay(withInner: innerListDisplay, position: CGPoint(), range: under!.indexRange)
         // Move the line down by the vertical gap.
         underDisplay.lineShiftUp = -(innerListDisplay.descent + styleFont.mathTable!.underbarVerticalGap);
         underDisplay.lineThickness = styleFont.mathTable!.underbarRuleThickness;
@@ -903,7 +880,7 @@ class MTTypesetter {
     
     func makeOverline(_ over:MTOverLine?) -> MTDisplay? {
         let innerListDisplay = MTTypesetter.createLineForMathList(over!.innerList, font:font, style:style, cramped:true) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
-        let overDisplay = MTLineDisplay(withInner:innerListDisplay, position:currentPosition, range:over!.indexRange)
+        let overDisplay = MTLineDisplay(withInner:innerListDisplay, position: CGPoint(), range:over!.indexRange)
         overDisplay.lineShiftUp = innerListDisplay.ascent + styleFont.mathTable!.overbarVerticalGap;
         overDisplay.lineThickness = styleFont.mathTable!.underbarRuleThickness;
         overDisplay.ascent = innerListDisplay.ascent + styleFont.mathTable!.overbarVerticalGap + styleFont.mathTable!.overbarRuleThickness + styleFont.mathTable!.overbarExtraAscender;
@@ -1079,9 +1056,7 @@ class MTTypesetter {
         // If accentee is nil (empty content), create an empty display
         guard let accentee = accentee else {
             // Return an empty display for empty content
-            let emptyDisplay = MTMathListDisplay(withDisplays: [], range: accent.indexRange)
-            emptyDisplay.position = currentPosition
-            return emptyDisplay
+            return MTMathListDisplay(withDisplays: [], range: accent.indexRange)
         }
 
         var accentGlyph: UInt16
@@ -1195,7 +1170,6 @@ class MTTypesetter {
 
         let ascent = height + glyphAscent;
         display.ascent = max(finalAccentee.ascent, ascent);
-        display.position = currentPosition;
 
         return display;
     }
@@ -1227,9 +1201,7 @@ class MTTypesetter {
 
         // Position all the rows
         self.positionRows(rowDisplays, forTable:table)
-        let tableDisplay = MTMathListDisplay(withDisplays: rowDisplays, range: table!.indexRange)
-        tableDisplay.position = currentPosition;
-        return tableDisplay;
+        return MTMathListDisplay(withDisplays: rowDisplays, range: table!.indexRange)
     }
     
     // Typeset every cell in the table. As a side-effect calculate the max column width of each column.

@@ -11,19 +11,40 @@ final class FormulaReadingTests: XCTestCase {
         XCTAssertEqual(delimiters.map { $0.delimiterHeight }, [1, 1.4, 1.8, 2.2])
     }
 
-    func testTextAndDelimitersKeepTheirBreakRules() throws {
+    func testTextAndDelimitersKeepTheirPositionsAndSourceRanges() throws {
         let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
         let word = MTMathAtom(type: .ordinary, value: "ab")
         word.fontStyle = .roman
-        let tokens = MTAtomTokenizer(font: font, style: .text).tokenize([
+        let list = MTMathList(atoms: [
             MTMathAtom(type: .open, value: "("), word, MTMathAtom(type: .close, value: ")"),
             MTMathAtom(type: .punctuation, value: ","), MTMathAtom(type: .variable, value: "x")
         ])
-        XCTAssertEqual(tokens.map(\.ascent), [12, 5, 5, 12, 10, 5])
-        XCTAssertEqual(tokens.map(\.isBreakBefore), [true, true, false, false, false, true])
-        XCTAssertEqual(tokens.map(\.isBreakAfter), [false, false, true, true, true, true])
-        XCTAssertEqual(tokens.map(\.penaltyAfter), [MTBreakPenalty.bad, MTBreakPenalty.never, MTBreakPenalty.good,
-                                                  MTBreakPenalty.acceptable, MTBreakPenalty.best, MTBreakPenalty.good])
+        let line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .text))
+        let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
+        XCTAssertEqual(runs.map(\.text), ["(", "a", "b", ")", ",", "𝑥"])
+        XCTAssertEqual(runs.map(\.position), [0, 10, 20, 30, 40, 50].map { CGPoint(x: $0, y: 0) })
+        XCTAssertEqual(runs.map(\.range), [0, 1, 1, 2, 3, 4].map { NSMakeRange($0, 1) })
+    }
+
+    func testItalicOverhangExtendsTheDrawingButNotTheAdvance() throws {
+        let fonts = Platform.headless().formulaFonts
+        let letter = try XCTUnwrap(MTMathRenderer.render(latex: "f", fontSize: 20, fonts: fonts))
+        XCTAssertEqual(letter.width, 11.04, accuracy: 0.001)
+        let sum = try XCTUnwrap(MTMathRenderer.render(latex: "f+1", fontSize: 20, fonts: fonts))
+        guard case let .text("+", _, point, _) = sum.drawing.marks.dropFirst().first else { return XCTFail() }
+        XCTAssertEqual(point.x, 9.8 + 40.0 / 9, accuracy: 0.001)
+    }
+
+    func testCenteredLimitsKeepTheAccentAlignedWithTheOperator() throws {
+        let fonts = Platform.headless().formulaFonts
+        let sum = try XCTUnwrap(MTMathRenderer.render(latex: #"\hat{\sum_i}"#, fontSize: 20, fonts: fonts))
+        guard case let .glyphs(_, _, _, _, point) = sum.drawing.marks.last else { return XCTFail() }
+        XCTAssertEqual(point.x, -2.64, accuracy: 0.001)
+    }
+
+    func testSpaceAloneMakesAnEmptyLineButStyleAloneDoesNot() throws {
+        XCTAssertTrue(try marks(#"\quad"#).isEmpty)
+        XCTAssertNil(MTMathRenderer.render(latex: #"\displaystyle"#, fontSize: 20, fonts: FakeFormulaFonts()))
     }
 
     private func marks(_ latex: String, file: StaticString = #filePath, line: UInt = #line) throws -> [PlatformFormulaMark] {
