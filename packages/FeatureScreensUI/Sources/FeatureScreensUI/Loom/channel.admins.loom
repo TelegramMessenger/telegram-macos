@@ -88,9 +88,9 @@ on toggle(id) {
 }
 on remove(id) {
     let answer = await ui.ask(removals.admin())
-    if answer.ok && any(data.admins, a => a.id == id) { channelAdmins.remove(peerId, "removed", id) }
+    if answer.ok && any(data.admins, a => a.id == id) { channelAdmins.remove(peerId, "adminRemoved", id) }
 }
-on removed(e) { if e != "" { ui.info(adminRightsError(e, isGroup(data))) } }
+on adminRemoved(e) { if e != "" { ui.info(adminRightsError(e, isGroup(data))) } }
 
 func hasAdmins() = count(data.admins) > 0
 func signed() = signOn(localSign, data.signed)

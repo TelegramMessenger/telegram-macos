@@ -85,7 +85,6 @@ let helperTests: [Target.Dependency] = [
     .product(name: "SettingsUI", package: "SettingsUI"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
     .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
-    .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
 ]
 #endif
 
@@ -116,6 +115,7 @@ let package = Package(
             .product(name: "InputTextView", package: "InputTextView"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
+            .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomNavigation", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -175,6 +175,7 @@ let package = Package(
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
             .product(name: "TelegramLinks", package: "TelegramLinks"),
             .product(name: "TelegramMedia", package: "TelegramMedia"),
+            .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "ThemeTestSupport", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),

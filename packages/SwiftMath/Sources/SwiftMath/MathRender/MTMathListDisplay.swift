@@ -32,6 +32,16 @@ class MTDisplay {
 class MTDisplayDS : MTDisplay {
     
     var shiftDown: CGFloat = 0
+
+    override var ascent:CGFloat {
+        set { super.ascent = newValue }
+        get { super.ascent - self.shiftDown }
+    }
+
+    override var descent:CGFloat {
+        set { super.descent = newValue }
+        get { super.descent + self.shiftDown }
+    }
     
 }
 
@@ -40,15 +50,12 @@ class MTCTLineDisplay : MTDisplay {
     let text: String
     private let fontSize: CGFloat
 
-    fileprivate(set) var atoms = [MTMathAtom]()
-    
-    init(text: String, position:CGPoint, range:NSRange, font:MTFont, atoms:[MTMathAtom]) {
+    init(text: String, position: CGPoint, range: NSRange, font: MTFont) {
         self.text = text
         self.fontSize = font.fontSize
         super.init()
         self.position = position
         self.range = range
-        self.atoms = atoms
         // We can't use typographic bounds here as the ascent and descent returned are for the font and not for the line.
         // CRITICAL FIX for accented character clipping:
         // Use the MAXIMUM of typographic width and visual width to account for glyph overhang.
@@ -288,16 +295,6 @@ class MTGlyphDisplay : MTDisplayDS {
     override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
         [.glyphs([self.glyph], offsets: [CGPoint()], size: self.font.fontSize, stretch: self.scaleX, at: point(from: origin, y: -self.shiftDown))]
     }
-
-    override var ascent:CGFloat {
-        set { super.ascent = newValue }
-        get { super.ascent - self.shiftDown }
-    }
-
-    override var descent:CGFloat {
-        set { super.descent = newValue }
-        get { super.descent + self.shiftDown }
-    }
 }
 
 // MARK: - MTGlyphConstructionDisplay
@@ -316,16 +313,6 @@ class MTGlyphConstructionDisplay:MTDisplayDS {
     
     override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
         [.glyphs(self.glyphs, offsets: self.offsets.map { CGPoint(x: 0, y: $0) }, size: self.font.fontSize, stretch: 1, at: point(from: origin, y: -self.shiftDown))]
-    }
-    
-    override var ascent:CGFloat {
-        set { super.ascent = newValue }
-        get { super.ascent - self.shiftDown }
-    }
-
-    override var descent:CGFloat {
-        set { super.descent = newValue }
-        get { super.descent + self.shiftDown }
     }
     
 }

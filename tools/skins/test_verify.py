@@ -24,11 +24,17 @@ component Page() { Surface { Row() } }
 """
 
 
+def on_a_windows_code_page(command, run=subprocess.run, **options):
+    if options.get("text"):
+        options.setdefault("encoding", "cp1252")
+    return run(command, **options)
+
+
 class ToolOutputTests(unittest.TestCase):
     def test_utf8_tool_output_is_read_under_a_windows_code_page(self):
         message = "theme key \u201caccent\u201d is unknown"
         script = f"import sys; sys.stdout.buffer.write({message.encode()!r})"
-        with patch("subprocess._text_encoding", lambda: "cp1252"):
+        with patch("subprocess.run", on_a_windows_code_page):
             self.assertEqual(verify.run([sys.executable, "-c", script]), (0, message))
 
     def test_problems_a_pipe_cannot_encode_are_escaped(self):

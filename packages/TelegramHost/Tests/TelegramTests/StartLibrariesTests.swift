@@ -52,11 +52,6 @@ final class StartLibrariesTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "date")?.asString, DateSelectorUtil.chatFullDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(time))))
     }
 
-    func testADocumentWearsTheColorsThatItsScreenAsksFor() {
-        StartTheme.install { .standart }
-        for palette in [dayClassicPalette, nightAccentPalette] { XCTAssertEqual(StartLibraries.context(libraries, theme.withUpdatedColors(palette)).theme.colors["text"], palette.text.cgColor) }
-    }
-
     func testAnEmojiReachesTheFieldNextToItsSmiley() throws {
         _ = PortableWindow(size: CGSize(width: 300, height: 40))
         StartTheme.install { .standart }

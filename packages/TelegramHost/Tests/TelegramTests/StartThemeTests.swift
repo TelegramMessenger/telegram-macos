@@ -1,11 +1,14 @@
+import AppWiring
 import ColorPalette
 import Foundation
 import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import Postbox
 import SceneEffects
 import SwiftSignalKit
+import TelegramCore
 import TelegramTheme
 import ThemeSettings
 import ThemeTestSupport
@@ -39,7 +42,11 @@ final class StartThemeTests: XCTestCase {
 
     func testTheWindowOfTheAppAnimatesANewLookButNotTheFirstOneOrASize() {
         StartTheme.install { .standart }
-        let window = PortableWindow(size: CGSize(width: 40, height: 30)), usual = TelegramThemeHooks.prepareChange, themes = ValuePipe<(ThemePaletteSettings, CGFloat)>()
+        let window = PortableWindow(size: CGSize(width: 40, height: 30)), usual = TelegramThemeHooks.prepareChange
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("theme-" + UUID().uuidString)
+        initializeAccountManagement()
+        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
+                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
         var changes: [Change] = []
         TelegramThemeHooks.prepareChange = { changed, animated, dark, bubbled in
             XCTAssertTrue(changed === window)
@@ -47,17 +54,25 @@ final class StartThemeTests: XCTestCase {
             changes.append(Change(animated: animated, dark: dark, bubbled: bubbled))
             return nil
         }
-        let following = StartTheme.follow(themes.signal(), in: window)
+        func set(_ change: @escaping (ThemePaletteSettings) -> ThemePaletteSettings) {
+            var isSet = false
+            _ = (updateThemeInteractivetly(accountManager: manager, f: change) |> deliverOnMainQueue).start(completed: { isSet = true })
+            XCTAssertTrue(wait { isSet })
+        }
+        set { $0.withUpdatedPalette(dayClassicPalette).withUpdatedBubbled(false) }
+        let following = AppTheme.follow(manager, scale: .single(2)) { $0(window) }
         defer {
+            try? FileManager.default.removeItem(at: folder)
             following.dispose()
             TelegramThemeHooks.prepareChange = usual
         }
-        let day = ThemePaletteSettings.defaultTheme.withUpdatedPalette(dayClassicPalette).withUpdatedBubbled(false), night = day.withUpdatedPalette(nightAccentPalette)
-        for settings in [day, day, day.withUpdatedFontSize(15), night.withUpdatedFontSize(15), night.withUpdatedFontSize(15).withUpdatedBubbled(true)] {
-            themes.putNext((settings, 2))
+        let changed: [(ThemePaletteSettings) -> ThemePaletteSettings] = [{ $0 }, { $0.withUpdatedFontSize(15) }, { $0.withUpdatedPalette(nightAccentPalette) }, { $0.withUpdatedBubbled(true) }]
+        for (count, change) in zip(1..., changed) {
+            set(change)
+            XCTAssertTrue(wait { changes.count == count })
         }
-        XCTAssertEqual(changes, [Change(animated: false, dark: false, bubbled: nil), Change(animated: false, dark: false, bubbled: nil), Change(animated: false, dark: false, bubbled: nil),
-                                 Change(animated: true, dark: true, bubbled: nil), Change(animated: true, dark: true, bubbled: true)])
+        XCTAssertEqual(changes, [Change(animated: false, dark: false, bubbled: nil), Change(animated: false, dark: false, bubbled: nil), Change(animated: true, dark: true, bubbled: nil),
+                                 Change(animated: true, dark: true, bubbled: true)])
         XCTAssertEqual(window.root.background, nightAccentPalette.background.cgColor)
         XCTAssertEqual(theme.scaleFactor, 2)
     }

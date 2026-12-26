@@ -17,7 +17,7 @@ final class InputScrollTests: XCTestCase {
     }
 
     private func layout(_ input: ChatInputTextView) {
-        input.updateLayout(size: size, textHeight: input.textHeightForWidth(size.width), transition: .immediate)
+        input.updateLayout(size: size, textHeight: input.textHeightForWidth(size.width))
     }
 
     private func caret(_ input: ChatInputTextView, at index: Int) -> CGRect {

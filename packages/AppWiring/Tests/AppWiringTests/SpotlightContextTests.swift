@@ -36,12 +36,7 @@ final class SpotlightContextTests: XCTestCase {
         var ids: [String] { lock.withLock { kept.keys.sorted() } }
     }
 
-    private static let environment: Void = {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
-    }()
+
 
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spotlight-" + UUID().uuidString)
     private let root = SpotlightContextTests.folder.appendingPathComponent(UUID().uuidString).path
@@ -55,7 +50,7 @@ final class SpotlightContextTests: XCTestCase {
     private var accounts: [Account] = []
 
     override func setUpWithError() throws {
-        _ = Self.environment
+        _ = OfflineAccount.environment
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                               accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))

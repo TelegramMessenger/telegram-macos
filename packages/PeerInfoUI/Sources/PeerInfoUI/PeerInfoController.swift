@@ -1245,7 +1245,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         var scrollToMedia = false
         disposable.set(transition.start(next: { [weak self] peerView, transition, threadData, threadPeer in
             guard let self else { return }
-            if self.peerView.swap(peerView) == nil && self.pushedManagement { self.update(with: .Edit) }
+            if self.peerView.swap(peerView)?.cachedData == nil, self.state != .Edit, self.pushedManagement || self.initialState == .Edit && !(self.peer is TelegramUser) { self.update(with: .Edit) }
             if let peer = peerViewMainPeer(peerView), peer is TelegramUser {
                 self._userArguments.configureAgent(peer: peer)
                 self._userArguments.configureSecretChatKey()

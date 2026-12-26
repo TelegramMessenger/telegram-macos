@@ -95,12 +95,10 @@ public final class TelegramStart {
         let resume = { [weak self] in
             guard let self else { return }
             recovery = nil
-            if let encryption = folder.encryption {
-                open(encryption)
-            } else {
-                armCrashMarker(folder: folder.crashFolder)
-                lock = StartLock(folder, window: window, isDark: isDark, warn: warn, opened: open)
-            }
+            if folder.encryption == nil { armCrashMarker(folder: folder.crashFolder) }
+            let start = StartLock(folder, window: window, isDark: isDark, warn: warn, opened: open)
+            lock = start
+            start.start()
         }
         if folder.previousCrash?.isInstantCrash == true {
             StartLock.connect(window, isDark: isDark)

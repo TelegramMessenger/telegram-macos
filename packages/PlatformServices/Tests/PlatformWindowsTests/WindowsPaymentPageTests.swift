@@ -4,55 +4,7 @@ import PlatformWindows
 import XCTest
 
 final class WindowsPaymentPageTests: XCTestCase {
-    private final class PageHost: PlatformHost {
-        var frame = CGRect.zero, isHidden = false, alphaValue: CGFloat = 1
-        var bounds: CGRect { frame }
-        var exposedBounds: CGRect { frame }
-        let isConcealed = false, isFlipped = true, hostWindow: PlatformWindow? = nil, parentHost: PlatformHost? = nil, subhosts: [PlatformHost] = []
-        func isWithin(_ ancestor: PlatformHost) -> Bool { false }
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-        func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
-    private final class Page: WindowsWebPage {
-        let options: WindowsWebOptions, host: PlatformHost?
-        weak var client: WindowsWebPageClient?
-        var calls: [String] = []
-
-        init(_ options: WindowsWebOptions, _ client: WindowsWebPageClient, _ host: PlatformHost?) { (self.options, self.client, self.host) = (options, client, host) }
-
-        func navigate(to url: String) { calls.append("navigate \(url)") }
-        func reload() {}
-        func stop() {}
-        func call(_ method: String, _ parameters: String, completion: @escaping (String?) -> Void) { completion(nil) }
-        func setBackground(_ color: PlatformColor) {}
-        func close() { calls.append("close") }
-
-        func start(_ url: String, isUserInitiated: Bool = false) -> Bool {
-            client?.allows(WindowsWebNavigation(id: 1, url: url, isUserInitiated: isUserInitiated)) ?? false
-        }
-    }
-
-    private final class Browser: WindowsWebHost {
-        var pages: [Page] = [], host: PlatformHost? = PageHost()
-
-        func open(_ options: WindowsWebOptions, client: WindowsWebPageClient) -> WindowsWebPage? {
-            pages.append(Page(options, client, host))
-            return pages.last
-        }
-
-        func clearCache() {}
-    }
-
-    private let browser = Browser()
+    private let browser = FakeWebBrowser()
     private let form = "https://pay.test/form"
 
     private func open(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? {
@@ -111,7 +63,7 @@ final class WindowsPaymentPageTests: XCTestCase {
         browser.host = nil
         XCTAssertNil(open(PlatformPaymentPageSetup()))
         XCTAssertEqual(browser.pages.map(\.calls), [["close"]])
-        browser.host = PageHost()
+        browser.host = FakeWebPageHost()
         var setup = PlatformPaymentPageSetup()
         setup.configure = { $0.enableLockdown(ephemeral: true) }
         XCTAssertNil(open(setup))

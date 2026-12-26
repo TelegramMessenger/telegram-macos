@@ -32,7 +32,8 @@ public final class AppScreenUpdates {
     public private(set) lazy var prelude = AppUserPrelude(resolver: resolver, stamp: stamp, bundles: bundles) { [unowned self] in baseline }
     lazy var channel: any LoomUpdateChannel = AppUpdateChannel(username: source?.channel ?? "", context: context)
     let watch = AppUpdateWatch()
-    private let resolver: LoomScreenResolver, stamp: AppStamp, source: Source?, verify: LoomUpdateStore.Verify, context: Context
+    let resolver: LoomScreenResolver, stamp: AppStamp, verify: LoomUpdateStore.Verify
+    private let source: Source?, context: Context
     private var bundles: URL? { source?.configuration.bundles ?? Bundle.main.resourceURL }
 
     public init(resolver: LoomScreenResolver, stamp: AppStamp, source: Source?, verify: @escaping LoomUpdateStore.Verify, context: @escaping Context) {

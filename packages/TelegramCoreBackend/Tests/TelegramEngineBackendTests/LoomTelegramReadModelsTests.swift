@@ -651,7 +651,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     func testPublicForwardsKeepTheirShareCount() {
         for (attributes, shares) in [([ForwardCountMessageAttribute(count: 2)], 2), ([ForwardCountMessageAttribute(count: 0)], 0), ([], 0)] as [([MessageAttribute], Int)] {
             let message = EngineMessage(textEntry(7, 1, "Post", attributes: attributes).message)
-            guard case let .record(record) = LoomAppDataAccountBackend.forwardRecord(.message(message), avatarName: { _ in "" }).value else { return XCTFail("Missing forward") }
+            guard case let .record(record) = LoomAppDataAccountBackend.forwardRecord(.message(message)).value else { return XCTFail("Missing forward") }
             XCTAssertEqual(record["shares"], .int(shares))
         }
     }

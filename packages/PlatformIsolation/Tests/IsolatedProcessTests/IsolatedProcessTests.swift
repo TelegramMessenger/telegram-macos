@@ -269,8 +269,10 @@ final class IsolatedProcessTests: XCTestCase {
     func testAHelperIsInstalledWhenItsProgramIsInTheFolder() throws {
         let service = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: scratch)).isolatedService(IsolatedFixture.helper), program = scratch.appendingPathComponent(Self.program)
         XCTAssertFalse(service.isInstalled)
+        #if os(Windows)
+        try FileManager.default.copyItem(at: Self.directory.appendingPathComponent(Self.program), to: program)
+        #else
         try Data("program".utf8).write(to: program)
-        #if !os(Windows)
         XCTAssertFalse(service.isInstalled)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
         #endif
@@ -290,11 +292,8 @@ final class IsolatedProcessTests: XCTestCase {
         let programs = [Self.pretender, "#!/bin/sh\nexit 1\n", "#!/bin/sh\nexec 3>&-\nexec sleep 30\n", "not a program", nil]
         #endif
         for contents in programs {
-            try? FileManager.default.removeItem(at: program)
-            if let contents { try Data(contents.utf8).write(to: program) }
-            #if !os(Windows)
-            if contents != nil { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path) }
-            #endif
+            for _ in 0 ..< 500 where FileManager.default.fileExists(atPath: program.path) && (try? FileManager.default.removeItem(at: program)) == nil { Thread.sleep(forTimeInterval: 0.02) }
+            if let contents { XCTAssertTrue(FileManager.default.createFile(atPath: program.path, contents: Data(contents.utf8), attributes: [.posixPermissions: 0o755])) }
             XCTAssertEqual(refusal(), .failure(.unavailable), contents ?? "missing")
         }
         assertReleased(from: before)

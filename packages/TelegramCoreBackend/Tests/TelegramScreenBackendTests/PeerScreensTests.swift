@@ -5,6 +5,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import TelegramCore
+import TelegramEngineBackend
 @testable import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
@@ -24,6 +25,11 @@ final class PeerScreensTests: XCTestCase {
         XCTAssertEqual(PeerPickerSession.peerIds(from: .list([])), [])
         XCTAssertNil(PeerPickerSession.peerIds(from: .null))
         XCTAssertNil(PeerPickerSession.peerIds(from: .string("7")))
+    }
+
+    func testRecordsNamePicturesLikeTheScreens() {
+        let file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
+        XCTAssertEqual([group.avatarName, file.stickerName], [LoomPeerAvatars.name(group), LoomStickerFiles.name(file)])
     }
 
     private func installTheme(_ palette: ColorPalette) throws {

@@ -478,6 +478,50 @@ class TelegramPackageTests(unittest.TestCase):
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
 
+    def test_cargo_outputs_stay_where_swift_and_packaging_look_for_them(self):
+        build = package.load(HOST / "build.py")
+
+        class ReachedSwift(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory(prefix="Telegram cargo ") as scratch:
+            engine = Path(scratch).resolve() / "staged engine"
+            engine.mkdir()
+            (engine / "Package.swift").touch()
+            grammars = engine / "grammars.dat"
+            grammars.touch()
+            for system in ("Linux", "Windows", "Darwin"):
+                for target in (None, str(engine / "external target"), "relative target"):
+                    with self.subTest(system=system, target=target):
+                        outputs, variables = {}, {}
+
+                        def run(*command, **options):
+                            if command[0] == "cargo":
+                                cargo = command[:command.index("--")] if "--" in command else command
+                                destination = cargo[cargo.index("--target-dir") + 1] if "--target-dir" in cargo else os.environ.get("CARGO_TARGET_DIR", "target")
+                                cwd = Path(options["cwd"])
+                                outputs[cwd] = (cwd / destination / "release").resolve()
+                            elif command[:2] == ("swift", "build"):
+                                variables.update(options)
+                                raise ReachedSwift()
+                            else:
+                                self.fail(f"Unexpected command: {command}")
+
+                        environment = {} if target is None else {"CARGO_TARGET_DIR": target}
+                        with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--jobs", "1", "--unchecked"]), \
+                                patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
+                                patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
+                                patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={}), \
+                                patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
+                                patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
+                                self.assertRaises(ReachedSwift):
+                            build.main()
+                        self.assertEqual(outputs, {engine / "native": engine / "native/target/release", build.WINDOW: build.LIBRARY})
+                        self.assertEqual(Path(variables["TELEGRAM_ENGINE"]), engine)
+                        self.assertEqual(Path(variables["LOOM_HOST_LIBRARY"]), build.LIBRARY)
+                        if system == "Windows":
+                            copy.assert_called_once_with(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib")
+
 
 class WindowsPackageTests(unittest.TestCase):
     def test_the_program_its_helpers_and_the_files_of_the_script_are_collected(self):

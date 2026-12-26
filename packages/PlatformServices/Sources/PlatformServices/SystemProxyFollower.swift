@@ -34,9 +34,12 @@ public final class SystemProxyFollower {
 
     private let service: PlatformSystemProxy, network: PlatformNetwork, url: URL
     private let settings: UserDefaults, limits: Limits, queue: DispatchQueue, schedule: Schedule
-    private var observers: [UUID: (SystemProxyStatus) -> Void] = [:]
+    private var observers: [UUID: (SystemProxyStatus) -> Void] = [:], switchObservers: [UUID: (Bool) -> Void] = [:]
     private var status: SystemProxyStatus {
-        didSet { if status != oldValue { observers.values.forEach { $0(status) } } }
+        didSet {
+            if status != oldValue { observers.values.forEach { $0(status) } }
+            if status.isEnabled != oldValue.isEnabled { switchObservers.values.forEach { $0(status.isEnabled) } }
+        }
     }
     private var proxyInUse: SystemProxyRoute?
     private var openQuestions: Set<UInt64> = [], lastQuestion: UInt64 = 0, asksAgain = false, failures = 0
@@ -76,6 +79,16 @@ public final class SystemProxyFollower {
         let id = UUID()
         queue.async { [weak self] in self?.add(handler, id) }
         return PlatformBlockObservation { [weak self, queue] in queue.async { [weak self] in self?.remove(id) } }
+    }
+
+    public func observeSwitch(_ handler: @escaping (Bool) -> Void) -> PlatformObservation {
+        let id = UUID()
+        queue.async { [weak self] in
+            guard let self else { return }
+            switchObservers[id] = handler
+            handler(status.isEnabled)
+        }
+        return PlatformBlockObservation { [weak self, queue] in queue.async { [weak self] in self?.switchObservers[id] = nil } }
     }
 
     private func add(_ handler: @escaping (SystemProxyStatus) -> Void, _ id: UUID) {

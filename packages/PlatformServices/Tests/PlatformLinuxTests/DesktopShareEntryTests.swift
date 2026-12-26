@@ -71,7 +71,8 @@ final class DesktopShareEntryTests: XCTestCase {
     func testAPathWithSpacesAndSpecialLettersIsQuotedForTheFormat() throws {
         XCTAssertTrue(make(#"/opt/My "Tele" $gram/100%/Telegram"#).writeOnce())
         let line = try read(entry).split(separator: "\n").first { $0.hasPrefix("Exec=") }
-        XCTAssertEqual(line.map(String.init), #"Exec="/opt/My \\"Tele\\" \\$gram/100%%/Telegram" --share %F"#)
+        XCTAssertTrue(try read(entry).contains(#"TryExec=/opt/My "Tele" $gram/100%/Telegram"#))
+        XCTAssertEqual(line.map(String.init), #"Exec=env "/opt/My \\"Tele\\" \\$gram/100%%/Telegram" --share %F"#)
     }
 
     func testTheProgramFindsItsPlaceWithoutXdgDataHome() throws {

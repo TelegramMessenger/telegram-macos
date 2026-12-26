@@ -275,8 +275,7 @@ SettingsPage(ready: data.ready, sections: [
     slot section(s) {
         if s.id == "slowHeader" {
             HStack(spacing: 0) {
-                Header(text: l10n("Channel.Permissions.SlowMode.Header"))
-                Spacer()
+                Header(text: l10n("Channel.Permissions.SlowMode.Header")).grow()
                 if slowBusy { HStack(spacing: 0) { RowSpinner(size: 12) }.padding(trailing: headerInset, bottom: 3) }
             }.fillWidth()
         } else if s.id == "rights" {
@@ -320,7 +319,7 @@ if deferChanges {
     ChromeFill {
         VStack(spacing: 0) {
             PermissionBody().grow()
-            AlertActions(ok: l10n("Modal.Save"), confirm: ["text": l10n("Modal.Cancel"), "isThird": false], enabled: data.ready && !slowBusy)
+            inline for cancel in [l10n("Modal.Cancel")] { AlertActions(ok: l10n("Modal.Save"), confirm: ["text": cancel, "isThird": false], enabled: data.ready && !slowBusy) }
         }.fillHeight().fillWidth()
     }
 } else {

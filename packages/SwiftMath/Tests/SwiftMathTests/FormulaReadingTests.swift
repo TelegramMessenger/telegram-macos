@@ -70,6 +70,22 @@ final class FormulaReadingTests: XCTestCase {
         }
     }
 
+    func testFractionCommandsPreserveStyleAndAlignment() throws {
+        let cases: [(String, MTLineStyle?, String?)] = [
+            ("frac", nil, nil), ("dfrac", .display, nil), ("tfrac", .text, nil), ("cfrac[r]", nil, "r")
+        ]
+        for (command, style, alignment) in cases {
+            let list = MTMathListBuilder.buildForAuthoring(fromString: "\\\(command){1}2")
+            let fraction = try XCTUnwrap(list?.atoms.first as? MTFraction, command)
+            XCTAssertEqual(fraction.isContinuedFraction, alignment != nil, command)
+            XCTAssertEqual(fraction.alignment, alignment ?? "c", command)
+            XCTAssertEqual((fraction.numerator?.atoms.first as? MTMathStyle)?.style, style, command)
+            XCTAssertEqual((fraction.denominator?.atoms.first as? MTMathStyle)?.style, style, command)
+            XCTAssertEqual(fraction.numerator?.atoms.last?.nucleus, "1", command)
+            XCTAssertEqual(fraction.denominator?.atoms.last?.nucleus, "2", command)
+        }
+    }
+
     func testCommonSymbolsAreDrawn() throws {
         try check("1\\impliedby 2", drawnAs: "1\\Longleftarrow 2")
         XCTAssertEqual(try line("1\\bmod 2"), "1mod2")

@@ -38,10 +38,14 @@ func contactsInOrder(items, names) {
 }
 
 on primary() { ui.open("contacts.add") }
-on change(slot) {
-    if (slot == "directory" || slot == "byName") && directory != nil {
+func showDirectory() {
+    if directory != nil {
         data = ["ready": true, "items": contactsInOrder(directory.items, byName), "now": directory.now, "timeDifference": directory.timeDifference]
     }
+}
+
+on change(slot) {
+    if slot == "directory" { showDirectory() }
     if slot == "location" && !location.thread { selection = location.peer ?? "" }
 }
 
@@ -94,4 +98,4 @@ TrailingRuleScroll {
             ContactRow(peer: peer, divider: index + 1 < count(data.items))
         }
     }
-}.fillHeight()
+}.fillHeight().onChange(of: byName) { showDirectory() }

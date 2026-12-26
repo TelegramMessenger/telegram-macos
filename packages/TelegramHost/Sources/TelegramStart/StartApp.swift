@@ -8,6 +8,7 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import LocalAnimations
+import LoomCompilerXPC
 import LoomCore
 import LoomSignalBridge
 import LoomUI
@@ -24,7 +25,6 @@ import TelegramMedia
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import WindowChrome
 
 final class StartApp {
@@ -44,6 +44,7 @@ final class StartApp {
     private let subscriptions = DisposableSet()
     private let stamp = AppStamp()
     private let signInDissolve = SignInDissolve()
+    private let screenSigner: LoomOverrideSigner
     private var memory: MemoryPressureMonitor?
     private var presence: AccountPresence?
     private let spotlights = SpotlightAccounts()
@@ -60,12 +61,13 @@ final class StartApp {
     #endif
     private var storyToOpen: PeerId?
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
-    private lazy var environment = LoomUIEnvironment(overrides: stamp.customizations(in: folder.url), requireSignatures: true, themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
+    private lazy var environment = LoomUIEnvironment(overrides: stamp.customizations(in: folder.url), signer: screenSigner, requireSignatures: true, themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = AppTheme.loomTheme(theme) }) { [libraries] in libraries.context() }
 
     private lazy var screenUpdates = AppScreenUpdates(resolver: environment.resolver, stamp: stamp, source: .init(stamp, folder: folder.url), verify: { Ed25519.isValidSignature($1, for: $0, publicKey: $2) }) { StartContext.current }
 
     init(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, window: PortableWindow, scale: Signal<CGFloat, NoError>, isDark: Bool?, usesTestServers: Bool, language: AppLanguage, updates: StartUpdates, warn: @escaping (String) -> Void) {
         (self.folder, self.window, self.language, self.warn) = (folder, window, language, warn)
+        screenSigner = DatabaseKey.screenSigner(encryption)
         shared = StartAccounts.open(folder, encryption: encryption, usesTestServers: usesTestServers)
         incomingCalls = IncomingCalls(shared)
         PasscodeCredentialHooks.install(.database(rootPath: { folder.url.path }, encryption: { folder.key }))
@@ -89,8 +91,9 @@ final class StartApp {
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] in StartTheme.environment(for: $0, app: environment) }, globalLinkExecutor: { globalLinkExecutor }))
         AppHooks.installAvatars()
-        screenUpdates.install()
-        screenUpdates.prelude.launch()
+        LoomCompilerClient.install()
+        screenUpdates.installWithSkins()
+        screenUpdates.launch()
         shared.accountReady = { [weak self] in self?.screenUpdates.accountReady() }
         installChatListActions()
         var openings = AppLinks(window: { [window] in window })
@@ -153,8 +156,7 @@ final class StartApp {
         let observation = application.observeAppearance { changes.set(true) }
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
-        let themes = resolvedThemeInputs(settings: themeSettingsView(accountManager: shared.accountManager), backingScale: scale, systemColors: systemThemeColorsSignal())
-        subscriptions.add(StartTheme.follow(themes, in: window))
+        subscriptions.add(AppTheme.follow(shared.accountManager, scale: scale) { [window] in $0(window) })
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
             window.root.backgroundColor = $0.presentation.colors.background.cgColor
             navigation.applyAppearance($0.presentation)

@@ -179,7 +179,7 @@ public enum ChatLoomDrawnRichActions {
             let file = FileMediaReference.message(message: MessageReference(parent), media: media)
             markdown.set((markdownWebpage(context: context, file: file) |> deliverOnMainQueue).start(next: { result in
                 guard let (webPage, fileURL) = result else { return }
-                ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil))
+                ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil), nil)
             }))
         } else {
             preview()

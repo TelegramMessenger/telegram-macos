@@ -21,7 +21,6 @@ public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProvi
     var visibleRecentlyPeerUsed: [PeerId] { get }
     var bindings: AccountContextBindings { get set }
     var autologinToken: String? { get }
-    func updateGlobalPeer()
 }
 
 public extension AppAccountContext {

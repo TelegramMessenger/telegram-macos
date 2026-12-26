@@ -22,13 +22,13 @@ The program uses Telegram's test servers unless it gets `--production`.
 
 The window opens where it was closed, in the same size, maximized or full screen. The place is in `window.json` of the folder of the accounts and is kept when the window is closed, and on Linux also when the program gets `SIGTERM`. A start with `--size` leaves it alone. On Wayland only the size and the state come back, the compositor places the window. The window can't be made smaller than 380 x 550, as on the Mac.
 
-Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. Two keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program and Ctrl+M minimises the window.
+Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. Two keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program and Ctrl+M minimises the window. F11 turns full screen on and off.
 
 One copy runs for each folder. A second start, with a `tg:` or `https://t.me/…` link or without one, hands over to the running copy (`StartLinks`) and ends with 0: the running copy opens the link, if there is one, and brings its window to the front, also from the tray or minimised, as a click on the tray icon does. The link is the first argument after the program's own options, as the desktop file passes it, or stands behind `--`, as the command in the Windows registry does. Nothing behind `--` is read as an option. If the running copy does not answer, the second start stops with a message. `openLinks` in `TelegramStart` gets the links and is empty until the main window can open them.
 
 Speech becomes text on the computer itself: a voice message, a recording before it is sent and dictation. `connectSpeech` in `AppWiring` gives the accounts to `SpeechModels`, for this program and for the Mac app. The list of models and the models come from the server of a signed-in account and lie in `OnDeviceSpeech` in the folder of the accounts. An account on the test servers gets none, so without `--production` speech stays off.
 
-It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). The setting `usesSystemProxy` turns that off. On Windows it also follows a proxy that is turned on, off or changed while the program runs.
+It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). "Use system proxy settings" on the page of the proxies turns that off. It also follows a proxy that is turned on, off or changed while the program runs.
 
 Each start on Linux makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
 
@@ -50,7 +50,7 @@ Version=2
 
 ## Build and run
 
-Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md), [the call library](../../core-xprojects/calls/README.md#build) and [FFmpeg](../../core-xprojects/ffmpeg/README.md) need, with its submodules, and stage the engine once. The first build also builds the call library, in a few minutes, the speech library, FFmpeg and the helpers that read photos, films, sounds and documents, draw animations and 3D models, color code, compile plugins and read the stored values of pages, and puts them beside the program, on Windows with the Swift runtime from PATH, which the isolated ones load from there. `LiveCaptionsService` writes the captions of a call and needs `submodules/tinyasr`, whose models take 700 MB. The helper that colors code reads `grammars.dat` from `submodules/libprisma`, which the build copies beside the program. On Windows the scripts of the libraries run in the `bash` of Git for Windows. The helpers are always built as release, because a debug one needs several seconds for a photo:
+Install what [the engine](../../tools/engine/README.md), [Loom's desktop kit](../Loom/Devkit/desktop/README.md), [the call library](../../core-xprojects/calls/README.md#build) and [FFmpeg](../../core-xprojects/ffmpeg/README.md) need, with its submodules, and stage the engine once. The first build also builds the call library, in a few minutes, the speech library, FFmpeg and the helpers that read photos, films, sounds, documents and the parts that a listener of a large voice chat gets, draw animations and 3D models, color code, compile plugins and read the stored values of pages, and puts them beside the program, on Windows with the Swift runtime from PATH, which the isolated ones load from there. `LiveCaptionsService` writes the captions of a call and needs `submodules/tinyasr`, whose models take 700 MB. The helper that colors code reads `grammars.dat` from `submodules/libprisma`, which the build copies beside the program. On Windows the scripts of the libraries run in the `bash` of Git for Windows. The helpers are always built as release, because a debug one needs several seconds for a photo:
 
 ```sh
 python3 -B tools/engine/stage.py <folder>
@@ -59,6 +59,8 @@ packages/TelegramHost/.build/debug/Telegram
 ```
 
 On Windows run the script with `python`. It prints where `Telegram.exe` is: SwiftPM can't make the link `.build/debug` there without extra rights. Take the Swift toolchain without assertions, as the engine's README says; the usual one stops while it compiles `TelegramCoreBackend`.
+
+The helpers are built only when their own sources, a library they link, their flags or the compiler changed. `build.py` keeps them with a fingerprint in `.build/helpers` and copies them beside the app. For work on screens, `--only-app` takes them from there without building one, and stops with their names when some are missing or older than their sources.
 
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 
@@ -81,6 +83,41 @@ On Linux, install Tesseract 5 and language data to read text in photos. For Engl
 `TelegramStart` hands the animations of stickers and of the pages to `LottieRenderService` (`lottie:` names of bundled animations through `LocalAnimationLayers`, the pages of `AuthUI` through their own layers), the avatars and photos of an account (`StartContext.loomImages`) and the map tiles to `ImageDecodeService`, and the 3D models of a chat to `ModelPreviewService` (`ModelPreviewStore`). The program never draws an animation, decodes a picture or reads a model itself. Where one of the first two is missing, or a helper can't lock itself down, the place stays empty and the next one tries again. Where `ModelPreviewService` is missing, a 3D file is a file like any other.
 
 The options of a window in [Loom's desktop kit](../Loom/Devkit/desktop/README.md), such as `--size`, `--click`, `--shot` and `--tree`, work too. The tests use them to read what the window shows.
+
+## From a fresh clone on Linux
+
+`packages/TelegramHost/build.py` names everything that is missing on the machine before it starts, with the command that installs it, so it can be run first and after each step. On Ubuntu 24.04:
+
+```sh
+sudo apt-get install -y ca-certificates curl git python3 clang-18 lld-18 llvm-18 cmake ninja-build meson nasm gperf make perl pkg-config gcc \
+    libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev \
+    libx11-dev libxcomposite-dev libxdamage-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev \
+    libfontconfig-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
+```
+
+Debian 12 has the same names, but no LLVM 18 of its own: add it from [apt.llvm.org](https://apt.llvm.org). On Fedora:
+
+```sh
+sudo dnf install -y ca-certificates curl git python3 clang18 lld18 llvm18 cmake ninja-build meson nasm gperf make perl pkgconf-pkg-config gcc \
+    alsa-lib-devel pulseaudio-libs-devel pipewire-devel glib2-devel mesa-libgbm-devel libdrm-devel libglvnd-devel zlib-ng-compat-devel \
+    libX11-devel libXcomposite-devel libXdamage-devel libXext-devel libXfixes-devel libXrandr-devel libXtst-devel \
+    fontconfig-devel freetype-devel libxkbcommon-devel libxkbcommon-x11-devel libxcb-devel
+```
+
+Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust from [rustup.rs](https://rustup.rs). The submodules are listed with SSH addresses; the setting on the command line takes them over HTTPS, without a key:
+
+```sh
+git clone --branch loom https://github.com/TelegramMessenger/telegram-macos.git
+cd telegram-macos
+git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init -- packages/Loom third-party/widget-sandbox submodules/tlottie submodules/tg_owt submodules/tgcalls
+git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/td/td
+python3 -B tools/engine/stage.py ../telegram-engine
+packages/TelegramHost/build.py --engine ../telegram-engine
+packages/TelegramHost/.build/debug/Telegram
+```
+
+A build that was stopped while it built FFmpeg or the call library leaves their folder behind; `build.py` names it, remove it and run again.
 
 ## Package for Linux and Windows
 

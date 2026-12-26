@@ -3,7 +3,6 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import InAppSettings
-import TelegramUtils
 
 final class CachedInstantPage: Codable {
     let webPage: TelegramMediaWebpage

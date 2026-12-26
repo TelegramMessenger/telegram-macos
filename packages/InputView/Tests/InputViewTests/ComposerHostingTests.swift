@@ -91,7 +91,7 @@ final class ComposerHostingTests: XCTestCase {
         let input = ChatInputTextView(frame: frame)
         window.add(input.scrollView)
         input.attributedText = NSAttributedString(string: "MMMM", attributes: [.font: LoomFont.systemFont(ofSize: 16), .foregroundColor: PlatformColor(0xff0000).ink])
-        input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width), transition: .immediate)
+        input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width))
         XCTAssertTrue(window.focus(input.editorResponder))
         input.textView.caretColor = PlatformColor(0x0000ff)
         var ink = 0

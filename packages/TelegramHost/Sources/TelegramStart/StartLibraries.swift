@@ -62,7 +62,7 @@ final class StartLibraries {
             info: { LoomAppInfo(name: "Telegram", channel: channel, liquidGlass: false) },
             copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged,
             update: updates?.states ?? .single(LoomAppUpdate(status: "uptodate")), updateAction: { [weak updates] in updates?.perform($0) }, features: .single(["assistantTab": false, "plugins": true, "loomDeveloper": false]),
-            proxy: .settings, speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
+            proxy: .settings, systemProxy: shared.systemProxy, skins: AppData.skins, speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
     }
 
     func unavailable() { Self.unavailable(in: window) }
@@ -73,10 +73,10 @@ final class StartLibraries {
         LoomAppUI.info(_NSLocalizedString("Error.AnError"), for: window)
     }
 
-    func context(_ presentation: TelegramPresentationTheme = theme) -> LoomUIContext { Self.context(functions, presentation) }
+    func context() -> LoomUIContext { Self.context(functions) }
 
-    static func context(_ libraries: LoomLibraries, _ presentation: TelegramPresentationTheme = theme) -> LoomUIContext {
-        var context = AppTheme.context(AppTheme.loomTheme(presentation), libraries: libraries)
+    static func context(_ libraries: LoomLibraries) -> LoomUIContext {
+        var context = AppTheme.context(AppTheme.loomTheme(theme), libraries: libraries)
         context.locale = SystemLanguage.formats
         return context
     }

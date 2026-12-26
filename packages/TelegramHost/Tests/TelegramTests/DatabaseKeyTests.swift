@@ -1,6 +1,7 @@
 import BuildConfig
 import FeatureScreensUI
 import Foundation
+import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -69,6 +70,15 @@ final class DatabaseKeyTests: XCTestCase {
         keyring.failure = nil
         XCTAssertEqual(try key(), made)
         XCTAssertEqual(keyring.kept.count, 1)
+    }
+
+    func testCompiledScreensOfTheLastStartAreKnownInTheSameFolderOnly() throws {
+        func signer() throws -> LoomOverrideSigner { DatabaseKey.screenSigner(try XCTUnwrap(DatabaseKey.open(in: folder, secrets: keyring, warn: { _ in }).encryption)) }
+        let screen = Data("screen".utf8), sidecar = LoomOverrideSigner.encode(try XCTUnwrap(try signer().signature(fileName: "a.loomc", data: screen)))
+        XCTAssertEqual(try signer().verify(fileName: "a.loomc", data: screen, sidecar: sidecar), .signed)
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertEqual(try signer().verify(fileName: "a.loomc", data: screen, sidecar: sidecar), .mismatch)
     }
 
     func testAFolderOfTheEarlierClientIsLeftAlone() throws {

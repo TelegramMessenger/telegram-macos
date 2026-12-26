@@ -127,14 +127,6 @@ public extension PlatformImage {
         self.init(native, scale: CGFloat(native.width) / bitmap.size.width)
     }
 
-    static func straightRGBA(width: Int, height: Int, bytes: Data) -> CGImage? {
-        let row = width.multipliedReportingOverflow(by: 4), count = row.partialValue.multipliedReportingOverflow(by: height)
-        guard width > 0, height > 0, !row.overflow, !count.overflow, count.partialValue == bytes.count,
-              let provider = CGDataProvider(data: bytes as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row.partialValue, space: CGColorSpaceCreateDeviceRGB(),
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-
     var nsImage: NSImage { cgImage.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size) }
 }
 

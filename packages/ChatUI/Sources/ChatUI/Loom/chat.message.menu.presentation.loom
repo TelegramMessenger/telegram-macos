@@ -62,7 +62,7 @@ func mediaMenu(f) = f.file ? fileMediaMenu(f)
 
 func mediaFavoriteFeedback(f) {
     let gif = f.media == "gif"
-    let limit = !f.removed && !f.premium && !f.premiumBlocked && f.count >= f.defaultLimit
+    let limit = !f.removed && f.offersMore
     let title = limit ? l10n(gif ? "Chat.Context.FavoriteGifs.Limit.Title" : "Chat.Context.FavoriteStickers.Limit.Title") : nil
     let text = limit ? l10n(gif ? "Chat.Context.FavoriteGifs.Limit.Info" : "Chat.Context.FavoriteStickers.Limit.Info", str(f.premiumLimit))
         : gif ? l10n(f.removed ? "Chat.Context.Gif.Removed" : "Chat.Context.Gif.Added")

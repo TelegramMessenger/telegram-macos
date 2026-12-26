@@ -36,7 +36,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let data = f(previousData)
         let selectsAnotherFolder = previousData.filter.folderSharingId != data.filter.folderSharingId
 
-        if !ChatListAgentsFolder.isAgents(data.filter), chatListFolderSelectionIsLocked(data, selectsAnotherFolder: selectsAnotherFolder, isPremium: context.isPremium, freeLimit: context.premiumLimits.dialog_filters_limit_default) {
+        if !ChatListAgentsFolder.isAgents(data.filter), chatListFolderSelectionIsLocked(data, selectsAnotherFolder: selectsAnotherFolder, isPremium: context.isPremium, freeLimit: context.premiumLimits.value(.folders, premium: false)) {
             AppActions.perform(.featureShowPremiumLimit, context, (.folders, nil))
             return
         }
@@ -278,7 +278,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let pagingState = (stateUpdater |> deliverOnMainQueue) |> map { [weak self] state -> ChatListFolderPager.Folders? in
             guard let self, let data = self.swipeableFolders(in: state) else { return nil }
             let tabs = Array(data.tabs.prefix { filter in
-                !chatListFolderSelectionIsLocked(data.withUpdatedFilter(filter), selectsAnotherFolder: filter != data.filter, isPremium: self.context.isPremium, freeLimit: self.context.premiumLimits.dialog_filters_limit_default)
+                !chatListFolderSelectionIsLocked(data.withUpdatedFilter(filter), selectsAnotherFolder: filter != data.filter, isPremium: self.context.isPremium, freeLimit: self.context.premiumLimits.value(.folders, premium: false))
             })
             guard tabs.count > 1, tabs.contains(data.filter) else { return nil }
             return ChatListFolderPager.Folders(tabs: tabs, selected: data.filter)

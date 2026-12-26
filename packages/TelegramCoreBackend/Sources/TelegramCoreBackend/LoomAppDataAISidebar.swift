@@ -34,7 +34,7 @@ private struct LoomAISidebarSnapshot: Equatable {
 }
 
 private final class LoomAISidebarState {
-    private let engine: TelegramEngine, s: LoomAppDataAccountHooks.AISidebar, avatarName: (PeerId) -> String
+    private let engine: TelegramEngine, s: LoomAppDataAccountHooks.AISidebar
     private let animatedEmojies: (Set<String>) -> Signal<[String: StickerPackItem], NoError>, service = AIAssistantService.shared
     private let snapshots: ValuePromise<LoomAISidebarSnapshot>
     private var snapshot: LoomAISidebarSnapshot
@@ -45,8 +45,8 @@ private final class LoomAISidebarState {
     private let animations = ValuePromise<Set<String>>(Set(), ignoreRepeated: true)
     private var started = false
 
-    init(engine: TelegramEngine, sidebar: LoomAppDataAccountHooks.AISidebar, avatarName: @escaping (PeerId) -> String, animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
-        self.engine = engine; self.s = sidebar; self.avatarName = avatarName; self.animatedEmojies = animatedEmojies
+    init(engine: TelegramEngine, sidebar: LoomAppDataAccountHooks.AISidebar, animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
+        self.engine = engine; self.s = sidebar; self.animatedEmojies = animatedEmojies
         let initial = LoomAISidebarSnapshot(groupsSupported: sidebar.groupsSupported)
         self.snapshot = initial; self.snapshots = ValuePromise(initial, ignoreRepeated: true)
     }
@@ -156,7 +156,7 @@ private final class LoomAISidebarState {
     private func record(_ state: LoomAISidebarSnapshot) -> Value {
         s.updatePeers((Array(state.peers.values) + state.agentPeers.values + state.groupPeers.values).map { $0._asPeer() })
         var rendered: [String: LocalAgentAvatar] = [:]
-        let peerImg: (EnginePeer?) -> String? = { [avatarName] in $0.map { avatarName($0.id) } }
+        let peerImg: (EnginePeer?) -> String? = { $0?.id.avatarName }
         func avatar(_ key: String, _ peer: EnginePeer?, _ value: LocalAgentAvatar?) -> String? {
             guard peer != nil, let value, state.animatedAvatars.contains(value.emoji) else { return nil }
             rendered[key] = value; return key
@@ -254,8 +254,8 @@ private final class LoomAISidebarState {
 extension LoomAppDataAccountBackend {
     private func aiSidebarState(_ call: LoomCall) -> LoomAISidebarState? {
         guard let s = hooks.aiUI?.sidebar(call) else { return nil }
-        let emojis = hooks.aiUI?.animatedEmojies ?? { _ in .single([:]) }, avatar = hooks.avatarName
-        return (hooks.screenHostObject("ai.sidebar.state", call) { LoomAISidebarState(engine: engine, sidebar: s, avatarName: avatar, animatedEmojies: emojis) } as? LoomAISidebarState)
+        let emojis = hooks.aiUI?.animatedEmojies ?? { _ in .single([:]) }
+        return (hooks.screenHostObject("ai.sidebar.state", call) { LoomAISidebarState(engine: engine, sidebar: s, animatedEmojies: emojis) } as? LoomAISidebarState)
     }
 
     func aiSidebarObserve(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> (() -> Void)? {

@@ -16,7 +16,6 @@
   "AppWiring -> GroupCallScreenUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> AvatarEditorUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> SettingsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
-  "AppWiring -> GalleryUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> ChannelSettingsUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> PeerInfoUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> BusinessUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
@@ -69,7 +68,9 @@
   "DocumentTextCore -> TextDetection": "Finds links in Markdown on systems without NSDataDetector",
   "TelegramEngineBackend -> EmojiCatalog": "Turns the status and reaction picker data into the same Loom records as the emoji panel, with the one shared rule",
   "TelegramEngineBackend -> CallDeviceRouting": "Chooses the microphone and speaker of a call by the same rules on every system",
+  "TelegramEngineBackend -> ChatPermissions": "Asks itself whether the account may write in a chat instead of through a closure of the apps",
   "TelegramEngineBackend -> TextDetection": "Recognizes a copied link on systems without NSDataDetector",
+  "TelegramEngineBackend -> TranslationLanguages": "Lists the languages of the translation itself instead of through a closure of the apps",
   "HistoryPointer -> PlatformServices": "Uses the portable geometry types instead of importing CoreGraphics; builds on Linux and Windows",
   "LinkProgressHit -> PlatformServices": "Uses the portable geometry types instead of importing CoreGraphics; builds on Linux and Windows",
   "MessageSelection -> PlatformServices": "Selects text in the lines of the portable PlatformTextLine protocol; builds on Linux",
@@ -508,5 +509,7 @@
   "ChatListUI -> HTMLBubbles": "Lists and opens the demo chats itself instead of through four closures that ChatUI set",
   "ChatHistoryModel -> HiddenChats": "Leaves the messages of hidden chats out of a hashtag search.",
   "ChatHistoryModel -> LocalAnimations": "Shows the bundled animation in a reply to an expired story.",
-  "ChatHistoryModel -> TelegramMedia": "Applies the media rules of Lockdown Mode to the history entries."
+  "ChatHistoryModel -> TelegramMedia": "Applies the media rules of Lockdown Mode to the history entries.",
+  "ThemeTestSupport -> LoomUI": "The scroll events and the blank ink that the tests of several packages share",
+  "ThemeTestSupport -> PlatformMac": "On the Mac a system event is the app's input event only through PlatformMac; tests alone link it"
 }

@@ -4,7 +4,6 @@ import Foundation
 import PlatformServices
 import AppAnalytics
 import InAppSettings
-import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend

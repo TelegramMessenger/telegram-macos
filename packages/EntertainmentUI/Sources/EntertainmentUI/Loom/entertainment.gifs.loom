@@ -35,13 +35,12 @@ state generation = 0
 state revision = 0
 state picked = ""
 state saved = ["items": []] from gifs.saved(live)
-state savedLimit = nil from account.config("saved_gifs_limit_default")
-state savedPremiumLimit = nil from account.config("saved_gifs_limit_premium")
+state limits = nil from account.limits()
+state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state emojiTexts = [] from account.config("gif_search_emojies")
 state emojiCatalog = ["requested": [], "candidates": []] from stickers.animatedEmoji(live ? (emojiTexts ?? []) : [])
 state restriction = nil from gifs.restriction(revision)
 state released = false
-state isPremium = false from account.isPremium()
 
 func preciseDate(parts) = l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), str(parts.year), shortTime(parts.hour, parts.minute))
 func restrictionText(ban) = ban == nil ? ""
@@ -254,8 +253,8 @@ on menuPicked(action) {
         gifs.setSaved(picked, false)
         ui.toast(l10n("Chat.Context.Gif.Removed"))
     } else if action == "save" {
-        if !isPremium && (savedLimit ?? saved.limit ?? 25) <= count(saved.items) {
-            ui.toast(l10n("Chat.Context.FavoriteGifs.Limit.Info", str(savedPremiumLimit ?? saved.premiumLimit ?? 200)), l10n("Chat.Context.FavoriteGifs.Limit.Title"), ["link": "limitLink"])
+        if offersMore(limits, purchaseBlocked, "savedGifs", count(saved.items)) {
+            ui.toast(l10n("Chat.Context.FavoriteGifs.Limit.Info", str(limits.max.savedGifs)), l10n("Chat.Context.FavoriteGifs.Limit.Title"), ["link": "limitLink"])
         } else {
             ui.toast(l10n("Chat.Context.Gif.Added"))
         }

@@ -4041,7 +4041,7 @@ component ChatInputTrimPillButton(pill) {
     }
     .spacing(0)
     .frame(width: pill.w, height: pill.h)
-    .glass(radius: pill.h / 2, tintAlpha: 0.5, shadow: true, border: true)
+    .glass(radius: pill.h / 2, tintAlpha: 0.5, shadow: true, border: true, interactive: true)
 }
 component VoiceRecordingLockGroup(s, opacity, duration) {
     VoiceRecordingLock(s: s, idp: "")
@@ -4601,7 +4601,7 @@ component RepeatChoiceChip(title, locked) {
             Label(text: title, role: .primary).lineLimit(1)
             if locked { Picture(name: "theme:Icon_EmojiLock:text").accessibility(l10n("VoiceOver.Common.Lock")) }
         }.pixelCenter().padding(leading: 8, trailing: locked ? 5 : 8, top: 5, bottom: 5)
-    }.spacing(0).glass(radius: 999).pressScale(1.03).pressOpacity(1).id("repeat")
+    }.spacing(0).glass(radius: 999, interactive: true).pressScale(1.03).pressOpacity(1).id("repeat")
         .accessibility(l10n("DateSelector.Schedule.Repeat"), role: "button", value: title)
 }
 component ArticleTableSurface(width, height, radius, left, top, bordered, ink) {

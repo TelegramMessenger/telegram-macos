@@ -220,9 +220,9 @@ final class StoryMorphTransition {
                 let velocity = landingPlan.velocity(at: t)
                 let current = landing.fades.values(openness: state.openness)
                 landing.finish()
-                return (StoryMorphPlan(from: state, to: targetState, velocity: velocity, springs: .expand), .opening(hasSnapshot: hasSnapshot, startOpenness: state.openness, start: current))
+                return (MorphPlan(from: state, to: targetState, velocity: velocity, expanding: true), .opening(hasSnapshot: hasSnapshot, startOpenness: state.openness, start: current))
             }
-            return (StoryMorphPlan(from: sourceState, to: targetState, springs: .expand), .opening(hasSnapshot: hasSnapshot))
+            return (MorphPlan(from: sourceState, to: targetState, expanding: true), .opening(hasSnapshot: hasSnapshot))
         })
         return transition
     }
@@ -287,7 +287,7 @@ final class StoryMorphTransition {
         self.complete(generation: self.generation)
     }
 
-    private func beginClose(to control: PlatformHost?, completion: @escaping () -> Void, start: @escaping () -> (StoryMorphState, StoryMorphVelocity, StoryMorphFades.Values)) {
+    private func beginClose(to control: PlatformHost?, completion: @escaping () -> Void, start: @escaping () -> (MorphState, MorphState, StoryMorphFades.Values)) {
         self.completion = completion
         let previousHold = self.hold
         self.hold = nil
@@ -304,16 +304,16 @@ final class StoryMorphTransition {
         let destinationState = destination?.shape.state(openness: 0)
         self.run(prepare: {
             let (state, velocity, current) = start()
-            let targetState: StoryMorphState
+            let targetState: MorphState
             if let destinationState = destinationState {
                 targetState = destinationState
             } else {
                 let rect = state.rect
                 let shrunk = CGRect(x: rect.midX - rect.width * 0.45, y: rect.midY - rect.height * 0.45, width: rect.width * 0.9, height: rect.height * 0.9)
-                targetState = StoryMorphState(center: CGPoint(x: shrunk.midX, y: shrunk.midY), size: shrunk.size, roundness: state.roundness, openness: 0)
+                targetState = MorphState(center: CGPoint(x: shrunk.midX, y: shrunk.midY), size: shrunk.size, roundness: state.roundness, openness: 0)
             }
             let fades = StoryMorphFades.closing(hasSnapshot: hasSnapshot, hasDestination: hasDestination, startOpenness: state.openness, start: current)
-            return (StoryMorphPlan(from: state, to: targetState, velocity: velocity, springs: .collapse), fades)
+            return (MorphPlan(from: state, to: targetState, velocity: velocity, expanding: false), fades)
         })
     }
 
@@ -339,9 +339,9 @@ final class StoryMorphTransition {
         self.fadedView = endpoint.snapshot == nil ? endpoint.view : nil
     }
 
-    private var provisional: (StoryMorphState, StoryMorphFades.Values)?
+    private var provisional: (MorphState, StoryMorphFades.Values)?
 
-    private func run(prepare: @escaping () -> (StoryMorphPlan, StoryMorphFades)) {
+    private func run(prepare: @escaping () -> (MorphPlan, StoryMorphFades)) {
         StoryMorphTransition.active[ObjectIdentifier(self)] = self
         self.generation += 1
         let generation = self.generation
@@ -359,12 +359,12 @@ final class StoryMorphTransition {
             }
             self.begin(plan: plan, fades: fades, generation: generation)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + StoryMorphSampling.maximumDuration + 1.0, execute: { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + MorphPlan.maximumDuration + 1.0, execute: { [weak self] in
             self?.complete(generation: generation)
         })
     }
 
-    private func begin(plan: StoryMorphPlan, fades: StoryMorphFades, generation: Int) {
+    private func begin(plan: MorphPlan, fades: StoryMorphFades, generation: Int) {
         self.fades = fades
         let timeline = StoryMorphTimeline(plan: plan, contentSize: self.contentSize, fades: fades)
         self.timeline = timeline

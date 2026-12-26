@@ -1,6 +1,7 @@
 import InputDataUI
 import LoomUI
 import PlatformServices
+import ThemeTestSupport
 import XCTest
 
 final class ChatListFolderPagingTests: XCTestCase {

@@ -340,11 +340,13 @@ class CallsWindowsTests(unittest.TestCase):
 
         def run(*command, env=None, **options):
             script = f"import sys; sys.stdout.buffer.write({outputs[command[0]].encode()!r})"
+            if options.get("text"):
+                options.setdefault("encoding", "cp1252")
             return subprocess.run([sys.executable, "-c", script], check=True, **options)
 
         (self.folder / "lib").mkdir()
         (self.folder / "lib/call_engine.dll").write_bytes(b"MZ")
-        with patch("subprocess._text_encoding", lambda: "cp1252"), patch.object(calls_windows, "run", side_effect=run), patch.object(shutil, "which", return_value="C:/bin/clang"), patch("builtins.print"):
+        with patch.object(calls_windows, "run", side_effect=run), patch.object(shutil, "which", return_value="C:/bin/clang"), patch("builtins.print"):
             calls_windows.check_library(self.folder, "call_engine", {})
             calls_windows.check_arm64_compilers({"PATH": "C:/bin"})
 

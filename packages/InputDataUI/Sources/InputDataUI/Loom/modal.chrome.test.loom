@@ -204,5 +204,5 @@ test "a hidden accept button of a glass footer takes no press" {
     set(footer: mergeRecord(footer, ["layout": "glass", "hidden": false]))
     expect(!element("modal.accept").disabled)
     set(footer: mergeRecord(footer, ["layout": "glass", "hidden": true]))
-    expect(element("modal.accept").disabled)
+    expect(!element("modal.accept").exists || element("modal.accept").disabled)
 }

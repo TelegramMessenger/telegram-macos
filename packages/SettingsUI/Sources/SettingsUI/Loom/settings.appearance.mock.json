@@ -63,6 +63,7 @@
       "preview": 1,
       "ready": true,
       "skins": true,
+      "ownSkins": true,
       "saturation": 1,
       "scheduled": false,
       "systemBased": false,
@@ -423,6 +424,7 @@
     "skinFailed": {"state": {"skinCatalog": {"refused": {"id": "sample", "message": "Incompatible skin. Requires Telegram build 1–2 and Loom 1–2. Installed build 283870, Loom 10. Get an updated skin."}}}},
     "skinRefused": {"state": {"skinCatalog": {"refused": {"id": "tdesktop", "message": "Remove unknown token composerBotMenuHeight. See loom_docs telegram-skins."}}}},
     "skinBusy": {"state": {"skinCatalog": {"selected": "builtin", "busy": true, "switching": 1}, "skinPending": "tdesktop", "skinProgress": true}},
-    "release": {"state": {"data": {"skins": false}}}
+    "release": {"state": {"data": {"skins": false}}},
+    "officialSkins": {"state": {"data": {"ownSkins": false}}}
   }
 }

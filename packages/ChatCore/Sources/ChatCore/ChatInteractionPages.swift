@@ -1,10 +1,12 @@
 import AppAnalytics
+import ChatModeTypes
 import Foundation
 import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
+import TelegramContext
 import TelegramCore
 
 public extension ChatInteraction {
@@ -35,4 +37,12 @@ public extension ChatInteraction {
             LoomScreens.present("location.picker", context: context, state: ["destination": "select"], native: ["interaction": self, "analyticsContext": origin, "select": selected], window: context.window)
         }
     }
+}
+
+public func showCollectibleGift(_ gift: StarGift.UniqueGift, transaction: StarsContext.State.Transaction? = nil, purpose: Star_TransactionPurpose? = nil, context: any AccountContextProtocol, morphRegion: (() -> ModalMorphRegion?)? = nil) {
+    LoomScreens.present(LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": StarGift.unique(gift), "transaction": transaction as Any, "purpose": purpose as Any]), for: context.window, morphRegion: morphRegion)
+}
+
+public func showGiftTransaction(_ transaction: StarsContext.State.Transaction, from peer: EnginePeer?, purpose: Star_TransactionPurpose = .payment, reference: StarGiftReference? = nil, context: any AccountContextProtocol) {
+    LoomScreens.present("stars.transaction", context: context, state: ["fromPeerId": .string(String(context.peerId.toInt64()))], native: ["peer": peer as Any, "transaction": transaction, "purpose": purpose, "reference": reference as Any], window: context.window)
 }

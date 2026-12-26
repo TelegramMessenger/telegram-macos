@@ -1,16 +1,7 @@
 import XCTest
 @testable import AssistantRules
 
-final class AssistantOutboxTests: XCTestCase {
-    private var store = QueueStore()
-    private lazy var outbox = AssistantOutbox(history: store)
-
-    override func setUp() {
-        super.setUp()
-        store = QueueStore()
-        outbox = AssistantOutbox(history: store)
-    }
-
+final class AssistantOutboxTests: AssistantOutboxTestCase {
     private func send(_ items: [(text: String, file: String?)], typed: String? = nil, plan: Bool = false) -> [QueueRecord] {
         outbox.enqueue(items, typed: typed, plan: plan) { text, delivery, _ in store.append(text, delivery) }
     }

@@ -915,7 +915,83 @@
 +#endif
 --- a/Sources/Postbox/MediaBox.swift
 +++ b/Sources/Postbox/MediaBox.swift
-@@ -1208,7 +1208,7 @@
+@@ -139,6 +139,30 @@
+     }
+ }
+ 
++#if os(Windows)
++let mediaBoxRepresentationSeparator: Character = "\u{A789}"
++
++func mediaBoxRepresentationSuffix(_ representationId: String) -> String {
++    let name = representationId.unicodeScalars.map { scalar -> Character in
++        switch scalar {
++        case ":":
++            return mediaBoxRepresentationSeparator
++        case "<", ">", "\"", "/", "\\", "|", "?", "*":
++            return Character(Unicode.Scalar(scalar.value + 0xFEE0) ?? "_")
++        default:
++            return scalar.value < 0x20 ? "_" : Character(scalar)
++        }
++    }
++    return String([mediaBoxRepresentationSeparator] + name)
++}
++#else
++let mediaBoxRepresentationSeparator: Character = ":"
++
++func mediaBoxRepresentationSuffix(_ representationId: String) -> String {
++    return ":" + representationId
++}
++#endif
++
+ public final class MediaBox {
+     public let basePath: String
+     public let isMainProcess: Bool
+@@ -400,7 +424,7 @@
+             case .shortLived:
+                 cacheString = "short-cache"
+         }
+-        return ResourceStorePaths(partial:  "\(self.basePath)/\(cacheString)/\(fileNameForId(id))_partial:\(representationId)", complete: "\(self.basePath)/\(cacheString)/\(fileNameForId(id)):\(representationId)")
++        return ResourceStorePaths(partial:  "\(self.basePath)/\(cacheString)/\(fileNameForId(id))_partial\(mediaBoxRepresentationSuffix(representationId))", complete: "\(self.basePath)/\(cacheString)/\(fileNameForId(id))\(mediaBoxRepresentationSuffix(representationId))")
+     }
+     
+     @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
+@@ -416,7 +440,7 @@
+             case .shortLived:
+                 cacheString = "short-cache"
+         }
+-        return "\(self.basePath)/\(cacheString)/\(fileNameForId(id)):\(representationId)"
++        return "\(self.basePath)/\(cacheString)/\(fileNameForId(id))\(mediaBoxRepresentationSuffix(representationId))"
+     }
+     
+     @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
+@@ -432,7 +456,7 @@
+         case .shortLived:
+             cacheString = "short-cache"
+         }
+-        return "\(self.basePath)/\(cacheString)/\(fileNameForId(id)):\(representation.uniqueId)"
++        return "\(self.basePath)/\(cacheString)/\(fileNameForId(id))\(mediaBoxRepresentationSuffix(representation.uniqueId))"
+     }
+     
+     @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
+@@ -448,7 +472,7 @@
+         case .shortLived:
+             cacheString = "short-cache"
+         }
+-        return "\(self.basePath)/\(cacheString)/\(fileNameForId(id)):\(representationId)"
++        return "\(self.basePath)/\(cacheString)/\(fileNameForId(id))\(mediaBoxRepresentationSuffix(representationId))"
+     }
+     
+     @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
+@@ -592,7 +616,7 @@
+             let directory = basePath + "/" + folder
+             MediaBox.enumerateDirectory(directory) { entry in
+                 var index = entry.startIndex
+-                while let colon = entry[index...].firstIndex(of: ":") {
++                while let colon = entry[index...].firstIndex(of: mediaBoxRepresentationSeparator) {
+                     var owner = String(entry[entry.startIndex ..< colon])
+                     if !names.contains(owner) && owner.hasSuffix("_partial") {
+                         owner.removeLast("_partial".count)
+@@ -1208,7 +1232,7 @@
              func finishRead(offset: Int64, length: Int64, fileSize: Int64, read: (Int64, Int) -> Data) {
                  let start = min(offset, fileSize)
                  let count = min(length, fileSize - start)
@@ -924,6 +1000,33 @@
                  subscriber.putNext((data, true))
                  subscriber.putCompletion()
              }
+@@ -2258,7 +2282,7 @@
+                 if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: self.basePath + "/cache"), includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
+                     loop: for url in enumerator {
+                         if let url = url as? URL {
+-                            if let prefix = url.lastPathComponent.components(separatedBy: ":").first, excludePrefixes.contains(prefix) {
++                            if let prefix = url.lastPathComponent.components(separatedBy: String(mediaBoxRepresentationSeparator)).first, excludePrefixes.contains(prefix) {
+                                 continue loop
+                             }
+                             
+@@ -2274,7 +2298,7 @@
+                     if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: directoryPath), includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
+                         loop: for url in enumerator {
+                             if let url = url as? URL {
+-                                if let prefix = url.lastPathComponent.components(separatedBy: ":").first, excludePrefixes.contains(prefix) {
++                                if let prefix = url.lastPathComponent.components(separatedBy: String(mediaBoxRepresentationSeparator)).first, excludePrefixes.contains(prefix) {
+                                     continue loop
+                                 }
+                                 
+@@ -2294,7 +2318,7 @@
+                 if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: self.basePath + "/short-cache"), includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
+                     loop: for url in enumerator {
+                         if let url = url as? URL {
+-                            if let prefix = url.lastPathComponent.components(separatedBy: ":").first, excludePrefixes.contains(prefix) {
++                            if let prefix = url.lastPathComponent.components(separatedBy: String(mediaBoxRepresentationSeparator)).first, excludePrefixes.contains(prefix) {
+                                 continue loop
+                             }
+                             
 --- a/Sources/Postbox/MediaBoxContent.swift
 +++ b/Sources/Postbox/MediaBoxContent.swift
 @@ -236,7 +236,6 @@
@@ -990,6 +1093,15 @@
          self.directory = directory
          self.names = names
          self.device = device
+@@ -45,7 +45,7 @@
+         var result = Set<String>()
+         for name in self.names {
+             var id = name
+-            if isRepresentation, let separator = id.firstIndex(of: ":") {
++            if isRepresentation, let separator = id.firstIndex(of: mediaBoxRepresentationSeparator) {
+                 id = String(id[id.startIndex ..< separator])
+             }
+             if id.hasSuffix("_partial") {
 @@ -130,7 +130,6 @@
              posix_closedir(handle)
          }

@@ -57,7 +57,7 @@ public enum ChatServicePayloads {
         
         public enum Source {
             case premium(days: Int32)
-            case starGift(amount: Int64, date: Int32, from: EnginePeer?, to: EnginePeer?, details: ChatStarGiftDetails)
+            case starGift(amount: Int64, date: Int32, from: EnginePeer?, to: EnginePeer?, details: Star_TransactionPurpose.GiftDetails)
             case stars(amount: Int64, date: Int32, transactionId: String?, peer: EnginePeer?)
             case ton(amount: Int64, date: Int32, transactionId: String?, peer: EnginePeer?)
             case boughtOnchainGift(StarGift.UniqueGift)
@@ -181,7 +181,8 @@ public enum ChatServicePayloads {
                                           spoilersRevealed: Bool) -> TelegramTextLayout {
             let paragraph = text.paragraph
             let layout = text.hasBlocks ? paragraph.layout(width: width) : paragraph.layout(width: width, lineLimit: lineLimit, alignment: alignment)
-            let interactions = text.hasBlocks ? TextViewInteractions(copyToClipboard: { Platform.current.pasteboard.copy($0) }) : TextViewInteractions()
+            let interactions = TextViewInteractions()
+            if text.hasBlocks { interactions.copyToClipboard = { Platform.current.pasteboard.copy($0) } }
             let spoilerColor = text.spoilerRanges.first.map { text.ink(at: $0.location) }
             return layout.selectable(interactions: interactions, spoilerColor: spoilersRevealed ? nil : spoilerColor ?? presentation.colors.text)
         }

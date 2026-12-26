@@ -40,6 +40,7 @@ import TelegramMedia
 import TelegramMediaResources
 @testable import TelegramStart
 import TelegramUtils
+import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
@@ -482,6 +483,26 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(temporary("9.mp4").filter { $0 == "9.mp4" }, [])
     }
 
+    private func useFilms() throws {
+        #if os(macOS)
+        throw XCTSkip()
+        #else
+        try needs("ImageDecodeService", "MediaDecodeService")
+        let usual = Platform.current
+        addTeardownBlock { Platform.install(usual) }
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
+        #endif
+    }
+
+    func testAGIFWithAnOddHeightIsSentAsAFilm() throws {
+        try useFilms()
+        let gif = Self.folder.appendingPathComponent("odd.gif")
+        try Self.gif.write(to: gif)
+        let (film, hasFailed) = try sent("odd.mp4", LocalFileGifMediaResource(randomId: 21, path: gif.path), "video/mp4")
+        XCTAssertFalse(hasFailed)
+        XCTAssertNotNil(film.size)
+    }
+
     func testTheSoundOfAStickerIsRead() throws {
         let sound = Data("sound".utf8), encoder = PostboxEncoder()
         encoder.encodeInt64(10, forKey: "i")
@@ -711,7 +732,10 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func icns(_ type: String, side: Int) -> Data {
-        let element = { (type: String, bytes: Data) in Data(type.utf8) + (0 ..< 4).map { UInt8(truncatingIfNeeded: (bytes.count + 8) >> (24 - 8 * $0)) } + bytes }
+        let element = { (type: String, bytes: Data) -> Data in
+            let length = bytes.count + 8, header: [UInt8] = [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: length >> $0) }
+            return Data(type.utf8) + header + bytes
+        }
         return element("icns", element(type, Data(repeating: 255, count: side * side * 4)))
     }
 
@@ -778,9 +802,36 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (size() ?? 0) > 0 })
     }
 
+    func testTheSampleAccountOpensItsArchiveAndHiddenChats() {
+        let hidden = HiddenChatsVisibility(hiddenPeerIds: [Self.friend], privatePeerIds: [Self.friend])
+        let lists: [(PeerGroupId, ChatListFilter?, [PeerId])] = [(.root, hidden.privateFolder, [Self.friend]), (Namespaces.PeerGroup.archive, nil, [])]
+        for (group, folder, peerIds) in lists {
+            let view = chatListViewForLocation(chatListLocation: .chatList(groupId: group), location: .Initial(50, nil), filter: folder, account: Self.account)
+            let shown = Self.outcome(view |> filter { !$0.list.isLoading }, 10).value
+            XCTAssertEqual(shown?.list.items.map(\.renderedPeer.peerId), peerIds)
+        }
+    }
+
     func testTheShownAccountAsksForItsContacts() {
         let account = showAccount().account
         XCTAssertEqual(Self.outcome(account.importableContacts.get(), 5).value?.count, 0)
+    }
+
+    func testTheNightHasItsTimesOfTheSunAndTheLastSettingsAreForgotten() throws {
+        let context = showAccount(), backend = context.loomAppData, postbox = Self.account.postbox, collection = ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems
+        _ = Self.outcome(updateAutoNightSettingsInteractively(accountManager: Self.shared.accountManager) { $0.withUpdatedSchedule(.sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) })
+        var night: Value?
+        let stop = backend.start(try XCTUnwrap(LoomReadRequest(.nightSchedule, []))) { night = $0.value }
+        defer { stop() }
+        XCTAssertTrue(Self.wait { night != nil })
+        guard case let .record(fields)? = night, case let .record(sun)? = fields["sun"], let sunrise = sun["sunrise"]?.asInt, let sunset = sun["sunset"]?.asInt else { return XCTFail("\(String(describing: night))") }
+        XCTAssertTrue((43_200 ... 44_100).contains(sunset - sunrise), "\(sunset - sunrise)")
+
+        func recent() -> Int? { Self.outcome(postbox.transaction { $0.getOrderedListItems(collectionId: collection).count }).value }
+        _ = Self.outcome(postbox.transaction { $0.replaceOrderedItemListItems(collectionId: collection, items: [OrderedItemListEntry(id: MemoryBuffer(data: Data(count: 8)), contents: CodableEntry(data: Data()))]) })
+        XCTAssertEqual(recent(), 1)
+        backend.perform(try XCTUnwrap(LoomActionRequest(.clearRecentSettings, [])), LoomCall { _, _ in })
+        XCTAssertEqual(recent(), 0)
     }
 
     func testTheRecorderOfARoundVideoOpensAndEndsTheRecording() throws {
@@ -881,18 +932,11 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
         XCTAssertFalse(LoomModals.has(in: window))
 
-        #if os(macOS)
-        throw XCTSkip()
-        #else
-        try needs("ImageDecodeService", "MediaDecodeService")
-        let platform = Platform.current
-        defer { Platform.install(platform) }
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: StartFilms.make()))
+        try useFilms()
         states = []
         XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
         XCTAssertEqual(states, [])
-        #endif
     }
 
     private func useHelpers() -> HeadlessIsolatedHelpers {

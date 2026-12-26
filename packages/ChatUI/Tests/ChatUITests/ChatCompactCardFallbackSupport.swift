@@ -4,6 +4,7 @@ import Postbox
 import TelegramCore
 import TelegramUtils
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
+import ThemeTestSupport
 import XCTest
 @testable import ChatUI
 
@@ -42,7 +43,6 @@ func installChatHistoryTestHooks(
     ChatHistoryLink.externalLink = { link, _ in externalLink(link) }
     ChatHistoryLink.inAppLink = { _, _, _, _, _, _, _, _, _ in inAppLink() }
     ChatHistoryLink.executeLink = { _, _ in }
-    ChatHistoryLink.copyText = { _ in "" }
     var hooks = ChatHistoryUIHooks()
     hooks.makeForwardMessagesObject = { _, _, _, _, _ in forwardObject() }
     hooks.messageNewReactions = { _, _, _ in

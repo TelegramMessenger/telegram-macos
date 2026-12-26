@@ -31,7 +31,6 @@ enum L {
     enum chatList {
         static var contextMaskAsRead: String { Localization.translate(key: "ChatList.Context.MaskAsRead", hash: 0xfdfeeb2037aa0391) }
         static var contextPin: String { Localization.translate(key: "ChatList.Context.Pin", hash: 0xa6c9afe024ff50e6) }
-        static var contextPinErrorNew2: String { Localization.translate(key: "ChatList.Context.PinErrorNew2", hash: 0xb92ed717aaea9d69) }
         static var contextPinErrorNewSetupFolders: String { Localization.translate(key: "ChatList.Context.PinErrorNew.SetupFolders", hash: 0xc36919a633109301) }
         static func contextPinErrorTopics(_ p1: Int) -> String { Localization.translate(key: "ChatList.Context.PinError.Topics_other", pluralHashes: .init(zeroHolder: 0x9ce3e3c9624fe9e7, zero: 0x3b6b6c697ecbf578, one: 0x056e8437cc46edb3, two: 0x645e9acd58453eb2, few: 0x8339854eac376077, many: 0x5c44b848fb87a799, other: 0xd90dec4b3448d6cc), [p1]) }
         static var contextUnpin: String { Localization.translate(key: "ChatList.Context.Unpin", hash: 0xc341becbcf34818c) }
@@ -41,7 +40,6 @@ enum L {
         static var filterConfirmRemoveText: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Text", hash: 0x55760f8e6e7bdf21) }
         static var filterErrorEmpty: String { Localization.translate(key: "ChatList.Filter.Error.Empty", hash: 0x83d689ff68a857cf) }
         static func filterExcludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Exclude.LimitReached.New", hash: 0x95297bcfa8735a05, [p1]) }
-        static var filterIncludeLimitReached: String { Localization.translate(key: "ChatList.Filter.Include.LimitReached", hash: 0xc22d787aa6d3222d) }
         static var monoforumHolder: String { Localization.translate(key: "ChatList.Monoforum.Holder", hash: 0x0793a1f6db56f93b) }
         static var mute1Day: String { Localization.translate(key: "ChatList.Mute.1Day", hash: 0x4d8640640478cfff) }
         static var mute1Hour: String { Localization.translate(key: "ChatList.Mute.1Hour", hash: 0x556a830e14bf4377) }
@@ -92,6 +90,10 @@ enum L {
 
     enum peerInfo {
         static var notifications: String { Localization.translate(key: "PeerInfo.Notifications", hash: 0x3e39035d37c3e285) }
+    }
+
+    enum premium {
+        static func limitLockedPinInfo(_ p1: String) -> String { Localization.translate(key: "Premium.Limit.Locked.Pin.Info", hash: 0xb59f50bbd7c464c7, [p1]) }
     }
 
     enum search {

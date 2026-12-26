@@ -230,7 +230,7 @@ public final class ChatControllerView: ChatInputDelegate {
         loomHistoryList.holdContent(screen["slide"]) { screenHost.flush() }
         mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
-        self.textInputSuggestionsView?.updateRect(transition: motion == .null ? .immediate : .animated(duration: 0, curve: .easeOut))
+        self.textInputSuggestionsView?.updateRect(animated: motion != .null)
     }
 
     public var responder: LoomFocusTarget? {

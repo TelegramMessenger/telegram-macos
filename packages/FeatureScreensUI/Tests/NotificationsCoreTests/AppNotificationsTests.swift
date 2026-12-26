@@ -332,4 +332,14 @@ final class AppNotificationsTests: XCTestCase {
         change { count = $0.getCombinedPeerReadState(chat.id)?.count ?? 0 }
         return count
     }
+
+    func testAClickWhileTheAppIsLockedOpensTheChatAfterTheUnlock() {
+        let message = store(1, in: ann)
+        isLocked = true
+        respond(.opened, to: message)
+        XCTAssertEqual(opened.count, 0)
+        isLocked = false
+        waiting.forEach { $0() }
+        XCTAssertEqual(opened.map(NotificationOpening.init), [.message(offline.account.id, message, source: nil, thread: nil)])
+    }
 }

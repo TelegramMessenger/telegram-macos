@@ -121,3 +121,25 @@ test "a pasted link searches for the person in it" {
     expect(query == "https://t.me/ada")
     expectCall("peers.discovery", args: ["@ada", false], count: 1)
 }
+
+test "typing the name of an account keeps the limit of accounts" {
+    set(mode: "accounts", query: "wo", list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil, "peers": [["id": "11", "peerId": "11", "title": "Work", "premium": false], ["id": "12", "peerId": "12", "title": "Home", "premium": false], ["id": "13", "peerId": "13", "title": "Club", "premium": false]]])
+    expect(count(listItems()) == 2 && listItems()[0].id == "11" && listItems()[1].kind == "addAccount")
+    handle("activate", args: ["addAccount"])
+    expectCall("navigate.accountsLimit", args: [3])
+}
+
+test "a typed name doesn't hide that another account has Premium" {
+    set(mode: "accounts", query: "wo", list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil, "peers": [["id": "11", "peerId": "11", "title": "Work", "premium": false], ["id": "12", "peerId": "12", "title": "Home", "premium": true], ["id": "13", "peerId": "13", "title": "Club", "premium": false]]])
+    handle("activate", args: ["addAccount"])
+    expectCall("navigate.addAccount")
+}
+
+test "a typed name offers no account past the last place" {
+    set(mode: "accounts", query: "", list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil, "peers": [["id": "11", "peerId": "11", "title": "Work", "premium": false], ["id": "12", "peerId": "12", "title": "Home", "premium": true], ["id": "13", "peerId": "13", "title": "Club", "premium": false], ["id": "14", "peerId": "14", "title": "Shop", "premium": false]]])
+    expect(count(listItems()) == 4 && listItems()[3].kind == "peer")
+    set(query: "wo")
+    expect(count(listItems()) == 1 && listItems()[0].id == "11")
+    set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": true, "recent": [], "me": nil, "peers": [["id": "11", "peerId": "11", "title": "Work", "premium": false], ["id": "12", "peerId": "12", "title": "Home", "premium": false], ["id": "13", "peerId": "13", "title": "Club", "premium": false]]])
+    expect(count(listItems()) == 1 && listItems()[0].id == "11")
+}

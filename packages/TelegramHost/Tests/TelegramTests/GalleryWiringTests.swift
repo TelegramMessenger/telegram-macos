@@ -1,5 +1,4 @@
 import AppWiring
-import ChatHistoryModel
 import EncryptionProvider
 import Foundation
 @testable import GalleryUI

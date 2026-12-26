@@ -129,6 +129,89 @@
         "showUseCalls": false
       }
     },
+    "system": {
+      "libraries": {
+        "proxy.system": {
+          "value": true
+        },
+        "proxy.settings": {
+          "value": {
+            "enabled": false,
+            "selectedKind": "socks5",
+            "serverCount": 1,
+            "calls": true
+          }
+        },
+        "proxy.servers": {
+          "value": {
+            "saved": [
+              {
+                "id": "p1",
+                "kind": "socks5",
+                "active": false,
+                "selected": true,
+                "network": null,
+                "availability": "available",
+                "seconds": 0.084,
+                "address": "",
+                "host": "proxy.example.com",
+                "port": "1080"
+              }
+            ],
+            "active": null
+          }
+        }
+      }
+    },
+    "systemOff": {
+      "libraries": {
+        "proxy.system": {
+          "value": false
+        },
+        "proxy.settings": {
+          "value": {
+            "enabled": false,
+            "selectedKind": "socks5",
+            "serverCount": 1,
+            "calls": true
+          }
+        },
+        "proxy.servers": {
+          "value": {
+            "saved": [
+              {
+                "id": "p1",
+                "kind": "socks5",
+                "active": false,
+                "selected": true,
+                "network": null,
+                "availability": "available",
+                "seconds": 0.084,
+                "address": "",
+                "host": "proxy.example.com",
+                "port": "1080"
+              }
+            ],
+            "active": null
+          }
+        }
+      }
+    },
+    "systemUnused": {
+      "libraries": {
+        "proxy.system": {
+          "value": true
+        },
+        "proxy.settings": {
+          "value": {
+            "enabled": true,
+            "selectedKind": "socks5",
+            "serverCount": 3,
+            "calls": true
+          }
+        }
+      }
+    },
     "unsavedActive": {
       "libraries": {
         "proxy.servers": {
