@@ -34,6 +34,7 @@ HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
+UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 
 
@@ -104,7 +105,10 @@ def native_stamps(manifests):
     for name in sorted({name for manifest in manifests for name in re.findall(r"([\w.-]+)/build\b", manifest.read_text(encoding="utf-8"))}):
         folder = ROOT / "core-xprojects" / name / "build"
         stamps = sorted([*folder.glob(stamp.NAME), *folder.glob(f"*/{stamp.NAME}")])
-        if folder.is_dir() and (not stamps or any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))):
+        unfinished = any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))
+        if folder.is_dir() and not stamps and not unfinished:
+            UNRECORDED.add(folder)
+        if folder.is_dir() and (not stamps or unfinished):
             raise LookupError(f"nothing says what {folder} was built from")
         found[name] = [file.read_text().split() for file in stamps]
     return found
@@ -130,6 +134,7 @@ def fingerprint(sources, version, package, name):
 
 
 def fingerprints():
+    UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     sources.ask_together(ROOT / "packages" / package for package in HELPERS)
@@ -159,7 +164,8 @@ def check_helpers(ready):
     libraries = [name for script, name, sources, inside in HELPER_LIBRARIES if not rust_library(script, name, sources, inside=inside, build=False)]
     missing = libraries + [name for (_, name), one in known.items() if not is_ready(ready / name, name, one)]
     if missing:
-        sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. Run build.py once without it")
+        first = f"Remove {', '.join(map(str, sorted(UNRECORDED)))}, which nothing says what it was built from, and run" if UNRECORDED else "Run"
+        sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
 
 
 def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):

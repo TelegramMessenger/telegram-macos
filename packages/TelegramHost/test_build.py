@@ -207,6 +207,15 @@ class BuildTests(unittest.TestCase):
         with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "tlottie"), self.assertRaisesRegex(SystemExit, "older: tlottie[.]"):
             self.check()
 
+    def test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built(self):
+        self.helpers()
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Remove .*core-xprojects/films/build, which nothing says what it was built from, and run build.py once without it"):
+            self.check()
+        self.write("core-xprojects/films/build/x64/unfinished", "")
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Run build.py once without it"):
+            self.check()
+
     def test_the_resources_of_a_program_come_with_it(self):
         with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):
             self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
