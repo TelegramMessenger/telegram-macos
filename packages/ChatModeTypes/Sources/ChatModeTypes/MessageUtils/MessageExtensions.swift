@@ -101,7 +101,7 @@ public extension Message {
         return nil
     }
     
-    var textEntities: TextEntitiesMessageAttribute? { firstAttribute() }
+    var textEntities: TextEntitiesMessageAttribute? { textEntitiesAttribute }
     var autoclearTimeout: AutoclearTimeoutMessageAttribute? { firstAttribute() }
     var hasVanishingMedia: Bool {
         guard id.peerId.namespace == Namespaces.Peer.CloudUser, autoclearTimeout != nil, let media = media.first else { return false }
@@ -119,13 +119,9 @@ public extension Message {
     }
 
     var isAnonymousMessage: Bool {
-        if let author = self.author as? TelegramChannel, sourceReference == nil, self.id.peerId == author.id {
-            return true
-        } else {
-            return false
-        }
+        author is TelegramChannel && author?.id == id.peerId && sourceReference == nil
     }
-    
+
     var threadAttr: ReplyThreadMessageAttribute? { firstAttribute() }
     var extendedMedia: Media? {
         if let media = self.media.first as? TelegramMediaInvoice {
@@ -146,7 +142,7 @@ public extension Message {
     }
     
     func isCrosspostFromChannel(account: Account) -> Bool {
-        id.peerId != account.peerId && attributes.contains { $0 is SourceReferenceMessageAttribute }
+        id.peerId != account.peerId && sourceReference != nil
     }
 
     var isScheduledMessage: Bool {
@@ -162,40 +158,21 @@ public extension Message {
     }
 
     func chatPeer(_ accountPeerId: PeerId) -> Peer? {
-        var _peer: Peer?
-        if let _ = adAttribute {
-            return author
-        }
-       
-        if self.id.peerId == verifyCodePeerId {
-            return forwardInfo?.author ?? author
-        }
-        
-        for attr in attributes {
-            if let source = attr as? SourceReferenceMessageAttribute {
-                if let info = forwardInfo {
-                    if let peer = peers[source.messageId.peerId], peer is TelegramChannel, accountPeerId != id.peerId, repliesPeerId != id.peerId {
-                        _peer = peer
-                    } else {
-                        _peer = info.author
-                    }
-                }
-                break
-            }
-        }
+        if adAttribute != nil { return author }
+        if id.peerId == verifyCodePeerId { return forwardInfo?.author ?? author }
 
-        if let peer = coreMessageMainPeer(self) as? TelegramChannel, case .broadcast(_) = peer.info {
-            _peer = author ?? peer
-        } else if let author = effectiveAuthor, _peer == nil {
-            if author is TelegramSecretChat {
-                return coreMessageMainPeer(self)
-            } else {
-                _peer = author
+        let main = coreMessageMainPeer(self)
+        if let channel = main as? TelegramChannel, case .broadcast = channel.info { return author ?? channel }
+        if let info = forwardInfo, let source = sourceReference {
+            if id.peerId != accountPeerId, id.peerId != repliesPeerId, let channel = peers[source.messageId.peerId] as? TelegramChannel {
+                return channel
             }
+            if let sender = info.author { return sender }
         }
-        return _peer
+        let effective = effectiveAuthor
+        return effective is TelegramSecretChat ? main : effective
     }
-    
+
     var replyAttribute: ReplyMessageAttribute? { firstAttribute() }
     var suggestPostAttribute: SuggestedPostMessageAttribute? { firstAttribute() }
     var quoteAttribute: QuotedReplyMessageAttribute? { firstAttribute() }
