@@ -51,6 +51,17 @@ fn the_least_work_is_that_of_the_swift_version() {
 }
 
 #[test]
+fn max_work_keeps_the_same_pixels() {
+    for &picture in PICTURES {
+        let default = image(&Case::sized(picture, 90.0));
+        let limits = Limits { work: usize::MAX, ..Limits::PICTURE };
+        let extended = image(&Case { limits: Some(limits), ..Case::sized(picture, 90.0) });
+        assert!(matches!(default, Some(Ok(_))));
+        assert_eq!(extended, default);
+    }
+}
+
+#[test]
 fn what_cannot_be_drawn_yet_is_told() {
     let pattern = "<pattern id='a' width='9' height='9'><path d='M0 0h5v5z'/></pattern>";
     let bodies = [

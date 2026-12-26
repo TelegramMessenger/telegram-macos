@@ -42,8 +42,8 @@ pub enum Mode {
 }
 
 struct Account {
-    used: u64,
-    most: u64,
+    used: u128,
+    most: u128,
 }
 
 pub struct Budget {
@@ -62,9 +62,9 @@ pub struct Outer {
 
 impl Budget {
     pub fn new(limits: Limits) -> Self {
-        let work = limits.work as u64;
+        let work = limits.work as u128;
         Self {
-            accounts: [work, work / 4 * 3, work * SHARE_OF_EFFECTS as u64].map(|most| Account { used: 0, most }),
+            accounts: [work, work / 4 * 3, work * SHARE_OF_EFFECTS as u128].map(|most| Account { used: 0, most }),
             mode: Mode::Plain,
             is_short: false,
             leaves_out: false,
@@ -111,7 +111,7 @@ impl Budget {
         if self.is_full() {
             return false;
         }
-        self.account().used += more as u64;
+        self.account().used += more as u128;
         !self.is_full()
     }
 
@@ -125,9 +125,9 @@ impl Budget {
 
     pub fn points(&self) -> usize {
         let account = &self.accounts[self.mode as usize];
-        let left = account.most.saturating_sub(account.used) as usize;
-        let lines = if self.is_effect() { left / SHARE_OF_EFFECTS } else { left };
-        lines / WORK_OF_A_POINT
+        let left = account.most.saturating_sub(account.used);
+        let lines = if self.is_effect() { left / SHARE_OF_EFFECTS as u128 } else { left };
+        (lines / WORK_OF_A_POINT as u128) as usize
     }
 
     pub fn attempt(&mut self) -> Option<Outer> {
