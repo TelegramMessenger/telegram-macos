@@ -30,9 +30,39 @@ def removed(before, now):
     return [name for name in before if name not in now and (ROOT / "packages" / name / "Package.swift").is_file()]
 
 
-def skipped(name, listed):
+def manifest_targets(name, prefix):
+    command = [*prefix, "swift", "package", "--package-path", str(ROOT / "packages" / name), "dump-package"]
+    try:
+        shown = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except OSError:
+        return None
+    if shown.returncode:
+        return None
+    try:
+        data = json.loads(shown.stdout)
+    except json.JSONDecodeError:
+        return None
+    targets = data.get("targets") if isinstance(data, dict) else None
+    if not isinstance(targets, list):
+        return None
+    return {item["name"] for item in targets if isinstance(item, dict) and isinstance(item.get("name"), str)}
+
+
+def skipped(name, listed, prefix=()):
     part = listed.get("partial", {}).get(name)
-    return part["skips"] if part and not any(ROOT.glob(part["needs"])) else None
+    if not part:
+        return None
+    if "targets" in part:
+        required = part["targets"]
+        targets = manifest_targets(name, prefix)
+        if not isinstance(required, list) or not required or targets is None or not set(required).issubset(targets):
+            return part["skips"]
+        if "needs" in part and not any(ROOT.glob(part["needs"])):
+            return part["skips"]
+        return None
+    if "needs" in part:
+        return part["skips"] if not any(ROOT.glob(part["needs"])) else None
+    return part["skips"]
 
 
 def build(name, prefix):
@@ -66,7 +96,7 @@ def main(argv=None):
         parser.error(f"cannot run {shlex.join([*options.prefix, 'swift', '--version'])}: {error}")
     print(version, flush=True)
     lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
-    skips = {name: reason for name in names if (reason := skipped(name, listed))}
+    skips = {name: reason for name in names if (reason := skipped(name, listed, options.prefix))}
     for name in names:
         print(f"Building {name}", flush=True)
         if name in skips:

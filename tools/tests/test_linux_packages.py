@@ -20,6 +20,14 @@ loader.exec_module(tool)
 SWIFT = """#!/bin/sh
 [ "$1" = swift ] && shift
 [ "$1" = --version ] && echo "Swift version 1" && exit 0
+if [ "$1" = package ] && [ "$2" = --package-path ] && [ "$4" = dump-package ]; then
+    echo "dump $3" >> "$(dirname "$0")/dumps"
+    if [ -f "$3/manifest.json" ]; then
+        cat "$3/manifest.json"
+        exit 0
+    fi
+    exit 1
+fi
 echo "$@" >> "$(dirname "$0")/calls"
 case "$3" in
 */Broken) exit 1;;
@@ -36,6 +44,14 @@ if args and args[0] == "--version":
     print("Swift version 1")
     sys.exit(0)
 here = Path(__file__).resolve().parent
+if len(args) >= 4 and args[0] == "package" and args[1] == "--package-path" and args[3] == "dump-package":
+    with open(here / "dumps", "a", encoding="utf-8") as handle:
+        handle.write(f"dump {args[2]}\\n")
+    manifest = Path(args[2]) / "manifest.json"
+    if manifest.is_file():
+        sys.stdout.write(manifest.read_text(encoding="utf-8"))
+        sys.exit(0)
+    sys.exit(1)
 with open(here / "calls", "a", encoding="utf-8") as handle:
     handle.write(" ".join(args) + "\\n")
 target = Path(args[2]).name if len(args) > 2 else ""
@@ -121,6 +137,74 @@ class ScriptTests(unittest.TestCase):
         output = self.run_tool()[1]
         self.assertNotIn("SKIPPED", output)
         self.assertIn("2 of 2 packages build whole.", output)
+        self.assertFalse((self.root / "dumps").exists())
+
+    def write_manifest(self, package, content):
+        path = self.root / "packages" / package / "manifest.json"
+        path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+
+    def test_partial_manifest_targets_detect_foreign_arch_and_missing_targets(self):
+        (self.root / "packages" / "MediaDecodeXPC").mkdir(parents=True)
+        (self.root / "packages" / "MediaDecodeXPC" / "Package.swift").touch()
+        foreign = self.root / "core-xprojects/ffmpeg/build/arm64/include/libavformat"
+        foreign.mkdir(parents=True)
+        (foreign / "avformat.h").touch()
+        required = ["MediaDecodeService", "MediaDecodeStandbyService", "MediaDecodeSession", "MediaDecodeSessionTests"]
+        listed = {"packages": ["First", "MediaDecodeXPC"], "engine": [], "blocked": {}, "partial": {"MediaDecodeXPC": {"targets": required, "skips": "its helper needs matching FFmpeg"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+
+        # Foreign-arch header on disk, but manifest only exposes base targets -> still partial
+        self.write_manifest("MediaDecodeXPC", {"targets": [{"name": "MediaDecodeXPC"}, {"name": "MediaDecodeServer"}]})
+        code, output = self.run_tool("MediaDecodeXPC")
+        self.assertEqual(code, 0)
+        self.assertIn("SKIPPED in MediaDecodeXPC: its helper needs matching FFmpeg\n", output)
+        self.assertIn("0 of 1 packages build whole.", output)
+
+        # Ordinary package does not invoke dump-package; partial package runs through --prefix
+        dumps = (self.root / "dumps").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(dumps, [f"dump {self.root / 'packages' / 'MediaDecodeXPC'}"])
+
+        # Only a subset of required targets -> still partial
+        self.write_manifest("MediaDecodeXPC", {"targets": [{"name": name} for name in required[:-1]]})
+        code, output = self.run_tool("MediaDecodeXPC")
+        self.assertEqual(code, 0)
+        self.assertIn("built in part, the rest SKIPPED", output)
+        self.assertIn("0 of 1 packages build whole.", output)
+
+        # All required targets present -> whole
+        self.write_manifest("MediaDecodeXPC", {"targets": [{"name": name} for name in ["MediaDecodeXPC", *required]]})
+        code, output = self.run_tool("MediaDecodeXPC")
+        self.assertEqual(code, 0)
+        self.assertNotIn("SKIPPED", output)
+        self.assertIn("1 of 1 packages build whole.", output)
+
+    def test_partial_manifest_fails_closed_on_unreadable_or_invalid_output(self):
+        listed = {"packages": ["Second"], "engine": [], "blocked": {}, "partial": {"Second": {"targets": ["Helper"], "skips": "needs helper"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+
+        # Non-zero dump-package exit (no manifest.json fixture)
+        code, output = self.run_tool("Second")
+        self.assertEqual(code, 0)
+        self.assertIn("built in part, the rest SKIPPED", output)
+        self.assertIn("0 of 1 packages build whole.", output)
+
+        # Invalid JSON, non-object JSON, missing targets list, malformed target entries
+        for bad in ["not-json{", json.dumps(["Helper"]), json.dumps({"name": "Second"}), json.dumps({"targets": [{"name": 123}, "Helper"]})]:
+            self.write_manifest("Second", bad)
+            code, output = self.run_tool("Second")
+            self.assertEqual(code, 0)
+            self.assertIn("built in part, the rest SKIPPED", output)
+            self.assertIn("0 of 1 packages build whole.", output)
+
+        # Missing prefix executable -> fail closed without crashing
+        self.assertEqual(tool.skipped("Second", listed, ["no-such-swift-runner"]), "needs helper")
+
+    def test_partial_without_targets_or_needs_fails_closed(self):
+        listed = {"packages": ["Second"], "engine": [], "blocked": {}, "partial": {"Second": {"skips": "unknown state"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+        self.assertEqual(tool.skipped("Second", listed), "unknown state")
+        listed["partial"]["Second"]["targets"] = []
+        self.assertEqual(tool.skipped("Second", listed), "unknown state")
 
     def test_a_package_of_one_system_is_built_only_there(self):
         self.record("Broken", "First", engine=["Second"], only={"Broken": "linux", "Second": "windows"})
@@ -187,6 +271,15 @@ class ListTests(unittest.TestCase):
         self.assertEqual(len(every), len(set(every)))
         for name in every:
             self.assertTrue((tool.ROOT / "packages" / name / "Package.swift").is_file(), name)
+        for name, part in listed.get("partial", {}).items():
+            self.assertIn(name, every, name)
+            self.assertIsInstance(part.get("skips"), str)
+            self.assertTrue(part["skips"].strip(), name)
+            targets = part.get("targets")
+            needs = part.get("needs")
+            has_targets = isinstance(targets, list) and bool(targets) and all(isinstance(t, str) and t.strip() for t in targets)
+            has_needs = isinstance(needs, str) and bool(needs.strip())
+            self.assertTrue(has_targets or has_needs, name)
         for workflow_path in [".github/workflows/isolated-parsers-linux.yml", ".github/workflows/isolated-parsers-windows.yml"]:
             workflow = (tool.ROOT / workflow_path).read_text(encoding="utf-8")
             if re.search(r"^\s+pull_request:", workflow, re.M):
