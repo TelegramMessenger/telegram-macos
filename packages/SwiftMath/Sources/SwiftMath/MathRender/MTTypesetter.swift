@@ -299,15 +299,15 @@ class MTTypesetter {
         self.style = style
     }
     
-    static func preprocessMathList(_ ml:MTMathList?) -> [MTMathAtom] {
+    static func preprocessMathList(_ ml: MTMathList, after prefix: MTMathAtomType?) -> [MTMathAtom] {
         // Note: Some of the preprocessing described by the TeX algorithm is done in the finalize method of MTMathList.
         // Specifically rules 5 & 6 in Appendix G are handled by finalize.
         // This function does not do a complete preprocessing as specified by TeX either. It removes any special atom types
         // that are not included in TeX and applies Rule 14 to merge ordinary characters.
         var preprocessed = [MTMathAtom]() //  arrayWithCapacity:ml.atoms.count)
         var prevNode:MTMathAtom! = nil
-        preprocessed.reserveCapacity(ml!.atoms.count)
-        for atom in ml!.atoms {
+        preprocessed.reserveCapacity(ml.atoms.count)
+        for atom in ml.atoms {
             if atom.type == .variable || atom.type == .number {
                 // This is not a TeX type node. TeX does this during parsing the input.
                 // switch to using the italic math font
@@ -315,7 +315,7 @@ class MTTypesetter {
                 let newFont = changeFont(atom.nucleus, fontStyle: atom.fontStyle) // mathItalicize(atom.nucleus)
                 atom.type = .ordinary
                 atom.nucleus = newFont
-            } else if atom.type.isUnary(after: prevNode?.type) {
+            } else if atom.type.isUnary(after: prevNode?.type ?? prefix) {
                 atom.type = .ordinary
             }
 
@@ -1161,10 +1161,11 @@ class MTTypesetter {
     let kJotMultiplier = CGFloat(0.3) // A jot is 3pt for a 10pt font.
     
     func makeTable(_ table:MTMathTable?) -> MTDisplay? {
-        let numColumns = table!.numColumns;
-        if numColumns == 0 || table!.numRows == 0 {
+        guard let table else { return nil }
+        let numColumns = table.numColumns
+        if numColumns == 0 || table.numRows == 0 {
             // Empty table
-            return MTMathListDisplay(withDisplays: [MTDisplay](), range: table!.indexRange)
+            return MTMathListDisplay(withDisplays: [MTDisplay](), range: table.indexRange)
         }
 
         var columnWidths = [CGFloat](repeating: 0, count: numColumns)
@@ -1180,29 +1181,20 @@ class MTTypesetter {
 
         // Position all the rows
         self.positionRows(rowDisplays, forTable:table)
-        return MTMathListDisplay(withDisplays: rowDisplays, range: table!.indexRange)
+        return MTMathListDisplay(withDisplays: rowDisplays, range: table.indexRange)
     }
     
-    // Typeset every cell in the table. As a side-effect calculate the max column width of each column.
-    func typesetCells(_ table:MTMathTable?, columnWidths: inout [CGFloat]) -> [[MTDisplay]] {
-        var displays = [[MTDisplay]]()
-        for row in table!.cells {
-            var colDisplays = [MTDisplay]()
-            for i in 0..<row.count {
-                if let disp = MTTypesetter.createLineForMathList(row[i], font:font, style:style, cramped: cramped) {
-                    columnWidths[i] = max(disp.width, columnWidths[i])
-                    colDisplays.append(disp)
-                } else {
-                    // If display creation fails, create empty display to maintain table structure
-                    let emptyDisplay = MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
-                    colDisplays.append(emptyDisplay)
-                }
+    private func typesetCells(_ table: MTMathTable, columnWidths: inout [CGFloat]) -> [[MTDisplay]] {
+        table.cells.map { row in
+            row.enumerated().map { column, cell in
+                let display = Self.createLineForMathList(cell, font: font, style: style, cramped: cramped, cellStyle: table.cellStyle)
+                    ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
+                columnWidths[column] = max(display.width, columnWidths[column])
+                return display
             }
-            displays.append(colDisplays)
         }
-        return displays
     }
-    
+
     func makeRowWithColumns(_ cols:[MTDisplay], forTable table:MTMathTable?, columnWidths:[CGFloat]) -> MTMathListDisplay? {
         var columnStart = CGFloat(0)
         var rowRange = NSMakeRange(NSNotFound, 0);

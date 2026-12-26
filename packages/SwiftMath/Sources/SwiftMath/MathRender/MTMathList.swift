@@ -501,10 +501,10 @@ class MTMathStyle: MTMathAtom {
 /**
     Alignment for a column of MTMathTable
  */
-enum MTColumnAlignment {
-    case left
-    case center
-    case right
+enum MTColumnAlignment: Character {
+    case left = "l"
+    case center = "c"
+    case right = "r"
 }
 
 // MARK: - MTMathTable
@@ -519,53 +519,24 @@ enum MTColumnAlignment {
  column will be aligned.
  */
 class MTMathTable: MTMathAtom {
+    var cellStyle: MTLineStyle?
     var alignments = [MTColumnAlignment]()
-    var cells = [[MTMathList]]()
-    var environment = ""
+    let cells: [[MTMathList]]
+    let numColumns: Int
     var interColumnSpacing: CGFloat = 0
     var interRowAdditionalSpacing: CGFloat = 0
     
-    init(environment: String?) {
-        super.init()
-        self.type = .table
-        self.environment = environment ?? ""
-    }
-    
-    override init() {
+    init(cells: [[MTMathList]], numColumns: Int) {
+        self.cells = cells
+        self.numColumns = numColumns
         super.init()
         self.type = .table
     }
-    
-    /// Set the alignment of a particular column. The table is automatically resized to
-    /// contain this column and any new columns added have their alignment set to center.
-    func set(alignment: MTColumnAlignment, forColumn col: Int) {
-        if self.alignments.count <= col {
-            for _ in self.alignments.count...col {
-                self.alignments.append(MTColumnAlignment.center)
-            }
-        }
-        
-        self.alignments[col] = alignment
+
+    func get(alignmentForColumn column: Int) -> MTColumnAlignment {
+        alignments.indices.contains(column) ? alignments[column] : .center
     }
-    
-    /// Gets the alignment for a given column. If the alignment is not specified it defaults
-    /// to center.
-    func get(alignmentForColumn col: Int) -> MTColumnAlignment {
-        if self.alignments.count <= col {
-            return MTColumnAlignment.center
-        } else {
-            return self.alignments[col]
-        }
-    }
-    
-    var numColumns: Int {
-        var numberOfCols = 0
-        for row in self.cells {
-            numberOfCols = max(numberOfCols, row.count)
-        }
-        return numberOfCols
-    }
-    
+
     var numRows: Int { self.cells.count }
 }
 

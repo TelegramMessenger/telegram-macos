@@ -5,18 +5,19 @@ extension MTTypesetter {
         _ mathList: MTMathList?,
         font: MTFont?,
         style: MTLineStyle,
-        cramped: Bool
+        cramped: Bool,
+        cellStyle: MTLineStyle? = nil
     ) -> MTMathListDisplay? {
         guard let mathList, let font else { return nil }
         guard let first = mathList.atoms.first, let last = mathList.atoms.last else {
             return MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         }
 
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
+        let typesetter = MTTypesetter(withFont: font, style: cellStyle ?? style, cramped: cramped)
         var displays: [MTDisplay] = []
         var x: CGFloat = 0
         var hasContent = false
-        for atom in preprocessMathList(mathList) {
+        for atom in preprocessMathList(mathList, after: cellStyle == nil ? nil : .style) {
             if atom.type == .style, let change = atom as? MTMathStyle {
                 typesetter.style = change.style
                 continue
