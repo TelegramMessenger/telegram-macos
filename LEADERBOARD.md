@@ -48,13 +48,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 17213 | Legend | 216 | 126 | 4727 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15798 | Legend | 779 | 123 | 3479 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15836 | Legend | 780 | 123 | 3479 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8723 | Legend | 123 | 72 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7258 | Legend | 175 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
-| 8 | [@prorok210](https://github.com/prorok210) | 4385 | Legend | 87 | 42 | 665 |
+| 8 | [@prorok210](https://github.com/prorok210) | 4460 | Legend | 88 | 43 | 665 |
 | 9 | [@amrual](https://github.com/amrual) | 4184 | Legend | 57 | 14 | 2178 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
@@ -150,12 +150,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 101 | [@starsinc1708](https://github.com/starsinc1708) | 276 | Regular | 58 | 0 | – |
 | 102 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
 | 103 | [@synt2x](https://github.com/synt2x) | 271 | Regular | 25 | 0 | 3 |
-| 104 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
-| 105 | [@Gwsq](https://github.com/Gwsq) | 237 | Regular | 11 | 0 | – |
-| 106 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
-| 107 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 108 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 109 | [@tempalov](https://github.com/tempalov) | 219 | Regular | 6 | 1 | – |
+| 104 | [@tempalov](https://github.com/tempalov) | 257 | Regular | 7 | 1 | – |
+| 105 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
+| 106 | [@Gwsq](https://github.com/Gwsq) | 237 | Regular | 11 | 0 | – |
+| 107 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
+| 108 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 109 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 110 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
 | 111 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
 | 112 | [@gistrec](https://github.com/gistrec) | 212 | Regular | 6 | 1 | 75 |
