@@ -132,7 +132,7 @@ impl Bits {
 
     pub fn append(&mut self, block: &Block, bytes: &[u8], is_last: bool) {
         self.put(u32::from(is_last), 1);
-        let Some(bits) = &block.bits else {
+        if block.is_stored {
             self.put(0, 2);
             self.align();
             let count = bytes.len() as u16;
@@ -140,7 +140,8 @@ impl Bits {
             self.bytes.extend_from_slice(&(!count).to_le_bytes());
             self.bytes.extend_from_slice(bytes);
             return;
-        };
+        }
+        let bits = &block.bits;
         self.bytes.reserve(bits.bytes.len() + 4);
         for word in bits.bytes.as_chunks().0 {
             self.held |= u64::from(u32::from_le_bytes(*word)) << self.count;
@@ -151,12 +152,13 @@ impl Bits {
 }
 
 pub struct Block {
-    bits: Option<Bits>,
+    bits: Bits,
+    is_stored: bool,
     pub is_text: bool,
 }
 
 impl Block {
-    pub fn new(symbols: &[u32], size: usize) -> Self {
+    pub fn new(symbols: &[u32], size: usize, output: Vec<u8>) -> Self {
         let mut literals = [0u32; 256];
         let mut lengths = [0u32; 256];
         let mut distances = [0u32; DISTANCE_CODES];
@@ -207,13 +209,17 @@ impl Block {
             + 14;
         let own_size = (own_bits + 10) / 8;
         let fixed_size = (price(&FIXED_LITERALS, &FIXED_DISTANCES) + 10) / 8;
+        let mut bits = Bits {
+            bytes: output,
+            ..Bits::default()
+        };
         if size + 4 <= own_size.min(fixed_size) as usize {
             return Self {
-                bits: None,
+                bits,
+                is_stored: true,
                 is_text,
             };
         }
-        let mut bits = Bits::default();
         bits.bytes.reserve(own_size.min(fixed_size) as usize + 4);
         if fixed_size <= own_size {
             bits.put(1, 2);
@@ -238,9 +244,15 @@ impl Block {
             );
         }
         Self {
-            bits: Some(bits),
+            bits,
+            is_stored: false,
             is_text,
         }
+    }
+
+    pub fn take_buffer(&mut self) -> Vec<u8> {
+        self.bits.bytes.clear();
+        std::mem::take(&mut self.bits.bytes)
     }
 }
 
@@ -336,48 +348,44 @@ struct Tree<const SYMBOLS: usize> {
 
 impl<const SYMBOLS: usize> Tree<SYMBOLS> {
     fn new(counts: &[u32; SYMBOLS], longest: usize) -> Self {
-        let mut weights = [0u32; HEAP];
-        let mut depths = [0u8; HEAP];
         let mut parents = [0u16; HEAP];
-        let mut heap = [0u16; HEAP];
+        let mut heap = [u64::MAX; HEAP];
         let mut sorted = [0u16; HEAP];
         let mut heap_length = 0;
         let mut used = 0;
-        weights[..SYMBOLS].copy_from_slice(counts);
-        for (symbol, _) in counts.iter().enumerate().filter(|(_, count)| **count > 0) {
+        for (symbol, count) in counts.iter().enumerate().filter(|(_, count)| **count > 0) {
             heap_length += 1;
-            heap[heap_length] = symbol as u16;
+            heap[heap_length] = node(*count, 0, symbol);
             used = symbol + 1;
         }
         while heap_length < 2 {
             let symbol = if used < 3 { used } else { 0 };
             used = used.max(symbol + 1);
             heap_length += 1;
-            heap[heap_length] = symbol as u16;
-            weights[symbol] = 1;
+            heap[heap_length] = node(1, 0, symbol);
         }
         for place in (1..=heap_length / 2).rev() {
-            sink(&mut heap, heap_length, place, &weights, &depths);
+            sink(&mut heap, heap_length, place);
         }
         let mut first = HEAP;
-        let mut node = SYMBOLS;
+        let mut parent = SYMBOLS;
         while heap_length >= 2 {
             let least = heap[1];
             heap[1] = heap[heap_length];
+            heap[heap_length] = u64::MAX;
             heap_length -= 1;
-            sink(&mut heap, heap_length, 1, &weights, &depths);
+            sink(&mut heap, heap_length, 1);
             let next = heap[1];
             first -= 2;
-            sorted[first + 1] = least;
-            sorted[first] = next;
-            let (least, next) = (usize::from(least), usize::from(next));
-            weights[node] = weights[least] + weights[next];
-            depths[node] = depths[least].max(depths[next]) + 1;
-            parents[least] = node as u16;
-            parents[next] = node as u16;
-            heap[1] = node as u16;
-            node += 1;
-            sink(&mut heap, heap_length, 1, &weights, &depths);
+            sorted[first + 1] = least as u16;
+            sorted[first] = next as u16;
+            parents[usize::from(least as u16)] = parent as u16;
+            parents[usize::from(next as u16)] = parent as u16;
+            let weight = (least >> 32) + (next >> 32);
+            let depth = (least as u32 >> 16).max(next as u32 >> 16) + 1;
+            heap[1] = node(weight as u32, depth, parent);
+            parent += 1;
+            sink(&mut heap, heap_length, 1);
         }
         let mut lengths = [0u8; HEAP];
         let uses = set_lengths(&sorted[first..], &parents, SYMBOLS, longest, &mut lengths);
@@ -446,22 +454,16 @@ fn set_lengths(
     uses
 }
 
-fn sink(
-    heap: &mut [u16; HEAP],
-    length: usize,
-    place: usize,
-    weights: &[u32; HEAP],
-    depths: &[u8; HEAP],
-) {
-    let key = |symbol: u16| (weights[usize::from(symbol)], depths[usize::from(symbol)]);
+fn node(weight: u32, depth: u32, symbol: usize) -> u64 {
+    u64::from(weight) << 32 | u64::from(depth << 16) | symbol as u64
+}
+
+fn sink(heap: &mut [u64; HEAP], length: usize, mut place: usize) {
     let value = heap[place];
-    let mut place = place;
     let mut child = place * 2;
     while child <= length {
-        if child < length && key(heap[child + 1]) <= key(heap[child]) {
-            child += 1;
-        }
-        if key(value) <= key(heap[child]) {
+        child += usize::from(heap[child + 1] >> 16 <= heap[child] >> 16);
+        if value >> 16 <= heap[child] >> 16 {
             break;
         }
         heap[place] = heap[child];

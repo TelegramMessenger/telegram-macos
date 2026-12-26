@@ -57,9 +57,9 @@ impl Random {
     }
 }
 
-fn repeated_at_the_edge(tail: usize, cycles: usize) -> Vec<u8> {
+fn repeated_at_the_edge(seed: u64, tail: usize, cycles: usize) -> Vec<u8> {
     let place = 65274 + cycles * 32768;
-    let mut bytes = Random::new(3).noise(place + tail);
+    let mut bytes = Random::new(seed).noise(place + tail);
     let length = tail.min(40);
     bytes.copy_within(place - 32506..place - 32506 + length, place);
     bytes
@@ -86,6 +86,37 @@ fn long_chains(letters: usize, count: usize) -> Vec<u8> {
         bytes.extend_from_slice(b"abc");
         bytes.push(random.below(letters) as u8);
     }
+    bytes
+}
+
+fn last_try(before: usize, between: usize) -> Vec<u8> {
+    let mut random = Random::new(12);
+    let end = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut bytes = [b"-abc", &end[..]].concat();
+    for _ in 0..between {
+        bytes.extend_from_slice(b"abc");
+        bytes.push(b'e' + random.below(20) as u8);
+    }
+    for part in [b"+abc", &end[..before - 4], b"*+abc", end] {
+        bytes.extend_from_slice(part);
+    }
+    bytes
+}
+
+fn three_bytes(distance: usize) -> Vec<u8> {
+    let mut bytes = Random::new(13).noise(distance + 20);
+    for byte in &mut bytes {
+        *byte |= 0xc0;
+    }
+    for place in [0, distance] {
+        bytes[place + 1..place + 4].copy_from_slice(b"abc");
+    }
+    bytes
+}
+
+fn full_block() -> Vec<u8> {
+    let mut bytes = Random::new(4).noise(16382);
+    bytes.extend_from_within(1000..1015);
     bytes
 }
 
@@ -123,6 +154,9 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
         ("tolerated".into(), vec![8, 7, 27, 12]),
         ("text".into(), b"\tone, two\r\n".to_vec()),
         ("binary".into(), b"one, two\x06".to_vec()),
+        ("tab".into(), vec![9]),
+        ("feed".into(), vec![10]),
+        ("return".into(), vec![13]),
         ("uneven".into(), uneven_letters()),
         ("chains".into(), long_chains(256, 40000)),
         ("few-chains".into(), long_chains(16, 30000)),
@@ -134,20 +168,30 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
     for count in [16382, 16383, 16384, 32766, 32767] {
         files.push((format!("noise-{count}"), Random::new(5).noise(count)));
     }
-    for (tail, cycles) in [
-        (40, 0),
-        (261, 0),
-        (262, 0),
-        (263, 0),
-        (261, 1),
-        (262, 1),
-        (300, 2),
+    for (seed, tail, cycles) in [
+        (17, 40, 0),
+        (17, 261, 0),
+        (17, 262, 0),
+        (17, 263, 0),
+        (10, 261, 1),
+        (10, 262, 1),
+        (3, 300, 2),
     ] {
         files.push((
             format!("edge-{tail}-{cycles}"),
-            repeated_at_the_edge(tail, cycles),
+            repeated_at_the_edge(seed, tail, cycles),
         ));
     }
+    for (before, between) in [(31, 4094), (31, 4095), (31, 1023), (32, 1022), (32, 1023)] {
+        files.push((
+            format!("tries-{before}-{between}"),
+            last_try(before, between),
+        ));
+    }
+    for distance in [4096, 4097] {
+        files.push((format!("three-{distance}"), three_bytes(distance)));
+    }
+    files.push(("full-block".into(), full_block()));
     for (seed, count) in [
         (1, 300),
         (2, 5000),

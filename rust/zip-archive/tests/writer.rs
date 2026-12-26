@@ -86,6 +86,7 @@ impl Write for Disk {
     fn write(&mut self, bytes: &[u8]) -> Done<usize> {
         let room = self.room - self.bytes.position() as usize;
         if room == 0 {
+            self.room = usize::MAX;
             return Err(Failure::other("full"));
         }
         self.bytes.write(&bytes[..room.min(bytes.len())])
@@ -113,7 +114,8 @@ fn a_full_disk_is_an_error() {
         };
         let mut writer = Writer::new(disk, 1);
         writer.begin("a", 0).unwrap();
-        let result = writer.write(&bytes).and_then(|()| writer.finish());
+        let _ = writer.write(&bytes);
+        let result = writer.finish();
         assert_eq!(
             result.map(|_| ()),
             if room == size {

@@ -27,3 +27,13 @@ const END_OF_DIRECTORY: u32 = 0x0605_4b50;
 fn put<const COUNT: usize>(target: &mut Vec<u8>, bytes: [u8; COUNT]) {
     target.extend_from_slice(&bytes);
 }
+
+fn put_end(target: &mut Vec<u8>, entries: u16, size: u32, start: u32) {
+    put(target, END_OF_DIRECTORY.to_le_bytes());
+    put(target, [0; 4]);
+    put(target, entries.to_le_bytes());
+    put(target, entries.to_le_bytes());
+    put(target, size.to_le_bytes());
+    put(target, start.to_le_bytes());
+    put(target, [0; 2]);
+}

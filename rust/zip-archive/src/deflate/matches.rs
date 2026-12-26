@@ -9,7 +9,7 @@ const TRIES: u16 = 4096;
 const TRIES_AFTER_GOOD: u16 = 1024;
 const GOOD: usize = 32;
 const NONE: u16 = u16::MAX;
-const QUAD_BITS: u32 = 15;
+const QUAD_BITS: u32 = 17;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
@@ -28,10 +28,17 @@ impl State {
             distance: 0,
         }
     }
+
+    pub fn finish(&self, bytes: &[u8], symbols: &mut Vec<u32>) {
+        if self.has_literal {
+            symbols.push(u32::from(bytes[self.place - 1]));
+        }
+    }
 }
 
 pub struct Input<'a> {
     pub bytes: &'a [u8],
+    pub stream: u64,
     pub origin: usize,
     pub is_whole: bool,
 }
@@ -47,10 +54,11 @@ impl Input<'_> {
 }
 
 pub struct Links {
-    triple_heads: Vec<u32>,
-    triple_uses: Vec<u16>,
+    triple_heads: Vec<(u32, u16)>,
     quad_heads: Vec<u32>,
     clock: usize,
+    stream: u64,
+    end: usize,
     start: usize,
     triples: Vec<u16>,
     ranks: Vec<u16>,
@@ -60,10 +68,11 @@ pub struct Links {
 impl Links {
     pub fn new() -> Self {
         Self {
-            triple_heads: vec![0; 1 << 15],
-            triple_uses: vec![0; 1 << 15],
+            triple_heads: vec![(0, 0); 1 << 15],
             quad_heads: vec![0; 1 << QUAD_BITS],
-            clock: usize::from(NONE),
+            clock: 1,
+            stream: u64::MAX,
+            end: 0,
             start: 0,
             triples: Vec::new(),
             ranks: Vec::new(),
@@ -71,125 +80,177 @@ impl Links {
         }
     }
 
-    pub fn fill(&mut self, bytes: &[u8], from: usize, to: usize) {
-        let start = from.saturating_sub(WINDOW);
+    pub fn fill(&mut self, input: &Input, from: usize, to: usize) {
+        let bytes = input.bytes;
         let to = (to + LONGEST).min(bytes.len());
-        let count = to - start;
-        if self.clock + count + usize::from(NONE) > u32::MAX as usize {
-            self.triple_heads.fill(0);
+        self.start = from.saturating_sub(WINDOW);
+        let mut kept = 0;
+        if self.stream == input.stream
+            && (input.origin + from..=input.origin + to).contains(&self.end)
+        {
+            kept = self.end - input.origin - self.start;
+        }
+        if self.clock + to > i32::MAX as usize {
+            self.triple_heads.fill((0, 0));
             self.quad_heads.fill(0);
-            self.clock = usize::from(NONE);
+            self.clock = 1;
+            kept = 0;
         }
-        self.start = start;
         for links in [&mut self.triples, &mut self.ranks, &mut self.quads] {
-            links.clear();
-            links.resize(count, NONE);
+            links.drain(..links.len() - kept);
+            links.resize(to - self.start, NONE);
         }
-        let mut now = self.clock as u32;
-        let places = self
-            .triples
+        self.stream = input.stream;
+        self.end = input.origin + to;
+
+        let next = self.start + kept;
+        let places = self.triples[kept..]
             .iter_mut()
-            .zip(&mut self.ranks)
-            .zip(&mut self.quads);
-        for (quad, ((triple_link, rank), quad_link)) in bytes[start..].windows(4).zip(places) {
+            .zip(&mut self.ranks[kept..])
+            .zip(&mut self.quads[kept..]);
+        let mut now = self.clock as u32;
+        let (mut triple, mut fourfold) = (0, 0);
+        let (mut head, mut uses) = (0, 0u16);
+        let mut before = None;
+        for (quad, ((triple_link, rank), quad_link)) in bytes[next..].windows(4).zip(places) {
             let word = u32::from_le_bytes([quad[0], quad[1], quad[2], quad[3]]);
-            let slot = triple_slot(quad[0], quad[1], quad[2]);
-            *triple_link = link(&mut self.triple_heads[slot], now);
-            self.triple_uses[slot] = self.triple_uses[slot].wrapping_add(1);
-            *rank = self.triple_uses[slot];
-            let slot = (word.wrapping_mul(0x9E37_79B1) >> (32 - QUAD_BITS)) as usize;
-            *quad_link = link(&mut self.quad_heads[slot], now);
+            if before == Some(word) {
+                *triple_link = 1;
+                *quad_link = 1;
+            } else {
+                if before.is_some() {
+                    self.triple_heads[triple] = (head, uses);
+                    self.quad_heads[fourfold] = head;
+                }
+                before = Some(word);
+                triple = triple_slot(quad[0], quad[1], quad[2]);
+                fourfold = (word.wrapping_mul(0x9E37_79B1) >> (32 - QUAD_BITS)) as usize;
+                (head, uses) = self.triple_heads[triple];
+                *triple_link = link(head, now);
+                *quad_link = link(self.quad_heads[fourfold], now);
+            }
+            uses = uses.wrapping_add(1);
+            *rank = uses;
+            head = now;
             now += 1;
         }
-        if count >= 3 && to == bytes.len() {
-            let last = bytes.len() - 3;
-            let slot = triple_slot(bytes[last], bytes[last + 1], bytes[last + 2]);
-            now = (self.clock + last - start) as u32;
-            self.triples[last - start] = link(&mut self.triple_heads[slot], now);
-            self.triple_uses[slot] = self.triple_uses[slot].wrapping_add(1);
-            self.ranks[last - start] = self.triple_uses[slot];
+        if before.is_some() {
+            self.triple_heads[triple] = (head, uses);
+            self.quad_heads[fourfold] = head;
         }
-        self.clock += count + usize::from(NONE);
+        if to == bytes.len() && to >= next + 3 {
+            let last = to - 3;
+            let slot = triple_slot(bytes[last], bytes[last + 1], bytes[last + 2]);
+            let (head, uses) = self.triple_heads[slot];
+            self.triple_heads[slot] = (now, uses.wrapping_add(1));
+            self.triples[last - self.start] = link(head, now);
+            self.ranks[last - self.start] = uses.wrapping_add(1);
+        }
+        self.clock += to - next;
     }
 
     fn search(&self, input: &Input, place: usize, before: usize) -> Option<(usize, usize)> {
-        let bytes = input.bytes;
-        let longest = LONGEST.min(bytes.len() - place);
+        let found = if before > 3 || self.repeats(input, place) {
+            self.search_long(input, place, before)
+        } else {
+            None
+        };
+        if found.is_none() && before < 3 {
+            self.search_short(input, place)
+        } else {
+            found
+        }
+    }
+
+    fn repeats(&self, input: &Input, place: usize) -> bool {
+        let here = place - self.start;
+        let farthest = self.farthest(input, here, FARTHEST);
+        let bytes = &input.bytes[self.start..];
+        let Some(ours) = bytes[here..].first_chunk::<4>() else {
+            return false;
+        };
+        let mut distance = 0;
+        for _ in 0..TRIES {
+            distance += usize::from(self.quads[here - distance]);
+            if distance > farthest {
+                return false;
+            }
+            if bytes[here - distance..].first_chunk() == Some(ours) {
+                break;
+            }
+        }
+        true
+    }
+
+    fn search_long(&self, input: &Input, place: usize, before: usize) -> Option<(usize, usize)> {
+        let here = place - self.start;
+        let bytes = &input.bytes[self.start..];
+        let longest = LONGEST.min(bytes.len() - here);
         if before >= longest {
             return None;
         }
+        let farthest = self.farthest(input, here, FARTHEST);
         let tries = if before >= GOOD {
             TRIES_AFTER_GOOD
         } else {
             TRIES
         };
-        let here = place - self.start;
-        let rank = self.ranks[here];
-        let mut best = before;
+        let ours = &bytes[here..here + longest];
+        let mut best = before.max(3);
         let mut found = 0;
-        let mut offset = self.rarest(here, best.saturating_sub(2).max(1));
-        let mut cursor = here + offset;
+        let mut offset = self.rarest(here, best - 2);
+        let mut end = word(ours, best - 3);
+        let mut distance = 0;
         let mut steps = 0;
-        if longest >= 4 {
-            loop {
-                let farther = cursor.checked_sub(usize::from(self.quads[cursor]));
-                let Some(candidate) = farther.and_then(|cursor| cursor.checked_sub(offset)) else {
-                    break;
-                };
-                cursor = candidate + offset;
-                let distance = here - candidate;
-                if distance > FARTHEST || input.origin + self.start + candidate == 0 {
-                    break;
-                }
-                steps += 1;
-                if steps > 2 * TRIES {
-                    return self.search_slowly(input, place, before, tries);
-                }
-                let there = place - distance;
-                let need = (best + 1).max(4);
-                if bytes[there + need - 4..there + need] != bytes[place + need - 4..place + need] {
-                    continue;
-                }
-                let length = same(
-                    &bytes[there..there + longest],
-                    &bytes[place..place + longest],
-                );
-                if length < need {
-                    continue;
-                }
-                let tried = rank.wrapping_sub(self.ranks[candidate]);
-                if tried > tries || (distance == FARTHEST && !self.reaches(input, place, tried)) {
-                    break;
-                }
-                best = length;
-                found = distance;
-                if length >= longest {
-                    break;
-                }
-                offset = self.rarest(candidate, length - 3);
-                cursor = candidate + offset;
+        loop {
+            distance += usize::from(self.quads[here - distance + offset]);
+            if distance > farthest {
+                break;
             }
+            steps += 1;
+            if steps > 2 * TRIES {
+                return self.search_slowly(input, place, before, tries);
+            }
+            let candidate = here - distance;
+            if word(bytes, candidate + best - 3) != end {
+                continue;
+            }
+            let length = same(&bytes[candidate..candidate + longest], ours);
+            if length <= best {
+                continue;
+            }
+            let tried = self.ranks[here].wrapping_sub(self.ranks[candidate]);
+            if tried > tries || (distance == FARTHEST && !self.reaches(input, place, tried)) {
+                break;
+            }
+            best = length;
+            found = distance;
+            if length >= longest {
+                break;
+            }
+            offset = self.rarest(candidate, length - 3);
+            end = word(ours, best - 3);
         }
-        if found > 0 {
-            return Some((best, found));
-        }
-        if before > 2 {
-            return None;
-        }
-        self.search_short(bytes, input.origin, place)
+        (found > 0).then_some((best, found))
     }
 
-    fn search_short(&self, bytes: &[u8], origin: usize, place: usize) -> Option<(usize, usize)> {
+    fn farthest(&self, input: &Input, here: usize, limit: usize) -> usize {
+        let first = usize::from(input.origin + self.start == 0);
+        limit.min(here.saturating_sub(first))
+    }
+
+    fn search_short(&self, input: &Input, place: usize) -> Option<(usize, usize)> {
         let here = place - self.start;
-        let mut candidate = here;
+        let farthest = self.farthest(input, here, FARTHEST_SHORT);
+        let bytes = &input.bytes[self.start..];
+        let ours = bytes[here..].first_chunk::<3>()?;
+        let mut distance = 0;
         loop {
-            candidate = candidate.checked_sub(usize::from(self.triples[candidate]))?;
-            let distance = here - candidate;
-            let there = place - distance;
-            if distance > FARTHEST_SHORT || origin + there == 0 {
+            distance += usize::from(self.triples[here - distance]);
+            if distance > farthest {
                 return None;
             }
-            if bytes[there..there + 3] == bytes[place..place + 3] {
+            if bytes[here - distance..].first_chunk() == Some(ours) {
                 return Some((3, distance));
             }
         }
@@ -202,29 +263,22 @@ impl Links {
         before: usize,
         tries: u16,
     ) -> Option<(usize, usize)> {
-        let bytes = input.bytes;
-        let longest = LONGEST.min(bytes.len() - place);
         let here = place - self.start;
-        let mut candidate = here;
+        let farthest = self.farthest(input, here, FARTHEST);
+        let bytes = &input.bytes[self.start..];
+        let longest = LONGEST.min(bytes.len() - here);
+        let ours = &bytes[here..here + longest];
         let mut best = before;
         let mut found = 0;
+        let mut distance = 0;
         for tried in 1..=tries {
-            let Some(farther) = candidate.checked_sub(usize::from(self.triples[candidate])) else {
-                break;
-            };
-            candidate = farther;
-            let distance = here - candidate;
-            let there = place - distance;
-            if distance > FARTHEST
-                || input.origin + there == 0
-                || (distance == FARTHEST && !self.reaches(input, place, tried))
-            {
+            let candidate = here - distance;
+            distance += usize::from(self.triples[candidate]);
+            if distance > farthest || (distance == FARTHEST && !self.reaches(input, place, tried)) {
                 break;
             }
-            let length = same(
-                &bytes[there..there + longest],
-                &bytes[place..place + longest],
-            );
+            let candidate = here - distance;
+            let length = same(&bytes[candidate..candidate + longest], ours);
             if length > best {
                 best = length;
                 found = distance;
@@ -284,18 +338,17 @@ impl Links {
             };
         }
     }
-
-    pub fn finish(input: &Input, state: &State, symbols: &mut Vec<u32>) {
-        if state.has_literal {
-            symbols.push(u32::from(input.bytes[state.place - 1]));
-        }
-    }
 }
 
-fn link(head: &mut u32, now: u32) -> u16 {
-    let distance = now - *head;
-    *head = now;
-    distance.min(u32::from(NONE)) as u16
+fn link(head: u32, now: u32) -> u16 {
+    (now - head).min(u32::from(NONE)) as u16
+}
+
+fn word(bytes: &[u8], place: usize) -> u32 {
+    match bytes[place..].first_chunk() {
+        Some(word) => u32::from_le_bytes(*word),
+        None => 0,
+    }
 }
 
 fn triple_slot(first: u8, second: u8, third: u8) -> usize {

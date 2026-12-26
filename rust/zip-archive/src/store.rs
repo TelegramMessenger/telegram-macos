@@ -1,4 +1,4 @@
-use crate::{DIRECTORY_HEADER, END_OF_DIRECTORY, Error, LOCAL_HEADER, crc32, put};
+use crate::{DIRECTORY_HEADER, Error, LOCAL_HEADER, crc32, put, put_end};
 
 const TIME_AND_DATE: u32 = 33 << 16;
 const REGULAR_FILE: u32 = 0o100644 << 16;
@@ -48,12 +48,7 @@ pub fn store(entries: &[(&str, &[u8])], limit: usize) -> Result<Vec<u8>, Error> 
     }
     let offset = archive.len() as u32;
     archive.extend_from_slice(&directory);
-    put(&mut archive, END_OF_DIRECTORY.to_le_bytes());
-    put(&mut archive, [0; 4]);
-    put(&mut archive, (entries.len() as u16).to_le_bytes());
-    put(&mut archive, (entries.len() as u16).to_le_bytes());
-    put(&mut archive, (directory.len() as u32).to_le_bytes());
-    put(&mut archive, offset.to_le_bytes());
-    put(&mut archive, [0; 2]);
+    let size = directory.len() as u32;
+    put_end(&mut archive, entries.len() as u16, size, offset);
     Ok(archive)
 }

@@ -1,9 +1,10 @@
 use crate::deflate::{Deflater, Part, Stream};
-use crate::{DIRECTORY_HEADER, END_OF_DIRECTORY, Error, LOCAL_HEADER, crc32, put};
+use crate::{DIRECTORY_HEADER, Error, LOCAL_HEADER, crc32, put, put_end};
 use std::io::{Seek, SeekFrom, Write};
 
 const LARGE_END_OF_DIRECTORY: u32 = 0x0606_4b50;
 const LARGE_END_LOCATOR: u32 = 0x0706_4b50;
+const MEMBERS_IN_A_BATCH: usize = 1024;
 const LIMIT: u64 = u32::MAX as u64;
 const DEFLATED: u16 = 8;
 const HIGHEST_LEVEL: u16 = 2;
@@ -18,6 +19,7 @@ pub struct Writer<Output: Write + Seek> {
     input: Vec<u8>,
     members: Vec<Member>,
     archive: Vec<u8>,
+    is_broken: bool,
 }
 
 struct Member {
@@ -43,6 +45,7 @@ impl<Output: Write + Seek> Writer<Output> {
             input: Vec::new(),
             members: Vec::new(),
             archive: Vec::new(),
+            is_broken: false,
         }
     }
 
@@ -51,10 +54,13 @@ impl<Output: Write + Seek> Writer<Output> {
         if name.len() > usize::from(u16::MAX) {
             return Err(Error::SizeLimit);
         }
+        if self.members.len() == MEMBERS_IN_A_BATCH {
+            self.flush()?;
+        }
         self.members.push(Member {
             name: name.as_bytes().to_vec(),
             modified,
-            stream: Stream::default(),
+            stream: Stream::new(self.entries + self.members.len() as u64),
             checksum: 0,
             size: 0,
             compressed: 0,
@@ -76,6 +82,7 @@ impl<Output: Write + Seek> Writer<Output> {
             let member = self.members.last_mut().ok_or(Error::Output)?;
             member.size += now.len() as u64;
             if member.size >= LIMIT {
+                self.is_broken = true;
                 return Err(Error::SizeLimit);
             }
             member.checksum = crc32(member.checksum, now);
@@ -108,13 +115,7 @@ impl<Output: Write + Seek> Writer<Output> {
             put(&mut end, 1u32.to_le_bytes());
         }
         let entries = self.entries.min(u64::from(u16::MAX)) as u16;
-        put(&mut end, END_OF_DIRECTORY.to_le_bytes());
-        put(&mut end, [0; 4]);
-        put(&mut end, entries.to_le_bytes());
-        put(&mut end, entries.to_le_bytes());
-        put(&mut end, (size as u32).to_le_bytes());
-        put(&mut end, (start as u32).to_le_bytes());
-        put(&mut end, [0; 2]);
+        put_end(&mut end, entries, size as u32, start as u32);
         self.output.write_all(&end).map_err(|_| Error::Output)?;
         self.output.flush().map_err(|_| Error::Output)?;
         Ok(self.output)
@@ -127,6 +128,15 @@ impl<Output: Write + Seek> Writer<Output> {
     }
 
     fn flush(&mut self) -> Result<(), Error> {
+        if std::mem::replace(&mut self.is_broken, true) {
+            return Err(Error::Output);
+        }
+        self.write_members()?;
+        self.is_broken = false;
+        Ok(())
+    }
+
+    fn write_members(&mut self) -> Result<(), Error> {
         let mut start = 0;
         let mut parts = Vec::with_capacity(self.members.len());
         for member in &mut self.members {
@@ -160,8 +170,7 @@ impl<Output: Write + Seek> Writer<Output> {
                 self.input.drain(..used);
                 member.end = self.input.len();
                 self.members.push(member);
-                self.write_archive()?;
-                return Ok(());
+                return self.write_archive();
             }
             if member.compressed >= LIMIT {
                 return Err(Error::SizeLimit);

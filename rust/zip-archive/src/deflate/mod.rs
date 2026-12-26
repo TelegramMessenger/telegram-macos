@@ -7,33 +7,33 @@ use std::ops::Range;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Mutex, PoisonError};
 
-const SEGMENT: usize = 1 << 17;
+const SEGMENT: usize = 1 << 16;
 const WORTH_A_THREAD: usize = 1 << 15;
 const TRACED_STEPS: usize = 4096;
 
 pub struct Stream {
     pub output: Bits,
     pub is_text: Option<bool>,
+    number: u64,
     origin: usize,
     state: State,
     block_start: usize,
     symbols: Vec<u32>,
 }
 
-impl Default for Stream {
-    fn default() -> Self {
+impl Stream {
+    pub fn new(number: u64) -> Self {
         Self {
             output: Bits::default(),
             is_text: None,
+            number,
             origin: 0,
             state: State::new(0),
             block_start: 0,
             symbols: Vec::new(),
         }
     }
-}
 
-impl Stream {
     pub fn drop_used(&mut self) -> usize {
         let used = self.state.place.saturating_sub(2 * WINDOW);
         self.origin += used;
@@ -54,19 +54,27 @@ struct Segment<'a> {
     stop: usize,
     before: Option<Receiver<State>>,
     after: Option<SyncSender<State>>,
+    joined: Vec<u32>,
     symbols: Vec<u32>,
+    used: usize,
     end: State,
+    is_final: bool,
 }
 
 struct Piece {
+    part: usize,
+    is_last: bool,
     symbols: Range<usize>,
     size: usize,
+    output: Vec<u8>,
     block: Option<Block>,
 }
 
 pub struct Deflater {
     links: Vec<Links>,
     symbols: Vec<u32>,
+    buffers: Vec<Vec<u32>>,
+    outputs: Vec<Vec<u8>>,
 }
 
 impl Deflater {
@@ -74,6 +82,8 @@ impl Deflater {
         Self {
             links: (0..threads.max(1)).map(|_| Links::new()).collect(),
             symbols: Vec::new(),
+            buffers: Vec::new(),
+            outputs: Vec::new(),
         }
     }
 
@@ -86,7 +96,7 @@ impl Deflater {
         let threads = (work / WORTH_A_THREAD).clamp(1, self.links.len());
         let mut segments = Vec::new();
         for part in parts.iter() {
-            split(part, &mut segments);
+            split(part, threads, &mut self.buffers, &mut segments);
         }
         in_parallel(
             &mut self.links[..threads],
@@ -99,90 +109,89 @@ impl Deflater {
         self.symbols.clear();
         let mut segments = segments.into_iter();
         let mut pieces = Vec::new();
-        let mut ends = Vec::with_capacity(parts.len());
-        for part in parts.iter_mut() {
+        for (index, part) in parts.iter_mut().enumerate() {
             let stream = &mut *part.stream;
-            let first = self.symbols.len();
+            let mut start = self.symbols.len();
             self.symbols.append(&mut stream.symbols);
-            loop {
-                let Some(segment) = segments.next() else {
-                    break;
-                };
-                self.symbols.extend_from_slice(&segment.symbols);
+            for mut segment in segments.by_ref() {
+                self.symbols.append(&mut segment.joined);
+                self.symbols
+                    .extend_from_slice(&segment.symbols[segment.used..]);
+                if segment.symbols.capacity() >= SEGMENT {
+                    segment.symbols.clear();
+                    self.buffers.push(segment.symbols);
+                }
                 stream.state = segment.end;
-                if segment.is_final() {
+                if segment.is_final {
                     break;
                 }
             }
-            let mut start = first;
+            let mut cut = |symbols: &[u32], range: Range<usize>, is_last: bool| {
+                pieces.push(Piece {
+                    part: index,
+                    is_last,
+                    size: symbols[range.clone()].iter().map(size).sum(),
+                    symbols: range,
+                    output: self.outputs.pop().unwrap_or_default(),
+                    block: None,
+                });
+            };
             while self.symbols.len() - start >= SYMBOLS_PER_BLOCK {
-                pieces.push(Piece::new(&self.symbols, start..start + SYMBOLS_PER_BLOCK));
+                cut(&self.symbols, start..start + SYMBOLS_PER_BLOCK, false);
                 start += SYMBOLS_PER_BLOCK;
             }
             if part.is_whole {
-                let input = Input {
-                    bytes: part.bytes,
-                    origin: stream.origin,
-                    is_whole: true,
-                };
-                Links::finish(&input, &stream.state, &mut self.symbols);
-                pieces.push(Piece::new(&self.symbols, start..self.symbols.len()));
+                stream.state.finish(part.bytes, &mut self.symbols);
+                cut(&self.symbols, start..self.symbols.len(), true);
             } else {
                 stream.symbols.extend_from_slice(&self.symbols[start..]);
             }
-            ends.push(pieces.len());
         }
 
         let symbols = &self.symbols;
         in_parallel(&mut self.links[..threads], &mut pieces, |_, piece| {
-            piece.block = Some(Block::new(&symbols[piece.symbols.clone()], piece.size));
+            piece.block = Some(Block::new(
+                &symbols[piece.symbols.clone()],
+                piece.size,
+                std::mem::take(&mut piece.output),
+            ));
         });
 
-        let mut pieces = pieces.into_iter();
-        let mut done = 0;
-        for (part, end) in parts.iter_mut().zip(ends) {
+        for piece in pieces {
+            let Some(mut block) = piece.block else {
+                continue;
+            };
+            let part = &mut parts[piece.part];
             let stream = &mut *part.stream;
-            for (index, piece) in pieces.by_ref().take(end - done).enumerate() {
-                let Some(block) = piece.block else { continue };
-                stream.is_text.get_or_insert(block.is_text);
-                let start = stream.block_start.checked_sub(stream.origin);
-                let bytes = start.map_or(&[][..], |start| &part.bytes[start..start + piece.size]);
-                stream
-                    .output
-                    .append(&block, bytes, part.is_whole && done + index + 1 == end);
-                stream.block_start += piece.size;
-            }
-            done = end;
-            if part.is_whole {
+            stream.is_text.get_or_insert(block.is_text);
+            let start = stream.block_start.checked_sub(stream.origin);
+            let bytes = start.map_or(&[][..], |start| &part.bytes[start..start + piece.size]);
+            stream.output.append(&block, bytes, piece.is_last);
+            stream.block_start += piece.size;
+            self.outputs.push(block.take_buffer());
+            if piece.is_last {
                 stream.output.align();
             }
         }
     }
 }
 
-impl Piece {
-    fn new(all: &[u32], symbols: Range<usize>) -> Self {
-        let size = all[symbols.clone()]
-            .iter()
-            .map(|symbol| {
-                if *symbol < 256 {
-                    1
-                } else {
-                    (*symbol as usize & 0xff) + 3
-                }
-            })
-            .sum();
-        Self {
-            symbols,
-            size,
-            block: None,
-        }
+fn size(symbol: &u32) -> usize {
+    match symbol >> 16 {
+        0 => 1,
+        _ => (*symbol as usize & 0xff) + 3,
     }
 }
 
-fn split<'a>(part: &Part<'a>, segments: &mut Vec<Segment<'a>>) {
+fn split<'a>(
+    part: &Part<'a>,
+    threads: usize,
+    buffers: &mut Vec<Vec<u32>>,
+    segments: &mut Vec<Segment<'a>>,
+) {
     let input = || Input {
         bytes: part.bytes,
+        stream: part.stream.number,
         origin: part.stream.origin,
         is_whole: part.is_whole,
     };
@@ -191,7 +200,7 @@ fn split<'a>(part: &Part<'a>, segments: &mut Vec<Segment<'a>>) {
     let mut before = None;
     loop {
         let left = stop.saturating_sub(start.place);
-        let is_final = left < 2 * SEGMENT;
+        let is_final = threads == 1 || left < 2 * SEGMENT;
         let stop = if is_final {
             stop
         } else {
@@ -209,8 +218,11 @@ fn split<'a>(part: &Part<'a>, segments: &mut Vec<Segment<'a>>) {
             stop,
             before,
             after,
-            symbols: Vec::new(),
+            joined: Vec::new(),
+            symbols: buffers.pop().unwrap_or_default(),
+            used: 0,
             end: start,
+            is_final,
         });
         if is_final {
             return;
@@ -221,23 +233,21 @@ fn split<'a>(part: &Part<'a>, segments: &mut Vec<Segment<'a>>) {
 }
 
 impl Segment<'_> {
-    fn is_final(&self) -> bool {
-        self.after.is_none()
-    }
-
     fn parse(&mut self, links: &mut Links) {
+        let after = self.after.take();
         let mut state = self.start;
         if state.place < self.stop {
-            links.fill(self.input.bytes, state.place, self.stop);
+            links.fill(&self.input, state.place, self.stop);
         }
-        let mut symbols = Vec::new();
+        self.symbols
+            .reserve(self.stop.saturating_sub(state.place) + 1);
         let mut trace = Vec::new();
         let is_first = self.before.is_none();
         links.parse(
             &self.input,
             &mut state,
             self.stop,
-            &mut symbols,
+            &mut self.symbols,
             |state, count| {
                 if !is_first && trace.len() < TRACED_STEPS {
                     trace.push((*state, count));
@@ -246,36 +256,33 @@ impl Segment<'_> {
             },
         );
         if let Some(Ok(mut before)) = self.before.take().map(|before| before.recv()) {
-            let mut joined = Vec::with_capacity(symbols.len() + TRACED_STEPS);
             let mut trace = trace.into_iter().peekable();
-            let mut kept = None;
+            let mut used = None;
             links.parse(
                 &self.input,
                 &mut before,
                 self.stop,
-                &mut joined,
+                &mut self.joined,
                 |state, _| {
                     while trace
                         .next_if(|(traced, _)| traced.place < state.place)
                         .is_some()
                     {}
-                    kept = trace
+                    used = trace
                         .peek()
                         .filter(|(traced, _)| traced == state)
                         .map(|(_, count)| *count);
-                    kept.is_some()
+                    used.is_some()
                 },
             );
-            match kept {
-                Some(count) => joined.extend_from_slice(&symbols[count..]),
-                None => state = before,
+            self.used = used.unwrap_or(self.symbols.len());
+            if used.is_none() {
+                state = before;
             }
-            symbols = joined;
         }
-        if let Some(after) = self.after.as_ref() {
+        if let Some(after) = after {
             let _ = after.send(state);
         }
-        self.symbols = symbols;
         self.end = state;
     }
 }
@@ -298,7 +305,7 @@ fn in_parallel<Space: Send, Item: Send>(
             return;
         };
         for space in others {
-            scope.spawn(|| run(space));
+            let _ = std::thread::Builder::new().spawn_scoped(scope, || run(space));
         }
         run(first);
     });
