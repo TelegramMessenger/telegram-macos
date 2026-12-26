@@ -14,13 +14,13 @@ if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
 sh "$root/tools/loom/require-engine.sh" "$root"
 mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
 stamp="$build/loomc-telegram.stamp"
-packages=(Loom LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate)
+packages=(Loom LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate NumberPluralization PlatformServices Strings)
 inputs=(Sources Plugins Package.swift Package.resolved)
 tree_key() {
     local repo="$1"; shift
     git -C "$repo" ls-files -s -- "$@" &&
-    git -C "$repo" ls-files -m -o --exclude-standard -- "$@" | sort -u | while IFS= read -r file; do
-        if [ -f "$repo/$file" ]; then printf '%s %s\n' "$(git -C "$repo" hash-object -- "$file")" "$file"; else printf 'deleted %s\n' "$file"; fi
+    git -C "$repo" ls-files -z -m -o --exclude-standard -- "$@" | while IFS= read -r -d '' file; do
+        if [ -f "$repo/$file" ]; then printf '%s %s\0' "$(git -C "$repo" hash-object -- "$file")" "$file"; else printf 'deleted %s\0' "$file"; fi
     done
 }
 source_key() {
