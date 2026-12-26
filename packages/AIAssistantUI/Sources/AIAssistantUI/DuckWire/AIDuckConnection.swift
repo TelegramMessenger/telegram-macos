@@ -3,7 +3,7 @@ import Foundation
 final class AIDuckConnection {
     static let helloWait = 2
     static let pathCapacity = MemoryLayout.size(ofValue: sockaddr_un().sun_path)
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     private static let streamSocket = Int32(SOCK_STREAM.rawValue)
     #else
     private static let streamSocket = SOCK_STREAM
@@ -109,7 +109,7 @@ final class AIDuckConnection {
         guard fd >= 0 else {
             return .failure(.socket)
         }
-        #if !os(Linux)
+        #if !os(Linux) && !os(Android)
         var noSignal: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
         #endif

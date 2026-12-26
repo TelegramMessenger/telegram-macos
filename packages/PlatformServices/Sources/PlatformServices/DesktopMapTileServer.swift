@@ -34,7 +34,7 @@ public struct DesktopMapTileServer {
         init(_ decode: @escaping Decode, _ address: @escaping (DesktopMapTile) -> URL?) { (self.decode, self.address) = (decode, address) }
 
         func load256RGBA(_ tile: DesktopMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation {
-            let pending = PendingLocationRequest<[UInt8]?>(onMain: { $0() }, completion: completion)
+            let pending = PendingLocationRequest<[UInt8]?>(completion: completion)
             guard let url = address(tile), let line = idle.popLast() ?? BoundedDownload(limit: largest, timeout: timeout, headers: headers) else {
                 pending.finish(nil)
                 return pending

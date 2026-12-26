@@ -25,7 +25,7 @@ public final class WebappBrowserController {
     let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
     private(set) var isHidden = true
-    private var pendingDismiss: (() -> Void)?
+    private var pendingDismiss: (() -> Void)?, openInitialTab: (() -> Void)?
 
     public var window: PageWindow? { _window }
     public var publicState: Signal<[BrowserTabData], NoError> { session.publicState }
@@ -36,7 +36,7 @@ public final class WebappBrowserController {
         let size = CGSize(width: 420, height: min(420 + 420 * 0.7, screenHeight - 60))
         let frame = CGRect(origin: CGPoint(x: parent.origin.x + (parent.width - size.width) / 2, y: parent.origin.y + (parent.height - size.height) / 2), size: size)
         guard let browserWindow = (context.hostWindow as? PageWindow)?.makeBrowser(frame) as? BrowserWindow & HandlerWindow else { return nil }
-        let session = WebappBrowserSession(context: context, account: account, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
+        let session = WebappBrowserSession(context: context, account: account, window: browserWindow)
         guard let key = session.register(),
               let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
         screen.onPublish = { [weak session] in session?.perform($0) }
@@ -44,6 +44,8 @@ public final class WebappBrowserController {
         screen.analyticsContext = initialOrigin?.context ?? analyticsContext ?? Analytics.shared.unresolvedContext()
         self.context = context; self._window = browserWindow; self.screen = screen; self.session = session
         session.attach(owner: self, screen: screen)
+        openInitialTab = initialTab.map { tab in { [session] in session.insertTab(tab, inheritedOrigin: initialOrigin, uniqueId: initialUniqueId) } }
+        browserWindow.closeInterceptor = { [weak session] in session?.closeWindow() ?? false }
     }
 
     func addConfirmed(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
@@ -65,6 +67,8 @@ public final class WebappBrowserController {
         isHidden = false
         screen.loadViewIfNeeded()
         browser.host(screen.view) { [weak screen] in screen?.viewDidResized($0) }
+        openInitialTab?()
+        openInitialTab = nil
         if wasHidden { screen.viewWillAppear(true) }
         _ = screen.handle("present")
         browser.makeKeyAndOrderFront(nil)
@@ -83,24 +87,15 @@ public final class WebappBrowserController {
             LoomModals.closeAll(in: browser)
         }
         screen.viewWillDisappear(true)
-        var completed = false
-        let finish: () -> Void = { [weak self] in
-            guard !completed else { return }
-            completed = true
-            if let self {
-                guard self.visibilityGeneration == generation, self._window === browser else { completion(); return }
-                browser.orderOut(nil)
-                self.screen.viewDidDisappear(true)
-                if close {
-                    self.session.teardown()
-                    self._window = nil
-                }
-            } else {
-                browser.orderOut(nil)
-            }
-            completion()
+        pendingDismiss = { [weak self] in
+            defer { completion() }
+            guard let self, self.visibilityGeneration == generation, self._window === browser else { return }
+            browser.orderOut(nil)
+            self.screen.viewDidDisappear(true)
+            guard close else { return }
+            self.session.teardown()
+            self._window = nil
         }
-        pendingDismiss = finish
         if !screen.handle("dismiss") { dismissed() }
     }
 
@@ -120,7 +115,7 @@ final class WebappBrowserSession {
     let account: WebappBrowserAccount
     private var siteImages: [String: LoomPixelImage] = [:]
     private(set) lazy var images: any LoomPeerAvatarSource = {
-        let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, fallbackOptions: .always, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
+        let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
             update(self?.siteImages[name], false)
             return nil
         }
@@ -131,10 +126,6 @@ final class WebappBrowserSession {
     private weak var window: PageWindow?
     private weak var owner: WebappBrowserController?
     private weak var screen: LoomScreenController?
-
-    private var initialTab: BrowserTabData.Data?
-    private var initialUniqueId: BrowserTabData.Unique?
-    private var initialAnalyticsOrigin: BrowserAnalyticsOrigin?
 
     private let statePromise = ValuePromise<Snapshot>(Snapshot(), ignoreRepeated: true)
     private let stateValue = Atomic<Snapshot>(value: Snapshot())
@@ -156,9 +147,8 @@ final class WebappBrowserSession {
         }
     }
 
-    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
-        self.context = context; self.account = account; self.window = window; self.initialTab = initialTab
-        self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
+    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?) {
+        self.context = context; self.account = account; self.window = window
         pageFind.onStatusChange = { [weak self] status in
             self?.findResult.set(.record(["status": .string(status)]))
         }
@@ -181,12 +171,11 @@ final class WebappBrowserSession {
         case "back" where args.count == 1: backPressed(id: args[0].text)
         case "reload": reloadSelected()
         case "closeTab" where args.count == 1: performCloseTab(id: args[0].text)
-        case "closeAll": account.stateContext().closeAll()
+        case "closeAll", "hideAll": account.stateContext().hide()
         case "moreMenu" where args.count == 2: showMoreMenu(anchor: args[0].text, handler: args[1].text)
         case "tabMenu" where args.count == 2: showTabMenu(id: args[0].text, handler: args[1].text)
         case "pageMenuPick" where args.count == 2: pageMenuPick(id: args[0].text, item: args[1])
         case "openApp" where args.count == 1: openApp(peerId: args[0].text)
-        case "hideAll": hideAll()
         case "find": find(args.first?.asString ?? "")
         case "findNext": pageFind.navigate(backwards: args.first?.isTruthy ?? false)
         case "closeFind": pageFind.close()
@@ -222,10 +211,6 @@ final class WebappBrowserSession {
         actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.updateState { $0.themeVersion += 1 }
         }))
-        if let initialTab {
-            insertTab(initialTab, inheritedOrigin: initialAnalyticsOrigin, uniqueId: initialUniqueId)
-            self.initialTab = nil; self.initialUniqueId = nil; self.initialAnalyticsOrigin = nil
-        }
     }
 
     func teardown() {
@@ -338,6 +323,11 @@ final class WebappBrowserSession {
     func backPressed(id: String) { if let unique = uniqueById[id] { pages[unique]?.backPressed() } }
     func reloadSelected() { if let unique = stateValue.with({ $0.selected?.unique }) { pages[unique]?.reloadPage() } }
 
+    func closeWindow() -> Bool {
+        if stateValue.with({ $0.tabs.count }) == 1 { requestCloseTab(nil, checkConfirm: true) } else { account.stateContext().hide() }
+        return true
+    }
+
     func requestCloseTab(_ unique: BrowserTabData.Unique?, checkConfirm: Bool) {
         let id = unique.flatMap { idByUnique[$0] } ?? ""
         if screen?.handle("requestClose", [.string(id), .bool(checkConfirm)]) == true { return }
@@ -359,10 +349,7 @@ final class WebappBrowserSession {
                     self.account.stateContext().hide()
                 }
             } else {
-                entry.cancelPendingPageActions()
-                let key = self.idByUnique[unique] ?? id
-                self.updateState { $0.close(unique, id: key) }
-                self.pages.removeValue(forKey: unique)
+                self.drop(entry, unique)
                 self.account.stateContext().cancelJoinChatOperation(uniqueId: unique)
             }
         }
@@ -370,13 +357,16 @@ final class WebappBrowserSession {
 
     func removeTab(_ unique: BrowserTabData.Unique) {
         guard owner?.markAsDeinit == false, let entry = pages[unique] else { return }
-        entry.cancelPendingPageActions()
-        let key = idByUnique[unique] ?? ""
-        updateState { $0.close(unique, id: key) }
-        pages.removeValue(forKey: unique)
+        drop(entry, unique)
         if stateValue.with({ $0.tabs.isEmpty }), account.stateContext().browser === owner {
             account.stateContext().hide(close: true, cancelJoinOperations: false)
         }
+    }
+
+    private func drop(_ entry: WebappBrowserPageEntry, _ unique: BrowserTabData.Unique) {
+        entry.cancelPendingPageActions()
+        updateState { $0.close(unique, id: idByUnique[unique] ?? "") }
+        pages.removeValue(forKey: unique)
     }
 
     private func pageMenuItems(for item: BrowserTabData) -> Value {
@@ -406,10 +396,6 @@ final class WebappBrowserSession {
     func openApp(peerId: String) {
         guard let peer = menuApps[peerId] else { return }
         account.stateContext().open(tab: .mainapp(bot: peer, source: .generic))
-    }
-
-    func hideAll() {
-        account.stateContext().hide()
     }
 
     func showMoreMenu(anchor: String, handler: String) {

@@ -3,10 +3,11 @@
 import PackageDescription
 
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
+let androidLibrary = Context.environment["LOOM_ANDROID_HOST"]
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "CallsUI", "FeatureNavigation", "FoundationUtils", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LockdownMode", "LoomAppKit", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
-let shared = ["AvatarEditorUI", "ChatCore", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "ModelPreviewUI", "WebAppUI"]
+let shared = ["AvatarEditorUI", "ChatCore", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureScreensUI", "ModelPreviewUI", "WebAppUI"]
 
 #if os(Linux)
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
@@ -16,7 +17,7 @@ let linuxStart: [Target.Dependency] = [.product(name: "LinuxServices", package: 
 let securityKeys: [Target.Dependency] = [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
 #elseif os(macOS)
 let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
-let services: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac")]
+let services: [Target.Dependency] = androidLibrary == nil ? [.product(name: "PlatformMac", package: "PlatformMac")] : []
 let link = ["-rpath", "@executable_path/../Frameworks", "-rpath", hostLibrary]
 let linuxStart: [Target.Dependency] = []
 let securityKeys: [Target.Dependency] = []
@@ -41,9 +42,9 @@ let platform: [Target.Dependency] = services + [.product(name: "WindowsServices"
 let ownFilms: [String] = []
 let linuxTests = ["CodeColoursTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
 #elseif os(macOS)
-let platformPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+let platformPackages: [Package.Dependency] = androidLibrary == nil ? [.package(name: "PlatformMac", path: "../PlatformMac")] : []
 let platform: [Target.Dependency] = services
-let ownFilms = ["StartFilms.swift"]
+let ownFilms = androidLibrary == nil ? ["StartFilms.swift"] : []
 let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SpeechTests.swift", "StartChatWindowsTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
@@ -56,7 +57,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatCompactRows", "ChatHistoryModel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatCompactRows", "ChatHistoryModel", "ChatInputPanel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "ApiCredentials", package: "ApiCredentials"),
     .product(name: "AppAnalytics", package: "AppAnalytics"),
@@ -185,3 +186,11 @@ let package = Package(
         ] + platform + securityKeys + helperTests, exclude: linuxTests, linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux])), .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
+
+if androidLibrary != nil {
+    package.products = [.library(name: "Telegram", type: .dynamic, targets: ["TelegramAndroid"])]
+    package.targets = package.targets.filter { $0.name == "TelegramStart" } + [
+        .target(name: "CAndroidProcess"),
+        .target(name: "TelegramAndroid", dependencies: ["CAndroidProcess", "TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")]),
+    ]
+}

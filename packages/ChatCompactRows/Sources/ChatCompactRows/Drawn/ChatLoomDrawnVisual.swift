@@ -940,7 +940,7 @@ public struct ChatLoomVisualBubble {
     }
 }
 
-public final class ChatLoomVisualStore: LoomImageSource {
+public final class ChatLoomVisualStore: LoomLayeredImageSource {
     public static let prefix = "chatvisual:"
     public static let volatileMark = "~"
     public static let pruneThreshold = 64
@@ -1007,7 +1007,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
     public let scope = UUID().uuidString
     public weak var displayView: LoomView?
     private weak var owner: ChatLoomDrawnRows?
-    private var fallback: LoomImageSource?
+    public private(set) var fallback: LoomImageSource?
     private var refresh: ((Set<Int>) -> Void)?
     private var specs: [String: ChatLoomVisualBubble.Image] = [:]
     private var namesByKey: [Int: Set<String>] = [:]
@@ -1039,10 +1039,6 @@ public final class ChatLoomVisualStore: LoomImageSource {
 
     public func attach(refresh: @escaping (Set<Int>) -> Void) {
         self.refresh = refresh
-    }
-
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
     public func register(_ spec: ChatLoomVisualBubble.Image, key: Int) {
@@ -1260,10 +1256,6 @@ public final class ChatLoomVisualStore: LoomImageSource {
         }
     }
 
-    public func handles(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix) || fallback?.handles(name) == true
-    }
-
     public func contentIdentity(_ name: String) -> String {
         guard name.hasPrefix(Self.prefix) else { return fallback?.contentIdentity(name) ?? name }
         return name.split(separator: "/", omittingEmptySubsequences: false)
@@ -1281,22 +1273,12 @@ public final class ChatLoomVisualStore: LoomImageSource {
     }
 
     public func appliesTransforms(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix) || fallback?.appliesTransforms(name) == true
+        owns(name) || fallback?.appliesTransforms(name) == true
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions,
-                   update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else {
-            guard let fallback else { return nil }
-            return fallback.appliesTransforms(name)
-                ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update)
-                : fallback.loadImage(name, size: size, scale: scale, update: update)
-        }
-        return loadImage(name, size: size, scale: scale, update: update)
-    }
+    public func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let spec = specs[name] else {
             update(nil, false)
             return nil

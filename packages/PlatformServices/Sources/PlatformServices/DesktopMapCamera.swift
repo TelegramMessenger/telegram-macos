@@ -14,10 +14,14 @@ public struct DesktopMapCamera: Equatable {
 
     public init(_ center: PlatformCoordinate, span: Double, in size: CGSize) {
         (x, y) = Self.world(center)
-        let north = Self.world(latitude: center.latitude + span / 2), south = Self.world(latitude: center.latitude - span / 2)
-        let vertical = max(1e-9, 2 * max(y - north, south - y)), horizontal = max(1e-9, span / 360)
-        zoom = log2(max(1, min(Double(size.width) / horizontal, Double(size.height) / vertical)) / Self.tileSide)
+        zoom = Self.spanZoom(latitude: center.latitude, centerY: y, span: span, width: Double(size.width), height: Double(size.height))
         self = kept(in: size)
+    }
+
+    static func spanZoom(latitude: Double, centerY: Double, span: Double, width: Double, height: Double) -> Double {
+        let north = world(latitude: latitude + span / 2), south = world(latitude: latitude - span / 2)
+        let vertical = max(1e-9, 2 * max(centerY - north, south - centerY)), horizontal = max(1e-9, span / 360)
+        return log2(max(1, min(width / horizontal, height / vertical)) / tileSide)
     }
 
     public var center: PlatformCoordinate? { Self.coordinate(x: x, y: y) }

@@ -1,3 +1,4 @@
+import BoundedInflate
 import Foundation
 import XCTest
 import LoomGLTF
@@ -536,21 +537,24 @@ final class ModelReaderTests: XCTestCase {
     }
 
     func testAnArchiveInsideAnArchiveIsRead() throws {
-        func archive(_ files: [(String, Data)]) -> Data {
-            var body = Data(), directory = Data()
-            for (name, data) in files {
-                let sizes = littleEndian(0) + littleEndian(UInt32(data.count)) + littleEndian(UInt32(data.count)) + [UInt8(name.utf8.count), 0, 0, 0]
-                directory += [0x50, 0x4b, 1, 2, 10, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0] + sizes + [UInt8](repeating: 0, count: 10) + littleEndian(UInt32(body.count)) + Data(name.utf8)
-                body += [0x50, 0x4b, 3, 4, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0] + sizes + Data(name.utf8) + data
-            }
-            let end = [0x50, 0x4b, 5, 6, 0, 0, 0, 0, UInt8(files.count), 0, UInt8(files.count), 0] + littleEndian(UInt32(directory.count)) + littleEndian(UInt32(body.count)) + [0, 0]
-            return body + directory + Data(end)
-        }
         let part = Data(("#usda 1.0\n" + mesh("Part", height: 2)).utf8)
-        let inner = archive([("root.usda", Data("#usda 1.0\ndef \"Inner\" (references = @./parts/part.usda@) {}\n".utf8)), ("parts/part.usda", part)])
-        let outer = archive([("a.usda", Data("#usda 1.0\ndef \"A\" (references = @0/inner.usdz@) {}\ndef \"B\" (references = @0/broken.usdz@) {}\n".utf8)),
-                             ("0/inner.usdz", inner), ("0/broken.usdz", inner.prefix(60))])
+        let inner = try BoundedZip.store([("root.usda", Data("#usda 1.0\ndef \"Inner\" (references = @./parts/part.usda@) {}\n".utf8)), ("parts/part.usda", part)])
+        let outer = try BoundedZip.store([("a.usda", Data("#usda 1.0\ndef \"A\" (references = @0/inner.usdz@) {}\ndef \"B\" (references = @0/broken.usdz@) {}\n".utf8)),
+                                          ("0/inner.usdz", inner), ("0/broken.usdz", inner.prefix(60))])
         XCTAssertEqual(try ModelReader.payload(from: outer, format: "usdz").meshes.map(\.positions), [[0, 0, 0, 1, 0, 0, 0, 2, 0]])
+    }
+
+    func testUsdzRejectsTruncatedNestedEocdSpoofedHeadersAndDuplicates() throws {
+        let scene = Data(("#usda 1.0\n" + mesh("M", height: 1)).utf8)
+        let inner = try BoundedZip.store([("root.usda", scene)])
+        let outer = try BoundedZip.store([("a.usda", scene), ("0/inner.usdz", inner)])
+        let truncated = Data(outer.prefix(outer.count - 30))
+        XCTAssertThrowsError(try ModelReader.payload(from: truncated, format: "usdz")) { XCTAssertEqual($0 as? ModelReaderError, .malformed) }
+        var spoofedName = [UInt8](inner)
+        spoofedName[30] ^= 1
+        XCTAssertThrowsError(try ModelReader.payload(from: Data(spoofedName), format: "usdz")) { XCTAssertEqual($0 as? ModelReaderError, .malformed) }
+        let duplicate = try BoundedZip.store([("root.usda", scene), ("root.usda", scene)])
+        XCTAssertThrowsError(try ModelReader.payload(from: duplicate, format: "usdz")) { XCTAssertEqual($0 as? ModelReaderError, .malformed) }
     }
 
     func testHugeBinaryCountsFailBeforeAllocating() {

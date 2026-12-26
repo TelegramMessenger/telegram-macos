@@ -99,6 +99,14 @@ open class HostedTextEditor {
     public func unmarkText() { text.unmark() }
     public func insertText(_ value: String, replacementRange: NSRange) { text.insert(value, replacing: replacementRange) }
     public func replaceText(in range: NSRange, with value: NSAttributedString) { text.replace(range, with: value) }
+    public func replaceQuietly(in range: NSRange, with value: NSAttributedString) {
+        let isLocked = !text.isEditable, hooks = (text.shouldChangeText, text.allowsInputChanges, text.onTextChange, text.onSelectionChange, text.revealHandler)
+        (text.shouldChangeText, text.allowsInputChanges, text.onTextChange, text.onSelectionChange, text.revealHandler) = (nil, nil, nil, nil, { _ in true })
+        if isLocked { text.isEditable = true }
+        text.replace(range, with: value)
+        if isLocked { text.isEditable = false }
+        (text.shouldChangeText, text.allowsInputChanges, text.onTextChange, text.onSelectionChange, text.revealHandler) = hooks
+    }
     public func caretRect(at index: Int) -> CGRect { text.caretRect(at: index) }
     public func setAccessibilityLabel(_ label: String?) { text.setAccessibilityLabel(label) }
 

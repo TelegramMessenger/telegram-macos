@@ -5,7 +5,7 @@ public final class ApiEnvironment {
         return Int32(ProcessInfo.processInfo.environment["TELEGRAM_API_ID"] ?? "") ?? 9
     }
     public static var apiHash:String {
-        return ProcessInfo.processInfo.environment["TELEGRAM_API_HASH"] ?? ""
+        return ProcessInfo.processInfo.environment["TELEGRAM_API_HASH"] ?? "3975f648bb682ee889f35483bc618d1c"
     }
     
     public static var bundleId: String { return "ru.keepcoder.Telegram" }

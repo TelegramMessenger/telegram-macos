@@ -9,7 +9,7 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
+public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSource, LoomPeerLookup {
     private final class Load {
         let peerId: PeerId, size: CGSize, scale: CGFloat, forceForum: Bool, font: LoomFont?
         let update: (LoomPixelImage?, Bool) -> Void
@@ -58,7 +58,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
 
     private let account: Account
     private var avatarAccounts: [PeerId: Account] = [:]
-    private let fallback: LoomImageSource?
+    public let fallback: LoomImageSource?
     private let roundsForumAvatars: Bool, rules: PeerAvatarRules
     private let placeholderFont: (CGSize) -> LoomFont
     public var loadsPlaceholdersSynchronously = false
@@ -80,7 +80,8 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         (LoomTelegramReadHooks.peerDisplayTitle, LoomTelegramReadHooks.peerDisplayLetters) = ({ $0.displayTitle }, TelegramUtils.peerDisplayLetters)
     }
 
-    private static func owns(_ name: String) -> Bool { name.hasPrefix(PeerAvatarName.prefix) || name.hasPrefix(lookPrefix) }
+    public func owns(_ name: String) -> Bool { name.hasPrefix(PeerAvatarName.prefix) || name.hasPrefix(Self.lookPrefix) }
+    public func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
 
     public static func savedLookName(_ peerId: PeerId, accountPeerId: PeerId) -> String {
         if peerId.isAnonymousSavedMessages { return lookPrefix + "anonymous" }
@@ -185,23 +186,13 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         }
     }
 
-    public func handles(_ name: String) -> Bool { Self.owns(name) || fallback?.handles(name) == true }
     public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { inlineEmoji?(id, size, tint) ?? fallback?.inlineMedia(id, size: size, tint: tint) }
-    public func appliesTransforms(_ name: String) -> Bool { !Self.owns(name) && fallback?.appliesTransforms(name) == true }
-    public func drawsRowThumbInWindowSpace(_ name: String) -> Bool { !Self.owns(name) && fallback?.drawsRowThumbInWindowSpace(name) == true }
-    public func imageSize(_ name: String, scale: CGFloat) -> CGSize? { Self.owns(name) ? nil : fallback?.imageSize(name, scale: scale) }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard !Self.owns(name), let fb = fallback else { return loadImage(name, size: size, scale: scale, update: update) }
-        return fb.appliesTransforms(name) ? fb.loadImage(name, size: size, scale: scale, options: options, update: update) : fb.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.lookPrefix) {
             let look = name.dropFirst(Self.lookPrefix.count)
             return themed.keep { if let image = Self.lookImage(look, size: size, scale: scale) { update(image, false) } }
         }
-        guard name.hasPrefix(PeerAvatarName.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         guard let parsed = PeerAvatarName(name) else { return nil }
         let load = Load(peerId: parsed.peerId, size: size, scale: scale, font: parsed.letters.map { .avatar($0) }, forceForum: parsed.forceForum, update: update)
         let id = ObjectIdentifier(load)

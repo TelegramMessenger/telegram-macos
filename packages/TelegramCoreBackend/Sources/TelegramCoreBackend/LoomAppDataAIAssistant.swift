@@ -13,7 +13,7 @@ public enum LoomAppDataAIAssistant {
         .string(AIShortcutEditing.append(step, to: script))
     }
 
-    static func errorValue(_ error: LocalAgentError) -> Value {
+    public static func errorValue(_ error: LocalAgentError) -> Value {
         switch error {
         case .unavailable: return .record(["kind": .string("unavailable")])
         case .stopped: return .record(["kind": .string("stopped")])
@@ -60,13 +60,13 @@ public enum LoomAppDataAIAssistant {
     static func connectionKind(_ c: AIAssistantConnection) -> String { switch c { case .notRunning: return "notRunning"; case .unreachable: return "unreachable"; case .connected: return "connected" } }
     static func connectionFields(_ s: LocalAgentStatus) -> [String: Value] { ["phase": .string(s.phase.rawValue), "ready": .bool(s.ready), "paired": .bool(s.paired), "hasKey": .bool(s.hasKey), "signInEnded": .bool(s.signInEnded)] }
     static func avatarFrom(_ v: Value) -> LocalAgentAvatar? { guard case let .record(f) = v, let e = f["emoji"]?.asString, !e.isEmpty else { return nil }; return LocalAgentAvatar(emoji: e, palette: f["palette"]?.asInt ?? 0, shape: f["shape"]?.asInt ?? 0) }
-    static func avatarValue(_ a: LocalAgentAvatar) -> Value { .record(["emoji": .string(a.emoji), "palette": .int(a.palette), "shape": .int(a.shape)]) }
-    static func agentValue(_ a: LocalAgentCustomAgent) -> Value {
+    public static func avatarValue(_ a: LocalAgentAvatar) -> Value { .record(["emoji": .string(a.emoji), "palette": .int(a.palette), "shape": .int(a.shape)]) }
+    public static func agentValue(_ a: LocalAgentCustomAgent) -> Value {
         var f: [String: Value] = ["id": .int(a.id), "name": .string(a.name), "instructions": .string(a.instructions), "speed": .string(a.speed), "avatar": avatarValue(a.avatar), "role": .string(a.role), "routines": .int(a.routines)]
         if let created = a.created { f["created"] = .double(created.timeIntervalSince1970) }
         return .record(f)
     }
-    static func agentFrom(_ v: Value) -> LocalAgentCustomAgent? {
+    public static func agentFrom(_ v: Value) -> LocalAgentCustomAgent? {
         guard case let .record(f) = v, let id = f["id"]?.asInt, let name = f["name"]?.asString else { return nil }
         return LocalAgentCustomAgent(id: id, name: name, instructions: f["instructions"]?.asString ?? "", speed: f["speed"]?.asString ?? "auto", created: f["created"]?.asDouble.map { Date(timeIntervalSince1970: $0) }, avatar: f["avatar"].flatMap(avatarFrom), role: f["role"]?.asString ?? "", routines: f["routines"]?.asInt ?? 0)
     }
@@ -77,7 +77,7 @@ public enum LoomAppDataAIAssistant {
         case let .hook(h): return .record(["kind": .string("hook"), "id": .int(h.id), "event": .string(h.event), "title": .string(h.title), "instructions": .string(h.instructions), "chats": h.chats.map { .list($0.map { .int(Int($0)) }) } ?? .null, "paused": .bool(h.paused), "runs": .int(h.runs), "agent": h.agent.map(Value.int) ?? .null, "lastRun": h.lastRun.map { .double($0.timeIntervalSince1970) } ?? .null])
         }
     }
-    static func routineFrom(_ v: Value) -> LocalAgentRoutine? {
+    public static func routineFrom(_ v: Value) -> LocalAgentRoutine? {
         guard case let .record(f) = v, let id = f["id"]?.asInt, let kind = f["kind"]?.asString else { return nil }
         let agent = f["agent"]?.asInt, date: (String) -> Date? = { f[$0]?.asDouble.map { Date(timeIntervalSince1970: $0) } }
         if kind == "hook" { return .hook(LocalAgentHook(id: id, event: f["event"]?.asString ?? "", title: f["title"]?.asString ?? "", instructions: f["instructions"]?.asString ?? "", chats: chatIds(f["chats"] ?? .null), paused: f["paused"]?.isTruthy ?? false, runs: f["runs"]?.asInt ?? 0, agent: agent, lastRun: date("lastRun"))) }
@@ -209,13 +209,6 @@ extension LoomAppDataAccountBackend {
             return AIAssistantService.shared.perform { $0.updateHook(id: h.id, title: title != h.title ? title : nil, instructions: instructions != h.instructions ? instructions : nil, chats: ids != h.chats ? .some(ids) : nil).map { .hook($0) } }
         }
     }
-    private static func aiShortcutLibraryValue(saved: [AIShortcut], starters: [AIShortcut], pinned: Set<String>, hasContents: Bool, hasChat: Bool) -> Value {
-        func row(_ s: AIShortcut) -> Value {
-            let steps = try? AIShortcutScript.parse(s.script).get()
-            return .record(["id": .string(s.id), "title": .string(s.title), "icon": .string(s.icon), "steps": steps.map { .list($0.map { .string($0.step.keyword) }) } ?? .null, "needsChat": .bool(AIShortcutScript.needsChat(s.script))])
-        }
-        return .record(["saved": .list(saved.map(row)), "starters": .list(starters.map(row)), "pinned": .record(Dictionary(uniqueKeysWithValues: pinned.map { ($0, .bool(true)) })), "hasContents": .bool(hasContents), "hasChat": .bool(hasChat)])
-    }
     private static func dictatorTaskValue(_ t: DictatorTask) -> Value {
         switch t {
         case .idle: return .record(["kind": .string("idle")]); case .checking: return .record(["kind": .string("checking")])
@@ -255,10 +248,6 @@ extension LoomAppDataAccountBackend {
         case .aiPairingStatus:
             let isPresented = hooks.isModalPresented
             return aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.observe(isPresented: { isPresented(call) }, update: emit)
-        case .shortcutLibraryItems:
-            guard let sc = hooks.aiUI?.shortcuts(call) else { return {} }
-            let store = sc.store
-            return (sc.changes |> deliverOnMainQueue).start(next: { _ in emit(Self.aiShortcutLibraryValue(saved: store.shortcuts, starters: store.starters, pinned: Set(store.pinned.map(\.id)), hasContents: sc.hasContents(), hasChat: sc.hasChat())) }).dispose
         case .dictatorStatus:
             let st = aiScreenObject("ai.dictator", call: call) { LoomAIDictatorState() }, installer = DictatorInstaller.shared, service = AIAssistantService.shared, dataFolder = LocalAgentPermissions.defaultURL.deletingLastPathComponent()
             if !st.prepared { st.prepared = true; installer.refresh(); if case .available = installer.value.notice {} else if installer.value.task == .idle { installer.clearNotice() } }
@@ -289,7 +278,7 @@ extension LoomAppDataAccountBackend {
             emit(.list(values))
             return { [weak state] in state?.subscription = UUID(); requests.forEach { $0.cancel() } }
         case .aiSettings: return aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.observe(emit)
-        default: return aiProfileObserve(requestRead, call, emit) ?? aiSidebarObserve(requestRead, call, emit)
+        default: return nil
         }
     }
 
@@ -325,28 +314,7 @@ extension LoomAppDataAccountBackend {
                 let p = AIShortcutScript.check(g.script, tools: LocalAgentCatalog.tools).map { Value.record(["line": .int($0.line), "message": .string($0.message)]) } ?? .string("")
                 call.send(ev, [.string(""), .record(["title": .string(g.title), "icon": .string(g.icon), "script": .string(g.script), "problem": p])])
             }, error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), .null]) }))
-        case .aiSaveShortcut(let inputEvent, let inputOriginal, let inputTitle, let inputIcon, let inputIconFileId, let inputScript, let inputShowInChats):
-            guard let sc = hooks.aiUI?.shortcuts(call) else { return true }
-            let orig = inputOriginal.data(using: .utf8).flatMap { try? JSONDecoder().decode(AIShortcut.self, from: $0) }
-            switch AIShortcutEditing.save(orig, title: inputTitle, icon: inputIcon, iconFileId: (inputIconFileId.map { Value.int(Int($0)) } ?? .null).asInt.map(Int64.init), script: inputScript, in: sc.store, showInChats: inputShowInChats, tools: LocalAgentCatalog.tools) {
-            case let .failure(p): call.send(inputEvent, [.record(["line": .int(p.line), "message": .string(p.message)])])
-            case .success: sc.changed(); call.send(inputEvent, [.string("")])
-            }
-        case .aiDeleteShortcut(let inputId): if let sc = hooks.aiUI?.shortcuts(call) { sc.store.delete(inputId); sc.changed() }
         case .aiPickEmoji(let inputEvent, let inputId): let ev = inputEvent; hooks.aiUI?.pickEmoji(call, inputId) { call.send(ev, [.string($0), $1.map { .int(Int($0)) } ?? .null]) }
-        case .shortcutLibraryEdit(let inputId, let inputRow):
-            guard let sc = hooks.aiUI?.shortcuts(call) else { return true }; let id = inputId, s = id.flatMap { sc.store.shortcut($0) }
-            if id == nil || s != nil { sc.edit(s, inputRow, call) }
-        case .shortcutLibraryRun(let inputId):
-            if let sc = hooks.aiUI?.shortcuts(call), sc.hasContents(), let s = sc.store.shortcut(inputId), !AIShortcutScript.needsChat(s.script) || sc.hasChat() { sc.run(s) }
-        case .shortcutLibrarySetPinned(let inputId, let inputPinned):
-            if let sc = hooks.aiUI?.shortcuts(call), let s = sc.store.shortcut(inputId) { if inputPinned { sc.store.pin(sc.store.save(s).id) } else { sc.store.unpin(s.id) }; sc.changed() }
-        case .shortcutLibraryDuplicate(let inputId, let inputTitle):
-            if let sc = hooks.aiUI?.shortcuts(call), let s = sc.store.shortcut(inputId) { var c = AIShortcut(title: inputTitle, icon: s.icon, script: s.script); c.iconFileId = s.iconFileId; c.needsReview = s.needsReview; sc.store.save(c); sc.changed() }
-        case .shortcutLibraryDelete(let inputId):
-            if let sc = hooks.aiUI?.shortcuts(call), sc.store.shortcuts.contains(where: { $0.id == inputId }) { sc.store.delete(inputId); sc.changed() }
-        case .shortcutLibraryMove(let inputId, let to):
-            if let sc = hooks.aiUI?.shortcuts(call), sc.store.shortcuts.indices.contains(to), sc.store.shortcuts[to].id != inputId, sc.store.shortcuts.contains(where: { $0.id == inputId }) { sc.store.move(inputId, to: to); sc.changed() }
         case .dictatorInstall(let inputEvent):
             let ev = inputEvent, open = hooks.aiUI?.openDictatorRelease
             DictatorInstaller.shared.install(account: engine.account, openRelease: { l in call.send(ev, []); DispatchQueue.main.async { open?(l) } })
@@ -371,13 +339,13 @@ extension LoomAppDataAccountBackend {
         case .aiClearHistory: hooks.aiUI?.clearHistory()
         case .aiDisconnect: aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.disconnect()
         case .aiAgentEditorSave(let inputName, let inputInstructions, let inputCallNotes): hooks.aiUI?.saveAgentEditor(call, inputName, inputInstructions, inputCallNotes) { call.send("saved", [$0.map(LoomAppDataAIAssistant.errorValue) ?? .null]) }
-        default: return aiProfilePerform(requestAction, call) || aiSidebarPerform(requestAction, call)
+        default: return false
         }
         return true
     }
 
     func aiAssistantWrite(_ requestWrite: LoomWriteRequest, _ call: LoomCall) -> Bool {
         if requestWrite.operation == .aiAcceptPairing { aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.accept(call, isPresented: hooks.isModalPresented(call)); return true }
-        return aiProfileWrite(requestWrite, call)
+        return false
     }
 }

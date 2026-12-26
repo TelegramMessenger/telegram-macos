@@ -16,17 +16,6 @@ public struct DocumentMarkdownText: Codable {
             self.columns = columns
         }
 
-        fileprivate var isValidBlock: Bool {
-            guard identity > 0, identity <= 100_000, value >= 0, value <= 1_000_000_000, (hint?.utf8.count ?? 0) <= 32768, columns.count <= 32 else { return false }
-            for column in columns where column < 0 || column > 2 { return false }
-            switch kind {
-            case 0, 2, 3, 4, 5, 6, 7, 8, 9, 10: return true
-            case 1: return value >= 1 && value <= 6
-            case 11: return value < 32
-            default: return false
-            }
-        }
-
         public var block: Block? {
             guard identity > 0, identity <= 100_000, value >= 0, value <= 1_000_000_000, (hint?.utf8.count ?? 0) <= 32768, columns.count <= 32, columns.allSatisfy({ (0 ... 2).contains($0) }) else { return nil }
             switch kind {
@@ -112,7 +101,7 @@ public struct DocumentMarkdownText: Codable {
             guard run.location == end, run.length > 0, run.length <= utf16.count - end, utf16.boundary(end), utf16.boundary(end + run.length), run.components.count <= 128, run.inline <= 0x1ff else { return false }
             var parent = 0
             for component in run.components.reversed() {
-                guard component.isValidBlock else { return false }
+                guard component.block != nil else { return false }
                 if let node = nodes[component.identity] {
                     guard node.parent == parent, node.component == component else { return false }
                 } else {
@@ -121,20 +110,12 @@ public struct DocumentMarkdownText: Codable {
                 }
                 parent = component.identity
             }
-            if let link = run.link {
-                let count = link.utf8.count
-                guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
-                totalStrings += count
-            }
-            if let image = run.image {
-                let count = image.utf8.count
-                guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
-                totalStrings += count
-            }
-            if let alternate = run.alternate {
-                let count = alternate.utf8.count
-                guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
-                totalStrings += count
+            for string in [run.link, run.image, run.alternate] {
+                if let string {
+                    let count = string.utf8.count
+                    guard count <= 2_097_152, count <= 16_777_216 - totalStrings else { return false }
+                    totalStrings += count
+                }
             }
             end += run.length
         }

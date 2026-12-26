@@ -248,11 +248,7 @@ final class ColorProfileTests: XCTestCase {
         }
         XCTAssertNil(TIFFProfile(ArraySlice(rgbMAB), levels: 1))
 
-        var state: UInt64 = 0x51e7_a4d1_9b32_0077
-        func next(_ limit: Int) -> Int {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(state >> 33) % limit
-        }
+        let next = makeDamageTestRandom(seed: 0x51e7_a4d1_9b32_0077)
         for seed in [grayMAB, rgbMAB, validTRC] {
             for _ in 0 ..< 200 {
                 var damaged = seed

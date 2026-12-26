@@ -262,16 +262,14 @@ final class PortableVideoMessageRenderer {
 struct VideoColors {
     let black: Int32
     private let red, green, blue: [Double]
-    private let lumaScale, chromaScale: Double
 
     init(_ look: PlatformVideoFrame.Look) {
-        let (r, b) = look.matrix == .bt601 ? (0.299, 0.114) : (0.2126, 0.0722)
-        (lumaScale, chromaScale) = look.isFullRange ? (1, 1) : (219.0 / 255, 224.0 / 255)
-        black = look.isFullRange ? 0 : 16
-        let (toBlue, toRed) = (chromaScale / (2 - 2 * b), chromaScale / (2 - 2 * r))
-        red = [r * lumaScale, -r * toBlue, (1 - r) * toRed]
-        green = [(1 - r - b) * lumaScale, -(1 - r - b) * toBlue, -(1 - r - b) * toRed]
-        blue = [b * lumaScale, (1 - b) * toBlue, -b * toRed]
+        let weights = MediaColorWeights(look)
+        let (toBlue, toRed) = (weights.chroma / (2 - 2 * weights.blue), weights.chroma / (2 - 2 * weights.red))
+        black = Int32(weights.base)
+        red = [weights.red * weights.luma, -weights.red * toBlue, (1 - weights.red) * toRed]
+        green = [weights.green * weights.luma, -weights.green * toBlue, -weights.green * toRed]
+        blue = [weights.blue * weights.luma, (1 - weights.blue) * toBlue, -weights.blue * toRed]
     }
 
     func channel(_ index: Int, of pixels: [UInt8], side: Int, frames: Int, to part: Int) -> [(value: Int32, alpha: Int32)] {
@@ -288,24 +286,6 @@ struct VideoColors {
             }
             return (Int32((value / share).rounded()), Int32((alpha / share).rounded()))
         }
-    }
-
-    static func image(_ frame: PlatformVideoFrame) -> PlatformImage? {
-        let colors = VideoColors(frame.look), (width, height) = (frame.width, frame.height), row = (width + 1) / 2
-        let (r, b) = frame.look.matrix == .bt601 ? (0.299, 0.114) : (0.2126, 0.0722), g = 1 - r - b
-        let luma = width * height, chroma = row * ((height + 1) / 2)
-        var pixels: [UInt8] = []
-        pixels.reserveCapacity(luma * 4)
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                let light = Double(Int32(frame.planes[y * width + x]) - colors.black) / colors.lumaScale, place = luma + y / 2 * row + x / 2
-                let u = (Double(frame.planes[place]) - 128) / colors.chromaScale, v = (Double(frame.planes[place + chroma]) - 128) / colors.chromaScale
-                let (toRed, toBlue) = ((2 - 2 * r) * v, (2 - 2 * b) * u)
-                for value in [light + toRed, light - (r * toRed + b * toBlue) / g, light + toBlue] { pixels.append(UInt8(min(255, max(0, value.rounded())))) }
-                pixels.append(255)
-            }
-        }
-        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels)))
     }
 }
 

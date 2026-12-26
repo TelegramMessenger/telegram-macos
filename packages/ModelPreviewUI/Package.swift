@@ -40,10 +40,12 @@ let targets: [Target] = [
     ] + isolation + checks),
     .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
     .target(name: "ModelPreviewReaders", dependencies: [
+        .product(name: "BoundedInflate", package: "BoundedInflate"),
         .product(name: "LoomModelPayload", package: "Loom"),
     ]),
     .testTarget(name: "ModelPreviewReadersTests", dependencies: [
         "ModelPreviewReaders",
+        .product(name: "BoundedInflate", package: "BoundedInflate"),
         .product(name: "LoomGLTF", package: "Loom"),
         .product(name: "LoomModelPayload", package: "Loom"),
     ], exclude: ["Fixtures"]),

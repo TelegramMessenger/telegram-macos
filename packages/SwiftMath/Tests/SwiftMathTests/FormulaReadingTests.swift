@@ -135,6 +135,43 @@ final class FormulaReadingTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(parts.last).y, first.y)
     }
 
+    func testNestedMatrixKeepsTheOuterRowAndColumn() throws {
+        let cells = try texts(#"1&\begin{matrix}2\\3\end{matrix}\cr 4&5"#)
+        XCTAssertEqual(cells.map(\.text), ["1", "2", "3", "4", "5"])
+        guard cells.count == 5 else { return }
+        XCTAssertEqual(cells[0].x, cells[3].x)
+        XCTAssertEqual(cells[1].x, cells[4].x)
+        XCTAssertGreaterThan(cells[1].y, cells[2].y)
+        XCTAssertGreaterThan(cells[2].y, cells[3].y)
+        XCTAssertEqual(cells[3].y, cells[4].y)
+    }
+
+    func testRaggedTablesAreBoundedByTheirWidestRow() {
+        let wide = String(repeating: "&", count: 399)
+        for wideFirst in [true, false] {
+            for rows in [250, 251] {
+                let breaks = String(repeating: #"\cr"#, count: rows - 1)
+                let body = wideFirst ? wide + breaks : breaks + wide + "1"
+                var error: NSError?
+                let table = MTMathListBuilder.build(fromString: body, error: &error)
+                XCTAssertEqual(table != nil, rows == 250)
+                XCTAssertEqual(error?.code, rows == 250 ? nil : MTParseErrors.tableTooLarge.rawValue)
+            }
+        }
+    }
+
+    func testRejectsTwoRowBreaksInsideOneCell() {
+        var error: NSError?
+        let input = #"\begin{matrix}{x\\y\\z\end{matrix}"#
+        XCTAssertNil(MTMathListBuilder.build(fromString: input, error: &error))
+        XCTAssertEqual(error?.code, MTParseErrors.invalidTableState.rawValue)
+    }
+
+    func testSmallMatrixStartsEachCellInScriptStyle() throws {
+        try check(#"\begin{smallmatrix}-\frac12\\\frac34\end{smallmatrix}"#,
+                  drawnAs: #"\begin{matrix}\scriptstyle-\frac12\\\scriptstyle\frac34\end{matrix}"#)
+    }
+
     func testAnArrayAlignsEveryColumnByItsLetter() throws {
         try check("\\begin{array}{cc}1&2\\\\3&4\\end{array}", drawnAs: "\\begin{matrix}1&2\\\\3&4\\end{matrix}")
         try check("\\left(\\begin{array}{ll}1&2\\\\33&4\\end{array}\\right)", drawnAs: "\\left(\\begin{matrix*}[l]1&2\\\\33&4\\end{matrix*}\\right)")

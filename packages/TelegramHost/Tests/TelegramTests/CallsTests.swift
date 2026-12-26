@@ -61,7 +61,7 @@ extension AccountMediaTests {
         }
     }
 
-    private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, accountManager: Self.shared.accountManager, peerId: Self.friend)) }
+    private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 
     private func ring(from peer: PeerId) throws -> CallSessionInternalId {
         let versions = Api.PhoneCallProtocol.phoneCallProtocol(.init(flags: 0, minLayer: 65, maxLayer: 92, libraryVersions: [CallSessionManagerImplementationVersion].supported.map(\.version)))
@@ -97,6 +97,11 @@ extension AccountMediaTests {
     private func end(_ call: PCallSession) {
         call.setToRemovableState()
         call.hangUpCurrentCall()
+    }
+
+    func testCallsAskTheSameSystemProxyAsTheAccounts() throws {
+        let shared: any SharedAccountContextProtocol = try XCTUnwrap(Self.shared)
+        XCTAssertNotNil(shared.systemProxy)
     }
 
     func testAPageFindsThePictureOfAPersonItOnlyNames() {

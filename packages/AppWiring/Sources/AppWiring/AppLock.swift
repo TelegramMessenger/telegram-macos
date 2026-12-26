@@ -181,11 +181,7 @@ public final class AppLock {
         guard let host else { return .single(false) }
         let accountManager = shared.accountManager, outcome = Promise<Bool>(), result = outcome.get() |> take(1)
         erasing = result
-        let erased = Signal<Bool, NoError> { subscriber in
-            subscriber.putNext(host.erase())
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(.concurrentDefaultQueue())
+        let erased = deferred { Signal<Bool, NoError>.single(host.erase()) } |> runOn(.concurrentDefaultQueue())
         _ = (combineLatest(erased, shared.activeAccounts |> take(1)) |> deliverOnMainQueue).start(next: { [weak self] erased, active in
             guard erased else {
                 self?.erasing = nil

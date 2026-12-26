@@ -114,16 +114,12 @@ public final class DesktopSessionEventStream<Signal>: DesktopSessionSource {
         receiving.lock()
         defer { receiving.unlock() }
         let ids: [UInt64] = lock.withLock {
-            state.receive(translate(signal)).flatMap { event in observers.entries.filter { $0.value.event == event }.keys.sorted() }
+            state.receive(translate(signal)).flatMap { event in observers.matching { $0.event == event } }
         }
         guard !ids.isEmpty else { return handled() }
         deliver { [weak self] in
-            ids.forEach { self?.notify($0) }
+            self?.observers.deliver(ids) { $0.handler() }
             handled()
         }
-    }
-
-    private func notify(_ id: UInt64) {
-        lock.withLock { observers.entries[id]?.handler }?()
     }
 }

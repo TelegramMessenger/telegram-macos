@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents in this repository. Every agent loads this file, so it holds only the rules and where to look. The linked documents have the details.
+Guidance for coding agents in this repository: one Telegram client for macOS, Linux and Windows. Every agent loads this file, so it holds only the rules and where to look. The linked documents have the details.
 
 
 ## Rules
@@ -79,8 +79,9 @@ Read [docs/START_HERE.md](docs/START_HERE.md) before your first task. Loom work 
 ## Architecture
 
 ### Project structure
-- **Telegram-Mac/** - The thin app target: launch and hook installation (`app/`), the concrete `AccountContext` (`account/`), the hook installers that don't build for Linux yet (`packages-integration/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`)
+- **Telegram-Mac/** - The thin app target of macOS: launch and hook installation (`app/`), the concrete `AccountContext` (`account/`), the hook installers that don't build for Linux yet (`packages-integration/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`)
 - **packages/** - Swift packages; almost every feature and screen lives here
+- **packages/TelegramHost/** - The app for Linux and Windows: a thin start file for each system over the same packages and documents ([README](packages/TelegramHost/README.md))
 - **packages/Loom/** - The UI engine checkout pinned to a commit of `TelegramMessenger/Loom`
 - **tools/agent-harness/** - Dictator, the agent harness app, pinned to a commit of `TelegramMessenger/Dictator`; it builds against `packages/` and has agent-desktop as its own submodule
 - **packages/LoomTelegram/** - Telegram's Loom host profile: prelude, library declarations and the screen build plugin

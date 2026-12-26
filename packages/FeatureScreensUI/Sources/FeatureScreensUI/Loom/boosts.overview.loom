@@ -122,7 +122,6 @@ func perks(level) {
 }
 
 on appear() { heading = titleForStatus() }
-on change(name) { if name == "status" { heading = titleForStatus() } }
 
 on accept() {
     if !applying {
@@ -216,6 +215,6 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
             }.fillWidth()
         }
     }
-}
+}.onChange(of: titleForStatus()) { heading = newValue }
 
 on boostsOverviewPeerTap() { ui.done(); navigate.chat(peerId()) }

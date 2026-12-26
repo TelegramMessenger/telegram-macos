@@ -26,8 +26,7 @@ enum DataRemoval {
         guard PlatformFiles.kind(folder) != .missing else { return false }
         guard PlatformFiles.kind(folder) == .directory, StartFolder.isMarked(folder) else { throw Failure.foreign(folder.path) }
         let isKeyRemoved = try erase(folder, secrets: secrets)
-        try? FileManager.default.removeItem(at: folder)
-        guard PlatformFiles.kind(folder) == .missing else { throw Failure.left(folder.path) }
+        try clear(folder)
         if !isKeyRemoved { warn("The system keyring didn't answer, so the key of the removed databases may still be in it") }
         return true
     }
@@ -44,16 +43,26 @@ enum DataRemoval {
     }
 
     static func removeSharedFiles() throws {
-        #if os(Linux) || os(Windows)
+        #if os(Linux) || os(Android) || os(Windows)
         let files = FileManager.default, data = files.urls(for: .applicationSupportDirectory, in: .userDomainMask), caches = files.urls(for: .cachesDirectory, in: .userDomainMask)
-        let desktop = data.map { $0.appendingPathComponent("org.telegram.loom.desktop") }
-        let shared = data.map { $0.appendingPathComponent(ApiEnvironment.group) } + caches.map { $0.appendingPathComponent("org.telegram.desktop-notifications") } + desktop.map { $0.appendingPathComponent("Web") }
-        for folder in shared where PlatformFiles.kind(folder) != .missing {
-            try? files.removeItem(at: folder)
-            guard PlatformFiles.kind(folder) == .missing else { throw Failure.left(folder.path) }
-        }
-        desktop.flatMap { [$0.appendingPathComponent("Secrets"), $0] }.forEach(PlatformFiles.removeDirectory)
+        try (data.map { $0.appendingPathComponent(ApiEnvironment.group) } + caches.map { $0.appendingPathComponent("org.telegram.desktop-notifications") }).forEach(clear)
+        try data.forEach(removeProgramFolders)
         guard UserDefaults.removeSettings() else { throw Failure.left("the settings") }
         #endif
+    }
+
+    static func removeProgramFolders(in data: URL) throws {
+        for folder in [StartIdentity.id, StartIdentity.earlierID].map(data.appendingPathComponent) {
+            try clear(folder.appendingPathComponent("Web"))
+            let secrets = folder.appendingPathComponent("Secrets")
+            PlatformFiles.removeDirectory(secrets)
+            if PlatformFiles.kind(secrets) == .missing { try clear(folder.appendingPathComponent("secrets-from-" + StartIdentity.earlierID)) }
+            PlatformFiles.removeDirectory(folder)
+        }
+    }
+
+    private static func clear(_ item: URL) throws {
+        try? FileManager.default.removeItem(at: item)
+        guard PlatformFiles.kind(item) == .missing else { throw Failure.left(item.path) }
     }
 }

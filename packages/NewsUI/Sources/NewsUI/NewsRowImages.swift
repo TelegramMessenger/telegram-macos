@@ -10,7 +10,7 @@ import TelegramUtils
 import FoundationUtils
 import PlatformServices
 
-final class NewsRowImages: LoomImageSource {
+final class NewsRowImages: LoomLayeredImageSource {
     static let prefix = "newsmedia:"
     private static let gridSide: CGFloat = 120
 
@@ -125,7 +125,7 @@ final class NewsRowImages: LoomImageSource {
     private var blurWaiters: [String: [BlurWaiter]] = [:]
     private var wantedBlurs = Set<String>()
 
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     private let lock = NSLock()
     private var specs: [String: Spec] = [:]
     private var namesByRow: [Int: Set<String>] = [:]
@@ -231,43 +231,15 @@ final class NewsRowImages: LoomImageSource {
         return specs[name]
     }
 
-    func handles(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix) || fallback?.handles(name) == true
-    }
-
     func contentIdentity(_ name: String) -> String {
         guard name.hasPrefix(Self.prefix) else { return fallback?.contentIdentity(name) ?? name }
         return Self.mediaKey(name)
     }
 
-    func appliesTransforms(_ name: String) -> Bool {
-        !name.hasPrefix(Self.prefix) && fallback?.appliesTransforms(name) == true
-    }
+    func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
+    func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
 
-    func drawsRowThumbInWindowSpace(_ name: String) -> Bool {
-        !name.hasPrefix(Self.prefix) && fallback?.drawsRowThumbInWindowSpace(name) == true
-    }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        name.hasPrefix(Self.prefix) ? nil : fallback?.imageSize(name, scale: scale)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else {
-            guard let fallback else { return nil }
-            return fallback.appliesTransforms(name)
-                ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update)
-                : fallback.loadImage(name, size: size, scale: scale, update: update)
-        }
-        return loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasSuffix(Self.blurSuffix) {
             return loadBlur(String(name.dropLast(Self.blurSuffix.count)), scale: scale, update: update)
         }

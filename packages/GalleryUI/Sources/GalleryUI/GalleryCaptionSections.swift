@@ -5,6 +5,7 @@ import InputTextView
 import LoomUI
 import TelegramContext
 import TelegramTheme
+import TelegramUtils
 
 typealias GalleryCaptionSectionLayout = LoomCaptionSectionLayout
 
@@ -21,35 +22,14 @@ extension LoomCaptionSectionLayout {
     }
 }
 
-final class GalleryCaptionImages: LoomImageSource {
-    private let fallback: LoomImageSource?
+final class GalleryCaptionImages: LoomLayeredImageSource {
+    let fallback: LoomImageSource?
     private weak var context: (any AccountContextProtocol)?
     var emojis: [String: InlineStickerItem] = [:]
 
     init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
         self.context = context
         self.fallback = fallback
-    }
-
-    func handles(_ name: String) -> Bool {
-        fallback?.handles(name) == true
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        return fallback?.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let fallback else { return nil }
-        return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func appliesTransforms(_ name: String) -> Bool {
-        fallback?.appliesTransforms(name) == true
-    }
-
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        return fallback?.imageSize(name, scale: scale)
     }
 
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {

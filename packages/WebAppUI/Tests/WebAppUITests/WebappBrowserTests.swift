@@ -130,6 +130,15 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(webViews.views.count, 2)
     }
 
+    func testTheFirstPageAppearsInsideTheWindow() throws {
+        var inWindow: [Bool] = []
+        ViewControllerLifecycleHooks.didAppear = { inWindow.append($0.hostWindow != nil) }
+        defer { ViewControllerLifecycleHooks.didAppear = nil }
+        try show("one")
+        wait { inWindow.count == 2 }
+        XCTAssertEqual(inWindow, [true, true])
+    }
+
     func testOpeningASiteAgainSelectsOrShakesItsTab() throws {
         try show("one")
         _ = try open("two")
@@ -166,6 +175,16 @@ final class WebappBrowserTests: WebPageTestCase {
         wait { state.browser == nil && browser.window == nil }
         browser.addConfirmed(site("two"), analyticsContext: nil)
         XCTAssertEqual(loads("two").count, 0)
+    }
+
+    func testTheCloseButtonOfTheWindowClosesItsPages() throws {
+        for names in [["one"], ["two", "three"]] {
+            try show(names[0])
+            let page = try names.dropFirst().map { try open($0) }.last ?? page(names[0])
+            (browser.window as? TestWindow)?.close()
+            wait { state.browser == nil && browser.window == nil }
+            XCTAssertEqual(page.ask(false) { .decide(self.request("tonsite://one.ton"), $0) }.value, false)
+        }
     }
 
     func testHiddenPagesStayUntilTheBrowserCloses() throws {

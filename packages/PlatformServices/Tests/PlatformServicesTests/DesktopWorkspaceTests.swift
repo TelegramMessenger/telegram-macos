@@ -21,6 +21,7 @@ final class DesktopWorkspaceTests: XCTestCase {
             "tel:?context=Office",
             "javascript:alert(1)",
             "file:///tmp/a.txt",
+            "https://example.org/%00",
         ]
         for raw in invalid {
             XCTAssertNil(DesktopWorkspace.validExternalURI(from: try XCTUnwrap(URL(string: raw))), raw)

@@ -908,7 +908,7 @@ open class GroupCallSession {
         myPeerId: PeerId,
         peer: Peer,
         cachedData: CachedPeerData?,
-        defaultMuteState: GroupCallParticipantsContext.Participant.MuteState?
+        defaultMuteState: GroupCallParticipantsContext.Participant.MuteState? = .init(canUnmute: true, mutedByYou: false)
     ) -> GroupCallParticipantsContext.Participant {
         let about = (cachedData as? CachedUserData)?.about ?? (cachedData as? CachedChannelData)?.about
         return GroupCallParticipantsContext.Participant(
@@ -1278,12 +1278,7 @@ open class GroupCallSession {
             }
             if !participants.contains(where: { $0.id == .peer(myPeerId) }) && !self.leaving,
                let (myPeer, cachedData) = myPeerAndCachedData {
-                participants.append(self.makeTemporaryLocalParticipant(
-                    myPeerId: myPeerId,
-                    peer: myPeer,
-                    cachedData: cachedData,
-                    defaultMuteState: GroupCallParticipantsContext.Participant.MuteState(canUnmute: true, mutedByYou: false)
-                ))
+                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: myPeer, cachedData: cachedData))
                 participants.sort(by: { GroupCallParticipantsContext.Participant.compare(lhs: $0, rhs: $1, sortAscending: state.sortAscending) })
             }
             if let chatPeer {
@@ -1401,12 +1396,7 @@ open class GroupCallSession {
             guard let self else { return }
             var participants: [GroupCallParticipantsContext.Participant] = []
             if let (myPeer, cachedData) = myPeerAndCachedData {
-                participants.append(self.makeTemporaryLocalParticipant(
-                    myPeerId: myPeerId,
-                    peer: myPeer,
-                    cachedData: cachedData,
-                    defaultMuteState: GroupCallParticipantsContext.Participant.MuteState(canUnmute: true, mutedByYou: false)
-                ))
+                participants.append(self.makeTemporaryLocalParticipant(myPeerId: myPeerId, peer: myPeer, cachedData: cachedData))
             }
             if let chatPeer {
                 participants.appendStream(of: chatPeer, joinTimestamp: self.temporaryJoinTimestamp, sortAscending: state.sortAscending)

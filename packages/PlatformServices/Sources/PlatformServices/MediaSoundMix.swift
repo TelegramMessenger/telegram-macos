@@ -9,29 +9,8 @@ private struct MediaSoundFilter {
 
     init(step: Double) {
         let cutoff = 0.96 * min(1, 1 / step), reach = Double(Self.zeroCrossings) * max(1, step)
-        let half = Int(reach.rounded(.up))
-        func bessel(_ x: Double) -> Double {
-            var sum = 1.0, term = 1.0, k = 1.0
-            while term > sum * 1e-12 {
-                term *= x * x / 4 / (k * k)
-                sum += term
-                k += 1
-            }
-            return sum
-        }
-        let edge = bessel(Self.sharpness)
-        table = (0 ... Self.phases).flatMap { phase -> [Float] in
-            let shift = Double(phase) / Double(Self.phases)
-            let taps = (1 - half ... half).map { index -> Double in
-                let x = Double(index) - shift, inside = 1 - x * x / (reach * reach)
-                guard inside > 0 else { return 0 }
-                let angle = x * cutoff * .pi
-                return (angle == 0 ? 1 : sin(angle) / angle) * bessel(Self.sharpness * inside.squareRoot()) / edge
-            }
-            let sum = taps.reduce(0, +)
-            return taps.map { Float($0 / sum) }
-        }
-        self.half = half
+        half = Int(reach.rounded(.up))
+        table = KaiserWindow.sincTaps(taps: 1 - half ..< half + 1, phases: Self.phases, cutoff: cutoff, reach: reach, shape: Self.sharpness, includeBoundary: false)
     }
 
     func sample(_ samples: [Float], at center: Int, fraction: Double, channel: Int, channels: Int) -> Float {

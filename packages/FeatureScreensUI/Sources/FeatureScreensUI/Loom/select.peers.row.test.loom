@@ -1,3 +1,11 @@
 test "A chosen person with only a number shows the number" {
     expect(pickerTokens(initialSelected([], [["id": "7", "kind": "user", "firstName": "", "lastName": "", "title": "", "phone": "+1555", "deleted": true]]))[0].title == "+1555")
 }
+
+test "Missing presence matches the profile and new group" {
+    expect(fallbackStatus([:]) == "last seen recently")
+    expect(fallbackStatus(["bot": true]) == "bot")
+    expect(fallbackStatus(["ignoreStatus": true]) == "")
+    expect(peerPresenceShown(["presence": "last seen a long time ago"]))
+    expect(peerPresenceShown(["presence": "last seen within a week"]))
+}

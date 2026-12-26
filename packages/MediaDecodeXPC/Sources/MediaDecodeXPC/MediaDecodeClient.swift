@@ -738,7 +738,7 @@ public final class MediaDecodeClient {
         }
     }
 
-#if os(Linux) || os(Windows)
+#if os(Linux) || os(Android) || os(Windows)
     private struct FileProbe {
         let stream = Int64.random(in: 1 ... Int64.max)
         let deadline = ProcessInfo.processInfo.systemUptime + MediaDecodeClient.requestTimeout

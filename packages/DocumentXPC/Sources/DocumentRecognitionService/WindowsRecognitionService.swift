@@ -6,6 +6,8 @@ import PlatformWindows
 final class WindowsRecognitionService {
     private let lock = NSLock()
 
+    func prepare() {}
+
     func read(_ surface: DocumentSurface, control: IsolatedRequestControl, reportsProgress _: Bool) throws -> [DocumentRecognition] {
         guard let image = DocumentLimits.image(surface) else { throw IsolatedFailureCode.malformedInput }
         return try lock.withLock {

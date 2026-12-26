@@ -15,27 +15,37 @@ public enum PresentationCallConferenceState {
     case ready
 }
 
-public enum ScreenCaptureLaunchError {
-}
-
-public func getPrivateCallSessionData(_ account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
+public func getPrivateCallSessionData(_ account: Account, sharedContext: any SharedAccountContextProtocol, peerId: PeerId) -> Signal<PCallSession.InitialData, NoError> {
     return combineLatest(
         account.postbox.transaction { transaction -> Peer? in
             return transaction.getPeer(peerId)
         },
-        voiceCallSettings(accountManager),
-        accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
-            view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
+        voiceCallSettings(sharedContext.accountManager),
+        sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> take(1) |> mapToSignal { view in
+            callProxy(view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, system: sharedContext.systemProxy)
         }
     ) |> take(1) |> map { peer, voiceSettings, proxy in
-        let callProxy: ProxyServerSettings?
-        if proxy.useForCalls, let activeServer = proxy.effectiveActiveServer, case .socks5 = activeServer.connection {
-            callProxy = activeServer
-        } else {
-            callProxy = nil
-        }
-        return PCallSession.InitialData(peer: peer, voiceSettings: voiceSettings, proxyServerSettings: callProxy)
+        PCallSession.InitialData(peer: peer, voiceSettings: voiceSettings, proxyServerSettings: proxy)
     }
+}
+
+func callProxy(_ settings: ProxySettings, system: SystemProxyFollower?) -> Signal<ProxyServerSettings?, NoError> {
+    guard settings.useForCalls else { return .single(nil) }
+    if let server = settings.effectiveActiveServer {
+        guard case .socks5 = server.connection else { return .single(nil) }
+        return .single(server)
+    }
+    guard let system else { return .single(nil) }
+    return Signal { subscriber in
+        let observation = system.observe { status in
+            switch status.route {
+            case .waiting: break
+            case .direct, .http: subscriber.putNext(nil)
+            case let .socks5(endpoint): subscriber.putNext(ProxyServerSettings(host: endpoint.host, port: Int32(endpoint.port), connection: .socks5(username: nil, password: nil)))
+            }
+        }
+        return ActionDisposable { observation.cancel() }
+    } |> take(1)
 }
 
 public class PCallSession {
@@ -150,7 +160,7 @@ public class PCallSession {
     
     public private(set) var pendingInviteToConferencePeerIds: [EnginePeer.Id] = []
     
-    private var devices: IODevices = .init(camera: [], audioInput: [], audioOutput: [], loading: true)
+    private var devices: IODevices = .init(camera: [], audioInput: [], audioOutput: [])
     private let devicesListDisposable = MetaDisposable()
     
     public init(sharedContext: (any SharedAccountContextProtocol), account: Account, isOutgoing: Bool, incomingConferenceSource: EngineMessage.Id?, incomingParticipants: [EnginePeer], peerId:PeerId, id: CallSessionInternalId, initialState:CallSession?, startWithVideo: Bool, isVideoPossible: Bool, data: PCallSession.InitialData) {
@@ -376,17 +386,10 @@ public class PCallSession {
         }
 
         var conferenceCallData: InternalGroupCallReference?
-        if let incomingConferenceSource = self.incomingConferenceSource {
-            if self.isAcceptingIncomingConference {
-                conferenceCallData = .message(id: incomingConferenceSource)
-            }
-        } else {
-            switch sessionState.state {
-            case let .switchedToConference(slug):
-                conferenceCallData = .link(slug: slug)
-            default:
-                break
-            }
+        if let incomingConferenceSource {
+            if isAcceptingIncomingConference { conferenceCallData = .message(id: incomingConferenceSource) }
+        } else if case let .switchedToConference(slug) = sessionState.state {
+            conferenceCallData = .link(slug: slug)
         }
 
         if let conferenceCallData {
@@ -506,20 +509,12 @@ public class PCallSession {
                 self.audioLevelPromise.set(ongoingContext.audioLevel)
                 
                 self.ongoingContextStateDisposable = (ongoingContext.state |> deliverOnMainQueue).start(next: { [weak self] contextState in
-                    guard let self else { return }
-                    if let sessionState = self.sessionState {
-                        self.updateSessionState(sessionState: sessionState, callContextState: contextState, reception: self.reception)
-                    } else {
-                        self.callContextState = contextState
-                    }
+                    self?.callContextState = contextState
+                    self?.refreshSessionState()
                 })
                 self.receptionDisposable = (ongoingContext.reception |> deliverOnMainQueue).start(next: { [weak self] reception in
-                    guard let self else { return }
-                    if let sessionState = self.sessionState {
-                        self.updateSessionState(sessionState: sessionState, callContextState: self.callContextState, reception: reception)
-                    } else {
-                        self.reception = reception
-                    }
+                    self?.reception = reception
+                    self?.refreshSessionState()
                 })
             }
         case .stop:
@@ -565,48 +560,30 @@ public class PCallSession {
     }
 
     public func requestVideo() {
-        if isVideoAvailable {
-            let requestVideo: Bool = self.videoCapturer == nil
-            if self.videoCapturer == nil {
-                let videoCapturer = CallCamera(devicesContext.currentCameraId ?? "")
-                self.videoCapturer = videoCapturer
-                self.videoIsForceDisabled = false
-            }
-            if self.isScreenCapture {
-                self.videoCapturer?.switchDevice(devicesContext.currentCameraId ?? "")
-            }
-            self.isScreenCapture = false
-            self.screenCaptureSource = nil
-            self.isOutgoingVideoPaused = false
-            
-            if let videoCapturer = self.videoCapturer, requestVideo {
-                self.ongoingContext?.requestVideo(videoCapturer)
-            }
-            self.refreshSessionState()
-        }
+        guard isVideoAvailable else { return }
+        let cameraId = devicesContext.currentCameraId ?? ""
+        if isScreenCapture { videoCapturer?.switchDevice(cameraId) }
+        startCapture(cameraId, screen: nil)
     }
-    
+
     public func enableScreenCapture(_ id: String) {
-        let requestVideo: Bool = self.videoCapturer == nil
-        if self.videoCapturer == nil {
-            let videoCapturer = CallCamera(id)
-            self.videoCapturer = videoCapturer
-            self.videoIsForceDisabled = false
-        }
-        
-        self.isOutgoingVideoPaused = true
-        self.isScreenCapture = true
-        self.screenCaptureSource = id
-        
-        if let videoCapturer = self.videoCapturer, requestVideo {
-            self.ongoingContext?.requestVideo(videoCapturer)
-        }
-        if !requestVideo {
-            self.videoCapturer?.switchDevice(id)
-        }
-        
-        self.refreshSessionState()
+        videoCapturer?.switchDevice(id)
+        startCapture(id, screen: id)
     }
+
+    private func startCapture(_ id: String, screen: String?) {
+        isScreenCapture = screen != nil
+        screenCaptureSource = screen
+        isOutgoingVideoPaused = screen != nil
+        if videoCapturer == nil {
+            let capturer = CallCamera(id)
+            videoCapturer = capturer
+            videoIsForceDisabled = false
+            ongoingContext?.requestVideo(capturer)
+        }
+        refreshSessionState()
+    }
+
     public func disableScreenCapture() {
         self.videoCapturer?.switchDevice(devicesContext.currentCameraId ?? "")
         self.disableVideo(clearScreenCaptureSource: true)
@@ -614,7 +591,7 @@ public class PCallSession {
 
     private weak var captureSelectWindow: PlatformWindow?
     
-    public func toggleScreenCapture() -> ScreenCaptureLaunchError? {
+    public func toggleScreenCapture() {
         if !self.isScreenCapture {
             if let captureSelectWindow = captureSelectWindow {
                 captureSelectWindow.orderFrontRegardless()
@@ -632,7 +609,6 @@ public class PCallSession {
         } else {
             self.disableScreenCapture()
         }
-        return nil
     }
     
     public func disableVideo() {

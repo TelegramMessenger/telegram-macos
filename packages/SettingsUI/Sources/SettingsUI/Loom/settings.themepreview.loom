@@ -18,8 +18,10 @@ func themeLink(preview) = preview.linkPrefix + "addtheme/" + preview.slug
 func rgbHex(rgb) = "#" + padStart(hex(rgb), 6, "0")
 func previewImageName(mode) = "\(preview.imagePrefix)\(mode):\(preview.revision)"
 
+func shownChat() = [bubbled, chatPreview.sample()]
+
 on change(name) {
-    if name == "preview" || name == "bubbled" { ui.publish([bubbled, chatPreview.sample()]) }
+    if name == "preview" { ui.publish(shownChat()) }
     if name == "preview" && preview.status == "failed" {
         ui.done()
         ui.info(l10n("UnknownError"))
@@ -38,7 +40,7 @@ component PreviewBubbles() {
     GlassPill(glass: preview.glass, tint: tint) {
         GlassCheckbox(selected: bubbled).id("bubbleCheck")
         Label(text: l10n("AppearanceSettings.ChatView.Bubbles"), role: .headline, tone: .onColor).lineLimit(1)
-    }.pressScale(1.03).onTap { bubbled.toggle() }
+    }.pressScale(1.03).onTap { bubbled.toggle(); ui.publish(shownChat()) }
         .accessibility(l10n("AppearanceSettings.ChatView.Bubbles"), role: "checkBox", value: bubbled).id("bubbles")
 }
 

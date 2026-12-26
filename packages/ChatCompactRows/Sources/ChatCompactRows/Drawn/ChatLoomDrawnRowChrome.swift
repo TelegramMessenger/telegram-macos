@@ -33,10 +33,10 @@ extension ChatLoomBubbleFamilies {
     ]
 }
 
-public final class ChatLoomDrawnChromeAvatars: LoomImageSource {
+public final class ChatLoomDrawnChromeAvatars: LoomLayeredImageSource {
     private var source: (any LoomPeerAvatarSource)?
     private weak var account: Account?
-    private var fallback: LoomImageSource?
+    public private(set) var fallback: LoomImageSource?
 
     public func attach(fallback: LoomImageSource?) -> LoomImageSource {
         if fallback !== self { self.fallback = fallback }
@@ -48,8 +48,8 @@ public final class ChatLoomDrawnChromeAvatars: LoomImageSource {
     private var use = 0
     public static let entryLimit = 4096
 
-    public static func owns(_ name: String) -> Bool {
-        name.hasPrefix("peer:") || name.hasPrefix(messagePrefix)
+    public func owns(_ name: String) -> Bool {
+        name.hasPrefix("peer:") || name.hasPrefix(Self.messagePrefix)
     }
 
     public static func name(_ peer: Peer, message: Message?) -> String {
@@ -79,12 +79,7 @@ public final class ChatLoomDrawnChromeAvatars: LoomImageSource {
         }
     }
 
-    public func handles(_ name: String) -> Bool {
-        Self.owns(name) || fallback?.handles(name) == true
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard Self.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.messagePrefix) {
             guard let entry = entries[name], let account else {
                 update(nil, false)

@@ -28,7 +28,7 @@ final class PortableVideoMessageRendererTests: XCTestCase {
     }
 
     private func color(_ frame: PlatformVideoFrame, _ column: Int, _ row: Int) throws -> [Int] {
-        let pixels = try XCTUnwrap(VideoColors.image(frame)?.pixels).premultipliedRGBA, start = pixels.startIndex + (row * frame.width + column) * 4
+        let pixels = try XCTUnwrap(frame.image?.pixels).premultipliedRGBA, start = pixels.startIndex + (row * frame.width + column) * 4
         return pixels[start ..< start + 3].map(Int.init)
     }
 

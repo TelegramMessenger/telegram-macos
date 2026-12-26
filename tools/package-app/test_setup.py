@@ -135,6 +135,18 @@ class SetupTests(unittest.TestCase):
         self.assertIsNone(value(application(), "DisplayName"))
         self.assertEqual([value(rf"Software\Classes\{name}\shell\open\command") for name in LINKS], [None, None])
 
+    def test_only_its_own_entry_leaves_the_send_to_menu(self):
+        entry = Path(os.environ["APPDATA"]) / "Microsoft/Windows/SendTo/Telegram.lnk"
+        if entry.exists():
+            self.skipTest("the entry of an installed Telegram would be removed")
+        self.addCleanup(entry.unlink, missing_ok=True)
+        for folder, stays in ((self.app, False), (self.folder / "another", True)):
+            self.assertEqual(self.install()[0], 0)
+            command = f"$link = (New-Object -ComObject WScript.Shell).CreateShortcut('{entry}'); $link.TargetPath = '{folder}\\Telegram.exe'; $link.WorkingDirectory = '{folder}'; $link.Save()"
+            subprocess.run([package.system_folder() / "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", command], check=True, timeout=120)
+            self.uninstall()
+            self.assertEqual(entry.exists(), stays)
+
     def test_untracked_files_stay(self):
         self.assertEqual(self.install()[0], 0)
         letter = self.app / "letter.txt"

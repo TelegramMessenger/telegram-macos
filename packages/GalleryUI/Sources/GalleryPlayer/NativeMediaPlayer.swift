@@ -33,7 +33,6 @@ extension MediaPlayer: GalleryMediaBackend {
 }
 
 extension ChunkMediaPlayerV2: GalleryMediaBackend {
-    func togglePlayPause() { togglePlayPause() }
     func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
     func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value.chunkAction }

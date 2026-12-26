@@ -79,26 +79,26 @@ class MTMathAtomFactory {
         "rrbracket" : "\u{27E7}",  // right double bracket
     ]
     
-    static let accents = [
-        "grave" :  "\u{0300}",
-        "acute" :  "\u{0301}",
-        "hat" :  "\u{0302}",  // In our implementation hat and widehat behave the same.
-        "tilde" :  "\u{0303}", // In our implementation tilde and widetilde behave the same.
-        "bar" :  "\u{0304}",
-        "breve" :  "\u{0306}",
-        "dot" :  "\u{0307}",
-        "ddot" :  "\u{0308}",
-        "dddot" :  "\u{20DB}",
-        "mathring" :  "\u{030A}",
-        "check" :  "\u{030C}",
-        "vec" :  "\u{20D7}",
-        "widehat" :  "\u{0302}",
-        "widetilde" :  "\u{0303}",
-        "overleftarrow" :  "\u{20D6}",      // Combining left arrow above
-        "overrightarrow" :  "\u{20D7}",     // Combining right arrow above (same as vec)
-        "overleftrightarrow" :  "\u{20E1}"  // Combining left right arrow above
+    private static let accents: [String: (value: String, kind: MTAccent.Kind)] = [
+        "grave": ("\u{0300}", .regular),
+        "acute": ("\u{0301}", .regular),
+        "hat": ("\u{0302}", .regular),
+        "tilde": ("\u{0303}", .regular),
+        "bar": ("\u{0304}", .regular),
+        "breve": ("\u{0306}", .regular),
+        "dot": ("\u{0307}", .regular),
+        "ddot": ("\u{0308}", .regular),
+        "dddot": ("\u{20DB}", .regular),
+        "mathring": ("\u{030A}", .regular),
+        "check": ("\u{030C}", .regular),
+        "vec": ("\u{20D7}", .vector("uni20D7")),
+        "widehat": ("\u{0302}", .wide("circumflex")),
+        "widetilde": ("\u{0303}", .wide("tilde")),
+        "overleftarrow": ("\u{20D6}", .arrow("arrowleft")),
+        "overrightarrow": ("\u{20D7}", .arrow("arrowright")),
+        "overleftrightarrow": ("\u{20E1}", .arrow("arrowboth"))
     ]
-    
+
     private static let supportedLatexSymbols = makeSupportedLatexSymbols()
 
     private static func makeSupportedLatexSymbols() -> [String: () -> MTMathAtom] {
@@ -450,25 +450,10 @@ class MTMathAtomFactory {
      returns nil. The `innerList` of the returned `MTAccent` is nil.
      */
     static func accent(withName name: String) -> MTAccent? {
-        if let accentValue = accents[name] {
-            let accent = MTAccent(value: accentValue)
-            // Mark stretchy arrow accents (\overleftarrow, \overrightarrow, \overleftrightarrow)
-            // These should stretch to match content width
-            // \vec is NOT stretchy - it should use a small fixed-size arrow
-            let stretchyAccents: Set<String> = ["overleftarrow", "overrightarrow", "overleftrightarrow"]
-            accent.isStretchy = stretchyAccents.contains(name)
-
-            // Mark wide accents (\widehat, \widetilde, \widecheck)
-            // These should stretch horizontally to cover content width
-            // \hat, \tilde, \check are NOT wide - they use fixed-size accents
-            let wideAccents: Set<String> = ["widehat", "widetilde", "widecheck"]
-            accent.isWide = wideAccents.contains(name)
-
-            return accent
-        }
-        return nil
+        guard let accent = accents[name] else { return nil }
+        return MTAccent(value: accent.value, kind: accent.kind)
     }
-    
+
     /** Creates a new boundary atom for the given delimiter name. If the delimiter name
      is not recognized it returns nil. A delimiter name can be a single character such
      as '(' or a latex command such as 'uparrow'.
@@ -500,167 +485,11 @@ class MTMathAtomFactory {
         "Vmatrix*": ["Vert", "Vert"]
     ]
     
-    /** Builds a table for a given environment with the given rows. Returns a `MTMathAtom` containing the
-     table and any other atoms necessary for the given environment. Returns nil and sets error
-     if the table could not be built.
-     @param env The environment to use to build the table. If the env is nil, then the default table is built.
-     @note The reason this function returns a `MTMathAtom` and not a `MTMathTable` is because some
-     matrix environments are have builtin delimiters added to the table and hence are returned as inner atoms.
-
-     Column constraints by environment (matching KaTeX behavior):
-     - `aligned`, `eqalign`: Any number of columns (1, 2, 3, 4+) with r-l-r-l alignment pattern
-     - `split`: Maximum 2 columns with r-l alignment
-     - `gather`, `displaylines`: Exactly 1 column, centered
-     - `cases`: 1 or 2 columns, left-aligned
-     - `eqnarray`: Exactly 3 columns with r-c-l alignment
-     */
-    static func table(withEnvironment env: String?, alignment: MTColumnAlignment? = nil, rows: [[MTMathList]], error:inout NSError?) -> MTMathAtom? {
-        let table = MTMathTable(environment: env)
-
-        table.cells = rows
-        while table.cells.last?.isEmpty == true {
-            table.cells.removeLast()
-        }
-        if env == nil {
-            table.interColumnSpacing = 0
-            table.interRowAdditionalSpacing = 1
-            for i in 0..<table.numColumns {
-                table.set(alignment: .left, forColumn: i)
-            }
-            return table
-        } else if let env = env {
-            if let delims = matrixEnvs[env] {
-                table.environment = "matrix"
-
-                // smallmatrix uses script style and tighter spacing for inline use
-                let isSmallMatrix = (env == "smallmatrix")
-
-                table.interRowAdditionalSpacing = 0
-                table.interColumnSpacing = isSmallMatrix ? 6 : 18
-
-                let style: MTLineStyle = isSmallMatrix ? .script : .text
-
-                for i in 0..<table.cells.count {
-                    for j in 0..<table.cells[i].count {
-                        table.cells[i][j].insert(MTMathStyle(style: style), at: 0)
-                    }
-                }
-
-                // Apply alignment for starred matrix environments
-                if let align = alignment {
-                    for col in 0..<table.numColumns {
-                        table.set(alignment: align, forColumn: col)
-                    }
-                }
-
-                if delims.count == 2 {
-                    let inner = MTInner()
-                    inner.leftBoundary = Self.boundary(forDelimiter: delims[0])
-                    inner.rightBoundary = Self.boundary(forDelimiter: delims[1])
-                    inner.innerList = MTMathList(atoms: [table])
-                    return inner
-                } else {
-                    return table
-                }
-            } else if ["eqalign", "split", "aligned", "align", "align*"].contains(env) {
-                // split is limited to max 2 columns per LaTeX/KaTeX spec
-                // aligned/eqalign can have any number of columns (1, 2, 3, 4+)
-                if env == "split" && table.numColumns > 2 {
-                    let message = "split environment can have at most 2 columns"
-                    if error == nil {
-                        error = NSError(domain: MTParseError, code: MTParseErrors.invalidNumColumns.rawValue, userInfo: [NSLocalizedDescriptionKey:message])
-                    }
-                    return nil
-                }
-
-                // Add spacer at beginning of odd-indexed columns (1, 3, 5, ...)
-                // This matches KaTeX behavior for binary operator spacing
-                for i in 0..<table.cells.count {
-                    var colIndex = 1
-                    while colIndex < table.cells[i].count {
-                        table.cells[i][colIndex].insert(MTMathAtom(type: .ordinary, value: ""), at: 0)
-                        colIndex += 2
-                    }
-                }
-
-                table.interRowAdditionalSpacing = 1
-                table.interColumnSpacing = 0
-
-                // Apply alternating r-l-r-l alignment pattern
-                for col in 0..<table.numColumns {
-                    table.set(alignment: col % 2 == 0 ? .right : .left, forColumn: col)
-                }
-
-                return table
-            } else if ["displaylines", "gather", "gather*", "equation", "equation*"].contains(env) {
-                if table.numColumns != 1 {
-                    let message = "\(env) environment can only have 1 column"
-                    if error == nil {
-                        error = NSError(domain: MTParseError, code: MTParseErrors.invalidNumColumns.rawValue, userInfo: [NSLocalizedDescriptionKey:message])
-                    }
-                    return nil
-                }
-                
-                table.interRowAdditionalSpacing = 1
-                table.interColumnSpacing = 0
-                
-                table.set(alignment: .center, forColumn: 0)
-                
-                return table
-            } else if env == "eqnarray" {
-                if table.numColumns != 3 {
-                    let message = "\(env) environment can only have 3 columns"
-                    if error == nil {
-                        error = NSError(domain: MTParseError, code: MTParseErrors.invalidNumColumns.rawValue, userInfo: [NSLocalizedDescriptionKey:message])
-                    }
-                    return nil
-                }
-                
-                table.interRowAdditionalSpacing = 1
-                table.interColumnSpacing = 18
-                
-                table.set(alignment: .right, forColumn: 0)
-                table.set(alignment: .center, forColumn: 1)
-                table.set(alignment: .left, forColumn: 2)
-                
-                return table
-            } else if env == "cases" {
-                if table.numColumns != 1 && table.numColumns != 2 {
-                    let message = "cases environment can have 1 or 2 columns"
-                    if error == nil {
-                        error = NSError(domain: MTParseError, code: MTParseErrors.invalidNumColumns.rawValue, userInfo: [NSLocalizedDescriptionKey:message])
-                    }
-                    return nil
-                }
-
-                table.interRowAdditionalSpacing = 0
-                table.interColumnSpacing = 18
-
-                table.set(alignment: .left, forColumn: 0)
-                if table.numColumns == 2 {
-                    table.set(alignment: .left, forColumn: 1)
-                }
-                
-                for i in 0..<table.cells.count {
-                    for j in 0..<table.cells[i].count {
-                        table.cells[i][j].insert(MTMathStyle(style: .text), at: 0)
-                    }
-                }
-                
-                let inner = MTInner()
-                inner.leftBoundary = Self.boundary(forDelimiter: "{")
-                inner.rightBoundary = Self.boundary(forDelimiter: ".")
-                let space = Self.atom(forLatexSymbol: ",")!
-                
-                inner.innerList = MTMathList(atoms: [space, table])
-                
-                return inner
-            } else {
-                let message = "Unknown environment \(env)"
-                error = NSError(domain: MTParseError, code: MTParseErrors.invalidEnv.rawValue, userInfo: [NSLocalizedDescriptionKey:message])
-                return nil
-            }
-        }
-        return nil
+    static func delimitedTable(_ atoms: [MTMathAtom], left: String, right: String) -> MTInner {
+        let inner = MTInner()
+        inner.leftBoundary = boundary(forDelimiter: left)
+        inner.rightBoundary = boundary(forDelimiter: right)
+        inner.innerList = MTMathList(atoms: atoms)
+        return inner
     }
 }

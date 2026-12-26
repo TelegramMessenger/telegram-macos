@@ -321,23 +321,33 @@ def answer(result):
 
 
 def clicks(program, pages, jobs, limit):
-    wanted = [page | {"click": []} for page in pages]
-    rows = []
+    wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
+    answers = defaultdict(dict)
     with ThreadPoolExecutor(jobs) as pool:
         while wanted:
-            parts = [pool.submit(Program(program, "day", wanted[i::jobs], limit).run) for i in range(min(jobs, len(wanted)))]
-            results = {key: value for part in parts for key, value in part.result().results.items()}
-            following = []
-            for page in wanted:
-                path = page["click"]
-                result = results[page["id"], *path]
-                controls = result.get("controls", [])
-                if path or not controls or result["end"] != "opened":
-                    rows.append((page["id"], " > ".join(path) or "-", answer(result)))
-                if len(path) < 2:
-                    following.extend(page | {"click": path + [name]} for name in controls)
-            wanted = following
-    return "Page\tControl\tAnswer\n" + "".join("\t".join(" ".join(field.split()) for field in row) + "\n" for row in sorted(rows))
+            parts = [pool.submit(Program(program, theme, batch[i::jobs], limit).run)
+                     for theme, batch in wanted.items() for i in range(min(jobs, len(batch)))]
+            wanted = defaultdict(list)
+            for part in parts:
+                run = part.result()
+                for page in run.pages:
+                    path = page["click"]
+                    key = (page["id"], *path)
+                    result = run.results[key]
+                    controls = result.get("controls", [])
+                    if path or not controls or result["end"] != "opened":
+                        answers[key][run.theme] = answer(result)
+                    if controls and len(path) < 2:
+                        wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
+
+    rows = []
+    for (page, *path), results in sorted(answers.items()):
+        control = " > ".join(path) or "-"
+        if results.get("day") == results.get("night"):
+            rows.append((page, control, results["day"]))
+        else:
+            rows.extend((f"{page} ({theme})", control, value) for theme, value in sorted(results.items()))
+    return "Page\tControl\tAnswer\n" + "".join("\t".join(" ".join(field.split()) for field in row) + "\n" for row in rows)
 
 
 def default_program():
@@ -359,9 +369,9 @@ def main():
     parser.add_argument("--program", type=Path, help="the Debug program that build.py made")
     parser.add_argument("--output", type=Path, help="the file for the table (default: the terminal)")
     parser.add_argument("--limit", type=float, default=30, help="seconds until a page counts as hanging")
-    parser.add_argument("--jobs", type=int, default=4, help="programs at the same time for each appearance")
+    parser.add_argument("--jobs", type=int, default=4, help="concurrent programs per appearance, or in total with --click")
     parser.add_argument("--only", nargs="+", metavar="PAGE", help="open only these pages")
-    parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items in the sample account")
+    parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items by day and night in the sample account")
     options = parser.parse_args()
     if options.jobs < 1 or options.limit <= 0:
         parser.error("--jobs and --limit must be positive")

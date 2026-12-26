@@ -14,7 +14,6 @@ mtproto-ffi = { path = "../engine/crates/mtproto-ffi" }
 mtproto-core = { path = "../engine/crates/mtproto-core" }
 mio = { version = "=1.2.2", features = ["os-poll", "net"] }
 rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-platform-verifier = "=0.7.1"
 base64 = "=0.22.1"
 aes = { version = "=0.8.4", features = ["zeroize"] }
 aes-gcm = { version = "=0.10.3", default-features = false, features = ["aes", "zeroize"] }
@@ -40,6 +39,9 @@ qrcodegen = "=1.8.0"
 cpal = "=0.16.0"
 safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = "=0.7.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = "=0.9.1"

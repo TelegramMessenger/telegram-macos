@@ -3,26 +3,85 @@ import Foundation
 import InputDataUI
 import LocalAgent
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramCoreBackend
 import TelegramTheme
 import TelegramUtils
 
-final class AIShortcutsBox: LoomScreenLibrary {
+final class AIShortcutsBox: LoomScreenLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
     let shortcuts: AIAssistantShortcuts
     weak var contents: AIAssistantChatContents?
     init(context: any AccountContextProtocol, shortcuts: AIAssistantShortcuts, contents: AIAssistantChatContents?) {
         self.context = context; self.shortcuts = shortcuts; self.contents = contents
     }
+
+    private static func libraryValue(saved: [AIShortcut], starters: [AIShortcut], pinned: Set<String>, hasContents: Bool, hasChat: Bool) -> Value {
+        func row(_ s: AIShortcut) -> Value {
+            let steps = try? AIShortcutScript.parse(s.script).get()
+            return .record(["id": .string(s.id), "title": .string(s.title), "icon": .string(s.icon), "steps": steps.map { .list($0.map { .string($0.step.keyword) }) } ?? .null, "needsChat": .bool(AIShortcutScript.needsChat(s.script))])
+        }
+        return .record(["saved": .list(saved.map(row)), "starters": .list(starters.map(row)), "pinned": .record(Dictionary(uniqueKeysWithValues: pinned.map { ($0, .bool(true)) })), "hasContents": .bool(hasContents), "hasChat": .bool(hasChat)])
+    }
+
+    func observe(_ requestRead: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .shortcutLibraryItems = requestRead.fields else { return nil }
+        let store = shortcuts.store
+        return (shortcuts.changes |> deliverOnMainQueue).start(next: { [weak self] _ in
+            guard let self else { return }
+            let hasContents = self.contents != nil
+            let hasChat = self.contents.flatMap { self.shortcuts.chat($0) } != nil
+            emit(LoomAppDataUpdate(Self.libraryValue(saved: store.shortcuts, starters: store.starters, pinned: Set(store.pinned.map(\.id)), hasContents: hasContents, hasChat: hasChat)))
+        }).dispose
+    }
+
+    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let store = shortcuts.store
+        switch requestAction.fields {
+        case .aiSaveShortcut(let inputEvent, let inputOriginal, let inputTitle, let inputIcon, let inputIconFileId, let inputScript, let inputShowInChats):
+            let orig = inputOriginal.data(using: .utf8).flatMap { try? JSONDecoder().decode(AIShortcut.self, from: $0) }
+            switch AIShortcutEditing.save(orig, title: inputTitle, icon: inputIcon, iconFileId: (inputIconFileId.map { Value.int(Int($0)) } ?? .null).asInt.map(Int64.init), script: inputScript, in: store, showInChats: inputShowInChats, tools: LocalAgentCatalog.tools) {
+            case let .failure(p): call.send(inputEvent, [.record(["line": .int(p.line), "message": .string(p.message)])])
+            case .success: shortcuts.changed(); call.send(inputEvent, [.string("")])
+            }
+        case .aiDeleteShortcut(let inputId):
+            store.delete(inputId); shortcuts.changed()
+        case .shortcutLibraryEdit(let inputId, let inputRow):
+            let s = inputId.flatMap { store.shortcut($0) }
+            if inputId == nil || s != nil {
+                shortcuts.edit(s, window: contents?.floatingWindow ?? context.window, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: inputRow)))
+            }
+        case .shortcutLibraryRun(let inputId):
+            if let contents, let s = store.shortcut(inputId), !AIShortcutScript.needsChat(s.script) || shortcuts.chat(contents) != nil {
+                shortcuts.run(s, contents: contents)
+            }
+        case .shortcutLibrarySetPinned(let inputId, let inputPinned):
+            if let s = store.shortcut(inputId) { if inputPinned { store.pin(store.save(s).id) } else { store.unpin(s.id) }; shortcuts.changed() }
+        case .shortcutLibraryDuplicate(let inputId, let inputTitle):
+            if let s = store.shortcut(inputId) { var c = AIShortcut(title: inputTitle, icon: s.icon, script: s.script); c.iconFileId = s.iconFileId; c.needsReview = s.needsReview; store.save(c); shortcuts.changed() }
+        case .shortcutLibraryDelete(let inputId):
+            if store.shortcuts.contains(where: { $0.id == inputId }) { store.delete(inputId); shortcuts.changed() }
+        case .shortcutLibraryMove(let inputId, let to):
+            if store.shortcuts.indices.contains(to), store.shortcuts[to].id != inputId, store.shortcuts.contains(where: { $0.id == inputId }) { store.move(inputId, to: to); shortcuts.changed() }
+        default: return false
+        }
+        return true
+    }
+
+    func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
 
-final class AIProfileBox: LoomBoundLibrary {
+final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol, chats: AIAssistantChats, navigation: AIProfileNavigation
     var agent: LocalAgentCustomAgent?, group: LocalAgentGroup?
+    var chatAgents: [LocalAgentCustomAgent] = []
+    var groupState: AIGroupProfileState?
+    var agentState: AIAgentProfileState?
     let playback = AIAgentAvatarPlayback()
     var onAnimFinished: (() -> Void)?
     init?(_ arguments: LoomScreenArguments) {
@@ -102,84 +161,6 @@ public enum AIAssistantLoomScreens {
 
     public static func clearHistory(context: any AccountContextProtocol) {
         AIAssistantChatContents.shared(context: context).clearHistory()
-    }
-
-    public static func shortcutsBinding(call: LoomCall) -> (store: AIShortcutStore, changes: Signal<Int, NoError>, changed: () -> Void, hasContents: () -> Bool, hasChat: () -> Bool, edit: (AIShortcut?, String, LoomCall) -> Void, run: (AIShortcut) -> Void)? {
-        guard let box: AIShortcutsBox = call.host() else { return nil }
-        let shortcuts = box.shortcuts
-        return (
-            store: shortcuts.store,
-            changes: shortcuts.changes,
-            changed: { shortcuts.changed() },
-            hasContents: { [weak box] in box?.contents != nil },
-            hasChat: { [weak box] in box?.contents.flatMap { shortcuts.chat($0) } != nil },
-            edit: { [weak box] shortcut, anchorId, call in
-                guard let box else { return }
-                shortcuts.edit(shortcut, window: box.contents?.floatingWindow ?? box.context.window, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: anchorId)))
-            },
-            run: { [weak box] shortcut in
-                if let contents = box?.contents { shortcuts.run(shortcut, contents: contents) }
-            }
-        )
-    }
-
-    public static func profileBinding(call: LoomCall) -> (store: AIAssistantConversations, changes: Signal<Void, NoError>, taskChanges: Signal<Void, NoError>, chatAgents: (Int64) -> [Int], chatAgentHooks: (Int, Int64) -> [LocalAgentHook], agentName: (Int) -> String?, addAgent: (Int, Int64, Int32, @escaping (String?) -> Void) -> Void, removeAgent: (Int, Int64, @escaping (String?) -> Void) -> Void, chatAction: (String, Int32, Value, LoomCall) -> Void, agentAction: (String, LocalAgentCustomAgent?, LocalAgentGroup?, [Int], String?, LoomCall) -> Void, askName: (String, String, LoomCall, @escaping (String) -> Void) -> Void, deleteGroup: (Int32, @escaping (Bool) -> Void) -> Bool, openNav: (String, [String: Value], [String: Any], ((Value) -> Void)?) -> Bool, openAccess: (String, String, @escaping () -> Void) -> Void, close: () -> Void, showError: (LocalAgentError) -> Void, setAnimation: (TelegramMediaFile?, @escaping () -> Void) -> Bool, agent: LocalAgentCustomAgent?, group: LocalAgentGroup?, missingGroupError: (Int) -> String)? {
-        guard let box: AIProfileBox = call.host() else { return nil }
-        let chats = box.chats, context = box.context, nav = box.navigation
-        return (
-            store: chats.store, changes: chats.changes, taskChanges: chats.taskChanges,
-            chatAgents: { chats.chatAgents($0) }, chatAgentHooks: { chats.chatAgentHooks($0, in: $1) }, agentName: { chats.agentName($0) },
-            addAgent: { chats.addAgent($0, toChat: $1, conversation: $2, completion: $3) }, removeAgent: { chats.removeAgent($0, fromChat: $1, completion: $2) },
-            chatAction: { op, id, val, call in
-                switch op {
-                case "rename": chats.rename(id, title: val.text)
-                case "open": chats.open(id)
-                case "delete": chats.delete(id)
-                case "pin": chats.setPinned(id, val.isTruthy)
-                case "chatList": chats.setChatList(id, val.isTruthy)
-                case "move": chats.move(id, toProject: val.text.isEmpty ? nil : val.text)
-                case "newProject": if let p = chats.addProject(val.text) { chats.move(id, toProject: p) }
-                case "openAgentProfileById": chats.openProfile(agentId: Int(id), for: aiProfileWindow(context, call))
-                default: break
-                }
-            },
-            agentAction: { [weak box] op, agent, group, ids, draft, call in
-                switch op {
-                case "groupSaved": if let group { chats.groupSaved(group) }
-                case "loadGroups": chats.loadGroups()
-                case "openAgentProfile": if let agent { chats.openProfile(agent: agent, for: aiProfileWindow(context, call)) }
-                case "openAgent": if let agent { if let draft { chats.openAgent(agent, draft: draft) } else { chats.openAgent(agent) } }
-                case "agentChanged": if let agent { box?.agent = agent; chats.agentChanged(agent) }
-                case "agentRemoved": if let agent { chats.agentRemoved(agent.id, removedGroups: ids) }
-                case "routinesChanged": chats.routinesChanged()
-                case "toggleChatList":
-                    if let agent, let cid = chats.store.conversation(agent: agent.id)?.id ?? chats.chatListConversation(agent: agent) {
-                        chats.setChatList(cid, !(chats.store.conversation(cid)?.chatList == true))
-                    }
-                default: break
-                }
-            },
-            askName: { kind, text, call, done in
-                let title = kind == "chat" ? L.aiConversation.profileControllerRenameChat : kind == "project" ? L.aiConversation.profileControllerNewProjectTitle : L.aiConversation.profileControllerRenameGroup
-                showAssistantNameModal(context: context, title: title, text: text, window: aiProfileWindow(context, call), onResult: done)
-            },
-            deleteGroup: { id, done in chats.deleteGroup(id, completion: done); return true },
-            openNav: { id, state, native, onResult in
-                nav.open(id, context: context, state: (native["routine"] as? LocalAgentRoutine)?.loomState(titles: native["titles"] as? [Int64: String] ?? [:]) ?? state, native: native, onResult: onResult)
-                return true
-            },
-            openAccess: { key, title, changed in
-                nav.open("ai.access.agent", context: context, state: ["key": .string(key), "title": .string(title)],
-                          observers: ["access": { _ in changed() }, "folders": { _ in changed() }])
-            },
-            close: { nav.close() },
-            showError: { LoomAppUI.info(AIAssistantChatContents.describe($0), plain: true, for: bestWindow(context, nil)) },
-            setAnimation: { [weak box] file, finished in
-                guard let box, !box.playback.played else { return false }
-                box.playback.file = file; box.onAnimFinished = finished; return true
-            },
-            agent: box.agent, group: box.group, missingGroupError: AIAssistantChats.missingGroupError
-        )
     }
 
     static func agentEditorState(for agent: LocalAgentCustomAgent?, callNotesSupported: Bool = AIAssistantCallRecorder.isSupported) -> [String: Value] {

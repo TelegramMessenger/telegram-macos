@@ -1,5 +1,11 @@
 import Foundation
 
+#if !os(Windows)
+private let readBytes: (Int32, UnsafeMutableRawPointer?, Int) -> Int = read
+private let writeBytes: (Int32, UnsafeRawPointer?, Int) -> Int = write
+private let closeFile: (Int32) -> Int32 = close
+#endif
+
 struct ZipFile {
     #if os(Windows)
     let handle: FileHandle
@@ -66,7 +72,7 @@ struct ZipFile {
 
     func read(_ buffer: inout [UInt8]) throws -> Int {
         while true {
-            let count = Foundation.read(descriptor, &buffer, buffer.count)
+            let count = readBytes(descriptor, &buffer, buffer.count)
             if count >= 0 { return count }
             guard errno == EINTR else { throw ZipError.zipFail }
         }
@@ -75,7 +81,7 @@ struct ZipFile {
     func write(_ bytes: [UInt8], count: Int) throws {
         var bytes = bytes, left = count
         while left > 0 {
-            let written = Foundation.write(descriptor, bytes, left)
+            let written = writeBytes(descriptor, bytes, left)
             if written < 0, errno == EINTR { continue }
             guard written > 0 else { throw ZipError.zipFail }
             left -= written
@@ -89,7 +95,7 @@ struct ZipFile {
 
     @discardableResult
     func close() -> Bool {
-        Foundation.close(descriptor) == 0
+        closeFile(descriptor) == 0
     }
     #endif
 }

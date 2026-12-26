@@ -155,6 +155,13 @@ test "Only locally valid and eligible names are checked" {
     expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaapp", true, ["app"]) != "")
 }
 
+test "a typed name that can't be used says why at once" {
+    type("bot_username", "1helper")
+    expect(state("username").issue == ["kind": "startsWithNumber"] && state("username").error)
+    expect(element("username-footer").text == "Usernames can't start with a number.")
+    expect(!state("button").enabled)
+}
+
 test "a pasted link or name is checked as the name in it" {
     type("bot_username", "https://t.me/weather_bot")
     expect(botUsername == "weather_bot" && botValidation(botUsername) == nil)

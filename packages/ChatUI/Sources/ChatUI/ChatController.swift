@@ -34,17 +34,6 @@ import ChatHistoryPosition
 
 private var nextClientId: Int32 = 1
 
-func hiddenChatsVisibleHistory(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?, floor: Int32) -> Signal<[Message], NoError> {
-    let hiddenChatsContext = HiddenChatsContext.context(for: context.account)
-    return combineLatest(context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: threadId), index: .upperBound, anchorIndex: .upperBound, count: 32, fixedCombinedReadStates: nil) |> filter { !$0.0.isLoading }, hiddenChatsContext.mainMessages(peerId: peerId))
-    |> map { view, main -> [Message] in
-        var ids = Set<MessageId>()
-        return (view.0.entries.map(\.message) + main.filter { threadId == nil || $0.threadId == threadId }).filter { message in
-            return hiddenChatsContext.isVisibleWithoutHistory(message, floor: floor) && ids.insert(message.id).inserted
-        }
-    }
-}
-
 public final class ChatController<Context: AccountContextProtocol>: LoomPageSession, ChatHistoryGroupResolver, ChatInterfaceController, ChatSession {
     public let context: Context
     public private(set) weak var page: LoomScreenController?

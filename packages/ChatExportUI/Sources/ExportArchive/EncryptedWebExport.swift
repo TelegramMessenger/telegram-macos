@@ -9,12 +9,9 @@ public enum EncryptedWebExport {
     public static let formatVersion = 1
     public static let safetyMargin: Int64 = 256 * 1024 * 1024
     public static let spaceCheckInterval: UInt64 = 64 * 1024 * 1024
-    static let partialPrefix = ".Telegram Export."
-    static let partialSuffix = ".partial"
-    static let lockFileName = ".lock"
-    static let unlockedPartialGracePeriod: TimeInterval = 600
     static let entryCandidates = ["export_results.html", "messages.html"]
     static let viewerBudget: Int64 = 1 << 20
+    private static let partialDirectory = ExportTemporaryDirectory.Spec(prefix: ".Telegram Export.", suffix: ".partial", isPrivate: false, allowsLegacyFile: true, lockErrorOperation: nil)
 
     struct Item {
         let url: URL
@@ -28,9 +25,6 @@ public enum EncryptedWebExport {
         let size: UInt64
         let chunks: Int
     }
-
-    private static let partialLock = NSLock()
-    private static var activePartials = Set<String>()
 
     static func scan(_ folder: URL) throws -> [Item] {
         var items: [Item] = []
@@ -66,28 +60,7 @@ public enum EncryptedWebExport {
     }
 
     public static func availableCapacity(_ url: URL) -> Int64? {
-        #if os(Linux)
-        var info = statvfs()
-        guard statvfs(url.path, &info) == 0 else {
-            return nil
-        }
-        let (bytes, overflow) = UInt64(info.f_bavail).multipliedReportingOverflow(by: UInt64(info.f_frsize))
-        guard !overflow else {
-            return Int64.max
-        }
-        return bytes > UInt64(Int64.max) ? Int64.max : Int64(bytes)
-        #elseif os(Windows)
-        return ExportFiles.availableCapacity(url)
-        #else
-        let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
-        if let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]), let value = values.volumeAvailableCapacityForImportantUsage, value > 0 {
-            return value
-        }
-        if let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityKey]), let value = values.volumeAvailableCapacity {
-            return Int64(value)
-        }
-        return nil
-        #endif
+        ExportFiles.availableCapacity(url)
     }
 
     static func chunkCount(size: UInt64, chunkSize: Int) -> Int {
@@ -121,103 +94,25 @@ public enum EncryptedWebExport {
         return attempt <= 1 ? base : "\(base) \(attempt)"
     }
 
-    static func partialName() -> String {
-        return "\(partialPrefix)\(UUID().uuidString)\(partialSuffix)"
-    }
-
     static func isPartialName(_ name: String) -> Bool {
-        guard name.hasPrefix(partialPrefix), name.hasSuffix(partialSuffix), name.count > partialPrefix.count + partialSuffix.count else {
-            return false
-        }
-        let middle = String(name.dropFirst(partialPrefix.count).dropLast(partialSuffix.count))
-        return UUID(uuidString: middle)?.uuidString == middle
-    }
-
-    private static func setActive(_ name: String, _ value: Bool) {
-        partialLock.lock()
-        if value {
-            activePartials.insert(name)
-        } else {
-            activePartials.remove(name)
-        }
-        partialLock.unlock()
-    }
-
-    private static func isActive(_ name: String) -> Bool {
-        partialLock.lock()
-        defer {
-            partialLock.unlock()
-        }
-        return activePartials.contains(name)
+        partialDirectory.matches(name)
     }
 
     @discardableResult
     static func removePartialIfStale(_ url: URL, now: Date = Date()) -> Bool {
-        let name = url.lastPathComponent
-        guard isPartialName(name), !isActive(name) else {
-            return false
-        }
-        guard let info = try? ExportFiles.info(url.path), info.isOwned else {
-            return false
-        }
-        switch info.kind {
-        case .file:
-            return ExportLock.isFree(url.path) && ExportFiles.remove(url.path) == 0
-        case .directory:
-            let lockPath = url.appendingPathComponent(lockFileName).path
-            do {
-                guard try ExportFiles.info(lockPath).kind == .file, ExportLock.isFree(lockPath) else {
-                    return false
-                }
-            } catch ExportArchiveError.io(_, _, ENOENT) {
-                guard now.timeIntervalSince(info.modified) > unlockedPartialGracePeriod else {
-                    return false
-                }
-            } catch {
-                return false
-            }
-            do {
-                try FileManager.default.removeItem(at: url)
-                return true
-            } catch {
-                return false
-            }
-        case .other:
-            return false
-        }
+        partialDirectory.removeIfStale(url, now: now)
     }
 
     @discardableResult
     public static func removeLeftoverPartials(in directory: URL, now: Date = Date()) -> [String] {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
-            return []
-        }
-        var removed: [String] = []
-        for name in names where isPartialName(name) {
-            if removePartialIfStale(directory.appendingPathComponent(name), now: now) {
-                removed.append(name)
-            }
-        }
-        return removed
+        partialDirectory.sweep(in: directory, now: now)
     }
 
     static func publish(_ partial: URL, in directory: URL, base: String, rename exclusive: (String, String) -> Int32 = ExportFiles.exclusiveRename) throws -> URL {
         var attempt = 1
         while true {
             let candidate = directory.appendingPathComponent(finalName(base, attempt: attempt), isDirectory: true)
-            var code = exclusive(partial.path, candidate.path)
-            #if !os(Windows)
-            if code == ENOTSUP || code == EINVAL {
-                if mkdir(candidate.path, 0o700) == 0 {
-                    code = rename(partial.path, candidate.path) == 0 ? 0 : errno
-                    if code != 0 {
-                        _ = rmdir(candidate.path)
-                    }
-                } else {
-                    code = errno
-                }
-            }
-            #endif
+            let code = ExportFiles.publishFallback(from: partial.path, to: candidate.path, code: exclusive(partial.path, candidate.path))
             if code == 0 {
                 return candidate
             }
@@ -255,35 +150,14 @@ public enum EncryptedWebExport {
         }
 
         let base = baseName.isEmpty || baseName.hasPrefix(".") || !ExportFiles.isValidName(baseName) ? namePrefix : baseName
-        let name = partialName()
-        setActive(name, true)
-        let partial = destinationDirectory.appendingPathComponent(name, isDirectory: true)
-        let created = ExportFiles.makeDirectory(partial.path, isPrivate: false)
-        guard created == 0 else {
-            setActive(name, false)
-            throw ExportArchiveError.io(operation: "mkdir", path: partial.path, code: created)
-        }
-        let lockPath = partial.appendingPathComponent(lockFileName).path
-        let fileLock: ExportLock
-        do {
-            fileLock = try ExportLock(lockPath, creates: true)
-        } catch {
-            try? FileManager.default.removeItem(at: partial)
-            onPartial?(nil)
-            setActive(name, false)
-            throw error
-        }
-        var succeeded = false
+        let partial = try partialDirectory.create(in: destinationDirectory)
         defer {
-            if !succeeded {
-                fileLock.discard(partial)
-            }
+            partial.discard()
             onPartial?(nil)
-            setActive(name, false)
         }
-        onPartial?(partial)
+        onPartial?(partial.url)
 
-        let writer = try EncryptedWebExportWriter(root: partial, keys: keys, exportId: exportId, chunkSize: chunkSize, isCancelled: isCancelled, spaceCheckInterval: spaceCheckInterval, checkSpace: {
+        let writer = try EncryptedWebExportWriter(root: partial.url, keys: keys, exportId: exportId, chunkSize: chunkSize, isCancelled: isCancelled, spaceCheckInterval: spaceCheckInterval, checkSpace: {
             if let available = availableCapacity(destinationDirectory), available < safetyMargin {
                 throw ExportArchiveError.lowDiskSpace(available: available)
             }
@@ -316,16 +190,16 @@ public enum EncryptedWebExport {
         let indexData = try indexJSON(indexed, entry: entryPath(indexed.map { $0.path }))
         let indexChunks = try writer.encryptData(indexData, fileId: indexId)
         let viewer = ExportViewerPage.html(configuration: try configurationJSON(salt: salt, iterations: iterations, check: ExportCrypto.passwordCheck(keys: keys, exportId: exportId), exportId: exportId, indexId: indexId, indexChunks: indexChunks, chunkSize: chunkSize))
-        try writer.writeFile(at: partial.appendingPathComponent(viewerFileName).path, bytes: Array(viewer.utf8))
+        try writer.writeFile(at: partial.url.appendingPathComponent(viewerFileName).path, bytes: Array(viewer.utf8))
         if isCancelled() {
             throw ExportArchiveError.cancelled
         }
-        let unlinked = fileLock.removeFile(lockPath)
+        let unlinked = partial.unlinkLock()
         guard unlinked == 0 else {
-            throw ExportArchiveError.io(operation: "unlink", path: lockPath, code: unlinked)
+            throw ExportArchiveError.io(operation: "unlink", path: partial.lockPath, code: unlinked)
         }
-        let published = try publish(partial, in: destinationDirectory, base: base)
-        succeeded = true
+        let published = try publish(partial.url, in: destinationDirectory, base: base)
+        partial.keep()
         progress(1.0)
         return published
     }

@@ -138,3 +138,74 @@ test "a refused number says what the server said" {
     handle("change", args: ["data"])
     expect(element("error").text == "Please update your app")
 }
+
+test "Next and Return wait for a known code and digits" {
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "Telegram", "region": "US", "entry": nil, "external": "", "countries": [
+        ["id": "US", "flag": "", "name": "United States", "sortName": "united states", "codes": [["code": "1", "patterns": [], "prefixes": []]]],
+        ["id": "FT", "flag": "", "name": "Anonymous Numbers", "sortName": "anonymous numbers", "hidden": true, "codes": [["code": "888", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+
+    type("phoneNumber", "+")
+    expect(element("next").disabled)
+    focus("phoneNumber")
+    key("return")
+    expectCall("auth.submitPhone", count: 0)
+
+    type("phoneCode", "000")
+    expect(element("next").disabled)
+    set(number: "5550123", shownNumber: "5550123")
+    focus("phoneNumber")
+    key("return")
+    expectCall("auth.submitPhone", count: 0)
+
+    set(code: "+", number: "", shownNumber: "")
+    type("phoneCode", "1")
+    expect(element("next").disabled)
+    focus("phoneNumber")
+    key("return")
+    expectCall("auth.submitPhone", count: 0)
+
+    type("phoneNumber", "2025550123")
+    expect(!element("next").disabled)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+12025550123"])
+
+    set(number: "", shownNumber: "")
+    type("phoneNumber", "+1 202 555-0142")
+    focus("phoneNumber")
+    key("return")
+    expectCall("auth.submitPhone", args: ["+12025550142"])
+
+    set(number: "", shownNumber: "")
+    type("phoneNumber", "+9996620000")
+    expect(!element("next").disabled)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+9996620 0 00"])
+
+    set(number: "", shownNumber: "")
+    type("phoneNumber", "+88812345678")
+    expect(!element("next").disabled)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+88812345678"])
+}
+
+test "Next accepts a full international number without a country list" {
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "Telegram", "region": "US", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+
+    type("phoneCode", "1")
+    expect(element("next").disabled)
+    expectCall("auth.submitPhone", count: 0)
+
+    type("phoneNumber", "+1 202 555-0142")
+    expect(state("dialing") == nil && !element("next").disabled)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+12025550142"])
+
+    set(code: "+49", number: "30123456", shownNumber: "30123456")
+    expect(!element("next").disabled)
+    focus("phoneNumber")
+    key("return")
+    expectCall("auth.submitPhone", args: ["+4930123456"])
+}

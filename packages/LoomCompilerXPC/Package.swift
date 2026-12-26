@@ -66,7 +66,7 @@ let package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomCompilerServer"),
@@ -82,7 +82,7 @@ let package = Package(
             dependencies: [
                 "LoomAssetHelper",
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "LoomAssetCore", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
@@ -91,7 +91,7 @@ let package = Package(
             dependencies: [
                 "LoomAssetHelper",
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "LoomCMSVerifierServer", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),

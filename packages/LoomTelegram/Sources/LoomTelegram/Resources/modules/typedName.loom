@@ -9,5 +9,5 @@ func person(first, last) {
 
 func title(text) {
     let name = trim(text ?? "")
-    return utf16(name) > titleLimit() ? "" : name
+    return count(name) > titleLimit() ? "" : name
 }

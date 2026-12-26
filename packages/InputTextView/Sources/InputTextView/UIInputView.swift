@@ -577,18 +577,13 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         let selection = NSRange(current.selectionRange.clamped(to: 0 ..< live.length))
         let sameText = current.string.utf16.elementsEqual(live.string.utf16)
         let liveAttributes = Updated_ChatTextInputState(storage: live, selectionRange: current.selectionRange).attributes
-        let onlySelection = updateSelection && selection != view.selectedRange && sameText && current.attributes == liveAttributes
-        if !onlySelection {
+        if !sameText || current.attributes != liveAttributes {
             let attributedText = current.storageText(fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers, reusing: live)
-            let textViewAttributed = textAttributedStringForStateText(live, fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers)
-            if !sameText || current.attributes != liveAttributes {
-                let range = NSRange(current.selectionRange.clamped(to: 0 ..< attributedText.length))
-                view.addUndoItem(InputViewUndoItem(was: textViewAttributed, be: attributedText, wasRange: view.selectedRange, beRange: range))
-                if attributedText.length == 0 {
-                    view.removeAllUndoActions()
-                }
-                return
+            view.replaceContent(attributedText, selectedRange: NSRange(current.selectionRange.clamped(to: 0 ..< attributedText.length)))
+            if attributedText.length == 0 {
+                view.removeAllUndoActions()
             }
+            return
         }
         if updateSelection && !inputView.hasMarkedText() {
             view.selectedRange = selection

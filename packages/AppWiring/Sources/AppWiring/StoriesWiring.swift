@@ -218,8 +218,8 @@ private func makeStoryReactionPicker(context: any AppAccountContext, reaction: E
                     }
                     reaction = .custom(file.fileId.id)
                 } else { return .single(nil) }
-                return storyReactionArtwork(account: context.account, reaction: reaction, file: builtin?.staticIcon._parse() ?? file)
-            } |> deliverOnMainQueue
+                return storyReactionArtwork(account: context.account, reaction: reaction, file: builtin?.staticIcon._parse() ?? file) |> deliverOnMainQueue
+            }
         request.set(result.start(next: { [weak picker] selected in
             guard let picker, picker.popover?.isShown == true else { return }
             if let selected {

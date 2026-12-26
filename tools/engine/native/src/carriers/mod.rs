@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_roots;
 mod check;
 mod ffi;
 mod frames;

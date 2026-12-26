@@ -71,11 +71,15 @@ func hasSearchResults() = count(peerMatches()) > 0 || count(matches.messages) > 
 
 on change(name) {
     if name == "data" { title = data.title ?? "" }
-    if name == "searching" && !searching { emit("search", "") }
+}
+
+func endSearch() {
+    searching = false
+    emit("search", "")
 }
 
 on searchFocus(focused) {
-    searching = focused
+    if focused { searching = true } else { endSearch() }
 }
 
 on rightButton() { ui.menu("communityMenu", menuItems()) }
@@ -208,8 +212,7 @@ on searchResult(id) {
         if match.message == nil { chats.rememberCommunityPeer(match.id) }
         navigate.communityChat(match.id, match.message, match.namespace, match.isForum ? match.threadId : nil)
         if match.message == nil && !tagged && filter == "chats" {
-            searching = false
-            emit("search", "")
+            endSearch()
             ui.unfocus()
         }
     }
@@ -224,7 +227,7 @@ on key(name) {
         searching = true
         ui.focus("search")
     } else if name == "escape" && searching {
-        searching = false
+        endSearch()
         ui.unfocus()
     } else if searching && name == "return" && hasSearchResults() {
         let peer = peerMatches()[0]

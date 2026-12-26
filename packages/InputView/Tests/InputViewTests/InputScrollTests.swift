@@ -42,6 +42,25 @@ final class InputScrollTests: XCTestCase {
         XCTAssertLessThanOrEqual(input.shownRect.minY, 5)
     }
 
+    func testUndoLeavesTheTextInPlaceAndBringsTheCaretIntoSight() {
+        let (input, window) = field((1 ... 20).map { "line \($0)" }.joined(separator: "\n"))
+        defer { withExtendedLifetime(window) {} }
+        input.selectedRange = NSRange(location: 60, length: 4)
+        let shown = input.shownRect
+        XCTAssertGreaterThan(shown.minY, 0)
+        let replace = { input.replaceContent(NSAttributedString(string: input.attributedText.string.uppercased()), selectedRange: input.selectedRange) }
+        for step in [replace, input.textView.undo, input.textView.redo] {
+            step()
+            XCTAssertEqual(input.shownRect, shown)
+        }
+        input.textView.insertText(String(repeating: "\nmore", count: 9), replacementRange: input.selectedRange)
+        for step in [input.textView.undo, input.textView.redo] {
+            step()
+            let place = caret(input, at: NSMaxRange(input.selectedRange))
+            XCTAssertTrue(input.shownRect.contains(CGPoint(x: place.minX, y: place.midY)), "\(place) \(input.shownRect)")
+        }
+    }
+
     func testAShorterTextScrollsBackAndAShortOneStaysAtTheTop() {
         let (input, window) = field(String(repeating: "line\n", count: 30))
         defer { withExtendedLifetime(window) {} }

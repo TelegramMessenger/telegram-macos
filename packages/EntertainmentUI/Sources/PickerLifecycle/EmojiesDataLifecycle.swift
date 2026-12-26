@@ -42,11 +42,6 @@ package final class EmojiesDataLifecycle {
         dispatch("visibility." + event, onStage: onStage, beforeDisappearing: beforeDisappearing)
     }
 
-    package func willAppear() { dispatch("willAppear") }
-    package func willDisappear() { dispatch("willDisappear") }
-    package func hostWillAppear() { dispatch("hostWillAppear") }
-    package func hostWillDisappear() { dispatch("hostWillDisappear") }
-    package func prepare(onStage: @escaping (Bool) -> Void) { dispatch("prepare", onStage: onStage) }
     package func whenRebuilt(_ callback: @escaping () -> Void) { dispatch("whenRebuilt", callback: callback) }
     package func didApplyTransition() { dispatch("didApplyTransition") }
     package func invalidate() { dispatch("invalidate") }

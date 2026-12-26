@@ -7,7 +7,7 @@ public struct SystemLanguage: Equatable {
     public static let current: SystemLanguage = {
         #if os(Windows)
         SystemLanguage(preferred: preferredNames(), formats: formatsName(), hours: hoursName())
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         SystemLanguage(environment: ProcessInfo.processInfo.environment)
         #else
         SystemLanguage(preferred: Locale.preferredLanguages, formats: Locale.current.identifier)
@@ -15,7 +15,7 @@ public struct SystemLanguage: Equatable {
     }()
 
     public static var formats: Locale {
-        #if os(Windows) || os(Linux)
+        #if os(Windows) || os(Linux) || os(Android)
         current.locale
         #else
         Locale.current
@@ -23,7 +23,7 @@ public struct SystemLanguage: Equatable {
     }
 
     public static var preferredLanguages: [String] {
-        #if os(Windows) || os(Linux)
+        #if os(Windows) || os(Linux) || os(Android)
         current.languages
         #else
         Locale.preferredLanguages
@@ -68,7 +68,7 @@ public struct SystemLanguage: Equatable {
     }
 
     public static func compare(_ first: String, _ second: String) -> ComparisonResult {
-        #if os(Windows) || os(Linux)
+        #if os(Windows) || os(Linux) || os(Android)
         current.compare(first, second)
         #else
         first.localizedStandardCompare(second)

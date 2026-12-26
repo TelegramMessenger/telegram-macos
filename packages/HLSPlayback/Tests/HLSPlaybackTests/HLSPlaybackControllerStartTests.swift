@@ -196,16 +196,20 @@ final class HLSPlaybackControllerStartTests: XCTestCase {
     // A part whose probed end falls just short of its nominal end must not make the next level reload the segment
     // that part already covers.
     func testProbedEndShortfallDoesNotReloadACoveredSegment() {
+        assertSequentialAppends { $0.probedEndShortfall = 0.004 }
+    }
+
+    private func assertSequentialAppends(file: StaticString = #filePath, line: UInt = #line, configure: (SimulatedEnvironment) -> Void) {
         let h = ControllerHarness()
         h.environment.bandwidth = 20_000_000.0
-        h.environment.probedEndShortfall = 0.004
+        configure(h.environment)
         h.start()
         h.environment.advance(by: 3.0)
         
         let appended = h.appendedKeys
-        XCTAssertGreaterThanOrEqual(appended.count, 3)
-        XCTAssertEqual(appended.map(\.index), Array(0 ..< appended.count))
-        h.assertInvariants()
+        XCTAssertGreaterThanOrEqual(appended.count, 3, file: file, line: line)
+        XCTAssertEqual(appended.map(\.index), Array(0 ..< appended.count), file: file, line: line)
+        h.assertInvariants(file: file, line: line)
     }
     
     func testBufferChangesReportTheDuration() {
@@ -443,16 +447,7 @@ final class HLSPlaybackControllerStartTests: XCTestCase {
     
     // The probe completes appends a moment later in the app; one segment stays in flight throughout.
     func testDelayedAppendsKeepOneSegmentInFlight() {
-        let h = ControllerHarness()
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.appendDelay = 0.02
-        h.start()
-        h.environment.advance(by: 3.0)
-        
-        let appended = h.appendedKeys
-        XCTAssertGreaterThanOrEqual(appended.count, 3)
-        XCTAssertEqual(appended.map(\.index), Array(0 ..< appended.count))
-        h.assertInvariants()
+        assertSequentialAppends { $0.appendDelay = 0.02 }
     }
     
     // The level of the first part, for the start log: a manual level set before the first part decides it, and the

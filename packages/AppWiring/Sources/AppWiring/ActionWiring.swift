@@ -56,7 +56,6 @@ import WebAppUI
 public enum AppHooks {
     public static func installChat() {
         ChatUIHooks.install()
-        ChatUIHooks.bind { ($0 as? any AppAccountContext)?.loomAppData }
         ChatUIHooks.showPreviewSender = { urls, chatInteraction, asMedia, caption, origin, journey, validate, region in
             let modal = LoomScreens.modal("media.preview_sender", context: chatInteraction.context, state: ["asMedia": .bool(asMedia), "chatComposer": true],
                 native: ["urls": urls, "interaction": chatInteraction, "caption": caption as Any, "analyticsContext": origin])
@@ -67,8 +66,6 @@ public enum AppHooks {
         ChatUIHooks.showSingleStory = { StoryViewerLoomLibrary.showSingleStory(context: $0, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
         ChatUIHooks.addForumMembers = { selectForumMembers(context: $0, peerId: $1) }
         ChatUIHooks.makeForumSidebarRows = { makeTopicRows($0, select: $1) }
-        ChatUIHooks.editForumTopic = { peerId, data, threadId, context in ForumUI.editTopic(peerId, data: data, threadId: threadId, context: context) }
-        ChatUIHooks.createForumTopic = { peerId, context in ForumUI.createTopic(peerId, context: context) }
         ChatUIHooks.createGroupDirectly = { context, selectedPeers in createGroupDirectly(with: context, selectedPeers: selectedPeers) }
         ChatUIHooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
             requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map { _ in }
@@ -120,10 +117,6 @@ public enum AppHooks {
             }
         }
         AppActions.register(.entertainmentMakeChatInteraction) { ChatInteraction(chatLocation: .peer($1), context: $0) }
-        register(.inputTextViewShowTranslate, or: ()) { context, input in
-            let (window, from, draft, analyticsContext, onUse) = input
-            LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
-        }
         installNews()
         installSettings(appUpdateState: appUpdateState)
         register(.articleData, or: nil) { context, article in

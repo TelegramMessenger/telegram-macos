@@ -5,6 +5,7 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 import LoomTelegram
+import TelegramUtils
 
 public enum LoomAppMenuHooks {
     public static var customPresenter: ((LoomMenuHost, LoomMenuOptions) -> Bool)?
@@ -22,10 +23,10 @@ public final class LoomMenuLayerAccessory {
     public init(size: CGSize, make: @escaping () -> LoomHostedLayer) { (self.size, self.make) = (size, make) }
 }
 
-final class LoomAppMenuImages: LoomImageSource {
+final class LoomAppMenuImages: LoomLayeredImageSource {
     private var images: [String: LoomPixelImage] = [:]
     private var ids: [ObjectIdentifier: String] = [:]
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     private var sources: [LoomImageSource] = []
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
@@ -43,14 +44,13 @@ final class LoomAppMenuImages: LoomImageSource {
         return name
     }
 
-    func handles(_ name: String) -> Bool { images[name] != nil || sources.contains { $0.handles(name) } || fallback?.handles(name) == true }
+    func owns(_ name: String) -> Bool { images[name] != nil }
+    func below(_ name: String) -> LoomImageSource? { sources.first { $0.handles(name) } ?? fallback }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let image = images[name] { update(image, false); return nil }
-        return (sources.first { $0.handles(name) } ?? fallback)?.loadImage(name, size: size, scale: scale, update: update)
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        update(images[name], false)
+        return nil
     }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 }
 
 public final class LoomAppMenu {

@@ -19,6 +19,33 @@ test "compact connection and update buttons do not collide" {
     handle("overlays", args: [0, 0, false, nil, nil])
     expect(state("updateRect") == nil)
 }
+test "the connection sign stands above a bar over the tabs and comes back down" {
+    set(height: 600)
+    set(mounted: true)
+    handle("overlays", args: [64, 0, true, nil, 536])
+    expect(pillTop() == 484)
+    handle("overlays", args: [64, 0, true, nil, 480])
+    expect(pillTop() == 428)
+    handle("overlays", args: [64, 0, true, nil, 434])
+    expect(pillTop() == 382)
+    handle("overlays", args: [64, 0, true, nil, 600])
+    expect(pillTop() == 484)
+    handle("overlays", args: [64, 0, true, nil, nil])
+    expect(pillTop() == 484)
+    handle("overlays", args: [64, 0, false, nil, 480])
+    expect(!element("connection-slot").exists)
+    expect(state("settingsInset") == 64)
+}
+test "a docked update above Undo stays clear of the connection sign" {
+    set(width: 400)
+    set(height: 600)
+    handle("overlays", args: [64, 0, true, ["width": 400, "height": 46, "screen": 400, "gap": 0], 480])
+    expect(state("updateRect").y == 434)
+    expect(pillTop() == 382)
+    handle("overlays", args: [64, 0, true, ["width": 150, "height": 40, "screen": 400, "gap": 12], 480])
+    expect(state("updateRect").y == 428)
+    expect(pillTop() == 428)
+}
 test "a skin may hide tabs in a full size split" {
     handle("split", args: [false, true, 0])
     expect(state("tabHidden"))

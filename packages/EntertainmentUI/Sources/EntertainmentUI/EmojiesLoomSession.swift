@@ -292,36 +292,15 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
 
     func visibility(_ event: String) {
         switch event {
-        case "willAppear":
-            isAppearing = true
-            onStage.set(true)
-            dataLifecycle.willAppear()
-            dataLifecycle.whenRebuilt { [linkedPack] in _ = linkedPack.swap(false) }
-            showIfVisible()
-        case "willDisappear":
-            isAppearing = false
-            onStage.set(false)
-            dataLifecycle.willDisappear()
-        case "hostWillAppear":
-            isHostVisible = true
-            dataLifecycle.hostWillAppear()
-            showIfVisible()
-        case "hostWillDisappear":
-            isHostVisible = false
-            dataLifecycle.hostWillDisappear()
-        case "prepare":
-            let onStage = self.onStage
-            dataLifecycle.prepare(onStage: { value in
-                onStage.set(value)
-            })
-        default:
-            break
+        case "willAppear": isAppearing = true
+        case "willDisappear": isAppearing = false
+        case "hostWillAppear": isHostVisible = true
+        case "hostWillDisappear": isHostVisible = false
+        default: break
         }
-    }
-
-    private func showIfVisible() {
-        guard isAppearing, isHostVisible || !defersFullSetUntilShown else { return }
-        didShow.set(true)
+        dataLifecycle.visibility(event, onStage: onStage.set)
+        if event == "willAppear" { dataLifecycle.whenRebuilt { [linkedPack] in _ = linkedPack.swap(false) } }
+        if isAppearing, isHostVisible || !defersFullSetUntilShown { didShow.set(true) }
     }
 
     func setSearchFocused(_ focused: Bool, origin: LoomView?) {

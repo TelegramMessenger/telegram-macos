@@ -1,23 +1,8 @@
 import ChatCore
-import ChatHeaderPanels
-import ChatInputPanel
 import MediaRecorder
 import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramEngineBackend
-import TelegramUtils
-
-public extension ChatUIHooks {
-    static func bind(_ data: @escaping (any AccountContextProtocol) -> LoomAppDataAccountBackend?) {
-        ChatHeaderPanelsHooks.bindTransfers = { data($0)?.bindTransfers(resource: $1, fetch: $2) ?? ("", {}) }
-        ChatInputUIHooks.bindAudio = { data($0)?.bindTransfers(resource: $1, play: $2) ?? ("", {}) }
-        ChatHeaderState.MonoforumData.snapshot = { items, peer, monochrome, media in
-            LoomAppDataAccountBackend.topicSnapshot(items, peer: peer, monochrome: monochrome, title: { $0.displayTitle }, pin: { $0.chatListIndex.pinningIndex }, media: media)
-        }
-        sponsoredHistory = { [sponsoredHistory] in data($0)?.sponsoredHistory($1) ?? sponsoredHistory($0, $1) }
-    }
-}
 
 public extension MediaRecorderHooks {
     static func installChat(recordingNotStored: @escaping (any AccountContextProtocol, Double?) -> Void = { _, _ in },
