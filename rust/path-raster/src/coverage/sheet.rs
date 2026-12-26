@@ -117,6 +117,15 @@ impl<const LINES: usize> Sheet<LINES> {
             self.skip(low);
             match cluster {
                 [track] if self.states.is_none() => self.single(track, tracks),
+                [first, second]
+                    if self.state == 0
+                        && self.states.is_none()
+                        && first.from == second.from
+                        && first.to == second.to
+                        && first.chain.winding != second.chain.winding =>
+                {
+                    self.pair(first, second, tracks, (low == high as usize).then_some(low));
+                }
                 _ if cluster.len() <= GROUP => self.group(cluster, tracks),
                 _ => self.crowd(cluster, tracks),
             }
@@ -168,6 +177,29 @@ impl<const LINES: usize> Sheet<LINES> {
         }
         self.left = self.left.min(left);
         (self.level, self.right, self.at) = (level, right, end);
+    }
+
+    fn pair(&mut self, first: &Track, second: &Track, tracks: &Tracks<LINES>, one_column: Option<usize>) {
+        let lines = usize::from(first.from)..usize::from(first.to);
+        let left = &tracks.column(first)[lines.clone()];
+        let right = &tracks.column(second)[lines];
+        if let Some(column) = one_column {
+            let cell = &mut self.cells[column];
+            for (&a, &b) in left.iter().zip(right) {
+                cell.hold((a - b).abs());
+            }
+            return;
+        }
+        for (&a, &b) in left.iter().zip(right) {
+            let (from, to) = if a <= b { (a, b) } else { (b, a) };
+            let (start, end) = (from as usize, to as usize);
+            if start == end {
+                self.cells[start].hold(to - from);
+            } else {
+                self.cells[start].enter((start as f64 + 1.0 - from) as f32);
+                self.cells[end].leave((to - end as f64) as f32);
+            }
+        }
     }
 
     fn single(&mut self, track: &Track, tracks: &Tracks<LINES>) {

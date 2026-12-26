@@ -143,3 +143,23 @@ impl<const LINES: usize> Tracks<LINES> {
         self.columns[column as usize * Self::TALL + line]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Chains, Tracks};
+    use crate::path::Contours;
+
+    #[test]
+    fn an_empty_gap_is_skipped_in_one_step() {
+        let mut contours = Contours::new();
+        for y in [0.0, 16_383.0] {
+            contours.push([[0.0, y], [1.0, y], [1.0, y + 1.0], [0.0, y + 1.0]]);
+        }
+        let mut chains = Chains::<16>::new(16_384);
+        assert_eq!(chains.take(&contours), 8);
+        let mut tracks = Tracks::new(1);
+        assert_eq!(tracks.next_row(&chains), Some(0));
+        assert_eq!(tracks.next_row(&chains), Some(16_383));
+        assert_eq!(tracks.next_row(&chains), None);
+    }
+}
