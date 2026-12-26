@@ -1020,10 +1020,11 @@
   },
   {
     "name": "device",
+    "binding": "SettingsUI.SessionsPage",
     "summary": "This device as the account's other sessions see it.",
     "functions": [
       {"name": "systemName","kind": "source","access": "user","summary": "Source: the system model name of this Mac, which other sessions show when no custom name is set."},
-      {"name": "rename","parameters": ["name"],"kind": "action","access": "app","summary": "Saves the name other sessions show for this device (spaces collapsed, cut to the limit); an empty name goes back to the system name. The session list refreshes once the screen has closed.","appData": "renameDevice","parameterTypes": ["string"],"rules": {"name": "text:max:utf16=32"}}
+      {"name": "rename","parameters": ["name"],"kind": "action","access": "app","summary": "Saves the name other sessions show for this device (spaces collapsed, cut to the limit); an empty name goes back to the system name. The session list refreshes once the screen has closed.","appData": "renameDevice","host": "sessions","parameterTypes": ["string"],"rules": {"name": "text:max:utf16=32"}}
     ]
   },
   {
@@ -1257,21 +1258,22 @@
     "sensitive": "sessions",
     "summary": "Active session details by opaque session id.",
     "functions": [
-      {"name": "details","parameters": ["id"],"kind": "source","access": "app","summary": "Live device, app, location, creation and activity timestamps and acceptance flags for the session. canPreviewLocation is false when this computer can't look up a place by its name.","appData": "session","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "peerId"}},
+      {"name": "details","parameters": ["id"],"kind": "source","access": "app","summary": "Live device, app, location, creation and activity timestamps and acceptance flags for the session. canPreviewLocation is false when this computer can't look up a place by its name.","appData": "session","route": "scoped","host": "sessions","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "peerId"}},
       {"name": "review","parameters": ["id","accept"],"parameterTypes": ["string","bool"],"kind": "action","access": "app","sensitive": "signIn","summary": "Confirm or terminate the pending new login only while its decimal review id is current.","appData": "reviewSession","coercions": {"id": "decimalID"},"rules": {"id": "int64String:nonZero:exact"}},
-      {"name": "setAcceptance","parameters": ["id","setting","accepts"],"kind": "async","access": "app","summary": "Updates secret chat or call acceptance on another device.","appData": "setAcceptance","parameterTypes": ["string","string","bool"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId","setting": ["calls","secret"]}},
-      {"name": "terminate","parameters": ["id"],"kind": "async","access": "app","summary": "Revokes the other session after confirmation. Fails with freshReset or error.","appData": "terminateSession","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}}
+      {"name": "setAcceptance","parameters": ["id","setting","accepts"],"kind": "async","access": "app","summary": "Updates secret chat or call acceptance on another device.","appData": "setAcceptance","host": "sessions","parameterTypes": ["string","string","bool"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId","setting": ["calls","secret"]}},
+      {"name": "terminate","parameters": ["id"],"kind": "async","access": "app","summary": "Revokes the other session after confirmation. Fails with freshReset or error.","appData": "terminateSession","host": "sessions","parameterTypes": ["string"],"coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}}
     ]
   },
   {
     "name": "sessions",
+    "binding": "SettingsUI.SessionsPage",
     "sensitive": "sessions",
     "summary": "The account's active sessions list (Settings > Active Sessions). Available only to app-shipped screens.",
     "functions": [
-      {"name": "list","kind": "source","access": "app","summary": "Source: watches the account's active sessions and this device's custom name. Emits loading, sessions (raw session records with id, current, deviceModel, appName, apiId, appVersion, platform, systemVersion, ip, country, activityDate, and passwordPending), deviceModel (the renamed device name or nil), ttlDays (the auto-terminate period in days), monochrome (whether the active palette is monochrome), customName and limit.","appData": "sessions","resultRecords": {"sessionRow": {"id": "string","current": "bool","deviceModel": "string","appName": "string","apiId": "int32","appVersion": "string","platform": "string","systemVersion": "string","ip": "string","country": "string","activityDate": "int32","passwordPending": "bool","simBindPrimary": "bool"},"sessionList": {"loading": "bool","sessions": "list","deviceModel": "string?","ttlDays": "int32","monochrome": "bool","customName": "string?","limit": "int"},"sessionDetails": {"device": "string","renamedDevice": "string?","customName": "string?","limit": "int","monochrome": "bool","app": "string","apiId": "int32","version": "string","platform": "string","system": "string","official": "bool","ip": "string","country": "string","region": "string","secret": "bool","calls": "bool","activityDate": "int32","creationDate": "int32","languageCode": "string","simBindPrimary": "bool","canPreviewLocation": "bool"}}},
-      {"name": "terminateOthers","kind": "async","access": "app","summary": "Terminates every session except this one; resolves when done or fails with freshReset or error. Ask first with ui.confirm, then await it directly and show the wait on the row that started it (\"pending\" on a kit row).", "appData":"terminateOthers"},
-      {"name": "setTtl","parameters": ["days"],"kind": "async","access": "app","summary": "Sets the inactivity period, in days, after which sessions end automatically; resolves when saved, or reloads the sessions and fails. Await it directly and show the wait on the row whose menu picked the value (\"pending\" on a kit row).","appData": "setSessionTTL","parameterTypes": ["int"],"rules": {"days": "int:1:365"}},
-      {"name": "loadMore","kind": "action","access": "app","summary": "Reloads the active sessions from the server; call it from on loadMore(id).", "appData":"reloadSessions"}
+      {"name": "list","kind": "source","access": "app","summary": "Source: watches the account's active sessions and this device's custom name. Emits loading, sessions (raw session records with id, current, deviceModel, appName, apiId, appVersion, platform, systemVersion, ip, country, activityDate, and passwordPending), deviceModel (the renamed device name or nil), ttlDays (the auto-terminate period in days), monochrome (whether the active palette is monochrome), customName and limit.","appData": "sessions","route": "scoped","host": "sessions","resultRecords": {"sessionRow": {"id": "string","current": "bool","deviceModel": "string","appName": "string","apiId": "int32","appVersion": "string","platform": "string","systemVersion": "string","ip": "string","country": "string","activityDate": "int32","passwordPending": "bool","simBindPrimary": "bool"},"sessionList": {"loading": "bool","sessions": "list","deviceModel": "string?","ttlDays": "int32","monochrome": "bool","customName": "string?","limit": "int"},"sessionDetails": {"device": "string","renamedDevice": "string?","customName": "string?","limit": "int","monochrome": "bool","app": "string","apiId": "int32","version": "string","platform": "string","system": "string","official": "bool","ip": "string","country": "string","region": "string","secret": "bool","calls": "bool","activityDate": "int32","creationDate": "int32","languageCode": "string","simBindPrimary": "bool","canPreviewLocation": "bool"}}},
+      {"name": "terminateOthers","kind": "async","access": "app","summary": "Terminates every session except this one; resolves when done or fails with freshReset or error. Ask first with ui.confirm, then await it directly and show the wait on the row that started it (\"pending\" on a kit row).", "appData":"terminateOthers","host": "sessions"},
+      {"name": "setTtl","parameters": ["days"],"kind": "async","access": "app","summary": "Sets the inactivity period, in days, after which sessions end automatically; resolves when saved, or reloads the sessions and fails. Await it directly and show the wait on the row whose menu picked the value (\"pending\" on a kit row).","appData": "setSessionTTL","host": "sessions","parameterTypes": ["int"],"rules": {"days": "int:1:365"}},
+      {"name": "loadMore","kind": "action","access": "app","summary": "Reloads the active sessions from the server; call it from on loadMore(id).", "appData":"reloadSessions","host": "sessions"}
     ]
   },
   {
@@ -1412,12 +1414,13 @@
   },
   {
     "name": "webSessions",
+    "binding": "SettingsUI.SessionsPage",
     "sensitive": "sessions",
     "summary": "Websites the current account logged in to with Telegram.",
     "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, loading, count (all sessions the server reports) and items, the connected websites without bots hidden by Hidden Chats or disconnected here. Each item has id (the session hash as a string), the raw name (user with firstName, lastName, phone and anonymous, or title), avatar (an image name for the bot's photo), domain, browser, platform, ip, region and dateActive (when it was last active, seconds since 1970). Updates as sessions change.", "appData":"webSessions"},
-      {"name": "remove","parameters": ["id"],"parameterTypes": ["int64?"],"kind": "async","access": "app","summary": "Disconnects the website session with this id; resolves to true, or fails when the server refuses, and the session leaves the list on success. Ask first with ui.confirm, then await it directly and show the wait in the button that started it (TextButton loading).","appData": "removeWebSession","coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}},
-      {"name": "removeAll","kind": "async","access": "app","summary": "Disconnects every website; resolves to true, or fails when the server refuses. Ask first with ui.confirm, then await it directly and show the wait on the row that started it (ActionRow pending).", "appData":"removeAllWebSessions"}
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, loading, count (all sessions the server reports) and items, the connected websites without bots hidden by Hidden Chats or disconnected here. Each item has id (the session hash as a string), the raw name (user with firstName, lastName, phone and anonymous, or title), avatar (an image name for the bot's photo), domain, browser, platform, ip, region and dateActive (when it was last active, seconds since 1970). Updates as sessions change.", "appData":"webSessions","route": "scoped","host": "sessions"},
+      {"name": "remove","parameters": ["id"],"parameterTypes": ["int64?"],"kind": "async","access": "app","summary": "Disconnects the website session with this id; resolves to true, or fails when the server refuses, and the session leaves the list on success. Ask first with ui.confirm, then await it directly and show the wait in the button that started it (TextButton loading).","appData": "removeWebSession","host": "sessions","coercions": {"id": "decimalID"},"rules": {"id": "collectionId"}},
+      {"name": "removeAll","kind": "async","access": "app","summary": "Disconnects every website; resolves to true, or fails when the server refuses. Ask first with ui.confirm, then await it directly and show the wait on the row that started it (ActionRow pending).", "appData":"removeAllWebSessions","host": "sessions"}
     ]
   },
   {

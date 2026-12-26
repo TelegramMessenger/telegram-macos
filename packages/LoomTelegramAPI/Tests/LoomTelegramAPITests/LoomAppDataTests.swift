@@ -230,7 +230,7 @@ final class LoomAppDataTests: XCTestCase {
             (.emojiKeywords, "entertainment"), (.emojiFound, "entertainment"),
             (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
             (.reactionNotifications, "notifications"), (.notificationPreferences, "notifications"), (.notificationCategory, "notifications"),
-            (.notificationException, "notifications"), (.notificationSounds, "notifications"),
+            (.notificationException, "notifications"), (.notificationSounds, "notifications"), (.sessions, "sessions"), (.session, "sessions"), (.webSessions, "sessions"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"),
         ]
         for (read, host) in hostedReads {
@@ -248,11 +248,12 @@ final class LoomAppDataTests: XCTestCase {
             (.prepareAttachments, "attachmentDraft"), (.sendAttachments, "attachmentDraft"),
             (.moreChannelMembers, "channelMembers"),
             (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
-            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"),
+            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"), (.renameDevice, "sessions"), (.reloadSessions, "sessions"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
         XCTAssertEqual(LoomAppDataWrite.installSet.hostKey, "stickerGrid")
+        for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
