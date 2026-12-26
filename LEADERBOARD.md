@@ -160,8 +160,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 111 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
 | 112 | [@07MAXQ](https://github.com/07MAXQ) | 207 | Regular | 14 | 0 | – |
 | 113 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 114 | [@esurvanov](https://github.com/esurvanov) | 189 | Regular | 4 | 1 | – |
-| 115 | [@arblark](https://github.com/arblark) | 181 | Regular | 10 | 0 | – |
+| 114 | [@arblark](https://github.com/arblark) | 191 | Regular | 11 | 0 | – |
+| 115 | [@esurvanov](https://github.com/esurvanov) | 189 | Regular | 4 | 1 | – |
 | 116 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 117 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 118 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
