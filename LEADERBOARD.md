@@ -66,11 +66,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@vezmenov](https://github.com/vezmenov) | 2603 | Legend | 71 | 12 | 154 |
 | 18 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2424 | Legend | 48 | 26 | 51 |
-| 20 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 21 | [@shttrkk](https://github.com/shttrkk) | 2286 | Legend | 63 | 21 | 79 |
+| 20 | [@shttrkk](https://github.com/shttrkk) | 2361 | Legend | 64 | 22 | 79 |
+| 21 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 22 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
-| 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
-| 24 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2043 | Legend | 81 | 11 | 329 |
+| 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2068 | Legend | 82 | 11 | 329 |
+| 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
 | 25 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 26 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 27 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
