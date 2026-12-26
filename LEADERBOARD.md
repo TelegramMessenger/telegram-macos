@@ -118,8 +118,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
 | 70 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
 | 71 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
-| 72 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
-| 73 | [@niikmynick](https://github.com/niikmynick) | 565 | Core | 16 | 5 | – |
+| 72 | [@niikmynick](https://github.com/niikmynick) | 603 | Legend | 17 | 5 | – |
+| 73 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
 | 74 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
 | 75 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 76 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
