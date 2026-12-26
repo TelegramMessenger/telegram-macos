@@ -488,7 +488,7 @@ component MusicBadge() {
 
 component ReactionPlate(name, x, y, w, h, flip, rotation) {
     Picture(name: name).frame(width: w, height: h).contentMode("stretch")
-        .margin(leading: x, top: y).scale(x: flip, y: 1).rotation(rotation).accessibilityRole("none")
+        .margin(leading: x, top: y).scale(x: flip, y: 1).rotation(rotation * flip).accessibilityRole("none")
 }
 
 component ReactionArea(a) {

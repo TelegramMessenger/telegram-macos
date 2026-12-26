@@ -77,18 +77,6 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         }
     }
 
-    private func cameraBounds(_ image: LoomPixelImage) -> CGRect {
-        let bitmap = CanvasBitmap(cgImage: image)
-        var bounds = CGRect.null
-        for y in 0 ..< image.height {
-            for x in 0 ..< image.width {
-                guard let color = bitmap.colorAt(x: x, y: y), max(color.redComponent, color.greenComponent, color.blueComponent) * color.alphaComponent > 0.35 else { continue }
-                bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
-            }
-        }
-        return bounds
-    }
-
     private func cameraInset(_ photo: LoomPixelImage, frame: CGRect = CGRect(x: 0, y: 0, width: 60, height: 60)) -> EditImageCanvasEntity? {
         .cameraInset(photo, frame: frame, referenceSize: CGSize(width: 135, height: 240))
     }
@@ -166,13 +154,14 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         try skipWithoutCanvasPainter()
         let turned = [".....", ".....", ".....", "..RG.", "..BG.", "..BW.", ".....", ".....", "....."]
         let flipped = [".....", ".....", ".....", "..GR.", "..WB.", "..WB.", ".....", ".....", "....."]
-        for (width, height, rotation, golden) in [(90, 160, 0.3, turned), (160, 90, 0.3, turned), (90, 160, 0, flipped), (160, 90, 0, flipped)] {
+        let both = [".....", ".....", ".....", "..GR.", "..WR.", "..WB.", ".....", ".....", "....."]
+        for (width, height, rotation, mirrored, golden) in [(90, 160, 0.3, false, turned), (160, 90, 0.3, false, turned), (90, 160, 0, true, flipped), (160, 90, 0, true, flipped), (90, 160, 0.3, true, both), (160, 90, 0.3, true, both)] {
             var entity = try XCTUnwrap(cameraInset(cameraPhoto(width, height), frame: CGRect(x: 50, y: 88, width: 60, height: 60)))
-            (entity.rotation, entity.scale, entity.mirrored) = (rotation, 1.25, rotation == 0)
+            (entity.rotation, entity.scale, entity.mirrored) = (rotation, 1.25, mirrored)
             let draft = try restoredDraft(entity)
             let restored = try XCTUnwrap(draft.first)
             XCTAssertEqual([restored.position.x, restored.position.y, restored.rotation, restored.scale], [80, 118, rotation, 1.25])
-            XCTAssertEqual(restored.mirrored, rotation == 0)
+            XCTAssertEqual(restored.mirrored, mirrored)
             for scale in [1, 2] {
                 let size = CGSize(width: 135 * scale, height: 240 * scale)
                 let black = try canvasBitmap(135, 240, opaque: true)
@@ -185,7 +174,8 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
                 for image in [preview, export] {
                     XCTAssertEqual(try cameraPixels(image, columns: 5, rows: 9), golden)
                 }
-                let (shown, saved) = (cameraBounds(preview), cameraBounds(export))
+                let lit = { (color: CanvasColor) in max(color.redComponent, color.greenComponent, color.blueComponent) * color.alphaComponent > 0.35 }
+                let (shown, saved) = (bounds(preview, where: lit), bounds(export, where: lit))
                 let circle = CGRect(x: 42.5, y: 80.5, width: 75, height: 75).applying(CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale)))
                 for (left, right, expected) in [(shown.minX, saved.minX, circle.minX), (shown.minY, saved.minY, circle.minY), (shown.maxX, saved.maxX, circle.maxX), (shown.maxY, saved.maxY, circle.maxY)] {
                     XCTAssertEqual(left, right, accuracy: 1)
@@ -256,13 +246,15 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     func testRestoredReactionKeepsItsStyleAndTurnsWithItsFrame() throws {
-        let draft = try XCTUnwrap(restoredDraft(reaction(template: true, dark: true, rotation: .pi / 2)).first)
-        XCTAssertEqual(draft.storyReaction?.isDark, true)
-        XCTAssertEqual(draft.rotation, .pi / 2)
-        for image in try [1, 2].flatMap({ try canvasOutputs(draft, scale: $0) }) {
-            try check(image, 72, 170, [0, 0, 0, 0.5])
-            try check(image, 169, 168, [0, 0, 0, 0])
-            try check(image, 124, 119, [1, 1, 1, 1])
+        for mirrored in [false, true] {
+            let draft = try XCTUnwrap(restoredDraft(reaction(template: true, dark: true, mirrored: mirrored, rotation: .pi / 2)).first)
+            XCTAssertEqual(draft.storyReaction?.isDark, true)
+            XCTAssertEqual(draft.rotation, .pi / 2)
+            for image in try [1, 2].flatMap({ try canvasOutputs(draft, scale: $0) }) {
+                try check(image, 72, mirrored ? 70 : 170, [0, 0, 0, 0.5])
+                try check(image, 169, 168, [0, 0, 0, 0])
+                try check(image, 124, 119, [1, 1, 1, 1])
+            }
         }
     }
 
