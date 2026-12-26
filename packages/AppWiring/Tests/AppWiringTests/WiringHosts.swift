@@ -113,16 +113,19 @@ final class WiredPasteboard: PlatformPasteboard {
     func string(forType type: PlatformPasteboardType) -> String? { memory.string(forType: type) }
     func data(forType type: PlatformPasteboardType) -> Data? { memory.data(forType: type) }
     func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? { memory.availableType(from: types) }
-    func clearContents() -> Int { memory.clearContents() }
     func declareTypes(_ types: [PlatformPasteboardType]) -> Int { memory.declareTypes(types) }
     func addTypes(_ types: [PlatformPasteboardType]) -> Int { memory.addTypes(types) }
-    func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool { memory.setString(string, forType: type) }
     func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool { memory.setData(data, forType: type) }
     func writeFileURLs(_ urls: [URL]) -> Bool { memory.writeFileURLs(urls) }
     func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
         pictures += images
         return !images.isEmpty
     }
+}
+
+func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil) -> TelegramUser {
+    TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
+                 nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
 }
 
 private let englishTexts: Void = {
@@ -213,8 +216,8 @@ class WiringTestCase: XCTestCase {
         }
     }
 
-    func waitUntil(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
-        let limit = Date(timeIntervalSinceNow: 10)
+    func waitUntil(_ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
+        let limit = Date(timeIntervalSinceNow: timeout)
         while !condition(), Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
         XCTAssertTrue(condition(), what, file: file, line: line)
     }

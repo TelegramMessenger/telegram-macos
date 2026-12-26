@@ -5,7 +5,7 @@ import ChatModeTypes
 import Foundation
 import GroupCallScreenUI
 import HiddenChats
-import InputDataUI
+@testable import InputDataUI
 import Localization
 import LoomCore
 import LoomUI
@@ -44,11 +44,6 @@ final class ChatWindowsTests: WiringTestCase {
     }, show: { $0.context.hostWindow.contentHost?.attachSlot($0.split.view, below: nil) }, account: { [unowned self] id in parents.first { $0.account.id == id } })
 
     private static func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
-
-    private func user(_ id: PeerId, _ first: String, _ last: String) -> TelegramUser {
-        TelegramUser(id: id, accessHash: nil, firstName: first, lastName: last, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
-                     nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-    }
 
     private func open(accounts count: Int) throws {
         for number in 0 ..< count {
@@ -149,18 +144,23 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         request(friend)
         let main = parents[0], own = try XCTUnwrap(windows.contexts.first), page = own.bindings.rootNavigation().controller
-        MainPanes<WiredAccount>.installQuickSearch(in: main, for: self)
-        watch("quick.switcher", asModal: true)
-        OpenedScreen.answer = .null
+        MainPanes<WiredAccount>.installQuickSearch(in: window, context: main, for: self)
+        let id = "quick.switcher"
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
         var selection: ChatOpening?
         AppActions.register(.chatOpen) { _, opening in selection = opening }
-        defer { AppActions.unregister(.chatOpen); LoomModals.closeAll(in: window) }
+        defer {
+            AppActions.unregister(.chatOpen)
+            LoomModals.closeAll(in: window)
+            LoomScreenIndex.added[id] = nil
+        }
         XCTAssertEqual(made[0].perform(shortcut: "quick_search"), .invoked)
         let switcher = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
-        XCTAssertTrue(OpenedScreen.opened.last?.account === main)
+        XCTAssertTrue(switcher.screen.account === main)
         let call = LoomCall(origin: try XCTUnwrap(switcher.screen.loomView), trust: .app) { _, _ in }
         libraries.callAction("navigate.pushChat", [.string(String(other.toInt64())), .string("")], call)
         XCTAssertEqual(selection?.location.peerId, other)
+        XCTAssertEqual(selection?.additional, false)
         XCTAssertTrue(selection?.navigation === navigation)
         XCTAssertTrue(own.bindings.rootNavigation().controller === page)
     }
@@ -178,10 +178,13 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
         hidden.enterPrivate(slot: slot)
-        defer { hidden.leavePrivate(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
+        defer {
+            hidden.leavePrivate()
+            HiddenChatsEntry.shared.setSlot(slot.index, occupied: false)
+        }
         _ = hidden.hide([friend]).start()
         request(friend)
-        XCTAssertTrue(hidden.current.isPrivate && hidden.current.hiddenPeerIds.contains(friend))
+        XCTAssertEqual(hidden.current.privatePeerIds, [friend])
         XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
         XCTAssertFalse(hidden.isPrivate)
     }
@@ -208,7 +211,7 @@ final class ChatWindowsTests: WiringTestCase {
 
     func testTheTitleNamesTheChatAndTheAccount() throws {
         try open(accounts: 1)
-        let people = [user(OfflineAccount.ownId, "Owner", "One"), user(friend, "Ada", "Lovelace")]
+        let people = [wiringUser(OfflineAccount.ownId, "Owner", "One"), wiringUser(friend, "Ada", "Lovelace")]
         _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
         request(friend)
         request(OfflineAccount.ownId)

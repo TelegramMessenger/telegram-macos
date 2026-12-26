@@ -18,8 +18,7 @@ final class ShareFilesTests: WiringTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         openings = []
-        folderOfFiles = FileManager.default.temporaryDirectory.appendingPathComponent("share-files-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folderOfFiles, withIntermediateDirectories: true)
+        folderOfFiles = try folder()
         AppActions.register(.chatOpen) { [unowned self] _, opening in openings.append(opening) }
         AppActions.unregister(.featureFileSizeLimitExceed)
         watch("share.modal")
@@ -29,7 +28,6 @@ final class ShareFilesTests: WiringTestCase {
         AppActions.unregister(.chatOpen)
         AppActions.unregister(.featureFileSizeLimitExceed)
         AppActions.unregister(.featureShowPremiumLimit)
-        try FileManager.default.removeItem(at: folderOfFiles)
         try super.tearDownWithError()
     }
 
@@ -37,10 +35,6 @@ final class ShareFilesTests: WiringTestCase {
         let url = folderOfFiles.appendingPathComponent(name)
         try Data(repeating: 1, count: bytes).write(to: url)
         return url
-    }
-
-    private func user(_ id: Int64) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Person", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
     private func shareWindow(_ urls: [URL]) throws -> ShareFilesObject {
@@ -116,7 +110,7 @@ final class ShareFilesTests: WiringTestCase {
                             approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         }
         let share = try shareWindow([try file("a.txt")])
-        XCTAssertTrue(share.possibilityPerformTo(user(7)))
+        XCTAssertTrue(share.possibilityPerformTo(wiringUser(PeerId(7), "Person")))
         XCTAssertTrue(share.possibilityPerformTo(channel()))
         XCTAssertFalse(share.possibilityPerformTo(channel(flags: [.isForum])))
         XCTAssertFalse(share.possibilityPerformTo(channel(banned: .banSendText)))

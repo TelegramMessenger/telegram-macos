@@ -9,7 +9,6 @@ import LoomUI
 import LoomUpdates
 import Postbox
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import XCTest
 
@@ -53,7 +52,7 @@ final class AppScreenUpdatesTests: WiringTestCase {
         let updates = AppScreenUpdates(resolver: resolver ?? environment.resolver, stamp: stamp, source: .init(stamp, folder: root, bundles: root.appendingPathComponent("Resources")),
                                        verify: { Ed25519.isValidSignature($1, for: $0, publicKey: $2) }, context: context)
         updates.channel = channel
-        updates.prelude.caches = root
+        updates.prelude.cacheRoot = root
         updates.install()
         kept.append(updates)
         return updates

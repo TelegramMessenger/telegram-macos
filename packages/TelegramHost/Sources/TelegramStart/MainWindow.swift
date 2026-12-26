@@ -1,5 +1,4 @@
 import AppWiring
-import ChatListUI
 import ChatUI
 import FeatureNavigation
 import Foundation
@@ -36,7 +35,6 @@ final class MainWindow {
         FeatureNavigationHooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
         window.rootController = pages
         context.sharedContext.lock.installShortcut(in: context, for: self)
-        installSearch("quick_search", in: window) { [weak context] in _ = context.map { LoomScreens.open("quick.switcher", context: $0) } }
         installSearch("global_search", in: window) { [weak shell] in shell?.focusSearch(animated: true) }
         columns.start()
         columns.split.layout()
