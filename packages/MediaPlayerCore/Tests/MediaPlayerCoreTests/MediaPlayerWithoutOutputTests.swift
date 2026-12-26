@@ -41,9 +41,11 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
         let hasFailed = false
         var statusUpdated: () -> Void = {}
         private(set) var shownUntil = 0.0
+        var buffering = false
 
         func takeFrame() -> DecodedMediaFrameResult { .noFrames }
         func status(at timestamp: Double) -> MediaTrackFrameBufferStatus {
+            if buffering { return .buffering(progress: 0) }
             shownUntil = max(shownUntil, timestamp)
             return timestamp < 3 ? .full(until: min(3, timestamp + 1 / 30)) : .finished(at: 3)
         }
@@ -124,6 +126,28 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
                            resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: video, preferSoftwareDecoding: true,
                            playAutomatically: false, enableSound: enableSound, baseRate: 1, volume: 1, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil,
                            resourceSize: nil, appliesContentFilter: false)
+    }
+
+    func testALateEndDoesNotLoopAPausedVideo() throws {
+        let queue = Queue(), storage = try openStorage()
+        queue.sync {
+            var loops = 0
+            for action in [MediaPlayerActionAtEnd.loop({ loops += 1 }), .loopDisablingSound({ loops += 1 })] {
+                let player = makePlayer(queue: queue, status: ValuePromise(ignoreRepeated: true), storage: storage, enableSound: false)
+                let picture = Picture()
+                picture.buffering = true
+                player.actionAtEnd = action
+                player.play()
+                player.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: nil, videoBuffer: picture), timestamp: picture.duration))
+                player.pause(lostAudioSession: false)
+                picture.buffering = false
+                picture.statusUpdated()
+                XCTAssertEqual(loops, 0)
+                player.play()
+                XCTAssertEqual(loops, 1)
+                loops = 0
+            }
+        }
     }
 
     func testSleepPausesOnlySoundingMediaPlayerAndCancelsOnDeinit() throws {
