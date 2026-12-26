@@ -258,6 +258,12 @@ def resources():
     return found
 
 
+def build_webkit(output, jobs):
+    folder = WINDOW.with_name("webkit")
+    run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target-dir", folder / "target", cwd=folder)
+    place(folder / "target/release/loom-webkit", output)
+
+
 def files(engine):
     return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
 
@@ -334,6 +340,8 @@ def main():
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     for file in files(engine):
         place(file, output)
+    if SYSTEM == "Linux":
+        build_webkit(output, options.jobs)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
     if options.test:
