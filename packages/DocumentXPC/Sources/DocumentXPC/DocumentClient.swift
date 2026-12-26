@@ -20,7 +20,7 @@ public final class DocumentClient {
 
     private static func bundled(_ name: String, parts: DocumentWarmupParts, document: IsolatedHelper, recognition: IsolatedHelper? = nil) -> DocumentClient {
         DocumentMemoryPressure.install()
-        return DocumentClient(name: name, poisonFile: DocumentFailurePolicy.defaultFile, parts: parts, lossBudget: .process,
+        return DocumentClient(name: name, poisonFile: FailureLedger.documentFile, parts: parts, lossBudget: .process,
                               recognition: recognition.map { helper in { Platform.current.isolatedService(helper) } }) { Platform.current.isolatedService(document) }
     }
 

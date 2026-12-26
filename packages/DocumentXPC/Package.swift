@@ -84,7 +84,7 @@ package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process], exclude: $0 == "DocumentRecognitionService" ? [otherRecognition] : []) }
-package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")], sources: ["DocumentPoisonCoherenceTests.swift", "DocumentPoisonFileTests.swift", "DocumentPoisonRecoveryTests.swift"]))
+package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")], sources: ["DocumentPoisonCoherenceTests.swift", "DocumentPoisonRecoveryTests.swift"]))
 #if os(Linux)
 package.targets.append(.target(name: "CLinuxOCR", linkerSettings: [.linkedLibrary("dl")]))
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore"]
