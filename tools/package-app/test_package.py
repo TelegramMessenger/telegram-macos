@@ -1264,6 +1264,26 @@ class CleanPathTests(unittest.TestCase):
                 package.smoke(Path(scratch, "Telegram-test"), "App.exe", [])
         self.assertEqual(run.call_args.kwargs["env"]["PATH"].split(os.pathsep), [str(Path(scratch, "System32")), scratch])
 
+    def test_linux_smoke_isolates_desktop_files_but_keeps_the_session(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Linux"), patch.object(package, "without_network", return_value=[]), patch("subprocess.run") as run:
+            root = Path(scratch)
+            inherited = {"HOME": str(root / "home"), "XDG_RUNTIME_DIR": str(root / "runtime"), "DISPLAY": ":9", "WAYLAND_DISPLAY": "wayland-9",
+                         "XAUTHORITY": str(root / "xauth"), "DBUS_SESSION_BUS_ADDRESS": f"unix:path={root / 'bus'}"}
+            paths = {"XDG_DATA_HOME": str(root / "data"), "XDG_CONFIG_HOME": str(root / "config")}
+            (root / "Telegram-test").mkdir()
+            run.return_value.returncode = 1
+            with patch.dict(os.environ, inherited | paths), self.assertRaises(SystemExit):
+                package.smoke(root / "Telegram-test", "Telegram", [])
+            environment = run.call_args.kwargs["env"]
+            for key, value in inherited.items():
+                self.assertEqual(environment[key], value)
+            self.assertNotEqual(environment["XDG_DATA_HOME"], environment["XDG_CONFIG_HOME"])
+            for key, value in paths.items():
+                isolated = Path(environment[key])
+                self.assertNotEqual(environment[key], value)
+                self.assertTrue(isolated.is_absolute() and isolated.is_relative_to(run.call_args.kwargs["cwd"]))
+                self.assertFalse(isolated.exists())
+
     def test_the_app_starts_without_a_network_where_unshare_can(self):
         for allowed, prefix in ((True, ["unshare", "-rn"]), (False, [])):
             with self.subTest(allowed=allowed), tempfile.TemporaryDirectory() as scratch, patch.object(package, "SYSTEM", "Linux"), patch("shutil.which", return_value="unshare"), patch("subprocess.run") as run:
@@ -1298,6 +1318,41 @@ class SmokeTests(unittest.TestCase):
     def test_drawn_window_passes(self):
         rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
         self.assertIn("64 colours in 8x8", self.smoke('[ "$3" = --sample ] && cp "$(dirname "$0")/ready.png" "$7"', rows))
+
+    @unittest.skipUnless(sys.platform == "linux", "starts the Linux package wrapper")
+    def test_smoke_of_an_archive_does_not_move_the_installed_menu_entry(self):
+        root = self.folder.parent
+        assets = root / "assets"
+        assets.mkdir()
+        (assets / "telegram.desktop").write_text("[Desktop Entry]\nType=Application\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
+        (assets / "logo.png").touch()
+        package.add_menu_entry(assets, {"entry": "telegram.desktop", "icon": "logo.png"}, self.folder)
+        launcher = self.folder / "Telegram"
+        launcher.write_text(package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin"))
+        launcher.chmod(0o755)
+        program = self.folder / "Telegram.bin"
+        program.write_text('#!/bin/sh\n[ "$3" = --sample ] || exit 3\nmkdir -p "$XDG_CONFIG_HOME"\n: > "$XDG_CONFIG_HOME/telegram-smoke-marker"\ncp "$(dirname "$0")/ready.png" "$7"\n')
+        program.chmod(0o755)
+        rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
+        (self.folder / "ready.png").write_bytes(png(8, 8, 6, rows))
+        archive = Path(shutil.make_archive(str(root / "package"), "gztar", root, self.folder.name))
+        old, moved = root / "installed", root / "moved"
+        shutil.copytree(self.folder, old)
+        home, data, config = root / "home", root / "data", root / "config"
+        for path in (home, data, config):
+            path.mkdir()
+        with patch.dict(os.environ, {"HOME": str(home), "XDG_DATA_HOME": str(data), "XDG_CONFIG_HOME": str(config)}):
+            subprocess.run([str(old / "add-to-menu")], check=True, capture_output=True)
+            entry = data / "applications/telegram.desktop"
+            before = entry.read_bytes()
+            self.assertIn(f"TryExec={old}/Telegram".encode(), before)
+            package.smoke(archive, "Telegram", ["--sample", "--wait", "10"])
+            self.assertEqual(entry.read_bytes(), before)
+            old.rename(moved)
+            package.smoke(archive, "Telegram", ["--sample", "--wait", "10"])
+            self.assertEqual(entry.read_bytes(), before)
+            self.assertTrue((moved / "Telegram").is_file())
+            self.assertFalse((config / "telegram-smoke-marker").exists())
 
     def test_blank_and_failed_starts_are_reported(self):
         for script, rows, message in (('cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank"), ('echo no font >&2; cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank\nno font"), ("echo no display >&2; exit 3", None, "no display"), ("exit 0", None, "no screenshot")):
