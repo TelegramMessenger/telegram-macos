@@ -15,3 +15,8 @@ test "a gift without models has no upgraded card" {
     handle("change", args: ["traits"])
     expect(state("preview").upgraded == nil)
 }
+
+test "the availability bar keeps the same inset on both sides" {
+    expect(element("availability").frame.x > 0)
+    expect(element("availability").frame.width == element("gifts").frame.width - element("availability").frame.x * 2)
+}

@@ -83,9 +83,9 @@ FillScreen(bottom: 0) {
                 Spacer()
                 VStack(spacing: 0, alignment: .leading) {
                     Label(text: trim(l10n("Star.Purchase.Balance", "")), role: .text).offset(x: 0, y: 2)
-                    ZStack(alignment: .leading) {
-                        TintedRichLabel(spans: [["text": "🤡", "emoji": "slot"], ["text": "  " + balanceText]], font: 13)
-                        StarLogo().offset(x: 1, y: 0)
+                    HStack(spacing: 5) {
+                        StarLogo().offset(x: 1, y: 0).id("balance-star")
+                        TintedLabel(text: balanceText, font: 13).id("balance-amount")
                     }.pixelCenter()
                 }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: balanceText)
             }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()

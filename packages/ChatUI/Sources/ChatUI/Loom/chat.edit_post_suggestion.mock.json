@@ -42,6 +42,9 @@
           "balance": 500000000
         }
       }
+    },
+    "rtl": {
+      "direction": "rtl"
     }
   },
   "state": {

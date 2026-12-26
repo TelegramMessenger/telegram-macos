@@ -172,10 +172,10 @@ FillScreen(bottom: 0) {
                 if checksBalance() {
                     VStack(spacing: 0, alignment: .leading) {
                         Label(text: trim(l10n("Star.Purchase.Balance", "")), role: .text).offset(x: 0, y: 2)
-                        ZStack(alignment: .leading) {
-                            EmojiAmountText(amount: isTon() ? amounts.ton(balance(), 2) : amounts.stars(balance(), 0))
+                        HStack(spacing: 3) {
                             CurrencyLogo(ton: isTon(), shift: 1)
-                        }.pixelCenter()
+                            TintedLabel(text: isTon() ? amounts.ton(balance(), 2) : amounts.stars(balance(), 0), font: 13).id("balance-amount")
+                        }.pixelCenter().id("balance")
                     }
                 }
             }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()

@@ -27,3 +27,12 @@ test "withdraw button hides when amount exceeds available balance" {
     expect(!element("withdraw").exists)
     expect(element("limit").exists)
 }
+
+test "the star stands to the left of the balance" {
+    expect(element("balance-star").frame.x + element("balance-star").frame.width <= element("balance-amount").frame.x)
+}
+
+test "from right to left the star stands to the right of the balance" {
+    scenario("rtl")
+    expect(element("balance-amount").frame.x + element("balance-amount").frame.width <= element("balance-star").frame.x)
+}
