@@ -48,7 +48,7 @@ SettingsPage(sections: [
                 if i > 0 { RowSeparator(inset: 34) }
                 Row(id: name, height: 48, enabled: !saving) {
                     RowIcon(name: "icon.liteMode." + name)
-                    RowTitleDesc(title: l10n("LiteMode.Key." + name + ".Title"), desc: l10n("LiteMode.Key." + name + ".Info"), enabled: !saving).padding(trailing: 18)
+                    RowTitleDesc(title: l10n("LiteMode.Key." + name + ".Title"), desc: l10n("LiteMode.Key." + name + ".Info"), enabled: !saving, descColor: "secondary").padding(trailing: 18)
                     Spacer()
                     RowSwitch(on: saving ? false : contains(keys, name), enabled: !saving)
                 }.onTap { if saving { ui.toast(l10n("LiteMode.DisableAlert")) } else { toggleKey(name) } }
