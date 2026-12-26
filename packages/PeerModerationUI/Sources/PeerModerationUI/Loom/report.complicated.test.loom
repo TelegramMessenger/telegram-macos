@@ -1,3 +1,15 @@
+test "a comment counts as unsaved until the report is sent" {
+    expect(!hasDraft())
+    type("comment", "Spam everywhere")
+    expect(hasDraft())
+    set(comment: "")
+    expect(!hasDraft())
+    type("comment", "Spam everywhere")
+    tap("send")
+    expectCall("ui.done", args: [["id": "c1", "text": "Spam everywhere"]], count: 1)
+    expect(!hasDraft())
+}
+
 test "send with an empty required comment shakes the field" {
     tap("send")
     expectCall("ui.shake", args: ["comment"], count: 1)

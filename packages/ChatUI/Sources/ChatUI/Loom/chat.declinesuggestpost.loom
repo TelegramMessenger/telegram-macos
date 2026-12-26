@@ -10,6 +10,9 @@ import ui
 
 state comment = ""
 state finished = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !finished && comment != ""
 
 on primary() {
     if !finished {

@@ -1,3 +1,36 @@
+test "a new link counts as unsaved until it is created" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    expect(!hasDraft())
+    type("title", "Spring")
+    expect(hasDraft())
+    set(name: "")
+    expect(!hasDraft())
+    handle("select", args: ["period", 1])
+    expect(hasDraft())
+    handle("select", args: ["period", 3])
+    expect(!hasDraft())
+    handle("countPicked", args: [7])
+    expect(hasDraft())
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
+test "an opened link counts as unsaved once it is changed, also when it has expired" {
+    set(clock: 1000000, invite: ["url": "t.me/+a", "title": "Friends", "approval": false, "expires": 900000, "limit": 10, "joined": 3])
+    handle("appear")
+    expect(isEditing && expires == week() && uses == 7)
+    expect(!hasDraft())
+    type("title", "Guests")
+    expect(hasDraft())
+    set(name: "Friends")
+    expect(!hasDraft())
+    tap("approval")
+    expect(hasDraft())
+}
+
 test "custom expiry labels use thirty-day months" {
     expect(periodTitle(365 * 86400) == "1 year")
     expect(periodTitle(28 * 86400) == "4 weeks")
