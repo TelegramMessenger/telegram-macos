@@ -9,6 +9,17 @@ test "counter stays hidden for single-line, plain, or unrestricted fields" {
     expect(counter == nil)
 }
 
+test "a single-line field says how far its text is over the limit" {
+    handle("update", args: [15, 12, 16, false])
+    expect(counter.text == "-3" && counter.color == "red")
+    handle("update", args: [12, 12, 16, false])
+    expect(counter == nil)
+    handle("layout", args: [280, 16, 13, 12, 18, 28, 0, 5])
+    expect(geometry.counterX == 239 && geometry.emojiX == 262)
+    handle("layout", args: [280, 16, 13, 12, 0, 4, 0, 5])
+    expect(geometry.counterX == 267)
+}
+
 test "display starts at twice the integer third and omits zero" {
     handle("update", args: [7, 13, 36, false])
     expect(counter == nil)

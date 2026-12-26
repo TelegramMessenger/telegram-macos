@@ -58,7 +58,7 @@ state recentOrder = []
 state pendingLogoutAccount = nil
 state opening = ""
 let searchIdNamespace = 4294967296
-let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
+let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "general": "icon.settingsGeneral", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
 
 let sections = [
     "settings.shortcuts": "shortcuts", "calls.settings": "calls", "settings.litemode": "power", "settings.data_storage": "data", "stickers.installed": "stickers", "settings.general": "general",
@@ -810,7 +810,7 @@ component ResultRow(id, title, desc, thumb, same) {
             }
             Separator().padding(leading: same ? 28 : (thumb != "" ? 38 : 5))
         }.fillWidth()
-        if thumb != "" && !same { Icon(name: thumb).padding(leading: 5, top: desc != "" ? 11 : 8) }
+        if thumb != "" && !same { Icon(name: thumb).padding(leading: 5, top: desc != "" ? 11 : 8).id("\(id)-icon") }
         if opening == id { HStack(spacing: 0) { Spacer(); RowSpinner() }.padding(top: 11, trailing: 10).fillWidth() }
     }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { emit("searchOpen", id) }.accessibility(title, help: desc).busy(opening == id).id(id)
 }
@@ -819,7 +819,7 @@ component SearchDirectory() {
     let settings = searchItems(results)
     let recent = results.recentIds != nil ? count(settings) : 0
     let items = results.recentIds != nil ? settings + (results.faq ?? []) : settings
-    let icons = ["profile": "account-name", "proxy": "settingsProxy", "stickers": "settingsStickers", "notifications": "settingsNotifications", "privacy": "settingsSecurity", "data": "settingsStorage", "appearance": "settingsAppearance", "language": "settingsLanguage", "support": "settingsAskQuestion"]
+    let icons = ["profile": "account-name", "proxy": "settingsProxy", "stickers": "settingsStickers", "notifications": "settingsNotifications", "privacy": "settingsSecurity", "data": "settingsStorage", "appearance": "settingsAppearance", "language": "settingsLanguage", "general": "settingsGeneral", "support": "settingsAskQuestion"]
     Surface {
         ScrollView {
             List(spacing: 0, alignment: .leading) {
@@ -834,7 +834,7 @@ component SearchDirectory() {
                     VStack(spacing: 0, alignment: .leading) {
                         if recent > 0 && i == recent { Header(text: l10n("AccountSettings.FAQ")) }
                         SettingsSectionRowFrame {
-                            if icon != nil { ZStack { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "") }.frame(width: 38) }
+                            if icon != nil { ZStack { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "") }.frame(width: 38).id("\(item.id)-icon") }
                             VStack(spacing: 0, alignment: .leading) {
                                 Label(text: title, role: .row).lineLimit(1)
                                 if desc != "" { Label(text: desc, role: .secondary).lineLimit(1) }
