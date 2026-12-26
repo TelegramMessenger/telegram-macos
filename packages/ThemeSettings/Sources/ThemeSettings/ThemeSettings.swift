@@ -26,48 +26,21 @@ public extension TelegramTheme {
         return self.settings?.first
     }
     func effectiveSettings(for colors: ColorPalette) -> TelegramThemeSettings? {
-        if let settings = self.settings {
-            for settings in settings {
-                switch settings.baseTheme {
-                case .classic:
-                    if colors.name == dayClassicPalette.name {
-                        return settings
-                    }
-                case .day:
-                    if colors.name == whitePalette.name {
-                        return settings
-                    }
-                case .night, .tinted:
-                    if colors.name == nightAccentPalette.name {
-                        return settings
-                    }
-                }
+        settings?.first {
+            switch $0.baseTheme {
+            case .classic: return colors.name == dayClassicPalette.name
+            case .day: return colors.name == whitePalette.name
+            case .night, .tinted: return colors.name == nightAccentPalette.name
             }
-
         }
-        return nil
     }
     func effectiveSettings(isDark: Bool) -> TelegramThemeSettings? {
-        if let settings = self.settings {
-            for settings in settings {
-                switch settings.baseTheme {
-                case .classic:
-                    if !isDark {
-                        return settings
-                    }
-                case .day:
-                    if !isDark {
-                        return settings
-                    }
-                case .night, .tinted:
-                    if isDark {
-                        return settings
-                    }
-                }
+        settings?.first {
+            switch $0.baseTheme {
+            case .classic, .day: return !isDark
+            case .night, .tinted: return isDark
             }
-
         }
-        return nil
     }
 }
 
@@ -1008,11 +981,6 @@ public func themeSettingsView(accountManager: AccountManager<TelegramAccountMana
     return accountManager.sharedData(keys: [ApplicationSharedPreferencesKeys.themeSettings]) |> map { $0.entries[ApplicationSharedPreferencesKeys.themeSettings]?.get(ThemePaletteSettings.self) ?? ThemePaletteSettings.defaultTheme
     }
 }
-
-public func themeUnmodifiedSettings(accountManager: AccountManager<TelegramAccountManagerTypes>)-> Signal<ThemePaletteSettings, NoError> {
-    themeSettingsView(accountManager: accountManager)
-}
-
 
 public func updateThemeInteractivetly(accountManager: AccountManager<TelegramAccountManagerTypes>, f:@escaping (ThemePaletteSettings)->ThemePaletteSettings)-> Signal<Void, NoError> {
     return accountManager.transaction { transaction -> Void in

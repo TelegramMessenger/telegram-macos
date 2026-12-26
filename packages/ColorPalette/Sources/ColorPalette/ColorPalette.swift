@@ -556,27 +556,10 @@ public class ColorPalette : ValueEquatable {
     }
 
     public func withoutAccentColor() -> ColorPalette {
-        switch self.name {
-        case whitePalette.name:
-            return whitePalette
-        case "Night Blue":
-            return nightAccentPalette
-        case nightAccentPalette.name:
-            return nightAccentPalette
-        case darkPalette.name:
-            return darkPalette
-        case dayClassicPalette.name:
-            return dayClassicPalette
-        case systemPalette.name:
-            return systemPalette
-        case monochromePalette.name:
-            return monochromePalette
-        case monochromeDarkPalette.name:
-            return monochromeDarkPalette
-        case "Mojave":
-            return darkPalette
-        default:
-            return self
+        switch name {
+        case "Night Blue": return nightAccentPalette
+        case "Mojave": return darkPalette
+        default: return TelegramBuiltinTheme(paletteName: name)?.palette ?? self
         }
     }
 

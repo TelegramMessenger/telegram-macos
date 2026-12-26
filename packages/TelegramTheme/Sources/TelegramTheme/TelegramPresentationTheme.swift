@@ -9,7 +9,6 @@ import Postbox
 import TelegramIconsTheme
 import ColorPalette
 import ThemeSettings
-import LoomUI
 
 private var _presentationTheme: Atomic<PresentationTheme> = Atomic(value: defaultPresentation)
 private let presentationThemeUpdates = ValuePipe<PresentationTheme>()

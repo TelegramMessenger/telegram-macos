@@ -477,7 +477,7 @@ private func localAgentUpdateStatus() -> Signal<[String: Any], NoError> {
 
 private func localAgentAppAppearance(_ context: any AccountContextProtocol) -> Signal<[String: Any], NoError> {
     let accountManager = context.sharedContext.accountManager
-    let combined = combineLatest(autoNightSettings(accountManager: accountManager) |> take(1), themeUnmodifiedSettings(accountManager: accountManager) |> take(1), SettingsAgentAppearance.themes(context: context))
+    let combined = combineLatest(autoNightSettings(accountManager: accountManager) |> take(1), themeSettingsView(accountManager: accountManager) |> take(1), SettingsAgentAppearance.themes(context: context))
     return (combined |> deliverOnMainQueue) |> map { night, settings, themes -> [String: Any] in
         let mode = night.systemBased ? "system" : night.schedule != nil ? "scheduled" : settings.defaultIsDark ? "night" : "day"
         var result: [String: Any] = [

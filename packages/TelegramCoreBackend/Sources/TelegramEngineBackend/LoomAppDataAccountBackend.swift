@@ -530,7 +530,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return profile.observe(call, combineLatest(user, channel) |> map { pair, channel in (pair.0?._asPeer() as? TelegramUser, pair.1 as? CachedUserData, channel) }, emit)
         }
         if read == .themeCatalog, let manager = hooks.accountManager {
-            let data = combineLatest(themeUnmodifiedSettings(accountManager: manager), autoNightSettings(accountManager: manager),
+            let data = combineLatest(themeSettingsView(accountManager: manager), autoNightSettings(accountManager: manager),
                                      engine.resources.applicationIcons(), dockSettings(accountManager: manager))
             return hooks.themeCatalog(call, data, emit)
         }

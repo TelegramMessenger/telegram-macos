@@ -109,7 +109,9 @@ func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.Sys
     : family == "serif" ? l10n("Appearance.Settings.Font.Serif")
     : family == "monospaced" ? l10n("Appearance.Settings.Font.Monospaced")
     : family == "helveticaNeue" ? "Helvetica Neue" : family == "avenirNext" ? "Avenir Next" : ""
-func fontMenu() = map(filter(data.families, f => fontTitle(f) != ""), f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+func fontChoices() = filter(data.families ?? [], f => fontTitle(f) != "")
+func shownFontFamily() = any(fontChoices(), f => f == data.fontFamily) ? data.fontFamily : "system"
+func fontMenu() = map(fontChoices(), f => f == shownFontFamily() ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
 let maximumScaleIndex = 30
 func scalePercent(index) = index >= 0 && index <= maximumScaleIndex ? 50 + round(index) * 5 : 0
 
@@ -555,10 +557,10 @@ SettingsPage(sections: [
                     SettingsSectionIcon(image: "font", name: "symbol:textformat:16:gray", iconSize: 20)
                     SettingsSectionRowTitle(title: l10n("Appearance.Settings.Font"), color: "text")
                     Spacer()
-                    if data.ready { RowValue(text: fontTitle(data.fontFamily)) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
+                    if data.ready { RowValue(text: fontTitle(shownFontFamily())) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
                     RowNext()
                 }.tapOnPress().onTap { if data.ready { emit("select", "theme_font_family") } }.disabled(!data.ready).id("theme_font_family")
-                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(data.fontFamily) : "")
+                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(shownFontFamily()) : "")
                 if !data.fixedFontSize {
                     HStack(spacing: 0) {
                         StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()
