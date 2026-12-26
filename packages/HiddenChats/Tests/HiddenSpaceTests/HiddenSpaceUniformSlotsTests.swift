@@ -1,20 +1,8 @@
 import XCTest
 @testable import HiddenSpace
 
-final class HiddenSpaceUniformSlotsTests: XCTestCase {
-    private var root: URL!
-    private var store: HiddenSpaceStore!
+final class HiddenSpaceUniformSlotsTests: PreparedHiddenSpaceTestCase {
     private let names = ["chats-u42", "prefs-u42"]
-
-    override func setUpWithError() throws {
-        self.root = FileManager.default.temporaryDirectory.appendingPathComponent("HiddenSpaceUniformSlotsTests-\(UUID().uuidString)", isDirectory: true)
-        self.store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
-        try self.store.prepare()
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.root)
-    }
 
     private func slotDirectories() throws -> [URL] {
         let salt = try XCTUnwrap(self.store.readHeader()?.salt)

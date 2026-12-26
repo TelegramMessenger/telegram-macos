@@ -10,9 +10,7 @@ private func sequence(from start: UInt8, count: Int) -> Data {
     return Data((0 ..< count).map { start &+ UInt8($0) })
 }
 
-final class HiddenSpaceKnownAnswerTests: XCTestCase {
-    private var root: URL!
-
+final class HiddenSpaceKnownAnswerTests: HiddenSpaceTestCase {
     private let salt = sequence(from: 0x00, count: 32)
     private let master = sequence(from: 0x40, count: 32)
     private let rootSecret = sequence(from: 0xa0, count: 32)
@@ -26,12 +24,8 @@ final class HiddenSpaceKnownAnswerTests: XCTestCase {
     private let sealedEmpty = "3cc19197f8acc12903f9a7781809ba0780b3ea122729a65c37341a63292b5f2c8da65da78ea1ff4465f42ea3f8a89ce1"
 
     override func setUpWithError() throws {
-        self.root = FileManager.default.temporaryDirectory.appendingPathComponent("HiddenSpaceKnownAnswerTests-\(UUID().uuidString)", isDirectory: true)
+        try super.setUpWithError()
         try FileManager.default.createDirectory(at: self.root, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.root)
     }
 
     private func keys() -> HiddenSpaceSlotKeys {

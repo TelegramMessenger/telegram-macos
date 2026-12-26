@@ -1,21 +1,8 @@
 import XCTest
 @testable import HiddenSpace
 
-final class HiddenSpaceGateTests: XCTestCase {
-    private var root: URL!
-    private var store: HiddenSpaceStore!
-
+final class HiddenSpaceGateTests: PreparedHiddenSpaceTestCase {
     private let slowParameters = HiddenSpaceKDFParameters(memoryKiB: 32 * 1024, iterations: 2, lanes: 1)
-
-    override func setUpWithError() throws {
-        self.root = FileManager.default.temporaryDirectory.appendingPathComponent("HiddenSpaceGateTests-\(UUID().uuidString)", isDirectory: true)
-        self.store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
-        try self.store.prepare()
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.root)
-    }
 
     private final class Recorder {
         private let lock = NSLock()
