@@ -9,22 +9,15 @@ public let diceSymbol: String = "🎲"
 public let dartSymbol: String = "🎯"
 
 public struct EmojiSkinModifier : Codable, Equatable {
+    private enum CodingKeys: String, CodingKey {
+        case emoji = "e"
+        case modifier = "m"
+    }
     public let emoji: String
     public let modifier: String
     public init(emoji: String, modifier: String) {
         self.emoji = emoji.emojiUnmodified
         self.modifier = modifier
-    }
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(emoji, forKey: "e")
-        try container.encode(modifier, forKey: "m")
-    }
-    
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.emoji = try container.decode(String.self, forKey: "e")
-        self.modifier = try container.decode(String.self, forKey: "m")
     }
 }
 
@@ -44,7 +37,7 @@ private func recentEmojiLegacyDisplayed(_ emoji: String, skinModifiers: [EmojiSk
     var displayed = emoji
     if !emoji.unicodeScalars.contains(where: { $0.properties.isEmojiModifier }) {
         let unmodified = emoji.emojiUnmodified
-        if let skin = skinModifiers.first(where: { $0.emoji == unmodified && unmodified.canHaveSkinToneModifier }) {
+        if let skin = skinModifiers.first(where: { $0.emoji == unmodified && unmodified.emojiWithSkinModifier($0.modifier).rendersAsSingleEmoji }) {
             displayed = unmodified.emojiWithSkinModifier(skin.modifier)
         }
     }
@@ -198,16 +191,9 @@ public func saveAnimatedUsedEmoji(_ list:[MediaId], postbox:Postbox) -> Signal<V
 
 public func modifySkinEmoji(_ emoji:String, modifier: String?, recentEmoji: String?, postbox: Postbox) -> Signal<Void, NoError> {
     return postbox.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (settings: RecentUsedEmoji) in
-        var skinModifiers = settings.skinModifiers
-        let index:Int? = skinModifiers.firstIndex(where: {$0.emoji == emoji})
-        if let modifier = modifier {
-            if let index = index {
-                skinModifiers[index] = EmojiSkinModifier(emoji: emoji, modifier: modifier)
-            } else {
-                skinModifiers.append(EmojiSkinModifier(emoji: emoji, modifier: modifier))
-            }
-        } else if let index = index {
-            skinModifiers.remove(at: index)
+        var skinModifiers = settings.skinModifiers.filter { $0.emoji != emoji }
+        if let modifier {
+            skinModifiers.append(EmojiSkinModifier(emoji: emoji, modifier: modifier))
         }
         var emojies = settings.emojies
         if let recentEmoji = recentEmoji, emojies.contains(where: { $0.strippedEmoji == recentEmoji.recentEmojiCanonical.strippedEmoji }) {

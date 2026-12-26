@@ -82,10 +82,6 @@ public extension String {
 
 
 public extension String {
-    var emojiSkinToneModifiers: [String] {
-        return [ "🏻", "🏼", "🏽", "🏾", "🏿" ]
-    }
-    
     var emojiUnmodified: String {
         return String(String.UnicodeScalarView(unicodeScalars.filter {
             $0 != "\u{fe0f}" && !$0.properties.isEmojiModifier
@@ -93,19 +89,11 @@ public extension String {
     }
     
     func emojiWithSkinModifier(_ modifier: String) -> String {
-        var string = ""
-        var installed: Bool = false
-        for scalar in self.unicodeScalars {
-            if scalar == UnicodeScalar.ZeroWidthJoiner {
-                string.append(modifier)
-                installed = true
-            }
-            string.unicodeScalars.append(scalar)
-        }
-        if !installed {
-            string.append(modifier)
-        }
-        return string
+        let parts = unicodeScalars.split(separator: .ZeroWidthJoiner).map(String.init)
+        if parts.count > 1, ["👦", "👧", "🧒"].contains(parts.last) { return self }
+        return parts.enumerated().map { index, part in
+            index == 0 || index == parts.count - 1 && ["👨", "👩", "🧑"].contains(part) ? part + modifier : part
+        }.joined(separator: "\u{200d}")
     }
     
     var basicEmoji: (String, String?) {
@@ -115,13 +103,6 @@ public extension String {
         return (isPlainHeart ? "\u{2764}" : String(base), modifier.map(String.init))
     }
 
-    var canHaveSkinToneModifier: Bool {
-        if self.isEmpty {
-            return false
-        }
-        return self.emojiWithSkinModifier(self.emojiSkinToneModifiers[0]).glyphCount == 1
-    }
-    
     var glyphCount: Int {
         return plainTypeface.glyphCount(in: self)
     }
@@ -168,13 +149,7 @@ public extension String {
 
     
     var strippedEmoji: (String) {
-        var string = ""
-        for scalar in self.unicodeScalars {
-            if scalar.value != 0xfe0f {
-                string.unicodeScalars.append(scalar)
-            }
-        }
-        return string
+        return String(String.UnicodeScalarView(unicodeScalars.filter { $0 != "\u{fe0f}" }))
     }
 
 }
@@ -200,10 +175,8 @@ public extension Sequence where Element == UnicodeScalar {
 public extension UnicodeScalar {
     var isEmoji: Bool {
         
-        if #available(macOS 10.12.2, *) {
-            if self.properties.isEmoji && self.properties.isEmojiPresentation {
-                return true
-            }
+        if self.properties.isEmoji && self.properties.isEmojiPresentation {
+            return true
         }
         
         
