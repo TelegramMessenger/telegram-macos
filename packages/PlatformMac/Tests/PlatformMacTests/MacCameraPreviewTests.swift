@@ -14,20 +14,7 @@ final class MacCameraPreviewTests: XCTestCase {
         return releaseQueue
     }
 
-    func testPreviewLayerStaysAliveWhileStopRunningIsQueued() {
-        let releaseQueue = blockQueue()
-
-        weak var weakLayer: AVCaptureVideoPreviewLayer?
-        autoreleasepool {
-            let preview = MacCameraPreview(input: nil, mirrored: false, fills: false)
-            weakLayer = preview.previewLayer
-            preview.setRunning(true)
-            preview.setRunning(false)
-        }
-
-        XCTAssertNotNil(weakLayer)
-        releaseQueue.signal()
-
+    private func waitForQueue() {
         let drained = expectation(description: "queue drained")
         MacCameraPreview.queue.async {
             DispatchQueue.main.async {
@@ -35,7 +22,27 @@ final class MacCameraPreviewTests: XCTestCase {
             }
         }
         wait(for: [drained], timeout: 5)
+    }
+
+    private func checkLayerStaysAliveUntilStopped(asksToStop: Bool) {
+        let releaseQueue = blockQueue()
+
+        weak var weakLayer: AVCaptureVideoPreviewLayer?
+        autoreleasepool {
+            let preview = MacCameraPreview(input: nil, mirrored: false, fills: false)
+            weakLayer = preview.previewLayer
+            preview.setRunning(true)
+            if asksToStop { preview.setRunning(false) }
+        }
+
+        XCTAssertNotNil(weakLayer)
+        releaseQueue.signal()
+        waitForQueue()
         XCTAssertNil(weakLayer)
+    }
+
+    func testPreviewLayerStaysAliveWhileStopRunningIsQueued() {
+        checkLayerStaysAliveUntilStopped(asksToStop: true)
     }
 
     func testStopRunningKeepsPreviewLayerAliveAcrossImageQueueTeardown() throws {
@@ -124,26 +131,7 @@ final class MacCameraPreviewTests: XCTestCase {
     }
 
     func testDeinitStopsRunningPreviewAndKeepsLayerAliveUntilStopped() {
-        let releaseQueue = blockQueue()
-
-        weak var weakLayer: AVCaptureVideoPreviewLayer?
-        autoreleasepool {
-            let preview = MacCameraPreview(input: nil, mirrored: false, fills: false)
-            weakLayer = preview.previewLayer
-            preview.setRunning(true)
-        }
-
-        XCTAssertNotNil(weakLayer)
-        releaseQueue.signal()
-
-        let drained = expectation(description: "deinit stop drained")
-        MacCameraPreview.queue.async {
-            DispatchQueue.main.async {
-                drained.fulfill()
-            }
-        }
-        wait(for: [drained], timeout: 5)
-        XCTAssertNil(weakLayer)
+        checkLayerStaysAliveUntilStopped(asksToStop: false)
     }
 
     func testChangesAreReportedAfterTheQueuedStop() {
