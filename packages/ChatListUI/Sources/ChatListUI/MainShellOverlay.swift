@@ -19,6 +19,7 @@ public final class MainShellOverlay {
         self.view = view
         screen.isEmbeddedPage = true
         view.isEventLess = true
+        if id == "main.connecting" { loom.pausesWhenInactive = true }
         loom.allowsHitTest = { [weak loom] point in
             guard let loom, let target = loom.element(id: hitTarget) else { return false }
             return loom.rect(of: target).contains(point)
