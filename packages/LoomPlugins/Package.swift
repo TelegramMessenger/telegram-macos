@@ -104,6 +104,7 @@ let package = Package(
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
             .product(name: "LoomCMSVerifierServer", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PlatformTestSupport", package: "PlatformServices"),
             .product(name: "LoomAssetCore", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),

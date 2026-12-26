@@ -15,8 +15,10 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
     var onEscape: (() -> Void)? { get set }
     var onFrameChange: (() -> Void)? { get set }
     var onResizeEnd: (() -> Void)? { get set }
+    var isManagedBySystem: Bool { get }
     func frameRect(forContentRect rect: CGRect) -> CGRect
     func contentRect(forFrameRect rect: CGRect) -> CGRect
+    func screenFrame(_ frame: CGRect) -> CGRect
     func setFrame(_ frame: CGRect)
     func glide(to frame: CGRect)
     func show(makingKey: Bool)
@@ -27,7 +29,13 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
 
 public extension PlatformAuxiliaryWindow {
     var aspectRatio: CGSize { get { CGSize() } set {} }
+    var isManagedBySystem: Bool { false }
+    func screenFrame(_ frame: CGRect) -> CGRect { frame }
     func glide(to frame: CGRect) { setFrame(frame) }
+}
+
+public extension Platform {
+    static var auxiliaryWindow: ((_ kind: PlatformAuxiliaryWindowKind, _ contentRect: CGRect, _ title: String) -> PlatformAuxiliaryWindow?)?
 }
 
 public struct PlatformTypedTextRule: Equatable {
@@ -49,6 +57,6 @@ public protocol PlatformTypedField: AnyObject {
 }
 
 public extension PlatformApplication {
-    func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow? { nil }
+    func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow? { Platform.auxiliaryWindow?(kind, contentRect, title) }
     func makeTypedField(label: String, rule: PlatformTypedTextRule, changed: @escaping (String) -> Void) -> PlatformTypedField? { nil }
 }

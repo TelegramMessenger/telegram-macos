@@ -10,15 +10,6 @@ import Strings
 import XCTest
 
 final class PortableDesktopWindowTests: XCTestCase {
-    private final class Presenter: LoomWindowPresenter {
-        var presented: [LoomPresentedWindow] = []
-        func present(_ window: LoomPresentedWindow) { presented.append(window) }
-        func withdraw(_ window: LoomPresentedWindow) {}
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-    }
-
     private let second = PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 100, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 100, width: 1280, height: 680), backingScaleFactor: 1)
 
     private final class Laid: LoomHostView {
@@ -139,7 +130,7 @@ final class PortableDesktopWindowTests: XCTestCase {
     }
 
     func testAttachingAChildAgainDoesNotAddASecondOne() {
-        let presenter = Presenter(), window = PortableWindow(size: CGSize(width: 400, height: 300))
+        let presenter = WindowPresenter(), window = PortableWindow(size: CGSize(width: 400, height: 300))
         LoomPresentedWindow.presenter = presenter
         defer { LoomPresentedWindow.presenter = nil }
         let child = window.makeOverlay(nil, size: CGSize(width: 100, height: 50))

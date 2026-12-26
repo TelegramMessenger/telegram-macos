@@ -248,7 +248,7 @@ final class GalleryVideoPlayback {
     }
 
     func setPipMode(_ isPipMode: Bool) {
-        set(["isPipMode": .bool(isPipMode)])
+        set(["isPipMode": .bool(isPipMode), "isCarriedBySystem": .bool((windowProvider?() as? PlatformAuxiliaryWindow)?.isManagedBySystem == true)])
         if isPipMode { stopCaptions() } else { restoreCaptions() }
     }
 

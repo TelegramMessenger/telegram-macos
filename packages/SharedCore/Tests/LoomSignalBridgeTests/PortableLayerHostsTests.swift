@@ -83,17 +83,8 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertNil(released)
     }
 
-    private final class CountingPresenter: LoomWindowPresenter {
-        var presented = 0
-        func present(_ window: LoomPresentedWindow) { presented += 1 }
-        func withdraw(_ window: LoomPresentedWindow) {}
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-    }
-
     func testAnOverlayIsDrawnInTheWindowOfItsHost() throws {
-        let presenter = CountingPresenter(), former = LoomPresentedWindow.presenter
+        let presenter = WindowPresenter(), former = LoomPresentedWindow.presenter
         LoomPresentedWindow.presenter = presenter
         defer { LoomPresentedWindow.presenter = former }
         let host = makeWindow(), overlay = try XCTUnwrap(Hosts.current.overlayWindow(over: host, margin: 20))
@@ -102,7 +93,7 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertFalse(overlay.isAttached)
         overlay.attach()
         XCTAssertTrue(overlay.isAttached && view.hostWindow === host)
-        XCTAssertEqual(presenter.presented, 0)
+        XCTAssertEqual(presenter.presented.count, 0)
         host.setFrame(CGRect(x: 60, y: 70, width: 300, height: 200), display: false)
         overlay.followHost()
         XCTAssertEqual(overlay.frame, host.frame)

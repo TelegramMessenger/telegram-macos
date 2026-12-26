@@ -147,7 +147,8 @@ private final class PictureInPictureSession {
 
     private func findAndMoveToCorner() {
         guard let visible = panel.visibleScreenFrame else { return }
-        panel.glide(to: pipAdjustedFrame(panel.frame, in: visible))
+        let frame = panel.screenFrame(pipAdjustedFrame(panel.screenFrame(panel.frame), in: panel.screenFrame(visible)))
+        if frame != panel.frame { panel.glide(to: frame) }
     }
 
     private func updateSizeLimits(for screen: PlatformScreen) {
@@ -159,13 +160,18 @@ private final class PictureInPictureSession {
     }
 
     func show() {
+        if panel.isManagedBySystem { takeCorner() }
         panel.show(makingKey: true)
+        if !panel.isManagedBySystem { takeCorner() }
+    }
+
+    private func takeCorner() {
         if let screen = Platform.current.screens.main {
             let limit = min(screen.frame.width * 0.3, 250)
             let initialSize = videoSize.aspectFilled(CGSize(width: limit, height: limit))
             updateSizeLimits(for: screen)
             let origin = pipOrigin(in: screen.frame, size: initialSize)
-            panel.glide(to: CGRect(origin: origin, size: initialSize))
+            panel.glide(to: panel.screenFrame(CGRect(origin: origin, size: initialSize)))
         }
     }
 }

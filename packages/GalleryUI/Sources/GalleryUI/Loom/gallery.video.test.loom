@@ -289,6 +289,14 @@ test "A scrub preview follows the regular controls across hiding and picture in 
     expect(!element("pipOverlay").exists && element("previewCard").exists && element("controlsPanel").exists)
 }
 
+test "the background of a small film leaves the press to a system that carries the window itself" {
+    set(controlsHidden: false)
+    handle("playbackChanged", args: [["isPipMode": true]])
+    expect(element("pipDragBackground").exists && !element("pipDragBackground").disabled)
+    handle("playbackChanged", args: [["isPipMode": true, "isCarriedBySystem": true]])
+    expect(element("pipDragBackground").disabled && !element("pipClose").disabled && !element("pipExpand").disabled)
+}
+
 test "scrub preview fits the source and swaps axes on quarter turns" {
     set(data: ["previewFrame": ["sequence": 0, "width": 100, "height": 56]])
     expect(element("previewCard").frame.width == 100 && element("previewCard").frame.height == 56)

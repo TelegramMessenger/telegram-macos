@@ -1,5 +1,6 @@
 import XCTest
 import PlatformServices
+import PlatformTestSupport
 import BoundedMemory
 import WidgetRenderCore
 import IOSurface
@@ -77,40 +78,9 @@ final class WidgetColorMatrixTests: XCTestCase {
 }
 
 final class WidgetFrameRingTests: XCTestCase {
-    private final class Targets: PlatformLayerTargets, PlatformLayerTarget, PlatformLayerRenderer {
-        var placeholder = true
-        var rejectAt: Int?
-        var made = 0
-        var attached = 0
-        var readback = false
-        var deferred = false
-        var callback: (() -> Void)?
-        var draw: (() -> Void)?
-        var renderers = 0
-
-        func makeTarget(surface: AnyObject) -> PlatformLayerTarget? {
-            made += 1
-            return made == rejectAt ? nil : self
-        }
-
-        func makePlaceholder() -> PlatformLayerTarget? { placeholder ? self : nil }
-        func makeRenderer(root: AnyObject) -> PlatformLayerRenderer { renderers += 1; return self }
-        func clear() -> Bool { false }
-        func enqueueCompletion(readback: Bool, _ completion: @escaping () -> Void) -> Bool {
-            self.readback = readback
-            if deferred { callback = completion }
-            return deferred
-        }
-
-        var nextFrameTime: TimeInterval { .infinity }
-        func target(_ target: PlatformLayerTarget) { attached += 1 }
-        func place(_ root: AnyObject, in bounds: CGRect) -> Bool { false }
-        func begin() -> Bool { true }
-        func end(drawing bounds: CGRect?) { if bounds != nil { draw?() } }
-    }
-
     func testCPUFallbackClearsOnlyTheFreeSurface() throws {
-        let targets = Targets()
+        let targets = StandInLayerTargets()
+        targets.cleared = false
         let ring = try XCTUnwrap(WidgetFrameRing(targets: targets))
         let made = ring.resize(pixelWidth: 32, pixelHeight: 8)
         XCTAssertEqual(made.count, 2)
@@ -137,7 +107,7 @@ final class WidgetFrameRingTests: XCTestCase {
         XCTAssertEqual(second.unlock(options: .readOnly, seed: nil), KERN_SUCCESS)
         ring.shownFrame(1)
         XCTAssertEqual(ring.render(root: targets) { _ in XCTFail() }, .blocked)
-        targets.rejectAt = targets.made + 2
+        targets.failAt = targets.made + 2
         XCTAssertTrue(ring.resize(pixelWidth: 64, pixelHeight: 8).isEmpty)
         let previous = targets.attached
         XCTAssertTrue(ring.trimToShown()?.1.surface === second)
@@ -147,8 +117,9 @@ final class WidgetFrameRingTests: XCTestCase {
     }
 
     func testDelayedReadbackUsesSubmittedMatrixAndAllocationAfterResize() throws {
-        let targets = Targets()
-        targets.deferred = true
+        let targets = StandInLayerTargets()
+        targets.cleared = false
+        targets.deferFrame = true
         targets.placeholder = false
         let ring = try XCTUnwrap(WidgetFrameRing(targets: targets))
         weak let held = ring.resize(pixelWidth: 8, pixelHeight: 4).first?.1
@@ -175,15 +146,14 @@ final class WidgetFrameRingTests: XCTestCase {
         targets.draw = nil
         XCTAssertEqual(ring.resize(pixelWidth: 16, pixelHeight: 4).count, 2)
         XCTAssertNotNil(held)
-        targets.callback?()
-        targets.callback = nil
+        targets.finish()
         wait(for: [done], timeout: 2)
         XCTAssertNil(held)
         ring.shownFrame(1)
         XCTAssertNil(ring.trimToShown())
         ring.release()
         XCTAssertTrue(ring.isEmpty)
-        targets.deferred = false
+        targets.deferFrame = false
         _ = ring.resize(pixelWidth: 8, pixelHeight: 4)
         XCTAssertEqual(ring.render(root: targets) { delivered.append($0.number) }, .rendered)
         XCTAssertEqual(delivered, [1, 2])

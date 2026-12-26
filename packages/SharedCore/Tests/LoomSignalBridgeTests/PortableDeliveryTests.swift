@@ -13,6 +13,16 @@ func event(_ kind: PlatformEventKind, key: UInt16? = nil, characters: String? = 
                       modifiers: modifiers, location: point)
 }
 
+class WindowPresenter: LoomWindowPresenter {
+    var presented: [LoomPresentedWindow] = [], carried: [LoomPresentedWindow] = []
+    func present(_ window: LoomPresentedWindow) { presented.append(window) }
+    func withdraw(_ window: LoomPresentedWindow) {}
+    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
+    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+    func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+    func drag(_ window: LoomPresentedWindow) { carried.append(window) }
+}
+
 final class PortableDeliveryTests: XCTestCase {
     private let returnKey: UInt16 = 36, escapeKey: UInt16 = 53
 

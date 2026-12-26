@@ -77,7 +77,7 @@ let package = Package(
             dependencies: [
                 "WidgetRenderContract",
                 "WidgetRenderCore",
-                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
             ],
             path: "Tests/WidgetRenderCoreTests"),
         .testTarget(
@@ -90,6 +90,7 @@ let package = Package(
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformTestSupport", package: "PlatformServices"),
                 .product(name: "TwidgetRenderer", package: "twidget"),
                 .product(name: "LiteHTML", package: "twidget"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),

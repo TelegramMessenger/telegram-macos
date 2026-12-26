@@ -13,6 +13,7 @@ final class DesktopWindowsTests: XCTestCase {
         var isKeyWindow = false
         var canBecomeKey = true
         var ignoresMouseEvents = false
+        var staysOnTop = false
         var backingScaleFactor: CGFloat = 1
         weak var app: Application?
 
@@ -208,6 +209,35 @@ final class DesktopWindowsTests: XCTestCase {
             XCTAssertTrue(app.windowHit(at: both)?.window === chat)
             host.state = PlatformWindowState(isMinimized: true, isOrderedIn: true)
             XCTAssertNil(app.windowHit(at: both))
+        }
+    }
+
+    func testAWindowThatStaysOnTopIsInFrontOfTheOneWithTheFocus() {
+        let main = Window("main", app), film = Window("film", app), menu = Window("menu", app)
+        (film.staysOnTop, menu.canBecomeKey) = (true, false)
+        running {
+            film.show()
+            main.show()
+            XCTAssertEqual(names(app.windows), ["film", "main"])
+            menu.show(focused: false)
+            main.show()
+            XCTAssertEqual(names(app.windows), ["menu", "film", "main"])
+        }
+    }
+
+    func testAFilmStaysInSightWhenTheOnlyWindowIsMinimized() {
+        let main = Window("main", app), film = Window("film", app), middle = CGPoint(x: 50, y: 50)
+        film.staysOnTop = true
+        running {
+            main.show()
+            film.show(focused: false)
+            XCTAssertTrue(app.windowHit(at: middle)?.window === film)
+            host.state = PlatformWindowState(isMinimized: true, isOrderedIn: true)
+            app.occlusionChanged()
+            XCTAssertTrue(app.windowState(main).isMinimized && !app.windowState(main).isVisible)
+            XCTAssertTrue(app.windowState(film).isVisible && !app.windowState(film).isMinimized)
+            film.hide()
+            XCTAssertNil(app.windowHit(at: middle))
         }
     }
 

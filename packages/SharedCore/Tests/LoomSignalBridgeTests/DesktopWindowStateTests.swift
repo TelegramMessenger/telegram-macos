@@ -41,17 +41,13 @@ final class DesktopWindowStateTests: XCTestCase {
         }
     }
 
-    private final class Presenter: LoomWindowPresenter {
-        private var shown: [LoomPresentedWindow] = []
-        func present(_ window: LoomPresentedWindow) {
-            if window.canBecomeKey { for other in shown where other !== window { other.isKeyWindow = false } }
-            if !shown.contains(where: { $0 === window }) { shown.append(window) }
+    private final class Presenter: WindowPresenter {
+        override func present(_ window: LoomPresentedWindow) {
+            if window.canBecomeKey { for other in presented where other !== window { other.isKeyWindow = false } }
+            if !presented.contains(where: { $0 === window }) { super.present(window) }
         }
 
-        func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+        override func withdraw(_ window: LoomPresentedWindow) { presented.removeAll { $0 === window } }
     }
 
     private let host = Host()

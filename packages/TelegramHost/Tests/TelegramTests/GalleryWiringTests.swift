@@ -1,5 +1,6 @@
 import ChatCore; import AccountTestSupport
 import AppWiring
+import BuildConfig
 import Foundation
 @testable import GalleryUI
 import InAppSettings
@@ -7,7 +8,7 @@ import InputDataUI
 import IsolatedProcess
 import LoomNavigation
 import LoomSignalBridge
-import LoomUI
+@_spi(LoomDesktop) import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -31,22 +32,24 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     private final class Screens: LoomWindowPresenter {
-        var shown: [LoomPresentedWindow] = []
-        func present(_ window: LoomPresentedWindow) { if !shown.contains(where: { $0 === window }) { shown.append(window) } }
+        var shown: [LoomPresentedWindow] = [], opened = CGRect.zero
+        func present(_ window: LoomPresentedWindow) {
+            if !shown.contains(where: { $0 === window }) { shown.append(window) }
+            opened = window.frame
+        }
+
         func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
         func place(_: LoomPresentedWindow, _: CGRect) {}
         func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
         func setTitle(_: LoomPresentedWindow, _: String) {}
     }
 
-    private final class OneScreen: PlatformScreens {
-        let main: PlatformScreen? = PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)
-        var all: [PlatformScreen] { main.map { [$0] } ?? [] }
-        func observeParameters(_: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-wiring-" + UUID().uuidString)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private static func screens(_ screens: PlatformScreen...) -> PlatformServicing {
+        Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }), input: WindowInput.start())
+    }
+
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
@@ -210,7 +213,7 @@ final class GalleryWiringTests: XCTestCase {
 
     func testClosingTheFullScreenWindowOfAVideoGivesTheVideoBackToTheViewer() throws {
         let usual = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: OneScreen()))
+        Platform.install(Self.screens(PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)))
         defer { Platform.install(usual) }
         try withScreens { screens, context in
             let window = try open(Self.video, context, on: screens)
@@ -220,6 +223,89 @@ final class GalleryWiringTests: XCTestCase {
             XCTAssertTrue(closes(film))
             XCTAssertTrue(film.root.subviews.isEmpty)
             XCTAssertTrue(closes(window))
+        }
+    }
+
+    private func withFilm(_ check: (PortableWindow, SVideoView) throws -> Void) throws {
+        let usual = Platform.current
+        Platform.install(Self.screens(
+            PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 40, width: 1920, height: 1040), backingScaleFactor: 1),
+            PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 360, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 400, width: 1280, height: 680), backingScaleFactor: 2)
+        ))
+        defer { Platform.install(usual) }
+        try withScreens { screens, context in
+            _ = try stored(Self.video, in: context)
+            let window = try open(Self.video, context, on: screens)
+            defer { closePipVideo() }
+            let video = try XCTUnwrap((viewer?.pager.items.first as? MGalleryVideoItem)?.singleView() as? SVideoView)
+            video.interactions?.togglePictureInPicture()
+            let film = try XCTUnwrap(screens.shown.last as? PortableWindow)
+            XCTAssertFalse(film === window)
+            XCTAssertTrue(hasPictureInPicture && film.isVisible && video.window === film)
+            XCTAssertEqual(screens.opened, film.frame, "the window doesn't jump after it has opened")
+            try check(film, video)
+        }
+    }
+
+    func testAFilmOpensInTheTopRightCornerAndComesBackToTheViewer() throws {
+        try withFilm { film, video in
+            XCTAssertEqual([film.frame.minY, film.frame.maxX], [50, 1890])
+            XCTAssertTrue(film.frame.height >= 250 && film.frame.height < 252, "\(film.frame)")
+            XCTAssertNil(viewer)
+            XCTAssertLessThanOrEqual(film.limits.minimum.width, film.frame.width)
+            XCTAssertLessThanOrEqual(film.limits.minimum.height, film.frame.height)
+            XCTAssertEqual(film.limits.aspectRatio.width / film.limits.aspectRatio.height, 1.5, accuracy: 0.01)
+            video.interactions?.togglePictureInPicture()
+            XCTAssertFalse(film.isVisible || hasPictureInPicture)
+            XCTAssertNotNil(viewer)
+        }
+    }
+
+    func testAFilmCarriedOverTheEdgeComesBackToTheScreenItIsOn() throws {
+        try withFilm { film, _ in
+            let size = film.frame.size
+            for (carried, settled) in [(CGPoint(x: 2000, y: 300), CGPoint(x: 2000, y: 300)), (CGPoint(x: 2000, y: 600), CGPoint(x: 2000, y: 650 - size.height)),
+                                       (CGPoint(x: 3000, y: 100), CGPoint(x: 3170 - size.width, y: 100)), (CGPoint(x: -100, y: 1000), CGPoint(x: 30, y: 1010 - size.height))] {
+                film.origin = carried
+                film.movedBySystem()
+                film.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: film, clickCount: 1, location: .zero))
+                XCTAssertEqual(film.origin, settled)
+            }
+        }
+    }
+
+    func testOutsideTheMacTheSystemCarriesTheFilmByItsBackground() throws {
+        try withFilm { film, video in
+            func page(_ view: LoomHostView) -> LoomView? { (view as? LoomView).flatMap { $0.runtime.value(of: "controlsHidden") == nil ? nil : $0 } ?? view.subviews.lazy.compactMap(page).first }
+            guard case let .record(data)? = page(video)?.runtime.value(of: "data") else { return XCTFail("the film has no page") }
+            XCTAssertEqual(data["isPipMode"], .bool(true))
+            XCTAssertEqual(data["isCarriedBySystem"], .bool(true))
+            XCTAssertTrue(film.isBorderless)
+        }
+    }
+
+    func testAFilmThatTheSystemClosesStopsOnce() throws {
+        try withFilm { film, _ in
+            film.closedBySystem()
+            XCTAssertFalse(film.isVisible || hasPictureInPicture)
+            closePipVideo()
+        }
+    }
+
+    func testTheLockTakesTheFilmAway() throws {
+        try withFilm { film, _ in
+            Self.shared.lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
+            XCTAssertTrue(Self.wait(5) { Self.shared.lock.isResolved })
+            XCTAssertTrue(Self.shared.folder.key.change("1234"))
+            _ = Self.shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
+            defer {
+                XCTAssertTrue(Self.shared.folder.key.change(AppEncryptionParameters.defaultKey()))
+                _ = Self.shared.accountManager.transaction { $0.setAccessChallengeData(.none) }.start()
+            }
+            XCTAssertTrue(film.isVisible)
+            Self.shared.lock.lock()
+            XCTAssertTrue(Self.wait(5) { !film.isVisible })
+            XCTAssertFalse(hasPictureInPicture)
         }
     }
 

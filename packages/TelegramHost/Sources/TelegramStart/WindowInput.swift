@@ -6,6 +6,7 @@ import PlatformServices
 
 public final class WindowInput: DesktopInputHost {
     private static var monitor: LoomEventMonitor?
+    private var isDispatching = false
 
     public static func start() -> PlatformInput {
         let host = WindowInput(), input = DesktopInput(host: host)
@@ -14,6 +15,9 @@ public final class WindowInput: DesktopInputHost {
             .moved, .scroll, .magnify, .rotate, .swipe, .keyDown, .keyUp, .modifiersChanged,
         ]) { event in
             host.followButtons(event.eventKind)
+            guard !host.isDispatching else { return false }
+            host.isDispatching = true
+            defer { host.isDispatching = false }
             return Self.event(event).map { input.dispatchLocal($0, isHardware: true) == nil } == true
         }
         return input

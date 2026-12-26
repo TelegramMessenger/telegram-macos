@@ -1,6 +1,7 @@
 import Foundation
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 @testable import LoomPlugins
 
 final class PluginMemoryWindow: PlatformAuxiliaryWindow, LoomHostWindow {
@@ -77,35 +78,7 @@ final class PluginMemoryWindows {
     }
 }
 
-final class PluginTestEvent: PlatformInputEvent {
-    let kind: PlatformEventKind
-    let hostWindow: PlatformWindow?
-    let keyPress: UInt16?
-    let characters: String?
-    let modifiers: PlatformModifierFlags
-    let isARepeat: Bool
-    let isFromHardware: Bool
-
-    init(_ kind: PlatformEventKind, window: PlatformWindow? = nil, characters: String? = nil, keyPress: UInt16? = nil,
-         modifiers: PlatformModifierFlags = [], isARepeat: Bool = false, isFromHardware: Bool = false) {
-        (self.kind, hostWindow, self.characters, self.keyPress) = (kind, window, characters, keyPress)
-        (self.modifiers, self.isARepeat, self.isFromHardware) = (modifiers, isARepeat, isFromHardware)
-    }
-
-    var charactersIgnoringModifiers: String? { characters }
-    var timestamp: TimeInterval { 0 }
-    var clickCount: Int { 1 }
-    var stage: Int { 0 }
-    var scrollingDeltaX: CGFloat { 0 }
-    var scrollingDeltaY: CGFloat { 0 }
-    var hasPreciseScrollingDeltas: Bool { false }
-    var locationInWindow: CGPoint { .zero }
-    var scrollPhase: PlatformScrollPhase { .none }
-    var momentumScrollPhase: PlatformScrollPhase { .none }
-    var deltaX: CGFloat { 0 }
-    var deltaY: CGFloat { 0 }
-    func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? { nil }
-}
+typealias PluginTestEvent = StandInInputEvent
 
 final class PluginTestSurface: PlatformSurface {
     var frame = CGRect.zero

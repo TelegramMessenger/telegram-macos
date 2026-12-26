@@ -37,6 +37,10 @@
       "reason": "draws what LockdownParticles.metal draws, where there is no Metal; the simulation and its values are shared in LockdownDialogs"
     },
     {
+      "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableAuxiliaryWindow.swift",
+      "reason": "a separate window made of Loom's presented window, as MacAuxiliaryWindow is made of NSPanel; the rules of the film are shared in GalleryUI"
+    },
+    {
       "path": "packages/SharedCore/Sources/LoomSignalBridge/Portable/PortableDragging.swift",
       "reason": "follows drags inside the app's own windows; on the Mac AppKit's drag session does that"
     },

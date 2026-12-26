@@ -3,6 +3,11 @@ import Foundation
 public protocol PlatformTrackedWindow: PlatformWindow {
     var isVisible: Bool { get }
     var ignoresMouseEvents: Bool { get }
+    var staysOnTop: Bool { get }
+}
+
+public extension PlatformTrackedWindow {
+    var staysOnTop: Bool { false }
 }
 
 public enum PlatformWindowChange { case raised, changed, closing }
@@ -32,6 +37,8 @@ final class DesktopWindows {
         var isClosing = false
 
         init(_ window: PlatformTrackedWindow) { self.window = window }
+
+        var level: Int { window.map { !$0.canBecomeKey ? 2 : $0.staysOnTop ? 1 : 0 } ?? 0 }
     }
 
     private let surroundings: (_ isAlone: Bool) -> Surroundings
@@ -42,7 +49,7 @@ final class DesktopWindows {
     var all: [PlatformTrackedWindow] { records.compactMap(\.window) }
     var key: PlatformTrackedWindow? { around.isActive ? focused : nil }
     private var focused: PlatformTrackedWindow? { all.first { $0.isVisible && $0.isKeyWindow } }
-    private var around: Surroundings { surroundings(all.filter { $0.isVisible && $0.canBecomeKey }.count < 2) }
+    private var around: Surroundings { surroundings(all.filter { $0.isVisible && $0.canBecomeKey && !$0.staysOnTop }.count < 2) }
 
     func track(_ window: PlatformTrackedWindow, _ change: PlatformWindowChange) {
         let record = record(of: window)
@@ -60,7 +67,7 @@ final class DesktopWindows {
 
     func state(of window: PlatformTrackedWindow) -> PlatformWindowState {
         guard window.isVisible else { return PlatformWindowState(canBecomeMain: window.canBecomeKey) }
-        let around = around
+        let around = window.staysOnTop ? surroundings(false) : around
         return PlatformWindowState(isKey: around.isActive && focused === window, isVisible: around.isVisible, isMinimized: around.isMinimized,
                                    isOrderedIn: true, canBecomeMain: window.canBecomeKey)
     }
@@ -72,13 +79,12 @@ final class DesktopWindows {
     }
 
     func hit(at point: CGPoint, below number: Int = 0) -> PlatformTrackedWindow? {
-        guard around.isVisible else { return nil }
         var candidates = all[...]
         if number != 0 {
             guard let index = candidates.firstIndex(where: { $0.windowNumber == number }) else { return nil }
             candidates = candidates[(index + 1)...]
         }
-        return candidates.first { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.normalized.covers(point) }
+        return candidates.first { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.normalized.covers(point) && state(of: $0).isVisible }
     }
 
     func above(_ window: PlatformWindow) -> [PlatformTrackedWindow] {
@@ -98,9 +104,8 @@ final class DesktopWindows {
 
     private func raise(_ record: Record) {
         records.removeAll { $0 === record }
-        let floats = record.window?.canBecomeKey == false
-        let index = floats ? 0 : records.firstIndex { $0.window?.canBecomeKey == true } ?? records.endIndex
-        records.insert(record, at: index)
+        let level = record.level
+        records.insert(record, at: records.firstIndex { $0.level <= level } ?? records.endIndex)
     }
 
     private func deliver(_ record: Record) {
