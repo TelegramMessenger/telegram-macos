@@ -70,6 +70,7 @@ state canConfirm = false
 state ready = false
 state highlighted = ""
 state highlightIndex = 0
+state sendsNow = false
 
 state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
@@ -374,10 +375,15 @@ on primary() {
     emit("doSubmit", "normal", 0, "sendButton")
 }
 
+on fieldKey(name, id, send) {
+    sendsNow = send
+    ui.pass()
+}
+
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
     let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil) {
+    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
         ui.pass()

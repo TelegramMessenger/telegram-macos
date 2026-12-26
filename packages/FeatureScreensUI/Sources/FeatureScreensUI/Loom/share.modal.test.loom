@@ -41,7 +41,30 @@ test "return in the field with the chips picks the marked recipient or the first
     expect(count(tokens) == 2)
     handle("key", args: ["return"])
     expect(count(tokens) == 3 && tokens[2].id == "500")
+    handle("key", args: ["return", [], true])
+    expectCall("share.submit", count: 0)
     handle("key", args: ["return"])
+    expectCall("share.submit", count: 1)
+}
+
+test "return in the empty field with the chips sends a comment only with the key for sending" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    type("comment", "Have a look")
+    focus("tokenField")
+    handle("fieldKey", args: ["return", "tokenField", false])
+    handle("key", args: ["return"])
+    expectCall("share.submit", count: 0)
+    handle("fieldKey", args: ["return", "tokenField", true])
+    handle("key", args: ["return"])
+    expectCall("share.submit", count: 1)
+}
+
+test "return in the field with the chips picks nobody once the last chip is gone" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("tokenField")
+    handle("key", args: ["return"])
+    expect(count(tokens) == 0)
     expectCall("share.submit", count: 0)
 }
 
