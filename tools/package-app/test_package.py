@@ -3,6 +3,7 @@ import io
 import json
 import os
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -997,6 +998,25 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual(self.script("uninstall").stderr, "")
                     self.assertEqual((entry.exists(), own.exists()), (bool(owner), bool(owner)))
                     self.assertEqual(links.read_text(), listed if owner else left)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_removing_the_app_takes_its_send_files_entry_and_keeps_another_apps(self):
+        share = "org.telegram.ShareFiles.desktop"
+        for owner in (None, "/opt/Telegram"):
+            with self.subTest(owner=owner):
+                entry = self.installed()
+                own = self.put(f"data/applications/{share}", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\n")
+                if owner:
+                    entry.write_text(f"[Desktop Entry]\nTryExec={owner}/Telegram\n")
+                self.assertEqual(self.script("uninstall").stderr, "")
+                self.assertEqual(own.exists(), bool(owner))
+                own.unlink(missing_ok=True)
+
+    def test_the_list_of_entries_to_remove_holds_every_entry_the_app_writes(self):
+        sources = "".join(path.read_text() for path in (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux").glob("*.swift"))
+        written = set(re.findall(r'"(org\.telegram\.[A-Za-z]+\.desktop)"', sources))
+        written.add(re.search(r'"(org\.telegram\.LinkHandler)\.\\\(scheme\)\.desktop"', sources).group(1) + ".tg.desktop")
+        self.assertEqual(written, set(package.OWN_ENTRIES))
 
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
