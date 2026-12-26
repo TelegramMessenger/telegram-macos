@@ -16,6 +16,9 @@ impl Ink {
 
     pub fn paint(&self, row: &Row<'_>, pixels: &mut [u8]) {
         let (pixels, _) = pixels.as_chunks_mut::<4>();
+        if row.end > pixels.len() {
+            return;
+        }
         for part in row.parts() {
             match (part, self.solid) {
                 (Part::Even { start, end, cover }, Some(solid)) if cover >= 1.0 => pixels[start..end].fill(solid),

@@ -40,8 +40,8 @@ pub fn integer(bytes: &[u8], first: u8, at: &mut usize, missing: Option<i32>) ->
         28 => read(2).map(|value| i32::from(value as i16)),
         29 => read(4),
         32..=246 => Some(first - 139),
-        247..=250 => read(1).map(|value| (first - 247) * 256 + value + 108),
-        251..=254 => read(1).map(|value| (251 - first) * 256 - value - 108),
+        247..=250 => read(1).and_then(|value| ((first - 247) * 256 + 108).checked_add(value)),
+        251..=254 => read(1).and_then(|value| ((251 - first) * 256 - 108).checked_sub(value)),
         _ => None,
     }
 }

@@ -94,7 +94,7 @@ impl Stroke {
             let side = [-after[1] * half, after[0] * half];
             let (mut from, mut to) = (points[index], next(index));
             if line.is_closed || index > 0 {
-                used += self.corner(from, before, after, smooth[index], pieces);
+                used += self.corner(from, before, after, smooth.get(index).copied().unwrap_or(false), pieces);
             }
             if !line.is_closed && self.cap == Cap::Square {
                 if index == 0 {
@@ -165,10 +165,10 @@ fn distinct(line: Line<'_>) -> (Cow<'_, [Point]>, Cow<'_, [bool]>) {
     let (mut points, mut smooth) = (Cow::Borrowed(line.points), Cow::Borrowed(line.inside_curve));
     if !is_distinct {
         let (mut kept, mut flags) = (Vec::<Point>::new(), Vec::new());
-        for (point, flag) in line.points.iter().zip(line.inside_curve) {
+        for (index, point) in line.points.iter().enumerate() {
             if kept.last().is_none_or(|last| distance(*point, *last) > NEAR) {
                 kept.push(*point);
-                flags.push(*flag);
+                flags.push(line.inside_curve.get(index).copied().unwrap_or(false));
             }
         }
         (points, smooth) = (Cow::Owned(kept), Cow::Owned(flags));

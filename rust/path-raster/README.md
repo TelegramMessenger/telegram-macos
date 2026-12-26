@@ -59,7 +59,7 @@ Keep `Coverage`, `Lines` and `Contours` between shapes: they keep their memory.
 - `Outlines::outline` spends `room` (start with `Outlines::MOST_STEPS`) for every contour, point and part, goes eight parts deep, and returns `false` when something is missing or the room is used up. What could be read stays in the list. `room` can end below zero.
 - `cff::index` asks `spend` before it reserves memory for its items.
 - No function panics on what a file contains.
-- `Coverage` keeps 12 bytes per column, two lists of edges (48 bytes each), 4 bytes per line of the shape and a list of crossings (16 bytes each) that holds 2048 of them or those of one line, whichever is more. It counts at most 33554432 rows.
+- `Coverage` keeps 12 bytes per column, two lists of edges (48 bytes each), 4 bytes per line of the shape and a list of crossings (16 bytes each) that holds 2048 of them or those of one line, whichever is more. It counts at most 33554432 rows. A width above 33554432 produces an empty raster before any column allocation.
 
 ## The same bits
 

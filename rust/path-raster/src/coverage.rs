@@ -4,7 +4,7 @@ use std::ops::Range;
 
 const SHORT: usize = 8;
 const BAND: usize = 2048;
-const HIGHEST: usize = 1 << 25;
+const MAX_DIMENSION: usize = 1 << 25;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Rule {
@@ -109,9 +109,10 @@ pub struct Coverage<const LINES: usize> {
 impl<const LINES: usize> Coverage<LINES> {
     pub fn new(width: usize, height: usize) -> Self {
         const { assert!(LINES.is_power_of_two() && LINES <= 64) };
+        let (width, height) = if width > MAX_DIMENSION { (0, 0) } else { (width, height) };
         Self {
             width,
-            height: height.min(HIGHEST),
+            height: height.min(MAX_DIMENSION),
             rule: Rule::NonZero,
             edges: Vec::new(),
             active: Vec::new(),

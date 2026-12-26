@@ -202,3 +202,55 @@ fn ink_leaves_the_rest_of_the_row_alone() {
     assert!(pixels[4..44].as_chunks().0.iter().all(|pixel| *pixel == [0, 128, 255, 255]));
     assert_eq!(pixels[44..], [50, 114, 178, 178]);
 }
+
+#[test]
+fn a_short_pixel_buffer_is_left_untouched() {
+    let mut coverage = Coverage::<16>::new(3, 1);
+    coverage.take(&polygon(&[[0., 0.], [3., 0.], [3., 1.], [0., 1.]]), Rule::NonZero);
+    let mut rows = coverage.rows();
+    let row = rows.next_row().expect("covered row");
+    let red = Ink::new([1., 0., 0., 1.]);
+    let mut pixels = [1; 12];
+    red.paint(&row, &mut pixels[..11]);
+    assert_eq!(pixels, [1; 12]);
+    red.paint(&row, &mut pixels);
+    assert_eq!(pixels, [255, 0, 0, 255].repeat(3).as_slice());
+}
+
+#[test]
+fn an_exhausted_budget_cannot_wrap_while_reading_an_outline() {
+    let outlines =
+        Outlines { locations: &[0, 0, 0, 1], has_long_locations: false, glyphs: 1, units_per_em: 1000.0, size: None };
+    for header in [[0, 1], [255, 255]] {
+        let mut room = i64::MIN;
+        let mut out = Contours::new();
+        assert!(!outlines.outline(0, &mut room, &mut out, |_, _| Some(header)));
+        assert!(out.is_empty());
+        assert_eq!(room, i64::MIN);
+    }
+}
+
+#[test]
+fn missing_cff_bytes_must_give_a_representable_integer() {
+    for (first, fallback, result) in [
+        (247, i32::MAX, None),
+        (251, i32::MAX, None),
+        (251, i32::MIN, Some(2147483540)),
+        (250, i32::MAX - 876, Some(i32::MAX)),
+        (254, i32::MAX - 875, Some(i32::MIN)),
+    ] {
+        let mut at = 0;
+        assert_eq!(cff::integer(&[], first, &mut at, Some(fallback)), result);
+        assert_eq!(at, 1);
+    }
+}
+
+#[test]
+fn an_oversized_width_does_not_allocate_columns() {
+    let rect = polygon(&[[0., 0.], [3., 0.], [3., 1.], [0., 1.]]);
+    for width in [(1 << 25) + 1, usize::MAX] {
+        let mut coverage = Coverage::<16>::new(width, 1);
+        assert_eq!(coverage.take(&rect, Rule::NonZero), 0);
+        assert!(coverage.rows().next_row().is_none());
+    }
+}
