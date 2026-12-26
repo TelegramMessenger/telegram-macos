@@ -95,10 +95,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 47 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
 | 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 903 | Legend | 25 | 3 | 185 |
-| 49 | [@TheStalin1](https://github.com/TheStalin1) | 891 | Legend | 76 | 3 | 58 |
-| 50 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
-| 51 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
-| 52 | [@lickovan2](https://github.com/lickovan2) | 824 | Legend | 19 | 9 | – |
+| 49 | [@lickovan2](https://github.com/lickovan2) | 899 | Legend | 20 | 10 | – |
+| 50 | [@TheStalin1](https://github.com/TheStalin1) | 891 | Legend | 76 | 3 | 58 |
+| 51 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
+| 52 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 823 | Legend | 26 | 6 | – |
 | 54 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
 | 55 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
