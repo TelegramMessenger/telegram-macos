@@ -73,6 +73,28 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(text, "Page\tControl\tAnswer\n" + "".join(
             f"{name}\tCopy\tnothing\n{name}\tMore\tmenu\n{name}\tMore > Nested\tmenu\n" for name in "ab"))
 
+    def test_clicks_keep_a_failed_enumeration_without_skipping_its_controls(self):
+        for end in ("opened", "crashes", "hangs"):
+            with self.subTest(end=end):
+                def start(program, requests):
+                    path = requests[0]["click"]
+                    if path:
+                        self.assertEqual(path, ["Copy"])
+                        return program.follow(None, Pipe("page-opens sample", "page-press",
+                                                         'page-shown {"answer":"changed"}',
+                                                         "page-closed sample", "page-end"), requests)
+                    events = ["page-opens sample", 'page-shown {"answer":"no controls","controls":["Copy"]}']
+                    if end == "opened":
+                        events += ["page-closed sample", "page-end"]
+                    pipe = Pipe(*events, ends=end != "hangs")
+                    with patch.object(pipe, "get", side_effect=lambda timeout: queue.Queue.get(pipe, block=False)):
+                        return program.follow(None, pipe, requests)
+
+                with patch.object(pages.Program, "start", new=start):
+                    text = pages.clicks("Telegram", [{"id": "sample"}], 1, 30)
+                root = "" if end == "opened" else f"sample\t-\t{end}\n"
+                self.assertEqual(text, f"Page\tControl\tAnswer\n{root}sample\tCopy\tchanged\n")
+
     def test_a_program_presses_only_as_much_as_its_time_allows(self):
         started = []
         for page in ({"id": "a", "click": []}, {"id": "a"}):
