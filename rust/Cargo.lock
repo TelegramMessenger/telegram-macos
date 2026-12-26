@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "path-raster"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-gift-background"
 version = "0.1.0"
 
