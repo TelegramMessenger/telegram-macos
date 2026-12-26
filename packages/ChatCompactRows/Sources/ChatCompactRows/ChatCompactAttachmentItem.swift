@@ -32,7 +32,7 @@ public final class ChatCompactAttachmentParameters: ChatMediaGalleryParameters {
     fileprivate(set) var fileThumb: LoomPixelImage?
 }
 
-public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow, ChatCompactListRow, ChatReactionsRow {
+public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaChromeRow, ChatCompactListRow, ChatReactionsRow {
     struct FileLabels {
         let name: LoomHostTextLayout
         let download: ChatHostSelectableText
@@ -67,25 +67,16 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
 
     private static let preparationQueue = DispatchQueue(label: "chat.history.attachments", qos: .userInitiated)
 
-    public let entry: ChatHistoryEntry
-    public let chatInteraction: ChatInteraction
-    public let presentation: TelegramPresentationTheme
     public let attachment: Message
     public var parent: Message { attachment }
     public let file: TelegramMediaFile
     public let kind: ChatLoomDrawnAudio.Kind
-    public let isIncoming: Bool
-    public let itemType: ChatItemType
     public let listChrome: ChatCompactChrome.List?
     public let parameters: ChatCompactAttachmentParameters
-    public let compactReply: ChatCompactReply?
-    private let neighbors: MessageBubbleImageNeighbors
     private var mask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
     public var leading: Bool { layout?.leading ?? isIncoming }
     private let date: ChatHostSelectableText
     private let state, read: LoomPixelImage?
-    private let statusLook: ChatHistoryStatus.Look
-    public let sending, isFailed: Bool
     private let isCopyProtected: Bool
     private let voiceDuration: ChatTextSpans?
     private let captionString: ChatCompactCaption.Text?
@@ -121,7 +112,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public override var height: CGFloat { layout.height + bubbleGapDelta }
     public override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != attachment.id }
     public override var instantlyResize: Bool { kind == .voice }
-    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityLabel: String? {
         let forward: Value = if case let .from(sender)? = ChatCompactForward.accessibility(attachment) { .string(sender) } else { .null }
         return Self.accessibility.value("describeAttachment", [["file": .bool(kind == .file), "fileName": .string(file.fileName ?? "Unknown.file"), "forwardedFrom": forward]], slot: "attachmentLabel")?.asString
@@ -130,12 +120,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     public var finderLabel: ChatTextValue? { layout.file?.finder.value }
     public override var accessibilityValue: String? { layout.duration?.value.string ?? layout.file?.download.value.string }
     public override var accessibilityIsSelected: Bool { chatInteraction.presentation.isSelectedMessageId(attachment.id) }
-    public var fullDate: String {
-        ChatMessageFullDate(attachment, timeDifference: context.timeDifference, untilOnline: .replacesText,
-                            signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
-                            editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
-    }
-
     private enum Media {
         case file
         case voice(AudioWaveform?, Double)
@@ -247,9 +231,6 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         let incoming = attachment.isIncoming(context.account, bubbled)
         let delivery = ChatCompactChrome.Delivery.state([attachment], updating: entry.additionalData.updatingMedia != nil)
         guard let statusLook = ChatHistoryStatus.look(.init(incoming: incoming), presentation: presentation) else { return nil }
-        self.statusLook = statusLook
-        self.sending = delivery.sending
-        self.isFailed = delivery.failed
         self.isCopyProtected = attachment.isCopyProtected(cachedData: interaction.presentation.cachedData)
         if bubbled {
             guard var chrome = ChatCompactChrome.layout(attachment, itemType: itemType, interaction: interaction, presentation: presentation,
@@ -312,16 +293,11 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
             parameters.voice = .init(waveform: waveform, showPlayer: interaction.inlineAudioPlayer,
                                      transcribe: { [weak interaction] in interaction?.transcribeAudio(attachment, .button) }, transcription: transcription)
         }
-        self.entry = entry
-        self.chatInteraction = interaction
-        self.presentation = presentation
         self.attachment = attachment
-        self.compactReply = !bubbled ? listChrome?.reply : ChatCompactReply(attachment, entry: entry, interaction: interaction, presentation: presentation,
+        let compactReply = !bubbled ? listChrome?.reply : ChatCompactReply(attachment, entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: incoming, bubbled: true, hasBubble: true)
         self.file = file
         self.showsModel = kind == .file && ChatModelPreviewHooks.canPreview(file)
-        self.itemType = itemType
-        self.isIncoming = incoming
         self.parameters = parameters
         self.captionString = attachment.text.isEmpty ? nil : ChatCompactCaption.text(attachment, entry: entry, interaction: interaction, presentation: presentation,
                                                                                        incoming: incoming, bubbled: bubbled)
@@ -330,11 +306,11 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         self.captionRich = ChatCompactCaption.Rich.make(captionString, message: attachment, entry: entry, interaction: interaction,
                                                        presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions)
         self.markupSource = ChatCompactChrome.markupSource(attachment, entry: entry, presentation: presentation, isIncoming: incoming).source
-        self.neighbors = neighbors
         self.date = date
         self.state = bubbled ? (incoming || interaction.isLogInteraction || delivery.sending || delivery.failed ? nil : statusLook.icon("stateIcon")) : listChrome?.state
         self.read = bubbled ? (!incoming && !interaction.isLogInteraction && isRead && !delivery.sending && !delivery.failed ? statusLook.icon("readIcon") : nil) : listChrome?.read
-        super.init(size, stableId: entry.stableId)
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation,
+                   incoming: incoming, itemType: itemType, look: statusLook, delivery: delivery, reply: compactReply, neighbors: neighbors)
         parameters.showMedia = { [weak self] message in self?.openGallery(message) }
         guard makeSize(size.width, oldWidth: 0), captionString == nil || layout.caption != nil else { return nil }
         captionInteractions.connect(self, menu: {
@@ -523,16 +499,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
     }
 
     public override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
-        guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            self?.view?.accessibilityPerformShowMenu() ?? false
-        }]
-        if chatInteraction.presentation.canReplyInRestrictedMode {
-            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
-                self?.historyRowActions.reply() ?? false
-            })
-        }
-        return actions
+        menuAndReplyActions(checkPrivateReply: false)
     }
 
     public func toggleSelect() {

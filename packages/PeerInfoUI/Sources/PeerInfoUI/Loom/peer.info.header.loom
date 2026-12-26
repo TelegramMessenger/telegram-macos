@@ -299,7 +299,7 @@ component ProfileHeader(row, avatar, pills, topicBackdrop, tooltip, overlays, bu
                     }
                     if tooltip != nil { HeaderGiftTooltip(data: tooltip) }
                 }.frame(height: row.height).fillWidth().aboveNatives()
-                    .dropKinds("files,image").onDropHover { emit("headerDropHover", hovering) }.onDrop { emit("headerDrop", pasteboard) }
+                    .dropKinds("files,image").onDropHover { emit("headerDropHover", hovering, files) }.onDrop { emit("headerDrop", pasteboard, files) }
                     .id("peerHeader:controls")
             }.frame(height: row.height).fillWidth().id("peerHeader")
         }

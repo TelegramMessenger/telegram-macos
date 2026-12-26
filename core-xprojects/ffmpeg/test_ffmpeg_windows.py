@@ -65,6 +65,46 @@ class FFmpegWindowsTests(unittest.TestCase):
         chosen = next(flag for flag in flags if flag.startswith("--enable-hwaccel=")).split("=")[1].split(",")
         self.assertEqual(sorted(chosen), sorted(f"{codec}_{kind}" for codec in ("h264", "hevc", "av1") for kind in ("d3d11va", "d3d11va2")))
 
+    def test_a_build_interrupted_after_avutil_h_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            source, output = root / "source", root / "output"
+            for name in ("avformat", "avcodec", "swresample", "avutil"):
+                directory = source / f"lib{name}"
+                directory.mkdir(parents=True)
+                (directory / f"{name}.lib").write_bytes(b"library")
+                (directory / f"{name}.h").write_text("header")
+            (source / "libavutil/zz_after.h").write_text("another header")
+            real_build, real_copy = windows.build, windows.shutil.copy
+
+            def build(name, *args):
+                if name == "ffmpeg":
+                    real_build(name, *args)
+
+            def copy_then_stop(source, target, *args, **kwargs):
+                result = real_copy(source, target, *args, **kwargs)
+                if Path(source).name == "avutil.h":
+                    raise InterruptedError("stopped after copying the ready header")
+                return result
+
+            with patch.object(windows.sys, "platform", "win32"), patch.object(windows.sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "x64", "--jobs", "1"]), \
+                    patch.object(windows, "TREES", {"ffmpeg": source}), patch.object(windows, "digests", return_value=("known",)), \
+                    patch.object(windows, "visual_studio"), patch.object(windows, "clean_environment", return_value={"PATH": ""}), \
+                    patch.object(windows, "compilers", return_value={}), patch.object(windows, "recipes", return_value={"ffmpeg": []}), \
+                    patch.object(windows.shutil, "which", return_value="tool"), patch.object(windows, "build", build), patch("builtins.print"):
+                with patch.object(windows.shutil, "copy", copy_then_stop), self.assertRaises(InterruptedError):
+                    windows.main()
+                self.assertTrue((output / "include/libavutil/avutil.h").is_file())
+                self.assertTrue((output / windows.stamp.UNFINISHED).is_file())
+                self.assertFalse((output / windows.stamp.NAME).exists())
+                partial = output / "build/temporary/partial"
+                partial.touch()
+                windows.main()
+                self.assertFalse(partial.exists())
+                self.assertFalse((output / windows.stamp.UNFINISHED).exists())
+                self.assertEqual(windows.stamp.saved(output), ["known"])
+                self.assertEqual((output / "include/libavutil/zz_after.h").read_text(), "another header")
+
     def test_a_folder_outside_the_windows_code_page_can_hold_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder).resolve() / "\u041d"

@@ -155,28 +155,11 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                     let loadedData = maybeData.read()
                     return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(largestRepresentation.resource, data: loadedData)))
                 } else {
-
-
                     let decodedThumbnailData = imageReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
-                    let fetchedThumbnail: Signal<FetchResourceSourceType, NoError>
-                    if let _ = decodedThumbnailData {
-                        fetchedThumbnail = .complete()
-                    } else {
-                        let reference: MediaResourceReference
-                        if let peer = peer, let peerReference = PeerReference(peer) {
-                            reference = MediaResourceReference.avatar(peer: peerReference, resource: smallestRepresentation.resource)
-                        } else {
-                            reference = imageReference.resourceReference(smallestRepresentation.resource)
-                        }
-                        fetchedThumbnail = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: reference, statsCategory: .image) |> `catch` { _ in return .complete() }
+                    func fetched(_ representation: TelegramMediaImageRepresentation) -> Signal<FetchResourceSourceType, FetchResourceError> {
+                        let avatar = peer.flatMap { PeerReference($0) }.map { MediaResourceReference.avatar(peer: $0, resource: representation.resource) }
+                        return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: avatar ?? imageReference.resourceReference(representation.resource), statsCategory: .image)
                     }
-                    let reference: MediaResourceReference
-                    if let peer = peer, let peerReference = PeerReference(peer) {
-                        reference = MediaResourceReference.avatar(peer: peerReference, resource: largestRepresentation.resource)
-                    } else {
-                        reference = imageReference.resourceReference(largestRepresentation.resource)
-                    }
-                    let fetchedFullSize = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: reference, statsCategory: .image)
 
                     let anyThumbnail: [Signal<(MediaResourceData, TelegramMediaResource), NoError>]
                     if tryAdditionalRepresentations {
@@ -191,27 +174,14 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                         anyThumbnail = []
                     }
 
-                    let mainThumbnail = Signal<(Data?, String?), NoError> { subscriber in
-                        if let decodedThumbnailData = decodedThumbnailData {
-                            subscriber.putNext((decodedThumbnailData, nil))
-                            subscriber.putCompletion()
-                            return EmptyDisposable
-                        } else {
-                            let fetchedDisposable = fetchedThumbnail.start()
-                            let thumbnailDisposable = postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { next in
-                                if next.complete {
-                                    let data = next.size == 0 ? nil : next.read()
-                                    subscriber.putNext((data, mediaDecodeIdentity(smallestRepresentation.resource, data: data)))
-                                } else if !onlyThumbnail {
-                                    subscriber.putNext((nil, nil))
-                                }
-                            }, error: subscriber.putError, completed: subscriber.putCompletion)
-
-                            return ActionDisposable {
-                                fetchedDisposable.dispose()
-                                thumbnailDisposable.dispose()
-                            }
-                        }
+                    let mainThumbnail: Signal<(Data?, String?), NoError>
+                    if let decodedThumbnailData {
+                        mainThumbnail = .single((decodedThumbnailData, nil))
+                    } else {
+                        mainThumbnail = postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad)
+                            |> whileFetching(fetched(smallestRepresentation))
+                            |> filter { $0.complete || !onlyThumbnail }
+                            |> map { $0.complete ? $0.content(of: smallestRepresentation.resource) : (nil, nil) }
                     }
 
                     let thumbnail = combineLatest(anyThumbnail)
@@ -230,28 +200,9 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
                         }
                     }
 
-                    let fullSizeData: Signal<ImageRenderData, NoError>
-
-                    if autoFetchFullSize {
-                        fullSizeData = Signal<ImageRenderData, NoError> { subscriber in
-                            let fetchedFullSizeDisposable = fetchedFullSize.start()
-                            let fullSizeDisposable = postbox.mediaBox.resourceData(largestRepresentation.resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad).start(next: { next in
-                                let data = next.size == 0 ? nil : next.read()
-                                subscriber.putNext(ImageRenderData(nil, data, next.complete, fullSizeIdentity: mediaDecodeIdentity(largestRepresentation.resource, data: data, complete: next.complete)))
-                            }, error: subscriber.putError, completed: subscriber.putCompletion)
-
-                            return ActionDisposable {
-                                fetchedFullSizeDisposable.dispose()
-                                fullSizeDisposable.dispose()
-                            }
-                        }
-                    } else {
-                        fullSizeData = postbox.mediaBox.resourceData(largestRepresentation.resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad)
-                            |> map { next -> ImageRenderData in
-                                let data = next.size == 0 ? nil : next.read()
-                                return ImageRenderData(nil, data, next.complete, fullSizeIdentity: mediaDecodeIdentity(largestRepresentation.resource, data: data, complete: next.complete))
-                        }
-                    }
+                    let fullSizeData = maybeFullSize
+                        |> whileFetching(autoFetchFullSize ? fetched(largestRepresentation) : nil)
+                        |> map { $0.fullSizeImage(of: largestRepresentation.resource) }
 
                     return combineLatest(thumbnail, fullSizeData) |> map { thumbnail, full in
                         ImageRenderData(thumbnail.0, full.fullSizeData, full.fullSizeComplete, thumbnailIdentity: thumbnail.1, fullSizeIdentity: full.fullSizeIdentity)
@@ -263,18 +214,7 @@ public func chatMessagePhotoDatas(postbox: Postbox, imageReference: ImageMediaRe
             lhs.thumbnailData == nil && lhs.fullSizeData == nil && rhs.thumbnailData == nil && rhs.fullSizeData == nil
         })
     } else if let immediateThumbnailData = imageReference.media.immediateThumbnailData {
-        return Signal { subscriber in
-            let decodedThumbnailData = decodeTinyThumbnail(data: immediateThumbnailData)
-            if let data = decodedThumbnailData {
-                subscriber.putNext(.init(data, nil, true))
-                subscriber.putCompletion()
-            } else {
-                subscriber.putCompletion()
-            }
-            return ActionDisposable {
-                
-            }
-        }
+        return decodeTinyThumbnail(data: immediateThumbnailData).map { .single(ImageRenderData($0, nil, true)) } ?? .complete()
     } else {
         return .never()
     }
@@ -550,28 +490,14 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
             } else {
                 let fetchedThumbnail: Signal<FetchResourceSourceType, FetchResourceError> = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, reference: imageReference.resourceReference(smallestRepresentation.resource), statsCategory: .image)
                 
-                let thumbnail = Signal<(Data?, String?), NoError> { subscriber in
-                    let fetchedDisposable = fetchedThumbnail.start()
-                    let thumbnailDisposable = account.postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad).start(next: { (next: MediaResourceData) in
-                        let data: Data? = !next.complete ? nil : next.read()
-                        subscriber.putNext((data, mediaDecodeIdentity(smallestRepresentation.resource, data: data)))
-                    }, error: subscriber.putError, completed: subscriber.putCompletion)
-                    
-                    return ActionDisposable {
-                        fetchedDisposable.dispose()
-                        thumbnailDisposable.dispose()
+                let thumbnail = account.postbox.mediaBox.resourceData(smallestRepresentation.resource, attemptSynchronously: synchronousLoad)
+                    |> whileFetching(fetchedThumbnail)
+                    |> map { next -> (Data?, String?) in
+                        let data = next.complete ? next.read() : nil
+                        return (data, mediaDecodeIdentity(smallestRepresentation.resource, data: data))
                     }
-                }
                 
-                let maybeFullData: Signal<MediaResourceData, NoError>
-                
-                if largestRepresentation.resource is EncryptedMediaResource {
-                    maybeFullData = account.postbox.mediaBox.resourceData(largestRepresentation.resource, attemptSynchronously: synchronousLoad)
-                } else {
-                    maybeFullData = account.postbox.mediaBox.cachedResourceRepresentation(largestRepresentation.resource, representation: CachedScaledImageRepresentation(size: size), complete: false, attemptSynchronously: synchronousLoad)
-                }
-                
-                let fullSizeData: Signal<ImageRenderData, NoError> = maybeFullData
+                let fullSizeData: Signal<ImageRenderData, NoError> = maybeFullSize
                     |> map { (next: MediaResourceData) -> ImageRenderData in
                         if !next.complete {
                             return ImageRenderData(nil, nil, false)
@@ -581,13 +507,7 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
                         return ImageRenderData(nil, data, true, fullSizeIdentity: identity)
                     }
                 
-                return thumbnail |> mapToSignal { (pair: (Data?, String?)) -> Signal<ImageRenderData, NoError> in
-                    let thumbnailData = pair.0
-                    let thumbnailIdentity = pair.1
-                    return fullSizeData |> map { (fullData: ImageRenderData) -> ImageRenderData in
-                        return ImageRenderData(thumbnailData, fullData.fullSizeData, fullData.fullSizeComplete, thumbnailIdentity: thumbnailIdentity, fullSizeIdentity: fullData.fullSizeIdentity)
-                    }
-                }
+                return fullSizeData |> withThumbnail(thumbnail)
             }
         }
         let signal: Signal<ImageRenderData, NoError> = mapped |> filter { (data: ImageRenderData) -> Bool in

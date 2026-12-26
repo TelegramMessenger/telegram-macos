@@ -1,3 +1,4 @@
+import InAppSettings
 import LoomSignalBridge
 import PlatformServices
 import Strings
@@ -9,13 +10,16 @@ enum StartMenuKeys {
         #if os(macOS)
         keys[.H] = hide
         #endif
+        for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
+            keys[key] = { FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: 100, step: step) }
+        }
         return keys
     }
 
     static func install(_ keys: [KeyboardKey: () -> Void] = usual, in window: PortableWindow) {
         for (key, action) in keys {
             window.set(key, .command, with: window) { event in
-                guard event.modifiers.isDisjoint(with: [.shift, .option, .control]) else { return .rejected }
+                guard event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
                 action()
                 return .invoked
             }

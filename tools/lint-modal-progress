@@ -8,10 +8,11 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from lint_common import EXCLUDED, SWIFT_ROOTS, production_swift
 
 HINT = "The full-window progress is deleted; loading shows inline in the control that started it, or in pendingToast when nothing on screen started it: docs/loom/design/guidelines.md 2.10, 2.11"
-SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
-EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
 
 
 class Pattern:
@@ -39,13 +40,9 @@ PATTERNS = (
 
 
 def linted(path):
-    if path.startswith(EXCLUDED):
-        return False
     if path.endswith(".swift"):
-        return path.startswith(SWIFT_ROOTS) and "/Tests/" not in path and not path.endswith("Tests.swift")
-    if path.endswith(".loom"):
-        return not path.endswith((".test.loom", ".mock.loom"))
-    return False
+        return production_swift(path)
+    return path.endswith(".loom") and not path.startswith(EXCLUDED) and not path.endswith((".test.loom", ".mock.loom"))
 
 
 def scan(root):

@@ -33,6 +33,19 @@ extension TelegramEngine {
         }
     }
 
+    func downloadCachedData(_ peerIds: Set<PeerId>) -> Signal<[PeerId: CachedPeerData], NoError> {
+        guard !peerIds.isEmpty else { return .single([:]) }
+        return account.postbox.transaction { transaction in
+            var result: [PeerId: CachedPeerData] = [:]
+            for peerId in peerIds {
+                if let data = transaction.getPeerCachedData(peerId: peerId) {
+                    result[peerId] = data
+                }
+            }
+            return result
+        }
+    }
+
     func activeDownloadMessages(_ entries: [FetchManagerEntrySummary]) -> Signal<[Message], NoError> {
         let messageEntries: [(id: MessageId, resourceId: MediaResourceId)] = entries.compactMap { entry in
             guard case let .messageId(id) = entry.id.locationKey else { return nil }
@@ -78,12 +91,20 @@ private extension Message {
     }
 }
 
-public final class DownloadResources: MessagePermissionSource, LoomBoundLibrary {
+private final class DownloadPermissionSource: MessagePermissionSource {
+    let permissionContext: any AccountContextProtocol
+    let permissionMode: ChatMode = .history
+    let permissionCachedData: CachedPeerData?
+    init(context: any AccountContextProtocol, cachedData: CachedPeerData?) {
+        (permissionContext, permissionCachedData) = (context, cachedData)
+    }
+}
+
+public final class DownloadResources: LoomBoundLibrary {
     public let permissionContext: any AccountContextProtocol
-    public var permissionMode: ChatMode { .history }
-    public var permissionCachedData: CachedPeerData? { nil }
     public let query: Signal<String, NoError>
     private let images: LoomMediaImages
+    private let cachedDataByPeer = Atomic<[PeerId: CachedPeerData]>(value: [:])
     private var messages: [String: Message] = [:]
     private var fetches: [String: Disposable] = [:]
     private var interaction: InteractionContentViewProtocol?
@@ -111,6 +132,13 @@ public final class DownloadResources: MessagePermissionSource, LoomBoundLibrary 
         let engine = permissionContext.engine
         guard let manager = accountFetchManager(for: permissionContext) as? FetchManagerImpl else { return .single(([], [])) }
         return combineLatest(manager.entriesSummary |> mapToSignal(engine.activeDownloadMessages), engine.recentDownloadMessages())
+            |> mapToSignal { [weak self] active, recent in
+                let peerIds = Set((active + recent).map(\.id.peerId))
+                return engine.downloadCachedData(peerIds) |> map { cachedData in
+                    _ = self?.cachedDataByPeer.swap(cachedData)
+                    return (active, recent)
+                }
+            }
     }
 
     public func bind(_ messages: [String: Message]) {
@@ -125,10 +153,16 @@ public final class DownloadResources: MessagePermissionSource, LoomBoundLibrary 
         _ = permissionContext.engine.markRecentDownloadsSeen().start()
     }
 
+    static func protectionState(for message: Message, cachedData: CachedPeerData?, context: any AccountContextProtocol) -> (protected: Bool, canForward: Bool) {
+        let source = DownloadPermissionSource(context: context, cachedData: cachedData)
+        return (message.isCopyProtected(cachedData: cachedData), canForwardMessage(message, chatInteraction: source))
+    }
+
     public func attributes(_ message: Message, _ file: TelegramMediaFile) -> (String, String, Bool, Bool, Bool) {
         let key = LoomMediaImages.key(message.id)
-        let protected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: nil) == true
-        return (key, LoomMediaImages.name(key), protected, canForwardMessage(message, chatInteraction: self), lockdownFileRule(file) == .allow)
+        let cachedData = cachedDataByPeer.with { $0[message.id.peerId] }
+        let state = Self.protectionState(for: message, cachedData: cachedData, context: permissionContext)
+        return (key, LoomMediaImages.name(key), state.protected, state.canForward, lockdownFileRule(file) == .allow)
     }
 
     public func status(_ message: Message, _ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {

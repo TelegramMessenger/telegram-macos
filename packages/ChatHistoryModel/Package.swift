@@ -15,7 +15,7 @@ let chatTranslation: Target = .target(
     ])
 let chatTranslationTests: Target = .testTarget(
     name: "ChatTranslationTests",
-    dependencies: ["ChatTranslation", .product(name: "SharedCore", package: "SharedCore")])
+    dependencies: ["ChatTranslation", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "SharedCore", package: "SharedCore")])
 let chatHistoryRules: Target = .target(
     name: "ChatHistoryRules",
     dependencies: [

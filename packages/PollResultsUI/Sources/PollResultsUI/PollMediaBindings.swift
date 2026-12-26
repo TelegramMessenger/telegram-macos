@@ -16,8 +16,8 @@ import Strings
 import LoomCore
 import LoomUI
 
-final class PollMediaBindings: LoomScreenLibrary {
-    let chatInteraction: any NewPollChatInteraction
+final class PollMediaBindings {
+    let chatInteraction: any PollChatInteraction
     let context: any AccountContextProtocol
     let source: ChatPollSource
     let images: LoomMediaImages
@@ -37,11 +37,11 @@ final class PollMediaBindings: LoomScreenLibrary {
     private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
     private var agentToken = 0
 
-    init(chatInteraction: any NewPollChatInteraction, source: ChatPollSource) {
+    init(chatInteraction: any PollChatInteraction, source: ChatPollSource) {
         self.chatInteraction = chatInteraction
-        self.context = chatInteraction.pollContext
+        self.context = chatInteraction.interactionContext
         self.source = source
-        self.images = LoomMediaImages(fallback: (chatInteraction.pollContext as? LoomUIContextProviding)?.loomImages)
+        self.images = LoomMediaImages(fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages)
     }
 
     deinit { stop() }
@@ -50,8 +50,6 @@ final class PollMediaBindings: LoomScreenLibrary {
         self.screen = screen
         screen.onPublish = publish
     }
-
-    func close() { stop() }
 
     func stop() {
         uploadDisposables.dispose()
@@ -216,7 +214,7 @@ final class PollMediaBindings: LoomScreenLibrary {
         case "sticker":
             guard let view = loomView else { return }
             if stickersController == nil {
-                let picker = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro", "peerId": .int(Int(chatInteraction.pollPeerId.toInt64()))], native: ["chatInteraction": chatInteraction]) as? LoomScreenController
+                let picker = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro", "peerId": .int(Int(chatInteraction.peerId.toInt64()))], native: ["chatInteraction": chatInteraction]) as? LoomScreenController
                 picker?.onResult = { [weak self, weak picker] result in
                     if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") { self?.stickerCallback?(file) }
                 }
@@ -302,7 +300,7 @@ final class PollMediaBindings: LoomScreenLibrary {
         let state = buildState(from: draft).forSending(isPremium: context.isPremium)
         guard let payload = state.agentPayload,
               let encoded = payload.encoded,
-              let signal = PollResultsHooks.shared.agentRewrite?(chatInteraction.pollContext.peerId.toInt64(), chatInteraction.pollPeerId, encoded) else {
+              let signal = PollResultsHooks.shared.agentRewrite?(chatInteraction.interactionContext.peerId.toInt64(), chatInteraction.peerId, encoded) else {
             reply(.null)
             return
         }
@@ -332,7 +330,7 @@ final class PollMediaBindings: LoomScreenLibrary {
 
     func send(_ draft: Value) {
         let prepared = buildState(from: draft).forSending(isPremium: context.isPremium)
-        chatInteraction.sendPollMedias([prepared.media(accountPeerId: context.peerId)], prepared.descriptionState.textInputState(), false, nil, false, nil, false, nil, false)
+        chatInteraction.sendPoll(prepared.media(accountPeerId: context.peerId), caption: prepared.descriptionState.textInputState())
     }
 
     func addOption(option value: Value) {

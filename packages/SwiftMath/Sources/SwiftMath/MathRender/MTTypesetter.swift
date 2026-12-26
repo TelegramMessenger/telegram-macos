@@ -590,35 +590,13 @@ class MTTypesetter {
         }
     }
     
-    func getRadicalGlyphWithHeight(_ radicalHeight:CGFloat) -> MTDisplayDS? {
-        var glyphAscent=CGFloat(0), glyphDescent=CGFloat(0), glyphWidth=CGFloat(0)
-        
-        let radicalGlyph = self.findGlyphForCharacterAtIndex("\u{221A}".startIndex, inString:"\u{221A}")
-        let glyph = self.findGlyph(radicalGlyph, withHeight:radicalHeight, glyphAscent:&glyphAscent, glyphDescent:&glyphDescent, glyphWidth:&glyphWidth)
-        
-        var glyphDisplay:MTDisplayDS?
-        if glyphAscent + glyphDescent < radicalHeight {
-            // the glyphs is not as large as required. A glyph needs to be constructed using the extenders.
-            glyphDisplay = self.constructGlyph(radicalGlyph, withHeight:radicalHeight)
-        }
-        
-        if glyphDisplay == nil {
-            // No constructed display so use the glyph we got.
-            glyphDisplay = MTGlyphDisplay(withGlpyh: glyph, range: NSMakeRange(NSNotFound, 0), font:styleFont)
-            glyphDisplay!.ascent = glyphAscent;
-            glyphDisplay!.descent = glyphDescent;
-            glyphDisplay!.width = glyphWidth;
-        }
-        return glyphDisplay;
-    }
-    
     func makeRadical(_ radicand:MTMathList?, range:NSRange) -> MTRadicalDisplay? {
         let innerDisplay = MTTypesetter.createLineForMathList(radicand, font:font, style:style, cramped:true) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         var clearance = self.radicalVerticalGap()
         let radicalRuleThickness = styleFont.mathTable!.radicalRuleThickness
         let radicalHeight = innerDisplay.ascent + innerDisplay.descent + clearance + radicalRuleThickness
         
-        let glyph = self.getRadicalGlyphWithHeight(radicalHeight)!
+        let glyph = makeVerticalGlyph(styleFont.typeface.glyph(for: "\u{221A}"), withHeight: radicalHeight)
         
         // Note this is a departure from Latex. Latex assumes that glyphAscent == thickness.
         // Open type math makes no such assumption, and ascent and descent are independent of the thickness.
@@ -650,16 +628,26 @@ class MTTypesetter {
     
     // MARK: - Glyphs
     
-    func findGlyph(_ glyph:UInt16, withHeight height:CGFloat, glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat) -> UInt16 {
-        var selected = glyph
-        for variant in styleFont.mathTable!.getVerticalVariantsForGlyph(glyph) {
+    @inline(__always)
+    private func makeVerticalGlyph(_ baseGlyph: UInt16, withHeight height: CGFloat) -> MTDisplayDS {
+        var glyph = baseGlyph
+        var ascent = CGFloat(0), descent = CGFloat(0), width = CGFloat(0)
+        for variant in styleFont.mathTable!.getVerticalVariantsForGlyph(baseGlyph) {
             let metrics = styleFont.metrics(of: variant)
-            selected = variant
-            glyphWidth = metrics.advance
-            getBboxDetails(metrics.bounds, ascent: &glyphAscent, descent: &glyphDescent)
-            if glyphAscent + glyphDescent >= height { break }
+            glyph = variant
+            width = metrics.advance
+            getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
+            if ascent + descent >= height { break }
         }
-        return selected
+        if ascent + descent < height, let assembly = constructGlyph(baseGlyph, withHeight: height) {
+            return assembly
+        }
+
+        let display = MTGlyphDisplay(withGlpyh: glyph, range: NSMakeRange(NSNotFound, 0), font: styleFont)
+        display.ascent = ascent
+        display.descent = descent
+        display.width = width
+        return display
     }
 
     static let maximumConstructedGlyphHeightInEms = CGFloat(64)
@@ -768,15 +756,9 @@ class MTTypesetter {
         if op.nucleus.count == 1 {
             var glyph = self.findGlyphForCharacterAtIndex(op.nucleus.startIndex, inString:op.nucleus)
             if glyph != 0 {
-                // Enlarge large operators to make them visually distinctive
-                if style == .display {
-                    // Display style: use large variant for mathematical display mode (~2.2em)
-                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: true)
-                } else if style == .text {
-                    // Text/inline style: use moderately larger variant to ensure operator is taller than surrounding text
-                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: false)
+                if style == .display || style == .text {
+                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: style == .display)
                 }
-                // Script and scriptOfScript styles keep base size (compact rendering)
             }
             // This is be the italic correction of the character.
             delta = styleFont.mathTable!.getItalicCorrection(glyph)
@@ -817,12 +799,10 @@ class MTTypesetter {
 
         // Use standard OpenType MATH metrics for limit spacing
         if superScript != nil {
-            let upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent);
-            opsDisplay.upperLimitGap = upperLimitGap;
+            opsDisplay.upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent)
         }
         if subScript != nil {
-            let lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent);
-            opsDisplay.lowerLimitGap = lowerLimitGap;
+            opsDisplay.lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent)
         }
         opsDisplay.position = currentPosition;
         opsDisplay.range = op.indexRange;
@@ -897,29 +877,13 @@ class MTTypesetter {
     }
     
     func findGlyphForBoundary(_ delimiter:String, withHeight glyphHeight:CGFloat) -> MTDisplay? {
-        var glyphAscent=CGFloat(0), glyphDescent=CGFloat(0), glyphWidth=CGFloat(0)
-        let leftGlyph = self.findGlyphForCharacterAtIndex(delimiter.startIndex, inString:delimiter)
-        let glyph = self.findGlyph(leftGlyph, withHeight:glyphHeight, glyphAscent:&glyphAscent, glyphDescent:&glyphDescent, glyphWidth:&glyphWidth)
-        
-        var glyphDisplay:MTDisplayDS?
-        if (glyphAscent + glyphDescent < glyphHeight) {
-            // we didn't find a pre-built glyph that is large enough
-            glyphDisplay = self.constructGlyph(leftGlyph, withHeight:glyphHeight)
-        }
-        
-        if glyphDisplay == nil {
-            // Create a glyph display
-            glyphDisplay = MTGlyphDisplay(withGlpyh: glyph, range: NSMakeRange(NSNotFound, 0), font:styleFont)
-            glyphDisplay!.ascent = glyphAscent;
-            glyphDisplay!.descent = glyphDescent;
-            glyphDisplay!.width = glyphWidth;
-        }
+        let glyph = findGlyphForCharacterAtIndex(delimiter.startIndex, inString: delimiter)
+        let glyphDisplay = makeVerticalGlyph(glyph, withHeight: glyphHeight)
         // Center the glyph on the axis
-        let shiftDown = 0.5*(glyphDisplay!.ascent - glyphDisplay!.descent) - styleFont.mathTable!.axisHeight;
-        glyphDisplay!.shiftDown = shiftDown;
-        return glyphDisplay;
+        glyphDisplay.shiftDown = 0.5 * (glyphDisplay.ascent - glyphDisplay.descent) - styleFont.mathTable!.axisHeight
+        return glyphDisplay
     }
-    
+
     // MARK: - Underline/Overline
     
     func makeUnderline(_ under:MTUnderLine?) -> MTDisplay? {

@@ -68,7 +68,7 @@ let screens: [Target] = [
         dependencies: [
             "PeerInfoUI",
             "PeerInfoRules",
-            "PeerInfoHeaderActions",
+            "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),

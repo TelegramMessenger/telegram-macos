@@ -24,7 +24,7 @@ import subprocess
 import sys
 import time
 
-from . import build, slots, vm
+from . import build, pins, slots, vm
 from .host import CONFIG, HOME, MAIN, TOOL, Failure, busy, free_gb, git, out, remove, run, say, size_gb
 
 
@@ -177,6 +177,8 @@ def status(arguments):
 def reap(arguments):
     slots.reap()
     slots.trim_shared()
+    git(MAIN, "fetch", "-q", "--no-recurse-submodules", "origin", check=False)
+    pins.sources(MAIN, "origin/beta")
 
 
 def end(arguments):

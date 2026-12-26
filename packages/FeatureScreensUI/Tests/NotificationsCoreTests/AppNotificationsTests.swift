@@ -1,3 +1,4 @@
+import AccountTestSupport
 import HiddenChats
 import InAppSettings
 import Localization
@@ -32,7 +33,7 @@ final class AppNotificationsTests: XCTestCase {
         applyUILocalization(LocalizationSettings(primaryComponent: LocalizationComponent(languageCode: "en", localizedName: "English", localization: english, customPluralizationCode: nil), secondaryComponent: nil))
         Platform.install(Platform.headless(notifications: center))
         let own = testUser(1, first: "Own"), peers: [Peer] = [own, ann, bob, guide, family]
-        offline = try OfflineAccount.open(at: root.path, server: server, in: self) { transaction in
+        offline = try OfflineAccount.open(at: root.path, server: server, state: .init(pts: 1, qts: 0, date: 1, seq: 1)) { transaction in
             transaction.updatePeersInternal(peers) { $1 }
             transaction.updateCurrentPeerNotificationSettings(Dictionary(uniqueKeysWithValues: peers.map { ($0.id, TelegramPeerNotificationSettings.defaultSettings) }))
             for peer in peers {

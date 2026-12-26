@@ -1,5 +1,5 @@
 #if os(Linux) || os(Windows)
-import EncryptionProvider
+import AccountTestSupport
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -18,22 +18,12 @@ import TelegramCore
 import XCTest
 
 final class LoomPasskeyButtonTests: XCTestCase {
-    private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-        let kind: NetworkEngineKind = .rust
-        let datacenterId = 2
-        var requestService: NetworkEngineRequestService { self }
+    private final class SilentServer: OfflineServer {
         private let log = Atomic<[Data]>(value: [])
 
         func received(_ text: String) -> Bool { log.with { $0.contains { $0.range(of: Data(text.utf8)) != nil } } }
-        func makeEngine(context: MTContext) -> NetworkEngine { self }
-        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-        func setPaused(_ paused: Bool) {}
-        func setOnline(_ online: Bool) {}
-        func awaitLaunchLead() {}
-        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-        func stop() {}
 
-        func add(_ request: NetworkEngineRequest) -> Disposable {
+        override func add(_ request: NetworkEngineRequest) -> Disposable {
             _ = log.modify { $0 + [request.payload] }
             return EmptyDisposable
         }
@@ -75,14 +65,6 @@ final class LoomPasskeyButtonTests: XCTestCase {
     }
     #endif
 
-    private static let environment: Logger = {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
-        return logger
-    }()
-
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let options = #"{"publicKey":{"challenge":"-_8B","rpId":"telegram.org","allowCredentials":[]}}"#
     private let signedData = #"{"type":"webauthn.get","challenge":"-_8B","origin":"https://telegram.org","crossOrigin":false}"#
@@ -103,8 +85,7 @@ final class LoomPasskeyButtonTests: XCTestCase {
     private var ended = 0
 
     override func setUpWithError() throws {
-        _ = Self.environment
-        let (account, manager) = try unauthorizedAccount()
+        let manager = OfflineAccount.manager(at: root.path), account = try OfflineAccount.openSignIn(at: root.path, server: server, manager: manager)
         #if os(Windows)
         accountDatacenterId = account.masterDatacenterId
         let anchorWindow: () -> PlatformWindow? = { [weak self] in self?.anchor }
@@ -136,35 +117,6 @@ final class LoomPasskeyButtonTests: XCTestCase {
         AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
         Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
         super.tearDown()
-    }
-
-    private func unauthorizedAccount() throws -> (UnauthorizedAccount, AccountManager<TelegramAccountManagerTypes>) {
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramEngineBackendTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: server)
-        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        var opened: UnauthorizedAccount?
-        let disposable = (manager.transaction { $0.createAuth([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { [root] record -> Signal<AccountResult, NoError> in
-            guard let record else { return .complete() }
-            return accountWithId(accountManager: manager, networkArguments: network, id: record.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root.path,
-                                 beginWithTestingEnvironment: true, backupData: nil, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
-        } |> mapToSignal { result -> Signal<UnauthorizedAccount, NoError> in
-            guard case let .unauthorized(account) = result else { return .complete() }
-            let media = account.postbox.mediaBox
-            return combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in account }
-        } |> take(1) |> deliverOnMainQueue).start(next: { opened = $0 })
-        defer { disposable.dispose() }
-        try wait { opened != nil }
-        return (try XCTUnwrap(opened), manager)
-    }
-
-    private func wait(line: UInt = #line, until isDone: () -> Bool) throws {
-        let end = Date().addingTimeInterval(15)
-        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
     }
 
     private func perform(_ action: LoomAppDataAction, _ arguments: [Value] = []) throws {

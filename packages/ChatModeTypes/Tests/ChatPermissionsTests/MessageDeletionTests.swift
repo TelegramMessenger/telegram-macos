@@ -161,9 +161,7 @@ final class MessageDeletionTests: XCTestCase {
 
     private func note(_ action: TelegramMediaActionType) -> TelegramMediaAction { TelegramMediaAction(action: action) }
 
-    private func group(_ role: TelegramGroupRole) -> TelegramGroup {
-        TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), title: "Group", photo: [], participantCount: 3, role: role, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
-    }
+    private func group(_ role: TelegramGroupRole) -> TelegramGroup { testGroup(role) }
 
     private func deletion(_ messages: [Message], revoke: Int32 = LimitsConfiguration.timeIntervalForever, privately: Int32 = LimitsConfiguration.timeIntervalForever, incoming: Bool = true) -> MessageDeletion {
         var limits = LimitsConfiguration.defaultValue

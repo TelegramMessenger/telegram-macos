@@ -20,7 +20,6 @@ import WebAppUI
 public final class AppLock {
     public struct Host {
         let windows: () -> [any AppAccountContext], hideContent: (Bool) -> Void, erase: () -> Bool
-        public var relaunches = true
         public var willLock: () -> Void = {}
         public var willChange: (AppLockState) -> Void = { _ in }
         public var didChange: () -> Void = {}
@@ -198,14 +197,14 @@ public final class AppLock {
             let ids = active.accounts.map { $0.0 }
             let removed = accountManager.accountRecords() |> filter { !$0.records.contains { ids.contains($0.id) } } |> take(1) |> ignoreValues
             let logout = combineLatest(ids.map { logoutFromAccount(id: $0, accountManager: accountManager, alreadyLoggedOutRemotely: false) }) |> ignoreValues |> then(removed)
-            _ = (logout |> timeout(5, queue: .mainQueue(), alternate: .complete()) |> deliverOnMainQueue).start(completed: { Self.startOver(relaunches: host.relaunches) })
+            _ = (logout |> timeout(5, queue: .mainQueue(), alternate: .complete()) |> deliverOnMainQueue).start(completed: { Self.startOver() })
         })
         return result
     }
 
-    public static func startOver(relaunches: Bool = true) {
+    public static func startOver() {
         let application = Platform.current.application
-        do { if relaunches { try application.relaunchAfterExit() } } catch { Logger.shared.log("LocalWipe", "relaunch failed: \(error)") }
+        do { try application.relaunchAfterExit() } catch { Logger.shared.log("LocalWipe", "relaunch failed: \(error)") }
         application.terminate()
     }
 }

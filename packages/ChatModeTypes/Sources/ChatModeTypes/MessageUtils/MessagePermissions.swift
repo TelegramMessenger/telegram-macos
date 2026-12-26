@@ -77,17 +77,6 @@ public func canForwardMessage(_ sourceMessage: Message, chatInteraction: any Mes
         return false
     }
     
-    if let peer = message.peers[message.id.peerId] as? TelegramGroup {
-        if peer.flags.contains(.copyProtectionEnabled) {
-            return false
-        }
-    }
-    if let peer = message.peers[message.id.peerId] as? TelegramChannel {
-        if peer.flags.contains(.copyProtectionEnabled) {
-            return false
-        }
-    }
-    
     if let peer = message.peers[message.id.peerId] as? TelegramUser {
         if peer.isUser, let timer = message.autoremoveAttribute {
             if timer.timeout <= 60 {
@@ -114,11 +103,7 @@ public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: Ch
             
             switch mode {
             case .history, .customChatContents:
-                if let channel = peer as? TelegramChannel, channel.hasPermission(.sendSomething) {
-                    return true
-                } else {
-                    return true//peer.canSendMessage(false, threadData: threadData)
-                }
+                return true
             case .scheduled:
                 return false
             case let .thread(mode):
@@ -192,11 +177,6 @@ public func canReportMessage(_ message: Message, _ context: any AccountContextPr
     if message.id.namespace == Namespaces.Message.Local {
         return false
     }
-//    if let peer = message.peers[message.id.peerId], peer.isUser {
-//        if context.timestamp - message.timestamp < 12 * 60 * 60 {
-//            return true
-//        }
-//    }
     if let peer = coreMessageMainPeer(message), message.author?.id != context.peerId {
         if message.flags.contains(.Incoming) {
             return peer.isChannel || peer.isGroup || peer.isSupergroup || (message.chatPeer(context.peerId)?.isBot == true)

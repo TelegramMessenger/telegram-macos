@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
 import Postbox
@@ -83,14 +84,8 @@ final class SavedMediaLimitTests: XCTestCase {
     }
 
     private func openStorage() throws -> Postbox {
-        initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let opening = openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-            isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        let postbox = try value(opening |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) }; return .complete() })
-        _ = try value(combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()))
         addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        return postbox
+        return try OfflineAccount.database(at: root.path)
     }
 }

@@ -95,7 +95,7 @@ final class GalleryControls {
                 "timestamp": .double(interfaceState.1),
                 "timeDifference": .double(context.timeDifference),
             ]),
-            "entryCanShare": .bool(item.entry.canShare),
+            "entryCanShare": .bool(item.entry.canShare(cachedData: interactions.cachedPeerData())),
             "galleryCanShare": .bool(interactions.canShare()),
         ])
         zoomDisposable.set((item.magnify.get() |> deliverOnMainQueue).start(next: { [weak self, weak item] value in

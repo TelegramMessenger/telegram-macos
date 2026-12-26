@@ -8,12 +8,7 @@ enum PlatformJPEG {
         guard (1...65_500).contains(width), (1...65_500).contains(height), width <= (16 << 20) / height,
               pixels.premultipliedRGBA.count == width * height * 4, (0...1).contains(quality) else { return nil }
         let tables = Tables(quality: quality)
-        var file = Data([0xff, 0xd8])
-        func segment(_ marker: UInt8, _ payload: [UInt8]) {
-            file.append(contentsOf: [0xff, marker] + imageWord(payload.count + 2))
-            file.append(contentsOf: payload)
-        }
-        segment(0xe0, Array("JFIF\0".utf8) + [1, 1, 0, 0, 1, 0, 1, 0, 0])
+        var file = Data.jpegHeader
         if tagged {
             guard let profile = PortableImageProfile.data(pixels.colorSpace) else { return nil }
             let limit = PortableImageProfile.partSize
@@ -21,13 +16,13 @@ enum PlatformJPEG {
             for part in 0..<count {
                 let start = profile.startIndex + part * limit
                 let header = Array("ICC_PROFILE\0".utf8) + [UInt8(part + 1), UInt8(count)]
-                segment(0xe2, header + profile[start..<min(start + limit, profile.endIndex)])
+                file.appendJPEGSegment(0xe2, header + profile[start..<min(start + limit, profile.endIndex)])
             }
         }
-        segment(0xdb, [0] + tables.luminance + [1] + tables.chrominance)
-        segment(0xc0, [8] + imageWord(height) + imageWord(width) + [3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1])
-        segment(0xc4, [Tables.dcY, Tables.acY, Tables.dcC, Tables.acC].flatMap { $0.definition })
-        segment(0xda, [3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0])
+        file.appendJPEGSegment(0xdb, [0] + tables.luminance + [1] + tables.chrominance)
+        file.appendJPEGSegment(0xc0, [8] + imageWord(height) + imageWord(width) + [3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1])
+        file.appendJPEGSegment(0xc4, [Tables.dcY, Tables.acY, Tables.dcC, Tables.acC].flatMap { $0.definition })
+        file.appendJPEGSegment(0xda, [3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0])
 
         let bytes = pixels.premultipliedRGBA
         var scan = Scan(scales: tables.scales)
@@ -43,10 +38,9 @@ enum PlatformJPEG {
                 scan.write(blue, width: width, left: left, flat: flat, channel: 1)
                 scan.write(red, width: width, left: left, flat: flat, channel: 2)
             }
-            if scan.count >= 64 * 1024 { scan.move(to: &file) }
+            if scan.writer.count >= 64 * 1024 { scan.writer.move(to: &file) }
         }
-        scan.finish()
-        scan.move(to: &file)
+        scan.writer.finish(to: &file)
         file.append(contentsOf: [0xff, 0xd9])
         return file
     }
@@ -159,10 +153,8 @@ enum PlatformJPEG {
         private let scales: [[Float]]
         private let low: [UInt32], high: [UInt32]
         private var values = [Float](repeating: 0, count: 64), levels = [Int32](repeating: 0, count: 64)
-        private var bytes = [UInt8](repeating: 0, count: 128 * 1024)
-        private(set) var count = 0
         private var previous: [Int32] = [0, 0, 0]
-        private var buffer: UInt64 = 0, pending: UInt64 = 0
+        var writer = JPEGScanWriter(capacity: 128 * 1024)
 
         init(scales: [[Float]]) {
             self.scales = scales
@@ -203,7 +195,7 @@ enum PlatformJPEG {
         }
 
         private mutating func write(nonzero: UInt64, channel: Int) {
-            if count + 1024 > bytes.count { bytes.append(contentsOf: repeatElement(0, count: bytes.count)) }
+            writer.reserveBlock()
             let kind = min(channel, 1) * 2, first = levels[0]
             put(first &- previous[channel], after: 0, codes[kind])
             previous[channel] = first
@@ -227,47 +219,7 @@ enum PlatformJPEG {
         private mutating func put(_ value: Int32, after zeros: Int, _ table: [UInt32]) {
             let size = 32 &- value.magnitude.leadingZeroBitCount, code = table[zeros &<< 4 | size]
             let bits = UInt32(bitPattern: value &+ (value &>> 31)) & (1 &<< UInt32(size) &- 1)
-            put(UInt64(code &>> 8) &<< UInt64(size) | UInt64(bits), UInt64(code & 255) &+ UInt64(size))
-        }
-
-        @inline(__always)
-        private mutating func put(_ value: UInt64, _ length: UInt64) {
-            buffer = buffer &<< length | value
-            pending &+= length
-            if pending >= 32 {
-                pending &-= 32
-                flush(UInt32(truncatingIfNeeded: buffer &>> pending))
-            }
-        }
-
-        private mutating func flush(_ word: UInt32) {
-            precondition(count >= 0 && count <= bytes.count - 8)
-            if (~word &- 0x0101_0101) & word & 0x8080_8080 == 0 {
-                bytes[count] = UInt8(truncatingIfNeeded: word &>> 24)
-                bytes[count &+ 1] = UInt8(truncatingIfNeeded: word &>> 16)
-                bytes[count &+ 2] = UInt8(truncatingIfNeeded: word &>> 8)
-                bytes[count &+ 3] = UInt8(truncatingIfNeeded: word)
-                count += 4
-            } else {
-                for shift in stride(from: UInt32(24), through: 0, by: -8) { append(UInt8(truncatingIfNeeded: word &>> shift)) }
-            }
-        }
-
-        private mutating func append(_ byte: UInt8) {
-            bytes[count] = byte
-            bytes[count + 1] = 0
-            count += byte == 255 ? 2 : 1
-        }
-
-        mutating func finish() {
-            let padding = (0 &- pending) % 8
-            put(1 << padding - 1, padding)
-            for shift in stride(from: Int(pending) - 8, through: 0, by: -8) { append(UInt8(truncatingIfNeeded: buffer >> shift)) }
-        }
-
-        mutating func move(to file: inout Data) {
-            file.append(contentsOf: bytes[..<count])
-            count = 0
+            writer.put(code, bits: bits, length: UInt64(size))
         }
     }
 }

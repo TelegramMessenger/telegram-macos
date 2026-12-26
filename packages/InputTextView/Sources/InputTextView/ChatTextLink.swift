@@ -67,7 +67,8 @@ public final class ChatTextLinkHover {
 }
 
 public final class ChatTextLinkElement: PlatformAccessibilityNode {
-    public private(set) lazy var exposed = Platform.current.accessibility.element(for: self)
+    private lazy var wrapper = accessibilityWrapper()
+    public var exposed: AnyObject { wrapper ?? self }
     private weak var text: SelectableChatText?
     private let link: Any
     public let label: String?

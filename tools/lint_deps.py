@@ -9,6 +9,7 @@ from collections import deque
 from types import SimpleNamespace
 
 from checkout_links import checkout_links
+from lint_common import load_json
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 from xcode_project import OpenStepPlistError, loads
 
@@ -1057,14 +1058,6 @@ def package_cycles(graph):
         if node not in index:
             visit(node)
     return cycles
-
-
-def load_json(path, default):
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
-    except FileNotFoundError:
-        return default
 
 
 def write_grouped_json(path, data):

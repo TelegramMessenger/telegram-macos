@@ -705,18 +705,12 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, presence: presence)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
-        self.sharedContextPromise.set(accountManager.transaction { transaction -> (SharedApplicationContext, LoggingSettings) in
-            return (sharedApplicationContext, transaction.getSharedData(SharedDataKeys.loggingSettings)?.get(LoggingSettings.self) ?? LoggingSettings.defaultSettings)
-        }
-        |> mapToSignal { sharedApplicationContext, loggingSettings -> Signal<SharedApplicationContext, NoError> in
+        self.sharedContextPromise.set(accountManager.transaction { _ in
             #if BETA || ALPHA
             Logger.shared.logToFile = true
-            #else
-            Logger.shared.logToFile = loggingSettings.logToFile
             #endif
             Logger.shared.logToConsole = false
-            Logger.shared.redactSensitiveData = true
-            return .single(sharedApplicationContext)
+            return sharedApplicationContext
         })
         observeAccounts(primary: makeAuthorizedContextSignal(sharedContext: sharedContext, window: window),
                         signIn: makeUnauthorizedContextSignal(window: window))

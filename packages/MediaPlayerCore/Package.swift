@@ -49,7 +49,7 @@ package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "SharedCore", path: "../SharedCore"), .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"),
@@ -71,7 +71,7 @@ package = Package(
             name: "MediaPlayerCoreTests",
             dependencies: [
                 "MediaPlayerCore",
-                "MediaPlayerAudio",
+                "MediaPlayerAudio", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"),

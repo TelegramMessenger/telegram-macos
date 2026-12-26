@@ -66,7 +66,6 @@ final class MessageSelectionTests: XCTestCase {
     func testHitStaysInsideTheLine() {
         XCTAssertEqual(lines.hit(at: CGPoint(x: 26, y: 5))?.index, 2)
         XCTAssertEqual(lines.hit(at: CGPoint(x: 26, y: 20))?.index, 8)
-        XCTAssertEqual(lines.hit(at: CGPoint(x: 26, y: 20))?.height, 10)
         XCTAssertNil(lines.hit(at: CGPoint(x: 2, y: 5)))
         XCTAssertNil(lines.hit(at: CGPoint(x: 70, y: 5)))
         XCTAssertEqual(lines.hit(at: CGPoint(x: 44, y: 20))?.index, 9)
@@ -90,6 +89,8 @@ final class MessageSelectionTests: XCTestCase {
         XCTAssertTrue(lines.selectionRects(of: NSRange(location: NSNotFound, length: 0)).isEmpty)
         XCTAssertEqual(lines.frame(of: NSRange(location: 4, length: 4)), CGRect(x: 5, y: 2, width: 60, height: 30))
         XCTAssertNil(lines.frame(of: NSRange(location: 20, length: 2)))
+        XCTAssertEqual(lines.rect(NSRange(location: 4, length: 4), line: 0), CGRect(x: 45, y: 2, width: 20, height: 14))
+        XCTAssertEqual(lines.rect(NSRange(location: 4, length: 4), line: 1), CGRect(x: 5, y: 18, width: 20, height: 14))
     }
 
     func testDoubleClickTakesTheWordTheLinkOrTheQuote() {

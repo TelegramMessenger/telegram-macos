@@ -29,12 +29,13 @@ final class LinuxRestartTests: XCTestCase {
         XCTAssertThrowsError(try app.relaunchAfterExit(), line: line) { XCTAssertEqual(($0 as? CocoaError)?.code, code, line: line) }
     }
 
-    func testAShellWaitsForTheEndOfTheAppAndStartsTheProgramWithoutArguments() throws {
+    func testAShellWaitsForTheEndOfTheAppAndStartsTheProgramWithItsArguments() throws {
         XCTAssertEqual(LinuxApplication(host: LinuxApplicationTests.Host()).program, Bundle.main.executableURL?.path)
+        app.restartArguments = ["--root", "/a \"folder\" $HOME"]
         try app.relaunchAfterExit()
         XCTAssertEqual(started.count, 1)
         XCTAssertEqual(started[0].executableURL?.path, "/bin/sh")
-        XCTAssertEqual(started[0].arguments, ["-c", #"read -r line; exec "$1" </dev/null"#, "telegram-restart", program])
+        XCTAssertEqual(started[0].arguments, ["-c", #"read -r line; exec "$@" </dev/null"#, "telegram-restart", program, "--root", "/a \"folder\" $HOME"])
         let exit = try XCTUnwrap(app.restart?.exit.fileDescriptor), input = try XCTUnwrap(started[0].standardInput as? FileHandle)
         XCTAssertEqual(fcntl(exit, F_GETFD) & FD_CLOEXEC, FD_CLOEXEC)
         let end = LinuxDescriptor(dup(input.fileDescriptor))

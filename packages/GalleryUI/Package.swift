@@ -18,7 +18,7 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let recognitionScreen: [Target] = [
     .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries
+    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries
         + (portableOnly ? [] : [.product(name: "MacPixels", package: "PlatformMac")])),
 ]
 
@@ -40,7 +40,7 @@ let galleryPlayer: Target = .target(
     dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) })
 let galleryPlayerTests: Target = .testTarget(
     name: "GalleryPlayerTests",
-    dependencies: ["GalleryPlayer"] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
+    dependencies: ["GalleryPlayer", .product(name: "AccountTestSupport", package: "TelegramContext")] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
         + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]))
 
 let package: Package
@@ -100,7 +100,7 @@ let screens: [Target] = [
         name: "GalleryUITests",
         dependencies: [
             "GalleryPlayer",
-            "GalleryUI",
+            "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
 import Postbox
@@ -81,6 +82,23 @@ final class CopyToDownloadsTests: XCTestCase {
                 XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["report.pdf"])
                 try manager.removeItem(at: folder)
             }
+        }
+    }
+
+    func testAFinishedDownloadIsSavedOnceAndAFilmIsNot() throws {
+        try withPostbox { postbox, root in
+            let folder = root.appendingPathComponent("Files")
+            try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            let film = makeTestFile(id: 1, attributes: [.FileName(fileName: "film.mp4"), .Video(duration: 1, size: PixelDimensions(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+            let file = makeTestFile(id: 2, attributes: [.FileName(fileName: "report.pdf")])
+            let store = DownloadedMediaStoreManagerImpl(postbox: postbox)
+            for media in [film, file] { postbox.mediaBox.storeResourceData(media.resource.id, data: Data([1]), synchronous: true) }
+            for media in [film, file, file] { store.store(.standalone(media: media)) }
+            let saved = folder.appendingPathComponent("report.pdf").path
+            XCTAssertTrue(waitUntil { manager.fileExists(atPath: saved) })
+            XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox, automatic: true)), saved)
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["report.pdf"])
         }
     }
 
@@ -180,10 +198,7 @@ final class CopyToDownloadsTests: XCTestCase {
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(at: root, withIntermediateDirectories: false)
         defer { Postbox.sharedQueue.sync { try? manager.removeItem(at: root) } }
-        initializeAccountManagement()
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        let opened = openPostbox(basePath: root.appendingPathComponent("postbox").path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        let postbox = try read(opened |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) }; return .complete() })
+        let postbox = try OfflineAccount.database(at: root.appendingPathComponent("postbox").path)
         try withLockdownRule(nil) { try body(postbox, root) }
     }
 

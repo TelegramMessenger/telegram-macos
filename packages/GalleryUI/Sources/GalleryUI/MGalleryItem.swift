@@ -82,8 +82,12 @@ public enum GalleryEntry: Comparable {
     }
 
     public var canShare: Bool {
+        canShare(cachedData: nil)
+    }
+
+    public func canShare(cachedData: CachedPeerData?) -> Bool {
         guard let message else { return false }
-        return !message.isScheduledMessage && !message.containsSecretMedia && !message.isCopyProtected()
+        return !message.isScheduledMessage && !message.containsSecretMedia && !message.isCopyProtected(cachedData: cachedData)
     }
 
     public var interfaceState: (PeerId, TimeInterval)? {
@@ -186,11 +190,11 @@ public enum GalleryEntry: Comparable {
     }
 
     public var isProtected: Bool {
-        message?.containsSecretMedia == true || message?.isCopyProtected() == true || message?.id.peerId.isSecretChat == true || paidMedia
+        isProtected(cachedData: nil)
     }
 
     func isProtected(cachedData: CachedPeerData?) -> Bool {
-        isProtected || message?.isCopyProtected(cachedData: cachedData) == true
+        message?.containsSecretMedia == true || message?.isCopyProtected(cachedData: cachedData) == true || message?.id.peerId.isSecretChat == true || paidMedia
     }
 
     public var paidMedia: Bool { message?.media.first is TelegramMediaPaidContent }
@@ -223,6 +227,7 @@ public class MGalleryItem {
     public let path = Promise<String>()
     public let entry: GalleryEntry
     public let context: any AccountContextProtocol
+    var cachedPeerData: CachedPeerData?
     var hasRequested = false
 
     public var accessibilityIsVideo: Bool {
@@ -393,8 +398,15 @@ public class MGalleryItem {
 
     final func renderVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) -> Signal<LoomPixelImage?, NoError> {
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
-        return signal |> deliverOn(graphicsThreadPool) |> mapToThrottled { data in
-            .single(data.execute(arguments, data.data)?.makeImage())
+        return signal |> mapToThrottled { data -> Signal<LoomPixelImage?, NoError> in
+            Signal<ImageDataTransformation, NoError> { subscriber in
+                let prepared = {
+                    subscriber.putNext(data)
+                    subscriber.putCompletion()
+                }
+                if let prepare = data.prepare { prepare(arguments, data.data, prepared) } else { prepared() }
+                return EmptyDisposable
+            } |> deliverOn(graphicsThreadPool) |> map { $0.execute(arguments, $0.data)?.makeImage() }
         }
     }
 

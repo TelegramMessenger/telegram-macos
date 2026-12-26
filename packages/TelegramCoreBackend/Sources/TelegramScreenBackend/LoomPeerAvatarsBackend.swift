@@ -63,6 +63,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private let placeholderFont: (CGSize) -> LoomFont
     public var loadsPlaceholdersSynchronously = false
     public var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
+    private let themed = ThemedImages()
     private var peers: [PeerId: Peer] = [:]
     private var loads: [PeerId: [ObjectIdentifier: Load]] = [:]
     private var resolving: [PeerId: Batch] = [:]
@@ -82,16 +83,13 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     private static func owns(_ name: String) -> Bool { name.hasPrefix(PeerAvatarName.prefix) || name.hasPrefix(lookPrefix) }
 
     public static func savedLookName(_ peerId: PeerId, accountPeerId: PeerId) -> String {
-        let colors = theme.colors.peerColors(5)
-        let tag = ":\(colors.top.argb)-\(colors.bottom.argb)-\(theme.colors.isDark ? 1 : 0)"
-        if peerId.isAnonymousSavedMessages { return lookPrefix + "anonymous" + tag }
-        if peerId == accountPeerId { return lookPrefix + "saved" + tag }
-        if peerId == repliesPeerId { return lookPrefix + "replies" + tag }
+        if peerId.isAnonymousSavedMessages { return lookPrefix + "anonymous" }
+        if peerId == accountPeerId { return lookPrefix + "saved" }
+        if peerId == repliesPeerId { return lookPrefix + "replies" }
         return LoomPeerAvatars.name(peerId)
     }
 
-    private static func lookImage(_ raw: Substring, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        let named = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first ?? raw
+    private static func lookImage(_ named: Substring, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         let parts = named.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
         let look = parts[0]
         guard let idx = parts.count > 1 ? Int(parts[1]).flatMap({ (0..<7).contains($0) ? $0 : nil }) : 5 else { return nil }
@@ -200,16 +198,17 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
 
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.lookPrefix) {
-            guard let img = Self.lookImage(name.dropFirst(Self.lookPrefix.count), size: size, scale: scale) else { return nil }
-            update(img, false); return nil
+            let look = name.dropFirst(Self.lookPrefix.count)
+            return themed.keep { if let image = Self.lookImage(look, size: size, scale: scale) { update(image, false) } }
         }
         guard name.hasPrefix(PeerAvatarName.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         guard let parsed = PeerAvatarName(name) else { return nil }
         let load = Load(peerId: parsed.peerId, size: size, scale: scale, font: parsed.letters.map { .avatar($0) }, forceForum: parsed.forceForum, update: update)
         let id = ObjectIdentifier(load)
         loads[load.peerId, default: [:]][id] = load
-        start(load)
+        let drawing = themed.keep { [weak self] in self?.start(load) }
         return LoomImageRequest { [weak self, weak load] in
+            drawing.cancel()
             guard let load else { return }
             load.cancel()
             guard let self else { return }

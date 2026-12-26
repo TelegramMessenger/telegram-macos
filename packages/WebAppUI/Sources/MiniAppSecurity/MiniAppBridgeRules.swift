@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 package enum MiniAppStorageKind: String, Equatable {
     case device, secure
@@ -140,7 +141,7 @@ package enum MiniAppBridgeRules {
         guard !trimmed.isEmpty, trimmed != ".", trimmed != "..",
               !trimmed.contains("/"), !trimmed.contains("\\"),
               !trimmed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else { return nil }
-        return trimmed
+        return PlatformDownloadName(trimmed, fallbackExtension: nil)?.fileName
     }
 
     package static func downloadKind(fileName: String) -> MiniAppDownloadKind {

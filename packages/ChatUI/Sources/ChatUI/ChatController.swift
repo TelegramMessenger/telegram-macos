@@ -704,7 +704,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     private func attachVisibleAudioListeners(_ controller: APController) {
-        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history)
+        InstantVideoPIP.attach(controller: controller, context: context, history: genericView.history, peerId: chatInteraction.peerId, cachedData: chatInteraction.presentation.cachedData)
         controller.notifyGlobalStateChanged(animated: false)
     }
 

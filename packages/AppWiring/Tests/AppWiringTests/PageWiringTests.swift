@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppWiring
 import ChatCore
 import ChatModeTypes
@@ -9,7 +10,7 @@ import Foundation
 import GroupCallScreenUI
 import InlineStickerLayer
 @testable import InlineStickers
-import InputDataUI
+@testable import InputDataUI
 import InstantPageRendering
 import LocalAnimations
 import Localization
@@ -40,6 +41,24 @@ final class PageWiringTests: WiringTestCase {
         }
         XCTAssertFalse(HiddenChatsCoordinator.isEmptyPage(try LoomScreenController(.screen(id: "chat", bundled: "Rect()"), environment: environment)))
         XCTAssertFalse(HiddenChatsCoordinator.isEmptyPage(LoomScreenHost()))
+    }
+
+    func testTheChatOpensItsPagesByName() throws {
+        AppHooks.install { nil }
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        var sent: [Media] = []
+        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent += media }
+        XCTAssertNotNil(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": ChatPollSource.new]))
+        let checklist = try XCTUnwrap(LoomScreens.modal("poll.newtodo", context: context, native: ["interaction": chat, "source": ChatTodoSource.create]))
+        checklist.screen.onResult?(["title": "Trip", "tasks": [["text": "Pack"]], "othersCanAdd": true])
+        let todo = try XCTUnwrap(sent.first as? TelegramMediaTodo)
+        XCTAssertEqual([todo.text] + todo.items.map(\.text), ["Trip", "Pack"])
+        XCTAssertEqual(todo.flags, .othersCanAppend)
+        XCTAssertNotNil(LoomScreens.modal("chat.export", context: context, native: ["peer": TelegramUser(id: context.peerId, accessHash: nil, firstName: "Anna", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
+            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)]))
+        let invoice = TelegramMediaInvoice(title: "Shoes", description: "", photo: nil, receiptMessageId: nil, currency: "USD", totalAmount: 1, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0)
+        let receipt = try XCTUnwrap(LoomScreens.modal("payments.receipt", context: context, native: ["peerId": context.peerId, "invoice": invoice]))
+        XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
     }
 
     func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {
@@ -196,7 +215,7 @@ final class PageWiringTests: WiringTestCase {
         }
 
         let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
-        let offline = try OfflineAccount.open(at: folder().path, in: self)
+        let offline = try OfflineAccount.open(at: folder().path)
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
 
@@ -251,7 +270,7 @@ final class PageWiringTests: WiringTestCase {
         defer { AudioPlayerUIHooks.install(previousAudio) }
 
         let primary = try account()
-        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
         addTeardownBlock { fallback.cleanup() }
 
         let primaryShell = RecordingMainShell(navigation: navigation)

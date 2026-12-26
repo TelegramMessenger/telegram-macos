@@ -83,7 +83,7 @@ final class StartLock {
     private func ask(_ flow: ColdStartLaunchFlow) {
         let environment = preparedEnvironment()
         let session = ColdStartLock(status: flow.initialStatus(), passcode: flow.passcodeState(), checkNextValue: flow.check, retry: flow.retry, passcodeState: flow.passcodeState, logoutImpl: { [folder] in Signal { subscriber in
-            if folder.erase() { DispatchQueue.main.async { AppLock.startOver(relaunches: folder.relaunches) } } else { subscriber.putNext(false) }
+            if folder.erase() { DispatchQueue.main.async { AppLock.startOver() } } else { subscriber.putNext(false) }
             return EmptyDisposable
         } |> runOn(.concurrentDefaultQueue()) })
         window.makeKeyAndOrderFront(nil)

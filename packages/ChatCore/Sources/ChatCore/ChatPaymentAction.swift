@@ -60,7 +60,7 @@ func openChatMessagePayment(context: any AccountContextProtocol, messageId: Mess
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
     if let receiptMessageId = invoice.receiptMessageId {
-        ChatNavigationHooks.shared.showPaymentsReceiptObserved(context, receiptMessageId, invoice, analyticsContext: origin)
+        withChatPresentation(context, receiptMessageId.peerId, inherited: origin) { showPaymentReceipt(receiptMessageId, invoice: invoice, context: context, analyticsContext: $0) }
     } else if invoice.currency == XTR {
         LoomScreens.present("stars.purchase", context: context, native: ["invoice": invoice, "source": BotPaymentInvoiceSource.message(messageId), "analyticsContext": origin])
     } else {

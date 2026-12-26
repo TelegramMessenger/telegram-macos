@@ -252,7 +252,7 @@ extension ChatLoomHistoryList {
         let texts = native.textSelections(for: target)
         guard !texts.isEmpty else { return nil }
         let header = target.item.message.map {
-            ChatSelectionCopyHeader($0, timeDifference: target.item.context.timeDifference, threadId: target.item.chatInteraction.chatLocation.threadId)
+            ChatSelectionCopyHeader($0, timeDifference: target.item.context.timeDifference, threadId: target.item.chatInteraction.chatLocation.threadId, cachedData: target.item.chatInteraction.presentation.cachedData)
         }
         return (.mixed(texts.map { .drawn($0) }), header)
     }

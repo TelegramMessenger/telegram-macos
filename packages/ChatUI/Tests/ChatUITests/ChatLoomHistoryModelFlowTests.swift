@@ -266,6 +266,23 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         sModel.setClipOrigin(NSMakePoint(0, 5000), cancel: false); XCTAssertEqual(sModel.clipBounds.minY, 1600)
     }
 
+    func testAccessibilityRowIsReleasedAfterRemoval() {
+        let (model, _) = makeModel(rows: 1)
+        weak var row: ChatLoomHistoryRowNode?
+        do {
+            let elements = model.accessibilityRowElements()
+            row = elements.first as? ChatLoomHistoryRowNode
+            #if !canImport(AppKit)
+            XCTAssertNotNil(row)
+            #endif
+            merge(model, deleted: [0])
+            XCTAssertTrue(model.accessibilityRowElements().isEmpty)
+            XCTAssertNil(row?.label)
+            XCTAssertFalse(row?.perform(.press) == true)
+        }
+        XCTAssertNil(row)
+    }
+
     func testScrollCoalescingListenersWidthRemeasureAccessibilityAndInstantGeometry() {
         let (model, surface) = makeModel(rows: 40), count = surface.surfaceChanges
         surface.userScroll(toDistance: 10); XCTAssertEqual(model.twidgetViewport.minY, 10)

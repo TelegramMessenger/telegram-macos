@@ -1079,7 +1079,7 @@ public final class ChatInteraction {
     }
 
     public func applyProxy(_ server:ProxyServerSettings) -> Void {
-        ChatNavigationHooks.shared.applyExternalProxy(server, context.sharedContext.accountManager)
+        showProxy(server, context: context)
     }
     
     public func call(isVideo: Bool = false) {
@@ -1491,7 +1491,7 @@ public final class ChatInteraction {
                         }
                     })
                 case let .setupPoll(isQuiz):
-                    ChatNavigationHooks.shared.showNewPoll(strongSelf, .setup(isQuiz: isQuiz), nil)
+                    strongSelf.showPoll(.setup(isQuiz: isQuiz))
                 case let .openUserProfile(peerId: peerId):
                     strongSelf.openInfo(peerId, false, nil, nil)
                 case let .openWebView(hashUrl, simple):

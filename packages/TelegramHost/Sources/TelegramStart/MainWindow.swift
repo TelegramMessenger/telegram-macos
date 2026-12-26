@@ -43,7 +43,7 @@ final class MainWindow {
         columns.start()
         columns.split.layout()
         columns.split.view.frame = window.root.bounds
-        window.root.addSubview(columns.split.view)
+        window.root.addSubview(columns.split.view, positioned: .below, relativeTo: window.root.subviews.first)
         context.panes = panes
         panes.follow()
         panes.prepare(first)

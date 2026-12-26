@@ -145,7 +145,7 @@ let targets: [Target] = [
     module("TelegramApi"),
     module("TelegramCore", [
         "Postbox", "SwiftSignalKit", "NetworkPrimitives", "WebProxyTransport", "TelegramApi", "CryptoUtils", "NetworkLogging", "DarwinDirStat",
-        "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC",
+        "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC", .product(name: "PlatformServices", package: "PlatformServices"),
     ], settings: api),
     module("PortableCrypto", ["ClientNative", commonCrypto]),
     module("PasscodeCore", ["PortableCrypto", commonCrypto, "SwiftSignalKit", .product(name: "PlatformServices", package: "PlatformServices")]),

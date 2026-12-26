@@ -554,7 +554,7 @@ final class WindowsApplicationTests: XCTestCase {
         app.program = root.path
         var waiting = true
         var launches = 0
-        app.start = { _ in
+        app.start = { _, _ in
             launches += 1
             return WindowsRestart { waiting }
         }
@@ -573,7 +573,7 @@ final class WindowsApplicationTests: XCTestCase {
         let app = WindowsApplication(host: Host())
         app.program = root.path
         var launches = 0
-        app.start = { _ in
+        app.start = { _, _ in
             launches += 1
             if launches == 1 { throw CocoaError(.fileReadNoPermission) }
             return WindowsRestart { true }
@@ -587,7 +587,7 @@ final class WindowsApplicationTests: XCTestCase {
     func testRelaunchRejectsMissingAndDirectoryPathsWithoutStarting() throws {
         let app = WindowsApplication(host: Host())
         var launches = 0
-        app.start = { _ in
+        app.start = { _, _ in
             launches += 1
             return WindowsRestart { true }
         }
@@ -602,10 +602,9 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertEqual(launches, 0)
     }
 
-
     func testRelaunchCommandRoundTripsSpecialProgramPath() throws {
         let path = "C:\\Program Files\\Telegram & 'quote' \"unicode\" \("🦄")"
-        let command = WindowsRestart.command(program: path, systemDirectory: "C:\\Windows")
+        let command = WindowsRestart.command(program: path, programArguments: ["--root", "D:\\my data\\"], systemDirectory: "C:\\Windows")
         XCTAssertEqual(command.shell, "C:\\Windows\\WindowsPowerShell\\v1.0\\powershell.exe")
         let encoded = try XCTUnwrap(command.arguments.split(separator: " ").last)
         let scriptData = try XCTUnwrap(Data(base64Encoded: String(encoded)))
@@ -613,8 +612,7 @@ final class WindowsApplicationTests: XCTestCase {
         let script = String(decoding: codeUnits, as: UTF16.self)
         let prefix = "[Console]::In.ReadToEnd() | Out-Null; Start-Process -FilePath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
         XCTAssertTrue(script.hasPrefix(prefix))
-        XCTAssertTrue(script.hasSuffix("')))"))
+        XCTAssertTrue(script.hasSuffix(" -ArgumentList ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('\(Data(#""--root" "D:\my data\\""#.utf8).base64EncodedString())')))"))
         XCTAssertTrue(script.contains(Data(path.utf8).base64EncodedString()))
     }
-
 }

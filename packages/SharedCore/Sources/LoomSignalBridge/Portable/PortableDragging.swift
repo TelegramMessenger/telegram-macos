@@ -33,7 +33,7 @@ final class PortableDrag {
     private let type: PlatformPasteboardType, pasteboard = MemoryPasteboard(), sequence: Int, offset: CGPoint, size: CGSize
     private let moved: (CGPoint) -> Void
     private var ended: ((CGPoint, CGRect?) -> Void)?
-    private var picture: LoomFloatingPicture?
+    private var picture: PortableFloatingPicture?
     private var target: PortableDropTarget?
     private var monitor: LoomEventMonitor?
 
@@ -46,7 +46,7 @@ final class PortableDrag {
         (self.moved, self.ended, offset) = (moved, ended, CGPoint(x: origin.x - start.x, y: origin.y - start.y))
         pasteboard.clearContents()
         pasteboard.setString(token, forType: type)
-        picture = LoomFloatingPicture(image, frame: CGRect(origin: origin, size: size), in: window)
+        picture = PortableFloatingPicture(image, frame: place(at: window.convertPoint(toScreen: start)), in: window)
         monitor = LoomView.input.monitor([.primaryDragged, .primaryUp, .keyDown]) { [weak self] in self?.follow($0) == true }
     }
 
@@ -54,11 +54,11 @@ final class PortableDrag {
 
     private func follow(_ event: LoomInputEvent) -> Bool {
         guard ended != nil, let window, event.eventWindow === window else { return false }
-        let point = event.locationInWindow
+        let point = event.locationInWindow, screen = window.convertPoint(toScreen: point)
         switch event.eventKind {
         case .primaryDragged:
-            picture?.move(to: CGRect(x: point.x + offset.x, y: point.y + offset.y, width: size.width, height: size.height), alpha: 1)
-            moved(window.convertPoint(toScreen: point))
+            picture?.place(place(at: screen))
+            moved(screen)
             let next = PortableDropTarget.find(at: point, in: window, offering: type)
             if next !== target { target?.handler.exit() }
             target = next
@@ -74,11 +74,13 @@ final class PortableDrag {
         return true
     }
 
+    private func place(at point: CGPoint) -> CGRect { CGRect(x: point.x + offset.x, y: point.y + offset.y, width: size.width, height: size.height) }
+
     private func end(at point: CGPoint) {
         let done = ended, screen = window?.convertPoint(toScreen: point) ?? point
         target?.handler.exit()
         (ended, target, picture, monitor) = (nil, nil, nil, nil)
-        done?(screen, CGRect(x: screen.x + offset.x, y: screen.y + offset.y, width: size.width, height: size.height))
+        done?(screen, place(at: screen))
     }
 }
 
@@ -96,7 +98,7 @@ final class PortableFloatingPicture: FloatingPicture {
     deinit { view.removeFromSuperview() }
 
     private var origin: CGPoint { window?.origin ?? .zero }
-    private func place(_ frame: CGRect) {
+    func place(_ frame: CGRect) {
         view.frame = frame.offsetBy(dx: -origin.x, dy: -origin.y)
         view.hosted.frame = view.bounds
     }

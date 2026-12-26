@@ -101,8 +101,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
             showModalAlert(for: context.window, data: data, completion: { _ in
                 confirmation.resolve {
                     _ = botOrigin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: peer.id)).start()
-                    ChatNavigationHooks.shared.installAttachMenuBotObserved(context, peer, analyticsContext: botOrigin, completion: { value in
-                        guard value else { return }
+                    installAttachMenuBot(context: context, peer: peer, analyticsContext: botOrigin, completion: {
                         open()
                         LoomAppUI.toast(ChatPresentationDocument.actions.text("attachAdded", ["bot": .string(peer.displayTitle)]), for: context.window)
                     })
@@ -113,9 +112,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
                 confirmation.dismissed()
             })
         } else if attach.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true {
-            ChatNavigationHooks.shared.installAttachMenuBotObserved(context, peer, analyticsContext: botOrigin, completion: { value in
-                if value { open() }
-            })
+            installAttachMenuBot(context: context, peer: peer, analyticsContext: botOrigin, completion: open)
         } else {
             open()
         }
@@ -140,8 +137,7 @@ public func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountCont
         showModalAlert(for: context.window, data: data, completion: { _ in
             confirmation.resolve {
                 _ = origin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id)).start()
-                ChatNavigationHooks.shared.installAttachMenuBotObserved(context, bot.peer._asPeer(), analyticsContext: origin, completion: { value in
-                    guard value else { return }
+                installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: origin, completion: {
                     if installBot {
                         LoomAppUI.toast(ChatPresentationDocument.actions.text("attachAdded", ["bot": .string(bot.peer._asPeer().displayTitle)]), for: context.window)
                     }

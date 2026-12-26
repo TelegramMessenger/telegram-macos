@@ -122,6 +122,7 @@ package-deps:
               - Telegram.xcodeproj/project.pbxproj
               - 'tools/lint-deps*'
               - 'tools/lint_deps*.py'
+              - 'tools/lint_common.py'
               - 'tools/tests/test_lint_deps.py'
               - 'tools/tests/test_app_data_hooks.py'
               - 'tools/tests/test_update_delta_rules.py'

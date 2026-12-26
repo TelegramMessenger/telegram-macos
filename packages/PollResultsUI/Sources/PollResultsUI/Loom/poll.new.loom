@@ -1,5 +1,6 @@
 title "NewPoll.Title"
 meta presentation = "modal"
+meta host = "PollResultsUI.PollScreen"
 meta button = "Modal.Send"
 meta closeButton = true
 meta returnKey = "returnPressed"

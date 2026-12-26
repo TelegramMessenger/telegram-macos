@@ -216,6 +216,26 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
         }
     }
 
+    func testADropOfOneSmallImageFileIsTaken() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func file(_ name: String, bytes: Int) throws -> String {
+            let url = folder.appendingPathComponent(name)
+            try Data(count: bytes).write(to: url)
+            return url.path
+        }
+        let png = try file("a.png", bytes: 100)
+        XCTAssertEqual(droppedImageFile([png], limit: 100)?.path, png)
+        XCTAssertNil(droppedImageFile([png], limit: 99), "a larger file is no avatar")
+        XCTAssertNil(droppedImageFile([png, try file("b.png", bytes: 1)], limit: 100), "two files are no single picture")
+        XCTAssertNil(droppedImageFile([try file("c.txt", bytes: 1)], limit: 100), "a text is no picture")
+        XCTAssertNil(droppedImageFile([folder.appendingPathComponent("gone.png").path], limit: 100))
+        XCTAssertNil(droppedImageFile([], limit: 100))
+        XCTAssertEqual(localFileSize(png), 100)
+        XCTAssertNil(localFileSize(folder.appendingPathComponent("gone.png").path))
+    }
+
     func testCamera48MegapixelImportsRemainVisibleWithinOutputBudget() throws {
         for colorSpaceName in [CGColorSpace.sRGB, CGColorSpace.displayP3] {
             let data: Data = try autoreleasepool { try p3Image("public.jpeg", width: 8064, height: 6048, space: colorSpaceName) }

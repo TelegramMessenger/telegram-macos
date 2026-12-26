@@ -723,19 +723,28 @@ test "A dropped photo is accepted like the old row: TIFF or PNG data, or exactly
 test "Hovering an accepted drop raises the photo edit overlay and the drop hands the pasteboard to the host" {
     set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: [...["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], "editing": false], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
     expect(!element("peerHeader:photo").exists)
-    handle("headerDropHover", args: [true])
-    expectEvent("headerAvatarDropProbe", count: 1)
+    handle("headerDropHover", args: [true, ["/drop/a.png"]])
+    expectEvent("headerAvatarDropProbe", args: [["/drop/a.png"]], count: 1)
     handle("headerDropFacts", args: [["image": true, "files": nil]])
     expect(element("peerHeader:photo").exists)
-    handle("headerDropHover", args: [false])
+    handle("headerDropHover", args: [false, []])
     expect(!element("peerHeader:photo").exists)
-    handle("headerDrop", args: ["drag"])
-    expectEvent("headerAvatarDrop", args: ["drag"], count: 1)
-    handle("headerDropHover", args: [true])
+    handle("headerDrop", args: ["drag", []])
+    expectEvent("headerAvatarDrop", args: ["drag", []], count: 1)
+    handle("headerDropHover", args: [true, []])
     handle("headerDropFacts", args: [["image": false, "files": [["size": 100, "importable": false]]]])
     expect(!element("peerHeader:photo").exists)
-    handle("headerDrop", args: ["drag"])
+    handle("headerDrop", args: ["drag", []])
     expectEvent("headerAvatarDrop", count: 1)
+}
+
+test "A file dropped where the system has no drag pasteboard goes to the host by its path" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 320]], header: [...["media": "peerinfo-row:1", "height": 320, "width": 400, "blockWidth": 380, "scale": 2, "top": 8, "profile": true], "editing": false], headerAvatar: ["x": 140, "y": 20, "w": 120, "h": 120, "scale": 1, "ring": ["ring": 120, "story": nil], "photo": ["size": 120, "radius": 60], "live": nil, "peer": "42", "frame": [3, 3, 114, 114], "videoFrame": [3, 3, 114, 114], "topicFrame": [30, 30, 60, 60], "video": nil, "topicIcon": nil, "forum": false, "topic": false, "expandedImage": false, "stories": false, "largeImage": true, "title": "Ada", "editing": false, "edit": false, "canEditGroupInfo": true, "move": false])
+    handle("headerDropHover", args: [true, ["/drop/a.png"]])
+    handle("headerDropFacts", args: [["image": false, "files": [["size": 100, "importable": true]]]])
+    expect(element("peerHeader:photo").exists)
+    handle("headerDrop", args: ["", ["/drop/a.png"]])
+    expectEvent("headerAvatarDrop", args: ["", ["/drop/a.png"]], count: 1)
 }
 
 test "A photo opened after its facts arrived shows at once instead of waiting in the avatar frame" {

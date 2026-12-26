@@ -52,7 +52,7 @@ def saved(folder):
 
 
 def is_current(folder, ready, *digests):
-    if not ready.is_file():
+    if not ready.is_file() or (folder / UNFINISHED).is_file():
         return False
     if not saved(folder) or not all(digests):
         print(f"{folder} stays as it is: {'git cannot read its sources' if saved(folder) else 'nothing says what it was built from'}. Remove the folder to build it again", flush=True)

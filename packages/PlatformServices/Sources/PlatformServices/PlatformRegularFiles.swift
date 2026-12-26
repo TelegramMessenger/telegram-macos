@@ -242,9 +242,9 @@ public struct PlatformRegularFiles {
         #else
         if isFolder(original), !isFolder(replacement) { throw CocoaError(.fileWriteFileExists) }
         #if os(Windows)
-        let current = nativePath(original.path)
-        if GetFileAttributesW(current) != INVALID_FILE_ATTRIBUTES,
-           MoveFileExW(nativePath(replacement.path), current, DWORD(MOVEFILE_REPLACE_EXISTING)) { return }
+        let attributes = GetFileAttributesW(nativePath(original.path))
+        if attributes != INVALID_FILE_ATTRIBUTES, attributes & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY) == 0,
+           PlatformFiles.move(replacement, over: original) { return }
         #else
         let attributes = try manager.attributesOfItem(atPath: original.path)
         if attributes[.type] as? FileAttributeType == .typeRegular, let permissions = attributes[.posixPermissions] {
@@ -361,9 +361,13 @@ public struct PlatformRegularFiles {
     #if os(Windows)
     public func moveFile(_ source: String, toUnused destination: String) throws {
         guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
-        guard !MoveFileExW(nativePath(source), nativePath(destination), DWORD(MOVEFILE_COPY_ALLOWED)) else { return }
-        let taken = [DWORD(ERROR_ALREADY_EXISTS), DWORD(ERROR_FILE_EXISTS)].contains(GetLastError())
-        throw CocoaError(taken ? .fileWriteFileExists : .fileWriteUnknown)
+        let (from, to) = (nativePath(source), nativePath(destination))
+        guard PlatformFiles.retrying({ MoveFileExW(from, to, DWORD(MOVEFILE_COPY_ALLOWED)) ? true : nil }) == nil else { return }
+        switch Int32(bitPattern: GetLastError()) {
+        case ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS: throw CocoaError(.fileWriteFileExists)
+        case ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION: throw CocoaError(.fileWriteNoPermission)
+        default: throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64) -> (handle: FileHandle, size: Int64, identity: String)? {

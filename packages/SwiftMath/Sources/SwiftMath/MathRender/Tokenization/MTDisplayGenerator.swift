@@ -6,14 +6,12 @@ class MTDisplayGenerator {
 
     let font: MTFont
     let style: MTLineStyle
-    let widthCalculator: MTElementWidthCalculator
 
     // MARK: - Initialization
 
     init(font: MTFont, style: MTLineStyle) {
         self.font = font
         self.style = style
-        self.widthCalculator = MTElementWidthCalculator(font: font, style: style)
     }
 
     // MARK: - Display Generation
@@ -30,22 +28,11 @@ class MTDisplayGenerator {
                 xOffset += renderGroup(group, at: xOffset, displays: &displays)
                 i = group.endIndex
             } else {
-                // Regular element (not part of a group)
-
-                // CRITICAL: For operators, spacing should be split evenly before and after
-                // The element.width includes both spacing, but we need to position the operator
-                // with half spacing before it
-                var spacingBefore: CGFloat = 0
-                if case .operator(let op, _) = element.content {
-                    // Get the actual text width vs element width to calculate spacing
-                    let textWidth = widthCalculator.measureText(op)
-                    let totalSpacing = element.width - textWidth
-                    spacingBefore = totalSpacing / 2
+                var position = CGPoint(x: xOffset, y: 0)
+                if case let .operator(_, leadingSpace) = element.content {
+                    position.x += leadingSpace
                 }
-
-                let elementPosition = CGPoint(x: xOffset + spacingBefore, y: 0)
-
-                if let display = display(for: element, at: elementPosition) {
+                if let display = display(for: element, at: position) {
                     displays.append(display)
                 }
 

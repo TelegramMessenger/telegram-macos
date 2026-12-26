@@ -147,10 +147,16 @@ private func expandRichMediaEntries(_ entries: [ChatHistoryEntry]) -> [ChatHisto
 private enum GalleryMediaRoute {
     case message, playableWebpage, attachment, instantPage, instantPageContinuation
 
-    func item(for media: Media, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize) -> MGalleryItem? {
+    func item(for media: Media, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize, cachedData: CachedPeerData? = nil) -> MGalleryItem? {
+        let item = makeItem(for: media, entry: entry, context: context, size: size, cachedData: cachedData)
+        item?.cachedPeerData = cachedData
+        return item
+    }
+
+    private func makeItem(for media: Media, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize, cachedData: CachedPeerData?) -> MGalleryItem? {
         if media is TelegramMediaImage { return MGalleryPhotoItem(context, entry, size) }
         if let file = media as? TelegramMediaFile {
-            if self == .message, file.isVideo, !file.isAnimated { return MGalleryVideoItem(context, entry, size) }
+            if self == .message, file.isVideo, !file.isAnimated { return MGalleryVideoItem(context, entry, size, cachedData: cachedData) }
             if (self == .message || self == .playableWebpage), file.mimeType.hasPrefix("image/") { return MGalleryPhotoItem(context, entry, size) }
             if file.isVideo, file.isAnimated { return MGalleryGIFItem(context, entry, size) }
             let displaysVideo: Bool
@@ -159,7 +165,7 @@ private enum GalleryMediaRoute {
             case .attachment, .instantPageContinuation: displaysVideo = file.isVideo || file.isVideoFile
             case .instantPage: displaysVideo = file.isVideo
             }
-            if displaysVideo { return MGalleryVideoItem(context, entry, size) }
+            if displaysVideo { return MGalleryVideoItem(context, entry, size, cachedData: cachedData) }
             if self == .attachment, file.isGraphicFile { return MGalleryPhotoItem(context, entry, size) }
         } else if (self == .instantPage || self == .instantPageContinuation), media is TelegramMediaWebpage {
             return MGalleryExternalVideoItem(context, entry, size)
@@ -168,16 +174,16 @@ private enum GalleryMediaRoute {
     }
 }
 
-private func itemFor(entry: ChatHistoryEntry, context: any AccountContextProtocol, pagerSize: NSSize) -> MGalleryItem {
+private func itemFor(entry: ChatHistoryEntry, context: any AccountContextProtocol, pagerSize: NSSize, cachedData: CachedPeerData? = nil) -> MGalleryItem {
     let galleryEntry = GalleryEntry.message(entry)
     if case let .MessageEntry(message, _, _, _, _, _, _) = entry {
         if let media = mediaForMessage(message: message, postbox: context.account.postbox),
-           let item = GalleryMediaRoute.message.item(for: media, entry: galleryEntry, context: context, size: pagerSize) {
+           let item = GalleryMediaRoute.message.item(for: media, entry: galleryEntry, context: context, size: pagerSize, cachedData: cachedData) {
             return item
         }
         if let webpage = message.media.first as? TelegramMediaWebpage,
            case let .Loaded(content) = webpage.content, let file = content.file,
-           let item = GalleryMediaRoute.playableWebpage.item(for: file, entry: galleryEntry, context: context, size: pagerSize) {
+           let item = GalleryMediaRoute.playableWebpage.item(for: file, entry: galleryEntry, context: context, size: pagerSize, cachedData: cachedData) {
             return item
         }
     }
@@ -210,10 +216,10 @@ private final class GalleryHistoryState {
     let pendingLoad = Atomic<(anchor: MessageIndex, older: Bool)?>(value: nil)
 }
 
-fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountContextProtocol, pagerSize: NSSize) -> ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem> {
+fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountContextProtocol, pagerSize: NSSize, cachedData: CachedPeerData? = nil) -> ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem> {
     return { from in
         entryChanges(from, right: to, id: \.stableId) {
-            itemFor(entry: $0, context: context, pagerSize: pagerSize)
+            itemFor(entry: $0, context: context, pagerSize: pagerSize, cachedData: cachedData)
         }
     }
 }
@@ -466,7 +472,7 @@ public class GalleryViewer {
         }
 
         let updatesSignal = combineLatest(request.get() |> distinctUntilChanged, translate |> distinctUntilChanged) |> mapToSignal { index, translate in
-            Self.historyUpdateSignal(context: context, message: message, type: type, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, pagerSize: pagerSize, index: index, translate: translate, singlePages: state.singlePages)
+            Self.historyUpdateSignal(context: context, message: message, type: type, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, pagerSize: pagerSize, index: index, translate: translate, singlePages: state.singlePages, cachedPeerData: cachedPeerData)
         } |> deliverOnMainQueue
         self.disposable.set((updatesSignal |> map { [weak self] update in
             self?.applyHistoryUpdate(update, message: message, context: context, pagerSize: pagerSize, reversed: reversed, state: state, loadMore: loadMore)
@@ -497,7 +503,7 @@ public class GalleryViewer {
         let start = { request.set(.single(MessageIndex(message))) }
         if case .directory = type, message.peers[message.id.peerId] is TelegramUser, galleryAcceptsMessage(message, postbox: context.account.postbox) {
             let entries = galleryMessageEntries([message], context: context)
-            let seed = GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize))
+            let seed = GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData))
             applyHistoryUpdate(seed, message: message, context: context, pagerSize: pagerSize, reversed: reversed, state: state, loadMore: loadMore)
             pager.afterOpening = start
         } else {
@@ -509,7 +515,8 @@ public class GalleryViewer {
         context: any AccountContextProtocol, message: Message, type: GalleryAppearType,
         chatMode: ChatMode?, chatLocation: ChatLocation?,
         contextHolder: Atomic<ChatLocationContextHolder?>, pagerSize: NSSize,
-        index: MessageIndex, translate: ChatLiveTranslateContext.State?, singlePages: Atomic<[AnyHashable]>
+        index: MessageIndex, translate: ChatLiveTranslateContext.State?, singlePages: Atomic<[AnyHashable]>,
+        cachedPeerData: CachedPeerData?
     ) -> Signal<GalleryHistoryUpdate, NoError> {
         let tags: HistoryViewInputTag?
         if case let .directory(filter) = type { tags = .tag(filter) } else { tags = tagsForMessage(message).map(HistoryViewInputTag.tag) }
@@ -554,13 +561,13 @@ public class GalleryViewer {
                 : context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> map { $0?._asMessage() }
             return messageSignal |> map { message -> GalleryHistoryUpdate in
                 let entries = message.map { expandRichMediaEntries([gallerySingleEntry($0)]) } ?? []
-                var pages = entries.map { itemFor(entry: $0, context: context, pagerSize: pagerSize) }
+                var pages = entries.map { itemFor(entry: $0, context: context, pagerSize: pagerSize, cachedData: cachedPeerData) }
                 if entries.count == 1, let message, let webpage = message.anyMedia as? TelegramMediaWebpage {
                     let medias = instantPageMedias(for: webpage).dropFirst().map { GalleryInstantMedia(index: $0.index, media: $0.media, webpage: $0.webpage) }
                     pages += zip(medias, galleryPictureIDs(medias.map(\.media.id))).compactMap { media, id in
                         var media = media
                         media.pageId = id
-                        return GalleryMediaRoute.instantPageContinuation.item(for: media.media, entry: .instantMedia(media, message), context: context, size: pagerSize)
+                        return GalleryMediaRoute.instantPageContinuation.item(for: media.media, entry: .instantMedia(media, message), context: context, size: pagerSize, cachedData: cachedPeerData)
                     }
                 }
                 let ids = pages.map(\.stableId)
@@ -590,23 +597,23 @@ public class GalleryViewer {
                         (view.earlierId == nil ? MessageIndex.absoluteLowerBound() : first.index, view.laterId == nil ? MessageIndex.absoluteUpperBound() : last.index)
                     }
                 }
-                return .single(GalleryHistoryUpdate(entries: entries, bounds: (view.earlierId, view.laterId), anchor: index, window: window, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+                return .single(GalleryHistoryUpdate(entries: entries, bounds: (view.earlierId, view.laterId), anchor: index, window: window, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
             }
         case .recentDownloaded:
             return recentDownloadItems(postbox: context.account.postbox) |> mapToSignal { downloaded in
                 let entries = galleryMessageEntries(downloaded.map(\.message), context: context)
-                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
             }
         case .secret:
             return context.account.postbox.messageView(index.id) |> mapToSignal { view in
                 let entries = view.message.flatMap { !($0.anyMedia is TelegramMediaExpiredContent) ? [gallerySingleEntry($0)] : nil } ?? []
-                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
             }
         case .profile:
             return .complete()
         case let .messages(messages):
             let entries = expandRichMediaEntries(galleryMessageEntries(messages, context: context))
-            return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+            return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
         }
     }
     private func applyHistoryUpdate(
@@ -623,7 +630,7 @@ public class GalleryViewer {
             }
             return history
         }.entries
-        let transition = update.bounds == nil ? update.transition(previous) : galleryTransition(to: entries, context: context, pagerSize: pagerSize)(previous)
+        let transition = update.bounds == nil ? update.transition(previous) : galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)(previous)
         let new = reversed ? entries.reversed() : entries
         _ = state.current.swap(new)
         let selectedMessage = state.selectedMessageIndex.with { $0 }
@@ -685,7 +692,7 @@ public class GalleryViewer {
         let context = self.context
         let selected = pager.selectedItem
         let message = selected?.entry.message
-        let isProtected = selected?.entry.isProtected == true || message?.isCopyProtected(cachedData: cachedPeerData) == true
+        let isProtected = selected.map(isItemProtected) == true
         var facts = MoreMenuFacts(protected: isProtected)
         var actions: [String: () -> Void] = [
             "save": { [weak self] in self?.saveAs() },

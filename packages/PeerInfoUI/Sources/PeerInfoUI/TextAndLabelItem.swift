@@ -70,9 +70,7 @@ class TextAndLabelItem: PeerInfoRowItem {
             let text = text.trimmed.fullTrimmed
             var links: [(range: NSRange, value: Any)] = []
             if detectLinks, let context {
-                links = ChatHistoryLink.linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { settings in
-                    ChatNavigationHooks.shared.applyExternalProxy(settings, context.sharedContext.accountManager)
-                })
+                links = ChatHistoryLink.linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { showProxy($0, context: context) })
             }
             self.rowText = PeerInfoRowText(plain: text, font: textFont, color: textColor, links: links, linkColor: theme.colors.link)
         }

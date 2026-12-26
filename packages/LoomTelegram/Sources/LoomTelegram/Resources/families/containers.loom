@@ -17,11 +17,6 @@ component ContentTile(variant = "thumbnail") {
         ZStack(alignment: .topLeading) { content }.cornerRadius(4, curve: "continuous").clip()
     }
 }
-component BubbleCard(variant = "assistant") {
-    VStack(spacing: 0, alignment: .leading) {
-        VStack(spacing: 0, alignment: .leading) { content }.fillWidth().fillHeight().cornerRadius(16, curve: "continuous").clip().border("#d8dde6e6|#2a3c50e6", 1)
-    }.fillWidth().fillHeight().background(.background).cornerRadius(16, curve: "continuous").shadow(color: "#000000", radius: 22, x: 0, y: 8, opacity: 0.24)
-}
 component ArticleDisclosureGlyph(open, color) {
     Svg("""<svg viewBox="0 0 18 18" width="18" height="18"><path d="M4 11.5 L9 6.5 L14 11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>""")
         .color(color)
@@ -292,21 +287,6 @@ component RichEditorPullQuote(width, height, quoteHeight, mark) {
             .frame(width: mark[0], height: mark[1]).rotation(180).offset(x: width - 6 - mark[0], y: quoteHeight - 6 - mark[1] * 0.85)
     }.frame(width: width, height: height).pixelSnap(false)
         .background(color(.systemBlue, 0.1)).cornerRadius(2.5)
-}
-component StudioStageFrame(pluginSource, pluginWidth, pluginHeight) {
-    VStack(spacing: 0, alignment: .leading) {
-        VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().background(.groupedBackground).id("stage.chrome")
-        Spacer()
-        if pluginSource != "" {
-            HStack(spacing: 0) {
-                Spacer()
-                ZStack {
-                    Media(pluginSource).frame(width: pluginWidth, height: pluginHeight)
-                }.frame(width: pluginWidth, height: pluginHeight).cornerRadius(10).clip().id("stage.plugin")
-                Spacer()
-            }.fillWidth()
-        }
-    }.fillWidth().fillHeight().background(.background)
 }
 component InstantPageRelatedArticleButton(title, detail, rtl, cover, titleSize, detailSize, design, ink, detailInk, press) {
     Button {

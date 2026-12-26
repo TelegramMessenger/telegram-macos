@@ -1,5 +1,5 @@
+import AccountTestSupport
 import AppWiring
-import EncryptionProvider
 import ChatListUI
 @testable import InputDataUI
 import LoomCore
@@ -16,27 +16,16 @@ import ThemeTestSupport
 import XCTest
 
 final class FirstChatsTests: XCTestCase {
-    private final class Server: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-        let kind: NetworkEngineKind = .rust
-        let datacenterId = 2
+    private final class Server: OfflineServer {
         private let answer: (String) -> Any?
         private let queue = Queue(name: "FirstChatsTests.Server")
         private let log = Atomic<[String]>(value: [])
 
         var asked: [String] { log.with { $0 } }
-        var requestService: NetworkEngineRequestService { self }
 
         init(_ answer: @escaping (String) -> Any?) { self.answer = answer }
 
-        func makeEngine(context: MTContext) -> NetworkEngine { self }
-        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-        func setPaused(_ paused: Bool) {}
-        func setOnline(_ online: Bool) {}
-        func awaitLaunchLead() {}
-        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-        func stop() {}
-
-        func add(_ request: NetworkEngineRequest) -> Disposable {
+        override func add(_ request: NetworkEngineRequest) -> Disposable {
             let name = request.metadata.description
             _ = log.modify { $0 + [name] }
             guard let answer = answer(name) else { return EmptyDisposable }
@@ -79,18 +68,6 @@ final class FirstChatsTests: XCTestCase {
                              unreadPollVotesCount: 0, notifySettings: settings, pts: nil, draft: nil, folderId: nil, ttlPeriod: nil))
     }
 
-    private func value<T>(_ signal: Signal<T, NoError>, _ isExpected: @escaping (T) -> Bool = { _ in true }) -> T? {
-        let arrives = expectation(description: "a value arrives")
-        var result: T?
-        let disposable = (signal |> filter(isExpected) |> take(1) |> deliverOnMainQueue).start(next: {
-            result = $0
-            arrives.fulfill()
-        })
-        wait(for: [arrives], timeout: 30)
-        disposable.dispose()
-        return result
-    }
-
     private func texts(_ view: LoomHostView) -> [String] {
         var texts: [String] = []
         if let view = view as? LoomView {
@@ -124,9 +101,7 @@ final class FirstChatsTests: XCTestCase {
         let opened = try StartFolder(folder, warn: { _ in })
         let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
         Self.loggers.append(.shared)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: server)
+        let network = OfflineAccount.network(server)
         let encryption = try XCTUnwrap(opened.encryption), root = folder.path
         let open = { [manager = shared.accountManager] (entry: AccountEntry) in
             accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root,

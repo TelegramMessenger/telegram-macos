@@ -14,7 +14,7 @@ import HostedRows
 import LoomCore; import FoundationUtils; import Colors
 import InputDataUI
 
-final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompactListRow, ChatReactionsRow, ChatCompactVerifiedRow {
+final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatCompactListRow, ChatReactionsRow, ChatCompactVerifiedRow {
     var compactVerification: Peer? { chrome.header?.verification }
 
     enum Card {
@@ -29,20 +29,14 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         case call(ChatCompactCallCard)
     }
 
-    let entry: ChatHistoryEntry
-    let chatInteraction: ChatInteraction
-    let presentation: TelegramPresentationTheme
     let firstMessage: Message?
     let historyChannelCommentButton: Bool?
-    let isIncoming: Bool
-    let itemType: ChatItemType
     private(set) var card: Card
     let date: ChatHostSelectableText?
     private let fullDateFacts: ChatMessageFullDate?
     var fullDate: String? { fullDateFacts?.text }
     var isSharable: Bool { listChrome?.share ?? chrome.channel?.share ?? false }
     var hasBubble: Bool { isBubbled }
-    let compactReply: ChatCompactReply?
     let listChrome: ChatCompactChrome.List?
     private(set) var listHeader: ChatCompactChrome.List.Header?
     let chrome: ChatCompactChrome.Layout
@@ -62,10 +56,6 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     }
 
     private let isRead: Bool
-    private let statusLook: ChatHistoryStatus.Look
-    let sending: Bool
-    let isFailed: Bool
-    private let neighbors: MessageBubbleImageNeighbors
     private(set) var geometry: ChatCompactCardGeometry?
     private(set) var markup: ChatCompactChrome.Markup?
     private var compactForward: ChatCompactForward.Header?
@@ -77,7 +67,6 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     var peer: Peer? { listChrome?.peer ?? chrome.peer }
     var canHasFloatingPhoto: Bool { !chatInteraction.mode.isSavedMode && (listChrome.map { isIncoming && $0.showsAvatar } ?? (isIncoming && chrome.avatarInset > 0 || chrome.showsWideAvatar(rowWidth: width))) }
 
-    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { geometry.map { $0.height + bubbleGapDelta } ?? 0 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id && firstMessage?.adAttribute == nil }
     override var accessibilityIsSelected: Bool {
@@ -162,9 +151,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
             guard let comments = ChatCompactChrome.comments(message, isLoading: entry.additionalData.isThreadLoading, presentation: presentation) else { return nil }
             chrome.comments = comments
         }
-        let merged = itemType.mergedSides
-        let neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, mergedAbove: merged.above, mergedBelow: merged.below || message.isHasInlineKeyboard,
-                                                    side: message.isHasInlineKeyboard)
+        let neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, itemType: itemType, keyboard: message.isHasInlineKeyboard)
         let blockWidth = list?.blockWidth(size.width) ?? ChatCompactCardGeometry.blockWidth(rowWidth: size.width, chrome: chrome.insets)
         let card: Card
         if let call = ChatCompactCallCard.make(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled) {
@@ -231,12 +218,11 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
             guard let preview = ChatCompactAdPreview.make(layout, ad: attribute, blockWidth: blockWidth) else { return nil }
             card = .adPreview(preview)
         }
-        let merged = itemType.mergedSides
         let chrome = ChatCompactChrome.Layout(chat: .channel, peer: nil, header: nil, avatarInset: 0)
         guard let statusLook = ChatHistoryStatus.look(.init(incoming: true), presentation: presentation) else { return nil }
         let item = ChatCompactCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, isRead: isRead,
                                        isIncoming: true, statusLook: statusLook, itemType: itemType, chrome: chrome, card: card, date: nil, fullDate: nil,
-                                       neighbors: ChatHistoryMetrics.bubbleNeighbors(mergedAbove: merged.above, mergedBelow: merged.below, side: false),
+                                       neighbors: ChatCompactChrome.neighbors(itemType: itemType),
                                        channelCommentButton: channelCommentButton, list: nil)
         guard item.measure(size.width) else { return nil }
         (item.webpageLayout as? WPMediaLayout)?.parameters?.showMedia = { [weak item] message in item?.openAdMedia(message) }
@@ -258,27 +244,19 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
                  isRead: Bool, isIncoming: Bool, statusLook: ChatHistoryStatus.Look, itemType: ChatItemType, chrome: ChatCompactChrome.Layout, card: Card, date: ChatHostSelectableText?, fullDate: ChatMessageFullDate?,
                  neighbors: MessageBubbleImageNeighbors, channelCommentButton: Bool?, list: ChatCompactChrome.List?) {
-        self.entry = entry
-        self.chatInteraction = interaction
-        self.presentation = presentation
         self.firstMessage = message
-        self.compactReply = list != nil ? list?.reply : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        let compactReply = list != nil ? list?.reply : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: isIncoming, bubbled: true, hasBubble: true)
         self.isRead = isRead
-        self.statusLook = statusLook
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
-        self.sending = delivery.sending
-        self.isFailed = delivery.failed
-        self.isIncoming = isIncoming
-        self.itemType = itemType
         self.chrome = chrome
         listChrome = list
         self.card = card
         self.date = date
         self.fullDateFacts = fullDate
-        self.neighbors = neighbors
         self.historyChannelCommentButton = channelCommentButton
-        super.init(size, stableId: entry.stableId)
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation,
+                   incoming: isIncoming, itemType: itemType, look: statusLook, delivery: delivery, reply: compactReply, neighbors: neighbors)
         if case let .poll(poll) = card {
             for layout in poll.source.mediaLayouts {
                 layout.parameters?.showMedia = { [weak self] _ in
@@ -710,29 +688,8 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    private func replyAction() -> Bool {
-        guard let message, message.adAttribute == nil, chatInteraction.presentation.canReplyInRestrictedMode, chatInteraction.chatLocation.threadMsgId != message.id else { return false }
-        chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
-        return true
-    }
-
-    private func editAction() -> Bool {
-        let state = chatInteraction.presentation.state
-        guard state == .normal || state == .editing, let message, message.adAttribute == nil, chatInteraction.chatLocation.threadMsgId != message.id,
-              canEditMessage(message, chatInteraction: chatInteraction, context: context) else { return false }
-        chatInteraction.beginEditingMessage(message)
-        return true
-    }
-
-    private func forwardAction() -> Bool {
-        guard chatInteraction.presentation.state != .selecting, let message, message.adAttribute == nil, canForwardMessage(message, chatInteraction: chatInteraction) else { return false }
-        chatInteraction.forwardMessagesObserved([message], analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId), entry: .rowAction)
-        return true
-    }
-
-    private func reactAction() -> Bool {
-        guard let message else { return false }
-        return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
+    func allowsForward(_ message: Message) -> Bool {
+        chatInteraction.presentation.state != .selecting && message.adAttribute == nil
     }
 
     override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
@@ -748,23 +705,14 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     }
 
     var historyRowActions: ChatHistoryRowActions {
-        ChatHistoryRowActions(stableId: stableId, timeDifference: context.timeDifference, isSelectable: isSelectable, sending: sending, isFailed: isFailed,
-                              resendFailed: ChatHistoryRowActions.resend(chatInteraction),
-                              reply: { [weak self] in self?.replyAction() ?? false },
-                              edit: { [weak self] in self?.editAction() ?? false },
-                              forward: { [weak self] in self?.forwardAction() ?? false },
-                              react: { [weak self] in self?.reactAction() ?? false },
-                              menuItems: { [weak self] width, point in
-                                  guard let self else { return .single([]) }
-                                  let content = (self.geometry.flatMap { $0.rowWidth == width && $0.drawable ? $0 : nil } ?? self.geometry(rowWidth: width))?.contentFrame ?? .zero
-                                  let optionInset = self.isBubbled ? 0 : ChatCompactRowGeometry.bubbleInset
-                                  return self.menuItems(in: CGPoint(x: point.x - content.minX + optionInset, y: point.y - content.minY))
-                              },
-                              menuAdditionView: { [weak self] in self?.menuAdditionView ?? .single(nil) },
-                              menuSideView: { [weak self] in self?.menuSideView ?? .single(nil) },
-                              menuPresentation: menuPresentation)
+        compactActions(sending: sending, isFailed: isFailed, resend: ChatHistoryRowActions.resend(chatInteraction),
+                       menuItems: { [weak self] width, point in
+            guard let self else { return .single([]) }
+            let content = (self.geometry.flatMap { $0.rowWidth == width && $0.drawable ? $0 : nil } ?? self.geometry(rowWidth: width))?.contentFrame ?? .zero
+            let optionInset = self.isBubbled ? 0 : ChatCompactRowGeometry.bubbleInset
+            return self.menuItems(in: CGPoint(x: point.x - content.minX + optionInset, y: point.y - content.minY))
+        })
     }
-
 }
 
 extension ChatCompactCardItem: ChatLoomWebpageHost {

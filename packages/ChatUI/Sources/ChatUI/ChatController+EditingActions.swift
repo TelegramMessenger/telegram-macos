@@ -124,7 +124,7 @@ extension ChatController {
             }
 
             if let message, message.media.first is TelegramMediaTodo, let self {
-                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .edit(message, taskId: nil), nil)
+                self.chatInteraction.showChecklist(.edit(message, taskId: nil))
                 return
             }
             
@@ -148,7 +148,7 @@ extension ChatController {
                     context.showPremium(.todo, features: true)
                 })
             } else {
-                ChatNavigationHooks.shared.showNewTodo(self.chatInteraction, .addOption(message), nil)
+                self.chatInteraction.showChecklist(.addOption(message))
             }
         }
 

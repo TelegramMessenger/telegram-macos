@@ -267,6 +267,10 @@ on windowSize(width, height) {
 }
 
 on appear() {
+    ui.publish(["resized"])
+}
+
+on appeared() {
     ui.publish(["didAppear"])
 }
 
@@ -719,6 +723,7 @@ component CanvasTextEditing(w, h) {
         CanvasEditScrim()
             .frame(width: w, height: h)
             .onPress { if pressed { ui.publish(["endTextEditing", true]) } }
+            .yieldsToControls()
             .id("canvas-edit-scrim")
         Media("canvas:caption")
             .frame(width: w, height: h)

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -18,11 +19,7 @@ final class ChatExportRunTests: XCTestCase {
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("chat-export-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
-        initializeAccountManagement()
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        storage = try read(openPostbox(basePath: folder.appendingPathComponent("postbox").path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                                       isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { if case let .postbox(postbox) = $0 { return .single(postbox) } else { return .complete() } })
+        storage = try OfflineAccount.database(at: folder.appendingPathComponent("postbox").path)
         let people = [user(own, "Alex", "Sample"), user(ada, "Ada", "Park")]
         _ = try read(postbox.transaction { $0.updatePeersInternal(people) { $1 } })
     }
@@ -396,6 +393,25 @@ final class ChatExportRunTests: XCTestCase {
         XCTAssertFalse(files.save(data(source), to: saved.appendingPathComponent("no folder").appendingPathComponent("c")))
         XCTAssertThrowsError(try files.check())
         XCTAssertEqual(names, ["a"])
+    }
+
+    func testASavedFileCreatesItsFolderAndAMissingOneDoesNot() throws {
+        let source = saved.appendingPathComponent("source"), files = ExportFileSaver()
+        try Data([1]).write(to: source)
+        func data(_ url: URL) -> MediaResourceData { MediaResourceData(path: url.path, offset: 0, size: 1, complete: true) }
+        XCTAssertEqual(files.save(data(source), as: "photo.jpg", in: "a/b", of: saved), "a/b/photo.jpg")
+        XCTAssertNil(files.save(data(folder.appendingPathComponent("gone")), as: "photo.jpg", in: "c", of: saved))
+        XCTAssertEqual(Set(names), ["a", "source"])
+    }
+
+    func testAnEncryptedExportNamesTheChatsThatFailed() throws {
+        let failed = ExportFailedChat(peerId: 5, reason: ExportFailure(.unverified))
+        let updates = exportUpdates(on: "test", encrypted: true, password: "correct horse battery", stagingRoot: staging, destinationPath: saved.path, folderName: { "Export" }) { folder, _, emit in
+            _ = folder.map { try? FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
+            emit(.completed(self.saved, failedChats: [failed], encrypted: false))
+        }
+        guard case let .completed(_, chats, true) = try read(updates |> filter { if case .completed = $0 { true } else { false } }) else { return XCTFail("not encrypted") }
+        XCTAssertEqual(chats, [failed])
     }
 
     func testAFileThatDidNotArriveIsNotBlamedOnTheSettings() throws {

@@ -112,7 +112,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     var state: EditImageCanvasState
     private var isStickerPickerShown = false
     private var saves = PhotoEditSession<EditImageCanvasSnapshot>()
-    private var didHandleAppear = false
     private var colorPickerOpen = false
     private var eyedropperOpen = false
     private var sizePreviewDiameter: CGFloat = 0
@@ -413,8 +412,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func handleAppear() {
-        guard !didHandleAppear else { return }
-        didHandleAppear = true
         guard let tool = options.initialTool else { return }
         switch tool {
         case .text:

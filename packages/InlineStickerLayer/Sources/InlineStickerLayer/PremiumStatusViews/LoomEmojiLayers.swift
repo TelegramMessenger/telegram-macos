@@ -148,6 +148,30 @@ public final class LoomAnimatedEmoji: LoomHostedArtwork {
     public override func hostChanged() { sticker.superview = host as? PlatformHost }
 }
 
+public final class LoomStickerOverlay: LoomOverlayEffect, LoomNativeContentProvider {
+    private let sticker: InlineStickerItemLayer
+    private let playsOnce: Bool
+    public var nativeContent: LoomHostLayer { sticker }
+
+    public init(_ fileId: Int64, file: TelegramMediaFile? = nil, size: CGSize, over host: PlatformHost?, context: any AccountContextProtocol) {
+        sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size)
+        playsOnce = false
+        sticker.superview = host
+    }
+
+    public init(once file: TelegramMediaFile, size: CGSize, over host: PlatformHost?, context: any AccountContextProtocol) {
+        sticker = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .playCount(1))
+        playsOnce = true
+        sticker.superview = host
+    }
+
+    public func play(finished: @escaping () -> Void) {
+        guard playsOnce else { return }
+        sticker.triggerOnState = (.finished, { _ in finished() })
+        sticker.isPlayable = true
+    }
+}
+
 public final class LoomStickerEffectLayer: LoomLayerProvider {
     private let player = LottieLayerPlayer(frame: .zero)
     private let engine: TelegramEngine

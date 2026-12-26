@@ -554,6 +554,7 @@ def files(engine):
 def build_helpers(output, jobs):
     (output / "Fonts_Fonts.resources").mkdir()
     (output / "Fonts_Fonts.resources/math.otf").write_bytes(b"x")
+    (output / "vcruntime140_1.dll").write_bytes(b"the Swift runtime for arm64 brings the one for x64")
 """)
             output = root / "output"
             output.mkdir()
@@ -685,7 +686,7 @@ class LinuxPackageTests(unittest.TestCase):
         self.put("app/build.py", 'HELPERS = {"Helpers": ["Helper"]}\ndef build_helpers(output, jobs):\n    pass\n')
         for name in ("app/LICENSE", "app/telegram.desktop", "app/logo.png", "app/.build/debug/Telegram", "app/.build/debug/Helper", "app/.build/debug/loom-screens",
                      "app/.build/debug/Some_Some.bundle/screen.loomb", "app/.build/modules/Some.h", "app/data/en.lproj/Localizable.strings", "app/data/en.lproj/MainMenu.xib",
-                     "Helpers/.build/release/Fonts_Fonts.resources/math.otf", "Helpers/.build/release/Some_Some.bundle/other.loomb",
+                     "app/.build/helpers-build/release/Fonts_Fonts.resources/math.otf", "app/.build/helpers-build/release/Some_Some.bundle/other.loomb",
                      "app/data/de.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/zoneinfo/zones.res"):
             self.put(name)
         package.load(HOST / "build.py").copy_plane(self.root / "app/.build/debug")

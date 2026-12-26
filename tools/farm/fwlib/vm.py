@@ -20,10 +20,14 @@ def ssh(machine, command):
     return ["ssh", *options(machine), "-p", str(port), f"{user}@127.0.0.1", command]
 
 
+SESSION = ("SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "XDG_SESSION_ID")
+
+
 def inside(machine, lane, command):
+    """SwiftPM compiles every manifest again when a variable differs from the last run, and these differ in every session."""
     if machine == "linux":
-        return f"mkdir -p ~/fw/{lane} && cd ~/fw/{lane} && {{ {command}\n}}"
-    return f"(if not exist C:\\fw\\{lane} mkdir C:\\fw\\{lane}) & cd /d C:\\fw\\{lane} && {command}"
+        return f"unset {' '.join(SESSION)}; mkdir -p ~/fw/{lane} && cd ~/fw/{lane} && {{ {command}\n}}"
+    return "".join(f'set "{name}=" & ' for name in SESSION) + f"(if not exist C:\\fw\\{lane} mkdir C:\\fw\\{lane}) & cd /d C:\\fw\\{lane} && {command}"
 
 
 def command(slot, arguments):

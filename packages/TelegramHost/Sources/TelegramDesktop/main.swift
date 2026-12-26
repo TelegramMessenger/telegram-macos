@@ -54,6 +54,7 @@ let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sampl
 let removesData = takeFlag("--remove-data")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
+let restart = TelegramStart.restartArguments(given, links: links)
 var windowButtons: CGPoint?
 
 func end(_ status: Int32) -> Never {
@@ -106,6 +107,7 @@ do {
     LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()
     #endif
+    Platform.current.application.restartArguments = restart
     if removesData {
         try TelegramStart.removeData(in: folder, warn: report)
         end(0)
@@ -137,7 +139,7 @@ do {
     start.share(sharedFiles)
     start.whenSharing { registerShare(in: folder) }
     let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
-    start.finish(restart: TelegramStart.restartArguments(given, links: links))
+    start.finish(restart: restart)
     exit(finished && start.unopened == nil ? 0 : 1)
 } catch is TelegramStart.LinksHandedOver {
     end(0)

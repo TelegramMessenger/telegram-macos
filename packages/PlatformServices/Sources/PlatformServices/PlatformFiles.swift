@@ -71,7 +71,7 @@ extension PlatformFiles {
 
     @discardableResult public static func usePrivateTemporaryDirectory() throws -> URL? { nil }
 
-    private static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
+    static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
         for attempt in 1 ... attempts {
             if let result = body() { return result }
             let error = Int32(bitPattern: GetLastError())

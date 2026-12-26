@@ -50,6 +50,11 @@ public protocol ChatPane: AnyObject {
     func inheritAnalyticsContext(_ context: AnalyticsContext)
 }
 
+public protocol PollChatInteraction: ChatInteractionProtocol {
+    func sendPoll(_ media: Media, caption: ChatTextInputState)
+    func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption)
+}
+
 public protocol LocationChatInteraction: ChatInteractionProtocol {
     func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?)
     func confirmLocationSend(analyticsContext: AnalyticsContext, _ invoke: @escaping () -> Void)

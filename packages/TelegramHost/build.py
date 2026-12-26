@@ -30,8 +30,7 @@ from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, windows_resource
 import requirements
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
-HELPER_BUILD = ["--build-system", "native"] if SYSTEM == "Windows" else []
-HELPER_FLAGS = ["--configuration", "release", *HELPER_BUILD, "--manifest-cache", "none", *VISUAL_STUDIO]
+HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
 HELPERS = {"CallsMediaIsolation": ["CallPartsService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
@@ -140,15 +139,16 @@ def is_ready(folder, name, known):
 
 
 def build_helper(package, name, ready, jobs):
-    folder = ROOT / "packages" / package
-    built = products("release", *HELPER_BUILD, cwd=folder)
+    folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
+    built = products("release", "--scratch-path", shared, cwd=folder)
     forget_older(built / PROGRAM(name))
-    run("swift", "build", "--product", name, *HELPER_FLAGS, "--jobs", jobs, cwd=folder)
+    with short_folder(shared) as short:
+        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder)
     if ready.exists():
         shutil.rmtree(ready)
     stamp.begin(ready)
     shutil.copy2(built / PROGRAM(name), ready)
-    for resources in built.glob("*.resources") if SYSTEM == "Windows" else ():
+    for resources in [*built.glob("*.bundle"), *built.glob("*.resources")] if SYSTEM == "Windows" else ():
         shutil.copytree(resources, ready / resources.name)
 
 

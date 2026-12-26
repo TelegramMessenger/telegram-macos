@@ -2492,7 +2492,7 @@ test "Group editor counts distinguish no members, hidden counts, and basic admin
     handle("groupProfile", args: [["editing": true, "basic": true, "adminCount": 2, "inviteCount": 0, "requests": 4, "level": 0]])
     expect(result.roles.members.detail == "0" && result.roles.administrators.detail == "")
     expect(result.roles.inviteLinks.detail == "" && result.roles.requests.badge == "4")
-    expect(result.roles.color.boost == 1 && result.roles.leave.destructive)
+    expect(result.roles.color.boost == 1 && result.roles.leave.tone == "destructive")
     handle("groupProfile", args: [["editing": true, "adminCount": 0, "memberCount": 123, "blockedCount": 5, "level": 2]])
     expect(result.roles.administrators.detail == "0" && result.roles.members.detail == "123")
     expect(result.roles.blocked.detail == "5" && result.roles.color.boost == nil)
@@ -2633,4 +2633,86 @@ test "Managing a channel uses a small editable photo and omits it for limited ad
     expect(result.management && !result.canEditPhoto)
     handle("body", args: [[...result, "top": 8]])
     expect(result.height == 0)
+}
+
+test "Affiliate terms drop a whole percent's zero and name months, years or a lifetime" {
+    expect(startsWith(affiliateTerms(["commission": 200]), "20%, "))
+    expect(startsWith(affiliateTerms(["commission": 100]), "10%, "))
+    expect(startsWith(affiliateTerms(["commission": 1]), "0.1%, "))
+    expect(startsWith(affiliateTerms(["commission": 155]), "15.5%, "))
+    expect(startsWith(affiliateTerms(["commission": 5]), "0.5%, "))
+    expect(affiliateTerms(["commission": 100]) == "10%, Lifetime")
+    expect(affiliateTerms(["commission": 125, "programMonths": 1]) == "12.5%, 1 month")
+    expect(affiliateTerms(["commission": 125, "programMonths": 6]) == "12.5%, 6 months")
+    expect(affiliateTerms(["commission": 125, "programMonths": 24]) == "12.5%, 2 years")
+}
+
+test "A person's rows carry their labels, copy titles and warnings" {
+    expect(userRowText("phone", [:]).title == "phone" && userRowText("phone", [:]).copy == "Copy Phone Number" && userRowText("phone", [:]).kind == nil)
+    expect(userRowText("hiddenPhone", [:]).title == "phone" && userRowText("hiddenPhone", [:]).text == "Hidden")
+    expect(userRowText("bio", [:]).title == "bio" && userRowText("birthday", [:]).title == "birthday" && userRowText("notes", [:]).copy == "Copy Notes")
+    expect(contains(userRowText("warning", ["compactTitle": "Ann"]).text, "Ann") && userRowText("phone", ["phone": "8881234"]).title == "anonymous phone")
+    expect(userRowText("scam", [:]).text == "⚠️ Warning: Many users reported this account as a scam or a fake account. Please be careful, especially if it asks you for money." && userRowText("fake", [:]).text == "⚠️ Warning: Many users reported that this account impersonates a famous person or organization.")
+    expect(userRowText("addContact", [:]).tone == "accent" && userRowText("reportReaction", [:]).tone == "destructive" && userRowText("encryption", [:]).tone == nil)
+    expect(userRowText("hours", [:]) == nil)
+    handle("page", args: [["selfPeer": true, "phone": "123"]])
+    expect(result.roles.phone.kind == "ownPhone" && result.blocks[2].rows[0].role.title == "phone")
+}
+
+test "Blocking names a person and a bot differently" {
+    expect(blockTitle([:]) == "Block User" && blockTitle(["blocked": true]) == "Unblock")
+    expect(blockTitle(["bot": true]) == "Block Bot" && blockTitle(["bot": true, "blocked": true]) == "Restart Bot")
+}
+
+test "A bot's balances, affiliate program, permissions and links" {
+    expect(userRowText("stars", ["starsBalance": 12345]).amount == "12,345 Stars" && userRowText("stars", ["starsBalance": 0]).amount == "")
+    expect(userRowText("ton", ["tonBalance": "1.5"]).amount == "1.5" && userRowText("emoji", [:]).on && !userRowText("geo", ["geo": false]).on)
+    expect(userRowText("affiliate", [:]).detail == "Off" && userRowText("affiliate", [:]).icon == "affiliate")
+    expect(userRowText("affiliate", ["editing": true, "commission": 100]).icon == nil && userRowText("affiliate", ["commission": 100]).detail == "10%, Lifetime")
+    expect(contains(userRowText("privacy", [:]).markdown, "https://telegram.org/privacy-tpa"))
+    expect(contains(userRowText("privacy", ["privacyUrl": "https://example.com/privacy"]).markdown, "https://example.com/privacy"))
+    expect(userRowText("inviter", [:]).missing != nil && startsWith(userRowText("manager", [:]).title, "</> "))
+    handle("page", args: [["bot": true, "userBot": true, "editBot": true, "editing": true]])
+    expect(result.roles.botInfo.footer == "botFooter")
+}
+
+test "An assistant without a provider asks for a key and introduces itself" {
+    expect(userRowText("agentAbout", ["agentSetup": true, "about": ""]).text == "Use the API key from an AI service you have already purchased to set up your own AI chatbot.")
+    expect(userRowText("agentAbout", ["agentSetup": true]).launch == "Add Your AI API Key")
+    expect(userRowText("agentAbout", ["about": "Hello"]).text == "Hello" && userRowText("agentAbout", ["about": "Hello"]).launch == nil)
+    handle("page", args: [["agent": true, "userBot": true, "about": "", "connections": ["items": []]]])
+    expect(result.blocks[2].rows[0].role.launch == "Add Your AI API Key")
+}
+
+test "Groups and channels word their warnings, counters and community rows" {
+    handle("channelProfile", args: [["creator": true, "scam": true, "about": "Daily", "adminCount": 3, "stats": true, "datacenter": 2, "tonAllowed": true]])
+    expect(result.roles.scam.text == "⚠️ Warning: Many users reported this channel as a scam or a fake account. Please be careful, especially if it asks you for money." && result.roles.fake.text == "⚠️ Warning: Many users reported that this channel impersonates a famous person or organization.")
+    expect(result.roles.administrators.count == 3 && result.roles.administrators.icon == "admins" && result.roles.members.count == nil)
+    expect(result.roles.about.text == "Daily" && result.roles.about.title == "info")
+    expect(result.roles.stats.datacenter == 2 && result.roles.stats.ton && result.roles.balance.ton)
+    expect(result.roles.verifiedInfo.text == "This channel was verified by Telegram.")
+    handle("channelProfile", args: [["creator": true, "editing": true, "adminCount": 3]])
+    expect(result.roles.administrators.count == 3 && result.roles.administrators.detail == nil)
+    handle("channelProfile", args: [["creator": true, "editing": true, "fieldLayout": 1, "adminCount": 3]])
+    expect(result.roles.administrators.count == nil && result.roles.administrators.detail == "3")
+    handle("groupProfile", args: [["channelAbout": "Team", "tonAllowed": true, "stars": true, "creator": true, "community": true]])
+    expect(result.roles.about.text == "Team" && !result.roles.balance.ton && result.roles.balance.stars)
+    expect(result.roles.removeFromCommunity.title == "Remove Group From Community" && result.roles.removeFromCommunity.tone == "destructive")
+    handle("groupProfile", args: [["fake": true]])
+    expect(result.roles.scam.text == "⚠️ Warning: Many users reported this group as a scam or a fake account. Please be careful, especially if it asks you for money." && result.roles.fake.text == "⚠️ Warning: Many users reported that this group impersonates a famous person or organization.")
+    handle("topicProfile", args: [[:]])
+    expect(result.roles.shareLink.title == "share link")
+}
+
+test "Locked editor rows say why they are locked" {
+    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "memberCount": 5, "reactions": "All"]])
+    expect(!result.roles.topics.enabled && result.roles.topics.limit == 200 && result.roles.reactions.detail == "All")
+    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "discussion": true]])
+    expect(!result.roles.topics.enabled && result.roles.topics.limit == nil)
+    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "forum": true]])
+    expect(result.roles.topics.enabled)
+    handle("channelProfile", args: [["editing": true, "creator": true, "level": 2, "translateLevel": 3, "translated": true]])
+    expect(!result.roles.autotranslate.enabled && result.roles.autotranslate.boost == 3 && result.roles.autotranslate.on)
+    handle("channelProfile", args: [["editing": true, "creator": true, "level": 3, "translateLevel": 3]])
+    expect(result.roles.autotranslate.enabled && result.roles.autotranslate.boost == nil && !result.roles.autotranslate.on)
 }

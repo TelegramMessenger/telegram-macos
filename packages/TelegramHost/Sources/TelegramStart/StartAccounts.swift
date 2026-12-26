@@ -64,11 +64,7 @@ final class StartFolder {
 
     static func isMarked(_ folder: URL) -> Bool { PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
 
-    static func isOwn(_ folder: URL) -> Bool { isHome(folder) || isMarked(folder) }
-
-    private static func isHome(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path }
-
-    var relaunches: Bool { Self.isHome(url) }
+    static func isOwn(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path || isMarked(folder) }
 
     func erase() -> Bool {
         guard Self.isOwn(url), writeLocalWipeMarker(rootPath: url.path) else { return false }
@@ -100,8 +96,11 @@ enum StartAccounts {
         initializeAccountManagement()
         prepareAccountMedia()
         startLottieCacheCleaner()
+        let listCopy = AccountListCopy(in: folder.url.appendingPathComponent("accounts-metadata"))
+        _ = listCopy.restore()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: accessChallenge(key), encryptionParameters: encryption)
+        _ = manager.accountRecords().start(next: { _ in listCopy.store() })
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName
         let network = NetworkInitializationArguments(

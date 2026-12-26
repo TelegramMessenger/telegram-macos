@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -14,7 +15,7 @@ os.environ.update(FW_HOME=str(ROOT), FW_HOST="none", GIT_CONFIG_GLOBAL="/dev/nul
                   GIT_COMMITTER_EMAIL="a@b", GIT_ALLOW_PROTOCOL="file")
 os.environ.pop("FW_SLOT", None)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from fwlib import agent, host, pins, slots  # noqa: E402
+from fwlib import agent, host, main, pins, slots  # noqa: E402
 
 host.CONFIG.update(slots=2, slot_gb=1, free_gb=0, builds=1)
 
@@ -151,6 +152,23 @@ class Farm(unittest.TestCase):
         with self.assertRaises(host.Failure):
             slots.start("three", pid=os.getpid())
         self.assertEqual(slots.start("one", pid=os.getpid()).number, first.number)
+
+    def test_a_lane_in_a_sandbox_waits_for_the_set_that_reap_builds(self):
+        have, builder = host.PINS / "sets/1", host.PINS / "refresh-pins.sh"
+        away = ROOT / "away"
+        have.rename(away)
+        write(builder, f'#!/bin/bash\necho "$1" >> {ROOT}/asked\nmv {away} {have}\n')
+        builder.chmod(0o755)
+        commit = git(host.MAIN, "rev-parse", "HEAD")
+        with mock.patch.dict(os.environ, FW_SANDBOX="1"), mock.patch.object(pins.time, "sleep") as sleep:
+            sleep.side_effect = lambda _: self.assertFalse((ROOT / "asked").exists())
+            self.assertRaises(host.Failure, pins.sources, host.MAIN, commit)
+            with mock.patch.dict(os.environ):
+                os.environ.pop("FW_SANDBOX")
+                main.reap([])
+            self.assertIn("submodules/telegram-ios", pins.sources(host.MAIN, commit))
+        self.assertEqual((ROOT / "asked").read_text(), "origin/beta\n")
+        builder.unlink()
 
     def test_a_new_set_replaces_only_what_differs(self):
         source, target = ROOT / "mirror/a", ROOT / "mirror/b"

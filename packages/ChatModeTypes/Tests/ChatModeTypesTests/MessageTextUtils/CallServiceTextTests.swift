@@ -48,28 +48,15 @@ final class CallServiceTextTests: XCTestCase {
             peers[peer.id] = peer
         }
         let action = TelegramMediaAction(action: .inviteToGroupPhoneCall(callId: 1, accessHash: 1, peerIds: peerIds))
-        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: ada.id, namespace: Namespaces.Message.Cloud, id: 1),
-                              globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000,
-                              flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author,
-                              text: "", attributes: [], media: [action],
-                              peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
-                              associatedThreadInfo: nil, associatedStories: [:])
+        let message = MessageTextTestFixtures.message(peerId: ada.id, author: author, media: [action], peers: peers)
         return serviceMessageText(message, accountPeerId: account.id).0
     }
 
     private func applyStrings(_ entries: [LocalizationEntry]) {
-        applyUILocalization(.init(primaryComponent: .init(
-            languageCode: "en", localizedName: "English",
-            localization: .init(version: 0, entries: entries),
-            customPluralizationCode: nil
-        ), secondaryComponent: nil))
+        MessageTextTestFixtures.applyStrings(entries)
     }
 }
 
 private func user(id: Int64, firstName: String) -> TelegramUser {
-    TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
-                 accessHash: nil, firstName: firstName, lastName: nil, username: nil, phone: nil,
-                 photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                 usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                 profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    MessageTextTestFixtures.user(id: id, firstName: firstName)
 }

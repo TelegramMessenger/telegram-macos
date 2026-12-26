@@ -1,4 +1,5 @@
 {
+  "AccountTestSupport -> SharedCore": "Opens the offline account for the tests of twelve packages, so it needs TelegramCore, Postbox and the encryption provider; no product links it",
   "AppWiring -> AuthUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> ChatCompactRows": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> GalleryUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
@@ -515,5 +516,6 @@
   "ChatHistoryModel -> LocalAnimations": "Shows the bundled animation in a reply to an expired story.",
   "ChatHistoryModel -> TelegramMedia": "Applies the media rules of Lockdown Mode to the history entries.",
   "ThemeTestSupport -> LoomUI": "The scroll events and the blank ink that the tests of several packages share",
-  "ThemeTestSupport -> PlatformMac": "On the Mac a system event is the app's input event only through PlatformMac; tests alone link it"
+  "ThemeTestSupport -> PlatformMac": "On the Mac a system event is the app's input event only through PlatformMac; tests alone link it",
+  "WebAppState -> MessageTypes": "The browser and the chat share one type for a page to open instead of two copies."
 }

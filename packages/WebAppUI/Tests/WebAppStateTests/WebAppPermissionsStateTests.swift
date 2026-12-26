@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
 import Postbox
@@ -12,12 +13,7 @@ final class WebAppPermissionsStateTests: XCTestCase {
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("web-app-permissions-\(UUID().uuidString)")
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 1, count: 32))!, salt: .init(data: Data(repeating: 2, count: 16))!)
-        let opened = openPostbox(basePath: folder.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                                 isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { result -> Signal<Postbox, NoError> in if case let .postbox(postbox) = result { return .single(postbox) } else { return .complete() } }
-        guard case let .value(postbox) = outcome(opened |> take(1)) else { return XCTFail("no database") }
-        self.postbox = postbox
+        postbox = try OfflineAccount.database(at: folder.path)
     }
 
     override func tearDown() {

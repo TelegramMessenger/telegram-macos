@@ -36,11 +36,6 @@ public enum ChatExportLoomScreens {
         ["folder": .record(["path": .string(Platform.current.workspace.defaultDownloadDirectory)])]
     }
 
-    static func exportChat(_ context: any AccountContextProtocol, peer: Peer, _ value: Value) {
-        guard case let .record(result) = value, let settings = settings(result) else { return }
-        startChatExport(context: context, peerId: peer.id, peerTitle: peer.displayTitle, settings: settings)
-    }
-
     static func exportAccount(_ context: any AccountContextProtocol, _ value: Value) {
         guard case let .record(result) = value, let options = settings(result), let sections = result["sections"]?.asList,
               let format = result["format"]?.asInt.flatMap(Int32.init(exactly:)).flatMap(ExportFormat.init(rawValue:)) else { return }
@@ -48,7 +43,7 @@ public enum ChatExportLoomScreens {
         beginFullExport(context: context, settings: settings)
     }
 
-    private static func settings(_ result: LoomRecord) -> ChatExportSettings? {
+    static func settings(_ result: LoomRecord) -> ChatExportSettings? {
         guard let media = result["media"]?.asList, let size = result["size"]?.asInt.flatMap(Int32.init(exactly:)),
               let path = result["path"]?.asString, !path.isEmpty else { return nil }
         return ChatExportSettings(
@@ -58,5 +53,24 @@ public enum ChatExportLoomScreens {
             untilTimestamp: result["until"]?.asInt.map { Int32(clamping: $0) },
             encrypted: result["encrypted"]?.isTruthy == true
         )
+    }
+}
+
+public final class ChatExportScreen: LoomBoundLibrary {
+    private let context: any AccountContextProtocol
+    private let peer: Peer
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard !presentRunningExport(), let context = arguments.context, let peer: Peer = arguments.native("peer") else { return nil }
+        (self.context, self.peer) = (context, peer)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(ChatExportLoomScreens.initialState) { $1 }
+    }
+
+    public func finish(_ result: Value) {
+        guard case let .record(result) = result, let settings = ChatExportLoomScreens.settings(result) else { return }
+        startChatExport(context: context, peerId: peer.id, peerTitle: peer.displayTitle, settings: settings)
     }
 }

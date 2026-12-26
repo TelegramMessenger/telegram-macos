@@ -14,7 +14,21 @@ import TelegramTheme
 import TelegramUtils
 import Colors
 
-public extension LoomMediaImages {
+public final class PaymentReceipt: LoomBoundLibrary {
+    private let preview: (state: [String: Value], images: LoomMediaImages)
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let invoice: TelegramMediaInvoice = arguments.native("invoice") else { return nil }
+        preview = LoomMediaImages.invoice(context: context, invoice: invoice)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state.merge(preview.state) { $1 }
+        screen.images = preview.images
+    }
+}
+
+private extension LoomMediaImages {
     static func invoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice) -> (state: [String: Value], images: LoomMediaImages) {
         let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         var state: [String: Value] = ["invoiceTitle": .string(invoice.title), "invoiceDescription": .string(invoice.description)]

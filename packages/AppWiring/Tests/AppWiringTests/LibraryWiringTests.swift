@@ -1,6 +1,7 @@
+import AccountTestSupport
 import AppAnalytics
 import AppWiring
-import ChatExportUI
+@testable import ChatExportUI
 import ChatModeTypes
 import FeatureNavigation
 import Foundation
@@ -162,7 +163,7 @@ final class LibraryWiringTests: WiringTestCase {
             return page
         }
         func go(to id: PeerId) throws { try act("navigate.chat", [.string(String(id.toInt64()))], from: context) }
-        let second = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+        let second = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
         let foreign = try page(OpenChatPage(other))
         foreign.account = second
         navigation.push(foreign, false)
@@ -370,6 +371,7 @@ final class LibraryWiringTests: WiringTestCase {
     func testTheBarOfARunningExportLeavesTheChatInPlace() throws {
         let context = try account()
         startChatExport(context: context, peerId: PeerId(42), peerTitle: "Design", settings: ChatExportSettings(mediaTypes: [], sizeLimit: 0, path: try folder().path, encrypted: false))
+        defer { (runningExport.session as? ExportSession)?.cancel() }
         let bar = try XCTUnwrap(navigation.headerOwners[.additional] as? LoomEmbeddedScreen).view
         XCTAssertGreaterThan(bar.frame.height, 20)
         XCTAssertLessThan(bar.frame.height, 100)
