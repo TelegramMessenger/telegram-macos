@@ -1174,7 +1174,9 @@ on headerPlan(f) {
     if f.clusterCommand == "actions" {
         emit("headerResult", ["clusterPolicy": headerClusterActions(f.customActions)])
     } else if f.clusterCommand == "activate" {
-        emit("headerResult", ["clusterPolicy": headerClusterRoute(f.action, f.customActions, doc.done == true) ?? [:]])
+        let route = headerClusterRoute(f.action, f.customActions, doc.done == true) ?? [:]
+        let anchored = route.effect == "menu" && (doc.band ?? 0) > 0
+        emit("headerResult", ["clusterPolicy": anchored ? [...route, "anchorX": -6, "anchorY": 45] : route])
     } else {
         let changed = f.done != (doc.done == true)
         if changed {
