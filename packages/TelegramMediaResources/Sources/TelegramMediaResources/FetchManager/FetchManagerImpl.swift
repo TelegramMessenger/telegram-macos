@@ -174,10 +174,19 @@ private final class FetchManagerCategoryContext {
         self.activeEntriesUpdated = activeEntriesUpdated
     }
     
-    private func fetch(_ entry: FetchManagerLocationEntry, ranges: [(Range<Int64>, MediaBoxFetchPriority)]?) -> Signal<FetchResourceSourceType, FetchResourceError> {
+    private func fetch(_ entry: FetchManagerLocationEntry, ranges: IndexSet) -> Signal<FetchResourceSourceType, FetchResourceError> {
+        let rangeView = ranges.rangeView
+        let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]?
+        if rangeView.first == 0 ..< Int(Int32.max), rangeView.count == 1 {
+            parsedRanges = nil
+        } else {
+            parsedRanges = rangeView.map { range in
+                (Int64(range.lowerBound) ..< Int64(range.upperBound), .default)
+            }
+        }
         let postbox = self.postbox
         let storeManager = self.storeManager
-        return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fetchUserLocation(entry.id.location), userContentType: fetchUserContentType(entry.statsCategory), reference: entry.resourceReference, ranges: ranges, statsCategory: entry.statsCategory, reportResultStatus: true, continueInBackground: entry.userInitiated)
+        return fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: fetchUserLocation(entry.id.location), userContentType: fetchUserContentType(entry.statsCategory), reference: entry.resourceReference, ranges: parsedRanges, statsCategory: entry.statsCategory, reportResultStatus: true, continueInBackground: entry.userInitiated)
         |> mapToSignal { type -> Signal<FetchResourceSourceType, FetchResourceError> in
             if filterDownloadStatsEntry(entry: entry), case let .message(message, _) = entry.mediaReference, let messageId = message.id, case .remote = type {
                 let _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: messageId, resourceId: entry.resourceReference.resource.id.stringRepresentation, timestamp: Int32(Date().timeIntervalSince1970), isSeen: false)).start()
@@ -249,18 +258,8 @@ private final class FetchManagerCategoryContext {
                 if let entry = self.entries[id] {
                     activeContext.ranges = ranges
                     let entryFinished = self.entryFinished
-                    let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]?
-                    if ranges.count == 1 && ranges.min() == 0 && ranges.max() == Int(Int32.max) {
-                        parsedRanges = nil
-                    } else {
-                        var resultRanges: [(Range<Int64>, MediaBoxFetchPriority)] = []
-                        for range in ranges.rangeView {
-                            resultRanges.append((Int64(range.lowerBound) ..< Int64(range.upperBound), .default))
-                        }
-                        parsedRanges = resultRanges
-                    }
                     activeContext.disposable?.dispose()
-                    activeContext.disposable = (self.fetch(entry, ranges: parsedRanges)
+                    activeContext.disposable = (self.fetch(entry, ranges: ranges)
                     |> deliverOnMainQueue).start(next: { _ in
                         entryFinished(id, true)
                     }, error: { _ in
@@ -304,32 +303,6 @@ private final class FetchManagerCategoryContext {
             if let entry = self.entries[topEntryId] {
                 let ranges = entry.combinedRanges
                 
-                let parsedRanges: [(Range<Int64>, MediaBoxFetchPriority)]?
-                
-                var count = 0
-                var isCompleteRange = false
-                var isVideoPreload = false
-                for range in ranges.rangeView {
-                    count += 1
-                    if range.lowerBound == 0 && range.upperBound == Int64(Int32.max) {
-                        isCompleteRange = true
-                    }
-                }
-                
-                if count == 2, let range = ranges.rangeView.first, range.lowerBound == 0 && range.upperBound == 2 * 1024 * 1024 {
-                    isVideoPreload = true
-                }
-                
-                if count == 1 && isCompleteRange {
-                    parsedRanges = nil
-                } else {
-                    var resultRanges: [(Range<Int64>, MediaBoxFetchPriority)] = []
-                    for range in ranges.rangeView {
-                        resultRanges.append((Int64(range.lowerBound) ..< Int64(range.upperBound), .default))
-                    }
-                    parsedRanges = resultRanges
-                }
-                
                 let activeContext: FetchManagerActiveContext
                 var restart = false
                 if let current = self.activeContexts[topEntryId] {
@@ -346,11 +319,11 @@ private final class FetchManagerCategoryContext {
                     
                     let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
-                    if isVideoPreload {
+                    if ranges.rangeView.first == 0 ..< 2 * 1024 * 1024, ranges.rangeView.count == 2 {
                         entryFinished(topEntryId, true)
                     } else if ranges.isEmpty {
                     } else {
-                        activeContext.disposable = (self.fetch(entry, ranges: parsedRanges)
+                        activeContext.disposable = (self.fetch(entry, ranges: ranges)
                         |> deliverOnMainQueue).start(next: { _ in
                             entryFinished(topEntryId, true)
                         }, error: { _ in
