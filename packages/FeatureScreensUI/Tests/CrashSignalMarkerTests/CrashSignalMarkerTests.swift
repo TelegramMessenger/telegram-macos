@@ -126,6 +126,13 @@ final class CrashSignalMarkerTests: XCTestCase {
     }
 
     #if os(Windows)
+    func testAWrongCallThatAnEarlierHandlerAllowsIsNoCrash() throws {
+        let plain = try crash("invalid", "previous"), armed = try crash("invalid", "arm previous")
+        XCTAssertEqual(plain.ending.said, "previousprevious")
+        XCTAssertEqual(armed.ending, plain.ending)
+        check(armed.marker, signal: 11)
+    }
+
     func testAFastFailEndsTheProcessWithoutAMarker() throws {
         let plain = try crash("fastfail", "plain"), armed = try crash("fastfail")
         XCTAssertNil(armed.marker)

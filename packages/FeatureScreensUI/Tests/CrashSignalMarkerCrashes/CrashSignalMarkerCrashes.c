@@ -33,9 +33,12 @@ static LONG WINAPI previousFilter(EXCEPTION_POINTERS *exception) {
 
 static void previousAbort(int signalNumber) { say("previous"); }
 
+static void previousInvalidParameter(const wchar_t *expression, const wchar_t *function, const wchar_t *file, unsigned int line, uintptr_t reserved) { say("previous"); }
+
 static void installPrevious(void) {
     SetUnhandledExceptionFilter(previousFilter);
     signal(SIGABRT, previousAbort);
+    _set_invalid_parameter_handler(previousInvalidParameter);
 }
 
 static void prepare(void) { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX); }
@@ -47,6 +50,13 @@ static void removeSwiftCrashFilter(void) {
     }
     SetUnhandledExceptionFilter(NULL);
 }
+
+static void damageHeap(void) {
+    void *block = HeapAlloc(GetProcessHeap(), 0, 64);
+    for (int i = 0; i < 3; i++) { HeapFree(GetProcessHeap(), 0, block); }
+}
+
+static void callLibraryWrongly(void) { fclose(NULL); }
 
 static DWORD WINAPI holdHeap(void *held) {
     HeapLock(GetProcessHeap());
@@ -129,6 +139,8 @@ static void installPrevious(void) {
 
 static void prepare(void) { alarm(10); }
 
+static void damageHeap(void) {}
+static void callLibraryWrongly(void) {}
 static void holdHeapOnAnotherThread(void) {}
 static void changeUnwindTablesOnOtherThreads(void) {}
 static void crashWithDamagedRegisters(void) {}
@@ -160,6 +172,8 @@ static void crash(void *argument) {
     if (strcmp(kind, "breakpoint") == 0) { __debugbreak(); }
     if (strcmp(kind, "overflow") == 0) { exit(overflow(0)); }
     if (strcmp(kind, "fastfail") == 0) { __fastfail(7); }
+    if (strcmp(kind, "damaged") == 0) { damageHeap(); }
+    if (strcmp(kind, "invalid") == 0) { callLibraryWrongly(); }
     if (strcmp(kind, "heap") == 0) { holdHeapOnAnotherThread(); }
     if (strcmp(kind, "tables") == 0) { changeUnwindTablesOnOtherThreads(); }
     if (strcmp(kind, "registers") == 0) { crashWithDamagedRegisters(); }
@@ -217,6 +231,8 @@ void crashThisProcess(const char *markerPath, const char *kind, const char *thre
         sayPlace("crash", crash);
         sayPlace("runCrash", runCrash);
         sayPlace("overflow", overflow);
+        sayPlace("damaged", damageHeap);
+        sayPlace("invalid", callLibraryWrongly);
         if (!armCrashReport(report, beginning)) { say("unarmed"); }
     }
 #endif

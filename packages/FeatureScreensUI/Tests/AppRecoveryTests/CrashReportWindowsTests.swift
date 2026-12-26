@@ -38,7 +38,7 @@ final class CrashReportWindowsTests: XCTestCase {
         let named = CrashReportStore(handledKey: "name", processName: "Telegram.exe", bundleIdentifier: "org.telegram.test", directory: reports, defaults: defaults, now: Date(timeIntervalSinceNow: -60))
         let other = CrashReportStore(handledKey: "other", directory: reports, executablePath: "C:/Other/Telegram.exe", homeDirectory: home, defaults: defaults, now: Date(timeIntervalSinceNow: -60))
         XCTAssertEqual(store.scan(), [])
-        for (count, kind) in ["null", "abort", "overflow", "heap"].enumerated() {
+        for (count, kind) in ["null", "abort", "overflow", "heap", "damaged"].enumerated() {
             let report = try next()
             XCTAssertEqual(store.scan().count, count)
             try crash(kind, report)

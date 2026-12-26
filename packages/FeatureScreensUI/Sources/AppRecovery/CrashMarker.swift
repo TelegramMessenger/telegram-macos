@@ -33,20 +33,8 @@ private func parseCrashMarker(_ contents: String, timestamp: Int32) -> CrashMark
     guard let first = lines.first else { return nil }
     let header = first.split(separator: " ")
     guard header.count >= 2, let signal = Int32(header[0]), let elapsed = Double(header[1]) else { return nil }
-    var bundleVersion, queueLabel, threadName: String?
-    for line in lines.dropFirst() {
-        if let value = crashMarkerValue(line, key: "bundle") { bundleVersion = value } else if let value = crashMarkerValue(line, key: "queue") {
-            queueLabel = value
-        } else if let value = crashMarkerValue(line, key: "thread") { threadName = value }
-    }
-    return CrashMarker(signal: signal, elapsed: elapsed, bundleVersion: bundleVersion, queueLabel: queueLabel, threadName: threadName, timestamp: timestamp)
-}
-
-private func crashMarkerValue(_ line: Substring, key: String) -> String? {
-    let prefix = key + " "
-    guard line.hasPrefix(prefix) else { return nil }
-    let value = String(line.dropFirst(prefix.count))
-    return value.isEmpty ? nil : value
+    func value(_ key: String) -> String? { lines.dropFirst().last { $0.hasPrefix(key + " ") && $0.count > key.count + 1 }.map { String($0.dropFirst(key.count + 1)) } }
+    return CrashMarker(signal: signal, elapsed: elapsed, bundleVersion: value("bundle"), queueLabel: value("queue"), threadName: value("thread"), timestamp: timestamp)
 }
 
 public func takeCrashMarker(folder: String, log: (String) -> Void) -> CrashMarker? {
