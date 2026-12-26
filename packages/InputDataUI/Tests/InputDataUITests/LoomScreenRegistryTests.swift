@@ -164,9 +164,9 @@ final class LoomScreenRegistryTests: XCTestCase {
         weak var released: Session?
         try autoreleasepool {
             var results: [String] = []
-            let session = Session(screen: { $0.state["tag"] = "from-session" }, attached: { $0.isEmbeddedPage = true })
+            let session = Session(screen: { $0.state["tag"] = "from-session" }, attached: { $0.isEmbeddedPage = true }), parent = Session(screen: { $0.state["tag"] = "from-parent" })
             released = session
-            let controller = try XCTUnwrap(LoomScreens.controller("test.registry.session", environment: environment, native: ["session": session], onResult: { [unowned session] in
+            let controller = try XCTUnwrap(LoomScreens.controller("test.registry.session", environment: environment, native: ["session": session, "parent": parent], onResult: { [unowned session] in
                 results = session.events + ["caller:\($0.asInt ?? -1)"]
             }) as? LoomScreenController)
             XCTAssertTrue(controller.isEmbeddedPage)
@@ -174,6 +174,7 @@ final class LoomScreenRegistryTests: XCTestCase {
             XCTAssertEqual(controller.loomView?.element(id: "tag")?.style.text, "from-session")
             controller.finish(.int(7))
             XCTAssertEqual(results, ["attach", "finish:7", "caller:7"])
+            XCTAssertEqual(parent.events, [])
         }
         XCTAssertNil(released)
     }

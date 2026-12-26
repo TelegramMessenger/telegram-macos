@@ -119,6 +119,12 @@ final class DataWiringTests: WiringTestCase {
         stop()
     }
 
+    func testTheStorageOfOneChatIsAPageOfItsOwn() throws {
+        let context = try account(), all = try XCTUnwrap(StorageUsagePage(LoomScreenArguments(account: context)))
+        let chat: StorageUsagePage? = (LoomScreens.controller("storage.usage", context: context, native: ["peerId": friend, "parent": all]) as? LoomScreenController)?.host()
+        XCTAssertFalse(try XCTUnwrap(chat) === all)
+    }
+
     func testDataAndStorageAnswersFromTheSettingsOfTheAccount() throws {
         let context = try account(), backend = context.loomAppData, call = LoomCall(trust: .app) { _, _ in }
         let page = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: context)))
