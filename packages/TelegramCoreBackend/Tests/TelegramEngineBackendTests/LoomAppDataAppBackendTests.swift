@@ -104,7 +104,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     private var speechCommands: [LoomAppSpeechCommand] = []
 
     static let documentedKeys = [
-        "app.calls_tab", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
+        "app.autostart", "app.calls_tab", "app.close_action", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
         "app.show_ids", "app.sidebar", "app.translate_bar", "emoji.large", "emoji.replace", "emoji.suggest", "emoji.suggest_custom", "input.auto_correct", "input.channel_hashtag_used", "input.grammar_check",
         "input.send_with", "input.smart_quotes", "input.spell_check", "media.group_attachments", "media.high_quality_stories", "media.send_large_photos", "power.keys", "power.liquid_glass", "power.low_battery", "power.saving",
     ]
@@ -128,7 +128,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         super.tearDown()
     }
 
-    private func backend(systemProxy: SystemProxyFollower? = nil, hostObject: @escaping (String, LoomCall) -> AnyObject? = { _, _ in nil }) -> LoomAppDataAppBackend {
+    private func backend(systemProxy: SystemProxyFollower? = nil, autostart: (isOn: () -> Bool, set: (Bool) -> Void)? = nil, hostObject: @escaping (String, LoomCall) -> AnyObject? = { _, _ in nil }) -> LoomAppDataAppBackend {
         let manager = OfflineAccount.manager(at: root.path)
         let opened = expectation(description: "Account manager opened")
         let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
@@ -140,7 +140,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             copy: { [unowned self] text, toast, _ in copies.append(text + "|" + toast) },
             liteModeChanged: { [unowned self] in liteModeChanges += 1 },
             update: update.get(), updateAction: { [unowned self] in updateActions.append($0) }, features: features.get(),
-            sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts, systemProxy: systemProxy,
+            sendKeyChanged: { [unowned self] in sendKeys.append($0) }, autostart: autostart, shortcuts: shortcuts, systemProxy: systemProxy,
             speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) }
         ), hostObject: hostObject)
     }
@@ -176,8 +176,8 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         #else
         let isMac: Value = false
         #endif
-        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac],
-                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac]])
+        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac, "autostart": false],
+                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac, "autostart": false]])
     }
 
     private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
@@ -257,6 +257,24 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         sendWith.write(.string("cmd_enter"))
         XCTAssertEqual(sendKeys, ["cmd_enter"])
         XCTAssertEqual(FastSettings.sendingType, .cmdEnter)
+    }
+
+    func testTheStartSwitchShowsWhatTheSystemHasAndTheCloseChoiceIsSaved() throws {
+        var isOn = false
+        let saved = PlatformCloseAction.current
+        defer { PlatformCloseAction.current = saved }
+        let backend = backend(autostart: ({ isOn }, { isOn = $0 })), on = try XCTUnwrap(backend.setting("app.autostart")), close = try XCTUnwrap(backend.setting("app.close_action"))
+        on.write(.bool(true))
+        XCTAssertTrue(isOn)
+        let seen = observe(on) { _ in true }
+        isOn = false
+        XCTAssertEqual(seen.values().first, .bool(true))
+        XCTAssertEqual(observe(on) { _ in true }.values().first, .bool(false), "an entry taken away by hand reads as off")
+        seen.stop()
+        close.write(.string("quit"))
+        XCTAssertEqual(PlatformCloseAction.current, .quit)
+        close.write(.string("nonsense"))
+        XCTAssertEqual(PlatformCloseAction.current, .tray)
     }
 
     func testScaleStepsFromAutoAndClampsAtManualLimits() {

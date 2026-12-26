@@ -94,7 +94,6 @@ do {
     }
     #endif
     let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID, icon: Bundle.main.path(forResource: "Logo_64", ofType: "png")))
-    program.staysInTray = true
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
     Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
@@ -103,6 +102,7 @@ do {
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()
     #endif
     Platform.current.application.restartArguments = restart
+    registerAutostart()
     if removesData {
         try TelegramStart.removeData(in: folder, warn: report)
         end(0)
@@ -120,6 +120,7 @@ do {
         exit(0)
     }
     start.window.drawsToFile = arguments.contains("--shot")
+    let closing = StartClosing(start.window) { program.staysInTray = $0 }
     registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample, story: story)
@@ -130,7 +131,7 @@ do {
         start.start()
     }
     registerShare(in: folder)
-    let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
+    let finished = try withExtendedLifetime(closing) { try program.run(start.window, title: "Telegram", buttons: windowButtons) }
     start.finish(restart: restart)
     exit(finished && start.unopened == nil ? 0 : 1)
 } catch is TelegramStart.LinksHandedOver {

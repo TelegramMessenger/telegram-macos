@@ -83,6 +83,7 @@ public struct LoomAppDataAppHooks {
     public let theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: () -> LoomAppInfo
     public let copy: (String, String, LoomCall) -> Void, liteModeChanged: () -> Void, update: Signal<LoomAppUpdate, NoError>
     public let updateAction: (LoomAppDataAction) -> Void, features: Signal<[String: Bool], NoError>, sendKeyChanged: (String) -> Void
+    public let autostart: (isOn: () -> Bool, set: (Bool) -> Void)?
     public let systemProxy: SystemProxyFollower?
     public typealias SkinCatalog = (@escaping (Value) -> Void) -> () -> Void
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts
@@ -91,13 +92,13 @@ public struct LoomAppDataAppHooks {
     public init(theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: @escaping () -> LoomAppInfo,
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
                 update: Signal<LoomAppUpdate, NoError> = .never(), updateAction: @escaping (LoomAppDataAction) -> Void = { _ in },
-                features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, shortcuts: Shortcuts = .shared,
+                features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, autostart: (isOn: () -> Bool, set: (Bool) -> Void)? = nil, shortcuts: Shortcuts = .shared,
                 systemProxy: SystemProxyFollower? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
                 speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
                 passlocked: Signal<Bool, NoError> = .single(false)) {
         (self.theme, self.locale, self.info, self.copy) = (theme, locale, info, copy)
         (self.liteModeChanged, self.update, self.updateAction) = (liteModeChanged, update, updateAction)
-        (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
+        (self.features, self.sendKeyChanged, self.autostart, self.shortcuts) = (features, sendKeyChanged, autostart, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
         (self.passlocked, self.systemProxy, self.skins) = (passlocked, systemProxy, skins)
     }
@@ -116,7 +117,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     public init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks, hostObject: @escaping (String, LoomCall) -> AnyObject?) {
         (self.accountManager, self.hooks, self.hostObject) = (accountManager, hooks, hostObject)
         callDevices = LoomAppDataCallDevices(accountManager)
-        let catalog = LoomAppSettingsCatalog.make(accountManager: accountManager, liteModeChanged: hooks.liteModeChanged, sendKeyChanged: hooks.sendKeyChanged)
+        let catalog = LoomAppSettingsCatalog.make(accountManager: accountManager, liteModeChanged: hooks.liteModeChanged, sendKeyChanged: hooks.sendKeyChanged, autostart: hooks.autostart)
         self.settings = Dictionary(catalog.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
     }
     public func setting(_ key: String) -> LoomAppSetting? { settings[key] }
@@ -145,7 +146,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             let info = hooks.info()
             emit(LoomAppDataUpdate(LoomAppData.appInfo(name: info.name, version: info.version, build: info.build, channel: info.channel, liquidGlass: info.liquidGlass, arch: LoomAppDataAppBackend.arch)))
             return {}
-        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac, "accountWindows": LoomAppSettingsCatalog.isMac]) { $1 }.mapValues(Value.bool))) }
+        case .features: signal = hooks.features |> map { features in .record(LoomRecord(features.merging(["forceTouch": LoomAppSettingsCatalog.isMac, "grammarCheck": LoomAppSettingsCatalog.isMac, "accountWindows": LoomAppSettingsCatalog.isMac, "autostart": self.hooks.autostart != nil]) { $1 }.mapValues(Value.bool))) }
         case .callDevices, .callInputLevel: return callDevices.start(requestRead, emit)
         case .captureDefaults:
             func send() { emit(LoomAppDataUpdate(LoomAppData.captureDefaults(camera: FastSettings.defaultVideoShare().map { "camera:" + $0 }, screen: FastSettings.defaultScreenShare().map { "desktop:" + $0 }))) }
@@ -250,7 +251,7 @@ package enum LoomAppSettingsCatalog {
     static let isMac = false
     #endif
     static let forceTouch: [(String, ForceTouchAction)] = [("react", .react), ("reply", .reply), ("edit", .edit), ("forward", .forward), ("preview_media", .previewMedia)]
-    package static func make(accountManager: AccountManager<TelegramAccountManagerTypes>, liteModeChanged: @escaping () -> Void, sendKeyChanged: @escaping (String) -> Void = { _ in }) -> [LoomAppSetting] {
+    package static func make(accountManager: AccountManager<TelegramAccountManagerTypes>, liteModeChanged: @escaping () -> Void, sendKeyChanged: @escaping (String) -> Void = { _ in }, autostart: (isOn: () -> Bool, set: (Bool) -> Void)? = nil) -> [LoomAppSetting] {
         func observing(_ signal: Signal<Value, NoError>) -> (@escaping (Value) -> Void) -> () -> Void {
             { emit in (signal |> distinctUntilChanged |> deliverOnMainQueue).start(next: emit).dispose } }
         func flag(_ key: String, _ read: @escaping (BaseApplicationSettings) -> Bool, _ write: @escaping (BaseApplicationSettings, Bool) -> BaseApplicationSettings) -> LoomAppSetting {
@@ -301,6 +302,11 @@ package enum LoomAppSettingsCatalog {
             }),
             LoomAppSetting("app.interface_scale", .choice(FastSettings.interfaceScales.map(String.init)), observe: observing(FastSettings.interfaceScaleSignal |> map { .string(String($0)) }),
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),
+            stored("app.autostart", .bool, read: { .bool(autostart?.isOn() ?? false) }, write: { value in
+                autostart?.set(value.isTruthy)
+                NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+            }),
+            stored("app.close_action", .choice(PlatformCloseAction.allCases.map(\.rawValue)), read: { .string(PlatformCloseAction.current.rawValue) }, write: { PlatformCloseAction.current = PlatformCloseAction(rawValue: $0.text) ?? .tray }),
             fast("app.copy_formatting", { FastSettings.enableRTF }, { FastSettings.enableRTF = $0 }),
             fast("app.empty_tips", { FastSettings.emptyTips }, FastSettings.updateEmptyTips),
             stored("app.folder_tabs", .choice(["default", "text", "both", "icons"]), read: { .string(UserDefaults.settings.string(forKey: "folderTabsAppearance") ?? "default") }, write: { UserDefaults.settings.set($0.text, forKey: "folderTabsAppearance") }),

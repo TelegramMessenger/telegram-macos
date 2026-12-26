@@ -1204,6 +1204,22 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(own.exists(), bool(owner))
                 own.unlink(missing_ok=True)
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_takes_the_start_with_the_computer_entry_of_this_folder_and_no_other(self):
+        for folder in ("Telegram for Linux", "100% done"):
+            for owner in (None, "/opt/Telegram"):
+                with self.subTest(folder=folder, owner=owner):
+                    self.installed(folder)
+                    own = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\nExec=\"{owner or self.output}/Telegram\" --hidden\n")
+                    other = self.put("config/autostart/telegramdesktop.desktop", "[Desktop Entry]\nTryExec=telegram-desktop\nExec=telegram-desktop -autostart\n")
+                    self.assertEqual(self.script("uninstall").stderr, "")
+                    self.assertEqual((own.exists(), other.exists()), (bool(owner), True))
+                    own.unlink(missing_ok=True)
+
+    def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
+        source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
+        self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
+
     def test_the_list_of_entries_to_remove_holds_every_entry_the_app_writes(self):
         sources = "".join(path.read_text() for path in (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux").glob("*.swift"))
         written = set(re.findall(r'"(org\.telegram\.[A-Za-z]+\.desktop)"', sources))
