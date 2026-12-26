@@ -87,7 +87,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1355 | Legend | 25 | 13 | 103 |
 | 39 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 40 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 41 | [@lickovan2](https://github.com/lickovan2) | 1152 | Legend | 28 | 10 | – |
+| 41 | [@lickovan2](https://github.com/lickovan2) | 1167 | Legend | 29 | 10 | – |
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 43 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 44 | [@TheStalin1](https://github.com/TheStalin1) | 1080 | Legend | 84 | 3 | 58 |
@@ -97,7 +97,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
 | 49 | [@waitmyhomie](https://github.com/waitmyhomie) | 986 | Legend | 29 | 3 | 185 |
 | 50 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 51 | [@v0id-core](https://github.com/v0id-core) | 920 | Legend | 45 | 6 | 16 |
+| 51 | [@v0id-core](https://github.com/v0id-core) | 930 | Legend | 46 | 6 | 16 |
 | 52 | [@SrlDnk](https://github.com/SrlDnk) | 899 | Legend | 28 | 6 | – |
 | 53 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 54 | [@jettsba](https://github.com/jettsba) | 854 | Legend | 25 | 3 | 75 |
@@ -120,12 +120,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
 | 72 | [@niikmynick](https://github.com/niikmynick) | 603 | Legend | 17 | 5 | – |
 | 73 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
-| 74 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
-| 75 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
-| 76 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
-| 77 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 78 | [@Kapuletti27](https://github.com/Kapuletti27) | 513 | Core | 17 | 2 | – |
-| 79 | [@ivan-magda](https://github.com/ivan-magda) | 499 | Core | 13 | 2 | – |
+| 74 | [@ivan-magda](https://github.com/ivan-magda) | 537 | Core | 14 | 2 | – |
+| 75 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
+| 76 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
+| 77 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
+| 78 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 79 | [@Kapuletti27](https://github.com/Kapuletti27) | 513 | Core | 17 | 2 | – |
 | 80 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 81 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
 | 82 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
