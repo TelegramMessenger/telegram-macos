@@ -2,9 +2,10 @@ import Foundation
 import InputDataUI
 import AppAnalytics
 import ChatCore
+import ChatHistoryModel
 import SwiftSignalKit
 import InputView
-import Foundation; import InputTextView
+import InputTextView
 import OnDeviceSpeech
 import MediaRecorder
 import TelegramCore
@@ -49,7 +50,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
 
     public enum Phase: Equatable { case idle, preparing, listening, finishing, finished }
 
-    private weak var chatInteraction: (any ChatVoiceTranscriptionInteraction)?
+    private weak var chatInteraction: ChatInteraction?
     private weak var host: (any ChatVoiceTranscriptionPanelHost)?
     private var aura: ChatVoiceTranscriptionLoom?
     private var showsTranscription = false
@@ -76,7 +77,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
 
     private(set) var phase: Phase = .idle
 
-    public init(chatInteraction: any ChatVoiceTranscriptionInteraction, panelHost: any ChatVoiceTranscriptionPanelHost) {
+    public init(chatInteraction: ChatInteraction, panelHost: any ChatVoiceTranscriptionPanelHost) {
         self.chatInteraction = chatInteraction
         self.host = panelHost
     }
@@ -110,6 +111,13 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
     }
 
     private var window: HandlerWindow? { chatInteraction?.context.window }
+
+    private static func dictationChatLanguageSignal(for chatInteraction: ChatInteraction) -> Signal<String?, NoError> {
+        if let floor = chatInteraction.hiddenChatsFloor {
+            return chatDictationLanguage(visibleHistory: hiddenChatsVisibleHistory(context: chatInteraction.context, peerId: chatInteraction.peerId, threadId: chatInteraction.chatLocation.threadId, floor: floor))
+        }
+        return chatDictationLanguage(engine: chatInteraction.context.engine, peerId: chatInteraction.peerId)
+    }
 
     func transcribeToComposer(recorder: ChatRecordingAudioState, analyticsContext: AnalyticsContext, journey: AnalyticsRecordingJourney?, closeRecorder: @escaping () -> Bool) {
         let isSecretChat = chatInteraction?.isSecretChat ?? true
@@ -156,7 +164,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
             return
         }
 
-        let detectedLanguage = chatInteraction?.dictationChatLanguageSignal() ?? .single(nil)
+        let detectedLanguage = chatInteraction.map(Self.dictationChatLanguageSignal) ?? .single(nil)
         let suggestions = chatInteraction.map { $0.context.engine.messages.getTranscriptionLanguages(peerId: $0.peerId) } ?? .single([])
         permissionDisposable.set(combineLatest(queue: .mainQueue(), analyticsContext.preservingPresentation(requestSpeechRecognitionPermission()), detectedLanguage, suggestions).start(next: { [weak self] granted, chatLanguage, suggestions in
             guard let self, self.token == token, self.phase == .preparing else { return }
@@ -180,7 +188,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
         let native: (() -> Signal<String, ChatDictationError>)?
         if Self.hasSystemSpeech {
             native = { [weak self] in
-                let language = chatInteraction.dictationChatLanguageSignal()
+                let language = Self.dictationChatLanguageSignal(for: chatInteraction)
                 let suggestions = chatInteraction.context.engine.messages.getTranscriptionLanguages(peerId: chatInteraction.peerId)
                 return combineLatest(queue: .mainQueue(), requestSpeechRecognitionPermission(), language, suggestions)
                 |> castError(ChatDictationError.self)
@@ -207,7 +215,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
         }
         let signal = transcribeRecordedAudio(native: native, server: {
             logComposer("server fallback selected")
-            let request = chatInteraction.prepareAudioFileTranscriptionClip(clip, trimRange: trimRange)
+            let request = prepareAudioFileTranscription(clip, trimRange: trimRange)
             |> mapToSignal { data, duration in
                 return chatInteraction.context.engine.messages.transcribeAudioFile(data: data, duration: duration)
             }

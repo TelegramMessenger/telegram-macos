@@ -37,6 +37,7 @@ private func makeChatHistoryWalletHooks() -> Any? {
                 actions.map { ChatWalletTonAddress(owner: $0.owner, send: $0.send, openExplorer: $0.openExplorer) }
             }
         }
+        hooks.normalizeTransferAddress = { WalletContext.transferAddress(from: $0, preserveBounce: true) }
         return hooks
     } else {
         return nil

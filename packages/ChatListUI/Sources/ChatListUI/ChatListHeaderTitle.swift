@@ -1,4 +1,5 @@
 import Foundation
+import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import Postbox
 import TelegramContext
@@ -38,8 +39,8 @@ final class ChatListHeaderTitle {
             return
         }
         var interactiveStatus: (fileId: Int64?, rect: NSRect?)? = nil
-        if hasStatus, statusPlacement?() != nil, let interactive = AppActions.perform(.chatListTakeInteractiveStatus, context, ()) ?? nil, !context.isLite(.emoji_effects) {
-            interactiveStatus = interactive
+        if hasStatus, statusPlacement?() != nil, let interactive = (context as? ReactionsContextProviding)?.reactions.interactiveStatus, !context.isLite(.emoji_effects) {
+            interactiveStatus = (fileId: interactive.fileId, rect: interactive.rect)
         }
         hasStatus = true
         if badge != nil, interactiveStatus?.fileId != nil {

@@ -12,11 +12,6 @@ import TelegramCore
 import TelegramTheme
 import InputDataUI
 
-public protocol ChatVoiceTranscriptionInteraction: ChatInteraction {
-    func dictationChatLanguageSignal() -> Signal<String?, NoError>
-    func prepareAudioFileTranscriptionClip(_ clip: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError>
-}
-
 public protocol ChatInputRichDraftPreview: AnyObject {
     var screen: LoomEmbeddedScreen { get }
     var maxContentHeight: CGFloat { get set }
@@ -75,7 +70,6 @@ public enum ChatInputRichTextEditorLink {
 }
 
 public enum ChatInputPanelHooks {
-    public static var showWalletSendMoney: (ChatInteraction, TelegramUser, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }
     public static var showRichTextEditor: (ChatInteraction, ChatInputRichTextEditorSeed, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public static var makeRichDraftPreview: () -> (any ChatInputRichDraftPreview)? = { nil }
 }

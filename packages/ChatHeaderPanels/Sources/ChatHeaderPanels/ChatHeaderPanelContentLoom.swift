@@ -359,7 +359,7 @@ final class ChatBotAdContent: ChatMediaPanel {
         images?.media.update([key: LoomMediaImages.Item(media: media, dimensions: ChatBotAdContent.mediaDimensions(media), usesSharedCache: !hidden, signal: signal)])
         fetchDisposable.set(fetchSignal(message: message, context: context, userInitiated: false)?.start())
         transfers.close()
-        transfers = ChatHeaderPanelsHooks.bindTransfers(context, { $0 == "photo" ? resource : nil }) { [weak self, weak context] _, cancel in
+        transfers = context.bindLoomTransfers(resource: { $0 == "photo" ? resource : nil }, fetch: { [weak self, weak context] _, cancel in
             guard let self, let context else { return }
             if !cancel {
                 self.fetchDisposable.set(self.fetchSignal(message: message, context: context, userInitiated: true)?.start())
@@ -371,7 +371,7 @@ final class ChatBotAdContent: ChatMediaPanel {
             } else if let file = media as? TelegramMediaFile {
                 messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
             }
-        }
+        })
     }
 
     private func fetchSignal(message: Message, context: any AccountContextProtocol, userInitiated: Bool) -> Signal<Void, NoError>? {

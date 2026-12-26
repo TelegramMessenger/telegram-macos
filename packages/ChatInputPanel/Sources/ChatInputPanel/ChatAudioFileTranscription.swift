@@ -4,7 +4,7 @@ import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
 import MediaRecorder
 
-func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {
+public func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {
     return Signal { subscriber in
         let source = URL(fileURLWithPath: temporaryMediaPath("transcription_source", "ogg"))
         let trimmed = URL(fileURLWithPath: temporaryMediaPath("transcription_trimmed", "ogg"))
