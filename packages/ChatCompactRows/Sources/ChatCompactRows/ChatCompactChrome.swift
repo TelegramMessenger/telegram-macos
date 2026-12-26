@@ -527,7 +527,12 @@ extension ChatCompactChrome {
         let bubble = presentation.chat.bubble(incoming, bubbled)
         if presentation.colors.parent.isMonochrome { return bubble.text }
         if psa { return presentation.colors.greenUI }
-        return peer.namePeerColor.map { interaction.interactionContext.peerNameColors.get($0).main } ?? bubble.link
+        guard let name = peer.namePeerColor else { return bubble.link }
+        if LoomSkinHost.token("groupNamePalette", screen: "chat.screen") == 1,
+           let role = PeerNameColors.groupNameRoles[name.rawValue] {
+            return presentation.colors[role]
+        }
+        return interaction.interactionContext.peerNameColors.get(name).main
     }
 
     public static func authorHeader(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, itemType: ChatItemType? = nil) -> Header? {
