@@ -110,6 +110,7 @@ final class AuthorizedApplicationContext: NSObject {
         emptyController = LoomScreens.controller("widget.emptychat", context: context) as? LoomScreenHost ?? LoomScreenHost()
         self.window = window
         if !window.initFromSaver {
+            window.initFromSaver = true
             window.setFrame(NSMakeRect(0, 0, 800, 650), display: true)
             window.center()
         }

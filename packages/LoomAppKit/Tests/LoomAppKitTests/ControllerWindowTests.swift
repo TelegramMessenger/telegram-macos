@@ -292,6 +292,16 @@ final class ControllerWindowTests: XCTestCase {
         oldReader.finishDecoding()
     }
 
+    func testOnlyASavedFrameIsRestored() {
+        let window = makeWindow(), saved = WindowSaver(name: UUID().uuidString, rect: NSRect(x: 8, y: 9, width: 300, height: 200), isFullScreen: false)
+        window.name = saved.requiredName
+        XCTAssertFalse(window.initSaver())
+        UserDefaults.standard.set(saved.archivedData(), forKey: "window_saver_\(window.name)")
+        defer { UserDefaults.standard.removeObject(forKey: "window_saver_\(window.name)") }
+        XCTAssertTrue(window.initSaver())
+        XCTAssertEqual(window.frame, saved.rect)
+    }
+
     private func makeWindow() -> Window {
         _ = NSApplication.shared
         let window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)

@@ -66,8 +66,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             window.alphaValue = 0
             window.delegate = self
             window.isOpaque = true
-            let notInitial = window.initSaver()
-            if !notInitial {
+            if !window.initSaver() {
                 let size = NSMakeSize(700, 550)
                 if let screen = Platform.current.screens.main {
                     window.setFrame(size.centered(in: screen.frame), display: true)
