@@ -1098,6 +1098,36 @@ class LinuxPackageTests(unittest.TestCase):
         self.script("add-to-menu", "--moved")
         self.assertFalse(entry.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_the_menu_follows_a_move_when_the_old_path_is_no_longer_a_program(self):
+        for kind in ("directory", "file"):
+            with self.subTest(kind=kind):
+                entry = self.installed(kind)
+                written, first = entry.read_text(), self.output
+                self.output = first.rename(self.root / f"Moved {kind}")
+                first.mkdir()
+                old = first / "Telegram"
+                if kind == "directory":
+                    old.mkdir()
+                else:
+                    old.touch()
+                self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+                self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_the_menu_entry_survives_a_missing_template_and_follows_the_next_start(self):
+        entry = self.installed()
+        written, first = entry.read_text(), self.output
+        self.output = first.rename(self.root / "Moved")
+        template = self.output / "telegram.desktop"
+        saved = template.rename(self.root / "saved")
+        for args in ([], ["--moved"]):
+            self.assertNotEqual(self.script("add-to-menu", *args).returncode, 0)
+            self.assertEqual(entry.read_text(), written)
+        saved.rename(template)
+        self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+        self.assertEqual(entry.read_text(), written.replace(str(first), str(self.output)))
+
 
 class InformationTests(unittest.TestCase):
     def tree(self, debug="1.2.3", release="1.2.3", build="<string>77</string>", source="SOURCE = STABLE\n"):

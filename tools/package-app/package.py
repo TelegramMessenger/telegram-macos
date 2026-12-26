@@ -93,16 +93,16 @@ forget() {
     links=$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" || :)
     [ ! -w "$links" ] || sed -i -e "/^x-scheme-handler\/tg=/{s/\([=;]\)$1\(;\|\$\)/\1/;/=\$/d;}" "$links"
 }
-listed=$(started_by @ENTRY@)
 case ${1-} in
     --remove) forget @ENTRY@; for id in @OWN@; do forget "$id"; done; exit 0 ;;
-    --moved) [ -n "$listed" ] && [ ! -e "$(printf '%b' "$listed")" ] || exit 0 ;;
+    --moved)
+        listed=$(printf '%b' "$(started_by @ENTRY@)")
+        [ -n "$listed" ] || exit 0
+        if [ -f "$listed" ] && [ -x "$listed" ]; then exit 0; fi ;;
 esac
+template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"
-{
-    grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@"
-    printf 'Exec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$prefix" "$argument" "$icon" "$icon"
-} > "$entry"
+printf '%s\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$template" "$prefix" "$argument" "$icon" "$icon" > "$entry"
 echo "Added $entry"
 """
 OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.desktop")
