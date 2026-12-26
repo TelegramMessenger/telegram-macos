@@ -38,10 +38,10 @@ final class WindowsApplicationTests: XCTestCase {
         var focused: [ObjectIdentifier] = []
         var hides = 0
         var policy = PlatformActivationPolicy.regular
-        lazy var taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { [weak self] _, done in
+        lazy var taskbarBadge = WindowsTaskbarBadge { [weak self] _, done in
             self?.badgeWrites += 1
             done(true)
-        })
+        }
         var badgeWrites = 0
         var icon: PlatformApplicationIcon?
         var status: PlatformStatusItem?
@@ -430,24 +430,6 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertFalse(app.hasWindow(named: "chat") || app.isVisible)
     }
 
-    func testPackagedBadgeUsesNumericXMLAndPreservesHostLabel() {
-        let host = Host(), app = WindowsApplication(host: host)
-        var notifications: [WindowsBadgeNotification] = []
-        host.taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { notification, done in
-            notifications.append(notification)
-            done(true)
-        })
-        for label in ["12", "012", "1\"/>", "2147483648", "-1", "2147483647"] {
-            app.dockBadgeLabel = label
-            XCTAssertEqual(app.dockBadgeLabel, label)
-        }
-        app.dockBadgeLabel = nil
-        XCTAssertEqual(notifications, [
-            .update(xml: "<badge value=\"12\"/>"), .clear,
-            .update(xml: "<badge value=\"2147483647\"/>"), .clear
-        ])
-    }
-
     func testOverlayPreservesExactAccessibleCountAndClears() {
         let host = Host(), app = WindowsApplication(host: host)
         var overlays: [WindowsTaskbarOverlay?] = []
@@ -455,18 +437,21 @@ final class WindowsApplicationTests: XCTestCase {
             overlays.append(overlay)
             done(true)
         }
-        for label in ["99", "100", "101", "101", "0"] { app.dockBadgeLabel = label }
-        XCTAssertEqual(overlays.map { $0?.text }, ["99", "99+", "99+", nil])
-        XCTAssertEqual(overlays.compactMap { $0?.accessibilityDescription }, ["Unread: 99", "Unread: 100", "Unread: 101"])
+        for label in ["99", "100", "101", "101", "0", "12", "012", "1\"/>", "2147483648", "-1", "2147483647", nil] {
+            app.dockBadgeLabel = label
+            XCTAssertEqual(app.dockBadgeLabel, label)
+        }
+        XCTAssertEqual(overlays.map { $0?.text }, ["99", "99+", "99+", nil, "12", nil, "99+", nil])
+        XCTAssertEqual(overlays.compactMap { $0?.accessibilityDescription }, [99, 100, 101, 12, 2147483647].map { "Unread: \($0)" })
     }
 
     func testLateCompletionCannotOverwritePendingClear() {
-        var calls: [WindowsBadgeNotification] = []
+        var calls: [String] = []
         var replies: [WindowsTaskbarBadge.Completion] = []
-        let badge = WindowsTaskbarBadge(badgeUpdater: { action, done in
-            calls.append(action)
+        let badge = WindowsTaskbarBadge { overlay, done in
+            calls.append(overlay?.text ?? "clear")
             replies.append(done)
-        })
+        }
         badge.update("2")
         badge.update("4")
         badge.update(nil)
@@ -474,12 +459,12 @@ final class WindowsApplicationTests: XCTestCase {
         replies[0](true)
         replies[0](false)
         badge.flush()
-        XCTAssertEqual(calls, [.update(xml: "<badge value=\"2\"/>"), .clear])
+        XCTAssertEqual(calls, ["2", "clear"])
         guard replies.count == 2 else { return XCTFail() }
         replies[1](false)
         XCTAssertEqual(calls.count, 2)
         badge.flush()
-        XCTAssertEqual(calls.last, .clear)
+        XCTAssertEqual(calls.last, "clear")
         guard replies.count == 3 else { return XCTFail() }
         replies[2](true)
         badge.flush()

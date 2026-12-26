@@ -11,11 +11,6 @@ public extension WindowsTaskbarBadgeHost {
     }
 }
 
-public enum WindowsBadgeNotification: Equatable {
-    case update(xml: String)
-    case clear
-}
-
 public struct WindowsTaskbarOverlay: Equatable {
     public let text: String
     public let accessibilityDescription: String
@@ -27,13 +22,7 @@ public final class WindowsTaskbarBadge {
     private let delivery: DesktopBadgeDelivery<Int32>
     public private(set) var label: String?
 
-    public init(badgeUpdater: @escaping (WindowsBadgeNotification, @escaping Completion) -> Void) {
-        delivery = DesktopBadgeDelivery { count, completion in
-            badgeUpdater(count == 0 ? .clear : .update(xml: "<badge value=\"\(count)\"/>"), completion)
-        }
-    }
-
-    public init(describeUnread: @escaping (Int32) -> String,
+    public init(describeUnread: @escaping (Int32) -> String = { String($0) },
                 setOverlayIcon: @escaping (WindowsTaskbarOverlay?, @escaping Completion) -> Void) {
         delivery = DesktopBadgeDelivery { count, completion in
             let overlay = count == 0 ? nil : WindowsTaskbarOverlay(
