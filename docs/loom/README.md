@@ -68,7 +68,6 @@ The engine's documentation is in `packages/Loom/docs/`. This guide keeps the Tel
 | [tools/dev-inspector.md](tools/dev-inspector.md) | Dev Inspector: open, screenshot, inspect and drive the running Debug app from `tools/tgdev/tgdev` |
 | [tools/farm.md](tools/farm.md) | `fw`, the program farm agents work through: slots with warm builds, the sandbox, virtual machines, cleaning up |
 | [tools/mockups.md](tools/mockups.md) | Mockups: drop a `.loom` into `mockups/`, open it in the Debug app, edit it live with fake data |
-| [tools/assistant.md](tools/assistant.md) | The developer window's AI assistant: streamed edits, in-place tests, plugin build and install |
 | [tools/sentinel.md](tools/sentinel.md) | The regression sentinel: every scene, perf counter, bench and test on origin/loom, compared and bisected |
 
 

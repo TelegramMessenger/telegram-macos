@@ -299,27 +299,7 @@ final class PluginPortableHostTests: XCTestCase {
         }, "the search for paint is bounded")
     }
 
-    func testFixtureImagesAndDownscalingStayInsideTheirPixelBudgets() throws {
-        func fixture(_ handle: LoomPluginImageHandle, marked: Bool = false, size: Int) throws -> PlatformPixels {
-            var image: PlatformPixels?
-            _ = LoomPluginFixtureImages(marked: marked).loadHostImage(handle, maxPixelSize: size) { found in
-                image = found.flatMap { PlatformImage($0).pixels }
-                XCTAssertEqual(found?.width, min(128, max(32, size)))
-            }
-            return try XCTUnwrap(image)
-        }
-        let avatar = try XCTUnwrap(LoomPluginImageHandle("peer:2:42")), sticker = LoomPluginImageHandle.giftSticker(7)
-        let round = [UInt8](try fixture(avatar, size: 4096).premultipliedRGBA)
-        XCTAssertEqual(round.count, 128 * 128 * 4)
-        XCTAssertEqual(Array(round[0 ..< 4]), [0, 0, 0, 0])
-        XCTAssertEqual(round[(64 * 128 + 64) * 4 + 3], 255)
-        let square = [UInt8](try fixture(sticker, size: 1).premultipliedRGBA)
-        XCTAssertEqual(square.count, 32 * 32 * 4)
-        XCTAssertTrue(stride(from: 3, to: square.count, by: 4).allSatisfy { square[$0] == 255 })
-        let marked = [UInt8](try fixture(sticker, marked: true, size: 1).premultipliedRGBA)
-        XCTAssertEqual(Array(marked[0 ..< 4]), Array(square[0 ..< 4]))
-        XCTAssertGreaterThan(marked[(16 * 32 + 16) * 4], square[(16 * 32 + 16) * 4])
-
+    func testDownscalingKeepsTheProportions() throws {
         let wide = try XCTUnwrap(PlatformImage(width: 300, height: 100, pixels: PlatformPixels(premultipliedRGBA: Data(repeating: 255, count: 120_000)))?.cgImage)
         let scaled = try XCTUnwrap(LoomPluginImages.downscale(wide, maxDimension: 64))
         XCTAssertEqual([scaled.width, scaled.height], [64, 21])

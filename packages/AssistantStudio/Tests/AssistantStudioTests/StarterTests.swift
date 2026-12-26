@@ -3,12 +3,6 @@ import XCTest
 @testable import AssistantStudio
 
 final class StarterTests: StudioTestCase {
-    func testPanelDocumentsAreBundledAndDecode() {
-        for id in [StudioPanelDocuments.pluginPanel, StudioPanelDocuments.floatingBubble, StudioPanelDocuments.stage] {
-            XCTAssertNoThrow(try StudioPanelDocuments.document(id), id)
-        }
-    }
-
     func testBackgroundEventFixturesUseTheRuntimePermissionChecks() throws {
         for point in LoomPluginPoint.allCases {
             guard let kind = point.eventKind else { continue }

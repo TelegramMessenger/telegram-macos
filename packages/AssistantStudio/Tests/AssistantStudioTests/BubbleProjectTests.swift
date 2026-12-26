@@ -6,7 +6,7 @@ import LoomPlugins
 @_spi(LoomTools) import LoomUI
 import LoomWidgets
 import XCTest
-@_spi(StudioLab) @testable import AssistantStudio
+@testable import AssistantStudio
 
 final class BubbleProjectTests: StudioTestCase {
     static let game = "import hud from \"./parts/hud.loom\"\nimport rules from \"./parts/rules.loom\"\nstate pearls = 5\nstate score = 0\nfunc drop() { if pearls > 0 { pearls -= 1; score += rules.points(\"middle\") } }\nVStack { hud.Header(score: score, pearls: pearls); Button(\"Drop\") { drop() }.id(\"drop\") }.fillWidth()"
