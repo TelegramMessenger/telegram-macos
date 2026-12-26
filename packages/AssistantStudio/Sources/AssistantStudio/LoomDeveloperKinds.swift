@@ -37,8 +37,8 @@ struct LoomDeveloperLog {
     private(set) var lines: [LoomDeveloperLogLine] = []
     private static let limit = 200
 
-    mutating func append(_ text: String, error: Bool = false) {
-        lines.append(LoomDeveloperLogLine(time: Date(), text: text, isError: error))
+    mutating func append(_ text: String, error: Bool = false, project: String? = nil) {
+        lines.append(LoomDeveloperLogLine(time: Date(), text: text, isError: error, projectKey: project))
         if lines.count > Self.limit { lines.removeFirst(lines.count - Self.limit) }
     }
 

@@ -32,4 +32,24 @@ final class StudioSnapshotTests: XCTestCase {
             }
         }
     }
+
+    func testRegularStorageWritesBinaryPlistsRefusesLinksAndCapsSize() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("snapshot-tests-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let snapshot = root.appendingPathComponent("1.0.0.plist")
+        let files = ["plugin.json": Data(#"{"format":1}"#.utf8)]
+        try StudioSnapshot.write(files, to: snapshot)
+        XCTAssertTrue(try Data(contentsOf: snapshot).prefix(8).elementsEqual("bplist00".utf8))
+        XCTAssertEqual(StudioSnapshot.read(snapshot), files)
+        XCTAssertNil(try StudioSnapshot.readRegularBytes(root.appendingPathComponent("missing"), maximum: 64))
+        let linked = root.appendingPathComponent("link.plist")
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: snapshot)
+        XCTAssertThrowsError(try StudioSnapshot.readRegularBytes(linked, maximum: 4096))
+        XCTAssertNil(StudioSnapshot.read(linked))
+        let folderLink = root.appendingPathComponent("dir-link")
+        try FileManager.default.createSymbolicLink(at: folderLink, withDestinationURL: root)
+        XCTAssertThrowsError(try StudioSnapshot.checkFolder(folderLink))
+        XCTAssertThrowsError(try StudioSnapshot.readRegularBytes(snapshot, maximum: 4))
+        XCTAssertThrowsError(try StudioSnapshot.writeJSON(["a": String(repeating: "x", count: 64)], to: root.appendingPathComponent("index.json"), limit: 16))
+    }
 }

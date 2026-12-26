@@ -112,21 +112,10 @@ public final class AssistantStudio {
                 completion(Self.failure(error))
             }
         }
-        var prepared = false
-        func attempt() {
-            let finish: (Result<Reply, Error>) -> Void = { [weak self] result in
-                if case let .failure(pending as LoomPluginMetadataPending) = result, !prepared, self != nil {
-                    prepared = true
-                    LoomPluginMetadata.prepare(pending.inputs) { error in
-                        if let error { complete(.failure(error)) } else { attempt() }
-                    }
-                    return
-                }
-                complete(result)
-            }
-            dispatch(name, params, finish)
-        }
-        attempt()
+        LoomDeveloperRunner.retryMetadata(run: { [weak self] finish in
+            guard let self else { finish(.failure(StudioError.unavailable("Telegram changed accounts"))); return }
+            self.dispatch(name, params, finish)
+        }, completion: complete)
     }
 
     private func dispatch(_ name: String, _ params: [String: Any], _ finish: @escaping (Result<Reply, Error>) -> Void) {
@@ -232,10 +221,7 @@ public final class AssistantStudio {
         try ensureNotForeign(id)
         let files = template.files(id: id, name: name, title: name)
         let after = try drafts.updated(id, files: [:], changes: files.mapValues { Data($0.utf8) })
-        let edit = try edits.record(id, actor: "assistant", summary: "Started from the \(kind) starter", before: [:], after: after) {
-            try drafts.replace(id, files: after)
-        }
-        prepareMetadata(id)
+        let edit = try commitDraft(id, summary: "Started from the \(kind) starter", before: [:], after: after)
         var out: Reply = ["id": id, "kind": kind, "files": files, "next": "Edit documents/main.loom, plugin.json and tests/main.test.loom with addon_write, then addon_check, addon_test, addon_preview and addon_apply."]
         if let edit { out["edit_seq"] = edit.seq }
         return out
@@ -334,7 +320,7 @@ public final class AssistantStudio {
         try ensureNotForeign(id)
         let hasDraft = drafts.exists(id)
         let before = hasDraft ? try drafts.files(id) : [:]
-        let base = hasDraft ? before : ledger.item(id)?.current.flatMap { ledger.snapshot(id, version: $0.version) } ?? [:]
+        let base = hasDraft ? before : appliedSnapshot(id)?.files ?? [:]
         let after = try drafts.updated(id, files: base,
                                        changes: changes.mapValues { $0.map { Data($0.utf8) } })
         let written = changes.keys.sorted()
@@ -342,13 +328,11 @@ public final class AssistantStudio {
         if drafts.isLinked(id) {
             try drafts.replace(id, files: after)
             linkedChanges[id]?(written, before, after)
+            prepareMetadata(id)
             edit = nil
         } else {
-            edit = try edits.record(id, actor: "assistant", summary: "Edited " + written.joined(separator: ", "), before: before, after: after) {
-                try drafts.replace(id, files: after)
-            }
+            edit = try commitDraft(id, summary: "Edited " + written.joined(separator: ", "), before: before, after: after)
         }
-        prepareMetadata(id)
         var out: Reply = ["id": id, "written": written, "files": after.keys.sorted(), "next": "addon_check, then addon_test."]
         if let edit { out["edit_seq"] = edit.seq }
         return out
@@ -433,11 +417,7 @@ public final class AssistantStudio {
         guard var manifest = StudioJSON.object(data) else { throw StudioError("plugin.json is not valid JSON") }
         if let declared = manifest["id"] as? String, declared != id { throw StudioError("plugin.json id is \(declared) but the draft is \(id); keep them the same") }
         manifest["id"] = id
-        manifest["format"] = 1
-        manifest["author"] = StudioTemplates.author
-        if manifest["minimumEngineVersion"] == nil { manifest["minimumEngineVersion"] = "1.0.0" }
-        if manifest["permissions"] == nil { manifest["permissions"] = [Any]() }
-        if let version { manifest["version"] = version } else if manifest["version"] == nil { manifest["version"] = "1.0.0" }
+        LoomDeveloperProjects.stampManifest(&manifest, author: StudioTemplates.author, version: version, overwrite: true)
         files["plugin.json"] = StudioJSON.data(manifest)
         return files
     }
@@ -531,6 +511,16 @@ public final class AssistantStudio {
         return out
     }
 
+    @discardableResult
+    func commitDraft(_ id: String, actor: String = "assistant", summary: String, before: [String: Data], after: [String: Data],
+                     prepare: Bool = true) throws -> StudioEdit? {
+        let edit = try edits.record(id, actor: actor, summary: summary, before: before, after: after) {
+            try drafts.replace(id, files: after)
+        }
+        if prepare { prepareMetadata(id) }
+        return edit
+    }
+
     private func assistantRecord(_ id: String) throws -> (StudioItem, LoomPluginRecord?) {
         guard let item = ledger.item(id) else {
             if environment.registry()?.record(id) != nil { throw StudioError.denied("\(id) wasn't made by the assistant; it can only be changed by the user in Settings") }
@@ -581,8 +571,9 @@ public final class AssistantStudio {
     private func history(_ params: [String: Any]) throws -> Reply {
         let id = try pluginID(params)
         guard let item = ledger.item(id) else { throw StudioError("nothing applied for \(id)", kind: "missing") }
+        let iso = ISO8601DateFormatter()
         return ["id": id, "kind": "plugin", "removed": item.removed, "versions": item.versions.map {
-            ["version": $0.version, "date": ISO8601DateFormatter().string(from: $0.date), "summary": $0.summary, "permissions": $0.grants]
+            ["version": $0.version, "date": iso.string(from: $0.date), "summary": $0.summary, "permissions": $0.grants]
         }]
     }
 
@@ -703,6 +694,22 @@ public final class AssistantStudio {
         }
     }
 
+    private func confirmAction(using presenter: AssistantStudioPresenter, title: String, text: String, action: String,
+                               requiresDraft: Bool = false, finish: @escaping (Result<Reply, Error>) -> Void,
+                               work: @escaping (AssistantStudio) throws -> Reply) {
+        presenter.confirm(title: title, text: text, action: action) { [weak self] approved in
+            guard let self, !requiresDraft || self.environment.isDraftAvailable() else {
+                finish(.failure(StudioError.unavailable("Telegram changed accounts")))
+                return
+            }
+            guard approved else {
+                finish(.failure(StudioError("The user declined. Nothing changed.", kind: "declined")))
+                return
+            }
+            finish(Result { try work(self) })
+        }
+    }
+
     private func setEnabled(_ params: [String: Any], _ finish: @escaping (Result<Reply, Error>) -> Void) throws {
         let id = try pluginID(params)
         guard let enabled = params.flag("enabled") else { throw StudioError("pass enabled true or false") }
@@ -710,14 +717,12 @@ public final class AssistantStudio {
         guard let record else { throw StudioError("\(id) isn't installed", kind: "missing") }
         if record.enabled == enabled { finish(.success(["id": id, "enabled": enabled, "changed": false])); return }
         let presenter = try self.presenter()
-        presenter.confirm(title: (enabled ? "Turn on " : "Turn off ") + record.manifest.name + "?", text: enabled ? "It starts working again." : "Its windows close and background work stops. Its data stays.", action: enabled ? "Turn On" : "Turn Off") { [weak self] approved in
-            guard let self else { finish(.failure(StudioError.unavailable("Telegram changed accounts"))); return }
-            guard approved else { finish(.failure(StudioError("The user declined. Nothing changed.", kind: "declined"))); return }
-            do {
-                try self.confirmedRegistry(for: record).setEnabled(enabled, plugin: id)
-                presenter.studioDidChange()
-                finish(.success(["id": id, "enabled": enabled, "changed": true]))
-            } catch { finish(.failure(error)) }
+        confirmAction(using: presenter, title: (enabled ? "Turn on " : "Turn off ") + record.manifest.name + "?",
+                      text: enabled ? "It starts working again." : "Its windows close and background work stops. Its data stays.",
+                      action: enabled ? "Turn On" : "Turn Off", finish: finish) { studio in
+            try studio.confirmedRegistry(for: record).setEnabled(enabled, plugin: id)
+            presenter.studioDidChange()
+            return ["id": id, "enabled": enabled, "changed": true]
         }
     }
 
@@ -733,30 +738,20 @@ public final class AssistantStudio {
         guard let record else {
             guard drafts.exists(id) else { throw StudioError("no add-on or draft \(id)", kind: "missing") }
             let before = try drafts.files(id)
-            let presenter = try self.presenter()
-            presenter.confirm(title: "Remove draft \(id)?", text: "You can restore the draft from the edit history.", action: "Remove") { [weak self] approved in
-                guard let self, self.environment.isDraftAvailable() else {
-                    finish(.failure(StudioError.unavailable("Telegram changed accounts")))
-                    return
+            confirmAction(using: try self.presenter(), title: "Remove draft \(id)?", text: "You can restore the draft from the edit history.",
+                          action: "Remove", requiresDraft: true, finish: finish) { studio in
+                guard try studio.drafts.files(id) == before else {
+                    throw StudioError.unavailable("The draft changed while consent was open")
                 }
-                guard approved else {
-                    finish(.failure(StudioError("The user declined. Nothing changed.", kind: "declined")))
-                    return
+                let edit = try studio.edits.record(id, actor: "assistant", summary: "Removed the draft", before: before, after: [:]) {
+                    try studio.drafts.remove(id)
                 }
-                do {
-                    guard try self.drafts.files(id) == before else {
-                        throw StudioError.unavailable("The draft changed while consent was open")
-                    }
-                    let edit = try self.edits.record(id, actor: "assistant", summary: "Removed the draft", before: before, after: [:]) {
-                        try self.drafts.remove(id)
-                    }
-                    if edit == nil { try self.drafts.remove(id) }
-                    self.tested[id] = nil
-                    self.prepareMetadata(id)
-                    var reply: Reply = ["id": id, "removed": "draft"]
-                    if let edit { reply["edit_seq"] = edit.seq }
-                    finish(.success(reply))
-                } catch { finish(.failure(error)) }
+                if edit == nil { try studio.drafts.remove(id) }
+                studio.tested[id] = nil
+                studio.prepareMetadata(id)
+                var reply: Reply = ["id": id, "removed": "draft"]
+                if let edit { reply["edit_seq"] = edit.seq }
+                return reply
             }
             return
         }
@@ -767,17 +762,13 @@ public final class AssistantStudio {
 
     private func confirmRemoval(_ id: String, record: LoomPluginRecord?, using presenter: AssistantStudioPresenter,
                                 title: String, text: String, finish: @escaping (Result<Reply, Error>) -> Void) {
-        presenter.confirm(title: title, text: text, action: "Remove") { [weak self] approved in
-            guard let self else { finish(.failure(StudioError.unavailable("Telegram changed accounts"))); return }
-            guard approved else { finish(.failure(StudioError("The user declined. Nothing changed.", kind: "declined"))); return }
-            finish(Result {
-                guard let record else { throw StudioError.unavailable("The add-on is no longer installed") }
-                let registry = try self.confirmedRegistry(for: record)
-                try registry.remove(id)
-                try self.ledger.reconcile(with: registry)
-                presenter.studioDidChange()
-                return ["id": id, "removed": true]
-            })
+        confirmAction(using: presenter, title: title, text: text, action: "Remove", finish: finish) { studio in
+            guard let record else { throw StudioError.unavailable("The add-on is no longer installed") }
+            let registry = try studio.confirmedRegistry(for: record)
+            try registry.remove(id)
+            try studio.ledger.reconcile(with: registry)
+            presenter.studioDidChange()
+            return ["id": id, "removed": true]
         }
     }
 
@@ -800,9 +791,7 @@ public final class AssistantStudio {
         do {
             let before = drafts.exists(id) ? try drafts.files(id) : [:]
             guard before == expected else { return }
-            try edits.record(id, actor: "assistant", summary: "Updated the draft from the installed version", before: before, after: files) {
-                try drafts.replace(id, files: files)
-            }
+            try commitDraft(id, summary: "Updated the draft from the installed version", before: before, after: files, prepare: false)
             tested[id] = LoomPluginPackage.hash(files)
         } catch {
             tested[id] = nil

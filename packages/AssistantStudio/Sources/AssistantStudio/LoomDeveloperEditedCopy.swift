@@ -34,7 +34,7 @@ public enum LoomDeveloperEditedCopy {
                 completion(.failure(error))
                 return
             }
-            prepare(source, projects: projects, compile: compile, prepared: false) { prepared in
+            prepare(source, projects: projects, compile: compile) { prepared in
                 switch prepared {
                 case let .failure(error):
                     completion(.failure(error))
@@ -72,34 +72,28 @@ public enum LoomDeveloperEditedCopy {
     }
 
     private static func prepare(_ source: LoomPluginEditableSource, projects: LoomDeveloperProjects, compile: @escaping LoomPluginPackage.Compile,
-                                prepared: Bool, existing: LoomDeveloperProject? = nil,
                                 completion: @escaping (Result<(LoomDeveloperProject, LoomPluginPackage), Error>) -> Void) {
-        LoomDeveloperRunner.detached {
-            let made: Result<LoomDeveloperProject, Error> = existing.map { .success($0) }
-                ?? Result { try projects.createEditedCopy(named: source.record.manifest.name, files: source.files) }
-            let result = made.flatMap { project in
-                Result { () throws -> (LoomDeveloperProject, LoomPluginPackage) in
-                    try projects.markEditedCopy(project.key, pluginID: source.record.manifest.id)
-                    return (project, try LoomPluginPackage(files: projects.packageFiles(project.key), development: true, compile: compile))
-                }
-            }
-            let created = try? made.get()
-            DispatchQueue.main.async {
-                if case let .failure(pending as LoomPluginMetadataPending) = result, !prepared, let created {
-                    LoomPluginMetadata.prepare(pending.inputs) { error in
-                        if let error {
-                            completion(.failure(error))
-                        } else {
-                            prepare(source, projects: projects, compile: compile, prepared: true, existing: created, completion: completion)
-                        }
+        var created: LoomDeveloperProject?
+        LoomDeveloperRunner.retryMetadata(run: { finish in
+            LoomDeveloperRunner.detached {
+                let made = created.map(Result.success) ?? Result { try projects.createEditedCopy(named: source.record.manifest.name, files: source.files) }
+                let result = made.flatMap { project in
+                    Result { () throws -> (LoomDeveloperProject, LoomPluginPackage) in
+                        try projects.markEditedCopy(project.key, pluginID: source.record.manifest.id)
+                        return (project, try LoomPluginPackage(files: projects.packageFiles(project.key), development: true, compile: compile))
                     }
-                    return
                 }
-                if case .failure = result, existing == nil, let created {
-                    DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: created.folder) }
+                let folder = try? made.get()
+                DispatchQueue.main.async {
+                    if created == nil { created = folder }
+                    finish(result)
                 }
-                completion(result)
             }
+        }) { result in
+            if case .failure = result, let created {
+                DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: created.folder) }
+            }
+            completion(result)
         }
     }
 }

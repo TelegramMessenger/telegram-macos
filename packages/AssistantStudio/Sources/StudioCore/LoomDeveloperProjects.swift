@@ -148,16 +148,7 @@ public final class LoomDeveloperProjects {
     }
 
     public func toolProject(_ key: String) -> LoomDeveloperProject? {
-        guard let project = project(key), let path = Self.physicalPath(project.folder), allowedToolRoot(path) else { return nil }
-        if linkedFolders().contains(where: { other in
-            other.standardizedFileURL.path != key && Self.physicalPath(other).map { Self.overlaps(path, $0) } == true
-        }) { return nil }
-        if project.linked, let managed = Self.physicalPath(projectsFolder), path.hasPrefix(managed + "/"),
-           let first = path.dropFirst(managed.count + 1).split(separator: "/").first {
-            let parent = projectsFolder.appendingPathComponent(String(first), isDirectory: true)
-            if parent.standardizedFileURL.path != key, self.project(parent.standardizedFileURL.path) != nil { return nil }
-        }
-        return project
+        toolProjects { $0 == key }.first
     }
 
     public func toolProjects(allowed: (String) throws -> Bool) rethrows -> [LoomDeveloperProject] {
@@ -166,7 +157,7 @@ public final class LoomDeveloperProjects {
         }
         return try roots.compactMap { folder, linked, path in
             guard try allowed(folder.standardizedFileURL.path), allowedToolRoot(path), !roots.contains(where: { other, _, otherPath in
-                other.path != folder.path && Self.overlaps(path, otherPath)
+                other.standardizedFileURL.path != folder.standardizedFileURL.path && Self.overlaps(path, otherPath)
             }) else { return nil }
             return project(at: folder, linked: linked)
         }.sorted { $0.modified > $1.modified }
@@ -251,8 +242,7 @@ public final class LoomDeveloperProjects {
         let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         let display = title.isEmpty ? Self.title(kind) : title
         let folder = uniqueFolder(DraftStore.slug(display))
-        var files = template.files(id: "dev." + folder.lastPathComponent, name: display, title: display)
-        files["plugin.json"] = Self.authored(files["plugin.json"] ?? "{}")
+        let files = template.files(id: "dev." + folder.lastPathComponent, name: display, title: display, author: Self.author)
         try write(files: files.mapValues { Data($0.utf8) }, into: folder)
         guard let project = project(at: folder, linked: false) else { throw StudioError("The project could not be created") }
         return LoomDeveloperProject(key: project.key, folder: project.folder, name: display, pluginID: "dev." + folder.lastPathComponent,
@@ -319,8 +309,7 @@ public final class LoomDeveloperProjects {
         let folder = URL(fileURLWithPath: key, isDirectory: true)
         var out: [String: Data?] = [:]
         for path in Set(paths) where DraftStore.allowedPath(path) {
-            let limit = path.hasPrefix("assets/") ? DraftStore.maxAssetBytes : DraftStore.maxFileBytes
-            out.updateValue(try? Self.readBounded(folder.appendingPathComponent(path), limit: limit), forKey: path)
+            out.updateValue(try? Self.readBounded(folder.appendingPathComponent(path), limit: DraftStore.fileLimit(for: path)), forKey: path)
         }
         return out
     }
@@ -330,8 +319,7 @@ public final class LoomDeveloperProjects {
         for (path, data) in snapshot where DraftStore.allowedPath(path) {
             let url = folder.appendingPathComponent(path)
             if let data {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url, options: .atomic)
+                try DraftStore.writeAtomically(data, to: url)
             } else if FileManager.default.fileExists(atPath: url.path) {
                 try FileManager.default.removeItem(at: url)
             }
@@ -429,9 +417,7 @@ public final class LoomDeveloperProjects {
         guard DraftStore.allowedPath(path), !path.hasPrefix("assets/") else { throw StudioError.denied("\(path) is not allowed in a project") }
         let data = Data(text.utf8)
         guard data.count <= DraftStore.maxFileBytes else { throw StudioError.budget("\(path) is over \(DraftStore.maxFileBytes / 1024) KB") }
-        let url = URL(fileURLWithPath: key, isDirectory: true).appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        try DraftStore.writeAtomically(data, to: URL(fileURLWithPath: key, isDirectory: true).appendingPathComponent(path))
     }
 
     public func removeFile(_ key: String, path: String) throws {
@@ -455,15 +441,19 @@ public final class LoomDeveloperProjects {
         try Self.packageFiles(files(key), metadata: metadata)
     }
 
+    package static func stampManifest(_ manifest: inout [String: Any], author: String, version: String? = nil, overwrite: Bool = false) {
+        if overwrite || manifest["format"] == nil { manifest["format"] = 1 }
+        if overwrite || manifest["author"] == nil { manifest["author"] = author }
+        if manifest["minimumEngineVersion"] == nil { manifest["minimumEngineVersion"] = "1.0.0" }
+        if manifest["permissions"] == nil { manifest["permissions"] = [Any]() }
+        if let version { manifest["version"] = version } else if manifest["version"] == nil { manifest["version"] = "1.0.0" }
+    }
+
     public static func packageFiles(_ snapshot: [String: Data], metadata: StudioMetadata) throws -> [String: Data] {
         var files = DraftStore.packageFiles(snapshot)
         if let data = files["plugin.json"] {
             var manifest = try metadata.object(data)
-            if manifest["format"] == nil { manifest["format"] = 1 }
-            if manifest["author"] == nil { manifest["author"] = Self.author }
-            if manifest["minimumEngineVersion"] == nil { manifest["minimumEngineVersion"] = "1.0.0" }
-            if manifest["permissions"] == nil { manifest["permissions"] = [Any]() }
-            if manifest["version"] == nil { manifest["version"] = "1.0.0" }
+            stampManifest(&manifest, author: Self.author)
             files["plugin.json"] = StudioJSON.data(manifest)
         }
         return files
@@ -480,11 +470,10 @@ public final class LoomDeveloperProjects {
         fileprivate var folderIdentity: String?
     }
 
-    private var editedCopiesURL: URL { root.appendingPathComponent("edited-copies.json") }
     static let maxEditedCopies = 256
 
     private func editedCopies() -> [String: String] {
-        guard let data = try? Self.readBounded(editedCopiesURL, limit: 128 << 10) else { return [:] }
+        guard let data = try? DeveloperDirectory(root).read("edited-copies.json", limit: 128 << 10) else { return [:] }
         return (StudioJSON.object(data) ?? [:]).compactMapValues { $0 as? String }
     }
 
@@ -496,8 +485,7 @@ public final class LoomDeveloperProjects {
         var all = editedCopies()
         all[URL(fileURLWithPath: key, isDirectory: true).standardizedFileURL.path] = pluginID
         guard all.count <= Self.maxEditedCopies else { throw StudioError.budget("At most \(Self.maxEditedCopies) edited copies") }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try StudioJSON.data(all).write(to: editedCopiesURL, options: .atomic)
+        try writeBounded("edited-copies.json", bytes: StudioJSON.data(all), limit: 128 << 10, message: "Edited copy settings are full")
     }
 
     private func allSettings() throws -> [String: Any] {
@@ -544,9 +532,12 @@ public final class LoomDeveloperProjects {
     }
 
     private func writeSettings(_ all: [String: Any]) throws {
-        let bytes = StudioJSON.data(all)
-        guard bytes.count <= 256 << 10 else { throw StudioError.budget("Project permission settings are full") }
-        try DeveloperDirectory(root).write("run-settings.json", bytes: bytes, preservePermissions: false)
+        try writeBounded("run-settings.json", bytes: StudioJSON.data(all), limit: 256 << 10, message: "Project permission settings are full")
+    }
+
+    private func writeBounded(_ name: String, bytes: Data, limit: Int, message: String) throws {
+        guard bytes.count <= limit else { throw StudioError.budget(message) }
+        try DeveloperDirectory(root).write(name, bytes: bytes, preservePermissions: false)
     }
 
     public func returnToManual(_ key: String) throws {
@@ -585,7 +576,7 @@ public final class LoomDeveloperProjects {
         guard DraftStore.allowedPath(path), project(key) != nil else { throw StudioError.denied("Unknown project file") }
         let directory = try DeveloperDirectory(URL(fileURLWithPath: key))
         if let bytes {
-            let limit = path.hasPrefix("assets/") ? DraftStore.maxAssetBytes : DraftStore.maxFileBytes
+            let limit = DraftStore.fileLimit(for: path)
             guard bytes.count <= limit else { throw StudioError.budget("File exceeds the Loom Developer project limit of \(limit) bytes") }
             var snapshot = try files(key)
             snapshot[path] = bytes
@@ -666,24 +657,9 @@ public final class LoomDeveloperProjects {
         return candidate
     }
 
-    private static func authored(_ json: String) -> String {
-        guard var manifest = StudioJSON.object(Data(json.utf8)) else { return json }
-        manifest["author"] = author
-        return String(decoding: StudioJSON.data(manifest), as: UTF8.self)
-    }
-
     private func write(files: [String: Data], into folder: URL) throws {
-        let staging = projectsFolder.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
-        do {
-            for (path, data) in files where DraftStore.allowedPath(path) {
-                let url = staging.appendingPathComponent(path)
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url, options: .atomic)
-            }
+        try DraftStore.stageFiles(files, in: projectsFolder, filter: DraftStore.allowedPath) { staging in
             try FileManager.default.moveItem(at: staging, to: folder)
-        } catch {
-            try? FileManager.default.removeItem(at: staging)
-            throw error
         }
     }
 
@@ -720,9 +696,7 @@ public final class LoomDeveloperProjects {
             }
             if !settings.isEmpty { try writeSettings(settings) }
             if !copies.isEmpty {
-                let data = try JSONEncoder().encode(copies)
-                guard data.count <= 128 << 10 else { throw StudioError.budget("Edited copy settings are full") }
-                try directory.write("edited-copies.json", bytes: data, preservePermissions: false)
+                try writeBounded("edited-copies.json", bytes: try JSONEncoder().encode(copies), limit: 128 << 10, message: "Edited copy settings are full")
             }
         }
         try saveLinked(folders)
@@ -741,9 +715,8 @@ public final class LoomDeveloperProjects {
     }
 
     private func saveLinked(_ folders: [URL]) throws {
-        let data = try JSONEncoder().encode(["folders": folders.map { $0.standardizedFileURL.path }])
-        guard data.count <= 64 << 10 else { throw StudioError.budget("Linked folder paths are too long") }
-        try DeveloperDirectory(root).write("linked.json", bytes: data, preservePermissions: false)
+        try writeBounded("linked.json", bytes: try JSONEncoder().encode(["folders": folders.map { $0.standardizedFileURL.path }]),
+                         limit: 64 << 10, message: "Linked folder paths are too long")
     }
 
     package static func readBounded(_ url: URL, limit: Int) throws -> Data {
@@ -778,8 +751,7 @@ public final class LoomDeveloperProjects {
         var files: [String: Data] = [:]
         var remaining = DraftStore.maxTotalBytes
         for path in paths {
-            let limit = path.hasPrefix("assets/") ? DraftStore.maxAssetBytes : DraftStore.maxFileBytes
-            let bytes = try directory.read(path, limit: min(remaining, limit))
+            let bytes = try directory.read(path, limit: min(remaining, DraftStore.fileLimit(for: path)))
             remaining -= bytes.count
             files[path] = bytes
         }

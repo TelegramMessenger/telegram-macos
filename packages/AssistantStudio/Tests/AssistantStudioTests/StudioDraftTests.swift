@@ -1,4 +1,5 @@
 import Foundation
+import LoomPlugins
 import XCTest
 @testable import AssistantStudio
 
@@ -23,5 +24,23 @@ final class StudioDraftTests: StudioTestCase {
         try Data().write(to: studio.edits.root)
         XCTAssertEqual(agent.perform("addon_write", ["id": id, "files": ["documents/main.loom": "Text(\"changed\")"]])["ok"] as? Bool, false)
         XCTAssertEqual(try studio.drafts.files(id), before)
+    }
+
+    func testBuildLedgerStagesBinarySnapshotsAndRefusesLinkedOrOversizedIndexes() throws {
+        let id = "assistant.staged"
+        ok(agent.perform("addon_new", ["kind": "widget", "name": "Staged", "id": id]))
+        let (package, stamped) = try studio.package(id, files: try studio.drafts.files(id))
+        try studio.ledger.stage(package, summary: "Staged", files: stamped)
+        let snapshotURL = studio.ledger.root.appendingPathComponent(id).appendingPathComponent("1.0.0.plist")
+        XCTAssertTrue(try Data(contentsOf: snapshotURL).prefix(8).elementsEqual("bplist00".utf8))
+        XCTAssertEqual(studio.ledger.snapshot(id, version: "1.0.0"), stamped)
+        let linked = root.appendingPathComponent("linked-ledger", isDirectory: true)
+        try FileManager.default.createDirectory(at: linked, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linked.appendingPathComponent("index.json"), withDestinationURL: studio.ledger.root.appendingPathComponent("index.json"))
+        XCTAssertNil(try BuildLedger.read(linked).pending)
+        let oversized = root.appendingPathComponent("oversized-ledger", isDirectory: true)
+        try FileManager.default.createDirectory(at: oversized, withIntermediateDirectories: true)
+        try Data(count: 4 * 1024 * 1024 + 1).write(to: oversized.appendingPathComponent("index.json"))
+        XCTAssertTrue(try BuildLedger.read(oversized).items.isEmpty)
     }
 }

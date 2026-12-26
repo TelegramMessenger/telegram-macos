@@ -56,39 +56,11 @@ package final class StudioEditLedger {
     }
 
     private static func read(root: URL, id: String, metadata: StudioMetadata) throws -> [StudioEdit] {
-        try checkFolder(root)
+        try StudioSnapshot.checkFolder(root)
         let folder = root.appendingPathComponent(id, isDirectory: true)
-        try checkFolder(folder)
-        guard let data = try read(folder.appendingPathComponent("index.json"), maximum: maxIndexBytes) else { return [] }
+        try StudioSnapshot.checkFolder(folder)
+        guard let data = try StudioSnapshot.readRegularBytes(folder.appendingPathComponent("index.json"), minimum: 1, maximum: maxIndexBytes) else { return [] }
         return try metadata.decode([StudioEdit].self, from: data)
-    }
-
-    private static func checkFolder(_ url: URL) throws {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
-        do {
-            let values = try url.resourceValues(forKeys: keys)
-            guard values.isDirectory == true, values.isSymbolicLink != true else {
-                throw StudioError.denied("Invalid edit history folder")
-            }
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return
-        }
-    }
-
-    private static func read(_ url: URL, maximum: Int) throws -> Data? {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
-        do {
-            let values = try url.resourceValues(forKeys: keys)
-            guard values.isRegularFile == true, values.isSymbolicLink != true,
-                  let size = values.fileSize, (1...maximum).contains(size) else {
-                throw StudioError.denied("Invalid edit history file")
-            }
-            let data = try Data(contentsOf: url)
-            guard data.count == size else { throw StudioError.denied("Edit history changed while reading") }
-            return data
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return nil
-        }
     }
 
     @discardableResult
@@ -100,10 +72,7 @@ package final class StudioEditLedger {
         let previous = try load(id)
         var list = previous
         let seq = (list.last?.seq ?? 0) + 1
-        try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        try encoder.encode(before).write(to: snapshotURL(id, seq), options: .atomic)
+        try StudioSnapshot.write(before, to: snapshotURL(id, seq))
         let edit = StudioEdit(seq: seq, date: Date(), actor: actor, summary: String(summary.prefix(200)), paths: paths, undone: false)
         list.append(edit)
         let discarded = list.dropLast(Self.maxEntries)
@@ -126,9 +95,8 @@ package final class StudioEditLedger {
 
     package func before(_ id: String, seq: Int) -> [String: Data]? {
         guard DraftStore.validPluginID(id),
-              (try? Self.checkFolder(root)) != nil, (try? Self.checkFolder(folder(id))) != nil,
-              let data = try? Self.read(snapshotURL(id, seq), maximum: DraftStore.maxTotalBytes + 64 * 1024) else { return nil }
-        return StudioSnapshot.decode(data)
+              (try? StudioSnapshot.checkFolder(root)) != nil, (try? StudioSnapshot.checkFolder(folder(id))) != nil else { return nil }
+        return StudioSnapshot.read(snapshotURL(id, seq))
     }
 
     private func folder(_ id: String) -> URL { root.appendingPathComponent(id, isDirectory: true) }
@@ -136,12 +104,7 @@ package final class StudioEditLedger {
     private func snapshotURL(_ id: String, _ seq: Int) -> URL { folder(id).appendingPathComponent("\(seq).before.plist") }
 
     private func save(_ id: String, _ list: [StudioEdit]) throws {
-        try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(list)
-        guard data.count <= Self.maxIndexBytes else { throw StudioError.budget("Edit history exceeds its size limit") }
-        try data.write(to: indexURL(id), options: .atomic)
+        try StudioSnapshot.writeJSON(list, to: indexURL(id), limit: Self.maxIndexBytes)
         loaded[id] = .success(list)
     }
 }

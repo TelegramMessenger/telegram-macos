@@ -1,21 +1,52 @@
 import Foundation
+import PlatformServices
 
 package enum StudioSnapshot {
     package static let maximumBytes = DraftStore.maxTotalBytes + (64 << 10)
 
-    package static func read(_ url: URL) -> [String: Data]? {
-        guard let details = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-              details.isRegularFile == true, details.isSymbolicLink != true,
-              let size = details.fileSize, size <= maximumBytes,
-              let file = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { file.closeFile() }
-        let bytes: Data
-        if #available(macOS 10.15.4, *) {
-            guard let read = try? file.read(upToCount: maximumBytes + 1) else { return nil }
-            bytes = read
-        } else {
-            bytes = file.readData(ofLength: maximumBytes + 1)
+    package static func checkFolder(_ url: URL) throws {
+        do {
+            _ = try Platform.current.regularFiles.openFolder(url.path)
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return
+        } catch {
+            throw StudioError.denied("Invalid studio storage folder")
         }
+    }
+
+    package static func readRegularBytes(_ url: URL, minimum: Int = 0, maximum: Int) throws -> Data? {
+        let file: PlatformOpenFile
+        do {
+            file = try Platform.current.regularFiles.openFile(url.path)
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return nil
+        } catch {
+            throw StudioError.denied("Invalid studio storage file")
+        }
+        guard file.kind == .file, (minimum...maximum).contains(file.size) else {
+            throw StudioError.denied("Invalid studio storage file")
+        }
+        let data = try file.read(upTo: maximum + 1)
+        guard data.count == file.size else { throw StudioError.denied("Studio storage file changed while reading") }
+        return data
+    }
+
+    package static func write(_ files: [String: Data], to url: URL) throws {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        try DraftStore.writeAtomically(try encoder.encode(files), to: url)
+    }
+
+    package static func writeJSON<T: Encodable>(_ value: T, to url: URL, limit: Int? = nil) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(value)
+        if let limit, data.count > limit { throw StudioError.budget("Studio index exceeds its size limit") }
+        try DraftStore.writeAtomically(data, to: url)
+    }
+
+    package static func read(_ url: URL) -> [String: Data]? {
+        guard let bytes = (try? readRegularBytes(url, maximum: maximumBytes)) ?? nil else { return nil }
         return decode(bytes)
     }
 
@@ -76,8 +107,7 @@ package enum StudioSnapshot {
                   name.end - name.start == name.count,
                   let path = String(data: bytes[name.start..<name.end], encoding: .ascii),
                   DraftStore.allowedPath(path), names.insert(path.lowercased()).inserted else { return nil }
-            let limit = path.hasPrefix("assets/") ? DraftStore.maxAssetBytes : DraftStore.maxFileBytes
-            guard let data = object(value, kind: 4, maximum: min(remaining, limit)),
+            guard let data = object(value, kind: 4, maximum: min(remaining, DraftStore.fileLimit(for: path))),
                   data.end - data.start == data.count else { return nil }
             files[path] = Data(bytes[data.start..<data.end])
             remaining -= data.count

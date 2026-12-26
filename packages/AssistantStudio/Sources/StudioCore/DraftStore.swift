@@ -70,16 +70,36 @@ package final class DraftStore {
 
     static let assetExtensions = Set(["png", "jpg", "jpeg"]).union(ModelPreviewLimits.pluginExtensions).union(LoomAudioContainer.pluginExtensions)
 
+    package static func fileLimit(for path: String) -> Int {
+        path.hasPrefix("assets/") ? maxAssetBytes : maxFileBytes
+    }
+
+    package static func writeAtomically(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+
+    package static func stageFiles(_ files: [String: Data], in parent: URL, filter: (String) -> Bool = { _ in true }, commit: (URL) throws -> Void) throws {
+        let staging = parent.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        do {
+            for (path, data) in files where filter(path) {
+                try writeAtomically(data, to: staging.appendingPathComponent(path))
+            }
+            try commit(staging)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+
     package static func allowedPath(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard (1...200).contains(path.utf8.count), parts.count <= 4, parts.allSatisfy({ part in
-            !part.isEmpty && !part.hasPrefix(".") && part.utf8.allSatisfy {
+            !part.isEmpty && !part.hasPrefix(".") && !part.hasSuffix(".") && part.utf8.allSatisfy {
                 (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45, 46, 95].contains($0)
             }
         }) else { return false }
-        #if os(Windows)
-        guard !parts.contains(where: { $0.hasSuffix(".") }) else { return false }
-        #endif
         if path == "plugin.json" { return true }
         if path.hasPrefix("documents/") { return path.hasSuffix(".loom") && !path.hasSuffix(".test.loom") && !path.hasSuffix(".mock.loom") }
         if path.hasPrefix("l10n/") { return path.hasSuffix(".json") && parts.count == 2 }
@@ -140,7 +160,7 @@ package final class DraftStore {
                 return
             }
             guard allowedPath(path) else { return }
-            let limit = path.hasPrefix("assets/") ? maxAssetBytes : maxFileBytes
+            let limit = fileLimit(for: path)
             guard child.kind == .file, child.links == 1, child.size <= min(remaining, limit), files.count < maxFiles else {
                 throw StudioError.denied("Draft member \(path) is not a bounded regular file")
             }
@@ -164,7 +184,7 @@ package final class DraftStore {
                 throw StudioError.denied("\(path) is not allowed. Use plugin.json, documents/<name>.loom, l10n/<lang>.json, tests/<doc>.test.loom or tests/<doc>.mock.json")
             }
             if let text {
-                let limit = path.hasPrefix("assets/") ? Self.maxAssetBytes : Self.maxFileBytes
+                let limit = Self.fileLimit(for: path)
                 guard text.count <= limit else { throw StudioError.budget("\(path) is over \(limit / 1024) KB; split it into modules") }
                 current[path] = text
             } else {
@@ -183,7 +203,7 @@ package final class DraftStore {
             throw StudioError.denied("Draft file names must be distinct")
         }
         for (path, data) in files {
-            guard allowedPath(path), data.count <= (path.hasPrefix("assets/") ? maxAssetBytes : maxFileBytes) else {
+            guard allowedPath(path), data.count <= fileLimit(for: path) else {
                 throw StudioError.denied("Unsupported or oversized draft member \(path)")
             }
         }
@@ -194,9 +214,7 @@ package final class DraftStore {
             try Self.validate(files)
             let current = try LoomDeveloperProjects.readFolder(folder)
             for (path, data) in files where current[path] != data {
-                let url = folder.appendingPathComponent(path)
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url, options: .atomic)
+                try Self.writeAtomically(data, to: folder.appendingPathComponent(path))
             }
             for path in current.keys where files[path] == nil && path != "plugin.json" {
                 try FileManager.default.removeItem(at: folder.appendingPathComponent(path))
@@ -207,22 +225,12 @@ package final class DraftStore {
         try Self.validate(files)
         let base = folder(id)
         if let existing = try member(id), existing?.kind != .folder { throw StudioError.denied("Invalid draft folder") }
-        let staging = root.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        do {
-            for (path, data) in files {
-                let url = staging.appendingPathComponent(path)
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url, options: .atomic)
-            }
+        try Self.stageFiles(files, in: root) { staging in
             if exists(id) {
                 try Platform.current.regularFiles.replaceItem(at: base, with: staging)
             } else {
                 try FileManager.default.moveItem(at: staging, to: base)
             }
-        } catch {
-            try? FileManager.default.removeItem(at: staging)
-            throw error
         }
     }
 
