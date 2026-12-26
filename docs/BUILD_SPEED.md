@@ -25,7 +25,7 @@ Measure on the same machine, with the same Debug build command and the same Deri
 | Targets relinked | `Ld` steps: the packages' prelinked `<Name>.o`, the `SharedCore` framework, the app and its services. |
 | Where the time goes | The `-showBuildTimingSummary` table at the end of the log (`SwiftCompile`, `SwiftDriver`, `SwiftEmitModule`, `Ld`, `PhaseScriptExecution`, ...). |
 
-On Linux and Windows the same tool measures `packages/TelegramHost/build.py --only-app`, the way from a change to an app that can be started: `python3 -B tools/build-speed/measure.py <scenario> [<module>] --engine <folder> --out <folder> --runs 3`. Build once without `--only-app` before it, so that the helper programs are there. The files, modules and links come from the steps that SwiftPM prints; it prints no table of times. `--runs` works on the Mac too and prints the median and the range.
+On Linux and Windows the same tool measures `packages/TelegramHost/build.py --only-app`, the way from a change to an app that can be started: `python3 -B tools/build-speed/measure.py <scenario> [<module>] --engine <folder> --out <folder> --runs 3`. Build once without `--only-app` before it, so that the helper programs are there. The files, modules and links come from the steps that SwiftPM prints; it prints no table of times. `--runs` works on the Mac too and prints the median and the range. Scenario f ends there before SwiftPM starts ([how](../packages/TelegramHost/README.md#build-and-run)); remove `last-build.json` from the build folder before each run to see what a build with work to do pays for planning.
 
 Run a no-op build until it compiles nothing before the first measurement. After a change to compiler flags, the SDK or the project files, Xcode rebuilds the precompiled Clang modules and the C files that use them over several builds (157, 56, 32, 6, then 0 modules in one run); measurements taken during that ripple are wrong.
 
@@ -171,6 +171,8 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-26 | e75631654 | c: trailing newline in `StartPages.swift`, target `TelegramStart`, Linux | 68.5 → 66.3 s | | | | the same runner; ranges 68.3–68.7 and 66.0–67.5 s; type-checking `snapshot` 1.9 → 0.31 s |
 | 2026-12-26 | 996b4efc56 | `LoomWidgets` Debug: private body in `LoomCore` | 17.0 s (16.8 to 17.4) | 1 | 1 | 2 | M1 Max (10 cores, 64 GB), macOS 26.4.1, Xcode 26.6. Median of three warm edits with background VM and indexing activity. Xcode relinked `LoomCore.o` and `loom-plans` and ran the plans generator. |
 | 2026-12-26 | 996b4efc56 | `LoomWidgets` Debug: new `public let` in `LoomCore` | 85.1 s (83.7 to 92.5) | 1,159 | 15 | 2 | Same setup. Swift recompiled 777 of 887 `LoomUI` files. A new `internal let` reached the same files in one run. |
+| 2026-12-26 | 89cebe14c | f: no-op, Linux, `build.py` ends when nothing changed | 36.3 → 1.05 s | 0 | 0 | 0 | five runs each, ranges 36.2–36.5 and 1.05–1.12 s; with `--only-app` 36.1 → 1.1 s (36.1–36.6 and 1.0–1.2). Ubuntu 24.04.5, Swift 6.4.4 Debug, Ryzen 9 7950X, 8 of its 16 cores and 20 GiB, `--manifest-cache none` |
+| 2026-12-26 | 89cebe14c | c: private body in `SettingsUI`, Linux, with the same change | 39.0 → 39.7 s | | | | the same machine, three runs each, ranges 38.5–39.2 and 39.3–40.2 s, undone 38.8 → 40.0 s: a build with work to do also reads the dates, about 1 s |
 
 ## 5. Next ideas
 

@@ -62,6 +62,8 @@ On Windows run the script with `python`. It prints where `Telegram.exe` is: Swif
 
 The helpers are built only when their own sources, a library they link, their flags or the compiler changed. `build.py` builds them in one shared folder, `.build/helpers-build`, so what they have in common is compiled once, keeps them with a fingerprint in `.build/helpers` and copies them beside the app. For work on screens, `--only-app` takes them from there without building one, and stops with their names when some are missing or older than their sources.
 
+When nothing changed since the last build, `build.py` says so, prints where the program is and is done. It compares the size and the dates of every file in the checkout, the engine, the app of `--services` and `/usr/include`, the environment, the options, the versions of Swift and Rust, and everything the last build made, the program included. Any difference runs the whole build, also a file that was edited and put back, and so does `--test`. An update that none of these show, for example of Visual Studio, needs `.build/last-build.json` removed. The build after the very first one runs whole too, because the first one makes folders beside the sources.
+
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 
 On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. The Windows package has no such helper yet.

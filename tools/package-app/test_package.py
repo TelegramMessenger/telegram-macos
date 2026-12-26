@@ -576,9 +576,9 @@ class TelegramPackageTests(unittest.TestCase):
                                 self.fail(f"Unexpected command: {command}")
 
                         environment = {} if target is None else {"CARGO_TARGET_DIR": target}
-                        with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--jobs", "1", "--unchecked"]), \
+                        with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
-                                patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
+                                patch.object(build, "inputs", return_value=None), patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
                                 patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={}), \
                                 patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
                                 patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \

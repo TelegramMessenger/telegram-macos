@@ -404,14 +404,15 @@ class ResourceStagingTests(unittest.TestCase):
         (root / "packages/TelegramHost").mkdir(parents=True)
         return root
 
-    def start(self, root):
-        arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent)]
+    def start(self, root, *options, run=lambda *_, **__: None):
+        arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent), *options]
         with patch.object(sys, "argv", arguments), patch.multiple(build, ROOT=root, PACKAGE=root / "packages/TelegramHost",
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
-                SYSTEM="Linux", PROGRAM=str, run=lambda *_, **__: None, products=lambda *_, **__: self.output,
+                LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()):
+                app_information=lambda *_, **__: {}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
+        return printed.getvalue().splitlines()[-1]
 
     def check_resources(self, root, text):
         link, texts = self.output / "PhoneCountries.txt", self.output / "en.lproj"
@@ -615,6 +616,136 @@ class CallPreflightTests(unittest.TestCase):
             build.main()
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [])
+
+
+class RecordTests(unittest.TestCase):
+    def test_a_record_holds_until_a_source_or_a_product_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, product, record = Path(folder, "sources/Chat.swift"), Path(folder, "sources/products/Telegram"), Path(folder, "last-build.json")
+            product.parent.mkdir(parents=True)
+            source.write_text("one")
+            for file in (source, product):
+                product.write_text("made")
+                build.unchanged.finish(record, build.unchanged.inputs([source.parent], [product.parent]), [product.parent], product)
+                self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
+                file.write_text("another")
+                self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
+
+
+@unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+class UnchangedTests(unittest.TestCase):
+    checkout, start = ResourceStagingTests.checkout, ResourceStagingTests.start
+
+    def setUp(self):
+        ResourceStagingTests.setUp(self)
+        self.tree, self.compiler, self.builds, self.during = self.checkout("checkout", "one"), "Swift 6", 0, lambda: None
+        self.source = self.write(self.tree / "packages/ChatUI/Sources/ChatUI/Chat.swift")
+        self.added = self.source.with_name("Added.swift")
+        (self.tree / "packages/Loom").symlink_to(self.root / "Loom")
+        for path in ("Loom/Sources/Loom/Loom.swift", "engine/Sources/Postbox/Postbox.swift", "headers/zlib.h", "checkout/core-xprojects/ffmpeg/build/libavcodec.a"):
+            self.write(self.root / path)
+        self.assertTrue(self.is_built())
+        self.check_builds_once()
+
+    def write(self, path, text="one"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def run_command(self, *command, **_):
+        if command[1] == "--version":
+            return self.compiler
+        if command[:2] == ("swift", "build"):
+            self.builds += 1
+            self.during()
+            self.write(self.output / "Telegram", self.source.read_text())
+            for made in ("core-xprojects/ffmpeg/build/libavcodec.a", "packages/Loom/target/release/libloom_gpui.so", "skins/OfficialSkins/default.tgskin"):
+                self.write(self.tree / made)
+
+    def is_built(self, *options):
+        before = self.builds
+        self.assertEqual(self.start(self.tree, *options, run=self.run_command), str(self.output / "Telegram"))
+        return self.builds > before
+
+    def check_builds_once(self, *options):
+        self.assertTrue(self.is_built(*options))
+        self.assertFalse(self.is_built(*options))
+
+    def same_size_and_date(self):
+        date = self.source.stat().st_mtime_ns
+        self.source.write_text(self.source.read_text()[::-1])
+        os.utime(self.source, ns=(date, date))
+
+    def test_whatever_a_build_reads_or_makes_is_built_again_once_it_changed(self):
+        recipe = self.write(self.tree / "core-xprojects/ffmpeg/build.sh")
+        self.check_builds_once()
+        changes = {
+            "source": lambda: self.write(self.source, "three"),
+            "source of the same size and date": self.same_size_and_date,
+            "new source": lambda: self.write(self.added),
+            "removed source": lambda: self.added.unlink(),
+            "source with another name beside a build folder": lambda: recipe.rename(recipe.with_name("make.sh")),
+            "package behind a link": lambda: self.write(self.root / "Loom/Sources/Loom/Loom.swift", "three"),
+            "engine": lambda: self.write(self.root / "engine/Sources/Postbox/Postbox.swift", "three"),
+            "header of the system": lambda: self.write(self.root / "headers/zlib.h", "three"),
+            "native library": lambda: self.write(self.tree / "core-xprojects/ffmpeg/build/libavcodec.a", "three"),
+            "compiler": lambda: setattr(self, "compiler", "Swift 7"),
+            "program": lambda: (self.output / "Telegram").unlink(),
+            "resource beside the program": lambda: (self.output / "PhoneCountries.txt").unlink(),
+            "record": lambda: self.write(self.output.parent / "last-build.json", "{"),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                change()
+                self.check_builds_once()
+
+    def test_options_and_the_environment_count_but_not_the_shell_that_calls(self):
+        for options in (["--configuration", "release"], ["--sample-account"], []):
+            self.check_builds_once(*options)
+        with patch.dict(os.environ, LOOM_PORTABLE="1"):
+            self.check_builds_once()
+        self.check_builds_once()
+        with patch.dict(os.environ, OLDPWD="/elsewhere", SSH_CLIENT="another"):
+            self.assertFalse(self.is_built())
+
+    def test_an_edit_that_came_and_went_while_it_was_building_is_built_again(self):
+        def edit():
+            self.write(self.source, "two")
+            self.write(self.source, "one")
+
+        for during in (edit, lambda: self.write(self.added).unlink()):
+            self.compiler += "."
+            self.during = during
+            self.assertTrue(self.is_built())
+            self.during = lambda: None
+            self.check_builds_once()
+
+    def test_a_failed_build_leaves_nothing_to_take(self):
+        def fail():
+            raise subprocess.CalledProcessError(1, "swift")
+
+        self.compiler, self.during = "Swift 7", fail
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.is_built()
+        self.compiler, self.during = "Swift 6", lambda: None
+        self.check_builds_once()
+
+    def test_tests_always_build(self):
+        self.assertTrue(self.is_built("--test"))
+        self.assertTrue(self.is_built("--test"))
+        self.check_builds_once()
+
+    def test_sources_that_cannot_be_read_are_built_every_time(self):
+        footprint = build.unchanged.footprint
+
+        def unreadable(folders, *left_out):
+            if self.tree in folders:
+                raise PermissionError
+            return footprint(folders, *left_out)
+
+        with patch.object(build.unchanged, "footprint", unreadable):
+            self.assertTrue(self.is_built())
+            self.assertTrue(self.is_built())
 
 
 if __name__ == "__main__":

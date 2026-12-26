@@ -1,0 +1,50 @@
+import hashlib
+import json
+import os
+from contextlib import suppress
+
+LEFT_OUT = (".git", ".build")
+OF_THE_TERMINAL = ("_", "PWD", "OLDPWD", "SHLVL", "SSH_AUTH_SOCK", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "TERM_SESSION_ID", "WINDOWID", "XDG_SESSION_ID", "CODEX_TOOL_CALL_ID")
+
+
+def footprint(folders, left_out=()):
+    digest, seen, waiting = hashlib.sha256(), {os.path.realpath(path) for path in left_out}, [os.path.realpath(folder) for folder in folders]
+    while waiting:
+        folder = waiting.pop()
+        if folder in seen or not os.path.isdir(folder):
+            continue
+        seen.add(folder)
+        with os.scandir(folder) as found:
+            entries = sorted(found, key=lambda entry: entry.name)
+        kept = [entry for entry in entries if entry.name not in LEFT_OUT and entry.path not in seen]
+        if len(kept) == len(entries):
+            digest.update(f"{os.stat(folder).st_mtime_ns}\0".encode())
+        for entry in kept:
+            linked = entry.is_symlink()
+            path = os.path.realpath(entry.path) if linked else entry.path
+            digest.update(os.fsencode(f"{entry.path}\0{path}\0"))
+            if entry.is_dir():
+                waiting.append(path)
+            else:
+                info = entry.stat(follow_symlinks=not linked or os.path.exists(path))
+                digest.update(f"{info.st_size} {info.st_mtime_ns} {info.st_ctime_ns}\0".encode())
+    return digest.hexdigest()
+
+
+def inputs(folders, left_out, *options):
+    environment = {name: value for name, value in os.environ.items() if name not in OF_THE_TERMINAL}
+    with suppress(OSError):
+        return hashlib.sha256(json.dumps([footprint(folders, left_out), environment, options], sort_keys=True).encode()).hexdigest()
+
+
+def program(record, before):
+    with suppress(OSError, ValueError, KeyError):
+        last = json.loads(record.read_text(encoding="utf-8"))
+        if last["inputs"] == before and last["outputs"] == footprint(last["folders"]):
+            return last["program"]
+
+
+def finish(record, before, folders, made):
+    if before:
+        with suppress(OSError):
+            record.write_text(json.dumps({"inputs": before, "folders": [str(folder) for folder in folders], "outputs": footprint(folders), "program": str(made)}), encoding="utf-8")

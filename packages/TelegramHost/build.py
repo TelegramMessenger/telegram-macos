@@ -29,6 +29,7 @@ import stamp
 from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, swift_target, windows_resource
 import requirements
+import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
@@ -36,6 +37,7 @@ HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "Call
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
+SYSTEM_HEADERS = Path("/usr/include")
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -325,6 +327,16 @@ def copy_plane(output):
     shutil.copytree(ROOT / "Telegram-Mac" / plane, output / plane, dirs_exist_ok=True)
 
 
+def native_builds(engine):
+    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", *ROOT.glob("core-xprojects/*/build")]
+
+
+def inputs(options, engine, scratch):
+    sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
+    compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
+    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], options.configuration, options.sample_account, compilers)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Builds Telegram for Linux or Windows, or for macOS in a window that gpui draws, from packages/ and prints where it is.")
     parser.add_argument("--engine", type=Path, default=os.environ.get("TELEGRAM_ENGINE"), help="the folder of tools/engine/stage.py (default: TELEGRAM_ENGINE)")
@@ -348,7 +360,13 @@ def main():
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
-    helpers = scratch / "helpers"
+    helpers, last = scratch / "helpers", scratch / "last-build.json"
+    before = inputs(options, engine, scratch)
+    program = None if options.test else unchanged.program(last, before)
+    if program:
+        print(f"Nothing changed since the last build\n{program}")
+        return
+    last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
     if SYSTEM == "Darwin":
@@ -386,7 +404,10 @@ def main():
     if options.test:
         with short_folder(scratch) as short:
             run("swift", "test", "--skip-build", *short, *flags, **folders)
-    print(mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram"))
+    program = mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
+    if not options.test:
+        unchanged.finish(last, before, [output, *native_builds(engine)], program)
+    print(program)
 
 
 if __name__ == "__main__":
