@@ -242,8 +242,12 @@ def files(engine):
 
 def place(file, output):
     if SYSTEM != "Windows":
-        if not (output / file.name).exists():
-            (output / file.name).symlink_to(file, target_is_directory=file.is_dir())
+        target = output / file.name
+        # Compare link names without following a dangling or cyclic link.
+        if target.is_symlink() and target.readlink() not in (file, Path(os.path.relpath(file, output))):
+            target.unlink()
+        if not os.path.lexists(target):
+            target.symlink_to(file, target_is_directory=file.is_dir())
     elif file.is_dir():
         shutil.copytree(file, output / file.name, dirs_exist_ok=True)
     else:

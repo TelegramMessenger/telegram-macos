@@ -189,5 +189,125 @@ class BuildTests(unittest.TestCase):
             sources.of(self.root / "packages/Photos", "PhotoService")
 
 
+class ResourceStagingTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="Telegram resources ")
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.output = self.root / "scratch/debug"
+        self.output.mkdir(parents=True)
+
+    def checkout(self, name, text):
+        root = self.root / name
+        for path in ("Telegram-Mac/en.lproj/Localizable.strings", "Resources/data/PhoneCountries.txt",
+                     "Resources/data/builtin-wallpaper-svg/example.svg", "Resources/data/mime-types.txt",
+                     "Resources/data/countries/flag.png", "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_64.png",
+                     "Telegram-Mac/Assets.xcassets/PlaneLogoPlain.dataset/Contents.json",
+                     "skins/OfficialSkins/default.skin", "submodules/libprisma/libprisma/grammars.dat"):
+            file = root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
+        (root / "packages/TelegramHost").mkdir(parents=True)
+        return root
+
+    def start(self, root):
+        arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent)]
+        with patch.object(sys, "argv", arguments), patch.multiple(build, ROOT=root, PACKAGE=root / "packages/TelegramHost",
+                OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
+                SYSTEM="Linux", PROGRAM=str, run=lambda *_, **__: None, products=lambda *_, **__: self.output,
+                call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
+                app_information=lambda *_, **__: {}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+
+    def check_resources(self, root, text):
+        for name in ("en.lproj", "PhoneCountries.txt"):
+            link = self.output / name
+            self.assertTrue(link.is_symlink())
+            expected = root / ("Telegram-Mac" if name == "en.lproj" else "Resources/data") / name
+            self.assertEqual(link.resolve(), expected)
+            file = link / "Localizable.strings" if link.is_dir() else link
+            self.assertEqual(file.read_text(), text)
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_reused_scratch_links_the_resources_of_the_current_checkout(self):
+        old = self.checkout("first checkout", "original")
+        self.start(old)
+        self.check_resources(old, "original")
+        current = self.checkout("second checkout", "updated")
+        self.start(current)
+        self.check_resources(current, "updated")
+        self.assertEqual((old / "Telegram-Mac/en.lproj/Localizable.strings").read_text(), "original")
+        self.assertEqual((old / "Resources/data/PhoneCountries.txt").read_text(), "original")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_moved_checkout_replaces_dangling_resource_links(self):
+        old = self.checkout("old checkout", "original")
+        self.start(old)
+        current = old.rename(self.root / "moved checkout")
+        for name in ("en.lproj", "PhoneCountries.txt"):
+            link = self.output / name
+            self.assertTrue(link.is_symlink())
+            self.assertFalse(link.exists())
+        self.start(current)
+        self.check_resources(current, "original")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_matching_links_and_existing_regular_resources_stay(self):
+        current = self.checkout("checkout", "source")
+        for system in ("Linux", "Darwin"):
+            with self.subTest(system=system), patch.object(build, "SYSTEM", system):
+                output = self.output / system
+                output.mkdir()
+                for name in ("PhoneCountries.txt", "en.lproj"):
+                    source = current / ("Telegram-Mac" if name == "en.lproj" else "Resources/data") / name
+                    target = output / name
+                    relative = Path(os.path.relpath(source, output))
+                    target.symlink_to(relative, target_is_directory=source.is_dir())
+                    before = target.lstat()
+                    build.place(source, output)
+                    self.assertEqual(target.readlink(), relative)
+                    self.assertEqual(target.lstat().st_ino, before.st_ino)
+                    target.unlink()
+                    if source.is_dir():
+                        target.mkdir()
+                        kept = target / "custom"
+                    else:
+                        kept = target
+                    kept.write_text("keep")
+                    build.place(source, output)
+                    self.assertFalse(target.is_symlink())
+                    self.assertEqual(kept.read_text(), "keep")
+
+    @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+    def test_a_resource_link_loop_is_replaced_without_touching_the_other_link(self):
+        current = self.checkout("checkout", "source")
+        source = current / "Resources/data/PhoneCountries.txt"
+        target, other = self.output / source.name, self.root / "other link"
+        with patch.object(build, "SYSTEM", "Linux"):
+            target.symlink_to(target.name)
+            build.place(source, self.output)
+            self.assertEqual(target.readlink(), source)
+            target.unlink()
+            other.symlink_to(target)
+            target.symlink_to(other)
+            build.place(source, self.output)
+            self.assertEqual(target.readlink(), source)
+            self.assertEqual(other.readlink(), target)
+            self.assertEqual(source.read_text(), "source")
+
+    def test_windows_resource_copies_keep_their_existing_behavior(self):
+        current = self.checkout("checkout", "source")
+        with patch.object(build, "SYSTEM", "Windows"):
+            (self.output / "PhoneCountries.txt").write_text("old")
+            (self.output / "en.lproj").mkdir()
+            extra = self.output / "en.lproj/custom"
+            extra.write_text("keep")
+            build.place(current / "Resources/data/PhoneCountries.txt", self.output)
+            build.place(current / "Telegram-Mac/en.lproj", self.output)
+            self.assertEqual((self.output / "PhoneCountries.txt").read_text(), "source")
+            self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(), "source")
+            self.assertEqual(extra.read_text(), "keep")
+
+
 if __name__ == "__main__":
     unittest.main()
