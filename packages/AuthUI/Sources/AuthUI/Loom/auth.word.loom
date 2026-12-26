@@ -20,7 +20,7 @@ on willAppear() {
 }
 
 on change(name) {
-    if name == "data" {
+    if name == "data" && data.ready {
         if data.error != "" {
             lastError = data.error
             if data.errorRevision != lastErrorRevision {
