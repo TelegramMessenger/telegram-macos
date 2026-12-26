@@ -7,7 +7,6 @@ import ChatListUI
 import ChatModeTypes
 import ChatUI
 import DataUsageUI
-import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
@@ -228,9 +227,6 @@ public extension LoomAppDataAccountHooks {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
               return screen.hostObject(key + ".catalog") { create(source) } }
         }
-        let keywords: LoomEmojiWindow.Keywords = { [weak context, engine = context.engine] query, complete in
-            context.map { InputSources.shared.searchEmoji(postbox: account.postbox, engine: engine, sharedContext: $0.sharedContext, query: query, completeMatch: complete, checkPrediction: false) } ?? .single([])
-        }
         savedDialogs = {
             let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
             return combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue
@@ -265,11 +261,6 @@ public extension LoomAppDataAccountHooks {
         giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
         audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
         artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
-        stickerBrowser = media("stickerGrid") { (picker: StickerGridMedia) in LoomStickerBrowser(picker.grid, picker.media, keywords) }
-        stickerSets = media("stickerMedia") { (picker: StickerSetMedia) in LoomStickerSets(picker.binding) }
-        emojiWindow = media("emojiWindow") { (picker: EmojiesLoomSession) in LoomEmojiWindow(picker.binding, keywords) }
-        emojiCatalog = media("emojiMedia") { (picker: EmojiMedia) in LoomEmojiCatalog(picker.inputs, picker.actions, keywords) }
-        gifMedia = binding("pickerMedia", \PickerMediaSession.binding)
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
         premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         paidReaction = binding("paidReaction", \PaidReactionTarget.binding)

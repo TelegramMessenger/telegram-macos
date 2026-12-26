@@ -3,8 +3,6 @@ import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
-    package func loomReadSyncedFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> { account.viewTracker.featuredStickerPacks() }
-
     package func loomReorderStickerPacks(namespace: ItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
         account.postbox.transaction { transaction in
             let infos = transaction.getItemCollectionsInfos(namespace: namespace)

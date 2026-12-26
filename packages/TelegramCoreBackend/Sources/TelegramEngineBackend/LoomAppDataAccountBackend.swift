@@ -106,12 +106,6 @@ public struct LoomAppDataAccountHooks {
     func dialogs(_ call: LoomCall) -> LoomDialogWindow? { hostObject("dialogs", call) as? LoomDialogWindow }
     public var attachments: (LoomCall) -> ((any LoomAttachmentDraft), AttachmentResources)? = { _ in nil }
     public var artwork: (LoomCall) -> LoomShareArtwork? = { _ in nil }
-    public var stickerBrowser: (LoomCall) -> LoomStickerBrowser? = { _ in nil }
-    public var emojiWindow: (LoomCall) -> LoomEmojiWindow? = { _ in nil }
-    public var emojiCatalog: (LoomCall) -> LoomEmojiCatalog? = { _ in nil }
-    public var stickerSets: (LoomCall) -> LoomStickerSets? = { _ in nil }
-    public typealias GifMedia = (file: (String) -> TelegramMediaFile?, bind: (String, [String: TelegramMediaFile], Bool) -> Void, request: (String, Disposable?) -> Void, restriction: () -> (Int32, Bool)?)
-    public var gifMedia: (LoomCall) -> GifMedia? = { _ in nil }
     public typealias Validation = Signal<BotPaymentValidatedFormInfo, ValidateBotPaymentFormError>
     public typealias Shipping = (source: BotPaymentInvoiceSource, initial: Value, preserve: (Validation) -> Validation,
                                  validated: (Int, BotPaymentRequestedInfo, BotPaymentValidatedFormInfo) -> Void)
@@ -340,25 +334,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let id = peerId(peer) else { emit(.emptyUpdate); return {} }
             return LoomShareArtwork.observe(engine, id, hooks.artwork(call), emit)
         }
-        if read.handler == .stickerBrowser {
-            return hooks.stickerBrowser(call)?.start(engine, requestRead, emit) ?? {}
-        }
-        if read == .emojiKeywords || read == .emojiFound {
-            return hooks.emojiWindow(call)?.search(engine, requestRead, emit) ?? hooks.emojiCatalog(call)?.start(engine, requestRead, emit) ?? {}
-        }
-        if read == .emojiWindow {
-            return hooks.emojiWindow(call)?.start(engine, call, emit) ?? {}
-        }
-        if read.handler == .emojiCatalog {
-            return hooks.emojiCatalog(call)?.start(engine, requestRead, emit) ?? {}
-        }
-        if read.handler == .stickerSets {
-            return hooks.stickerSets(call)?.start(engine, requestRead, emit) ?? {}
-        }
         if read.handler == .storageUsage { return startStorageUsage(read, call, emit) }
         if read == .folderEditorState { return startFolderEditor(call, emit) }
         if read == .giveawaySetup { return startGiveawaySetup(call, emit) }
-        if read.handler == .gifs { return gifSource(requestRead, call, emit) }
         if case let .premiumBoarding(source) = requestRead.fields { return observePremiumBoarding(.record(source), call: call, emit: emit) }
         if case let .channelMembers(peer) = requestRead.fields, let id = peerId(.string(peer)), let source = hooks.channelMembers {
             let channelData = engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.App())
@@ -1553,7 +1531,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }
         case .featuredStickers:
-            return combineLatest(engine.loomReadSyncedFeaturedStickerPacks(), installedPackIds(Namespaces.ItemCollection.CloudStickerPacks)) |> map { featured, installed in
+            return combineLatest(engine.account.viewTracker.featuredStickerPacks(), installedPackIds(Namespaces.ItemCollection.CloudStickerPacks)) |> map { featured, installed in
                 var files: [TelegramMediaFile] = []
                 let items = featured.map { item -> Value in
                     let info = item.info._parse()
@@ -2288,25 +2266,11 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .sendAttachments(let inputEvent, let inputSilent, let inputSchedule, let inputSpoiler, let inputVia):
             hooks.attachments(call)?.0.send(event: inputEvent, silent: inputSilent, schedule: inputSchedule,
                                              asSpoiler: (inputSpoiler.map(Value.bool) ?? .null) == .null ? nil : (inputSpoiler ?? false), viaName: inputVia, call: call)
-        case .setEmojiStatus(let inputEvent, let inputItemId):
-            hooks.emojiWindow(call)?.setStatus(engine, hooks, inputItemId, inputEvent, call)
-        case .setSkinTone, .forgetEmoji, .forgetAnimatedEmoji, .moreEmoji:
-            LoomEmojiWindow.perform(engine, hooks.emojiWindow(call), requestAction)
         case .stageShareStyle(let inputStyle):
             if let style = LoomShareStyle(Value.record(inputStyle)) { hooks.artwork(call)?.stage(style) }
         case .saveShareStyle: hooks.artwork(call)?.save(engine)
         case .clearRecentStickers: _ = engine.stickers.clearRecentlyUsedStickers().startStandalone()
-        case .searchStickers, .cancelStickerSearch, .retainStickerSearch, .removeRecentSticker, .favoriteSticker, .unfavoriteSticker:
-            hooks.stickerBrowser(call)?.perform(engine, requestAction, call)
         case .clearReactions: _ = engine.stickers.clearRecentlyUsedReactions().startStandalone()
-        case .chooseMedia, .copyEmoji, .setFocusEmoji:
-            if action == .setFocusEmoji, let window = hooks.emojiWindow(call) { LoomEmojiWindow.perform(engine, window, requestAction) }
-            else { hooks.emojiCatalog(call)?.perform(engine, requestAction, call) }
-        case .installSets, .deleteSet, .renameSet, .editSticker, .deleteSticker, .moveSticker:
-            if action == .installSets, let window = hooks.emojiWindow(call) { LoomEmojiWindow.perform(engine, window, requestAction) }
-            else if action == .installSets, let catalog = hooks.emojiCatalog(call) { catalog.perform(engine, requestAction, call) }
-            else { hooks.stickerSets(call)?.perform(engine, requestAction, call) }
-        case .searchGifs, .cancelGifSearch, .setGifSaved: performGif(requestAction, call)
         case .setQuickReaction(let inputReaction): if let reaction = Self.reaction(Value.record(inputReaction)) { _ = engine.stickers.updateQuickReaction(reaction: reaction).startStandalone() }
         case .previewEmojiPack(let inputId, let remove):
             guard let id = Int64(inputId), let entry = stickerPackInfos.with({ $0[id] }) else { return }
@@ -2750,9 +2714,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return ["url": .string(token.url), "token": .string(token.token), "expires": token.expires.map { .int(Int($0)) } ?? .null,
                         "remaining": token.expires.map { .int(max(1, Int($0) - Int(network.getApproximateRemoteTimestamp()))) } ?? .null]
             })
-        case .installSet(let inputPackId):
-            guard let result = hooks.stickerBrowser(call)?.install(engine, inputPackId) else { return call.fail("pack") }
-            complete(call, result, value: Value.string)
         case .removeStickerPack(let inputKind, let inputId, let inputArchive):
             guard let namespace = Self.stickerNamespace(Value.string(inputKind)), let id = Int64(inputId) else { return call.fail("invalid") }
             complete(call, engine.stickers.removeStickerPackInteractively(id: ItemCollectionId(namespace: namespace, id: id), option: (inputArchive ?? false) ? .archive : .delete))

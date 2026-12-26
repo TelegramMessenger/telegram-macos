@@ -9,7 +9,7 @@ import TelegramUtils
 
 struct EmojiesInstalledView {
     let packs: [EmojiesPack]
-    let lists: EmojiesLoomSession.Lists
+    let lists: PickerEmojiData.Lists
 }
 
 typealias EmojiesFileResolver = LoomMediaBatch<ItemCollectionId, MediaId, TelegramMediaFile>
