@@ -84,10 +84,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 35 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 36 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 37 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
-| 38 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
-| 39 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
+| 38 | [@bozzhik](https://github.com/bozzhik) | 1317 | Legend | 24 | 13 | 103 |
+| 39 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 40 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 41 | [@lickovan2](https://github.com/lickovan2) | 1142 | Legend | 27 | 10 | – |
+| 41 | [@lickovan2](https://github.com/lickovan2) | 1152 | Legend | 28 | 10 | – |
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 43 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 44 | [@TheStalin1](https://github.com/TheStalin1) | 1080 | Legend | 84 | 3 | 58 |
@@ -142,8 +142,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 93 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
 | 94 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 336 | Core | 17 | 1 | – |
 | 95 | [@expl9dE](https://github.com/expl9dE) | 330 | Core | 23 | 0 | 3 |
-| 96 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
-| 97 | [@sashcheka](https://github.com/sashcheka) | 301 | Core | 17 | 0 | 3 |
+| 96 | [@sashcheka](https://github.com/sashcheka) | 311 | Core | 18 | 0 | 3 |
+| 97 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 98 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 99 | [@melonqww](https://github.com/melonqww) | 289 | Regular | 10 | 2 | – |
 | 100 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
