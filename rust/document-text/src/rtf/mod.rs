@@ -1,6 +1,8 @@
 use crate::{CodePage, Refused, address::is_safe};
 use std::collections::HashMap;
 use telegram_characters::is_same;
+mod flat;
+pub use flat::read_rtfd;
 
 pub struct RichText {
     pub text: String,
