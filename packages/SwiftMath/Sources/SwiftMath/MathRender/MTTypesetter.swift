@@ -296,7 +296,8 @@ class MTTypesetter {
     var cramped = false
 
     static func createLineForMathList(_ mathList: MTMathList?, font: MTFont?, style: MTLineStyle) -> MTMathListDisplay? {
-        return createLineForMathList(mathList?.finalized, font: font, style: style, cramped: false)
+        mathList?.finalize()
+        return createLineForMathList(mathList, font: font, style: style, cramped: false)
     }
 
     init(withFont font: MTFont?, style: MTLineStyle, cramped: Bool) {
@@ -321,30 +322,8 @@ class MTTypesetter {
                 let newFont = changeFont(atom.nucleus, fontStyle: atom.fontStyle) // mathItalicize(atom.nucleus)
                 atom.type = .ordinary
                 atom.nucleus = newFont
-            } else if atom.type == .unaryOperator {
-                // Neither of these are TeX nodes. TeX treats these as Ordinary. So will we.
+            } else if atom.type.isUnary(after: prevNode?.type) {
                 atom.type = .ordinary
-            } else if atom.type == .binaryOperator {
-                // CRITICAL FIX: Convert binary operators to ordinary (unary) in appropriate contexts
-                // According to TeX rules (TeXbook Appendix G, Rule 5), a binary operator is converted
-                // to ordinary when it appears after: Bin, Op, Rel, Open, Punct, or at the beginning
-                // This handles cases like "=-2" where minus should be unary, not binary
-                let shouldConvertToOrdinary: Bool
-                if prevNode == nil {
-                    // At the beginning of the list
-                    shouldConvertToOrdinary = true
-                } else {
-                    switch prevNode.type {
-                    case .binaryOperator, .relation, .open, .punctuation, .largeOperator:
-                        shouldConvertToOrdinary = true
-                    default:
-                        shouldConvertToOrdinary = false
-                    }
-                }
-
-                if shouldConvertToOrdinary {
-                    atom.type = .ordinary
-                }
             }
 
             if atom.type == .ordinary {

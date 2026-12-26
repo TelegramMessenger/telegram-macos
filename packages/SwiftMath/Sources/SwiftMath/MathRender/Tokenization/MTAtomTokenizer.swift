@@ -483,7 +483,7 @@ class MTAtomTokenizer {
     private func tokenizeRadical(_ radical: MTRadical) -> MTBreakableElement? {
         tokenizeDisplay(radical) { typesetter in
             guard let display = typesetter.makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
-            if let degree = MTTypesetter.createLineForMathList(radical.degree, font: font, style: .script) {
+            if let degree = radical.degreeDisplay(font: font) {
                 display.setDegree(degree, fontMetrics: font.mathTable)
             }
             return display

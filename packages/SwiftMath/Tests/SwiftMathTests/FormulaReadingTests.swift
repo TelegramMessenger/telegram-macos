@@ -290,16 +290,25 @@ final class FormulaReadingTests: XCTestCase {
         }
     }
 
+    func testAlignedCellsKeepTheirOwnTextAndScripts() throws {
+        XCTAssertEqual(try line(#"\begin{aligned}a&xy\\b&zt^2\end{aligned}"#), "𝑎𝑥𝑦𝑏𝑧𝑡2")
+    }
+
+    func testRedrawingAnAccentDoesNotRepeatLettersInTheRootDegree() throws {
+        XCTAssertEqual(try line(#"\hat{\hat{\sqrt[xy]{x}}}^2"#), "𝑥𝑥𝑦2")
+    }
+
     func testFinalizingANestedFormulaTakesTimeInProportionToItsDepth() {
         func time(depth: Int) -> UInt64 {
-            let formula = (0 ..< depth).reduce(MTMathList(atom: MTMathAtom(type: .number, value: "1"))) { inner, _ in
-                let fraction = MTFraction()
-                fraction.numerator = inner
-                return MTMathList(atom: fraction)
-            }
             return (0 ..< 7).map { _ in
+                let formula = (0 ..< depth).reduce(MTMathList(atom: MTMathAtom(type: .number, value: "1"))) { inner, _ in
+                    let fraction = MTFraction()
+                    fraction.numerator = inner
+                    return MTMathList(atom: fraction)
+                }
                 let start = DispatchTime.now().uptimeNanoseconds
-                XCTAssertEqual(formula.finalized.atoms.count, 1)
+                formula.finalize()
+                XCTAssertEqual(formula.atoms.count, 1)
                 return DispatchTime.now().uptimeNanoseconds - start
             }.min()!
         }

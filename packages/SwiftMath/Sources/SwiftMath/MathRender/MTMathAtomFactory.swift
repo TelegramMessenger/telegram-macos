@@ -99,22 +99,22 @@ class MTMathAtomFactory {
         "overleftrightarrow" :  "\u{20E1}"  // Combining left right arrow above
     ]
     
-    static var supportedLatexSymbols: [String: MTMathAtom] = makeSupportedLatexSymbols()
+    private static let supportedLatexSymbols = makeSupportedLatexSymbols()
 
-    private static func makeSupportedLatexSymbols() -> [String: MTMathAtom] {
-        var map: [String: MTMathAtom] = [:]
+    private static func makeSupportedLatexSymbols() -> [String: () -> MTMathAtom] {
+        var map: [String: () -> MTMathAtom] = [:]
         map.reserveCapacity(300)
         func add(_ type: MTMathAtomType, _ entries: [(String, String)]) {
             for (name, value) in entries {
-                map[name] = MTMathAtom(type: type, value: value)
+                map[name] = { MTMathAtom(type: type, value: value) }
             }
         }
         func addOperators(_ limits: Bool, _ entries: [(String, String)]) {
             for (name, value) in entries {
-                map[name] = MTMathAtomFactory.operatorWithName(value, limits: limits)
+                map[name] = { MTLargeOperator(value: value, limits: limits) }
             }
         }
-        map["square"] = MTMathAtomFactory.placeholder()
+        add(.placeholder, [("square", UnicodeSymbol.whiteSquare)])
         add(.variable, [
             ("alpha", "\u{03B1}"), ("beta", "\u{03B2}"), ("gamma", "\u{03B3}"), ("delta", "\u{03B4}"),
             ("varepsilon", "\u{03B5}"), ("zeta", "\u{03B6}"), ("eta", "\u{03B7}"), ("theta", "\u{03B8}"),
@@ -194,9 +194,8 @@ class MTMathAtomFactory {
             ("doteqdot", "\u{2251}"), ("bumpeq", "\u{224F}"), ("Bumpeq", "\u{224E}"), ("nsubset", "\u{2284}"),
             ("nsupset", "\u{2285}"),
         ])
-        map["times"] = MTMathAtomFactory.times()
-        map["div"] = MTMathAtomFactory.divide()
         add(.binaryOperator, [
+            ("times", UnicodeSymbol.multiplication), ("div", UnicodeSymbol.division),
             ("pm", "\u{00B1}"), ("dagger", "\u{2020}"), ("ddagger", "\u{2021}"), ("mp", "\u{2213}"),
             ("setminus", "\u{2216}"), ("ast", "\u{2217}"), ("circ", "\u{2218}"), ("bullet", "\u{2219}"),
             ("wedge", "\u{2227}"), ("vee", "\u{2228}"), ("cap", "\u{2229}"), ("cup", "\u{222A}"),
@@ -263,21 +262,21 @@ class MTMathAtomFactory {
             ("yen", "\u{00A5}"), ("backprime", "\u{2035}"), ("surd", "\u{221A}"), ("circledR", "\u{00AE}"),
             ("Bbbk", "\u{0001D55C}"),
         ])
-        map[","] = MTMathSpace(space: 3)
-        map[">"] = MTMathSpace(space: 4)
-        map[";"] = MTMathSpace(space: 5)
-        map["!"] = MTMathSpace(space: -3)
-        map["thinspace"] = MTMathSpace(space: 3)
-        map["medspace"] = MTMathSpace(space: 4)
-        map["thickspace"] = MTMathSpace(space: 5)
-        map["negthinspace"] = MTMathSpace(space: -3)
-        map["enspace"] = MTMathSpace(space: 9)
-        map["quad"] = MTMathSpace(space: 18)
-        map["qquad"] = MTMathSpace(space: 36)
-        map["displaystyle"] = MTMathStyle(style: .display)
-        map["textstyle"] = MTMathStyle(style: .text)
-        map["scriptstyle"] = MTMathStyle(style: .script)
-        map["scriptscriptstyle"] = MTMathStyle(style: .scriptOfScript)
+        map[","] = { MTMathSpace(space: 3) }
+        map[">"] = { MTMathSpace(space: 4) }
+        map[";"] = { MTMathSpace(space: 5) }
+        map["!"] = { MTMathSpace(space: -3) }
+        map["thinspace"] = { MTMathSpace(space: 3) }
+        map["medspace"] = { MTMathSpace(space: 4) }
+        map["thickspace"] = { MTMathSpace(space: 5) }
+        map["negthinspace"] = { MTMathSpace(space: -3) }
+        map["enspace"] = { MTMathSpace(space: 9) }
+        map["quad"] = { MTMathSpace(space: 18) }
+        map["qquad"] = { MTMathSpace(space: 36) }
+        map["displaystyle"] = { MTMathStyle(style: .display) }
+        map["textstyle"] = { MTMathStyle(style: .text) }
+        map["scriptstyle"] = { MTMathStyle(style: .script) }
+        map["scriptscriptstyle"] = { MTMathStyle(style: .scriptOfScript) }
         return map
     }
 	
@@ -355,21 +354,6 @@ class MTMathAtomFactory {
         fontStyles[fontName]
     }
     
-    /// Returns an atom for the multiplication sign (i.e., \times or "*")
-    static func times() -> MTMathAtom {
-        MTMathAtom(type: .binaryOperator, value: UnicodeSymbol.multiplication)
-    }
-    
-    /// Returns an atom for the division sign (i.e., \div or "/")
-    static func divide() -> MTMathAtom {
-        MTMathAtom(type: .binaryOperator, value: UnicodeSymbol.division)
-    }
-    
-    /// Returns an atom which is a placeholder square
-    static func placeholder() -> MTMathAtom {
-        MTMathAtom(type: .placeholder, value: UnicodeSymbol.whiteSquare)
-    }
-	
 	/// Latin Small Letter Dotless I (U+0131) - base character that can be styled
 	private static let dotlessI: Character = "\u{0131}"
 	/// Latin Small Letter Dotless J (U+0237) - base character that can be styled
@@ -458,22 +442,9 @@ class MTMathAtomFactory {
      If the latex symbol is unknown this will return nil. This supports LaTeX aliases as well.
      */
     static func atom(forLatexSymbol name: String) -> MTMathAtom? {
-        var name = name
-        if let canonicalName = aliases[name] {
-            name = canonicalName
-        }
-        if let atom = supportedLatexSymbols[name] {
-            return atom.copy()
-        }
-        return nil
+        supportedLatexSymbols[aliases[name] ?? name]?()
     }
-    
-    /** Returns a large opertor for the given name. If limits is true, limits are set up on
-     the operator and displayed differently. */
-    static func operatorWithName(_ name: String, limits: Bool) -> MTLargeOperator {
-        MTLargeOperator(value: name, limits: limits)
-    }
-    
+
     /** Returns an accent with the given name. The name of the accent is the LaTeX name
      such as `grave`, `hat` etc. If the name is not a recognized accent name, this
      returns nil. The `innerList` of the returned `MTAccent` is nil.
@@ -567,11 +538,11 @@ class MTMathAtomFactory {
                 table.interRowAdditionalSpacing = 0
                 table.interColumnSpacing = isSmallMatrix ? 6 : 18
 
-                let style = MTMathStyle(style: isSmallMatrix ? .script : .text)
+                let style: MTLineStyle = isSmallMatrix ? .script : .text
 
                 for i in 0..<table.cells.count {
                     for j in 0..<table.cells[i].count {
-                        table.cells[i][j].insert(style, at: 0)
+                        table.cells[i][j].insert(MTMathStyle(style: style), at: 0)
                     }
                 }
 
@@ -602,14 +573,12 @@ class MTMathAtomFactory {
                     return nil
                 }
 
-                let spacer = MTMathAtom(type: .ordinary, value: "")
-
                 // Add spacer at beginning of odd-indexed columns (1, 3, 5, ...)
                 // This matches KaTeX behavior for binary operator spacing
                 for i in 0..<table.cells.count {
                     var colIndex = 1
                     while colIndex < table.cells[i].count {
-                        table.cells[i][colIndex].insert(spacer, at: 0)
+                        table.cells[i][colIndex].insert(MTMathAtom(type: .ordinary, value: ""), at: 0)
                         colIndex += 2
                     }
                 }
@@ -672,10 +641,9 @@ class MTMathAtomFactory {
                     table.set(alignment: .left, forColumn: 1)
                 }
                 
-                let style = MTMathStyle(style: .text)
                 for i in 0..<table.cells.count {
                     for j in 0..<table.cells[i].count {
-                        table.cells[i][j].insert(style, at: 0)
+                        table.cells[i][j].insert(MTMathStyle(style: .text), at: 0)
                     }
                 }
                 
