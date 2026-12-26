@@ -256,7 +256,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }
             self?.removeHighlightEvents()
             self?.updateHighlightEvents(location != nil)
-            if location == nil { self?.setHighlightEvents() }
+            if location == nil, self?.window != nil { self?.setHighlightEvents() }
         }))
     }
 
@@ -727,13 +727,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let self, let item = self.loomRows?.item(for: key, makeItem: makeLoomItem) else { return false }
                 return self.selectionWillChange(item: item, byClick: false)
             }
-            context.window.set(.UpArrow, nil, with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-                self?.loomRows?.moveHighlight(-1, canHighlight: canHighlight)
-                return .invoked
-            }
-            context.window.set(.DownArrow, nil, with: self, priority: .low) { [weak self] _ -> KeyHandlerResult in
-                self?.loomRows?.moveHighlight(1, canHighlight: canHighlight)
-                return .invoked
+            for (key, step) in [(KeyboardKey.UpArrow, -1), (.DownArrow, 1)] {
+                context.window.set(key, nil, with: self, priority: .low) { [weak self] _ in
+                    self?.loomRows?.moveHighlight(step, canHighlight: canHighlight)
+                    return .invoked
+                }
             }
         }
     }
@@ -772,7 +770,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        context.window.removeAllHandlers(for: self)
         folderSwipe = ChatListFolderSwipe()
 
         loomRows?.screen.loomView?.closeReveal()

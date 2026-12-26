@@ -9,13 +9,13 @@ final class MainTabContainerLoomBar {
         let empty: Bool
     }
 
-    private weak var container: MainTabBarContainer?
+    private weak var container: MainTabContainerHost?
     private(set) var chrome: MainTabBarChrome?
     var onInstall: (() -> Void)?
     private var size: NSSize = .zero
     private var laidOut: Layout?
 
-    init(container: MainTabBarContainer) {
+    init(container: MainTabContainerHost) {
         self.container = container
     }
 
@@ -31,7 +31,7 @@ final class MainTabContainerLoomBar {
             return
         }
         if let chrome {
-            if laidOut != Layout(hidden: container.tabBarHidden, empty: container.tabCount == 0) {
+            if laidOut != Layout(hidden: container.tabBarHidden, empty: container.isEmpty) {
                 layoutChrome(chrome)
                 return
             }
@@ -57,7 +57,7 @@ final class MainTabContainerLoomBar {
         guard let container else {
             return
         }
-        laidOut = Layout(hidden: container.tabBarHidden, empty: container.tabCount == 0)
+        laidOut = Layout(hidden: container.tabBarHidden, empty: container.isEmpty)
         chrome.update(size: size)
         chrome.screen.loomView?.updateNow()
     }

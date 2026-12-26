@@ -61,35 +61,6 @@ public final class MainTabBarMenus {
     }
 }
 
-protocol MainTabBarContainer: AnyObject {
-    var tabCount: Int { get }
-    func tab(at index: Int) -> TabAnimatedItem
-    var selectedTabIndex: Int { get }
-    func tabIdentifier(at index: Int) -> String
-    var tabBarHidden: Bool { get }
-    var allowsTabReordering: Bool { get }
-    func selectTab(at index: Int)
-    func repeatTab()
-    func moveTab(from: Int, to: Int)
-    func hoverTab(at index: Int, hovering: Bool)
-    func longHoverTab(at index: Int)
-}
-
-extension MainTabBarContainer {
-    func tabIdentifier(at index: Int) -> String { "" }
-
-    func hoverTab(at index: Int, hovering: Bool) {
-        guard (0 ..< tabCount).contains(index) else { return }
-        tab(at: index).hoverChanged?(hovering)
-    }
-
-    func longHoverTab(at index: Int) {
-        guard (0 ..< tabCount).contains(index) else { return }
-        guard let event = Platform.current.input.currentEvent else { return }
-        tab(at: index).menuHandler?(event)
-    }
-}
-
 final class MainTabBarChrome {
     let model: MainTabBarModel
     let screen: LoomScreenController
@@ -102,7 +73,7 @@ final class MainTabBarChrome {
             guard let view = screen?.loomView, view.window === window, let model, let container = model.container, !container.tabBarHidden else { return }
             let local = view.convert(point, from: nil)
             guard view.allowsHitTest?(local) == true else { return }
-            for index in 0 ..< container.tabCount {
+            for index in 0 ..< container.count {
                 let key = model.key(at: index)
                 if let item = view.element(id: "tabs.item." + key), view.rect(of: item).contains(local) {
                     screen?.handle("backdropTab", [.string(key)])
@@ -131,7 +102,7 @@ final class MainTabBarChrome {
             .double(Double(size.width)),
             .double(Double(size.height)),
             .bool(model.container?.tabBarHidden ?? true),
-            .int(model.container?.tabCount ?? 0),
+            .int(model.container?.count ?? 0),
         ])
         model.push()
     }
@@ -151,18 +122,14 @@ final class MainTabBarChrome {
     }
 }
 
-func makeMainTabBarChrome(container: MainTabBarContainer, context: (any AccountContextProtocol)?, environment: LoomUIEnvironment, menus: MainTabBarMenus?) -> MainTabBarChrome? {
-    makeMainTabBarChrome(container: container, context: context, environment: environment, menus: menus, source: .bundled(id: "main.tabbar", bundle: .module))
-}
-
-func makeMainTabBarChrome(container: MainTabBarContainer, context: (any AccountContextProtocol)?, environment: LoomUIEnvironment, menus: MainTabBarMenus?, source: LoomScreenSource) -> MainTabBarChrome? {
+func makeMainTabBarChrome(container: MainTabContainerHost, context: any AccountContextProtocol, environment: LoomUIEnvironment, menus: MainTabBarMenus?) -> MainTabBarChrome? {
     LoomTabGroup.install()
     LoomTabGroup.lensEnabled = {
         guard #available(macOS 26.0, *) else { return false }
         return System.liquidGlass && !Platform.current.accessibility.reduceTransparency
     }
     let model = MainTabBarModel(container: container, context: context, menus: menus)
-    guard let screen = LoomScreens.make(source, environment: environment, account: context, layers: model.layers, images: model.images) as? LoomScreenController else { return nil }
+    guard let screen = LoomScreens.make(.bundled(id: "main.tabbar", bundle: .module), environment: environment, account: context, layers: model.layers, images: model.images) as? LoomScreenController else { return nil }
     screen.isEmbeddedPage = true
     menus?.screen = screen
     model.screen = screen
@@ -175,7 +142,7 @@ func makeMainTabBarChrome(container: MainTabBarContainer, context: (any AccountC
 }
 
 final class MainTabBarModel {
-    weak var container: MainTabBarContainer?
+    weak var container: MainTabContainerHost?
     weak var screen: LoomScreenController?
     private weak var menus: MainTabBarMenus?
     private let context: (any AccountContextProtocol)?
@@ -188,7 +155,7 @@ final class MainTabBarModel {
     private var glassObserver: NSObjectProtocol?
     private var pushScheduled = false
 
-    init(container: MainTabBarContainer, context: (any AccountContextProtocol)?, menus: MainTabBarMenus?) {
+    init(container: MainTabContainerHost, context: (any AccountContextProtocol)?, menus: MainTabBarMenus?) {
         self.container = container
         self.context = context
         self.menus = menus
@@ -236,25 +203,25 @@ final class MainTabBarModel {
             container.moveTab(from: from, to: to)
             schedulePush()
         case "hoverTab":
-            let index = self.index(of: args.first) ?? -1
-            container.hoverTab(at: index, hovering: args.count > 1 ? args[1].isTruthy : false)
+            tab(at: index(of: args.first))?.hoverChanged?(args.count > 1 && args[1].isTruthy)
         case "longHoverTab":
-            let index = self.index(of: args.first) ?? -1
-            container.longHoverTab(at: index)
+            if let event = Platform.current.input.currentEvent { tab(at: index(of: args.first))?.menuHandler?(event) }
         default:
             break
         }
     }
 
-    func key(at index: Int) -> String {
-        guard let container, (0 ..< container.tabCount).contains(index) else { return "" }
-        return MainTabBarModel.key(container.tab(at: index))
+    private func tab(at index: Int?) -> TabAnimatedItem? {
+        guard let container, let index, (0 ..< container.count).contains(index) else { return nil }
+        return container.tab(at: index)
     }
+
+    func key(at index: Int) -> String { tab(at: index).map { MainTabBarModel.key($0) } ?? "" }
 
     func index(of tab: Value?) -> Int? {
         guard let container, let tab else { return nil }
         guard let key = tab.asString else { return tab.asInt }
-        return (0 ..< container.tabCount).first { MainTabBarModel.key(container.tab(at: $0)) == key }
+        return (0 ..< container.count).first { MainTabBarModel.key(container.tab(at: $0)) == key }
     }
 
     func select(_ index: Int) {
@@ -293,12 +260,12 @@ final class MainTabBarModel {
         }))
     }
 
-    private func record(_ tab: TabAnimatedItem, at index: Int) -> Value {
+    private func record(_ tab: TabAnimatedItem) -> Value {
         tab.onChange = { [weak self] in self?.schedulePush() }
         let key = MainTabBarModel.key(tab)
         var fields: [String: Value] = [
             "key": .string(key),
-            "id": .string(container?.tabIdentifier(at: index) ?? ""),
+            "id": .string(container?.identifier(of: tab) ?? ""),
             "title": tab.accessibilityTitle.map(Value.string) ?? .null,
         ]
         if case let .sticker(sticker) = tab.icon {
@@ -328,7 +295,7 @@ final class MainTabBarModel {
     func records() -> [Value] {
         guard let container else { return [] }
         images.clearStills()
-        return (0 ..< container.tabCount).map { record(container.tab(at: $0), at: $0) }
+        return (0 ..< container.count).map { record(container.tab(at: $0)) }
     }
 
     func push() {

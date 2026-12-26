@@ -913,12 +913,10 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsList?.updateContainerContentInsets(insets)
     }
 
+    func leaveChat(_ animated: Bool) { if animated, context.layout == .single { context.globalPeerHandler.set(.single(nil)) } }
+
     public func viewDidAppear(_ animated: Bool) {
-
-        if context.layout == .single && animated {
-            context.globalPeerHandler.set(.single(nil))
-        }
-
+        leaveChat(animated)
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
