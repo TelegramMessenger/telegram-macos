@@ -100,8 +100,11 @@ enum StartAccounts {
         initializeAccountManagement()
         prepareAccountMedia()
         startLottieCacheCleaner()
+        let listCopy = AccountListCopy(in: folder.url.appendingPathComponent("accounts-metadata"))
+        _ = listCopy.restore()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: accessChallenge(key), encryptionParameters: encryption)
+        _ = manager.accountRecords().start(next: { _ in listCopy.store() })
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName
         let network = NetworkInitializationArguments(
