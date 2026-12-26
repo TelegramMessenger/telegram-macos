@@ -66,23 +66,28 @@ def apply_edit(scenario, module, site):
     return (path, original)
 
 
-def command_for(folder, extra):
+def command_for(folder, extra, package=None):
     if not MAC:
         return [sys.executable, "-B", "packages/TelegramHost/build.py", "--engine", folder, "--only-app"] + extra
-    return [
-        "scripts/xcodebuild-debug.sh", "-destination", "platform=macOS,arch=arm64",
+    command = ["scripts/xcodebuild-debug.sh"]
+    if package:
+        command = ["xcodebuild", "-scheme", package, "-configuration", "Debug"]
+        folder = os.path.abspath(folder)
+    return command + [
+        "-destination", "platform=macOS,arch=arm64",
         "-derivedDataPath", folder,
         "MACOSX_DEPLOYMENT_TARGET=12.0", "-showBuildTimingSummary",
     ] + extra + ["build"]
 
 
-def build(folder, log, extra):
-    command = command_for(folder, extra)
+def build(folder, log, extra, package):
+    command = command_for(folder, extra, package)
+    directory = os.path.join(REPO, "packages", package) if package else REPO
     if MAC and os.path.exists(BUILDLOCK):
         command = [BUILDLOCK] + command
     start = time.time()
     with open(log, "w") as f:
-        status = subprocess.call(command, cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
+        status = subprocess.call(command, cwd=directory, stdout=f, stderr=subprocess.STDOUT)
     return status, time.time() - start
 
 
@@ -112,9 +117,9 @@ def count(log):
     per_target = {}
     for _, target in compiled:
         per_target[target] = per_target.get(target, 0) + 1
-    summary = text.split("Build Timing Summary")[-1] if "Build Timing Summary" in text else ""
+    steps, _, summary = text.partition("Build Timing Summary")
     timing = re.findall(r"^(\w[\w ]*?) \((\d+) tasks?\) \| ([\d.]+) seconds", summary, re.M)
-    links = re.findall(r"^Ld (\S+)", text, re.M)
+    links = re.findall(r"^Ld (\S+)", steps, re.M)
     return {
         "swift_files": len(set(path for path, _ in compiled)),
         "modules_rebuilt": len(set(re.findall(r"^SwiftEmitModule normal \S+ .*?\(in target '([^']+)'", text, re.M))),
@@ -125,10 +130,10 @@ def count(log):
     }
 
 
-def run(label, folder, out, extra):
+def run(label, folder, out, extra, package):
     slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-")
     log = os.path.join(out, "log-%s.txt" % slug)
-    status, wall = build(folder, log, extra)
+    status, wall = build(folder, log, extra, package)
     result = count(log)
     result.update({"label": label, "status": status, "wall_seconds": round(wall, 1), "log": log})
     with open(os.path.join(out, "results.jsonl"), "a") as f:
@@ -145,6 +150,7 @@ def main():
     parser.add_argument("scenario", choices=SCENARIOS)
     parser.add_argument("module", nargs="?", default="", help="module whose probe site is edited (body, public, internal): " + ", ".join(sorted(PROBE_SITES)))
     parser.add_argument("--dd", help="on the Mac, the DerivedData folder, the same for every measurement")
+    parser.add_argument("--xcode-package", metavar="NAME", help="on the Mac, build scheme NAME in packages/NAME instead of the app")
     parser.add_argument("--engine", default=os.environ.get("TELEGRAM_ENGINE"), help="on Linux and Windows, the staged engine that packages/TelegramHost/build.py needs (default: TELEGRAM_ENGINE)")
     parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and the range")
     parser.add_argument("--out", default=".", help="folder for logs and results.jsonl")
@@ -154,21 +160,27 @@ def main():
     args = parser.parse_args()
     if args.scenario in ("body", "public", "internal") and not (args.module in PROBE_SITES or args.site):
         parser.error("pick a module with a probe site or pass --site")
+    if args.xcode_package:
+        if not MAC:
+            parser.error("--xcode-package requires macOS")
+        manifest = os.path.join(REPO, "packages", args.xcode_package, "Package.swift")
+        if not re.fullmatch(r"[\w-]+", args.xcode_package) or not os.path.isfile(manifest):
+            parser.error("expected a package name under packages/")
     folder = args.dd if MAC else args.engine
     if not folder:
         parser.error("--dd is needed on the Mac" if MAC else "--engine is needed on Linux and Windows")
     os.makedirs(args.out, exist_ok=True)
-    label = " ".join(part for part in (args.scenario, args.module, args.label) if part)
+    label = " ".join(part for part in (args.scenario, args.module, args.xcode_package, args.label) if part)
     results = {}
     for number in range(args.runs):
         saved = apply_edit(args.scenario, args.module, args.site)
         try:
-            results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg))
+            results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
         finally:
             if saved:
                 write(saved[0], saved[1])
         if saved:
-            results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg))
+            results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
     for name, runs in results.items():
         times = [result["wall_seconds"] for result in runs if result["status"] == 0]
         if len(times) > 1:
