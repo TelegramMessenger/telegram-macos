@@ -1,6 +1,6 @@
 component ProfileIdentityAlignment() {
     slot align(["inset": 19, "pinDistance": 72, "pullToExpand": false, "giftTooltip": true,
-                "actionInset": 20, "actionGap": 11, "actionHeight": 57, "actionLimit": 4,
+                "actionInset": 18, "actionGap": 10, "actionHeight": 52, "actionLimit": 4,
                 "contactMenuOrder": ["autoDelete", "shareContact", "editContact", "giftUser", "sendMoney", "exportHistory", "disableSharing", "enableSharing", "folder", "blockUser", "deleteContact"],
                 "actionOrder": ["setAccountPhoto", "messageUser", "joinChannel", "mute", "addStory", "editInfo", "voiceCall", "discussion", "manage", "liveStream", "channelVoiceChat", "basicVoiceChat", "giftUser", "giftChannel", "report", "leave"]]) {}
 }

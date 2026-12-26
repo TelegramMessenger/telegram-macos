@@ -57,7 +57,7 @@ func headerPriorityActions(row, options) {
     let video = options.contactMenuOrder == nil ? nil : find(rest, b => b.action == "videoCall")
     let buttons = first(more.subItems ?? []).chatMenu == true ? d.buttons : map(primary, b => b.action == "voiceCall" && video != nil ? [...b, "video": video] : b) + (rest == [] ? [] : [[...(more ?? fallback), "subItems": rest, "parent": parent]])
     let gap = options.actionGap
-    let width = floor((row.width - options.actionInset * 2 - gap * (count(buttons) - 1)) / max(1, count(buttons)))
+    let width = (row.width - options.actionInset * 2 - gap * (count(buttons) - 1)) / max(1, count(buttons))
     return [...d, "buttons": buttons, "columnWidth": max(1, width), "leading": options.actionInset, "inset": gap, "h": options.actionHeight]
 }
 
