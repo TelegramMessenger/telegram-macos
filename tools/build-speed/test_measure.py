@@ -81,6 +81,16 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (4, 1, ["Telegram"]))
         self.assertEqual(counted["compiled_per_target"], {"SettingsUI": 3, "AppWiring": 1})
 
+    def test_the_targets_of_swiftpm_6_4_are_counted_and_its_files_are_unknown(self):
+        log = "\n".join(["[1\u2009/\u20095] SettingsUI", "warning: a warning", "[5\u2009/\u20098] SettingsUI",
+                         "[7\u2009/\u20099] SettingsUI_SettingsUI", "[9\u2009/\u20099] Telegram-product", "Build complete! (17.05 secs)", ""])
+        counted = measure.count_swiftpm(log)
+        self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (None, 1, ["Telegram"]))
+
+    def test_a_build_that_did_nothing_counts_nothing(self):
+        counted = measure.count_swiftpm("Build complete! (0.52s)\n")
+        self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (0, 0, []))
+
 
 if __name__ == "__main__":
     unittest.main()

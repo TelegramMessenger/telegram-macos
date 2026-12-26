@@ -93,6 +93,19 @@ def build(folder, log, extra, package):
 
 def count_swiftpm(text):
     steps = re.findall(r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?", text, re.M)
+    # SwiftPM 6.4 prints one line for each target and product instead, and names no files: "[8 / 9] SettingsUI",
+    # "[9 / 9] Telegram-product", and "[7 / 9] SettingsUI_SettingsUI" for the resource bundle of a package's target.
+    built = [] if steps else re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.M)
+    if built:
+        links = [name.removesuffix("-product") for name in built if name.endswith("-product")]
+        return {
+            "swift_files": None,
+            "modules_rebuilt": len({name for name in built if not name.endswith("-product") and "_" not in name}),
+            "targets_relinked": len(links),
+            "relinked": links,
+            "compiled_per_target": {},
+            "timing": {},
+        }
     compiled = {(target, name) for kind, target, name in steps if kind == "Compiling" and name}
     links = [target for kind, target, _ in steps if kind == "Linking"]
     per_target = {}
