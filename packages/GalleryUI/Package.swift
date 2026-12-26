@@ -112,7 +112,7 @@ let screens: [Target] = [
         ] + macTests,
         path: "Tests/GalleryUITests"),
     .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules", .product(name: "PlatformTestSupport", package: "PlatformServices")]),
 ]
 
 package = Package(

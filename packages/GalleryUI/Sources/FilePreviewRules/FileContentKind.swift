@@ -10,12 +10,7 @@ public enum FileContentKind {
 }
 
 private func fileContentKind(at path: String) -> FileContentKind {
-    guard let handle = FileHandle(forReadingAtPath: path) else {
-        return .other
-    }
-    let head = [UInt8](handle.readData(ofLength: 8))
-    handle.closeFile()
-    guard head.count >= 4 else {
+    guard let head = Platform.current.regularFiles.readFile(path, followLinks: true, range: { 0 ..< min($0, 8) })?.bytes, head.count >= 4 else {
         return .other
     }
     let magic = UInt32(head[0]) << 24 | UInt32(head[1]) << 16 | UInt32(head[2]) << 8 | UInt32(head[3])
