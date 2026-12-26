@@ -375,7 +375,7 @@ open class Window: NSWindow, PlatformNamedWindow {
 
     private func mouseDownTarget(_ event: NSEvent) -> MouseDownTarget {
         guard let contentView, let frameView = contentView.superview else { return .content }
-        hitTestsWindowDragRegions = isMovable && !isFullScreen && sheets.isEmpty && event.clickCount == 1 && !event.modifierFlags.contains(.control)
+        hitTestsWindowDragRegions = isMovable && !isFullScreen && sheets.isEmpty && !event.modifierFlags.contains(.control)
         defer {
             hitTestsWindowDragRegions = false
             claimedDragHit = nil
@@ -384,6 +384,11 @@ open class Window: NSWindow, PlatformNamedWindow {
         guard let hitView = frameView.hitTest(point) else { return .content }
         if hitTestsWindowDragRegions, hitView === claimedDragHit { return .windowDragRegion }
         return hitView === contentView || hitView.isDescendant(of: contentView) ? .content : .windowFrame
+    }
+
+    private func performHeaderDoubleClick() {
+        let action = UserDefaults.settings.string(forKey: "AppleActionOnDoubleClick")
+        if action == "Minimize" { performMiniaturize(nil) } else if action != "None" { performZoom(nil) }
     }
 
     func startsSystemWindowDrag(_ event: NSEvent) -> Bool {
@@ -441,8 +446,7 @@ open class Window: NSWindow, PlatformNamedWindow {
             let target = mouseDownTarget(event)
             isWindowFrameMouseGesture = target != .content
             if target == .windowDragRegion {
-                performDrag(with: event)
-                return
+                return event.clickCount == 2 ? performHeaderDoubleClick() : performDrag(with: event)
             }
         }
 
@@ -611,16 +615,8 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     private var isInTitlebarDoubleClickZoom: Bool {
-        guard let event = Platform.current.input.currentEvent as? NSEvent, event.type == .leftMouseDown || event.type == .leftMouseUp, event.clickCount >= 2 else {
-            return false
-        }
-        for symbol in Thread.callStackSymbols {
-            if symbol.contains("_zoomToScreen") || symbol.contains("_handlePossibleDoubleClickForEvent") {
-                return true
-            }
-        }
-        return false
+        guard let event = Platform.current.input.currentEvent as? NSEvent, event.type == .leftMouseDown || event.type == .leftMouseUp, event.clickCount >= 2 else { return false }
+        return Thread.callStackSymbols.contains { $0.contains("_zoomToScreen") || $0.contains("_handlePossibleDoubleClickForEvent") }
     }
-
 }
 
