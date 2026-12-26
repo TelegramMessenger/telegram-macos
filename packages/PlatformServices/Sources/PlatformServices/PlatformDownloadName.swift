@@ -137,13 +137,15 @@ public struct PlatformDownloadName {
         riskyForLinux.contains(fileExtension.lowercased())
     }
 
-    private static let riskyForLinux: Set<String> = ["elf", "flatpak", "flatpakref", "flatpakrepo", "jnlp", "kdelnk", "service", "snap", "ymp"]
+    private static let riskyForLinux: Set<String> = ["elf", "flatpak", "flatpakref", "flatpakrepo", "jnlp", "kdelnk", "pet", "pup", "service", "shar", "slp", "snap", "ymp"]
     private static let riskyForWindows = Set("""
-        ade adp app appcontent-ms appinstaller application appref-ms appx appxbundle asa asp aspx asx bas bat bgi cab cdx cdxml cer chm cmd cnt com cpl crt csh der
-        deskthemepack diagcab diagcfg diagpkg exe fxp gadget grp hlp hpj hta htc img inf ins iso isp its jar jnlp js jse ksh library-ms lnk mad maf mag mam maq mar mas
-        mat mau mav maw mcf mda mdb mde mdt mdw mdz mht mhtml msc msh msh1 msh1xml msh2 msh2xml mshxml msi msix msixbundle msp mst msu ocx ops osd osdx pcd pif pl plg
-        ppkg prf prg printerexport ps1 ps1xml ps2 ps2xml psc1 psc2 psd1 psdm1 psm1 pssc pst py pyc pyd pyo pyw pyz pyzw rdp reg scf scr sct search-ms searchconnector-ms
-        settingcontent-ms shb shs theme themepack tmp udl url vb vbe vbp vbs vhd vhdx vsmacros vsto vsw webpnp website ws wsb wsc wsf wsh xbap xll xnk
+        ad ade adp ahk app appcontent-ms appinstaller application appref-ms appx appxbundle asa asp aspx asx bas bat bgi cab cdx cdxml cer cfg cgi chi chm cmd cnt com
+        cpl crt csh der deskthemepack diagcab diagcfg diagpkg dll drv eml exe fon fxp gadget grp hlp hpj hta htc htt img inf ins inx iso isp isu its jar jnlp job js jse
+        jsp key ksh lexe library-ms lnk local mad maf mag mam manifest maq mar mas mat mau mav maw mcf mda mdb mde mdt mdw mdz mht mhtml mmc mof msc msg msh msh1
+        msh1xml msh2 msh2xml mshxml msi msix msixbundle msp mst msu ocx ops osd osdx paf pcd phar php-s php3 php4 php5 php7 phps pht phtml pif pl plg pod ppkg prf prg
+        printerexport ps1 ps1xml ps2 ps2xml psc1 psc2 psd1 psdm1 psm1 pssc pst py py3 pyc pyd pyi pyo pyw pyz pyzw rdp reg rgs scf scr sct search-ms searchconnector-ms
+        settingcontent-ms shb shs slk swf sys t theme themepack tmp u3p udl url vb vbe vbp vbs vbscript vdx vhd vhdx vsd vsdm vsdx vsmacros vss vssm vssx vst vstm vsto
+        vstx vsw vsx vtx webpnp website wlua ws wsb wsc wsf wsh xbap xll xlsb xnk xs
         """.split(whereSeparator: \.isWhitespace).map(String.init))
     private static let illegalFileNameScalars = Set("<>:\"/\\|?*".unicodeScalars)
     private static let reservedDeviceNames: Set<String> = [

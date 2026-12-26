@@ -36,13 +36,13 @@ final class PlatformDownloadNameTests: XCTestCase {
         func saved(_ raw: String) throws -> String {
             (try XCTUnwrap(PlatformDownloadName(raw, fallbackExtension: nil, windows: true)).fileName as NSString).pathExtension
         }
-        for raw in ["invoice.pif", "photo.jpg.HTA", "report.msc. ", "key.reg.", "a\u{202E}fdp.cpl", "x.settingcontent-ms", "setup.exe", "b.appref-ms", "c.diagcab"] {
+        for raw in ["invoice.pif", "photo.jpg.HTA", "report.msc. ", "key.reg.", "a\u{202E}fdp.cpl", "x.settingcontent-ms", "setup.exe", "b.appref-ms", "c.diagcab", "macro.ahk", "book.XLSB", "drawing.vsdm", "table.slk", "a.job"] {
             XCTAssertTrue(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw.debugDescription)
         }
         for raw in ["notes", "a.pdf", "a.docx", "a.xlsx", "a.pptx", "a.txt", "a.csv", "a.JPG", "a.heic", "a.mp4", "a.ogg", "a.zip", "a.epub", "exe"] {
             XCTAssertFalse(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw)
         }
-        for ext in ["flatpakref", "SNAP", "ymp"] { XCTAssertTrue(PlatformDownloadName.isRiskyForLinux(ext), ext) }
+        for ext in ["flatpakref", "SNAP", "ymp", "shar", "pet"] { XCTAssertTrue(PlatformDownloadName.isRiskyForLinux(ext), ext) }
         for ext in ["", "pdf", "txt", "odt"] { XCTAssertFalse(PlatformDownloadName.isRiskyForLinux(ext), ext) }
         #if os(Windows)
         XCTAssertEqual(["hta", "snap"].map(PlatformDownloadName.isRiskyForSystem), [true, false])
