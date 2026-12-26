@@ -33,8 +33,26 @@ public protocol ChatHistoryMessageRow: ChatHistoryEntryRow {
 
 public extension ChatHistoryMessageRow {
     var peer: Peer? { chatInteraction.peer }
+    var message: Message? { firstMessage }
+    var lastMessage: Message? { firstMessage }
+    var messages: [Message] { firstMessage.map { [$0] } ?? [] }
+    var context: any AccountContextProtocol { chatInteraction.interactionContext }
+    var renderType: ChatItemRenderType { entry.renderType }
+    var isBubbled: Bool { renderType == .bubble }
+    var isSelectedMessage: Bool { !messages.isEmpty && messages.allSatisfy { chatInteraction.presentation.isSelectedMessageId($0.id) } }
     var compactReply: ChatCompactReply? { nil }
     var historyEffectContentSize: CGSize { .zero }
+
+    func toggleSelect() {
+        guard let message, isSelectable else { return }
+        chatInteraction.withToggledSelectedMessage { $0.withToggledSelectedMessage(message.id) }
+    }
+
+    func performSelectionPress() -> Bool {
+        guard chatInteraction.presentation.selectionState != nil, isSelectable else { return false }
+        toggleSelect()
+        return true
+    }
 
     var bubbleGapDelta: CGFloat {
         guard isBubbled else { return 0 }

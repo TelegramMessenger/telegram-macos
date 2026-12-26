@@ -12,7 +12,7 @@ import HostedRows
 import PlatformServices
 import Foundation
 
-final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
+final class ChatCompactUnsupportedItem: HostedRowItem, ChatCompactActionRow {
     static let verticalInset: CGFloat = 4
     private static let maxWidth: CGFloat = 420
 
@@ -55,7 +55,6 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
         super.init(size, stableId: entry.stableId)
     }
 
-    var isBubbled: Bool { renderType == .bubble }
     var hasBubble: Bool { false }
     var isSharable: Bool { false }
     var canHasFloatingPhoto: Bool { false }
@@ -108,33 +107,17 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
         return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }
 
-    var historyRowActions: ChatHistoryRowActions {
-        ChatHistoryRowActions(isSelectable: isSelectable, sending: false, isFailed: false,
-                              resendFailed: { _ in },
-                              reply: { [weak self] in self?.replyAction() ?? false },
-                              edit: { false },
-                              forward: { false },
-                              react: { false },
-                              menuItems: { [weak self] _, point in self?.menuItems(in: point) ?? .single([]) },
-                              menuAdditionView: { .single(nil) },
-                              menuSideView: { .single(nil) },
-                              menuPresentation: menuPresentation)
-    }
+    func allowsEdit(_ message: Message) -> Bool { false }
+    func allowsForward(_ message: Message) -> Bool { false }
+    func reactAction() -> Bool { false }
 
-    private func replyAction() -> Bool {
-        guard let message, chatInteraction.presentation.canReplyInRestrictedMode, chatInteraction.chatLocation.threadMsgId != message.id else { return false }
-        chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
-        return true
+    var historyRowActions: ChatHistoryRowActions {
+        compactActions(sending: false, isFailed: false, resend: { _ in })
     }
 
     override var accessibilityLabel: String? { layout.title }
     override var accessibilityValue: String? { layout.subtitle }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard chatInteraction.presentation.selectionState != nil, isSelectable else { return false }
-        toggleSelect()
-        return true
-    }
+    override func accessibilityPerformPress() -> Bool { performSelectionPress() }
 }
 
 extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupportedWarningArtwork {

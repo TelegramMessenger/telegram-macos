@@ -71,7 +71,7 @@ public final class ChatLoomAppearancePreview {
             }
             guard layout == .wallpaper, let action = ChatLoomHistoryServiceItem.action(in: entry),
                   case .customText = action.action else { return nil }
-            return ChatCompactMediaItem.prepare { [interaction] in
+            return ChatCompactRowHelpers.prepareMedia { [interaction] in
                 ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
             }
         }
