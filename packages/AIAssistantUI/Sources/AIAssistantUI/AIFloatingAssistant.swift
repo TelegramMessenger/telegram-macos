@@ -241,7 +241,7 @@ public final class AIFloatingAssistant {
     private var releasedSince: TimeInterval?
     private static let headerHeight: CGFloat = 56
     private var chat: LoomScreenHost?
-    private var plan: AIFloatingMorphPlan? {
+    private var plan: MorphPlan? {
         didSet { viewportStateChanged() }
     }
     private var planStart: TimeInterval = 0
@@ -1681,19 +1681,19 @@ public final class AIFloatingAssistant {
     private func morph(_ panel: AIFloatingPanelView, opening: Bool) {
         let now = PlatformClock.now
         let duckMode = AIFloatingBubbleView.usesDuck
-        let final = AIFloatingMorphState(rect: panel.frame, cornerRadius: panel.cornerRadius, openness: 1)
+        let final = MorphState(rect: panel.frame, cornerRadius: panel.cornerRadius, openness: 1)
         let collapsedRect = duckMode ? duckMorphRect : bubbleRect
-        let collapsed = AIFloatingMorphState(rect: collapsedRect, cornerRadius: collapsedRect.height / 2, openness: 0)
+        let collapsed = MorphState(rect: collapsedRect, cornerRadius: collapsedRect.height / 2, openness: 0)
         if duckMode {
             if opening { flyDuckBubble(into: panel) } else { emergeDuckBubble(from: panel) }
         }
         var from = opening ? collapsed : final
-        var velocity = Array(repeating: 0.0, count: 6)
+        var velocity = MorphState.zero
         if let plan, now - planStart < plan.duration {
             from = plan.state(at: now - planStart)
             velocity = plan.velocity(at: now - planStart)
         }
-        let plan = AIFloatingMorphPlan(from: from, to: opening ? final : collapsed, velocity: velocity, expanding: opening)
+        let plan = MorphPlan(from: from, to: opening ? final : collapsed, velocity: velocity, expanding: opening)
         generation += 1
         let generation = self.generation
         self.plan = plan
