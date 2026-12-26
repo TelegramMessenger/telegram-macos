@@ -1,0 +1,168 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "tgtest"
+
+DRIVER = '''
+import pathlib, runpy, subprocess, sys
+real = subprocess.Popen
+fixture = pathlib.Path(sys.argv[1])
+script = sys.argv[2]
+class FixtureProcess(real):
+    def __init__(self, args, *more, **options):
+        if args[0] != "swift":
+            raise AssertionError(args)
+        super().__init__([sys.executable, "-B", str(fixture), *args[1:]], *more, **options)
+subprocess.Popen = FixtureProcess
+sys.argv = sys.argv[2:]
+runpy.run_path(script, run_name="__main__")
+'''
+
+SWIFT = '''
+import json, os, pathlib, sys, xml.etree.ElementTree as ET
+args = sys.argv[1:]
+data = json.loads(pathlib.Path(os.environ["TGTEST_FIXTURE"]).read_text(encoding="utf-8"))
+with open(os.environ["TGTEST_COMMANDS"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(args) + "\\n")
+if args[-1] == "list":
+    print("\\n".join(data["listing"]))
+    sys.exit(0)
+if "--xunit-output" not in args:
+    sys.exit(0)
+report = pathlib.Path(args[args.index("--xunit-output") + 1])
+retry = "--num-workers" in args and args[args.index("--num-workers") + 1] == "1"
+reports = data["reports"] if not retry else data["retry"]
+for backend, records in reports.items():
+    path = report if backend == "main" else report.with_name(report.stem + "-swift-testing.xml")
+    suite = ET.Element("testsuite")
+    for record in records:
+        classname, name, state = record
+        case = ET.SubElement(suite, "testcase", classname=classname, name=name)
+        if state != "ok":
+            ET.SubElement(case, state)
+    ET.ElementTree(suite).write(path, encoding="utf-8")
+sys.exit(data.get("status", 0) if not retry else 0)
+'''
+
+
+class ParallelReportTests(unittest.TestCase):
+    panel = ("ExampleTests.PanelTests", "testOpen", "ok")
+    other = ("ExampleTests.OtherTests", "testOther", "ok")
+    listing = ["ExampleTests.PanelTests/testOpen", "ExampleTests.OtherTests/testOther"]
+
+    def run_tool(self, reports, *, names=("PanelTests", "OtherTests"), listing=None, serial=False, status=0, retry=None):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            fixture = root / "swift.py"
+            fixture.write_text(SWIFT, encoding="utf-8")
+            driver = root / "driver.py"
+            driver.write_text(DRIVER, encoding="utf-8")
+            data = root / "fixture.json"
+            data.write_text(json.dumps({"listing": self.listing if listing is None else listing, "reports": reports,
+                                        "status": status, "retry": retry}), encoding="utf-8")
+            commands = root / "commands.jsonl"
+            commands.touch()
+            package = root / "Example"
+            (package / "Tests/ExampleTests").mkdir(parents=True)
+            scratch = root / "scratch"
+            scratch.mkdir()
+            env = dict(os.environ, TGTEST_FIXTURE=str(data), TGTEST_COMMANDS=str(commands),
+                       TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch))
+            args = [sys.executable, "-B", str(driver), str(fixture), str(SCRIPT),
+                    "--package", str(package), "--workers", "2", *names]
+            if serial:
+                args.append("--serial")
+            result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=20)
+            return result, [json.loads(line) for line in commands.read_text(encoding="utf-8").splitlines()]
+
+    def assert_rejected(self, reports, message):
+        result, commands = self.run_tool(reports)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(message, result.stdout)
+        self.assertNotIn("All tests passed", result.stdout)
+        self.assertEqual(len(commands), 2)
+
+    def test_no_report_or_empty_report_is_not_success(self):
+        for reports in ({}, {"main": []}):
+            with self.subTest(reports=reports):
+                self.assert_rejected(reports, "no reported tests for PanelTests, OtherTests")
+
+    def test_missing_requested_suite_is_not_success(self):
+        self.assert_rejected({"main": [self.panel]}, "no reported tests for OtherTests")
+
+    def test_unrelated_or_wrong_method_cannot_cover_discovered_suite(self):
+        for record in (("UnlistedTests.OtherTests", "testOther", "ok"),
+                       ("ExampleTests.OtherTests", "testUnlisted", "ok"),
+                       ("ExampleTests.OtherTests", "", "ok"), ("", "testOther", "ok")):
+            with self.subTest(record=record):
+                self.assert_rejected({"main": [self.panel, record]}, "no reported tests for OtherTests")
+
+    def test_single_xctest_report_covers_both(self):
+        result, commands = self.run_tool({"main": [self.panel, self.other]})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("2 tests", result.stdout)
+        self.assertEqual(len(commands), 2)
+
+    def test_swift_testing_nested_classname_and_source_suffix(self):
+        listing = ["ExampleTests.Outer/Inner/check()/ExampleTests/Panel.swift:12:3"]
+        for backend in ("main", "swift"):
+            with self.subTest(backend=backend):
+                result, _ = self.run_tool({backend: [("ExampleTests.Outer.Inner", "check()", "ok")]},
+                                          names=("Outer",), listing=listing)
+                self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_swift_testing_root_function_matches_target(self):
+        result, _ = self.run_tool({"swift": [("ExampleTests", "check()", "ok")]},
+                                  names=("ExampleTests",),
+                                  listing=["ExampleTests.check()/ExampleTests/Panel.swift:12:3"])
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_nested_swift_testing_report_cannot_cover_unlisted_suite(self):
+        result, _ = self.run_tool({"swift": [("ExampleTests.Outer.Inner", "wrong()", "ok")]},
+                                  names=("Outer",), listing=["ExampleTests.Outer/Inner/check()"])
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no reported tests for Outer", result.stdout)
+
+    def test_mixed_reports_distinguish_skipped_suite(self):
+        result, _ = self.run_tool({"main": [self.panel],
+                                   "swift": [("ExampleTests.OtherTests", "testOther", "skipped")]})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("2 tests (1 executed, 1 skipped)", result.stdout)
+        self.assertIn("only skipped records for OtherTests", result.stdout)
+
+    def test_all_requested_records_skipped_is_not_execution(self):
+        result, _ = self.run_tool({"main": [(c, n, "skipped") for c, n, _ in (self.panel, self.other)]})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("2 tests (0 executed, 2 skipped)", result.stdout)
+        self.assertIn("no requested tests executed", result.stdout)
+        self.assertNotIn("All tests passed", result.stdout)
+
+    def test_unrelated_executed_case_does_not_make_skipped_selection_green(self):
+        result, _ = self.run_tool({"main": [("ExampleTests.PanelTests", "testOpen", "skipped"),
+                                           ("UnlistedTests.Other", "testA", "ok")]}, names=("PanelTests",))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no requested tests executed", result.stdout)
+
+    def test_complete_report_retains_timing_sensitive_retry(self):
+        result, commands = self.run_tool({"main": [("ExampleTests.PanelTests", "testOpen", "failure"), self.other]},
+                                         status=1, retry={"main": [self.panel]})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("timing-sensitive ExampleTests.PanelTests/testOpen", result.stdout)
+        self.assertEqual(len(commands), 3)
+
+    def test_serial_path_does_not_require_parallel_report(self):
+        result, commands = self.run_tool({}, serial=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("serial", result.stdout)
+        self.assertEqual(len(commands), 2)
+        self.assertNotIn("--xunit-output", commands[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()
