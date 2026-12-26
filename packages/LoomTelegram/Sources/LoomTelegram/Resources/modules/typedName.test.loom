@@ -12,9 +12,17 @@ test "a name of spaces is no name" {
     expect(title("") == "" && title("   ") == "" && title(nil) == "")
 }
 
-test "a title keeps the spaces between its words and has at most 128 letters" {
+test "a title keeps the spaces between its words and has at most 128 characters" {
     expect(title("  Daily  News ") == "Daily  News")
     expect(title("abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh") == "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh")
     expect(title(" abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh ") == "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefgh")
     expect(title("abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx") == "")
+}
+
+test "a title accepts an emoji at 128 characters" {
+    expect(title(padStart("😀", 128, "a")) == padStart("😀", 128, "a"))
+}
+
+test "a title rejects an emoji at 129 characters" {
+    expect(title(padStart("😀", 129, "a")) == "")
 }

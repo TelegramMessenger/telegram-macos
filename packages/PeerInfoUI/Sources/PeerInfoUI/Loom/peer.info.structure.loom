@@ -639,7 +639,7 @@ func retyped(text, original) = text == nil || text == original || trim(text) == 
 
 func profileManagedChanges(d) {
     let typed = retyped(d.title, d.originalTitle)
-    let title = typed == nil ? nil : count(typed) > typedName.titleLimit() ? "" : typed
+    let title = typed == nil ? nil : typedName.title(typed)
     let description = d.cached && d.description != (d.originalDescription ?? "") ? d.description : nil
     return ["title": title, "description": description, "invalid": title == "", "changed": title != nil || description != nil]
 }

@@ -166,7 +166,13 @@ func useEntry() {
     }
 }
 
-func canSubmit() = !data.locked && dialing != nil && code == "+" + dialing.code && digits(number) != ""
+func canSubmit() {
+    let withoutCountries = count(data.countries) == 0
+    let enteredCode = digits(code)
+    let hasCode = withoutCountries ? enteredCode != "" : dialing != nil && code == "+" + dialing.code
+    let wholeNumberInCode = withoutCountries && count(enteredCode) > 4
+    return !data.locked && (wholeNumberInCode || (hasCode && digits(number) != ""))
+}
 
 func submit() {
     if canSubmit() { auth.submitPhone(code + number) }

@@ -189,3 +189,23 @@ test "Next and Return wait for a known code and digits" {
     tap("next")
     expectCall("auth.submitPhone", args: ["+88812345678"])
 }
+
+test "Next accepts a full international number without a country list" {
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "Telegram", "region": "US", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+
+    type("phoneCode", "1")
+    expect(element("next").disabled)
+    expectCall("auth.submitPhone", count: 0)
+
+    type("phoneNumber", "+1 202 555-0142")
+    expect(state("dialing") == nil && !element("next").disabled)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+12025550142"])
+
+    set(code: "+49", number: "30123456", shownNumber: "30123456")
+    expect(!element("next").disabled)
+    focus("phoneNumber")
+    key("return")
+    expectCall("auth.submitPhone", args: ["+4930123456"])
+}
