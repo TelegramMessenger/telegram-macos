@@ -828,10 +828,6 @@ internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, prima
     if let value = secondary?.table[key, asciiHash], !value.isEmpty {
         return value
     }
-    if key.hasPrefix("DesktopTray."),
-       let value = bundledString(key, language: primary) ?? secondary.flatMap({ bundledString(key, language: $0) }) {
-        return value
-    }
     let resolved = resolveEnglish(key, asciiHash: asciiHash)
     if returnNilIfMissing && resolved == key {
         return nil
@@ -839,7 +835,7 @@ internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, prima
     return resolved
 }
 
-private let localizationBundles: [String: Bundle] = Dictionary(uniqueKeysWithValues:
+private let pluginLocalizationBundles: [String: Bundle] = Dictionary(uniqueKeysWithValues:
     ["de", "es", "it", "nl", "pt-BR", "ru", "uk"].compactMap { language in
         guard let url = Bundle.main.url(forResource: language, withExtension: "lproj"),
               let bundle = Bundle(url: url) else { return nil }
@@ -847,18 +843,14 @@ private let localizationBundles: [String: Bundle] = Dictionary(uniqueKeysWithVal
     }
 )
 
-private func bundledString(_ key: String, language: Language) -> String? {
-    let code = language.languageCode.lowercased()
-    let bundleCode = code.hasPrefix("pt") ? "pt-BR" : String(code.prefix(2))
-    guard let value = localizationBundles[bundleCode]?.localizedString(forKey: key, value: nil, table: nil),
-          value != key else { return nil }
-    return value
-}
-
 public func _NSLocalizedString(_ key: String) -> String {
     let language = appCurrentLanguage
     if key.hasPrefix("Plugins.") {
-        return bundledString(key, language: language.primaryLanguage) ?? resolveEnglish(key)
+        let code = language.primaryLanguage.languageCode.lowercased()
+        let bundleCode = code.hasPrefix("pt") ? "pt-BR" : String(code.prefix(2))
+        if let value = pluginLocalizationBundles[bundleCode]?.localizedString(forKey: key, value: nil, table: nil),
+           value != key { return value }
+        return resolveEnglish(key)
     }
     return _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key
 }
