@@ -9,6 +9,7 @@ import LoomNavigation
 import LoomUI
 import PlatformServices
 import Postbox
+import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -359,6 +360,26 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertEqual(shell.chatList.loomRows?.highlightedKey != nil, isShown)
         }
         XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
+    }
+
+    func testTheKeysOfAPageRestWhileAWindowIsOpenOverIt() throws {
+        let context = try context, window = Self.start.window, pages = context.bindings.rootNavigation(), commands = ["search_in_chat", "toggle_mute_chat", "edit_media", "show_settings"]
+        XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.bob))]))
+        let page = try opened("chat.screen")
+        func pressNumbers() {
+            for key in [KeyboardKey.One, .Two] {
+                window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: key.rawValue, modifiers: [.meta, .alt], location: .zero))
+            }
+        }
+        LoomScreens.present("boost.giveaway", context: context, native: ["peerId": Self.channel, "isGroup": false])
+        _ = try opened("boost.giveaway")
+        XCTAssertEqual(commands.map { window.perform(shortcut: $0) }, commands.map { _ in .rejected })
+        pressNumbers()
+        LoomModals.closeAll(in: window)
+        XCTAssertEqual(window.perform(shortcut: "search_in_chat"), .invoked)
+        XCTAssertTrue(pages.controller === page)
+        pressNumbers()
+        XCTAssertTrue(Self.wait { pages.controller !== page })
     }
 
     func testTheFormForAGiveawayOpensWithItsChannel() throws {

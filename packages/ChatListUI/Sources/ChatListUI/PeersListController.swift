@@ -946,14 +946,14 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
                                                               (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
-            context.window.set(key, modifiers, with: self, priority: priority) { [weak self] _ in
+            context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
                 } else if self?.pane.searchView.state == .None {
                     _ = self?.moveListSelection?(direction, wraps)
                 }
                 return .invoked
-            }
+            })
         }
         contactsList?.viewDidAppear(animated)
     }
