@@ -326,7 +326,7 @@ enum StoryTooltipSource {
     case tooltip(String, String)
 }
 
-enum StoryViewerLoomLibrary {
+public enum StoryViewerLoomLibrary {
     static func navigationTakesHit(at point: NSPoint, in view: LoomView) -> Bool {
         ["prevButton", "nextButton"].contains { id in
             guard let target = view.element(id: id) else { return false }
@@ -387,7 +387,7 @@ enum StoryViewerLoomLibrary {
         })
     }
 
-    static func showSingleStory<Context: AccountContextProtocol>(context: Context, storyId: StoryId, initialId: StoryInitialIndex?, readGlobally: Bool, emptyCallback: (() -> Void)?, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)?) {
+    public static func showSingleStory<Context: AccountContextProtocol>(context: Context, storyId: StoryId, initialId: StoryInitialIndex? = nil, emptyCallback: (() -> Void)? = nil, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: storyId.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -395,7 +395,7 @@ enum StoryViewerLoomLibrary {
         guard let initialSignal = StoriesHooks.shared.resolveStory?(context, storyId) else { emptyCallback?(); return }
         let read = origin.preservingPresentation(origin.preservingPresentation(initialSignal) |> deliverOnMainQueue) |> beforeNext { storyId in
             guard let storyId else { emptyCallback?(); return }
-            let storyContent = SingleStoryContentContextImpl(source: StoryContentSource(context), storyId: storyId, readGlobally: readGlobally)
+            let storyContent = SingleStoryContentContextImpl(source: StoryContentSource(context), storyId: storyId, readGlobally: true)
             presentWhenReady(context, storyContent: storyContent, origin: origin, initial: { _ in initialId })
         } |> ignoreValues
         _ = (waiting?(read) ?? pendingToast(read, for: context.hostWindow)).start()
@@ -1818,7 +1818,7 @@ enum StoryViewerLoomLibrary {
 
         func openStory(_ storyId: StoryId) {
             let origin = chatSession.captureAnalyticsContext(inherited: nil, sourcePeerId: storyId.peerId)
-            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: nil, readGlobally: true, emptyCallback: nil, analyticsContext: origin, waiting: nil)
+            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, analyticsContext: origin)
         }
 
         func setMessagePrice() {

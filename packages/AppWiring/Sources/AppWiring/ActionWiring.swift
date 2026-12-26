@@ -18,7 +18,6 @@ import FeatureNavigation
 import GalleryUI
 import FeatureScreensUI
 import Foundation
-import GalleryUI
 import FoundationUtils
 import HTMLBubbles
 import ImageCanvasUI
@@ -41,6 +40,7 @@ import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
 import StarsUI
+import StoriesUI
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -63,6 +63,7 @@ public enum AppHooks {
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
             LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
         }
+        hooks.showSingleStory = { StoryViewerLoomLibrary.showSingleStory(context: $0, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
         hooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
         hooks.closeEntertainmentPopover = { context in (context.bindings.entertainment() as? LoomScreenHost)?.closePopover() }
         hooks.updateEntertainment = { context, chatInteraction in

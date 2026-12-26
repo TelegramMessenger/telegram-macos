@@ -1,8 +1,11 @@
 import AppAnalytics
 import AppWiring
 import FeatureNavigation
+import Postbox
 import StoriesUI
+import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 import XCTest
 
 final class StoriesWiringTests: WiringTestCase {
@@ -20,6 +23,20 @@ final class StoriesWiringTests: WiringTestCase {
         XCTAssertTrue(AppActions.isRegistered(.featurePreloadStoryMedia))
         XCTAssertTrue(AppActions.isRegistered(.featureShowStoryCreator))
         XCTAssertTrue(AppActions.isRegistered(.featurePushArchivedStories))
+    }
+
+    func testAStoryInAChatIsAskedForAndAMissingOneIsReported() throws {
+        let context = try account(), story = StoryId(peerId: PeerId(7), id: 9)
+        AppHooks.install { nil }
+        var hooks = StoriesHooks.shared, asked: [StoryId] = [], missing = 0
+        hooks.resolveStory = {
+            asked.append($1)
+            return .single(nil)
+        }
+        StoriesHooks.install(hooks)
+        AppHooks.chat.showSingleStory(context, story, nil, { missing += 1 }, Analytics.shared.unresolvedContext())
+        waitUntil("the missing story is reported") { missing == 1 }
+        XCTAssertEqual(asked, [story])
     }
 
     func testTheEmojiRuleOfTheMacRunsInTheViewer() {

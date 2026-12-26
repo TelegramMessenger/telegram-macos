@@ -89,7 +89,7 @@ final class StoryViewerImages: LoomScreenLibrary {
             let initial = StoryInitialIndex(peerId: storyId.peerId, id: storyId.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
                 view?.interactionView(id: "repost-" + id).map(ObjectIdentifier.init)
             })
-            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, readGlobally: true, emptyCallback: nil, analyticsContext: analytics, waiting: nil)
+            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, analyticsContext: analytics)
         case "openPremium":
             context.showPremium(.story_viewers, features: true, theme: presentation, analyticsContext: analytics)
         default: break

@@ -209,12 +209,6 @@ public func showPassportUnavailable(for window: PlatformWindow, cancellationURL:
     }
 }
 
-extension AppAccountContext {
-    func showStory(_ id: StoryId, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)?, missing: @escaping () -> Void) {
-        StoryModalController.ShowSingleStory(context: self, storyId: id, initialId: nil, emptyCallback: missing, analyticsContext: analyticsContext, waiting: waiting)
-    }
-}
-
 public func ambientInlineWait(_ window: PlatformWindow, bound: Bool = false) -> ((Signal<Never, NoError>) -> Signal<Never, NoError>)? {
     guard let progress = LoomSpinnerBinding.current else { return nil }
     return { signal in
@@ -542,7 +536,7 @@ private extension LinkResolver {
             if let messageId, controller?.chatLocation.peerId == messageId.peerId {
                 controller?.chatInteraction.openStoryObserved(messageId, .init(peerId: peer.id, id: storyId), analyticsContext: origin.context ?? Analytics.shared.unresolvedContext())
             } else {
-                context.showStory(.init(peerId: peer.id, id: storyId), analyticsContext: origin.context, waiting: ambientInlineWait(window)) { LoomAppUI.toast(L.story.errorNotExist, for: window) }
+                StoryViewerLoomLibrary.showSingleStory(context: context, storyId: .init(peerId: peer.id, id: storyId), emptyCallback: { LoomAppUI.toast(L.story.errorNotExist, for: window) }, analyticsContext: origin.context, waiting: ambientInlineWait(window))
             }
         })
     }

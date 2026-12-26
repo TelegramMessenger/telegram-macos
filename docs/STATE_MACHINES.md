@@ -1390,7 +1390,7 @@ Tests: `LOOM_PORTABLE=1 swift test --package-path packages/EntertainmentUI --fil
 
 ### Story viewer image cache
 
-`packages/StoriesUI/Sources/StoriesUI/StoryImageCache.swift` keeps story-sized images (story photos, video first frames, the live-stream backdrop) out of TelegramTheme's `photosCache` and `photoThumbsCache`, where one 5–8 MB story image evicted several chat photos. Its `LoomScopedImageCache` holds at most 8 entries within 20 MiB, goes volatile after 30 s unused and drops entries after 60 s. Low-quality and full-quality results use separate keys; storing the full one drops the low one. Each `StoryModalController` takes a `StoryImageCacheLease`.
+`packages/StoriesUI/Sources/StoriesUI/StoryImageCache.swift` keeps story-sized images (story photos, video first frames, the live-stream backdrop) out of TelegramTheme's `photosCache` and `photoThumbsCache`, where one 5–8 MB story image evicted several chat photos. Its `LoomScopedImageCache` holds at most 8 entries within 20 MiB, goes volatile after 30 s unused and drops entries after 60 s. Low-quality and full-quality results use separate keys; storing the full one drops the low one. Each viewer takes a `StoryImageCacheLease`.
 
 | State | Event | Transition |
 |---|---|---|
