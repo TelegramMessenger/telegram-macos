@@ -113,7 +113,6 @@ final class LoomAppDataTests: XCTestCase {
             switch request.fields {
             case .prepareFeeException: call.reply(["token": "once", "revenue": 4])
             case .bidStatus(let gift): call.reply(["giftId": gift, "active": true, "hasVariants": true, "bidPeerId": "27"])
-            case .reportSponsored(_, let option): call.reply(option == nil ? ["title": "Report", "options": [["text": "Spam", "id": "AQ=="]]] : "reported")
             case .revokeConferenceLink: call.reply("replacement")
             case .createBot: call.reply("901")
             case .importContact: call.reply("100")
@@ -1731,7 +1730,7 @@ final class LoomAppDataTests: XCTestCase {
             (.joinFolderInvite, [["bad"]]), (.removeLink, [""]), (.editLink, ["Lab", []]), (.deleteLink, ["unrelated"]),
             (.createChannel, ["", "", ""]), (.createGroup, ["Team", ["9"], -1, "", false, false]), (.createGroup, ["Team", ["9"], .null, "", true, false]),
             (.submitBid, [0]), (.acquiredGifts, [-1]), (.sendGiftOffer, ["42", "", ["currency": "XTR", "amount": 250, "duration": 86400]]),
-            (.roomRemoveParticipant, ["call", "invalid"]), (.reportSponsored, ["", .null]), (.reportSponsored, ["YQ==", 1]),
+            (.roomRemoveParticipant, ["call", "invalid"]),
             (.saveSharedMedia, ["photos", "", 720]), (.saveAudience, ["blocked", ["42", "bad"]]), (.saveAudience, ["unknown", ["42"]]),
             (.configureAgent, ["p", "effort", "invalid"]),
             (.connectAgent, ["", "fixture"]), (.connectAgent, ["provider", ""]), (.connectAgent, ["provider", .string(String(repeating: "x", count: 4097))]),

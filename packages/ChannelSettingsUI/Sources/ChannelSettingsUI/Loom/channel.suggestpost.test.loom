@@ -13,8 +13,39 @@ test "done keeps the price stored on the direct messages chat" {
     set(peerId: "42", data: ["directMessages": true, "monoforumId": "43", "paidMessageStars": nil])
     set(monoforum: ["paidMessageStars": 1000])
     expect(savedPrice() == 1000)
+    tap("toggle")
+    tap("toggle")
     handle("done")
     expectCall("chats.setDirectMessages", args: ["42", true, 1000], count: 1)
+}
+
+test "done closes at once when nothing was changed" {
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "the page waits for the answer before it closes" {
+    scenario("saving")
+    handle("update", args: ["price", 0.25])
+    handle("done")
+    expect(bar.loading)
+    expectCall("ui.done", count: 0)
+    tap("toggle")
+    handle("done")
+    expect(enabled() && stars() == 2500)
+    expectCall("chats.setDirectMessages", args: ["42", true, 2500], count: 1)
+}
+
+test "a refused price stays on the page and can be saved again" {
+    scenario("refused")
+    handle("update", args: ["price", 0.25])
+    handle("done")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(!bar.loading && stars() == 2500)
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 2)
 }
 
 test "done waits for the direct messages chat" {
@@ -32,28 +63,19 @@ test "turning messages off saves them off" {
     expectCall("chats.setDirectMessages", args: ["42", false, 0], count: 1)
 }
 
-test "commission amounts truncate after two decimals and omit trailing zeros" {
-    expect(usd(5.525) == "5.52" && usd(2.309) == "2.3" && usd(5) == "5")
-}
-
 test "grouped charge revenue estimate applies commission share" {
     set(data: ["directMessages": true, "monoforumId": "43"], commissionRate: 850, withdrawRate: 1300)
     set(monoforum: ["paidMessageStars": 500])
     expect(shareCents(85) == 553)
-    expect(usd(shareCents(85) / 100) == "5.53")
 }
 
-test "the dollar estimate truncates to cents as the legacy formatter did" {
-    expect(usd(500 * 0.013 * (85 / 100)) == "5.52")
-    expect(usd(1 * 0.013 * (85 / 100)) == "0.01")
-    expect(usd(10000 * 0.013 * (85 / 100)) == "110.5")
-    expect(usd(2500 * 0.013 * (85 / 100)) == "27.62")
-    expect(usd(7 * 0.013 * (0 / 100)) == "0")
-    expect(usd(100 * 0.013 * (85 / 100)) == "1.1")
-    expect(usd(3 * 0.013 * (100 / 100)) == "0.03")
-    expect(usd(123 * 0.013 * (85 / 100)) == "1.35")
-    expect(usd(50 * 0.013 * (70 / 100)) == "0.45")
-    expect(usd(9999 * 0.013 * (85 / 100)) == "110.48")
+test "the footer writes the dollars as the region writes a number" {
+    set(data: ["directMessages": true, "monoforumId": "43"], monoforum: ["paidMessageStars": 500])
+    expect(contains(info(), "85% of the selected fee (~" + formatNumber(5.52) + "$)"))
+    set(monoforum: ["paidMessageStars": 1000])
+    expect(contains(info(), "85% of the selected fee (~" + formatNumber(11.05) + "$)"))
+    set(monoforum: ["paidMessageStars": 100000], maximum: 100000)
+    expect(contains(info(), "85% of the selected fee (~" + formatNumber(1105) + "$)"))
 }
 
 test "charge scale keeps the original price between the regular steps" {

@@ -8,15 +8,6 @@ public enum ReportAppActions {
         AppActions.register(.featureReportContent) { context, input in
             reportComplicated(context: context, subject: input.0, title: input.1)
         }
-        AppActions.register(.featureShowSponsoredReport) { context, input in
-            let (window, title, info, header, page, report) = input
-            showComplicatedReport(context: context, title: title, info: info, header: header, data: complicatedReport(page), report: { item in
-                return report(.init(text: item.string, id: item.id)) |> map { $0.map(complicatedReport) }
-            }, window: window)
-        }
+        AppActions.register(.featureReportAd) { reportAd(context: $0, window: $1.0, opaqueId: $1.1, accepted: $1.2) }
     }
-}
-
-func complicatedReport(_ page: SponsoredReportPage) -> ComplicatedReport {
-    return .init(subject: .list(page.options.map { .init(string: $0.text, id: $0.id) }), title: page.title)
 }

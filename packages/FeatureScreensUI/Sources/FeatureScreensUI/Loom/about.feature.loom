@@ -7,22 +7,14 @@ requires account
 meta button = "Monetization.Intro.Understood"
 
 import account
-import format
 import navigate
 import ui
+import amounts from "telegram:amounts"
 
 state kind = "cocoon"
 state premium = false from account.isPremium()
 state rate = nil from account.config("ton_usd_rate")
 state button = ["title": "Monetization.Intro.Understood"]
-
-func rateText(value) {
-    let text = format.double(value) ?? "0"
-    let dot = indexOf(text, ".")
-    let fraction = dot < 0 ? "" : substring(text, dot + 1, min(count(text), dot + 3))
-    let last = reduce(range(count(fraction)), -1, (end, i) => substring(fraction, i, i + 1) == "0" ? end : i)
-    return dot < 0 ? text : substring(text, 0, last < 0 ? dot : dot + last + 2)
-}
 
 func feature(icon, title, text) = ["icon": icon, "title": l10n(title), "text": l10n(text)]
 func introduction() {
@@ -35,7 +27,7 @@ func introduction() {
     }
     if kind == "grams" {
         return ["title": l10n("AboutFeature.ModalController.FirstGramsTitle"),
-            "description": (rate ?? 0) > 0 ? l10n("AboutFeature.ModalController.FirstGramsRate", rateText(rate)) : l10n("AboutFeature.ModalController.FirstGramsYouCan"),
+            "description": (rate ?? 0) > 0 ? l10n("AboutFeature.ModalController.FirstGramsRate", amounts.dollars(rate)) : l10n("AboutFeature.ModalController.FirstGramsYouCan"),
             "features": [
                 feature("theme:Icon_Option_Telegram:accent", "AboutFeature.ModalController.FirstGramsSend", "AboutFeature.ModalController.FirstGramsSendInfo"),
                 feature("theme:Icon_Option_Cash:accent", "AboutFeature.ModalController.FirstGramsTrade", "AboutFeature.ModalController.FirstGramsTradeInfo"),

@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import PlatformTestSupport
 import PlatformWindows
 
 final class FakeWebPage: WindowsWebPage {
@@ -36,7 +35,7 @@ final class FakeWebPage: WindowsWebPage {
 }
 
 final class FakeWebBrowser: WindowsWebHost {
-    var pages: [FakeWebPage] = [], host: PlatformHost? = StandInHost()
+    var pages: [FakeWebPage] = [], host: PlatformHost? = HeadlessHost()
     let defaultAnswer: String?, recordCalls: Bool
 
     init(answer: String? = nil, recordCalls: Bool = false) {

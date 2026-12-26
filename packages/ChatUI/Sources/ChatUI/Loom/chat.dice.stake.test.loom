@@ -2,7 +2,7 @@ test "unloaded game has no rows, balance or amount" {
     expect(!element("roll.0").exists)
     expect(!element("balance").exists)
     expect(element("presets").text == "")
-    expect(element("usd").text == "~0")
+    expect(element("usd").text == "~$0")
     handle("primary")
     expectEvent("send", args: [nil], count: 1)
     expectCall("ui.done", count: 1)
@@ -28,7 +28,7 @@ test "one preset keeps its formatted label, zero balance and tap argument" {
     expect(element("preset.1.23").frame.width + 2 * element("preset.1.23").frame.x == 340)
     tap("preset.1.23")
     expect(state("stake") == "1.23")
-    expect(element("usd").text == "~3.69")
+    expect(element("usd").text == "~$" + formatNumber(3.69))
     handle("primary")
     expectCall("ui.open", args: ["ton.add_funds", ["tonAmount": 1230000000], "modal"], count: 1)
     expectEvent("send", count: 0)
@@ -174,24 +174,20 @@ test "typed stakes count to the last nanoton" {
     expect(parseStake("0.0000000001") == nil)
 }
 
-test "the dollar estimate keeps two significant cents of the printed double" {
-    expect(usdLabel("") == "0")
-    expect(usdLabel("1.23") == "3.69")
-    expect(usdLabel("1,5") == "4.5")
-    expect(usdLabel("3.333333333") == "9.99")
-    expect(usdLabel("0.1") == "0.3")
-    expect(usdLabel("10") == "30")
-    expect(usdLabel("0.01") == "0.03")
-    expect(usdLabel("0.001") == "0" && usdLabel("0.00001") == "0")
-    expect(trimCents("1.05") == "1.05")
-    expect(trimCents("1.5e-05") == "1.5e")
-    expect(trimCents("1e+16") == "1e+16")
-    expect(trimCents("2.0") == "2")
+test "the stake in dollars is cut to cents and written as the region writes a number" {
+    expect(usdLabel("") == "~$0")
+    expect(usdLabel("1.23") == "~$" + formatNumber(3.69))
+    expect(usdLabel("1,5") == "~$" + formatNumber(4.5))
+    expect(usdLabel("3.333333333") == "~$" + formatNumber(9.99))
+    expect(usdLabel("0.1") == "~$" + formatNumber(0.3))
+    expect(usdLabel("10") == "~$30")
+    expect(usdLabel("1000") == "~$" + formatNumber(3000))
+    expect(usdLabel("0.001") == "~$0" && usdLabel("0.00001") == "~$0")
 }
 
 test "account configuration overrides the USD rate and can offer no presets" {
     set(funds: ["available": false, "balance": 0], game: ["parameters": []], usdRate: 2.5, stake: "1.25", presets: [])
-    expect(element("usd").text == "~3.12")
+    expect(element("usd").text == "~$" + formatNumber(3.12))
     expect(element("presets").text == "")
     expect(!element("balance").exists)
     handle("primary")
@@ -205,7 +201,7 @@ test "a stake typed with a comma is the same stake as with a point" {
     type("stake", ",")
     type("stake", "5")
     expect(state("stake") == "1.5" && amount() == 1500000000)
-    expect(element("usd").text == "~4.5")
+    expect(element("usd").text == "~$" + formatNumber(4.5))
     handle("primary")
     expectEvent("send", args: [1500000000], count: 1)
 }

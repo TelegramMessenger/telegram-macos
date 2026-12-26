@@ -563,24 +563,27 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                                         ChatListText(text: chat.activity.text, role: .preview, active: active, ink: "accent").lineLimit(1)
                                     }
                                 }
-                                else if hasSender || topicRow {
+                                else {
                                     HStack(spacing: 0) {
                                         if hasSender {
                                             ChatListRichText(spans: topicRow && (chat.topicSender ?? "") != "" ? [["text": chat.topicSender]] : sender, role: topicRow ? "topicSender" : "sender", active: active).lineLimit(1).frame(maxWidth: denseSenderMax(chat))
-                                            ChatListText(text: ":", role: topicRow ? "topicSender" : "sender", active: active).margin(trailing: 4)
+                                            ChatListText(text: ":", role: topicRow ? "topicSender" : "sender", active: active).margin(trailing: chat.forwarded ? 0 : 4)
                                         }
-                                        if topicRow && !chat.hidden {
-                                            if chat.topicForward {
-                                                Icon(name: "theme:Icon_MessageActionPanelForward:" + (active ? "white" : "accent"), size: 14).margin(trailing: 3)
+                                        if !chat.hidden {
+                                            let media = slice(chat.mediaPreviews ?? [], 0, 3)
+                                            if chat.forwarded {
+                                                SymbolIcon(name: "arrowshape.turn.up.right.fill", ink: active ? "listSelectionGray" : "chatListPreview", size: 11).frame(width: 16, height: 16)
+                                                    .margin(trailing: count(media) > 0 ? 2 : 1).accessibility(role: "none").id("forwarded-" + chat.id)
                                             }
-                                            for preview in slice(chat.mediaPreviews ?? [], 0, 3) key preview.image {
-                                                ChatPreviewThumbnail(media: preview).margin(trailing: 3)
+                                            if count(media) > 0 {
+                                                HStack(spacing: 2) {
+                                                    for preview in media key preview.image { ChatPreviewThumbnail(media: preview) }
+                                                }.margin(trailing: 5).id("media-" + chat.id)
                                             }
                                         }
                                         ChatListRichText(spans: rowFields.preview(chat, active), role: topicRow ? "topicPreview" : "preview", active: active).lineLimit(1)
                                     }
                                 }
-                                else { ChatListRichText(spans: rowFields.preview(chat, active), role: "preview", active: active).lineLimit(1) }
                                 Spacer()
                                 if showBadges { ChatBadges(chat: chat, active: active, unread: unread, dense: true).priority(1) }
                             }.frame(height: 20).fillWidth()

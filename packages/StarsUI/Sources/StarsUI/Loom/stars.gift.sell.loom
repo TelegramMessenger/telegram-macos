@@ -21,6 +21,7 @@ import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
 
 state amountText = ""
+state exchanged = nil
 state sale = ["title": "", "tonOnly": false, "prices": nil]
 state tonRate = nil from account.config("ton_usd_rate")
 state starRate = nil from account.config("star_usd_rate")
@@ -121,8 +122,10 @@ on submit(id) {
 on toggle(id) {
     if id == "onlyTon" && !restrictsTrading && !needsTon(sale, restrictsTrading) {
         let previous = currency
+        let typed = amountText
         currency = previous == "ton" ? "stars" : "ton"
-        amountText = convertPrice(amountText, previous)
+        amountText = typed == exchanged.to ? exchanged.from : convertPrice(typed, previous)
+        exchanged = ["from": typed, "to": amountText]
     }
 }
 

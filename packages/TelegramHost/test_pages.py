@@ -328,6 +328,38 @@ final class Other {
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_the_table_looks_up_each_function_once_per_report(self):
+        def results(extra):
+            return self.follow("page-opens a", shown("a", missing=["app.row", "mac.row", "app.row", *extra]), "page-closed a",
+                               "page-opens b", shown("b", missing=["mac.row", "other.row"]), "page-closed b", "page-end")[0].results
+
+        headers = {name: {"id": name} for name in "ab"}
+        runs = {"day": results(["new.row"]), "night": results([])}
+        places = {"app.row": ("caller", "ChatUI"), "mac.row": ("mac", "Install.swift"),
+                  "other.row": ("package", "OtherUI"), "new.row": ("nowhere", "")}
+        code = Code()
+        with patch.object(code, "place", side_effect=places.__getitem__) as lookup:
+            text = pages.table(headers, {}, runs, {}, code)
+            self.assertIn("| `a` (day) | yes | 2 texts | `mac.row`, `new.row` | `app.row` |", text)
+            self.assertIn("| `a` (night) | yes | 2 texts | `mac.row` | `app.row` |", text)
+            self.assertIn("| `mac.row` | only in the Mac app: `Install.swift` | 2: `a`, `b` |", text)
+            self.assertIn("| `other.row` | `OtherUI`, which this program doesn't link | 1: `b` |", text)
+            self.assertIn("| `new.row` | nowhere | 1: `a` |", text)
+            self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+            lookup.reset_mock()
+            places["new.row"] = ("caller", "NewUI")
+            text = pages.table(headers, {}, runs, {}, code)
+            self.assertIn("| `a` (day) | yes | 2 texts | `mac.row` | `app.row`, `new.row` |", text)
+            self.assertNotIn("| `new.row` | nowhere |", text)
+            self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+
+    def test_pages_without_missing_functions_need_no_lookup(self):
+        code = SimpleNamespace(unset=Code().unset)
+        results = self.follow("page-opens a", shown("a"), "page-closed a", "page-end")[0].results
+        self.assertIn("| `a` | yes | 2 texts |", pages.table({"a": {}}, {}, {"day": results}, {}, code))
+        del results["a"]["missing"]
+        self.assertEqual(pages.row(results["a"], {}, "", code)[2:4], ([], []))
+
     def test_empty_text_leaves_do_not_hide_missing_data(self):
         def event(name, kinds, texts, silent=(), answered=()):
             return "page-shown " + json.dumps({"id": name, "count": len(texts), "kinds": kinds,

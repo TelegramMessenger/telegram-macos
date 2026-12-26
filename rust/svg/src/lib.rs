@@ -1,0 +1,20 @@
+#![forbid(unsafe_code)]
+
+mod bounds;
+mod document;
+mod line;
+mod markup;
+mod matrix;
+mod memory;
+mod number;
+mod pen;
+mod picture;
+mod playback;
+mod preflight;
+mod scan;
+mod styles;
+
+pub use memory::Error;
+pub use picture::{Layout, Path, Picture, Shape, Slot, layout_of_slots, neat_slot, prepare};
+pub use playback::{Command, Playback, prepared_size};
+pub use preflight::is_acceptable;

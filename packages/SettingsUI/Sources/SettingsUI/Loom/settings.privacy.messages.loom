@@ -33,12 +33,6 @@ func maximumPrice() {
     return cap != nil && cap >= -2147483648 && cap <= 2147483647 && cap == floor(cap)
         ? max(1, parseInt(cap)) : 10000
 }
-func approximateUsd(amount) {
-    let parts = split(str(amount), ".")
-    let cents = substring(parts[1] ?? "", 0, 2)
-    let shown = endsWith(cents, "0") ? substring(cents, 0, 1) : cents
-    return parts[0] + (shown == "" || shown == "0" ? "" : "." + shown)
-}
 
 func anchors(maximum) = filter([1, 10, 50, 100, 500, 1000, 2000, 5000, 7500, 10000], value => value < maximum) + [maximum]
 func sliderPosition(price, points, maximum) = positionInScale(max(1, min(price, maximum)), points, count(points) - 1)
@@ -153,7 +147,7 @@ on finishPrivacy(close) {
 }
 
 func locked(id) = id == "contacts" ? selection.mode != "contacts" && !contactsAvailable() : id == "charge" && !contactsAvailable()
-func priceFooter() = l10n("MessagesPrivacy.ChargeforMessages.Select.Info", str((commissionRate ?? 850) / 10) + "%", approximateUsd(selection.price * 0.013 * ((commissionRate ?? 850) / 1000)))
+func priceFooter() = l10n("MessagesPrivacy.ChargeforMessages.Select.Info", str((commissionRate ?? 850) / 10) + "%", amounts.dollars(selection.price * 0.013 * ((commissionRate ?? 850) / 1000)))
 
 component MessageOptionsPage(sections: [PageSection]) {
     if groupedCharges {
@@ -206,7 +200,7 @@ component MessageOptions() {
                     LineSlider(id: "price", value: chargePosition(price, extra), min: 0, max: max(1, chargePosition(maximum, extra)), step: 1)
                         .frame(height: 15).fillWidth().margin(leading: 24, top: 6, trailing: 24, bottom: 12).id("price").accessibility(l10n("MessagesPrivacy.ChargeforMessages.Select.Header"), value: amounts.starsLabel(price))
                 } else {
-                    PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", str(maximum)], showValue: amounts.starsLabel(price), valueDetail: "~$" + approximateUsd(price * 0.013), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
+                    PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", format.number(maximum)], showValue: amounts.starsLabel(price), valueDetail: "~$" + amounts.dollars(price * 0.013), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
                 }
             } else {
                 if groupedCharges {

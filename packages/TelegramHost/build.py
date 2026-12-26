@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import os
 import platform
 import plistlib
@@ -263,15 +264,55 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
         print(f"{', '.join(anyway)} were built again, and will be on every run, because nothing says what {', '.join(map(str, sorted(UNRECORDED)))} was built from. Remove it and run build.py once more", flush=True)
 
 
+def place_windows_bundles(output, ready):
+    record = ready / ("placed-" + stamp.digest([], str(output.resolve())) + ".json")
+    try:
+        previous = json.loads(record.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        previous = {}
+
+    def signature(file):
+        info = file.stat()
+        return [info.st_ino, info.st_size, info.st_mtime_ns]
+
+    current = {}
+
+    def copy(source, destination):
+        file = Path(shutil.copy2(source, destination))
+        current[file.relative_to(output)] = signature(file)
+
+    for bundle in resource_bundles(ready / "bundles"):
+        shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True, copy_function=copy)
+    for name, saved in previous.items() if isinstance(previous, dict) else ():
+        path = Path(name)
+        if path in current or path.anchor or ".." in path.parts or len(path.parts) < 2:
+            continue
+        file = output / path
+        if Path(path.parts[0]).suffix not in (".bundle", ".resources") or not file.is_file():
+            continue
+        if file.resolve() != file.absolute() or signature(file) != saved:
+            continue
+        file.unlink()
+        folder = file.parent
+        while folder != output and not any(folder.iterdir()):
+            folder.rmdir()
+            folder = folder.parent
+    pending = record.with_suffix(".tmp")
+    pending.write_text(json.dumps({str(path): info for path, info in current.items()}), encoding="utf-8")
+    pending.replace(record)
+
+
 def place_helpers(output, ready):
     bundles = ready / "bundles"
     if SYSTEM == "Linux":
         for link in output.iterdir():
             if link.suffix in (".bundle", ".resources") and link.is_symlink() and not link.exists() and link.resolve() == (bundles / link.name).resolve():
                 link.unlink()
-    for bundle in resource_bundles(bundles):
-        if SYSTEM == "Windows" or not (output / bundle.name).exists():
-            place(bundle, output)
+        for bundle in resource_bundles(bundles):
+            if not (output / bundle.name).exists():
+                place(bundle, output)
+    elif SYSTEM == "Windows":
+        place_windows_bundles(output, ready)
     for names in HELPERS.values():
         for name in names:
             shutil.copy2(ready / name / PROGRAM(name), output / PROGRAM(name))

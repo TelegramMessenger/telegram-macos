@@ -333,7 +333,7 @@ test "The folder drawer and search share a single header height only on the main
     expect(state("panels").navigation == 59 && state("panels").underButtons == 59)
     expect(state("panels").compose == "" && state("panels").skin == "")
     handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "tokens": ["chatListBarHeight": 59], "apps": true]])
-    expect(state("panels").apps && !state("panels").oneRow && state("panels").compose == "")
+    expect(state("panels").apps && state("panels").oneRow && state("panels").compose == "")
     handle("configure", args: [["mode": "archive", "folders": true, "sidebar": true, "skin": true, "tokens": ["chatListBarHeight": 59]]])
     expect(state("panels").compose == "archive" && state("panels").back)
 }

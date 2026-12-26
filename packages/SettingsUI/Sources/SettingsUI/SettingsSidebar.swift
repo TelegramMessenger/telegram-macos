@@ -489,7 +489,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             peerPhotosDisposable.set(nil)
             return
         }
-        headerVideo = syncPeerPhotos(peerId: peer.id).first?.image.videoRepresentations.last
+        headerVideo = cachedPeerPhotos(account: context.account.id, peerId: peer.id)?.first?.image.videoRepresentations.last
         peerPhotosDisposable.set((peerPhotos(context: context, peerId: peer.id) |> deliverOnMainQueue).start(next: { [weak self] photos in
             guard let self, self.source?.user?.id == peer.id else { return }
             let video = photos.first?.image.videoRepresentations.last

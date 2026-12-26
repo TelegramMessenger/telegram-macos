@@ -12,10 +12,10 @@ import time
 import ui
 
 state focus = ""
-state now = 0 from time.now(60000)
 state busy = ""
 let groupedDevices = accountInfoLayout == 1
 state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0, "monochrome": false] from sessions.list()
+state now = 0 from time.now(60000, hasOtherSessions())
 state titleState = shared.emptyTitleScramble
 state titleTimer = nil
 
@@ -25,7 +25,7 @@ func currentTitle(s) = data.deviceModel ?? s.deviceModel
 func nonCurrentSessions() = sortBy(filter(data.sessions, s => !s.current), s => -s.activityDate)
 func incompleteSessions() = filter(nonCurrentSessions(), s => s.passwordPending)
 func otherSessions() = filter(nonCurrentSessions(), s => !s.passwordPending)
-func hasOtherSessions() = groupedDevices ? count(nonCurrentSessions()) > 0 : count(data.sessions) > 1
+func hasOtherSessions() = groupedDevices ? any(data.sessions, s => !s.current) : count(data.sessions) > 1
 func showOtherDevices() = !isLoaded() || (groupedDevices ? count(otherSessions()) > 0 : hasOtherSessions())
 func sessionIcon(s) = "theme:" + shared.deviceIcon(s.platform, s.deviceModel, s.systemVersion, data.monochrome).asset
 

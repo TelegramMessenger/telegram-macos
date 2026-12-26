@@ -648,8 +648,8 @@ extension LoomModals {
             if let pointer = bindings.pointer { window.set(.mouseDown, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(pointer()) } }
             if let press = bindings.closingPress {
                 (owner as? LoomDocumentModal)?.rootView.redirectsMouse = true
-                for type in [PlatformEventKind.mouseDown, .rightMouseDown] {
-                    window.set(type, with: owner, priority: .supreme) { _ in press(); return .rejected }
+                for type in [PlatformEventKind.mouseDown, .rightMouseDown, .scroll] {
+                    window.set(type, with: owner, priority: .supreme) { if $0.momentumScrollPhase == .none { press() }; return .rejected }
                 }
             }
         }

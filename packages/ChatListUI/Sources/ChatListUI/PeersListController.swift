@@ -920,7 +920,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
+                if FeatureNavigationHooks.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]) {
                     let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
                     if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) {
                         return .invokeNext

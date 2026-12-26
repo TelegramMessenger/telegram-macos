@@ -35,16 +35,7 @@ func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") 
 func peerTitle(peer) = invite.peerTitle(peer)
 func usdPerStar() = 0.013
 func monthlyPrice(pricing) = amounts.stars(parseInt(pricing.stars), pricing.nanos)
-func trimFraction(text, point, end) =
-    end == point + 1 ? substring(text, 0, point)
-        : substring(text, end - 1, end) == "0" ? trimFraction(text, point, end - 1)
-        : substring(text, 0, end)
-func monthlyRevenue(joined, pricing) {
-    let amount = parseDouble(joined) * parseDouble(pricing.stars) * usdPerStar()
-    let text = joined < 0 && pricing.stars == 0 ? "-0" : str(amount)
-    let point = indexOf(text, ".")
-    return "~$" + (point < 0 ? text : trimFraction(text, point, min(count(text), point + 3)))
-}
+func monthlyRevenue(joined, pricing) = "~$" + amounts.dollars(parseDouble(joined) * parseDouble(pricing.stars) * usdPerStar())
 
 on change(name) {
     if name == "details" { heading = details.title != nil && details.title != "" ? ["text": details.title] : nil }

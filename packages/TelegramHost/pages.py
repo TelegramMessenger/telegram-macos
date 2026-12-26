@@ -13,6 +13,7 @@ import time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from functools import cache
 from itertools import chain
 from pathlib import Path
 
@@ -326,9 +327,9 @@ def differs(day, night):
     return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
 
 
-def row(page, header, source, code):
+def row(page, header, source, code, locate=None):
     errors = sorted(page["log"].errors) if page["end"] != "crashes" else []
-    places = {name: code.place(name)[0] for name in page.get("missing", [])}
+    places = {name: (locate or code.place)(name)[0] for name in page.get("missing", [])}
     given = sorted(name for name, place in places.items() if place == "caller")
     return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(page["actions"]), errors
 
@@ -346,10 +347,14 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
+    @cache
+    def locate(function):
+        return code.place(function)
+
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
     separate, mac = False, defaultdict(set)
     for name, header in pages.items():
-        rows = {theme: row(results[name], header, sources.get(name, ""), code) for theme, results in runs.items()}
+        rows = {theme: row(results[name], header, sources.get(name, ""), code, locate) for theme, results in runs.items()}
         for text in {text for results in runs.values() for text in results[name].get("texts", []) if MAC.search(text)}:
             mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
@@ -378,7 +383,7 @@ def table(pages, sources, runs, facts, code):
     head += [f"| `{library}` | {some(used)} |" for library, used in sorted(absent.items(), key=lambda item: (-len(item[1]), item[0]))]
     head += ["", "| Function that is not available | Where it is | Pages |", "|---|---|---|"]
     for function, used in sorted(functions.items(), key=lambda item: (-len(item[1]), item[0])):
-        place, file = code.place(function)
+        place, file = locate(function)
         head.append(f"| `{function}` | {where[place].format(file)} | {some(used)} |")
     if sys.platform != "darwin":
         head += ["", "| Text that speaks of the Mac | Its pages |", "|---|---|"]

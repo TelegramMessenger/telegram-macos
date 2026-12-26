@@ -13,13 +13,8 @@ import Colors; import FoundationUtils
 @testable import ChatUI
 
 final class ChatScreenLoomTests: XCTestCase {
-    private func field(_ value: Value, _ key: String) -> Value? {
-        guard case let .record(record) = value else { return nil }
-        return record[key]
-    }
-    private let white = PlatformColor(red: 1, green: 1, blue: 1, alpha: 1)
-    private let red = PlatformColor(red: 1, green: 0, blue: 0, alpha: 0.5)
-    private let blue = PlatformColor(red: 0, green: 0, blue: 1, alpha: 1)
+    private func field(_ value: Value, _ key: String) -> Value? { if case let .record(record) = value { record[key] } else { nil } }
+    private let white = PlatformColor(red: 1, green: 1, blue: 1, alpha: 1), red = PlatformColor(red: 1, green: 0, blue: 0, alpha: 0.5), blue = PlatformColor(red: 0, green: 0, blue: 1, alpha: 1)
 
     func testColorHexAndWallpaperModesValuesAndImages() {
         for (c, hex) in [(PlatformColor(red: 1, green: 0, blue: 0.5, alpha: 0.8), "#FF0080CC"), (PlatformColor(red: -0.2, green: 1.5, blue: 0, alpha: 1), "#00FF00FF"), (.white, "#FFFFFFFF"), (.black, "#000000FF"), (.clear, "#00000000"), (PlatformColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1), "#336699FF")] {
@@ -154,6 +149,9 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertEqual(try plan(), first)
         facts.inputHeight = 112
         XCTAssertEqual(try field(XCTUnwrap(nav(plan()).first), "y")?.asDouble, try field(XCTUnwrap(nav(first).first), "y")?.asDouble.map { $0 - 60 })
+        facts.inputHeight = 52; facts.overflow = 52; let shifted = try plan()
+        XCTAssertTrue(shifted.rect("bar")?.minY == 52 && shifted.rect("header")?.minY == 114 && shifted.number("content") == 154 && shifted.number("stick") == 164 && shifted.rect("input") == first.rect("input") && shifted.rect("wallpaper") == first.rect("wallpaper") && nav(shifted) == nav(first))
+        XCTAssertEqual(try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatUIResources.bundle).bundledDocument().meta["extendsBehindNavigationHeaders"], .bool(true))
     }
 }
 

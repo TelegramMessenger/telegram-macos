@@ -1,0 +1,27 @@
+use std::hint::black_box;
+use std::time::Instant;
+use std::{env, fs};
+use telegram_svg::{is_acceptable, layout_of_slots, prepare};
+
+fn main() {
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    let [mode, path, rounds] = arguments.as_slice() else {
+        panic!("svg_speed prepare|slots|preflight FILE ROUNDS");
+    };
+    let data = fs::read(path).expect("a file");
+    let rounds: usize = rounds.parse().expect("a count");
+    let mut times: Vec<f64> = (0..rounds)
+        .map(|_| {
+            let start = Instant::now();
+            let is_read = match mode.as_str() {
+                "slots" => layout_of_slots(&data, 1000.0, 1000.0, None).is_ok(),
+                "preflight" => is_acceptable(&data, false),
+                _ => black_box(prepare(&data, None)).is_ok(),
+            };
+            assert!(is_read, "{path} is refused");
+            start.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    println!("{:.4}", times[times.len() / 2]);
+}

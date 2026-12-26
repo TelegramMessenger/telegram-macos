@@ -48,6 +48,8 @@ component TopicRow(r, m) {
 }
 
 component TopicsColumn(m) {
+    let d = m.d ?? 0
+    let c = m.c ?? "easeOut"
     MonoforumGlass(width: m.w, height: m.h) {
         MonoforumListClip(width: m.w, height: m.h, fade: topicEdgeFade(m.h)) {
             if m.showToggle {
@@ -82,9 +84,12 @@ component TopicsColumn(m) {
             }
                 .frame(width: m.w, height: max(0, m.h - (m.showToggle ? 40 : 0)))
                 .margin(top: m.showToggle ? 40 : 0)
+                .animation(duration: d, curve: c)
                 .id("mfv.list")
         }
+            .animation(duration: d, curve: c)
     }
+        .animation(duration: d, curve: c)
         .accessibility(role: "groupWithChildren")
         .id("mfv.root")
 }

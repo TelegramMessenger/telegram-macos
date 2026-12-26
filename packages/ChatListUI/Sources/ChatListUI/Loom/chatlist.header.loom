@@ -139,7 +139,7 @@ ZStack(alignment: .topLeading) {
     let titleX = center - (center - heading.title) * (1 - fraction)
     let field = lowered(f.search, shift)
     let inner = p.oneRow ? floor((field[3] - 30) / 2) : 0
-    let lock = p.oneRow && p.proxy && !p.searching ? 30 : 0
+    let lock = !p.oneRow || p.searching ? 0 : (p.proxy ? 30 : 0) + (p.apps ? 30 : 0)
     let reserve = p.oneRow && stories.shown && !p.searching ? min(76, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
     if p.rail || p.topicBar {
         Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
@@ -200,8 +200,8 @@ ZStack(alignment: .topLeading) {
                 .animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("none|fade").onTap { emit("activate", "skin") }
                 .onMenu { emit("menu", "skin") }
         }
-        if p.apps && !(f.appsInTitle && progress < 1) {
-            HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: f.appsInTitle ? progress : 1)
+        if p.apps && (p.oneRow ? progress > 0 : !f.appsInTitle || progress >= 1) {
+            HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: p.oneRow ? progress : 1)
         }
         if p.title && progress > 0 {
             Title(r: [titleX, heading.y, heading.show ? withStatus : size[0], 20], size: size, show: heading.show, alpha: progress)
