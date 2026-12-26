@@ -138,6 +138,7 @@ public enum LoomModals {
         let key = (ObjectIdentifier(presentation), LoomSkinHost.generation)
         if let cachedContext, cachedContext.theme == key.0, cachedContext.skin == key.1 { return cachedContext.value }
         var context = makeContext?() ?? LoomUIContext(theme: .light, localize: { $0 })
+        context = LoomSkinHost.style?("modal.chrome", context, .bundled) ?? context
         for (name, value) in ContainerLayout.evaluate("fonts", []) {
             guard case let .record(spec) = value else { continue }
             let size = spec.dimension("size")

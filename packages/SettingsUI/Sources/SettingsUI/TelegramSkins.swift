@@ -133,9 +133,8 @@ public final class TelegramSkins {
         guard Self.isAvailable else { return }
         self.resolver = resolver
         if let directory = resolver.directory {
-            LoomSkinHost.observeChrome(directory)
             let watcher = LoomOverrideWatcher.shared(directory)
-            dialogSubscriptions = ["alerts.modal", "input.text"].map { watcher.subscribe(id: $0) {} }
+            dialogSubscriptions = ["alerts.modal", "input.text"].map { watcher.subscribe(id: $0) {} } + LoomSkinHost.installChrome(resolver, watcher)
         }
         if resetMonitor == nil {
             let keyDownMask: UInt64 = 1 << 10
