@@ -20,6 +20,7 @@ final class GalleryCaptionPanel {
     private var folding = LoomCaptionPanelFold()
     private var pendingCopy: (() -> Void)?
     var revealBlockAtIndex: ((Int) -> Void)?
+    var inset = GalleryCaptionScroll.defaultInset
 
     var view: LoomView { screen.view }
 
@@ -38,9 +39,10 @@ final class GalleryCaptionPanel {
         self.images = images
         screen.externalScroll = { [weak self] event in
             if let self {
+                let height = GalleryCaptionScroll.documentHeight(content: self.contentSize, inset: self.inset)
                 _ = self.screen.view.runtime.handle("wheel", [
                     .double(event.scrollingDeltaY), .double(self.view.frame.height),
-                    .double(self.documentHeight), .double(self.scrollOffset), .bool(self.folding.isActive),
+                    .double(height), .double(self.scrollOffset), .bool(self.folding.isActive),
                 ])
             }
             return true
@@ -72,24 +74,14 @@ final class GalleryCaptionPanel {
         message?.size ?? photo?.size ?? .zero
     }
 
-    var documentHeight: CGFloat {
-        GalleryCaptionScroll.documentHeight(content: contentSize)
-    }
-
     var scrollOffset: CGFloat {
         CGFloat(screen.view.runtime.value(of: "offset")?.asDouble ?? 0)
     }
 
-    func show(_ opacity: Value) { screen.handle("show", [opacity]) }
-
-    func settle(hidden: Bool) { screen.handle("settle", [.bool(hidden)]) }
-
-    func waitForIdle(pointerOnMedia: Bool) { screen.handle("waitForIdle", [.bool(pointerOnMedia)]) }
-
     func containsContent(at windowPoint: NSPoint) -> Bool {
         guard view.superview != nil else { return false }
         let point = view.convert(windowPoint, from: nil)
-        return view.bounds.contains(point) && GalleryCaptionScroll.contentRect(content: contentSize, offset: scrollOffset, top: folding.boxTop).contains(point)
+        return view.bounds.contains(point) && GalleryCaptionScroll.contentRect(content: contentSize, offset: scrollOffset, top: folding.boxTop, inset: inset).contains(point)
     }
 
     func show(message caption: GalleryMessageCaption, animated: Bool) {

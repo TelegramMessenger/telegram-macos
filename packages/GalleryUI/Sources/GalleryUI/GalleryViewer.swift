@@ -355,6 +355,9 @@ public class GalleryViewer {
             LoomScreens.make(.bundled(id: "gallery.controls", bundle: .module), environment: $0.loomUI, account: context, images: controls.avatars) as? LoomScreenController
         }
         self.controlsController = controller
+        controller?.onEvent = { [weak pager] name, args in
+            if name == "captionBar" { _ = pager?.captionPanel?.view.handle("controlsChanged", args) }
+        }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
