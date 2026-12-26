@@ -778,11 +778,9 @@ extension ChatController {
             } |> deliverOnMainQueue |> take(1)
                         
             return origin.preservingPresentation(reactions) |> map { [weak self] reactions in
-                
-                let width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true)
+                guard !reactions.isEmpty, peer.isUser, peer.id != context.peerId else { return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: nil) }
+                let w_width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true) + 20
                 let aboveText: String = L.chat.contextMessageEffectAdd
-                
-                let w_width = width + 20
                 let aboveHint = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, openPremium: {
                     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: chatInteraction.peerId, inherited: origin)
                     let presentation = origin.beginPresentation()
@@ -836,7 +834,7 @@ extension ChatController {
                 panel.contentHost?.attachSlot(view, below: nil)
                 view.autoresizingMask = [.width, .height]
                 
-                return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: peer.isUser && peer.id != context.peerId ? panel : nil)
+                return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: panel)
             }
         }
 

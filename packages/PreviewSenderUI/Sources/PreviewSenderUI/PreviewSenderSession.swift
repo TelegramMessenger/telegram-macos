@@ -1539,9 +1539,9 @@ private final class PreviewSenderSession {
                 self?.setMessageEffect(effect.flatMap { $0 == current?.effect ? nil : ChatInterfaceMessageEffect(effect: $0, fromRect: fromRect) })
             }
 
-            let panel = PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, peerId, reactions, current, resolvedTheme, effectsTitle, openPremium, updateEffect)
+            let panel = showEffects && !reactions.isEmpty ? PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, peerId, reactions, current, resolvedTheme, effectsTitle, openPremium, updateEffect) : nil
 
-            LoomMenuHost.present(items, event: triggerEvent, for: anchorControl, topWindow: showEffects ? panel : nil, bottomAnchor: anchorId != "actionsButton")
+            LoomMenuHost.present(items, event: triggerEvent, for: anchorControl, topWindow: panel, bottomAnchor: anchorId != "actionsButton")
         })
     }
 
