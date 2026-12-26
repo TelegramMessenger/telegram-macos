@@ -217,6 +217,7 @@ public enum LoomTooltipCall {
             return CGRect(x: x, y: y, width: w, height: h)
         }()
         let target = r.map { InteractionContentAnchor.Region(view: anchor.view, rect: $0) } ?? anchor
+        if let hovering = values["hovering"], !LoomTooltip.follows(hovering: hovering.isTruthy, at: target) { return }
         LoomTooltip.show(at: target, text: text, markdown: linkEvent != nil, openLink: { link in
             guard let linkEvent, let url = link as? String, !url.isEmpty, url.utf8.count <= 2048 else { return }
             call?.send(linkEvent, [.string(url)])

@@ -16,6 +16,7 @@ public enum LoomTooltip {
     private static let document: Document? = try? LoomScreenSource.bundled(id: screenId, bundle: .module).bundledDocument()
     #endif
     private static let active = NSMapTable<AnyObject, TooltipSession>.weakToWeakObjects()
+    private static var vacated: VacatedArea?
 
     public static func install() {
         #if !DEBUG
@@ -67,6 +68,17 @@ public enum LoomTooltip {
         tooltip.timeout.set((Signal<Never, NoError>.complete() |> delay(timeout, queue: .mainQueue())).start(completed: { [weak tooltip] in tooltip?.close(animated: true) }))
     }
 
+    static func follows(hovering: Bool, at region: InteractionContentAnchor.Region) -> Bool {
+        guard let window = region.view.window as? HandlerWindow else { return hovering }
+        if hovering { return vacated?.holdsPointer(of: window) != true }
+        let area = region.view.convert(region.rect, to: nil)
+        if area.contains(window.pointerLocation) {
+            vacated = VacatedArea(area, in: window) { vacated = nil }
+            active.object(forKey: window)?.close(animated: true)
+        }
+        return false
+    }
+
     fileprivate static func context(_ theme: TelegramPresentationTheme) -> LoomUIContext? {
         (InputDataUIHooks.shared.loomEnvironment(theme)?.refreshTheme()).map { LoomSkinHost.style?(screenId, $0, .bundled) ?? $0 }
     }
@@ -80,6 +92,23 @@ public enum LoomTooltip {
         loom.structuralAnimation = 0
         return loom
     }
+}
+
+private final class VacatedArea {
+    private let area: NSRect
+    private weak var window: HandlerWindow?
+
+    init(_ area: NSRect, in window: HandlerWindow, left: @escaping () -> Void) {
+        (self.area, self.window) = (area, window)
+        for kind: PlatformEventKind in [.mouseMoved, .mouseDragged] {
+            window.set(kind, with: self, priority: .supreme) { event in
+                if !area.contains(event.locationInWindow) { left() }
+                return .rejected
+            }
+        }
+    }
+
+    func holdsPointer(of window: HandlerWindow) -> Bool { self.window === window && area.contains(window.pointerLocation) }
 }
 
 private final class TooltipSession {
