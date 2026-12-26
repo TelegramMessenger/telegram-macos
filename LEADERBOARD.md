@@ -77,7 +77,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
-| 31 | [@Zebatuq](https://github.com/Zebatuq) | 1596 | Legend | 46 | 5 | 30 |
+| 31 | [@Zebatuq](https://github.com/Zebatuq) | 1634 | Legend | 47 | 5 | 30 |
 | 32 | [@le-sanzhar](https://github.com/le-sanzhar) | 1595 | Legend | 25 | 13 | 319 |
 | 33 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
