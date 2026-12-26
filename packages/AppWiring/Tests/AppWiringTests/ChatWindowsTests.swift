@@ -127,8 +127,9 @@ final class ChatWindowsTests: WiringTestCase {
         chat.bindings.globalSearch("#locked", nil, nil)
         parent.sharedContext.lock.update { $0.isPasscodeLocked = false }
         parents.removeLast()
+        chat.bindings.globalSearch("#superseded", friend, nil)
         chat.bindings.globalSearch("#switched", friend, nil)
-        XCTAssertEqual(parent.sharedContext.switched, [parent.account.id])
+        XCTAssertEqual(parent.sharedContext.switched, [parent.account.id, parent.account.id])
         parent.sharedContext.mainWindowOpened.putNext(parents[0])
         parent.sharedContext.mainWindowOpened.putNext(parent)
         parent.sharedContext.mainWindowOpened.putNext(parent)

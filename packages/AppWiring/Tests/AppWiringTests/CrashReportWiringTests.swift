@@ -89,7 +89,7 @@ final class CrashReportWiringTests: WiringTestCase {
         XCTAssertEqual(try program("Telegram").reports.scan().map(app.caption), ["Crash of 12.4 (283, portable)"])
 
         show([try program("Telegram")])
-        XCTAssertTrue(wait { card != nil })
+        waitUntil("The application crash card opens", timeout: 30) { card != nil }
         XCTAssertEqual(card?.info, "Send it")
         XCTAssertEqual(icon.asked, [CGSize(width: 60, height: 60)])
     }

@@ -23,7 +23,6 @@ import LottiePlayer
 import NewsUI
 import PeerInfoUI
 import PlatformServices
-import Postbox
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
@@ -33,7 +32,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramScreenBackend
 import TelegramTheme
-import TelegramUtils
 import WebAppUI
 
 public enum AppHooks {

@@ -120,6 +120,8 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
     }
 
     private func bind(_ chat: ChatWindow<Context>, _ key: Key) {
+        let pendingSearch = MetaDisposable()
+        chat.subscriptions.add(pendingSearch)
         let inMainWindow = { [weak chat, account] (action: @escaping (any AppAccountContext) -> KeyHandlerResult) -> KeyHandlerResult in
             guard let chat, !chat.context.sharedContext.lockState.isLocked else { return .rejected }
             func open(_ main: any AppAccountContext) -> KeyHandlerResult {
@@ -128,9 +130,10 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
                 main.window.makeKeyAndOrderFront(nil)
                 return action(main)
             }
+            pendingSearch.set(nil)
             if let main = account(key.accountId) { return open(main) }
             let shared = chat.context.sharedContext
-            chat.subscriptions.add((shared.mainWindowOpened.signal() |> filter { $0.account.id == key.accountId } |> take(1)).start(next: { _ = open($0) }))
+            pendingSearch.set((shared.mainWindowOpened.signal() |> filter { $0.account.id == key.accountId } |> take(1)).start(next: { _ = open($0) }))
             shared.switchToAccount(id: key.accountId, action: nil)
             return .invoked
         }
