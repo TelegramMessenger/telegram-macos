@@ -2,6 +2,13 @@ import Foundation
 import Localization
 
 enum L {
+    enum desktopTray {
+        static var closeTelegram: String { Localization.translate(key: "DesktopTray.CloseTelegram", hash: 0x0c2249bc0081cac9) }
+        static var disableNotifications: String { Localization.translate(key: "DesktopTray.DisableNotifications", hash: 0xf926d0c1b144a647) }
+        static var enableNotifications: String { Localization.translate(key: "DesktopTray.EnableNotifications", hash: 0x9416b88e0bbd3156) }
+        static var openTelegram: String { Localization.translate(key: "DesktopTray.OpenTelegram", hash: 0xc0dd8dc93c50a107) }
+    }
+
     enum loginWidget {
         static var logIn: String { Localization.translate(key: "LoginWidget.LogIn", hash: 0x089fbc7c026061b0) }
     }

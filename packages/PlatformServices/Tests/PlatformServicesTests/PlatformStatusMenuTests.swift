@@ -55,13 +55,13 @@ final class PlatformStatusMenuTests: XCTestCase {
         let more = PlatformStatusMenuRow("Apps", children: [PlatformStatusMenuRow("None"), row("Clock", primary: "Clock"), .separator, row("Stop")])
         let shown = [PlatformStatusMenuItem(id: "more 0", title: "Apps", children: [
             PlatformStatusMenuItem(id: "more 0 0", title: "None", isEnabled: false), item("more 0 1", "Clock", checked: true), .separator, item("more 0 3", "Stop"),
-        ]), item("window", "Hide"), item("quit", "Quit")]
+        ]), item("window", "Hide"), item("notifications", "Disable notifications"), item("quit", "Quit")]
         let accounts: [(id: Int64, row: PlatformStatusMenuRow)] = [(65, row("A", primary: "A")), (66, row("B"))]
-        let menu = PlatformStatusMenu(accounts: accounts, isLocked: false, more: [more], window: row("Hide"), quit: row("Quit"))
+        let menu = PlatformStatusMenu(accounts: accounts, isLocked: false, more: [more], window: row("Hide"), notifications: row("Disable notifications"), quit: row("Quit"))
         XCTAssertEqual(menu.items, [item("account 65", "A", checked: true), .separator, item("account 66", "B"), .separator] + shown)
-        XCTAssertEqual(PlatformStatusMenu(accounts: accounts, isLocked: true, more: [more], window: row("Hide"), quit: row("Quit")).items, shown)
-        for id in ["more 0", "more 0 0", "more 0 1", "more 0 2", "more 0 3", "more 1"] { menu.choose(id) }
-        XCTAssertEqual(log, ["Clock", "Stop"])
+        XCTAssertEqual(PlatformStatusMenu(accounts: accounts, isLocked: true, more: [more], window: row("Hide"), quit: row("Quit")).items, shown.filter { $0.id != "notifications" })
+        for id in ["more 0", "more 0 0", "more 0 1", "more 0 2", "more 0 3", "more 1", "notifications"] { menu.choose(id) }
+        XCTAssertEqual(log, ["Clock", "Stop", "Disable notifications"])
     }
 
     func testCallRowsAreTheWholeMenu() {
