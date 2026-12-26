@@ -94,8 +94,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1031 | Legend | 24 | 11 | 9 |
 | 46 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 47 | [@TheStalin1](https://github.com/TheStalin1) | 992 | Legend | 80 | 3 | 58 |
-| 48 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 49 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
+| 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
+| 49 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 903 | Legend | 25 | 3 | 185 |
 | 51 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 52 | [@v0id-core](https://github.com/v0id-core) | 845 | Legend | 40 | 6 | 16 |
