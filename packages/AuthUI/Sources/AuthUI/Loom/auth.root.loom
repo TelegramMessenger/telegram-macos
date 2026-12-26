@@ -53,10 +53,10 @@ on appear() {
 
 on change(name) {
     if name == "update" {
-        if update.status != "ready" && update.status != "installing" && update.critical != true {
+        if update.status != "ready" && update.status != "installing" {
             updateVisible = false
             updateCritical = false
-        } else if update.status == "ready" || update.critical == true {
+        } else if update.status == "ready" {
             if !updateVisible {
                 updateRun += 1
             }

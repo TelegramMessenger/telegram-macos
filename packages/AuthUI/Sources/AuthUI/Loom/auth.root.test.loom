@@ -146,6 +146,20 @@ test "update banner follows app.update, ages for desktop builds and dismisses on
     expect(state("updateVisible") == false)
 }
 
+test "a critical update offers installation only after it is ready" {
+    set(update: ["status": "downloading", "critical": true])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    set(update: ["status": "unarchiving", "critical": true])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    set(update: ["status": "ready", "critical": true])
+    handle("change", args: ["update"])
+    expect(updateTint() == "red")
+    tap("install-update")
+    expectCall("app.installUpdateWithNotes", count: 1)
+}
+
 test "short QR host clears language and update controls without moving other sign-in steps" {
     scenario("shortQr")
     set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
