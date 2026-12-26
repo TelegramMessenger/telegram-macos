@@ -47,12 +47,12 @@ extension ChatListLoomRows {
         return images
     }
 
-    final class RowImages: LoomImageSource {
+    final class RowImages: LoomLayeredImageSource {
         weak var avatars: (any LoomPeerAvatarSource)?
         weak var stickers: LoomStickerFiles?
         var previewItem: ((String) -> LoomMediaImages.Item?)?
         private let account: Account
-        private let fallback: LoomImageSource?
+        let fallback: LoomImageSource?
         private let themed = ThemedImages()
         private lazy var previewImages = LoomMediaImages(itemForKey: { [weak self] name in self?.previewItem?(name) })
         private static let listIcons: [String: (TelegramIconsTheme.Key, CGFloat)] = [
@@ -67,11 +67,7 @@ extension ChatListLoomRows {
             self.fallback = fallback
         }
 
-        func handles(_ name: String) -> Bool {
-            handlesLocally(name) || fallback?.handles(name) == true
-        }
-
-        private func handlesLocally(_ name: String) -> Bool {
+        func owns(_ name: String) -> Bool {
             name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
         }
 
@@ -104,20 +100,12 @@ extension ChatListLoomRows {
         }
 
         func appliesTransforms(_ name: String) -> Bool {
-            name.hasPrefix(mediaPreviewPrefix) || (!handlesLocally(name) && fallback?.appliesTransforms(name) == true)
+            name.hasPrefix(mediaPreviewPrefix) || below(name)?.appliesTransforms(name) == true
         }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             if name.hasPrefix(mediaPreviewPrefix) {
                 return previewImages.loadImage(LoomMediaImages.name(name), size: size, scale: scale, options: options, update: update)
-            }
-            if handlesLocally(name) { return loadImage(name, size: size, scale: scale, update: update) }
-            return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
-        }
-
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-            if name.hasPrefix(mediaPreviewPrefix) {
-                return loadImage(name, size: size, scale: scale, options: LoomImageOptions(radius: 2), update: update)
             }
             if name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) {
                 let original = "emoji:" + name.dropFirst(ShiftedTopicInlineMedia.imagePrefix.count)
@@ -142,7 +130,6 @@ extension ChatListLoomRows {
                     DispatchQueue.main.async { update(emptyAvatarImage(size, type: type, bubble: false), false) }
                 }
             }
-            guard name.hasPrefix(RowImages.avatarName) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
             let reference = name.dropFirst(RowImages.avatarName.count)
             let inset: CGFloat
             let peer: Peer

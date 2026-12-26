@@ -4,6 +4,7 @@ import Postbox
 import TelegramContext
 import InlineStickerLayer
 import TelegramTheme
+import TelegramUtils
 import Strings
 import InputDataUI
 import LoomCore
@@ -64,7 +65,7 @@ enum StoryStreamHex {
     }
 }
 
-final class StoryStreamOwnImages: LoomImageSource {
+final class StoryStreamOwnImages: LoomLayeredImageSource {
     static let prefix = "storyStream:"
     static let starPrefix = prefix + "star:"
     static let stickerPrefix = prefix + "sticker:"
@@ -72,7 +73,7 @@ final class StoryStreamOwnImages: LoomImageSource {
     static let live = prefix + "live"
 
     private weak var context: (any AccountContextProtocol)?
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     private var stickers: [String: (item: InlineStickerItem, color: PlatformColor)] = [:]
     private var crownImage: LoomPixelImage?
     private var liveImage: LoomPixelImage?
@@ -82,9 +83,8 @@ final class StoryStreamOwnImages: LoomImageSource {
         self.fallback = fallback
     }
 
-    private func owns(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix)
-    }
+    func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
+    func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
 
     func putSticker(_ key: String, item: InlineStickerItem, color: PlatformColor) -> String {
         let name = Self.stickerPrefix + key + ":\(context?.isLite(.emoji) == true)"
@@ -98,33 +98,7 @@ final class StoryStreamOwnImages: LoomImageSource {
         }
     }
 
-    func handles(_ name: String) -> Bool {
-        owns(name) || fallback?.handles(name) == true
-    }
-
-    func appliesTransforms(_ name: String) -> Bool {
-        !owns(name) && fallback?.appliesTransforms(name) == true
-    }
-
-    func drawsRowThumbInWindowSpace(_ name: String) -> Bool {
-        !owns(name) && fallback?.drawsRowThumbInWindowSpace(name) == true
-    }
-
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        owns(name) ? nil : fallback?.imageSize(name, scale: scale)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard !owns(name), let fallback else {
-            return loadImage(name, size: size, scale: scale, update: update)
-        }
-        return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard owns(name) else {
-            return fallback?.loadImage(name, size: size, scale: scale, update: update)
-        }
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.starPrefix) {
             let hex = String(name.dropFirst(Self.starPrefix.count))
             let color = UInt32(hex, radix: 16).map { PlatformColor(argb: $0) } ?? .white

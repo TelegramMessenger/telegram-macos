@@ -120,7 +120,7 @@ final class WebappBrowserSession {
     let account: WebappBrowserAccount
     private var siteImages: [String: LoomPixelImage] = [:]
     private(set) lazy var images: any LoomPeerAvatarSource = {
-        let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, fallbackOptions: .always, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
+        let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
             update(self?.siteImages[name], false)
             return nil
         }

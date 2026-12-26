@@ -723,9 +723,9 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
     public func thumbs(for key: Int) -> [(message: MessageId, frame: CGRect)] { drawn(key)?.thumbs ?? [] }
 }
 
-public final class ChatLoomDrawnAudioImages: LoomImageSource {
+public final class ChatLoomDrawnAudioImages: LoomLayeredImageSource {
     private let context: any AccountContextProtocol
-    private var fallback: LoomImageSource?
+    public private(set) var fallback: LoomImageSource?
 
     public func attach(fallback: LoomImageSource?) -> LoomImageSource {
         if fallback !== self { self.fallback = fallback }
@@ -853,26 +853,15 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
         return (peaks, 1 / max(1, CGFloat(levels.maximum)))
     }
 
-    private func owns(_ name: String) -> Bool { name.hasPrefix(ChatLoomDrawnAudioLive.prefix) }
-
-    public func handles(_ name: String) -> Bool { owns(name) || fallback?.handles(name) == true }
+    public func owns(_ name: String) -> Bool { name.hasPrefix(ChatLoomDrawnAudioLive.prefix) }
 
     public func appliesTransforms(_ name: String) -> Bool {
-        if owns(name) { return references[name] != nil && pipeline.appliesTransforms(name) }
-        return fallback?.appliesTransforms(name) ?? false
+        owns(name) ? references[name] != nil && pipeline.appliesTransforms(name) : fallback?.appliesTransforms(name) == true
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if owns(name) { return pipeline.loadImage(name, size: size, scale: scale, update: update) }
-        return fallback?.loadImage(name, size: size, scale: scale, update: update)
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if owns(name) { return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update) }
-        return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
-    }
-
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 }
 
 final class ChatLoomModelPreview: LoomHostedControl {

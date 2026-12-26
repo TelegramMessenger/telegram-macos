@@ -45,7 +45,7 @@ public enum DictatorArtwork {
     }
 
     static func images(fallback: LoomImageSource?) -> LoomImageSource {
-        LoomChainedImageSource(.exact("dictator:artwork"), fallback: fallback, fallbackOptions: .always) { _, _, _, _, update in
+        LoomChainedImageSource(.exact("dictator:artwork"), fallback: fallback) { _, _, _, _, update in
             update(DictatorArtwork.icon(size: 80), false)
             return nil
         }

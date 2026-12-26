@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore; import LoomUI
+import TelegramUtils
 
 final class AIDuckFrost {
     static let erosion: CGFloat = 3
@@ -253,10 +254,10 @@ final class AIDuckFrost {
     }
 }
 
-final class AIDuckImages: LoomImageSource {
+final class AIDuckImages: LoomLayeredImageSource {
     private let prefix: String
     private let image: (String) -> LoomPixelImage?
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
 
     init(prefix: String, image: @escaping (String) -> LoomPixelImage?, fallback: LoomImageSource? = nil) {
         self.prefix = prefix
@@ -264,18 +265,9 @@ final class AIDuckImages: LoomImageSource {
         self.fallback = fallback
     }
 
-    func handles(_ name: String) -> Bool {
-        return name.hasPrefix(prefix) || fallback?.handles(name) == true
-    }
+    func owns(_ name: String) -> Bool { name.hasPrefix(prefix) }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        return fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(prefix) else {
-            return fallback?.loadImage(name, size: size, scale: scale, update: update)
-        }
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         update(image(name), false)
         return nil
     }

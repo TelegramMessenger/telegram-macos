@@ -58,26 +58,16 @@ private enum PickerItem {
     case botRequestEmpty(requirements: Value, create: (() -> Void)?)
 }
 
-private final class PickerDynamicImages: LoomImageSource {
+private final class PickerDynamicImages: LoomLayeredImageSource {
     private var storage: [String: LoomPixelImage] = [:]
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     init(fallback: LoomImageSource?) { self.fallback = fallback }
     func set(_ images: [String: LoomPixelImage]) { storage = images }
-    func handles(_ name: String) -> Bool { storage[name] != nil || fallback?.handles(name) == true }
-    func appliesTransforms(_ name: String) -> Bool { storage[name] == nil && fallback?.appliesTransforms(name) == true }
-    func drawsRowThumbInWindowSpace(_ name: String) -> Bool { storage[name] == nil && fallback?.drawsRowThumbInWindowSpace(name) == true }
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        if let image = storage[name] { let f = max(1, scale); return CGSize(width: CGFloat(image.width) / f, height: CGFloat(image.height) / f) }
-        return fallback?.imageSize(name, scale: scale)
-    }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let image = storage[name] { update(image, false); return nil }
-        return fallback?.loadImage(name, size: size, scale: scale, update: update)
-    }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let image = storage[name] { update(image, false); return nil }
-        return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
+    func owns(_ name: String) -> Bool { storage[name] != nil }
+
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        update(storage[name], false)
+        return nil
     }
 }
 

@@ -434,9 +434,9 @@ final class MainTabLottieLayer: LoomHostedArtwork {
     }
 }
 
-final class MainTabBarImages: LoomImageSource {
+final class MainTabBarImages: LoomLayeredImageSource {
     private static let avatarPrefix = "mainTab.avatar:"
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     private var stills: [String: LoomPixelImage] = [:]
     var avatar: (account: Account, peer: Peer?, hidden: Bool, rev: Int)?
 
@@ -454,15 +454,9 @@ final class MainTabBarImages: LoomImageSource {
 
     func clearStills() { stills.removeAll(keepingCapacity: true) }
 
-    func handles(_ name: String) -> Bool {
-        name.hasPrefix("mainTab.") || name.hasPrefix("mainMenuAccount:") || fallback?.handles(name) == true
-    }
+    func owns(_ name: String) -> Bool { name.hasPrefix("mainTab.") || name.hasPrefix("mainMenuAccount:") }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.avatarPrefix) || name.hasPrefix("mainMenuAccount:") {
             let parts = name.split(separator: ":")
             guard parts.count == 3, let points = Int(parts[1]), (1 ... 100).contains(points), let id = Int64(parts[2]) else { return nil }

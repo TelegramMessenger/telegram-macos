@@ -22,6 +22,7 @@ final class AIAssistantImageSourcesTests: XCTestCase {
     private final class Fallback: LoomImageSource {
         let request = LoomImageRequest {}
         func handles(_ name: String) -> Bool { name == "other" }
+        func appliesTransforms(_ name: String) -> Bool { name == "other" }
         func contentIdentity(_ name: String) -> String { "changed" }
 
         func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? { nil }

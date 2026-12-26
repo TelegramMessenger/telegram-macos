@@ -3,13 +3,14 @@ import LoomCore
 import LoomUI
 import TelegramCore
 import SwiftSignalKit
+import TelegramUtils
 
-final class AIChatAvatars: LoomImageSource {
+final class AIChatAvatars: LoomLayeredImageSource {
     private static let prefix = "aichat:"
     private static let placeholder = "symbol:bubble.left:13:text"
     private let account: Account
     private let peers: Set<Int64>
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
 
     init(account: Account, peers: [Int64], fallback: LoomImageSource?) {
         self.account = account
@@ -26,16 +27,10 @@ final class AIChatAvatars: LoomImageSource {
         return peer
     }
 
-    func handles(_ name: String) -> Bool {
-        peer(name) != nil || fallback?.handles(name) == true
-    }
+    func owns(_ name: String) -> Bool { peer(name) != nil }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let peer = peer(name) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard let peer = peer(name) else { return nil }
         let fallback = self.fallback
         var placeholder: LoomImageRequest?
         let disposable = (peerAvatarImageSignal(account: account, peerId: peer, side: 18, font: .avatar(8), synchronousLoad: false) |> deliverOnMainQueue).start(next: { image, _ in
