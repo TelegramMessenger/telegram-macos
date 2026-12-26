@@ -2235,7 +2235,7 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 
 #### APP-M8. Sleep/wake and presence — `packages/TelegramContext/Sources/TelegramContext/AccountPresence.swift`
 
-`AccountPresence` follows the accounts of `OpenAccounts` on every platform. Every opened account keeps its connection (`shouldBeServiceTaskMaster`) unless the system or its displays sleep. The primary account and an open support account are online while the app is active, not hidden and not locked, and the last input is less than 30 s old. The state is read again and set on every account when the app becomes active, resigns or hides, when the lock or the sleep state changes, and every 5 s.
+`AccountPresence` follows the accounts of `OpenAccounts` on every platform. Every opened account keeps its connection (`shouldBeServiceTaskMaster`) unless the system sleeps; it stays connected while only the displays do, so that calls and messages still arrive. The primary account and an open support account are online while the displays are awake, the app is active, not hidden and not locked, and the last input is less than 30 s old. The state is read again and set on every account when the app becomes active, resigns or hides, when the lock or the sleep state changes, and every 5 s.
 
 #### APP-M9. Crash marker / recovery — `packages/FeatureScreensUI/Sources/FeatureScreensUI/CrashRecoveryUI`, `AppDelegate.swift:1408-1440`
 
