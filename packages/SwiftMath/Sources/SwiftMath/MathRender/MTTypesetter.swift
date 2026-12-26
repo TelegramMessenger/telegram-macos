@@ -387,19 +387,19 @@ class MTTypesetter {
     
     // MARK: - Subscript/Superscript
     
-    func scriptStyle() -> MTLineStyle {
-        switch style {
-            case .display, .text:          return .script
-            case .script, .scriptOfScript: return .scriptOfScript
-        }
+    static func scriptStyleAndFont(for style: MTLineStyle, font: MTFont) -> (style: MTLineStyle, font: MTFont) {
+        let scriptStyle: MTLineStyle = style == .display || style == .text ? .script : .scriptOfScript
+        return (scriptStyle, font.copy(withSize: getStyleSize(scriptStyle, font: font)))
     }
-    
-    // subscript is always cramped
-    func subscriptCramped() -> Bool { true }
-    
-    // superscript is cramped only if the current style is cramped
-    func superScriptCramped() -> Bool { cramped }
-    
+
+    static func scriptLines(for atom: MTMathAtom, font: MTFont, style: MTLineStyle, cramped: Bool) -> (upper: MTMathListDisplay?, lower: MTMathListDisplay?) {
+        guard atom.superScript != nil || atom.subScript != nil else { return (nil, nil) }
+        let script = scriptStyleAndFont(for: style, font: font)
+        let upper = createLineForMathList(atom.superScript, font: script.font, style: script.style, cramped: cramped)
+        let lower = createLineForMathList(atom.subScript, font: script.font, style: script.style, cramped: true)
+        return (upper, lower)
+    }
+
     func numeratorShiftUp(_ hasRule:Bool) -> CGFloat {
         if hasRule {
             if style == .display {
@@ -811,21 +811,7 @@ class MTTypesetter {
             currentPosition.x += display!.width
             return display;
         }
-        // make limits (above/below positioning)
-        var superScript:MTMathListDisplay? = nil, subScript:MTMathListDisplay? = nil
-
-        // Scale font for script style before creating scripts
-        // This matches how MTDisplayPreRenderer.renderScript() handles script sizing
-        let scriptStyle = self.scriptStyle()
-        let scriptFontSize = MTTypesetter.getStyleSize(scriptStyle, font: font)
-        let scriptFont = font.copy(withSize: scriptFontSize)
-
-        if op.superScript != nil {
-            superScript = MTTypesetter.createLineForMathList(op.superScript, font:scriptFont, style:scriptStyle, cramped:self.superScriptCramped())
-        }
-        if op.subScript != nil {
-            subScript = MTTypesetter.createLineForMathList(op.subScript, font:scriptFont, style:scriptStyle, cramped:self.subscriptCramped())
-        }
+        let (superScript, subScript) = Self.scriptLines(for: op, font: font, style: style, cramped: cramped)
         assert((superScript != nil) || (subScript != nil), "At least one of superscript or subscript should have been present.");
         let opsDisplay = MTLargeOpLimitsDisplay(withNucleus:display, upperLimit:superScript, lowerLimit:subScript, limitShift:delta/2, extraPadding:0)
 
