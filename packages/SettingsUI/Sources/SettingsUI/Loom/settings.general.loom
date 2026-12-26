@@ -61,7 +61,7 @@ on open(id) {
     }
 }
 
-SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
+SettingsPage(ready: ready == true, sections: [
     ["hidden": !(groupedData ?? (dataStorageLayout == 1)), "rows": [["kind": "link", "id": "data", "title": l10n("AccountSettings.DataAndStorage")]]],
     ["header": l10n("GeneralSettings.EnergySaving"), "rows": [
         ["kind": "value", "id": "liteMode", "title": l10n("GeneralSettings.LiteMode"), "value": liteMode ? l10n("LiteMode.Enabled") : l10n("LiteMode.Disabled")]]],
@@ -94,7 +94,7 @@ SettingsPage(ready: ready == true, gap: 16, table: true, sections: [
         ["kind": "check", "id": "sendCmdEnter", "title": keyLabel(l10n("GeneralSettings.SendByCmdEnter")), "on": sending == "cmd_enter"]]],
     ["header": l10n("GeneralSettings.CallSettings.Header"), "rows": [
         ["kind": "link", "id": "calls", "title": l10n("GeneralSettings.CallSettings.Text")]]],
-    ["gap": sectionGap, "rows": [
+    ["rows": [
         ["kind": "switch", "id": "profileId", "title": l10n("GeneralSettings.ShowProfileId.Text"), "on": profileId]]],
     ["header": l10n("GeneralSettings.Customization"), "footer": features.loomDeveloper ? l10n("GeneralSettings.LoomDeveloper.Info") : nil, "hidden": !(features.plugins || features.loomDeveloper), "rows": [
         ["kind": "link", "id": "plugins", "title": l10n("Plugins.Manage"), "hidden": !features.plugins],
