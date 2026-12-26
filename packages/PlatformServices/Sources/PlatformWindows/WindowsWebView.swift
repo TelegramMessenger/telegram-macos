@@ -34,6 +34,8 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     private var visit: Visit?
     private var request: Request?
     private var approval: Approval?
+    private var notLinks: [Bool: String] = [:]
+    private var notLinkIDs: Set<UInt64> = []
     private var isStopping = false
     private var entries: (list: [WindowsWebHistoryItem], current: Int) = ([], 0)
 
@@ -94,7 +96,7 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     }
 
     override func clearState() {
-        (visit, request, approval) = (nil, nil, nil)
+        (visit, request, approval, notLinks, notLinkIDs) = (nil, nil, nil, [:], [])
         _ = nextQuestion()
     }
 
@@ -176,7 +178,7 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     private func ask(_ navigation: WindowsWebNavigation, _ next: Visit) -> Bool {
         let address = URL(string: navigation.url)
         if next.isStarted || navigation.kind == .history { move(to: address) }
-        let isLink = navigation.isUserInitiated && navigation.kind == .newDocument && !next.isRequested
+        let isLink = isLink(navigation, isMainFrame: true) && navigation.kind == .newDocument && !next.isRequested
         let asked = nextQuestion()
         var isWaiting = true, answer: Bool?
         decide(address, isLink: isLink) { [weak self] isAllowed in
@@ -224,7 +226,12 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     func allowsFrame(_ navigation: WindowsWebNavigation) -> Bool {
         guard isOpen else { return false }
         if navigation.url == "about:blank" || navigation.url == "about:srcdoc" { return true }
-        return decideNow(URL(string: navigation.url), isLink: navigation.isUserInitiated, target: .subframe)
+        return decideNow(URL(string: navigation.url), isLink: isLink(navigation, isMainFrame: false), target: .subframe)
+    }
+
+    private func isLink(_ navigation: WindowsWebNavigation, isMainFrame: Bool) -> Bool {
+        if !navigation.isRedirect, notLinks.removeValue(forKey: isMainFrame) == navigation.url || navigation.hasBody, navigation.isUserInitiated { notLinkIDs.insert(navigation.id) }
+        return navigation.isUserInitiated && !notLinkIDs.contains(navigation.id)
     }
 
     func receive(_ event: WindowsWebEvent) {
@@ -238,6 +245,7 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
         case let .history(canGoBack): change(canGoBack: canGoBack)
         case let .message(json, source, isMainFrame):
             let body = WindowsWebScripts.object(json), origin = Self.origin(source)
+            if let address = body?["notLink"] as? String { return notLinks[isMainFrame] = address }
             let isKnown = isMainFrame && origin != nil && origin == (body?["origin"] as? String).flatMap(Self.origin)
             send(.message(PlatformWebMessage(body: body?["fields"], isMainFrame: isMainFrame, origin: isKnown ? origin : nil)))
         case let .newWindow(address, isUserInitiated): openWindow(address, isUserInitiated)
@@ -263,7 +271,7 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     private func commit(_ id: UInt64) {
         guard var current = visit, current.id == id, current.isStarted, !current.isRefused, !current.isCommitted else { return }
         current.isCommitted = true
-        visit = current
+        (visit, notLinks, notLinkIDs) = (current, [:], [])
         isStopping = false
         commit(current.load, at: url, progress: 0.5)
     }

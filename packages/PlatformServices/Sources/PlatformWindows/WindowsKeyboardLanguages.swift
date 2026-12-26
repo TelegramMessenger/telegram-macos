@@ -59,17 +59,9 @@ public final class WindowsKeyboardLanguages {
     public var keyboardLanguage: String? { snapshot.active?.language }
 
     public func refresh(installed: [Layout], active: Layout?) {
-        update { _ in State(installed: installed, active: active) }
-    }
-
-    public func inputLanguageChanged(to layout: Layout) {
-        update { State(installed: $0.installed, active: layout) }
-    }
-
-    private func update(_ transform: (State) -> State) {
+        let next = State(installed: installed, active: active)
         lock.lock()
         let previous = state
-        let next = transform(previous)
         state = next
         lock.unlock()
         if previous.active != next.active || previous.languages != next.languages {
