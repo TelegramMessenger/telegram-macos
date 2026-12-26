@@ -10,6 +10,7 @@ meta returnKey = "primary"
 import app
 import ui
 
+state labeledFields = accountInfoLayout == 1
 state text = ""
 state url = ""
 state defaultURL = nil
@@ -75,8 +76,8 @@ on primary() {
 }
 
 FormPage(sections: [
-    ["header": l10n("InputFormatter.Text.Header"), "rows": [
+    ["header": labeledFields ? nil : l10n("InputFormatter.Text.Header"), "rows": [
         ["kind": "input", "id": "text", "value": $text, "placeholder": l10n("InputFormatter.Text.Placeholder"), "limit": 10000, "counter": true]]],
-    ["header": l10n("InputFormatter.URL.Header"), "rows": [
+    ["header": labeledFields ? nil : l10n("InputFormatter.URL.Header"), "rows": [
         ["kind": "input", "id": "url", "value": $url, "placeholder": l10n("InputFormatter.URL.Placeholder"), "limit": 10000, "counter": true]]]
 ])

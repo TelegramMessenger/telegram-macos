@@ -79,3 +79,11 @@ test "a pasted link or name is checked as the name in it" {
     type("username", "@abcdefghijklmnopqrstuvwxyz_12345")
     expect(username == "abcdefghijklmnopqrstuvwxyz_12345")
 }
+
+test "fields that carry their own label have no section title" {
+    set(labeledFields: false)
+    expect(element("name").frame.y > 50 && element("about").frame.y - element("name").frame.y > 100)
+    set(labeledFields: true)
+    expect(element("name").frame.y < 50)
+    expect(element("about").frame.y - element("name").frame.y < 100)
+}

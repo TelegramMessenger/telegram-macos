@@ -13,6 +13,7 @@ import navigate
 import typedName from "telegram:typedName"
 import ui
 
+state labeledFields = accountInfoLayout == 1
 state requiresUsername = false
 state linkPrefix = "t.me/"
 state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from peers.publicChannels(requiresUsername)
@@ -113,10 +114,10 @@ on link(url) {
 }
 
 FormPage(ready: options.ready, sections: [
-    ["gap": sectionGap, "header": l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
+    ["gap": sectionGap, "header": labeledFields ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
-    ["header": l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
+    ["header": labeledFields ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
         ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true]]]
 ]) {
     slot row(r) {
