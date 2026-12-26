@@ -31,7 +31,11 @@ with tempfile.TemporaryDirectory(prefix="focus-catalog-tests-") as directory:
         "-emit-module-path", str(directory / "SwiftSignalKit.swiftmodule"),
         "-o", str(directory / "libSwiftSignalKit.dylib"), *(str(path) for path in sources),
     ], check=True)
-    package_imports = {"import FocusFilterCore", "import FocusFilterInfrastructure", "import TelegramContext", "import ApiCredentials"}
+    # The fixture excludes FocusFilterSession, the only consumer of PlatformMac.
+    package_imports = {
+        "import FocusFilterCore", "import FocusFilterInfrastructure", "import TelegramContext",
+        "import ApiCredentials", "import PlatformMac",
+    }
 
     def test_adapter(source):
         adapter = directory / source.name

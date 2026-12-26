@@ -91,6 +91,8 @@ jobs:
           git -C "$ios" remote add pinned https://gitlab.com/peter-iakovlev/telegram-ios.git
           if ! git -C "$ios" fetch --no-tags --depth=1 --filter=blob:none pinned "$pin"; then
             echo "::warning::GitLab pin unavailable. Testing isolated adapters with public Telegram-iOS 4334a025."
+            # Otherwise partial checkout retries GitLab for every missing blob.
+            git -C "$ios" remote remove pinned
             git -C "$ios" remote add public https://github.com/TelegramMessenger/Telegram-iOS.git
             git -C "$ios" fetch --depth 1 --filter=blob:none public 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
           fi
