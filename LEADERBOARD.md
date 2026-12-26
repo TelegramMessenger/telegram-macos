@@ -88,8 +88,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 40 | [@lickovan2](https://github.com/lickovan2) | 1192 | Legend | 30 | 10 | – |
 | 41 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 42 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
-| 43 | [@TheStalin1](https://github.com/TheStalin1) | 1113 | Legend | 88 | 3 | 58 |
+| 42 | [@TheStalin1](https://github.com/TheStalin1) | 1151 | Legend | 89 | 3 | 58 |
+| 43 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 44 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 45 | [@waitmyhomie](https://github.com/waitmyhomie) | 1099 | Legend | 32 | 4 | 185 |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1069 | Legend | 25 | 11 | 9 |
@@ -165,9 +165,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 116 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 117 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 118 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 119 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
-| 120 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
-| 121 | [@IMBACOD](https://github.com/IMBACOD) | 153 | Regular | 8 | 0 | – |
+| 119 | [@IMBACOD](https://github.com/IMBACOD) | 163 | Regular | 9 | 0 | – |
+| 120 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
+| 121 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
 | 122 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
 | 123 | [@Plausha2267](https://github.com/Plausha2267) | 150 | Regular | 4 | 2 | – |
 | 124 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
