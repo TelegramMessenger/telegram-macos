@@ -156,11 +156,7 @@ public final class BrowserStateContext {
         browserState.set(browser.publicState)
     }
 
-    public func hide(close: Bool = true) {
-        hide(close: close, cancelJoinOperations: true)
-    }
-
-    func hide(close: Bool, cancelJoinOperations: Bool) {
+    func hide(close: Bool = true, cancelJoinOperations: Bool = true) {
         if close, cancelJoinOperations { cancelJoinChatOperations() }
         let browser = self.browser
         browser?.hide({ [weak self, weak browser] in
@@ -198,8 +194,6 @@ public final class BrowserStateContext {
     public func getExternal(_ unique: BrowserTabData.Unique) -> WebpageModalState? {
         recentApps.getExternal(unique)
     }
-
-    public func closeAll() { hide() }
 
     func openJoinChatWebView(botId: PeerId, url: String?, queryId: Int64, peerId: PeerId?, analyticsContext: AnalyticsContext?) {
         let uniqueId: BrowserTabData.Unique = .webapp(queryId)
