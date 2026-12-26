@@ -8,12 +8,17 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-public extension ChatTodoSource {
-    func modal(_ interaction: any NewPollChatInteraction) -> LoomScreenModal? {
-        var state: [String: Value] = [:]
-        switch self {
+public final class ChecklistScreen: LoomBoundLibrary {
+    private let interaction: any PollChatInteraction
+    private let original: LoomRecord?
+    private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let interaction: any PollChatInteraction = arguments.native("interaction"), let source: ChatTodoSource = arguments.native("source") else { return nil }
+        self.interaction = interaction
+        switch source {
         case .create:
-            break
+            original = nil
         case let .edit(message, _), let .addOption(message):
             guard let media = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return nil }
             let tasks: [Value] = media.items.map { item in
@@ -30,42 +35,40 @@ public extension ChatTodoSource {
             case Namespaces.Message.QuickReplyCloud: draft["collection"] = "quickReply"
             default: draft["collection"] = "history"
             }
-            if case let .edit(_, taskId) = self {
+            if case let .edit(_, taskId) = source {
                 draft["mode"] = "edit"
                 draft["focusedTaskId"] = taskId.map { .int(Int($0)) } ?? .null
             } else {
                 draft["mode"] = "append"
             }
-            state["original"] = .record(draft)
+            original = draft
         }
-        guard case .create = self else { return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, state: state) }
-        return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, native: ["rewrite": ChecklistRewrite(interaction)], onResult: { value in
-            guard case let .record(fields) = value, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
-            let items = tasks.enumerated().compactMap { index, task -> TelegramMediaTodo.Item? in
-                guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
-                return .init(text: text, entities: ChatTextRecords.messageEntities(text, item["entities"]), id: Int32(index + 1))
-            }
-            var flags: TelegramMediaTodo.Flags = []
-            if fields["othersCanComplete"]?.isTruthy == true { flags.insert(.othersCanComplete) }
-            if fields["othersCanAdd"]?.isTruthy == true { flags.insert(.othersCanAppend) }
-            let media = TelegramMediaTodo(flags: flags, text: title, textEntities: ChatTextRecords.messageEntities(title, fields["titleEntities"]), items: items, completions: [])
-            interaction.sendPollMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-        })
     }
-}
 
-private final class ChecklistRewrite: LoomScreenLibrary {
-    private let interaction: any NewPollChatInteraction
-    private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
-
-    init(_ interaction: any NewPollChatInteraction) { self.interaction = interaction }
     deinit { cancel() }
 
-    func attach(_ screen: LoomScreenController) {
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        if let original { screen.state["original"] = .record(original) }
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        guard original == nil else { return }
         screen.onPublish = { [weak self, weak screen] value in
             guard let self, let screen else { return }
             if case let .record(draft) = value { run(draft, screen: screen) } else { cancel() }
         }
+    }
+
+    public func finish(_ result: Value) {
+        guard original == nil, case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
+        let items = tasks.enumerated().compactMap { index, task -> TelegramMediaTodo.Item? in
+            guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
+            return .init(text: text, entities: ChatTextRecords.messageEntities(text, item["entities"]), id: Int32(index + 1))
+        }
+        var flags: TelegramMediaTodo.Flags = []
+        if fields["othersCanComplete"]?.isTruthy == true { flags.insert(.othersCanComplete) }
+        if fields["othersCanAdd"]?.isTruthy == true { flags.insert(.othersCanAppend) }
+        interaction.sendPoll(TelegramMediaTodo(flags: flags, text: title, textEntities: ChatTextRecords.messageEntities(title, fields["titleEntities"]), items: items, completions: []), caption: ChatTextInputState())
     }
 
     private func cancel() {
@@ -89,7 +92,7 @@ private final class ChecklistRewrite: LoomScreenLibrary {
         }
         let payload = PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)
         guard options.count == tasks.count, let encoded = payload.encoded,
-              let signal = PollResultsHooks.shared.agentRewrite?(interaction.pollContext.peerId.toInt64(), interaction.pollPeerId, encoded) else {
+              let signal = PollResultsHooks.shared.agentRewrite?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, encoded) else {
             reply(.null)
             return
         }

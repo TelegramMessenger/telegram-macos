@@ -178,6 +178,7 @@
   "WalletUI -> LoomTelegramAPI": "Binds native media and signing sessions to the shared app data protocols.",
   "InputTextView -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WalletUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
+  "WebAppState -> MessageTypes": "The browser and the chat share one type for a page to open instead of two copies.",
   "WebAppUI -> ChatModeTypes": "Opens a chat with the shared call instead of through a closure of the Mac app",
   "WebAppUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WidgetEngineContract -> LoomWireBytes": "Read and write the widget wire format with the shared little-endian helpers",

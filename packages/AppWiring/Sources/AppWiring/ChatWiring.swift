@@ -31,7 +31,6 @@ import WebAppUI
 
 extension AppHooks {
     static func connectPages(_ hooks: inout ChatNavigationHooks) {
-        hooks.applyExternalProxy = applyExternalProxy(_:accountManager:)
         var loadingPhotos = Set<MediaId>()
         hooks.openPhotoEditor = { context, image in
             guard loadingPhotos.insert(image.imageId).inserted else { return }
@@ -42,13 +41,7 @@ extension AppHooks {
             guard loadingReports.insert(opaqueId).inserted else { return }
             reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
         }
-        hooks.showNewTodo = { chatInteraction, source, morphRegion in
-            guard let modal = source.modal(chatInteraction) else { return }
-            if case .addOption = source { modal.screen.analyticsScreen = .chatChecklistAddTask }
-            LoomScreens.present(modal, for: chatInteraction.interactionContext.window, source: morphRegion.map(LoomModalSource.region) ?? .automatic)
-        }
-        hooks.showNewPoll = { LoomScreens.present($1.modal($0), for: $0.interactionContext.window, morphRegion: $2) }
-        hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: browserTabData($1), analyticsContext: $2) }
+        hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: $1, analyticsContext: $2) }
         hooks.setPeerPhoto = setPeerPhotoFromPanel
         hooks.editImage = editImage
     }
@@ -208,21 +201,6 @@ private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Da
     })
 }
 
-private func browserTabData(_ tab: ChatBrowserTab) -> BrowserTabData.Data {
-    switch tab {
-    case let .webapp(bot, peerId, buttonText, url, payload, threadId, replyTo, fromMenu):
-        return .webapp(bot: bot, peerId: peerId, buttonText: buttonText, url: url, payload: payload, threadId: threadId, replyTo: replyTo, fromMenu: fromMenu)
-    case let .simple(bot, url, buttonText, source):
-        return .simple(bot: bot, url: url, buttonText: buttonText, source: source)
-    case let .straight(bot, peerId, title, result):
-        return .straight(bot: bot, peerId: peerId, title: title, result: result)
-    case let .instantView(url, webPage, anchor):
-        return .instantView(url: url, webPage: webPage, anchor: anchor)
-    case let .game(url, peerId, messageId):
-        return .game(url: url, peerId: peerId, messageId: messageId)
-    }
-}
-
 private func editImage(
     context: any AccountContextProtocol,
     url: URL,
@@ -269,23 +247,5 @@ private func editImage(
             }
             return ActionDisposable { _ = active.swap(false) }
         }
-    }
-}
-
-extension ChatInteraction: @retroactive NewPollChatInteraction {
-    public var pollContext: (any AccountContextProtocol) {
-        return self.interactionContext
-    }
-    public var pollPeerId: PeerId {
-        return self.peerId
-    }
-    public var pollMainPeer: Peer? {
-        return self.presentation.mainPeer
-    }
-    public func sendPollMedias(_ medias: [Media], _ caption: ChatTextInputState, _ isCollage: Bool, _ additionText: ChatTextInputState?, _ silent: Bool, _ atDate: NewPollSchedule?, _ isSpoiler: Bool, _ messageEffect: AvailableMessageEffects.MessageEffect?, _ leadingText: Bool) {
-        self.sendMedias(medias, caption, isCollage, additionText, silent, atDate.flatMap { ChatInteraction.Schedule(date: $0.date, repeatPeriod: $0.repeatPeriod) }, isSpoiler, messageEffect, leadingText)
-    }
-    public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption) {
-        self.addPollOption(messageId, option)
     }
 }

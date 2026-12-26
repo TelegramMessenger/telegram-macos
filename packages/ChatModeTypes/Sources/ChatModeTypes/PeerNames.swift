@@ -1,3 +1,4 @@
+import AppAnalytics
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -33,4 +34,11 @@ public func resolveUsername(username: String, context: any AccountContextProtoco
         }
     }
     return namedPeer(username, context: context) |> map { $0?._asPeer() } |> deliverOnMainQueue
+}
+
+public func installAttachMenuBot(context: any AccountContextProtocol, peer: Peer, analyticsContext: AnalyticsContext, completion: @escaping () -> Void) {
+    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
+    let presentation = origin.beginPresentation()
+    defer { presentation.end() }
+    _ = origin.preservingPresentation(context.engine.messages.addBotToAttachMenu(botId: peer.id, allowWrite: true) |> take(1) |> deliverOnMainQueue).start(next: { if $0 { completion() } })
 }

@@ -33,14 +33,6 @@ public func withChatPresentation<T>(_ context: any AccountContextProtocol, _ pee
     return origin.withChatPresentation { body(origin) }
 }
 
-public enum ChatBrowserTab {
-    case webapp(bot: EnginePeer, peerId: PeerId, buttonText: String, url: String?, payload: String?, threadId: Int64?, replyTo: MessageId?, fromMenu: Bool)
-    case simple(bot: EnginePeer, url: String?, buttonText: String, source: RequestSimpleWebViewSource)
-    case straight(bot: EnginePeer, peerId: PeerId, title: String, result: RequestWebViewResult)
-    case instantView(url: String, webPage: TelegramMediaWebpage, anchor: String?)
-    case game(url: String, peerId: PeerId, messageId: MessageId)
-}
-
 public struct ChatNavigationHooks {
     public var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
     public func pushGroupsInCommonObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
@@ -54,14 +46,6 @@ public struct ChatNavigationHooks {
             LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(String(peerId)), "postId": .string("message:\(peerId):\(id.namespace):\(id.id)")], native: ["analyticsContext": $0], presentation: .push)
         }
     }
-    public var showChatExport: (any AccountContextProtocol, Peer) -> Void = { _, _ in }
-    public var showPaymentsReceipt: (any AccountContextProtocol, MessageId, TelegramMediaInvoice, AnalyticsContext?) -> Void = { _, _, _, _ in }
-
-    public func showPaymentsReceiptObserved(_ context: any AccountContextProtocol, _ messageId: MessageId, _ invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, messageId.peerId, inherited: analyticsContext) { showPaymentsReceipt(context, messageId, invoice, $0) }
-    }
-
-    public var applyExternalProxy: (ProxyServerSettings, AccountManager<TelegramAccountManagerTypes>) -> Void = { _, _ in }
     public static func savedTagReaction(_ reaction: MessageReaction.Reaction) -> Value {
         switch reaction {
         case let .builtin(emoji): return .record(["builtin": .string(emoji)])
@@ -107,9 +91,6 @@ public struct ChatNavigationHooks {
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
     public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<Void, NoError> = { _, _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
-    public var showNewTodo: (ChatInteraction, ChatTodoSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
-    public var showNewPoll: (ChatInteraction, ChatPollSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
-
     public var openPhotoEditor: (any AccountContextProtocol, TelegramMediaImage) -> Void = { _, _ in }
     public var editImage: (any AccountContextProtocol, URL, OpaqueEditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, OpaqueEditedImageData?), NoError> = { _, _, _, _, _, _ in .never() }
 
@@ -135,24 +116,11 @@ public struct ChatNavigationHooks {
 
     public var setPeerPhoto: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
     public var openBrowserTab: (any AccountContextProtocol, ChatBrowserTab, AnalyticsContext?) -> Void = { _, _, _ in }
-    public var installAttachMenuBot: (any AccountContextProtocol, Peer, AnalyticsContext, @escaping (Bool) -> Void) -> Void = { _, _, _, _ in }
 
     public func openBrowserTabObserved(_ context: any AccountContextProtocol, _ tab: ChatBrowserTab, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         openBrowserTab(context, tab, analyticsContext)
-    }
-
-    public func installAttachMenuBotObserved(_ context: any AccountContextProtocol, _ peer: Peer, analyticsContext: AnalyticsContext, completion: @escaping (Bool) -> Void) {
-        let origin = analyticsContext.restricting(peerId: peer.id)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let resolved = Atomic(value: false)
-        let callback: (Bool) -> Void = { value in
-            guard !resolved.swap(true) else { return }
-            origin.withChatPresentation { completion(value) }
-        }
-        installAttachMenuBot(context, peer, origin, callback)
     }
 
     public var openJoinChatBotWebView: (any AccountContextProtocol, PeerId, String?, Int64, PeerId?, AnalyticsContext) -> Void = { _, _, _, _, _, _ in }

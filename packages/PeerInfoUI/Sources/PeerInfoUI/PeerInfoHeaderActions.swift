@@ -150,7 +150,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     func composite(_ id: String) -> (() -> Void)? {
         switch id {
         case "autoDelete": return { LoomScreens.open("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true), "peerId": .string(String(peerId.toInt64()))], presentation: .modal) }
-        case "exportHistory": return peer.map { peer in { ChatNavigationHooks.shared.showChatExport(context, peer) } }
+        case "exportHistory": return peer.map { peer in { LoomScreens.open("chat.export", context: context, native: ["peer": peer], presentation: .modal) } }
         case "reportUser": return user.flatMap { user in userArguments.map { a in { a.reportUser(user) } } }
         case "giftUser":
             guard let userArguments, let cachedUser else { return nil }
